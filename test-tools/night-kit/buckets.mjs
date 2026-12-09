@@ -44,7 +44,7 @@ export function caseState(pkg, jobs, exports, incidents) {
 
 /**
  * Reconciles the drops against the database.
- * drops: [{ case, reference, files: [name] }]
+ * drops: [{ case, drop (the folder name dropped; the case name when left out), reference, files: [name] }]
  * db: { observations: [{ reference, status, packageId, code }], packages: [{ id, status }],
  *       documents: [{ packageId, fileName }], jobs: [{ packageId, status, lvCode, updatedAt }],
  *       exports: [{ packageId, cycle }], incidents: [{ packageId, reason }], jobDoubles: number }
@@ -73,9 +73,9 @@ export function reconcile(drops, db, folders = { processing: [], incoming: [] })
     if (packageIds.length === 0) {
       const refused = seen.find((o) => o.status === 'REJECTED' || o.status === 'DUPLICATE');
       if (refused) row = one(REFUSED, refused.code ?? refused.status);
-      else if (inProcessing.has(d.case)) row = one(UNACCOUNTED, 'left in _processing');
+      else if (inProcessing.has(d.drop ?? d.case)) row = one(UNACCOUNTED, 'left in _processing');
       else if (seen.some((o) => o.status === 'WAITING_FOR_TRIGGER')) row = one(WORKING, 'waiting for its trigger file');
-      else if (inIncoming.has(d.case)) row = one(WORKING, 'not picked up yet');
+      else if (inIncoming.has(d.drop ?? d.case)) row = one(WORKING, 'not picked up yet');
       else row = one(UNACCOUNTED, 'never seen by intake');
     } else {
       const id = packageIds[0];
