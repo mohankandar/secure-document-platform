@@ -6,7 +6,9 @@ import collections, json, re, sys
 
 
 def counts(idx):
-    c = {k: collections.Counter() for k in ('era', 'type', 'rendering', 'licence_state', 'deal_state', 'foreign', 'kind', 'must_not')}
+    c = {k: collections.Counter() for k in ('era', 'type', 'rendering', 'licence_state', 'deal_state', 'foreign', 'kind', 'must_not',
+                                           'not_human_readable')}
+    era_of = {x['folder']: x.get('era', '?') for x in idx['contracts']}
     for x in idx['contracts']:
         c['era'][x.get('era', '?')] += 1
         for role, st in (x.get('states') or {}).items():
@@ -23,6 +25,8 @@ def counts(idx):
             c['licence_state'][m.group(1)] += 1
         for e in d['expected']:
             c['kind'][e[0]] += 1
+        for e in d.get('not_human_readable', []):
+            c['not_human_readable'][f"{era_of.get(d['folder'], '?')} {e[4] if len(e) > 4 else ''}".strip()] += 1
         for e in d['must_not']:
             c['must_not'][e[0].split(' (')[0] if not e[0].startswith('look-alike') else 'look-alike'] += 1
     return c
@@ -33,7 +37,7 @@ if __name__ == '__main__':
     c = counts(idx)
     print(f"{idx['set']}: {len(idx['contracts'])} cases, {len(idx['documents'])} documents, "
           f"{sum(c['kind'].values())} values to cover, {sum(c['must_not'].values())} must-not")
-    for k in ('era', 'type', 'rendering', 'foreign', 'kind', 'must_not'):
+    for k in ('era', 'type', 'rendering', 'foreign', 'kind', 'must_not', 'not_human_readable'):
         print(f'{k}:', ', '.join(f'{n} {v}' for n, v in sorted(c[k].items(), key=lambda x: (-x[1], x[0]))))
     print(f"licence states ({len(c['licence_state'])} of 51):", ' '.join(f'{s}{n}' for s, n in sorted(c['licence_state'].items())))
     print(f"deal states:", ' '.join(f'{s} {n}' for s, n in sorted(c['deal_state'].items())))

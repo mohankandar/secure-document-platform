@@ -13,13 +13,13 @@ Usage (Linux fonts and poppler, as v6bgen.py; run in a throwaway container):
 SETNAME names the cases (ts1w-01-...). The working part and the held-back part are two runs with their own seeds and
 names (see README.md). Writes OUT_DIR/_index.json in the v6 expected-file form, and one manifest.json per case.
 """
-import datetime as dt, json, os, shutil, sys
+import datetime as dt, json, os, random, shutil, sys
 
 os.environ.setdefault('VARY', 'on')
 os.environ.setdefault('LAST_FOUR', 'on')
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'v6b'))
 import v6bgen as G  # noqa: E402  (reads OUT and SEED from sys.argv, as this script does)
-from PIL import Image  # noqa: E402
+from PIL import Image, ImageDraw  # noqa: E402
 
 R, RV = G.R, G.RV
 Doc, Person, lab, mdy, longdate, digits, uniq = G.Doc, G.Person, G.lab, G.mdy, G.longdate, G.digits, G.uniq
@@ -797,10 +797,87 @@ ERA_SCANS = {'1975-1989': ['microfilm', 'carbon', 'faded', 'fax', 'skew'],
              '1990-2005': ['dotmatrix', 'fax', 'faded', 'microfilm', 'noisy', 'skew']}
 
 
-def era_scanned(pdf_bytes, kind, path):
+def era_scanned(pdf_bytes, kind, path, dmg=None):
     dpi = 170 if kind in ('microfilm', 'carbon', 'faded', 'dotmatrix') else 200
-    pages = G.raster(pdf_bytes, dpi)
+    pages = damaged(G.raster(pdf_bytes, dpi), dmg)
     G.images_to_pdf([era_profile(p, kind) for p in pages], path, dpi=dpi, quality=55)
+
+
+# ---- values no person can read (owner 9 Dec 01:19: 'true review' vs 'system review') --------------------------------
+# On some archive scans one value is damaged on purpose: an ink smudge over most of it, or faded to nothing. The answer
+# key lists it under not_human_readable, so a case held only on such values counts as true review. Every other value is
+# readable by a person: when in doubt the generator says readable, so a doubtful case counts against us, never for us.
+# Its own random stream, so the rest of the set is the same with or without it.
+DAMAGE_R = random.Random(G.SEED * 7 + 289)
+DAMAGE_SHARE = 0.15
+DAMAGE_HOW = ['smudge', 'faded']
+
+
+def value_box(pdf_bytes, page, value):
+    """Where the value is on the clean page (its own text layer), as parts of the page; None when not found once."""
+    import tempfile
+    import ts_traps
+    with tempfile.NamedTemporaryFile(suffix='.pdf', delete=False) as f:
+        f.write(pdf_bytes)
+        path = f.name
+    try:
+        words = ts_traps.text_words(path, page)
+    finally:
+        os.unlink(path)
+    want = ts_traps.norm(value)
+    hits = sum(1 for k in range(len(words)) for j in range(k, min(k + 6, len(words)))
+               if ts_traps.norm(''.join(w[0] for w in words[k:j + 1])) == want)
+    return ts_traps.place(words, value, False) if hits == 1 else None
+
+
+def pick_damage(cover, pdf_bytes):
+    """One value of this typed document to make unreadable: long enough, once on its page. None when none fits."""
+    import ts_traps
+    pages = {}
+    for lab, val, pg in cover:
+        pages.setdefault((pg, ts_traps.norm(val)), []).append(lab)
+    fits = [(k, e) for k, e in enumerate(cover) if len(ts_traps.norm(e[1])) >= 6 and len(pages[(e[2], ts_traps.norm(e[1]))]) == 1]
+    DAMAGE_R.shuffle(fits)
+    for k, (lab, val, pg) in fits[:4]:
+        box = value_box(pdf_bytes, pg, val)
+        if box:
+            return dict(index=k, label=lab, value=val, page=pg, box=box, how=DAMAGE_R.choice(DAMAGE_HOW))
+    return None
+
+
+def damage(im, box, how):
+    """Make the value at box (parts of the page) unreadable on a page image: a smudge or a faded patch over most of it."""
+    W, H = im.size
+    x0, y0, w, h = box[0] * W, box[1] * H, box[2] * W, box[3] * H
+    # Most of the value, from a little before its start: at most a character or two at its end stays.
+    l, r = x0 - 0.04 * w, x0 + 0.88 * w
+    t, b = y0 - 0.35 * h, y0 + 1.35 * h
+    im = im.convert('L')
+    d = ImageDraw.Draw(im)
+    if how == 'smudge':
+        d.ellipse([l, t, r, b], fill=DAMAGE_R.randint(18, 40))
+        for _ in range(6):
+            cx, cy = DAMAGE_R.uniform(l, r), DAMAGE_R.uniform(t, b)
+            rr = DAMAGE_R.uniform(0.15, 0.4) * h
+            d.ellipse([cx - rr * 2, cy - rr, cx + rr * 2, cy + rr], fill=DAMAGE_R.randint(18, 60))
+    else:
+        d.rectangle([l, t, r, b], fill=DAMAGE_R.randint(236, 246))
+    return im
+
+
+def damaged(pages, dmg):
+    """The page images with the chosen value damaged (on its own page only)."""
+    if not dmg:
+        return pages
+    return [damage(p, dmg['box'], dmg['how']) if i + 1 == dmg['page'] else p for i, p in enumerate(pages)]
+
+
+def ts_scanned(pdf_bytes, kind, path, fax_from=None, dmg=None):
+    """v6bgen's scanned(), with a value damaged first when asked (the same steps and settings otherwise)."""
+    dpi = {'clean': 200, 'noisy': 150, 'skew': 170, 'fax': 200, 'photo': 160}[kind]
+    pages = damaged(G.raster(pdf_bytes, dpi), dmg)
+    imgs = [G.profile(p, kind, i + 1, len(pages), fax_from) for i, p in enumerate(pages)]
+    G.images_to_pdf(imgs, path, dpi=dpi, quality=55 if kind in ('noisy', 'photo', 'fax') else 72)
 
 
 # ---- cases ----------------------------------------------------------------------------------------------------------
@@ -953,6 +1030,7 @@ def build():
                 c2 = dict(case, hide_cn=True)
                 note = 'TRAP: no document prints the contract number ("PENDING ASSIGNMENT"): should pass as not printed'
             name = f'{case["contract"]}-{k + 1:02d}-{builder.__name__.replace("_", "-")}.pdf'
+            unreadable = []
             if builder in IMAGE_DOCS:
                 imgs, cover, keep, kind = builder(c2, co)
                 if mode == 'scanned':
@@ -974,10 +1052,15 @@ def build():
                     fax_from = f'FAX FROM {co["phone"]}' if prof == 'fax' else None
                     if fax_from:
                         keep.append(['fax header phone', co['phone'], 1])
+                    dmg = None
+                    if ERA['old'] and trap != 'ocr_damaged' and DAMAGE_R.random() < DAMAGE_SHARE:
+                        dmg = pick_damage(cover, pdf)
                     if prof in ('microfilm', 'carbon', 'faded', 'dotmatrix'):
-                        era_scanned(pdf, prof, os.path.join(out, folder, name))
+                        era_scanned(pdf, prof, os.path.join(out, folder, name), dmg)
                     else:
-                        G.scanned(pdf, prof, os.path.join(out, folder, name), fax_from)
+                        ts_scanned(pdf, prof, os.path.join(out, folder, name), fax_from, dmg)
+                    if dmg:
+                        unreadable.append([dmg['label'], dmg['value'], dmg['page'], dmg['box'], dmg['how']])
                     render = f'scanned ({prof})'
                 else:
                     write_file(os.path.join(out, folder, name), pdf)
@@ -985,7 +1068,7 @@ def build():
                     render = 'typed, pictures inside' if builder is id_payment_verification else 'typed'
             files.append(name)
             documents.append(dict(folder=folder, contract=case['contract'], file=name, type=kind, rendering=render, pages=pages,
-                                  expected=cover, must_not=keep))
+                                  expected=cover, must_not=keep, not_human_readable=unreadable))
         write_json(os.path.join(out, folder, 'manifest.json'), {'businessIdentifiers': {'contract_number': case['contract'], 'member_number': case['member'],
                                            'service_entity': case['entity']}, 'metadata': {}, 'files': files}, 2)
         write_customer_manifests(os.path.join(out, folder), case, files)

@@ -26,6 +26,9 @@ python3 -B -c "import re,os,sys; src=open('/tools/v6b/v6bgen.py').read(); fd=re.
 
 cd /tools/timeshare
 python3 -B tsgen_test.py
+python3 -B ts_traps_test.py
+# TESTS_ONLY=1: stop after the tests (no build).
+[ "${TESTS_ONLY:-0}" = 1 ] && exit 0
 SETNAME=ts1w python3 -B tsgen.py /out/watched-drops-ts1w 20261209 60
 SETNAME=ts1h python3 -B tsgen.py /out/watched-drops-ts1h 20261231 30
 python3 -B /tools/owner-run/sets/check_v6.py /out/watched-drops-ts1w --annotate > /out/ts1w-check.log

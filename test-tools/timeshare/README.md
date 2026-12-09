@@ -63,6 +63,8 @@ The cases follow the owner's spec of 8 Dec 20:57.
 
 The era is a test label only. The product never relies on a document's date.
 
+**Values no person can read (owner 9 Dec 01:19):** on about 15 % of the archive-era typed pages that are scanned, one value is damaged on purpose: an ink smudge over most of it, or faded to nothing. The answer key lists each under `not_human_readable` (`[label, value, page, box, how]`); it stays in `expected` too. Every other value counts as readable by a person (when in doubt, readable). A separate random stream picks them, so every other page is the same as without them. owner-run's scorecard counts Review two ways from it (`review-split.mjs`): **true review** (a case held only on such values) and **system review** (the rest: the R3 target, 1-3 % of the cases).
+
 **Field-check traps:** case 02 is a wrong contract (hold), case 15 is one digit off on a scan (pass), and case 28 prints no contract number (pass).
 
 **Manifests:** each case folder holds three:

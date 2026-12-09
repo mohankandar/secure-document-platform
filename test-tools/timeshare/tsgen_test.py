@@ -1,5 +1,5 @@
 """Task 0289: tests of tsgen.py's own parts (run in the build container: python3 -B tsgen_test.py). Values are made up."""
-import os, re, sys, tempfile, unittest
+import os, re, shutil, sys, tempfile, unittest
 
 sys.argv = [sys.argv[0], os.path.join(tempfile.mkdtemp(), 'out'), '7']
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -247,6 +247,42 @@ LABELS_KNOWN = {'SSN', 'Date of birth', 'Bank routing number', 'Bank account num
                 'Passport number (MRZ line)', 'Date of birth (MRZ, YYMMDD)', 'National ID number',
                 'National ID number (MRZ line)',
                 'SSN (labelled last four; covered because "Treat labeled last-four SSNs as sensitive" is on)'}
+
+class NotHumanReadable(unittest.TestCase):
+    """Owner 9 Dec 01:19: a value damaged on purpose is listed apart; nothing else is (when in doubt: readable)."""
+
+    def test_damage_covers_most_of_the_value(self):
+        from PIL import Image
+        im = Image.new('L', (1000, 1000), 255)
+        box = [0.30, 0.40, 0.20, 0.02]
+        for how in T.DAMAGE_HOW:
+            lo, hi = T.damage(im, box, how).crop((310, 402, 460, 418)).getextrema()
+            if how == 'smudge':
+                self.assertLess(hi, 120)  # all dark
+            else:
+                self.assertGreater(lo, 230)  # no ink left
+
+    def test_only_the_chosen_page_is_damaged(self):
+        from PIL import Image
+        pages = [Image.new('L', (100, 100), 255) for _ in range(3)]
+        out = T.damaged(pages, dict(page=2, box=[0.1, 0.1, 0.5, 0.1], how='smudge'))
+        self.assertEqual(out[0].getextrema(), (255, 255))
+        self.assertLess(out[1].getextrema()[0], 100)
+        self.assertEqual(out[2].getextrema(), (255, 255))
+        self.assertIs(T.damaged(pages, None), pages)
+
+    @unittest.skipUnless(shutil.which('pdftotext'), 'needs poppler (the build container has it)')
+    def test_picked_value_is_a_page_value_found_once(self):
+        d, _ = T.ts_credit_app(TypedDocuments().case(joint=True), T.TS_COS[0])
+        pdf = d.finish()
+        dmg = T.pick_damage(d.cover, pdf)
+        self.assertIsNotNone(dmg)
+        self.assertEqual(d.cover[dmg['index']][:2], [dmg['label'], dmg['value']])
+        self.assertTrue(all(0 <= v <= 1 for v in dmg['box']))
+
+    def test_damage_has_its_own_random_stream(self):
+        self.assertIsNot(T.DAMAGE_R, T.R)
+
 
 if __name__ == '__main__':
     unittest.main(argv=[sys.argv[0]], verbosity=1)

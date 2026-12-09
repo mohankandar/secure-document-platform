@@ -50,6 +50,7 @@ import { PDFBOX, TESSERACT_ARGS, ocr, ocrWords, readMany as readManyPdfs, readPd
 import { countReadingFallbacks, documentReadings, documentReadingsIn, documentReadingsMarkdown, readingFallbacksIn,
   readingFallbacksMarkdown } from './reading-fallbacks.mjs';
 import { attribute, coveredAt, pipelineWaits, placeNear, placeOfValue, setFigures, setMarkdown } from './review-cost.mjs';
+import { reviewSplit, splitLine, splitMarkdown } from './review-split.mjs';
 import { quickCheck } from './quick.mjs';
 import { contractFor } from './originals.mjs';
 import { mustNotState, placeOfOccurrence, readableFolded } from './must-not.mjs';
@@ -289,8 +290,11 @@ function v6Expected() {
   const mustNot = [];
   const person = [];
   const pageChecks = [];
+  const unreadable = [];
   const documents = new Map();
   for (const d of set.documents) {
+    // Owner 9 Dec 01:19: the places of values the generator made unreadable for a person (true review).
+    for (const [, , page, box] of d.not_human_readable ?? []) unreadable.push({ file: d.file, page, box });
     const kinds = new Set();
     const hard = new Set(d.hard_for_ocr ?? []);
     for (const [label, value, page, box] of d.expected) {
@@ -304,7 +308,7 @@ function v6Expected() {
     for (const page of d.page_checks ?? []) pageChecks.push({ file: d.file, page });
     documents.set(d.file, { type: d.type, kinds, controls: [], rendering: d.rendering });
   }
-  return { list, pageKinds: {}, documents, mustNot, contracts: set.contracts, settings: set.settings ?? null, person, pageChecks };
+  return { list, pageKinds: {}, documents, mustNot, contracts: set.contracts, settings: set.settings ?? null, person, pageChecks, unreadable };
 }
 
 /** Kinds that are numbers or dates: in a control document, one of these that the document should not hold is flagged. */
@@ -610,7 +614,7 @@ function enabledKinds() {
 
 /** Everything the scorecard shows, for every drop, case and file. Values never leave this function. */
 async function score(run, drops, label, previous) {
-  const { list: expected, documents, mustNot, contracts, person, pageChecks } = expectedValues();
+  const { list: expected, documents, mustNot, contracts, person, pageChecks, unreadable } = expectedValues();
   const kinds = enabledKinds();
   const scored = { label, set: setName, at: new Date().toISOString(), kinds, drops: [], files: [], totals: {},
     // Task 0166: kinds and places only, for the measures (never a value).
@@ -741,7 +745,7 @@ async function score(run, drops, label, previous) {
     Object.assign(scored, controlsAndConsistency(cases, documents));
     scored.totals.controlsFlagged = scored.controls.reduce((n, c) => n + c.flagged.length, 0);
   }
-  if (SET.format === 'v6') scored.v6 = v6Totals(scored, cases, contracts);
+  if (SET.format === 'v6') scored.v6 = v6Totals(scored, cases, contracts, unreadable ?? []);
   scored.timing = timing(run, cases);
   scored.scoringVisionRetries = pageVision.retries();
   return scored;
@@ -838,7 +842,7 @@ async function scoreV6Page(v6, expected, mustNot, file, page, before, methods, i
 }
 
 /** Task 0153: the v6 totals: values covered and missed by kind (hard for OCR apart), must-not, cases, the traps. */
-function v6Totals(scored, cases, contracts) {
+function v6Totals(scored, cases, contracts, unreadable = []) {
   const values = scored.files.flatMap((f) => f.v6?.values ?? []);
   const must = scored.files.flatMap((f) => f.v6?.mustNot ?? []);
   const byKind = {};
@@ -872,6 +876,9 @@ function v6Totals(scored, cases, contracts) {
       .sort((a, b) => b[1] - a[1]).map(([w, n]) => `${w} ${n}`).join(', '),
     exported: cases.filter((c) => c.status === 'COMPLETED' && c.delivered > 0).length,
     review: cases.filter(inReview).length,
+    // Owner 9 Dec 01:19/01:22: Review two ways; the R3 target is the system review share.
+    reviewSplit: reviewSplit(cases.map((c) => ({ name: c.name, inReview: inReview(c), fieldHeld: c.fieldCheck?.state === 'HELD',
+      findings: c.findings.list })), unreadable, (name) => contractFor(contracts, name)?.era ?? null),
     stopped: cases.filter((c) => c.status === 'FAILED' || c.stuck).length,
     traps,
   };
@@ -993,6 +1000,7 @@ function markdown(s, before) {
       `Values to cover: **${v.values}** (the expected file; the task named 235). Covered ${v.covered}, **missed ${v.missed}**, in files not delivered (yet) ${v.notDelivered}. Hard for OCR: ${v.hard} (missed ${v.hardMissed}).`, '',
       `Must-not values: ${v.mustNot} (the task named 419). **Wrongly covered ${v.wronglyCovered}**${v.wronglyCoveredWhat ? ` (${v.wronglyCoveredWhat})` : ''}; read on neither page ${v.mustNotUnknown}; kept (reading differs: placed nowhere, no cover, read only on the original) ${v.mustNotReadingDiffers ?? 0}; not delivered (yet) ${v.mustNotNotDelivered}.`, '',
       `Cases: exported ${v.exported}, to Review ${v.review}, stopped ${v.stopped} (of ${s.totals.accepted}).`, '',
+      ...(v.reviewSplit ? [...splitMarkdown(v.reviewSplit), ''] : []),
       '| Kind | Covered | Missed | Hard for OCR: covered | Hard for OCR: missed | Not delivered |', '|---|---|---|---|---|---|',
       ...Object.entries(v.byKind).sort().map(([k, n]) => `| ${k} | ${n.covered} | ${n.missed} | ${n.hardCovered} | ${n.hardMissed} | ${n.notDelivered} |`),
       '', '| Trap | Field check expected | Outcome | As expected |', '|---|---|---|---|',
@@ -1097,6 +1105,7 @@ function consoleSummary(s, file) {
     say(`  v6 values:         ${v.covered} covered, ${v.missed} missed, ${v.notDelivered} not delivered (of ${v.values}; hard for OCR missed ${v.hardMissed} of ${v.hard})`);
     say(`  v6 must-not:       ${v.wronglyCovered} wrongly covered of ${v.mustNot} (unknown ${v.mustNotUnknown}, reading differs ${v.mustNotReadingDiffers ?? 0})`);
     say(`  v6 cases:          exported ${v.exported}, Review ${v.review}, stopped ${v.stopped}; traps: ${v.traps.map((x) => `${x.drop} ${x.outcome} (expected ${x.expected})`).join('; ')}`);
+    if (v.reviewSplit) say(`  ${splitLine(v.reviewSplit)}`);
   }
   say(`Scorecard: ${file}`);
 }
