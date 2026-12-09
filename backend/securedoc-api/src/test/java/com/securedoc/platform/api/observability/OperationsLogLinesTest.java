@@ -104,14 +104,18 @@ class OperationsLogLinesTest {
 
     @Test
     void task0313_theSettingsLineNamesTheOtherLabelAndDateRoleSwitches() {
+    void task0302_theSettingsLineNamesTheMrzOcrTolerantSwitch() {
         String byDefault = new OperationsLogLines(new MockEnvironment(), mock(PipelineJobRepository.class))
                 .startupSettingsLine();
+        assertTrue(on.contains(" otherLabelBeatsShape=on dateRole=on"), on);
         assertTrue(byDefault.contains(" otherLabelBeatsShape=off dateRole=off"), byDefault);
+        assertTrue(byDefault.contains(" mrzOcrTolerant=off"), byDefault);
         String on = new OperationsLogLines(new MockEnvironment()
                 .withProperty("securedoc.detection.other-label-beats-shape.enabled", "true")
                 .withProperty("securedoc.detection.date-role.enabled", "true"), mock(PipelineJobRepository.class))
+                .withProperty("securedoc.detection.mrz-check.ocr-tolerant.enabled", "true"), mock(PipelineJobRepository.class))
                 .startupSettingsLine();
-        assertTrue(on.contains(" otherLabelBeatsShape=on dateRole=on"), on);
+        assertTrue(on.contains(" mrzOcrTolerant=on"), on);
     }
 
     @Test
@@ -165,13 +169,14 @@ class OperationsLogLinesTest {
     @Test
     void theSettingsLineNamesTheTechniqueSwitches() {
         OperationsLogLines unset = new OperationsLogLines(new MockEnvironment(), mock(PipelineJobRepository.class));
-        assertTrue(unset.startupSettingsLine().endsWith(" reading=STANDARD labeller=OFF eitherReader=true"),
+        assertTrue(unset.startupSettingsLine().endsWith(" reading=STANDARD labeller=OFF eitherReader=true turnedText=on"),
                 unset.startupSettingsLine());
         OperationsLogLines set = new OperationsLogLines(new MockEnvironment()
                 .withProperty("securedoc.reading.engine", "python")
                 .withProperty("securedoc.labeller.engine", " shadow ")
-                .withProperty("securedoc.casefields.either-reader", "false"), mock(PipelineJobRepository.class));
-        assertTrue(set.startupSettingsLine().endsWith(" reading=PYTHON labeller=SHADOW eitherReader=false"),
+                .withProperty("securedoc.casefields.either-reader", "false")
+                .withProperty("securedoc.reading.turned-text.enabled", "false"), mock(PipelineJobRepository.class));
+        assertTrue(set.startupSettingsLine().endsWith(" reading=PYTHON labeller=SHADOW eitherReader=false turnedText=off"),
                 set.startupSettingsLine());
     }
 

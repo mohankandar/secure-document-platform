@@ -109,6 +109,8 @@ public class OperationsLogLines {
                 + " kindsList=" + onOff(environment.getProperty("securedoc.detection.kinds-list.enabled", "false"))
                 + "/" + kindsListVersion()
                 + " evidenceRecord=" + onOff(environment.getProperty("securedoc.detection.evidence-record.enabled", "false"))
+                // Task 0302: the zone check reads OCR's filler misreadings back as fillers (default off).
+                + " mrzOcrTolerant=" + onOff(environment.getProperty("securedoc.detection.mrz-check.ocr-tolerant.enabled", "false"))
                 + switches(); // 0269a and the reading switches, last
     }
 
@@ -215,6 +217,8 @@ public class OperationsLogLines {
                 + " labeller=" + word(environment.getProperty("securedoc.labeller.engine", "").strip()
                 .toUpperCase(java.util.Locale.ROOT), "OFF")
                 + " eitherReader=" + !"false".equalsIgnoreCase(environment.getProperty("securedoc.casefields.either-reader",
-                "true").strip());
+                "true").strip())
+                // Task 0300: turned text read as words, in detection and in the verification of the redacted copy.
+                + " turnedText=" + onOff(environment.getProperty("securedoc.reading.turned-text.enabled", "true"));
     }
 }

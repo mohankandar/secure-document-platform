@@ -223,8 +223,10 @@ class ReadersTest(unittest.TestCase):
     def test_the_shipped_download_record_is_complete(self):
         here = Path(__file__).resolve().parents[2]
         got = ll.install_downloads(here / "install/windows-service/downloads.json")
-        self.assertEqual([p.licences for p in got], [["Apache-2.0"]])
+        # Task 0278's procrun, then task 0285's nginx for Windows (the one-machine kit).
+        self.assertEqual([p.licences for p in got], [["Apache-2.0"], ["BSD-2-Clause"]])
         self.assertIn("procrun", got[0].name)
+        self.assertIn("nginx", got[1].name)
 
     def test_the_list_is_written_with_the_flagged_ones_first_and_a_missing_source_refuses(self):
         out = self.dir / "out"
