@@ -80,6 +80,27 @@ Holds 6 and 7 (card forms read by vision) are not coded: hold 6's card number ma
 
 **Not yet:** the install scripts (packaging the weights and a Docling environment on a customer machine) follow once the proof says Docling stays; until then `--regions` is off and nothing changes for an install.
 
+## Proof (9 Dec, laptop 12:48-18:41)
+
+Build `proof/0295-on-ts1w` `48daf373` (0295 parts 1 and 2 with 0289's rebuilt ts1w), python reading (docTR, CPU), Docling's regions service (CPU, the 0290 trial environment), `--fresh-db` each round. Script `queue/docs/check-0295-resume.sh`; log `queue/docs/check-0295-20261209-1248/times.txt`.
+
+| Set | Layer | Leaks before review / as proposed | Wrong covers before review / as proposed | To Review | Time (s) |
+|---|---|---|---|---|---|
+| v6d | on | 0 / 0 | 0 / 0 | 1 of 30 | 1410 |
+| v6 | on | 0 / 0 | 0 / 0 | 0 of 30 | 1419 |
+| v6e | on | 0 / 0 | 0 / 0 | 2 of 30 | 1391 |
+| ts1w | on | 0 / 34 | 0 / 91 | 45 of 60 | 3494 |
+| ts1w | off | 0 / 37 | 0 / 92 | 45 of 60 | 3117 |
+
+- Leak traps with the layer on: round traps 14 of 14 held; ts1w traps 14 of 15. The one kept (ts1w-06, state disclosure, page 1, SSN in a sentence) is not the layer: that SSN is missed in every ts1w run since 0289 built the set (`9806c86c`) and in the layer-off run; rules and AI find nothing on that digital page. It goes to the fix list.
+- Docling region failures: 3 in the ts1w layer-on run.
+- Benchmark reports: `lv-a-proof-0295/test-tools/owner-run/results/benchmark-20261209-234435.md` (on) and `-234436.md` (off).
+- **Result:** the layer does not lower Review (45 of 60 either way), takes 3 leaks and 1 wrong cover off the as-proposed count, and costs 12 % run time on ts1w. It stays **off** (the default). The Docling holds analysis and the next step (a proof of concept outside the product, owner 18:37) are in `queue/docs/docling-holds-ts1w-20261209.md`.
+
+## Round 13
+
+0295 joins round 13 on top of A's stack (`merge/a-round13-0295`), switch off. The merge of `next` `e44dea55` interleaved methods in the rule adapter and the settings line test; both were rewritten by hand (`91c6aee3`) and the one test method the merge left open was closed (`cfd6db7c`). The stack with 0295 verified offline: domain 233, application 1,265, scan bridge 149, infrastructure 501, API 1,516, 0 failed (Postgres tests skipped there; B runs them on `merge/round13`).
+
 ## Commands run
 
 From `backend`, `MAVEN_OPTS=-XX:ActiveProcessorCount=2`:
