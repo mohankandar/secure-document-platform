@@ -5,7 +5,7 @@ Date: 2026-12-08. Queue C. Requirement R7 (proof per document: a record an audit
 Admin with a PDF export; dismissed items listed; sending with the document per profile, off by default; older
 documents say "not recorded").
 
-Outcome: **built on `feature/0294-redaction-record`**, not merged. Open: the data dictionary (see "Not done").
+Outcome: **built on `feature/0294-redaction-record`**, not merged (owner's merge word 9 Dec 08:11, merged by B).
 
 ## What changed
 
@@ -74,8 +74,9 @@ All at below-normal priority, offline (`mvn -o -B -Pdev-build`).
 
 ## Not done / questions
 
-- **Data dictionary:** `scripts/Update-LexaVault-DataDictionary.ps1` was refused by the permission check (the owner's
-  permission was for 0293). Until it runs, `DataDictionaryPostgresTest` fails on this branch (expected).
+- **Data dictionary: done 9 Dec.** The owner ran `scripts/Update-LexaVault-DataDictionary.ps1` in this worktree (08:18): 127
+  tables, 1,207 columns; the diff is only 0294's table (15 columns) and the three `findings` columns. Committed
+  `7ee2817e`. `DataDictionaryPostgresTest` on a throwaway PostgreSQL (`lv-t-0294dd-pg`, removed): 3 run, 0 failed.
 - **Sending the record with the document** (per destination profile, off by default): not built; it needs a profile
   setting and a second file per delivery. Proposed as a follow-up task.
 - **A link inside the case** ("Redaction record" per document): the Case File screens are frozen; design chat to say.
