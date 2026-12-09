@@ -16,7 +16,7 @@ import java.util.regex.Pattern;
 /**
  * Task 0317: the pattern finder for the kinds list's <b>data-only</b> kinds (a kind with no code constant, added to the
  * list as data). A value is found only where it has the kind's shape <b>and</b> the kind's own label stands before it on
- * its line (the label words are the language packs' {@code kind.<KEY>.words-for}); a shape alone is never enough, so a
+ * its line, or alone on the line directly above a value that begins its line (the label words are the language packs' {@code kind.<KEY>.words-for}); a shape alone is never enough, so a
  * new kind cannot cover numbers that only look like it. The kind's proofs then decide: passed or nothing to prove,
  * covered; failed, a person decides; masked or not of the form, not a finding. Pure; a value lives in memory for the
  * call and is never logged. Built-in kinds keep their own readers.
@@ -87,13 +87,23 @@ public final class ListKindFinder {
         return phrases;
     }
 
-    /** The label words standing right before {@code start} on its line, or null. */
+    /**
+     * The label words standing right before {@code start} on its line; or, for a value that begins its line, a line
+     * directly above that holds the label alone (a form's field). Null when neither.
+     */
     private static String labelBefore(String text, int start, List<Pattern> phrases) {
-        int lineStart = Math.max(text.lastIndexOf('\n', start - 1) + 1, start - LOOK_BACK);
-        String before = text.substring(Math.max(0, lineStart), start).toLowerCase(Locale.ROOT);
+        int lineStart = text.lastIndexOf('\n', start - 1) + 1;
+        String before = text.substring(Math.max(lineStart, start - LOOK_BACK), start).toLowerCase(Locale.ROOT);
         for (Pattern p : phrases) {
             Matcher m = p.matcher(before);
             if (m.find()) return m.group(1);
+        }
+        if (!before.isBlank() || lineStart == 0) return null;
+        int aboveStart = text.lastIndexOf('\n', lineStart - 2) + 1;
+        String above = text.substring(aboveStart, lineStart - 1).toLowerCase(Locale.ROOT);
+        for (Pattern p : phrases) {
+            Matcher m = p.matcher(above);
+            if (m.find() && above.substring(0, m.start(1)).isBlank()) return m.group(1);
         }
         return null;
     }

@@ -116,25 +116,12 @@ public final class LanguagePack {
      * has the key.
      */
     static List<List<String>> asWritten(String key) {
-        List<List<String>> phrases = new ArrayList<>();
-        for (Properties p : packs()) {
-            String list = p.getProperty(key);
-            if (list == null) continue;
-            for (String phrase : list.split("\\|")) {
-                String t = phrase.strip();
-                if (t.isEmpty()) continue;
-                if (!t.equals(t.toLowerCase(Locale.ROOT)) || t.contains("  ")) {
-                    throw new IllegalStateException("Language pack " + key + ": phrase not lower case with single spaces");
-                }
-                phrases.add(List.of(t.split(" ")));
-            }
-        }
-        return List.copyOf(phrases);
+        return LanguagePacks.builtIn().asWritten(key);
     }
 
     /** Task 0317: a kind's own label phrases ({@code kind.<KEY>.words-for}), every language's; empty when none. */
     public static List<List<String>> kindLabels(String kindKey) {
-        return asWritten("kind." + kindKey + ".words-for");
+        return LanguagePacks.builtIn().kindLabels(kindKey);
     }
 
     /**
@@ -142,35 +129,12 @@ public final class LanguagePack {
      * English; empty when neither has it. Texts are shown as written.
      */
     public static java.util.Optional<String> text(String key, String language) {
-        String lang = language == null ? "en" : language.strip().toLowerCase(Locale.ROOT);
-        List<Properties> packs = packs();
-        int at = LANGUAGES.indexOf(lang);
-        if (at >= 0 && packs.get(at).getProperty(key) != null) return java.util.Optional.of(packs.get(at).getProperty(key).strip());
-        String en = packs.get(LANGUAGES.indexOf("en")).getProperty(key);
-        return en == null ? java.util.Optional.empty() : java.util.Optional.of(en.strip());
+        return LanguagePacks.builtIn().text(key, language);
     }
 
     /** Task 0317: every key the packs hold (for the check that a kind's labels name a kind of the list). */
     static java.util.Set<String> keys() {
-        java.util.Set<String> keys = new java.util.TreeSet<>();
-        packs().forEach(p -> keys.addAll(p.stringPropertyNames()));
-        return keys;
-    }
-
-    private static List<Properties> packs() {
-        List<Properties> packs = new ArrayList<>();
-        for (String language : LANGUAGES) {
-            String resource = "/detection/labels/" + language + ".properties";
-            try (InputStream in = LanguagePack.class.getResourceAsStream(resource)) {
-                if (in == null) throw new IllegalStateException("Language pack resource missing: " + resource);
-                Properties p = new Properties();
-                p.load(new InputStreamReader(in, StandardCharsets.UTF_8));
-                packs.add(p);
-            } catch (IOException e) {
-                throw new UncheckedIOException("Language pack resource unreadable: " + resource, e);
-            }
-        }
-        return packs;
+        return LanguagePacks.builtIn().keys();
     }
 
     static List<List<String>> load(String key) {

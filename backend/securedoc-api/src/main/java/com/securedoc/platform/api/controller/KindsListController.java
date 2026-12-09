@@ -2,7 +2,6 @@ package com.securedoc.platform.api.controller;
 
 import com.securedoc.platform.api.security.RequireCapability;
 import com.securedoc.platform.api.security.UserCapability;
-import com.securedoc.platform.application.detection.ownlabel.LanguagePack;
 import com.securedoc.platform.domain.business.RedactionCatalog;
 import com.securedoc.platform.domain.business.RedactionStyle;
 import com.securedoc.platform.domain.kinds.KindsList;
@@ -44,26 +43,42 @@ public class KindsListController {
     }
 
     private final KindsList list;
+    private final com.securedoc.platform.application.detection.ownlabel.LanguagePacks packs;
 
+    @org.springframework.beans.factory.annotation.Autowired
     public KindsListController(KindsList list) {
+        this(list, com.securedoc.platform.application.detection.ownlabel.LanguagePacks.builtIn());
+    }
+
+    /** Task 0317 (plug-in): a list and language packs of the caller's (a plug-in's kinds and language). */
+    public KindsListController(KindsList list, com.securedoc.platform.application.detection.ownlabel.LanguagePacks packs) {
         this.list = list;
+        this.packs = packs;
     }
 
     @GetMapping("/kinds")
     @RequireCapability({UserCapability.TENANT_POLICY_MANAGE, UserCapability.TENANT_IDENTIFIER_MANAGE})
-    public ResponseEntity<KindsListResponse> kinds() {
-        return ResponseEntity.ok(response(list));
+    public ResponseEntity<KindsListResponse> kinds(
+            @org.springframework.web.bind.annotation.RequestParam(name = "language", required = false) String language) {
+        return ResponseEntity.ok(response(list, packs, language));
     }
 
     static KindsListResponse response(KindsList list) {
+        return response(list, com.securedoc.platform.application.detection.ownlabel.LanguagePacks.builtIn(), "en");
+    }
+
+    /** Names, "finds" and group names in {@code language}, else English, else the list's own name. */
+    static KindsListResponse response(KindsList list,
+                                      com.securedoc.platform.application.detection.ownlabel.LanguagePacks packs,
+                                      String language) {
         List<KindView> kinds = list.kinds().stream().map(k -> new KindView(k.key(),
-                LanguagePack.text("kind." + k.key() + ".name", "en").orElse(k.name()),
-                LanguagePack.text("kind." + k.key() + ".finds", "en").orElse(""), k.group(), k.suggested(),
+                packs.text("kind." + k.key() + ".name", language).orElse(k.name()),
+                packs.text("kind." + k.key() + ".finds", language).orElse(""), k.group(), k.suggested(),
                 // Task 0317: with the kinds-list switch on nothing is locked (owner 9 Dec 16:14).
                 k.locked() && !RedactionCatalog.kindsListOn(), k.whose().name().toLowerCase(Locale.ROOT), k.styles().stream().map(KindsListController::style)
                 .toList(), k.presets())).toList();
         List<GroupView> groups = list.kinds().stream().map(KindsList.Kind::group).distinct()
-                .map(g -> new GroupView(g, LanguagePack.text("group." + g + ".name", "en").orElse(g))).toList();
+                .map(g -> new GroupView(g, packs.text("group." + g + ".name", language).orElse(g))).toList();
         List<PresetView> presets = list.presets().stream().map(p -> new PresetView(p.key(), p.name(), p.covers(),
                 p.notCovered(), p.kinds(), p.suggestedKinds())).toList();
         return new KindsListResponse(list.version(), kinds, groups, presets);

@@ -19,7 +19,7 @@ class Task0317KindsListControllerTest {
     @Test
     void theAnswerCarriesTheVersionEveryKindAndEveryPresetInTheListsOrder() throws Exception {
         KindsList list = KindsList.builtIn();
-        JsonNode json = new ObjectMapper().valueToTree(new KindsListController(list).kinds().getBody());
+        JsonNode json = new ObjectMapper().valueToTree(new KindsListController(list).kinds(null).getBody());
 
         assertEquals(list.version(), json.get("listVersion").asText());
         assertEquals(list.kinds().size(), json.get("kinds").size());
@@ -67,7 +67,7 @@ class Task0317KindsListControllerTest {
 
     @Test
     void theAnswerIsForAnEntitysPolicyManagersOnly() throws Exception {
-        RequireCapability required = KindsListController.class.getMethod("kinds").getAnnotation(RequireCapability.class);
+        RequireCapability required = KindsListController.class.getMethod("kinds", String.class).getAnnotation(RequireCapability.class);
         assertEquals(List.of(UserCapability.TENANT_POLICY_MANAGE, UserCapability.TENANT_IDENTIFIER_MANAGE),
                 List.of(required.value()));
     }

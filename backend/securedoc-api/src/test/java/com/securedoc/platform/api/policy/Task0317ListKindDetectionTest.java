@@ -85,7 +85,8 @@ class Task0317ListKindDetectionTest {
                 @Override public Set<String> enabled(TenantId t) { return on; }
                 @Override public void save(TenantId t, Set<String> e, Instant at) { }
             };
-    private static final com.securedoc.platform.domain.kinds.KindsList KINDS = testList();
+    private com.securedoc.platform.domain.kinds.KindsList kinds = testList();
+    private java.util.function.Function<String, List<List<String>>> labels = KindLabelsForTest::labels;
 
     @Test
     void aLabelledValueOfADataOnlyKindIsFoundAndCovered() {
@@ -144,6 +145,80 @@ class Task0317ListKindDetectionTest {
         assertTrue(found.stream().filter(f -> f.entityType() == EntityType.SSN).allMatch(f -> f.kind().equals("SSN")));
     }
 
+    @Test
+    void aLabelAloneOnTheLineAboveIsItsLabel() {
+        pageText = "Medical record number\nMR-4471023\nNotes";
+        assertEquals("MEDICAL_RECORD_NUMBER", run(NO_RULES, EnumSet.of(EntityType.SSN)).get(0).kind());
+        pageText = "Medical record number\nTotal MR-4471023";
+        assertEquals(List.of(), run(NO_RULES, EnumSet.of(EntityType.SSN)), "the value does not begin its line");
+    }
+
+    // ------------------------------------------------------------------ the plug-in test (design chat 9 Dec 16:15)
+
+    /**
+     * A made-up kind and a tiny made-up language, both as data files only (test resources {@code plugin-0317/}), with no
+     * code change: the kind is in the list (checked like the shipped one), appears in the endpoint in that language, is
+     * found under that language's label and covered, and its small set has no leak and nothing covered wrongly.
+     */
+    @Test
+    void aPlugInKindAndLanguageWorkAsDataOnly() {
+        kinds = com.securedoc.platform.domain.kinds.KindsList.builtIn().withPlugIn("plugin-0317/medical-record-number.properties");
+        com.securedoc.platform.application.detection.kinds.KindsListCheck.verify(kinds);
+        var packs = com.securedoc.platform.application.detection.ownlabel.LanguagePacks.builtIn()
+                .with("qx", "plugin-0317/labels-qx.properties");
+        labels = packs::kindLabels;
+        assertEquals(com.securedoc.platform.domain.kinds.KindsList.builtIn().version() + "+mrn-1", kinds.version());
+
+        var endpoint = new com.securedoc.platform.api.controller.KindsListController(kinds, packs).kinds("qx").getBody();
+        var view = endpoint.kinds().stream().filter(k -> k.key().equals("MEDICAL_RECORD_NUMBER")).findFirst().orElseThrow();
+        assertEquals("Zorvi kantel", view.name(), "named in the test language");
+        assertEquals(false, view.locked());
+        assertEquals("Medical record number", new com.securedoc.platform.api.controller.KindsListController(kinds, packs)
+                .kinds("en").getBody().kinds().stream().filter(k -> k.key().equals("MEDICAL_RECORD_NUMBER")).findFirst()
+                .orElseThrow().name(), "English falls back to the list's own name");
+
+        // The small set: [page text, the values that must be covered (empty: nothing may be covered)].
+        String[][] set = {
+                {"Zorvi kantel: MR-4471023\nVisit 3", "MR-4471023"},
+                {"ZK nummo 30551872", "30551872"},
+                {"Zorvi kantel\nMR-1029384", "MR-1029384"},
+                {"Order MR-4471023 shipped\nInvoice 30551872", ""},
+                {"Zorvi kantel:\n\nTotal 30551872", ""},
+                {"Borrower SSN: 287-65-4321\nZorvi kantel MR-77665544", "MR-77665544"},
+        };
+        int leaks = 0;
+        int wronglyCovered = 0;
+        for (String[] page : set) {
+            pageText = page[0];
+            List<Finding> found = run(NO_RULES, EnumSet.of(EntityType.SSN)).stream()
+                    .filter(f -> "MEDICAL_RECORD_NUMBER".equals(f.kind())).toList();
+            List<String> covered = found.stream().filter(f -> f.status() == FindingStatus.CONFIRMED)
+                    .map(f -> pageText.substring(f.location().startOffset(), f.location().endOffset())).toList();
+            List<String> must = page[1].isEmpty() ? List.of() : List.of(page[1]);
+            leaks += (int) must.stream().filter(v -> !covered.contains(v)).count();
+            wronglyCovered += (int) covered.stream().filter(v -> !must.contains(v)).count();
+            assertTrue(found.stream().allMatch(f -> f.location().hasBoundingBox()), "every finding is placed");
+            assertTrue(found.stream().allMatch(f -> f.confidence().value() >= 0.80), "scored at the covering line");
+        }
+        assertEquals(0, leaks, "no leak in the plug-in's small set");
+        assertEquals(0, wronglyCovered, "nothing covered wrongly");
+    }
+
+    @Test
+    void aPlugInThatChangesTheListIsRefused() {
+        var list = com.securedoc.platform.domain.kinds.KindsList.builtIn();
+        java.util.Properties p = new java.util.Properties();
+        p.setProperty("plugin.kinds", "SSN");
+        p.setProperty("plugin.version", "x-1");
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class, () -> list.withPlugIn(p), "a built-in kind");
+        p.setProperty("plugin.kinds", "MEDICAL_RECORD_NUMBER");
+        p.setProperty("kind.SSN.default", "off");
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class, () -> list.withPlugIn(p), "another kind's key");
+        p.remove("kind.SSN.default");
+        p.setProperty("preset.PCI_DSS.name", "x");
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class, () -> list.withPlugIn(p), "a preset");
+    }
+
     private static final class KindLabelsForTest {
         static List<List<String>> labels(String key) {
             return switch (key) {
@@ -191,7 +266,7 @@ class Task0317ListKindDetectionTest {
         SensitiveDataDetectionService service = new SensitiveDataDetectionService(
                 new Documents(fixture), new Packages(fixture), new Artifacts(fixture), new Storage(), ai, detection, rules,
                 new Policies(policy), new Extraction(), new Findings(), event -> { }, new AuditService(record -> { }));
-        service.withListKindsWhen(switchOn, KINDS, settings, KindLabelsForTest::labels);
+        service.withListKindsWhen(switchOn, kinds, settings, labels);
         service.execute(DetectSensitiveDataCommand.of(fixture.document.id(), fixture.pkg.id(), tenantId,
                 CorrelationId.generate()));
         return List.copyOf(saved);

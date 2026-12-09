@@ -95,6 +95,11 @@ public final class KindsList {
     private final Map<String, Kind> kinds;
     private final Map<String, Preset> presets;
 
+    /** The properties the list was read from, so a plug-in can be added to them ({@link #withPlugIn}). */
+    private Properties source;
+
+    private static final Pattern PLUGIN_VERSION = Pattern.compile("[a-z0-9][a-z0-9.\\-]{0,11}");
+
     private KindsList(String version, Map<String, Kind> kinds, Map<String, Preset> presets) {
         this.version = version;
         this.kinds = Collections.unmodifiableMap(kinds);
@@ -166,7 +171,55 @@ public final class KindsList {
                     required(p, prefix + "not-covered"), List.copyOf(presetKinds.get(key)), suggested,
                     flag(p, prefix + "second-check", false), flag(p, prefix + "suggests-document-context", false)));
         }
-        return new KindsList(version, kinds, presets);
+        KindsList read = new KindsList(version, kinds, presets);
+        read.source = new Properties();
+        read.source.putAll(p);
+        return read;
+    }
+
+    /**
+     * Task 0317 (plug-in): this list with the kinds of a plug-in added, as data only. The plug-in names its kinds in
+     * {@code plugin.kinds} and its version in {@code plugin.version} (lower case, up to 12 characters); every other key is
+     * {@code kind.<one of its kinds>.<field>}, read as the list's own. A plug-in only adds: a kind the list has, a kind
+     * with a code constant, a preset or any other key is refused (fail closed). The list's version becomes
+     * {@code <version>+<plug-in version>}, so a case names the list that searched it.
+     */
+    public KindsList withPlugIn(Properties plugIn) {
+        List<String> added = list(required(plugIn, "plugin.kinds"));
+        String pluginVersion = required(plugIn, "plugin.version");
+        if (!PLUGIN_VERSION.matcher(pluginVersion).matches()) throw refused("plug-in version " + pluginVersion);
+        if (added.isEmpty()) throw refused("plug-in adds no kind");
+        for (String key : added) {
+            if (kinds.containsKey(key)) throw refused("plug-in kind " + key + " is already in the list");
+            if (Arrays.stream(EntityType.values()).anyMatch(t -> t.name().equals(key))) {
+                throw refused("plug-in kind " + key + " is a built-in kind");
+            }
+        }
+        for (String name : plugIn.stringPropertyNames()) {
+            if (name.equals("plugin.kinds") || name.equals("plugin.version")) continue;
+            boolean own = added.stream().anyMatch(key -> name.startsWith("kind." + key + "."));
+            if (!own) throw refused("plug-in key " + name + " is not one of its own kinds");
+        }
+        Properties p = new Properties();
+        p.putAll(source);
+        p.setProperty("kinds.order", source.getProperty("kinds.order") + "|" + String.join("|", added));
+        p.setProperty("list.version", version + "+" + pluginVersion);
+        for (String name : plugIn.stringPropertyNames()) {
+            if (name.startsWith("kind.")) p.setProperty(name, plugIn.getProperty(name));
+        }
+        return read(p);
+    }
+
+    /** A plug-in from a class-path resource. */
+    public KindsList withPlugIn(String resource) {
+        try (InputStream in = KindsList.class.getClassLoader().getResourceAsStream(resource)) {
+            if (in == null) throw new IllegalStateException("Kinds list plug-in " + resource + " is missing");
+            Properties p = new Properties();
+            p.load(new InputStreamReader(in, StandardCharsets.UTF_8));
+            return withPlugIn(p);
+        } catch (IOException e) {
+            throw new UncheckedIOException("Kinds list plug-in " + resource + " cannot be read", e);
+        }
     }
 
     public String version() {
