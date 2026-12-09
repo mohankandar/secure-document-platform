@@ -104,14 +104,18 @@ class OperationsLogLinesTest {
 
     @Test
     void task0316_theSettingsLineNamesTheBeforeReviewReadingSwitch() {
+        String byDefault = new OperationsLogLines(new MockEnvironment(), mock(PipelineJobRepository.class))
+                .startupSettingsLine();
+        assertTrue(byDefault.contains(" beforeReviewReading=off"), byDefault);
+        String on = new OperationsLogLines(new MockEnvironment()
+                .withProperty("securedoc.redaction.before-review-reading.enabled", "true"), mock(PipelineJobRepository.class))
+                .startupSettingsLine();
+        assertTrue(on.contains(" beforeReviewReading=on"), on);
     void task0302_theSettingsLineNamesTheMrzOcrTolerantSwitch() {
         String byDefault = new OperationsLogLines(new MockEnvironment(), mock(PipelineJobRepository.class))
                 .startupSettingsLine();
-        assertTrue(on.contains(" beforeReviewReading=on"), on);
-        assertTrue(byDefault.contains(" beforeReviewReading=off"), byDefault);
         assertTrue(byDefault.contains(" mrzOcrTolerant=off"), byDefault);
         String on = new OperationsLogLines(new MockEnvironment()
-                .withProperty("securedoc.redaction.before-review-reading.enabled", "true"), mock(PipelineJobRepository.class))
                 .withProperty("securedoc.detection.mrz-check.ocr-tolerant.enabled", "true"), mock(PipelineJobRepository.class))
                 .startupSettingsLine();
         assertTrue(on.contains(" mrzOcrTolerant=on"), on);
