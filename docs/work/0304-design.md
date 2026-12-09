@@ -145,6 +145,6 @@ The same rules as 0293, plus the sample shown in "Start from an example":
 - **Q2. The column comment.** One changeset to update the `format` column's remarks (a comment, no data or type change), then the data dictionary script. OK, or keep the old comment and name the formats only in the docs?
 - **Q3. Row shapes.** Both "one row per document" and "one row for the case", for delimited, fixed-width and Excel? Recommended: both.
 - **Q4. The sensitive-looking word list.** The one in section 3, kept in one place and shared with the screen's masking. Add others?
+- **Q5. Order.** 0303 is design only and waiting. Start 0304's build as soon as 0293 is in `next` (recommended), before the 2,000-document night tonight?
 - **Q6. Excel without a new library.** Our own small .xlsx reader (zip + the safe XML reader; values only) instead of adding Apache POI (a new dependency, which needs your yes)? Recommended: our own reader.
 - **Q7. Waiting reason.** A drop waiting for a lock or a marker stays WAITING_FOR_TRIGGER (LV-INT-030), with the reason in the log line only (recommended: no new code, no schema change), or does it get its own LV code?
-- **Q5. Order.** 0303 is design only and waiting. Start 0304's build as soon as 0293 is in `next` (recommended), before the 2,000-document night tonight?
