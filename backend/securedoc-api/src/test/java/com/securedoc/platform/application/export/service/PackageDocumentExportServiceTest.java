@@ -36,6 +36,31 @@ class PackageDocumentExportServiceTest {
         verify(f.lifecycle).recordSuccessfulExport(eq(f.pkg.id()), eq(f.tenant), eq(1), eq("document-store"), anyList(), any());
     }
 
+    /** Task 0294 (R7): after the acknowledgement, one redaction record per delivered document, with the file's checksum. */
+    @Test
+    void aDeliveredDocumentGetsItsRedactionRecordWithTheDeliveredFilesChecksum() {
+        Fixture f = fixture();
+        var ref = new DeliveryPort.DeliveryReference(f.document.id(), "source-doc-1", "document-store", "store-doc-1", "store://sub/doc");
+        when(f.delivery.deliverBatch(any())).thenReturn(new DeliveryPort.BatchDeliveryReference("document-store", "store-sub-1", List.of(ref)));
+
+        f.service.execute(ExportPackageDocumentsCommand.of(f.pkg.id(), f.tenant, CorrelationId.generate()));
+
+        verify(f.records).writeAtDelivery(eq(f.tenant), eq(f.pkg.id()), eq(1), eq("document-store"), any(),
+                argThat(list -> list.size() == 1 && list.getFirst().documentId().equals(f.document.id())
+                        && list.getFirst().checksum().value().equals("b".repeat(64)) && list.getFirst().sizeBytes() == 10));
+    }
+
+    /** Task 0294: a failed delivery writes no record (the document did not go out). */
+    @Test
+    void aFailedDeliveryWritesNoRecord() {
+        Fixture f = fixture();
+        when(f.delivery.deliverBatch(any())).thenThrow(new TechnicalDependencyException(
+                TechnicalDependency.DELIVERY, TechnicalFailureCode.DELIVERY_IO, true, "Document store unavailable"));
+        assertThrows(TechnicalDependencyException.class,
+                () -> f.service.execute(ExportPackageDocumentsCommand.of(f.pkg.id(), f.tenant, CorrelationId.generate())));
+        verify(f.records, never()).writeAtDelivery(any(), any(), anyInt(), any(), any(), any());
+    }
+
     @Test
     void technicalDeliveryFailureDoesNotStartRetentionClock() {
         Fixture f = fixture();
@@ -94,6 +119,8 @@ class PackageDocumentExportServiceTest {
         DeliverySubmissionRepository submissions = mock(DeliverySubmissionRepository.class);
         PackageLifecycleService lifecycle = mock(PackageLifecycleService.class);
         AuditService audit = mock(AuditService.class);
+        com.securedoc.platform.application.record.RedactionRecordService records =
+                mock(com.securedoc.platform.application.record.RedactionRecordService.class);
 
         when(packages.findByIdAndTenantId(pkg.id(), tenant)).thenReturn(Optional.of(pkg));
         when(documents.findByPackageIdAndTenantId(pkg.id(), tenant)).thenReturn(List.of(document));
@@ -104,12 +131,13 @@ class PackageDocumentExportServiceTest {
         when(submissions.findByTenantIdAndPackageIdAndExportCycle(tenant, pkg.id(), 1)).thenReturn(Optional.empty());
 
         PackageDocumentExportService service = new PackageDocumentExportService(documents, packages, businesses, artifacts,
-                storage, delivery, submissions, lifecycle, audit);
-        return new Fixture(tenant, pkg, document, service, delivery, lifecycle, documents, artifacts, storage);
+                storage, delivery, submissions, lifecycle, audit, records);
+        return new Fixture(tenant, pkg, document, service, delivery, lifecycle, documents, artifacts, storage, records);
     }
 
     private record Fixture(TenantId tenant, DocumentPackage pkg, Document document,
                            PackageDocumentExportService service, DeliveryPort delivery,
                            PackageLifecycleService lifecycle, DocumentRepository documents,
-                           ArtifactRepository artifacts, StoragePort storage) { }
+                           ArtifactRepository artifacts, StoragePort storage,
+                           com.securedoc.platform.application.record.RedactionRecordService records) { }
 }

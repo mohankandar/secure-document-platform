@@ -216,7 +216,7 @@ public class ReadingServiceClient {
         try {
             response = sendWithOneRetry(request);
         } catch (HttpConnectTimeoutException e) {
-            // A busy service can be slow to take a connection: this page falls back, the next asks again (B's 0263
+            // A busy service can be slow to take a connection: this page is not read, the next asks again (B's 0263
             // proof 19:15: two connect timeouts under load had marked a running service down for 30 s each).
             throw new Unavailable("CONNECT_TIMEOUT");
         } catch (HttpTimeoutException e) {

@@ -1,0 +1,4 @@
+# LexaVault's secret settings as a Windows service (task 0278). Copy to <install>\config\application.properties.
+# The install script lets only the service's account, SYSTEM and Administrators read config\.
+# Spring's own names here (not the environment's): spring.datasource.password, not SPRING_DATASOURCE_PASSWORD.
+spring.datasource.password=

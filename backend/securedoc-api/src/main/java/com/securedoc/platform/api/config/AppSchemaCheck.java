@@ -2,6 +2,7 @@ package com.securedoc.platform.api.config;
 
 import com.securedoc.platform.api.config.AppSchemaCompatibility.ChangeSetKey;
 import com.securedoc.platform.api.config.AppSchemaCompatibility.Result;
+import com.securedoc.platform.api.config.AppSchemaCompatibility.Verdict;
 import liquibase.changelog.ChangeLogParameters;
 import liquibase.changelog.ChangeSet;
 import liquibase.changelog.DatabaseChangeLog;
@@ -35,6 +36,9 @@ import java.util.Set;
  * by the schema step's {@code --runtime-user} (task 0276; before it, task 0114 gave that table no right at all).
  *
  * <p>Switch {@code securedoc.schema.app-check} ({@code SECUREDOC_SCHEMA_APP_CHECK}, default on). Off: no check, as before.
+ * Task 0284 (rolling patch): switch {@code securedoc.schema.contract-pending} ({@code SECUREDOC_SCHEMA_CONTRACT_PENDING},
+ * default on): this release also starts when the only changesets it lacks are labelled {@code contract} (they run after
+ * every server runs it). Off: those refuse as {@code APP_SCHEMA_OLDER}, exactly as task 0276.
  * Where the app runs the changelog itself (the local development start), the check runs after it.
  */
 @Component
@@ -81,13 +85,33 @@ public class AppSchemaCheck implements InitializingBean {
             log.info("APP_SCHEMA_CHECK state=skipped reasonCode=NO_DATABASE");
             return;
         }
-        check(release(), history(db));
+        check(release(), history(db), contractPendingAllowed(environment));
+    }
+
+    static boolean contractPendingAllowed(Environment environment) {
+        return environment.getProperty("securedoc.schema.contract-pending", Boolean.class, true);
+    }
+
+    /** Whether a release would start on a database (the schema step's {@code check-app}); refuses as the start does. */
+    public static Result verdict(List<ChangeSetKey> release, List<ChangeSetKey> database, boolean contractPending) {
+        Result result = AppSchemaCompatibility.compare(release, database);
+        if (result.verdict() == Verdict.OLDER_CONTRACT_PENDING && !contractPending) {
+            return new Result(Verdict.OLDER, result.missing(), result.unknown(), result.unknownNotExpand(), result.examples());
+        }
+        return result;
     }
 
     static void check(List<ChangeSetKey> release, List<ChangeSetKey> database) {
-        Result result = AppSchemaCompatibility.compare(release, database);
+        check(release, database, true);
+    }
+
+    static void check(List<ChangeSetKey> release, List<ChangeSetKey> database, boolean contractPending) {
+        Result result = verdict(release, database, contractPending);
         switch (result.verdict()) {
             case MATCH -> log.info("APP_SCHEMA_CHECK state=match changesets={}", release.size());
+            case OLDER_CONTRACT_PENDING -> log.warn("APP_SCHEMA_CHECK state=contract-pending changesets={} contractPending={}"
+                    + " (run the schema step's contract step once every server runs this release)",
+                    release.size(), result.missing());
             case NEWER_EXPAND -> log.warn("APP_SCHEMA_CHECK state=newer-expand changesets={} newerExpand={}",
                     release.size(), result.unknown());
             case OLDER -> throw refuse("APP_SCHEMA_OLDER", result.missing() + " changesets of this release are not in the"
@@ -102,8 +126,8 @@ public class AppSchemaCheck implements InitializingBean {
         return new Refused(code, detail);
     }
 
-    /** This jar's changesets that run on PostgreSQL. */
-    static List<ChangeSetKey> release() {
+    /** This jar's changesets that run on PostgreSQL, with their labels. */
+    public static List<ChangeSetKey> release() {
         try {
             ResourceAccessor resources = new ClassLoaderResourceAccessor(AppSchemaCheck.class.getClassLoader());
             DatabaseChangeLog changelog = ChangeLogParserFactory.getInstance().getParser(CHANGELOG, resources)
@@ -112,7 +136,8 @@ public class AppSchemaCheck implements InitializingBean {
             for (ChangeSet c : changelog.getChangeSets()) {
                 Set<String> dbms = c.getDbmsSet();
                 if (dbms != null && !dbms.isEmpty() && !dbms.contains("postgresql") && !dbms.contains("all")) continue;
-                keys.add(new ChangeSetKey(c.getId(), c.getAuthor(), c.getFilePath(), ""));
+                keys.add(new ChangeSetKey(c.getId(), c.getAuthor(), c.getFilePath(),
+                        c.getLabels() == null ? "" : c.getLabels().toString()));
             }
             if (keys.isEmpty()) throw refuse("APP_SCHEMA_RELEASE_UNREADABLE", "this release's changelog has no changesets");
             return keys;
@@ -123,7 +148,7 @@ public class AppSchemaCheck implements InitializingBean {
         }
     }
 
-    static List<ChangeSetKey> history(DataSource db) {
+    public static List<ChangeSetKey> history(DataSource db) {
         try (Connection c = db.getConnection(); PreparedStatement s = c.prepareStatement(HISTORY); ResultSet rs = s.executeQuery()) {
             List<ChangeSetKey> rows = new ArrayList<>();
             while (rs.next()) {

@@ -12,7 +12,9 @@ import java.util.TreeSet;
  * the database has run (Liquibase's {@code databasechangelog}), under the expand/contract rule of SCHEMA_STEP.md.
  *
  * <ul>
- *   <li>A changeset of this release the database lacks: the schema is older; run the schema step ({@link Verdict#OLDER}).</li>
+ *   <li>A changeset of this release the database lacks: the schema is older; run the schema step ({@link Verdict#OLDER}).
+ *       Task 0284: when every one it lacks is labelled {@code contract} (it removes what only the release before used),
+ *       this release can run before that step ({@link Verdict#OLDER_CONTRACT_PENDING}); the caller decides whether it may.</li>
  *   <li>Changesets the database has and this release does not know: a newer release's. This release starts only when each
  *       is labelled {@code expand} (it leaves the release before working; {@link Verdict#NEWER_EXPAND}), else not
  *       ({@link Verdict#NEWER}): a changeset without the label counts as a contract step.</li>
@@ -30,7 +32,7 @@ public final class AppSchemaCompatibility {
             "095-drop-document-intelligence.xml",
             "095-retired-document-intelligence.xml");
 
-    public enum Verdict { MATCH, OLDER, NEWER, NEWER_EXPAND }
+    public enum Verdict { MATCH, OLDER, OLDER_CONTRACT_PENDING, NEWER, NEWER_EXPAND }
 
     /** One changeset: id, author, file name; labels as Liquibase stores them (comma-separated, may be empty). */
     public record ChangeSetKey(String id, String author, String file, String labels) {
@@ -39,9 +41,18 @@ public final class AppSchemaCompatibility {
         }
 
         boolean expand() {
+            return labelled("expand");
+        }
+
+        /** Task 0284: removes what only the release before used; runs after every server runs this release. */
+        boolean contract() {
+            return labelled("contract");
+        }
+
+        private boolean labelled(String wanted) {
             if (labels == null) return false;
             for (String label : labels.split(",")) {
-                if ("expand".equals(label.strip().toLowerCase(Locale.ROOT))) return true;
+                if (wanted.equals(label.strip().toLowerCase(Locale.ROOT))) return true;
             }
             return false;
         }
@@ -65,8 +76,11 @@ public final class AppSchemaCompatibility {
         for (ChangeSetKey c : release) inRelease.add(c.key());
 
         List<String> missing = new ArrayList<>();
+        List<String> missingNotContract = new ArrayList<>();
         for (ChangeSetKey c : release) {
-            if (!inDatabase.contains(c.key())) missing.add(c.id());
+            if (inDatabase.contains(c.key())) continue;
+            missing.add(c.id());
+            if (!c.contract()) missingNotContract.add(c.id());
         }
         int unknown = 0;
         List<String> notExpand = new ArrayList<>();
@@ -75,7 +89,13 @@ public final class AppSchemaCompatibility {
             unknown++;
             if (!row.expand()) notExpand.add(row.id());
         }
-        if (!missing.isEmpty()) return new Result(Verdict.OLDER, missing.size(), unknown, notExpand.size(), first(missing));
+        if (!missingNotContract.isEmpty()) {
+            return new Result(Verdict.OLDER, missing.size(), unknown, notExpand.size(), first(missingNotContract));
+        }
+        // Only contract steps missing, and the database is ahead by a contract step too: the newer refusal wins below.
+        if (!missing.isEmpty() && notExpand.isEmpty()) {
+            return new Result(Verdict.OLDER_CONTRACT_PENDING, missing.size(), unknown, 0, first(missing));
+        }
         if (!notExpand.isEmpty()) return new Result(Verdict.NEWER, 0, unknown, notExpand.size(), first(notExpand));
         if (unknown > 0) return new Result(Verdict.NEWER_EXPAND, 0, unknown, 0, List.of());
         return new Result(Verdict.MATCH, 0, 0, 0, List.of());

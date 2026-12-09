@@ -516,3 +516,33 @@ export function pagesLine(pageCount: number, markedPages: number): string {
 export function canFinish(confirmed: boolean, busy: boolean): boolean {
   return confirmed && !busy;
 }
+
+/* ---------- Task 0297: retry every case stopped because the text reader was too busy ---------- */
+
+/** The time box's first value: 12 hours ago, as a datetime-local value in the browser's own time. */
+export function busyRetryDefaultSince(now: Date): string {
+  const d = new Date(now.getTime() - 12 * 60 * 60 * 1000);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+/** A datetime-local value as the instant the server wants, or null when it is not a time. */
+export function busyRetrySinceInstant(local: string): string | null {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(local)) return null;
+  const t = new Date(local);
+  return Number.isNaN(t.getTime()) ? null : t.toISOString();
+}
+
+/** What the count says, before anything is retried. */
+export function busyRetryCountSentence(count: number, more: boolean): string {
+  if (more) return 'More than 1,000 cases stopped since then. Choose a later time and retry in parts.';
+  if (count === 0) return 'No case is stopped with LV-PRC-012 since then.';
+  return `${count} ${count === 1 ? 'case is' : 'cases are'} stopped with LV-PRC-012 (text reader too busy) since then.`;
+}
+
+/** What happened after the retry. */
+export function busyRetryResultSentence(retried: number, notRetried: number): string {
+  const first = `${retried} ${retried === 1 ? 'case is' : 'cases are'} being processed again.`;
+  return notRetried === 0 ? first
+    : `${first} ${notRetried} could not be retried (someone retried ${notRetried === 1 ? 'it' : 'them'} already, or ${notRetried === 1 ? 'it is' : 'they are'} no longer stopped).`;
+}

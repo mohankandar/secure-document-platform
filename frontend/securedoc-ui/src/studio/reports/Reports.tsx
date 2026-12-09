@@ -11,6 +11,8 @@ import { ErrorBoundary, LoadErrorCard, checked, isRecord } from '../failure';
 import { axisTicks, bucketDate, hours, labelledBuckets, pct, ratio, waitingForItLine } from './reportRules';
 import { isTimeSaved, timeSavedWords } from './timeSavedRules';
 import { ComplianceReportButton } from '../compliance/ComplianceReport';
+import { RedactionRecordButton } from '../compliance/RedactionRecord';
+import { REDACTION_RECORD_CAP } from '../compliance/redactionRecordRules';
 import { complianceEdition } from '../compliance/complianceRules';
 import { dayIn, dayText, plusDays } from '../entityZone';
 import { useEntityZone, useEntityZoneSet } from '../EntityZoneContext';
@@ -125,6 +127,7 @@ export default function Reports({ caps, entityName }: { caps: string[]; entityNa
               </button>
             )}
             {compliance && <ComplianceReportButton edition={compliance} entityName={entityName} />}
+            {caps.includes(REDACTION_RECORD_CAP) && <RedactionRecordButton />}
           </div>
         )}
       </header>

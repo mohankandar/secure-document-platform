@@ -49,6 +49,8 @@ public final class PackageDocumentExportService implements ExportPackageDocument
     private final DeliverySubmissionRepository deliverySubmissionRepository;
     private final PackageLifecycleService lifecycleService;
     private final AuditService auditService;
+    /** Task 0294: writes each delivered document's redaction record; null in older tests (no record then). */
+    private final com.securedoc.platform.application.record.RedactionRecordService redactionRecords;
 
     public PackageDocumentExportService(DocumentRepository documentRepository,
                                         PackageRepository packageRepository,
@@ -59,6 +61,21 @@ public final class PackageDocumentExportService implements ExportPackageDocument
                                         DeliverySubmissionRepository deliverySubmissionRepository,
                                         PackageLifecycleService lifecycleService,
                                         AuditService auditService) {
+        this(documentRepository, packageRepository, caseFields, artifactRepository, storagePort, deliveryPort,
+                deliverySubmissionRepository, lifecycleService, auditService, null);
+    }
+
+    public PackageDocumentExportService(DocumentRepository documentRepository,
+                                        PackageRepository packageRepository,
+                                        CaseFieldService caseFields,
+                                        ArtifactRepository artifactRepository,
+                                        StoragePort storagePort,
+                                        DeliveryPort deliveryPort,
+                                        DeliverySubmissionRepository deliverySubmissionRepository,
+                                        PackageLifecycleService lifecycleService,
+                                        AuditService auditService,
+                                        com.securedoc.platform.application.record.RedactionRecordService redactionRecords) {
+        this.redactionRecords = redactionRecords;
         this.documentRepository = Objects.requireNonNull(documentRepository);
         this.packageRepository = Objects.requireNonNull(packageRepository);
         this.caseFields = Objects.requireNonNull(caseFields);
@@ -221,6 +238,18 @@ public final class PackageDocumentExportService implements ExportPackageDocument
         // This is the only point that starts the post-export retention clock.
         lifecycleService.recordSuccessfulExport(command.packageId(), command.tenantId(), exportCycle,
                 submission.destinationType(), exportDocuments, command.correlationId());
+
+        // Task 0294 (R7): one redaction record per delivered document, written once from the rows already there.
+        if (redactionRecords != null) {
+            List<com.securedoc.platform.application.record.RedactionRecordService.Delivered> delivered = new ArrayList<>();
+            for (Document document : documents) {
+                Artifact artifact = artifactByDocumentId.get(document.id().toString());
+                delivered.add(new com.securedoc.platform.application.record.RedactionRecordService.Delivered(
+                        document.id(), document.pageCount(), artifact.checksum(), artifact.sizeBytes()));
+            }
+            redactionRecords.writeAtDelivery(command.tenantId(), command.packageId(), exportCycle,
+                    String.valueOf(submission.destinationType()), Instant.now(), delivered);
+        }
 
         log.info("PACKAGE_DELIVERY_COMPLETED package={} documents={} destination={} cycle={} durationMs={}",
                 command.packageId(), documents.size(), submission.destinationType(), exportCycle, elapsedMillis(startedNanos));

@@ -43,10 +43,16 @@ import java.util.regex.Pattern;
  * schema-step apply [--runtime-user NAME]   run the six steps; with --runtime-user, give that user exactly the rights
  *                                           platform-core lists on the idn_, lic_, notif_, erl_ and fld_ tables, taking away any other
  *                                           right it has on them, and its rights on LexaVault's own tables (task 0114)
+ * schema-step apply --expand-only [--runtime-user NAME]
+ *                                           task 0284 (rolling patch): only the app changesets labelled expand, while the
+ *                                           release before still runs; refused (2) when a pending app changeset is neither
+ *                                           expand nor contract, or a platform run has pending migrations
+ * schema-step check-app                     task 0284: whether this jar would start on this database (exit 0), or not (3)
  * schema-step status                        print each step's version
  * schema-step customer-installed            exit 0 when setup has stored a customer, 4 when not (for the local start)
  * </pre>
- * Exit codes: 0 done, 1 failed, 2 refused (bad option or settings), 4 no customer (customer-installed only).
+ * Exit codes: 0 done, 1 failed, 2 refused (bad option or settings), 3 this jar would not start (check-app only),
+ * 4 no customer (customer-installed only).
  * Output names tables, versions and SQL states, never the password.
  */
 public final class SchemaStep {
@@ -110,19 +116,23 @@ public final class SchemaStep {
 
     int run(String[] args, Map<String, String> env) {
         try {
-            if (args.length == 0) throw usage("give apply, status or customer-installed");
+            if (args.length == 0) throw usage("give apply, check-app, status or customer-installed");
             String runtimeUser = null;
+            boolean expandOnly = false;
             for (int i = 1; i < args.length; i++) {
                 if ("--runtime-user".equals(args[i]) && i + 1 < args.length && "apply".equals(args[0])) {
                     runtimeUser = args[++i];
                     if (!ROLE_NAME.matcher(runtimeUser).matches()) throw usage("--runtime-user must be a plain role name");
+                } else if ("--expand-only".equals(args[i]) && "apply".equals(args[0]) && !expandOnly) {
+                    expandOnly = true;
                 } else {
                     throw usage("unknown option " + args[i]);
                 }
             }
             InstallDb db = InstallDb.fromEnvironment(ENV_PREFIX, env);
             return switch (args[0]) {
-                case "apply" -> apply(db, runtimeUser);
+                case "apply" -> expandOnly ? expandOnly(db, runtimeUser) : apply(db, runtimeUser);
+                case "check-app" -> new RollingSchema(db, out).checkApp(contractPending(env));
                 case "status" -> status(db);
                 case "customer-installed" -> customerInstalled(db);
                 default -> throw usage("unknown command " + args[0]);
@@ -131,6 +141,17 @@ public final class SchemaStep {
             err.println(e.code() + ": " + e.getMessage());
             return e.exitCode();
         }
+    }
+
+    /** Task 0284: the app's switch {@code SECUREDOC_SCHEMA_CONTRACT_PENDING}, read the same way for check-app. */
+    static boolean contractPending(Map<String, String> env) {
+        String value = env.get("SECUREDOC_SCHEMA_CONTRACT_PENDING");
+        return value == null || value.isBlank() || Boolean.parseBoolean(value.strip());
+    }
+
+    /** Task 0284: the expand step of a rolling patch, with the same grants as apply. */
+    private int expandOnly(InstallDb db, String runtimeUser) {
+        return new RollingSchema(db, out).expandOnly(runtimeUser == null ? null : () -> grantRuntimeUser(db, runtimeUser));
     }
 
     private int apply(InstallDb db, String runtimeUser) {
@@ -237,10 +258,16 @@ public final class SchemaStep {
      * changesets are recorded under the same file names and a database the app already set up is left as it is.
      */
     private static void liquibaseUpdate(InstallDb db) {
+        liquibaseUpdate(db, null);
+    }
+
+    /** With a label filter (task 0284: {@code expand}), only the changesets that carry it run. */
+    static void liquibaseUpdate(InstallDb db, String labelFilter) {
         try {
             SpringLiquibase liquibase = new SpringLiquibase();
             liquibase.setDataSource(new DriverManagerDataSource(db.url(), db.user(), db.password()));
             liquibase.setChangeLog(CHANGELOG);
+            if (labelFilter != null) liquibase.setLabelFilter(labelFilter);
             liquibase.setResourceLoader(new DefaultResourceLoader(SchemaStep.class.getClassLoader()));
             liquibase.afterPropertiesSet();
         } catch (Exception e) {
@@ -308,7 +335,9 @@ public final class SchemaStep {
     static final java.util.Set<String> LIQUIBASE_TABLES = java.util.Set.of("databasechangelog", "databasechangeloglock");
 
     /** Task 0114: LexaVault's tables where the app's user gets less than SELECT, INSERT, UPDATE and DELETE. */
-    static final Map<String, String> APP_NARROWER_RIGHTS = Map.of("audit_records", "select, insert");
+    static final Map<String, String> APP_NARROWER_RIGHTS = Map.of("audit_records", "select, insert",
+            // Task 0294: the redaction records are insert only too.
+            "document_redaction_records", "select, insert");
 
     /** Task 0114: every table of the schema that is not a platform run's. */
     private static List<String> appTables(Connection c) throws SQLException {

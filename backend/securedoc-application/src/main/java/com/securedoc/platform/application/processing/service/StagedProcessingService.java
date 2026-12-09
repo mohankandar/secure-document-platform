@@ -59,6 +59,7 @@ import com.securedoc.platform.domain.vision.VisionPageResult;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.EnumSet;
@@ -628,7 +629,7 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
             }));
             // Saved: the batch results this step gathered are no longer needed.
             deleteStored(discarded);
-        } catch (WaitForReading outage) { deleteStored(stored); return waitForReading(job, correlationId); /* 0270: as below */ } catch (WaitForAiServers outage) {
+        } catch (WaitForReading outage) { deleteStored(stored); return waitForReading(job, correlationId); /* 0270: as below */ } catch (WaitForBusyReading busy) { deleteStored(stored); return waitForBusyReading(job, correlationId); /* 0297 */ } catch (WaitForAiServers outage) {
             // Task 0116: nothing of the step was kept (its transaction rolled back); the job waits for the servers.
             deleteStored(stored);
             return waitForAiServers(job, correlationId);
@@ -651,6 +652,7 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
             RuntimeException notSaved = notSavedOrDatabase instanceof DatabaseFailureInStep inStep
                     ? inStep.cause : notSavedOrDatabase;
             deleteStored(stored); if (ReadingOutage.outageKind(notSaved) && readingOutage.confirms()) return waitForReading(job, correlationId); // 0270
+            if (ReadingOutage.outageKind(notSaved) && readingBusy.next(job).isPresent()) return waitForBusyReading(job, correlationId); // 0297
             // Task 0142: a storage refusal that passes, met outside the step's own handling: the job waits.
             if (StorageOutage.outageKind(notSaved) && storageOutage.confirms(job.tenantId(), notSaved)) {
                 return waitForStorage(job, correlationId);
@@ -752,17 +754,20 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
         } catch (StepFailure failure) {
             // Task 0116: failed as an outage does while the AI servers are down: not this document's; it waits.
             if (AiServerOutage.outageKind(failure.cause) && aiOutage.confirms()) throw new WaitForAiServers(); if (ReadingOutage.outageKind(failure.cause) && readingOutage.confirms()) throw new WaitForReading(); // 0270
+            // Task 0297: not read while the service answers (busy): the job waits, using no try, until its last wait.
+            RuntimeException stepCause = busyOrGaveUp(job, failure.cause);
             // Task 0142: the storage refused in a way that passes: not this document's; it waits.
             if (StorageOutage.outageKind(failure.cause) && storageOutage.confirms(job.tenantId(), failure.cause)) {
                 throw new WaitForStorage();
             }
             // Task 0150: a database failure left this transaction unusable: recorded once, in a new one (run).
             if (LvErrorCodes.isDatabaseFailure(failure.cause)) throw new DatabaseFailureInStep(failure.stage, failure.cause);
-            recordStepFailure(job, document, failure.stage, failure.cause, correlationId);
-            code = LvErrorCodes.forPlatformFailure(failure.cause).code();
+            recordStepFailure(job, document, failure.stage, stepCause, correlationId);
+            code = LvErrorCodes.forPlatformFailure(stepCause).code();
             detail = "STEP_FAILED";
         } catch (RuntimeException failure) {
             if (AiServerOutage.outageKind(failure) && aiOutage.confirms()) throw new WaitForAiServers(); if (ReadingOutage.outageKind(failure) && readingOutage.confirms()) throw new WaitForReading(); // 0270
+            failure = busyOrGaveUp(job, failure); // Task 0297
             if (StorageOutage.outageKind(failure) && storageOutage.confirms(job.tenantId(), failure)) {
                 throw new WaitForStorage();
             }
@@ -1321,6 +1326,57 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
     /** Task 0270: since when the reading work waits; empty while the service works. */
     public Optional<java.time.Instant> readingWorkPausedSince() {
         return readingOutage.pausedSince();
+    }
+
+    // ------------------------------------------------------------------------------------------------- task 0297
+    /** Task 0297: a busy reading service makes the job wait (see {@link ReadingBusyWait}); off = as before 0297. */
+    private ReadingBusyWait readingBusy = ReadingBusyWait.off();
+
+    public StagedProcessingService withReadingBusyWait(ReadingBusyWait busyWait) {
+        this.readingBusy = Objects.requireNonNull(busyWait);
+        return this;
+    }
+
+    /**
+     * Task 0297: a page not read while the reading service answers (the outage check above found it up). With a wait
+     * left, the step's transaction rolls back and the job waits; after the last one the failure is the document's,
+     * told apart as READING_SERVICE_BUSY. Any other failure, or the switch off, is returned as it is.
+     */
+    private RuntimeException busyOrGaveUp(PipelineJob job, RuntimeException failure) {
+        if (!readingBusy.enabled() || !ReadingOutage.outageKind(failure)) return failure;
+        if (readingBusy.next(job).isPresent()) throw new WaitForBusyReading();
+        log.warn("PIPELINE_JOB_READING_BUSY_GAVE_UP job={} stage={} package={} waits={} lvCode={}", job.id(), job.stage(),
+                job.packageId(), ReadingBusyWait.waitsSoFar(job), LvErrorCode.PRC_012.code());
+        return ReadingBusyWait.gaveUp(failure);
+    }
+
+    /** Task 0297: the reading service is busy: the step's transaction rolls back and its job waits. */
+    static final class WaitForBusyReading extends RuntimeException {
+        WaitForBusyReading() {
+            super(ReadingBusyWait.WAITING_FOR_BUSY_READING, null, false, false);
+        }
+    }
+
+    /** Task 0297: the job waits its next delay, using no try; fenced by the claim number, as every result. */
+    private Outcome waitForBusyReading(PipelineJob job, CorrelationId correlationId) {
+        Duration delay = readingBusy.next(job).orElseThrow();
+        int wait = ReadingBusyWait.waitsSoFar(job) + 1;
+        String code = LvErrorCode.PRC_005.code();
+        String detail = readingBusy.detail(wait);
+        try {
+            transactions.inNewTransaction(() -> {
+                boolean saved = jobs.finish(job.id(), job.claimToken(), new PipelineJobRepository.Finish(
+                        PipelineJobStatus.WAITING_RETRY, job.attempts(), delay, code, detail, false, false, false));
+                if (!saved) throw new ClaimLost();
+                auditStatus(job, PipelineJobStatus.RUNNING, PipelineJobStatus.WAITING_RETRY, code, detail, correlationId);
+                return null;
+            });
+        } catch (ClaimLost lost) {
+            return Outcome.CLAIM_LOST;
+        }
+        log.info("PIPELINE_JOB_WAITING_FOR_BUSY_READING job={} stage={} package={} wait={} of={} delaySeconds={}", job.id(),
+                job.stage(), job.packageId(), wait, readingBusy.delays().size(), delay.toSeconds());
+        return Outcome.DONE;
     }
 
     /** Task 0270: the reading service is down: the step's transaction rolls back and its job waits for it. */

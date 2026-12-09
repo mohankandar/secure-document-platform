@@ -59,6 +59,16 @@ public class FindingEntity {
     /** Task 0163: the label phrase the own-label rule saw; never a value. */
     @Column(name = "label_words", length = 120)
     private String labelWords;
+
+    /** Task 0294: who or what made the last decision (AUTO:<rule> or an actor id), when, and why it was held then. */
+    @Column(name = "decided_by", length = 64)
+    private String decidedBy;
+
+    @Column(name = "decided_at")
+    private java.time.Instant decidedAt;
+
+    @Column(name = "held_reason", length = 32)
+    private String heldReason;
     @Column(name = "placed_by")
     private java.util.UUID placedBy;
     @Column(name = "placed_at")
@@ -142,6 +152,12 @@ public class FindingEntity {
     public String getPersonReason() { return personReason; }
     public String getLabelWords() { return labelWords; }
     public void setLabelWords(String labelWords) { this.labelWords = labelWords; }
+    public String getDecidedBy() { return decidedBy; }
+    public void setDecidedBy(String decidedBy) { this.decidedBy = decidedBy; }
+    public java.time.Instant getDecidedAt() { return decidedAt; }
+    public void setDecidedAt(java.time.Instant decidedAt) { this.decidedAt = decidedAt; }
+    public String getHeldReason() { return heldReason; }
+    public void setHeldReason(String heldReason) { this.heldReason = heldReason; }
     public void setPersonReason(String personReason) { this.personReason = personReason; }
     public java.util.UUID getPlacedBy() { return placedBy; }
     public void setPlacedBy(java.util.UUID placedBy) { this.placedBy = placedBy; }

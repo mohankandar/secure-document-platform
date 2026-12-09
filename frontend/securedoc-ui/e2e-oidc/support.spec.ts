@@ -133,6 +133,9 @@ async function openAs(page: Page, role: keyof typeof ROLES): Promise<Calls> {
       return json(region);
     }
     if (path === `/api/v1/packages/${PKG}/manual-fallback/submit`) return json({ packageId: PKG, status: 'SUBMITTED' });
+    // Task 0297: three cases stopped as too busy; Retry takes exactly the three counted.
+    if (path === '/api/v1/technical-exceptions/reading-busy') return json({ since: url.searchParams.get('since'), count: 3, more: false, lvCode: 'LV-PRC-012' });
+    if (path === '/api/v1/technical-exceptions/reading-busy/retry') return json({ retried: 3, notRetried: 0 }, 202);
     return json({});
   });
   await page.goto('/');
@@ -279,6 +282,33 @@ test('Platform Operations: Support and the problem page, but no Retry and no kee
   await expect(doCard.getByRole('button')).toHaveCount(0);
   await expect(doCard).toContainText('Retry is for IT Administrators');
   expect(calls.posts).toHaveLength(0);
+});
+
+test('Platform Operations: no retry of the cases stopped as too busy (task 0297)', async ({ page }) => {
+  await openAs(page, 'ops');
+  await openSupport(page);
+  await expect(page.getByTestId('busy-retry')).toHaveCount(0);
+});
+
+test('IT Administrator: count the cases stopped as too busy since a time, then retry exactly those (task 0297)', async ({ page }) => {
+  const calls = await openAs(page, 'it');
+  await openSupport(page);
+  const panel = page.getByTestId('busy-retry');
+  await panel.getByText('Retry cases stopped because the text reader was too busy').click();
+  const since = panel.getByLabel('Stopped since');
+  await since.fill('2026-12-09T00:30');
+  // Nothing is retried before the count is seen.
+  await expect(panel.getByRole('button', { name: /^Retry \d/ })).toHaveCount(0);
+  await panel.getByRole('button', { name: 'Count' }).click();
+  await expect(panel.getByTestId('busy-retry-count')).toHaveText('3 cases are stopped with LV-PRC-012 (text reader too busy) since then.');
+  await panel.getByRole('button', { name: 'Retry 3 cases' }).click();
+  await expect(panel.getByTestId('busy-retry-message')).toContainText('3 cases are being processed again.');
+  const posted = calls.posts.filter((c) => c.path === '/api/v1/technical-exceptions/reading-busy/retry');
+  expect(posted).toHaveLength(1);
+  expect(posted[0].body).toEqual({ since: new Date(2026, 11, 9, 0, 30).toISOString(), expectedCount: 3 });
+  // Changing the time drops the count: a retry always follows a fresh count.
+  await since.fill('2026-12-09T01:00');
+  await expect(panel.getByTestId('busy-retry-count')).toHaveCount(0);
 });
 
 async function continueManually(page: Page, role: 'processor' | 'supervisor') {

@@ -65,6 +65,12 @@ const CONNECTIONS = [
     fileShareRoot: '\\\\files01\\title\\inbound', acknowledgementMode: 'DURABLE_FILE_WRITE', enabled: false, healthStatus: 'DISABLED' }),
 ];
 
+// Task 0293: made-up field names and paths.
+const TRIGGER_FIELDS = [{ key: 'contract_number', label: 'Contract number', sensitive: false }, { key: 'member_ssn', label: 'Member SSN', sensitive: true }];
+const TRIGGER_VERSIONS = [{ version: 1, format: 'XML', pattern: '*.xml', fields: { contract_number: '/Package/Number' }, filesPath: null, fileNamePath: null,
+  documentIdPath: null, replacesPath: null, priorityPath: '/Package/Handling', priorityWords: { RUSH: 'URGENT' }, levelPath: null, levelWords: {},
+  entityCheckPath: null, entityCheckValue: null, restoredFrom: null, createdAt: minsAgo(60) }];
+
 const OVERVIEW = {
   generatedAt: minsAgo(0), providers: [],
   watchedFolder: {
@@ -105,6 +111,18 @@ async function openIntegrations(page: Page, calls: Call[], connections: readonly
     // Task 0021: the watched folder's level (Standard until Tenant IT changes it).
     if (url.pathname === '/api/v1/platform-admin/watched-folder/settings') {
       return json(request.method() === 'PUT' ? { folderKey: 'installed', sensitivityLevel: (calls.at(-1)!.body as { sensitivityLevel: string }).sensitivityLevel } : folderSettings);
+    }
+    // Task 0293: an entity folder's trigger file mapping (one saved version, then what is saved).
+    if (url.pathname === '/api/v1/platform-admin/watched-folders') return json([]);
+    if (url.pathname === '/api/v1/platform-admin/watched-folders/c-own/settings') return json({ folderKey: 'connection:c-own', sensitivityLevel: 'STANDARD' });
+    if (url.pathname === '/api/v1/platform-admin/watched-folders/c-own/trigger-mapping/fields') return json(TRIGGER_FIELDS);
+    if (url.pathname === '/api/v1/platform-admin/watched-folders/c-own/trigger-mapping/versions') return json(TRIGGER_VERSIONS);
+    if (url.pathname === '/api/v1/platform-admin/watched-folders/c-own/trigger-mapping') {
+      return json(request.method() === 'PUT' ? { ...(calls.at(-1)!.body as object), version: 2, createdAt: minsAgo(0) } : TRIGGER_VERSIONS[0]);
+    }
+    if (url.pathname === '/api/v1/platform-admin/watched-folders/c-own/trigger-mapping/test') {
+      return json({ refusalCode: null, refusedAt: null, priority: 'URGENT', level: null, files: ['a.pdf'], notFound: [],
+        fields: [{ key: 'contract_number', found: true, value: '4471200981', masked: false }, { key: 'member_ssn', found: true, value: null, masked: true }] });
     }
     if (url.pathname === '/api/v1/derived-deliveries/attention') return json(ATTENTION);
     if (url.pathname === '/api/v1/derived-deliveries/dd-1/technical-retry') return json({ ...ATTENTION[0], status: 'DELIVERED' });
@@ -482,3 +500,31 @@ if (process.env.P0022_PROOF) {
     await folder.screenshot({ path: '../../docs/work/compare/0022/a4-integrations-watched-folder-level-card-light-1440.png' });
   });
 }
+
+test('0293: an entity folder sets its trigger file, tests a sample (a sensitive value never shown) and saves a new version', async ({ page }) => {
+  const calls: Call[] = [];
+  const own = connection({ connectionId: 'c-own', name: 'Branch folder', providerType: 'WATCHED_FOLDER', fileShareRoot: 'D:\drops\branch' });
+  await openIntegrations(page, calls, [...CONNECTIONS, own]);
+  const section = page.getByTestId('trigger-file-settings');
+  await expect(section).toHaveCount(1);
+  await section.getByText('Trigger file · version 1').click();
+  await expect(section.getByLabel('Format')).toHaveValue('XML');
+  await expect(section.getByLabel('Contract number')).toHaveValue('/Package/Number');
+  await expect(section.getByLabel('Priority words')).toHaveValue('RUSH = URGENT');
+  await expect(section.getByRole('button', { name: 'Save as a new version' })).toBeDisabled();
+
+  await section.getByLabel('Member SSN').fill('/Package/Ssn');
+  await section.getByLabel('Sample trigger file').fill('<Package/>');
+  await section.getByRole('button', { name: 'Test', exact: true }).click();
+  const result = section.getByTestId('trigger-test-result');
+  await expect(result).toContainText('Contract number: 4471200981');
+  await expect(result).toContainText('Member SSN: found (sensitive, not shown)');
+  await expect(result).toContainText('Priority: URGENT');
+  const tested = calls.find((c) => c.path.endsWith('/trigger-mapping/test'))!;
+  expect((tested.body as { mapping: { fields: Record<string, string> } }).mapping.fields).toEqual({ contract_number: '/Package/Number', member_ssn: '/Package/Ssn' });
+
+  await section.getByRole('button', { name: 'Save as a new version' }).click();
+  await expect(page.getByText('Trigger file settings saved as version 2.', { exact: false })).toBeVisible();
+  const saved = calls.find((c) => c.method === 'PUT' && c.path.endsWith('/trigger-mapping'))!;
+  expect(saved.body).toMatchObject({ format: 'XML', pattern: '*.xml', priorityWords: { RUSH: 'URGENT' }, fields: { member_ssn: '/Package/Ssn' } });
+});

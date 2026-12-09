@@ -6,7 +6,7 @@ Meanings ending in "(to confirm)" are drafted from the code and wait for the own
 
 The links between the main tables are drawn in [RELATIONSHIPS.md](RELATIONSHIPS.md).
 
-126 tables, 1193 columns.
+128 tables, 1218 columns.
 
 ## LexaVault tables
 
@@ -39,6 +39,7 @@ The links between the main tables are drawn in [RELATIONSHIPS.md](RELATIONSHIPS.
 | [`document_intelligence_bundles`](#document_intelligence_bundles) | Retired by task 0117 (Document intelligence removed); kept for now, dropped later. Was: catalog of versioned document intelligence bundles (model, prompt, rule and threshold versions). |
 | [`document_packages`](#document_packages) | Cases: one row per document package taken in, grouping its documents through processing, review, export and deletion. |
 | [`document_page_routes`](#document_page_routes) | How each page of a document is read (fast text path or vision model) and why, deleted with its document, no page text. |
+| [`document_redaction_records`](#document_redaction_records) | The redaction record of one delivered document version (task 0294, R7): what was hidden and where, how each item was found, who or what decided it and why it was held, the pages a person finished and the checks on the delivered file. Written once at delivery, insert only, kept as long as audit rows. Never a value, a file name or a name read from the document. |
 | [`documents`](#documents) | The documents (PDF files) of each case, with their processing state. |
 | [`enterprise_identity_connection_history`](#enterprise_identity_connection_history) | Retired record of changes to the old per-entity sign-in connections, kept as the only history of who changed them, no code reads or writes it. |
 | [`export_destination_states`](#export_destination_states) | Current health of each export destination used by the export queue (no row means WORKING). Codes, ids and times only. |
@@ -97,6 +98,7 @@ The links between the main tables are drawn in [RELATIONSHIPS.md](RELATIONSHIPS.
 | [`vault_entries`](#vault_entries) | Sealed vault entries: one per document and artifact kind kept in the vault, with checksum, retention and legal hold. |
 | [`watched_folder_leases`](#watched_folder_leases) | Lease that lets only one server node scan the watched folder at a time, with a fencing token against stale owners. |
 | [`watched_folder_settings`](#watched_folder_settings) | Sensitivity level each watched folder gives the files it picks up, one row per entity and folder. |
+| [`watched_folder_trigger_mappings`](#watched_folder_trigger_mappings) | Each version of how one watched folder's trigger file is found and read (task 0293): the format, the file name or pattern, and where each of our fields is in the customer's file. Insert only: a save or a go-back adds a version; none is changed or deleted. |
 
 ## platform-core tables
 
@@ -749,7 +751,6 @@ Cases: one row per document package taken in, grouping its documents through pro
 | `dashboard_hidden_at` | timestamp with time zone |  |  | When a person hid the case from the dashboard, empty while it is shown. |
 | `dashboard_hidden_by` | uuid |  |  | The person who hid the case from the dashboard. |
 | `sensitivity_level` | character varying(32) | yes | `'STANDARD'::character varying` | Level sent by the source and passed on at export, never changed by LexaVault: STANDARD, CONFIDENTIAL or HIGHLY_CONFIDENTIAL. |
-| `intake_type` | character varying(20) | yes | `'LIVE'::character varying` | The intake type of the source that made the case (task 0307), written once when the case is made and never changed: LIVE (the default, every upload and every case made before 0307) or MIGRATION. Reprocessing reads it, so a migration case is never routed under a live-only rule. |
 
 - Primary key: `id`
 - Foreign keys:
@@ -782,6 +783,33 @@ How each page of a document is read (fast text path or vision model) and why, de
 - Foreign keys:
   - `document_id` → `documents` (id), on delete cascade
   - `tenant_id` → `tenants` (id)
+
+### document_redaction_records
+
+The redaction record of one delivered document version (task 0294, R7): what was hidden and where, how each item was found, who or what decided it and why it was held, the pages a person finished and the checks on the delivered file. Written once at delivery, insert only, kept as long as audit rows. Never a value, a file name or a name read from the document.
+
+| Column | Type | Required | Default | Meaning |
+|---|---|---|---|---|
+| `id` | uuid | yes |  | The record's id. |
+| `tenant_id` | uuid | yes |  | The entity (tenant) the document belongs to. No foreign key: the record outlives a purge. |
+| `package_id` | uuid | yes |  | The case (package) the document was delivered in. No foreign key: the record outlives the case's purge. |
+| `document_id` | uuid | yes |  | The delivered document. No foreign key: the record outlives the document's purge. |
+| `export_cycle` | integer | yes |  | The case's delivery cycle that delivered this version; a redelivered version gets its own record. |
+| `page_count` | integer |  |  | Pages in the delivered file. |
+| `file_sha256` | character varying(128) | yes |  | Checksum of the delivered file, in the algorithm named by file_checksum_algorithm. |
+| `file_checksum_algorithm` | character varying(16) | yes |  | The checksum's algorithm (SHA-256). |
+| `file_size` | bigint | yes |  | Size of the delivered file in bytes. |
+| `destination` | character varying(64) | yes |  | The kind of destination it was delivered to (as the delivery submission names it), never an address. |
+| `delivered_at` | timestamp with time zone | yes |  | When the destination acknowledged the delivery. |
+| `format_version` | integer | yes |  | The version of the record's layout (1 for task 0294), so a later layout can still read older records. |
+| `body` | text | yes |  | The record's items, pages a person finished and checks, as JSON (layout: format_version). Kinds, pages, places, how found and decisions only, never a value. |
+| `record_sha256` | character varying(64) | yes |  | SHA-256 of the record's own content (header and body), so a copy handed to an auditor can be matched to the stored one. |
+| `created_at` | timestamp with time zone | yes |  | When the record was written. |
+
+- Primary key: `id`
+- Indexes:
+  - `idx_document_redaction_records_tenant_package`: `btree (tenant_id, package_id)`
+  - `uq_document_redaction_records_doc_cycle` (unique): `btree (document_id, export_cycle)`
 
 ### documents
 
@@ -998,6 +1026,9 @@ Sensitive information found in documents, one row per item with its place on the
 | `placed_by` | uuid |  |  | The person who placed or drew the box, empty when LexaVault placed it. |
 | `placed_at` | timestamp with time zone |  |  | When the person placed or drew the box. |
 | `label_words` | character varying(120) |  |  | The label phrase the own-label rule saw for this finding (task 0163), for example Account no. or Date of birth, as printed; never a value. Empty when it had no label, and for findings saved before 0163. |
+| `decided_by` | character varying(64) |  |  | Who or what made the last decision on this finding (task 0294): AUTO:<rule> for an automatic decision (AUTO:CONFIDENCE_POLICY), else the deciding person's actor id. Empty while undecided, and for findings decided before task 0294 (the redaction record then says 'not recorded'). |
+| `decided_at` | timestamp with time zone |  |  | When the last decision on this finding was made (task 0294). Empty while undecided and for findings decided before task 0294. |
+| `held_reason` | character varying(32) |  |  | Why the finding was held for a person, as it was when the person decided it (task 0294): LOW_CONFIDENCE, LOCATION_UNCERTAIN or POLICY_REVIEW. Empty for a finding never held (decided automatically) and for findings decided before task 0294. |
 | `redaction_style` | character varying(32) |  |  | Redaction style in force when the document was searched, such as KEEP_LAST_FOUR, empty means removed in full. |
 | `found_by` | character varying(64) |  |  | Which path(s) found it, names joined by +, such as TEXT, VISION or SIGNATURE, empty for older and person-drawn findings. |
 | `ai_models` | character varying(2000) |  |  | The AI model(s) that took part in finding it, names and versions only, empty when no model took part. |
@@ -1029,6 +1060,7 @@ What the watched folder intake saw for each drop: waiting, accepted, refused or 
 | `visible_after` | timestamp with time zone | yes |  | Time before which a drop still waiting for its trigger file is left out of the intake list. |
 | `updated_at` | timestamp with time zone | yes |  | When the row last changed. |
 | `folder_disposition` | character varying(30) |  |  | Where the drop's folder went after this record (task 0227): MOVED (out of the incoming root), LEFT, COPIED, NOT_APPLIED or FAILED. Null when not known (records from before 0227, or a crash between the record and the move); only MOVED lets the same drop be a new case. |
+| `trigger_mapping_version` | integer |  |  | The trigger mapping version this drop was read with (task 0293); empty: the installed default. |
 
 - Primary key: `id`
 - Foreign keys:
@@ -1095,7 +1127,6 @@ Each entity's configured connections to senders (intake sources) and destination
 | `polling_time_zone` | character varying(80) |  |  | Time zone of the daily polling time. |
 | `polling_batch_limit` | integer |  |  | Most packages taken in one polling run. |
 | `allowed_hosts` | character varying(2000) |  |  | Host names the IT Administrator allows this connection to reach although internal or plain http, comma-separated, empty for none. |
-| `intake_type` | character varying(20) | yes | `'LIVE'::character varying` | For an inbound source (push API, polling, scanner, an entity's watched folder), what it brings (task 0307): LIVE (today's work, the default) or MIGRATION (documents from the old system, already delivered years ago; a case made from them is never routed under a live-only rule). Set by an admin in Admin, Integrations; audited. Ignored on an outbound connection. |
 | `destination_settings` | text |  |  | JSON settings added to the destination's published profile (profile, token address, client id, field mapping), no secret. |
 
 - Primary key: `id`
@@ -1799,7 +1830,6 @@ Rules that split pages carrying a marker (barcode, QR code or text) into separat
 | `enabled` | boolean | yes | `true` | True when the rule is applied. |
 | `created_at` | timestamp with time zone | yes |  | When the rule was created. |
 | `updated_at` | timestamp with time zone | yes |  | When the rule last changed. |
-| `applies_to` | character varying(20) | yes | `'LIVE_ONLY'::character varying` | Which cases the rule may route, by the case's intake type (task 0307): LIVE_ONLY (the default, and every rule made before 0307), MIGRATION_ONLY or BOTH. A migration case is never routed under a LIVE_ONLY rule; the audit then says routing skipped: migration. |
 
 - Primary key: `id`
 - Foreign keys:
@@ -2034,7 +2064,7 @@ LexaVault's own row per entity (a customer's business unit), mirrored from its p
 - Primary key: `id`
 - Indexes:
   - `tenants_slug_key` (unique): `btree (slug)`
-- Referenced by: `access_requests`, `artifacts`, `branding_configurations`, `bulk_sources`, `case_instructions`, `case_page_settings`, `case_priorities`, `dashboard_column_settings`, `document_packages`, `document_page_routes`, `documents`, `export_destination_states`, `export_reachability_alerts`, `export_retention_periods`, `findings`, `intake_observations`, `intake_refusals`, `label_spelling_counts`, `label_spelling_documents`, `notification_mail_settings`, `notification_people`, `notification_published`, `package_export_records`, `package_lifecycles`, `package_processing_intelligence_snapshots`, `package_processing_leases`, `package_rejections`, `person_last_entity`, `pipeline_jobs`, `processing_storage_assignments`, `processing_storage_cycle_pins`, `reading_fallback_days`, `reporting_dimension_definitions`, `reporting_package_dimensions`, `reporting_package_events`, `reporting_package_facts`, `reporting_tenant_settings`, `review_tasks`, `source_priorities`, `stored_files`, `tenant_capabilities`, `tenant_document_intelligence_policies`, `tenant_license_assignments`, `tenant_license_records`, `tenant_lifecycle_policies`, `tenant_oidc_group_grants`, `tenant_redaction_catalog`, `tenant_redaction_policies`, `tenant_regulation_packs`, `user_case_view`, `vault_entries`, `watched_folder_settings`
+- Referenced by: `access_requests`, `artifacts`, `branding_configurations`, `bulk_sources`, `case_instructions`, `case_page_settings`, `case_priorities`, `dashboard_column_settings`, `document_packages`, `document_page_routes`, `documents`, `export_destination_states`, `export_reachability_alerts`, `export_retention_periods`, `findings`, `intake_observations`, `intake_refusals`, `label_spelling_counts`, `label_spelling_documents`, `notification_mail_settings`, `notification_people`, `notification_published`, `package_export_records`, `package_lifecycles`, `package_processing_intelligence_snapshots`, `package_processing_leases`, `package_rejections`, `person_last_entity`, `pipeline_jobs`, `processing_storage_assignments`, `processing_storage_cycle_pins`, `reading_fallback_days`, `reporting_dimension_definitions`, `reporting_package_dimensions`, `reporting_package_events`, `reporting_package_facts`, `reporting_tenant_settings`, `review_tasks`, `source_priorities`, `stored_files`, `tenant_capabilities`, `tenant_document_intelligence_policies`, `tenant_license_assignments`, `tenant_license_records`, `tenant_lifecycle_policies`, `tenant_oidc_group_grants`, `tenant_redaction_catalog`, `tenant_redaction_policies`, `tenant_regulation_packs`, `user_case_view`, `vault_entries`, `watched_folder_settings`, `watched_folder_trigger_mappings`
 
 ### user_case_view
 
@@ -2118,11 +2148,31 @@ Sensitivity level each watched folder gives the files it picks up, one row per e
 | `sensitivity_level` | character varying(32) | yes | `'STANDARD'::character varying` | Level given to the folder's files: STANDARD, CONFIDENTIAL or HIGHLY_CONFIDENTIAL. |
 | `updated_by` | uuid |  |  | Actor id of the person who last changed the setting. |
 | `updated_at` | timestamp with time zone | yes |  | When the setting last changed. |
-| `intake_type` | character varying(20) | yes | `'LIVE'::character varying` | What the folder brings (task 0307): LIVE (the default) or MIGRATION (documents from the old system, already delivered years ago). Used for the installed folder, which has no integration_connections row; an entity's own folder takes its connection's intake_type. |
+| `trigger_mapping_version` | integer |  |  | The version of watched_folder_trigger_mappings this folder uses (task 0293); empty: the installed trigger file name, read as LexaVault JSON. |
 
 - Primary key: `tenant_id`, `folder_key`
 - Foreign keys:
   - `tenant_id` → `tenants` (id)
+
+### watched_folder_trigger_mappings
+
+Each version of how one watched folder's trigger file is found and read (task 0293): the format, the file name or pattern, and where each of our fields is in the customer's file. Insert only: a save or a go-back adds a version; none is changed or deleted.
+
+| Column | Type | Required | Default | Meaning |
+|---|---|---|---|---|
+| `tenant_id` | uuid | yes |  | The entity (tenant) the folder belongs to. |
+| `folder_key` | character varying(64) | yes |  | The watched folder, as in watched_folder_settings.folder_key. |
+| `version` | integer | yes |  | The version number, 1 upwards per folder. |
+| `format` | character varying(16) | yes |  | LEXAVAULT_JSON (our own form, the default), JSON (the customer's, read by JSON Pointer), XML (the customer's, read by XPath 1.0) or MARKER (a file whose content is not read). |
+| `trigger_pattern` | character varying(120) | yes |  | The trigger file's name, or a pattern with one * (for example *.xml); exactly one file in a drop may match. |
+| `mapping` | text | yes |  | The paths as JSON: each case field key to its path, the file list and per-file paths, priority and level paths with their word tables, the entity check. Paths and words only, never a document value. |
+| `restored_from` | integer |  |  | For a go-back, the earlier version this one copies; empty for a save. |
+| `created_by` | uuid |  |  | The user who saved this version. |
+| `created_at` | timestamp with time zone | yes |  | When this version was saved. |
+
+- Primary key: `tenant_id`, `folder_key`, `version`
+- Foreign keys:
+  - `tenant_id` → `tenants` (id), on delete cascade
 
 ## platform-core tables, in detail
 

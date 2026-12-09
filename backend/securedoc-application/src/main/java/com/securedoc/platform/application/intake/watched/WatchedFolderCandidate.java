@@ -12,7 +12,11 @@ public record WatchedFolderCandidate(
         Map<String,String> metadata,
         List<WatchedFolderDocument> documents,
         /* Task 0073: the trigger file's, or null. */
-        com.securedoc.platform.domain.pipeline.PipelinePriority priority
+        com.securedoc.platform.domain.pipeline.PipelinePriority priority,
+        /* Task 0293: the level the folder's mapped trigger file gave, or null (the folder's level). */
+        com.securedoc.platform.domain.document.SensitivityLevel level,
+        /* Task 0293: the trigger mapping version the drop was read with, or null (the installed default). */
+        Integer triggerMappingVersion
 ) {
     /** Task 0061: case field values are in no text form of this. */
     @Override
@@ -24,6 +28,20 @@ public record WatchedFolderCandidate(
                                   IntakeRejectionCode rejectionCode, Map<String,String> businessIdentifiers,
                                   Map<String,String> metadata, List<WatchedFolderDocument> documents) {
         this(sourceReference, triggerPresent, manifestValid, rejectionCode, businessIdentifiers, metadata, documents, null);
+    }
+
+    public WatchedFolderCandidate(String sourceReference, boolean triggerPresent, boolean manifestValid,
+                                  IntakeRejectionCode rejectionCode, Map<String,String> businessIdentifiers,
+                                  Map<String,String> metadata, List<WatchedFolderDocument> documents,
+                                  com.securedoc.platform.domain.pipeline.PipelinePriority priority) {
+        this(sourceReference, triggerPresent, manifestValid, rejectionCode, businessIdentifiers, metadata, documents,
+                priority, null, null);
+    }
+
+    /** Task 0293: the same, read with the given mapping version. */
+    public WatchedFolderCandidate withTriggerMappingVersion(Integer version) {
+        return new WatchedFolderCandidate(sourceReference, triggerPresent, manifestValid, rejectionCode,
+                businessIdentifiers, metadata, documents, priority, level, version);
     }
 
     public WatchedFolderCandidate {

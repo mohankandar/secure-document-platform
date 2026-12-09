@@ -92,6 +92,12 @@ public final class FindingLocationMapper {
             WholeLineDate date = mrzDateInWholeLineWord(page, startOffset, endOffset);
             if (date != null) return date.box();
         }
+        // Task 0291: a value of a confirmed zone, its share of its line by the line's own count (30, 36 or 44).
+        if (com.securedoc.platform.application.port.out.SensitiveDataDetectionPort.MRZ_ZONE_DETECTOR.equals(detectorName)) {
+            Optional<FindingLocation.BoundingBox> share = resolveMrzShare(page, startOffset, endOffset,
+                    n -> n == 30 || n == 36 || n == 44);
+            if (share.isPresent()) return share;
+        }
         if (com.securedoc.platform.application.port.out.SensitiveDataDetectionPort.MRZ_WORD_DETECTOR.equals(detectorName)) {
             Optional<FindingLocation.BoundingBox> share = resolveMrzWordBox(page, startOffset, endOffset);
             if (share.isPresent()) return share;
@@ -269,6 +275,16 @@ public final class FindingLocationMapper {
      * each keep their own height). Empty unless the line holds exactly 44 characters and has spans.
      */
     public static Optional<FindingLocation.BoundingBox> resolveMrzBox(PageText page, int startOffset, int endOffset) {
+        int lineCharacters = com.securedoc.platform.application.port.out.SensitiveDataDetectionPort.MRZ_LINE_CHARACTERS;
+        return resolveMrzShare(page, startOffset, endOffset, n -> n == lineCharacters);
+    }
+
+    /**
+     * Task 0291: {@link #resolveMrzBox} for a line of any count {@code lineCount} accepts: the line's characters as read
+     * are its printed characters (a confirmed zone's check digits prove it), each 1/count of its width.
+     */
+    static Optional<FindingLocation.BoundingBox> resolveMrzShare(PageText page, int startOffset, int endOffset,
+                                                                 java.util.function.IntPredicate lineCount) {
         if (page == null || page.spans().isEmpty() || endOffset <= startOffset) return Optional.empty();
         String text = page.text();
         if (startOffset < 0 || endOffset > text.length()) return Optional.empty();
@@ -287,8 +303,8 @@ public final class FindingLocationMapper {
             }
             characters++;
         }
-        int lineCharacters = com.securedoc.platform.application.port.out.SensitiveDataDetectionPort.MRZ_LINE_CHARACTERS;
-        if (characters != lineCharacters || first < 0) return Optional.empty();
+        if (!lineCount.test(characters) || first < 0) return Optional.empty();
+        int lineCharacters = characters;
         double lineLeft = Double.MAX_VALUE;
         double lineRight = -Double.MAX_VALUE;
         double top = Double.MAX_VALUE;

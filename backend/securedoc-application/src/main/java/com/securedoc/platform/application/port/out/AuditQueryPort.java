@@ -25,4 +25,12 @@ public interface AuditQueryPort {
     default Set<String> findingsDecidedByAPerson(TenantId tenantId, String caseId) {
         return Set.of();
     }
+
+    /**
+     * Task 0294: the audit rows of one case with these actions, oldest first (at most 5,000), for the redaction record:
+     * who decided each item, the pages a person finished and the checks on each document. This default knows none.
+     */
+    default List<AuditRecordSummary> caseRecords(TenantId tenantId, String caseId, Set<String> actions) {
+        return List.of();
+    }
 }

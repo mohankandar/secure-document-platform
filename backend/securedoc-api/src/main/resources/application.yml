@@ -349,6 +349,9 @@ securedoc:
     # step) or newer by a contract step; newer by expand steps only is accepted (docs/install/SCHEMA_STEP.md). It reads
     # the changelog history, which the schema step's --runtime-user lets the app's account read. Off: no check.
     app-check: ${SECUREDOC_SCHEMA_APP_CHECK:true}
+    # Task 0284 (rolling patch): this release also starts when the only changesets it lacks are labelled contract (run
+    # once every server runs it). Off: those refuse, exactly as task 0276.
+    contract-pending: ${SECUREDOC_SCHEMA_CONTRACT_PENDING:true}
   secrets:
     # Task 0059: the folder of secrets named file:LEXAVAULT_SECRET_... (empty: only env: secrets).
     directory: ${SECUREDOC_SECRETS_DIRECTORY:}

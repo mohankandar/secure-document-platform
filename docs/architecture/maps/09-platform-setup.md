@@ -45,8 +45,11 @@ _Built from commit 336cdc2 by a line-by-line read. Update this file in the same 
    → `FirstEntityCommand.run` (`api/identity/FirstEntityCommand.java:29`) → `EntitySlotService.activateFirst`
    (`api/identity/EntitySlotService.java:177`) → exit 0/2/1 via `System.exit` (`FirstEntityCommand.java:40`).
    While this option is present the work gate takes no work (`api/protection/EraseLogWorkGate.java:32-34`).
-5. App start: `SecureDocumentPlatformApplication.main` (`api/SecureDocumentPlatformApplication.java:18-25`) adds
-   `StartupFailureLogger` and `DeliveryTypeCheck`; Liquibase/Flyway are off (`application.yml:20-21`, `:46-47`);
+5. App start: `SecureDocumentPlatformApplication.main` (`api/SecureDocumentPlatformApplication.java:18-25`; its
+   `application()` `:27-34`) adds `StartupFailureLogger` and `DeliveryTypeCheck`. Task 0278: as a Windows service (procrun,
+   jvm mode) `--lexavault.service=start` starts the app and waits (`api/WindowsService.java`, `start` and
+   `runUntilStopped`), `--lexavault.service=stop` only signals it (a latch in the system properties, shared across the
+   launcher's class loaders); without either argument nothing changes. Scripts: `install/windows-service/`; Liquibase/Flyway are off (`application.yml:20-21`, `:46-47`);
    platform-licensing-spring refuses a start without a valid licence (comment `api/licensing/PlatformLicensingConfig.java:15-16`;
    test `FreshDatabaseStartPostgresTest.theAppRefusesToStartWithoutAValidLicence`).
 
@@ -195,7 +198,8 @@ and manual-fallback audit records (`:131-167`), watched-folder status (`WatchedF
 | Scheduled scan of each entity's own folder | `EntityWatchedFolderScheduler.scheduledScan` `:94` (same interval) | per-folder lease, path rule, safety stop, licence stop, scan | Spring scheduler | only with `securedoc.intake.watched-folder.per-entity=true` (task 0274) |
 | Licence reader thread | `PlatformLicence.start` `:92` | read licence every 10 s, then `recordWaiting` | `PlatformLicensingConfig.java:36-38` | IN USE |
 | `--activate-first-entity` | `FirstEntityCommand.java:29` | first entity | `scripts/Invoke-LexaVault-FirstEntity.*` | IN USE |
-| `SchemaStep apply/status/customer-installed` | `SchemaStep.java:111` | schema | scripts, CI, INSTALL.md | IN USE |
+| `SchemaStep apply/status/customer-installed` | `SchemaStep.java:117` | schema | scripts, CI, INSTALL.md | IN USE |
+| `SchemaStep apply --expand-only` / `check-app` (task 0284) | `SchemaStep.java:135`, `:153`; `backend/securedoc-api/src/main/java/com/securedoc/install/RollingSchema.java:41` (expand only: refused when a pending app changeset is neither `expand` nor `contract` or a platform run has a pending migration; then Liquibase with label filter `expand`), `:80` (check-app: `AppSchemaCheck.verdict`, exit 0 / 3 `WOULD_NOT_START` `:31`) | schema | `install/cluster/Invoke-LexaVaultRollingPatch.ps1`, `docs/install/SCHEMA_STEP.md`, `CLUSTER.md` section 5 | IN USE (test: RollingSchemaPostgresTest) |
 | `DemoStep apply/installed` | `DemoStep.java:114` | demo entity | `scripts/lib/LexaVaultTools.ps1:138,185` | IN USE (dev only) |
 | `IdentityMigration plan/apply` | `IdentityMigration.java:82` | old identity rows → idn_ | `scripts/Invoke-LexaVault-IdentityMigration.*` | IN USE (upgrade only) |
 | `DataDictionary write/check` | `DataDictionary.java:93` | dictionary docs | CI, `scripts/Update-LexaVault-DataDictionary.*` | IN USE |
@@ -238,7 +242,8 @@ and manual-fallback audit records (`:131-167`), watched-folder status (`WatchedF
 | `server.shutdown` (`SECUREDOC_SERVER_SHUTDOWN`, graceful) and `spring.lifecycle.timeout-per-shutdown-phase` (`SECUREDOC_SERVER_SHUTDOWN_TIMEOUT`, 30s) | `application.yml:5-9`, `:14-16` | Spring | task 0275: a stop waits for requests in progress up to the timeout; `immediate` cuts them (task 0056's choice, the other position); another value: no start. Named on `STARTUP_SETTINGS` as `stop=` (`API/observability/OperationsLogLines.java:80-82`). Test: Task0275GracefulStopTest (both positions on an embedded Tomcat) | IN USE |
 | `securedoc.logging.environment/node-id` | `application.yml:110-111`, local `:25-27` | `logback-*.xml`, work folder, leases, per-server notices | log fields; task 0273: empty or `unknown` → host-port (`api/config/NodeIdentityDefaults.java:47-56`, registered in `META-INF/spring.factories`) | IN USE |
 | `securedoc.cluster.run-once` (true) | `application.yml:349` | `api/platform/RunOnce.java:32` | task 0273: purge and expiry jobs on one server at a time | IN USE |
-| `securedoc.schema.app-check` (`SECUREDOC_SCHEMA_APP_CHECK`, true) | `application.yml:342` | `api/config/AppSchemaCheck.java:73-83`, rule `api/config/AppSchemaCompatibility.java`, STARTUP_SETTINGS `api/observability/OperationsLogLines.java:80` | task 0276: at start, refuse a database whose app changelog is older (`APP_SCHEMA_OLDER`), newer by a step not labelled `expand` (`APP_SCHEMA_NEWER`) or unreadable (`APP_SCHEMA_UNREADABLE`); the expand/contract rule is in `docs/install/SCHEMA_STEP.md`. Tests `AppSchemaCompatibilityTest`, `AppSchemaCheckTest`, `AppSchemaCheckPostgresTest` | IN USE |
+| `securedoc.schema.app-check` (`SECUREDOC_SCHEMA_APP_CHECK`, true) | `application.yml:351` | `api/config/AppSchemaCheck.java:73-83`, rule `api/config/AppSchemaCompatibility.java`, STARTUP_SETTINGS `api/observability/OperationsLogLines.java:80` | task 0276: at start, refuse a database whose app changelog is older (`APP_SCHEMA_OLDER`), newer by a step not labelled `expand` (`APP_SCHEMA_NEWER`) or unreadable (`APP_SCHEMA_UNREADABLE`); the expand/contract rule is in `docs/install/SCHEMA_STEP.md`. Tests `AppSchemaCompatibilityTest`, `AppSchemaCheckTest`, `AppSchemaCheckPostgresTest` | IN USE |
+| `securedoc.schema.contract-pending` (`SECUREDOC_SCHEMA_CONTRACT_PENDING`, true) | `application.yml:354` | `api/config/AppSchemaCheck.java:91` (switch), `:96` (`verdict`: off turns `OLDER_CONTRACT_PENDING` into `OLDER`), `:112` (WARN `state=contract-pending`); rule `AppSchemaCompatibility.java:97` (every missing changeset labelled `contract`, label `:48`); STARTUP_SETTINGS `OperationsLogLines.java:96` `contractPending=on|off` | task 0284 (rolling patch): a release starts before its contract step; off = task 0276 exactly. Tests `AppSchemaCompatibilityTest` (contract cases), `AppSchemaCheckTest.contractPendingStartsWithTheSwitchOnAndRefusesWithItOff`, `OperationsLogLinesTest.theSettingsLineNamesTheContractPendingSwitch` | IN USE (switch) |
 | `securedoc.secrets.directory` | `application.yml:328` | AppSecretResolver (notifications area) | file secrets | IN USE |
 | Profile `local` | `application-local.yml` | start scripts (`Start-LexaVault-Local.ps1:393`, perf scripts, test-tools) | dev DB, LOCAL mode, Liquibase on, watched folder on, local delivery, AI warm-up | IN USE |
 | Profile `oidc-local` | `application-oidc-local.yml` | `Start-LexaVault-OIDC.ps1:351` | OIDC with local Keycloak | IN USE |
@@ -318,6 +323,7 @@ and manual-fallback audit records (`:131-167`), watched-folder status (`WatchedF
 |---|---|
 | SchemaStepTest | refusals without DB; platform runs have own histories; startup never runs Flyway |
 | SchemaStepPostgresTest | fresh DB + rerun; runtime user rights exact; audit trail insert-only; owner refused; upgrades from identity v1/v2/v3, licensing v1 |
+| RollingSchemaPostgresTest | task 0284: check-app match / newer expand starts / newer contract would not start; expand-only with nothing pending grants; an unlabelled pending changeset or a pending platform migration refuses expand-only |
 | SchemaAtStartTest | installed app runs no schema change; local start does |
 | CaseFieldCarryOverPostgresTest | fields, values, links moved, old tables gone |
 | CaseFieldsAppPostgresTest | case fields in the running app (sensitive values, search, locks, local start without key service) |

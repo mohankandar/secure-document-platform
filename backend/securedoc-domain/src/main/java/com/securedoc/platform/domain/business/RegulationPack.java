@@ -14,6 +14,7 @@ import static com.securedoc.platform.domain.finding.EntityType.DATE_OF_BIRTH;
 import static com.securedoc.platform.domain.finding.EntityType.DRIVERS_LICENSE_NUMBER;
 import static com.securedoc.platform.domain.finding.EntityType.EIN;
 import static com.securedoc.platform.domain.finding.EntityType.ITIN;
+import static com.securedoc.platform.domain.finding.EntityType.NATIONAL_ID_NUMBER;
 import static com.securedoc.platform.domain.finding.EntityType.PASSPORT_NUMBER;
 import static com.securedoc.platform.domain.finding.EntityType.PIN;
 import static com.securedoc.platform.domain.finding.EntityType.SSN;
@@ -25,11 +26,11 @@ import static com.securedoc.platform.domain.finding.EntityType.SSN;
 public enum RegulationPack {
     GLBA("GLBA / financial",
             "Customer financial information: Social Security Numbers, tax IDs (ITIN, EIN), dates of birth, bank account and routing "
-                    + "numbers, card numbers, card security codes, PINs, credit scores, driver’s license and "
-                    + "passport numbers.",
+                    + "numbers, card numbers, card security codes, PINs, credit scores, driver’s license, "
+                    + "passport and national ID numbers.",
             "Names, addresses, income, balances and loan terms are not found.",
             SSN, ITIN, EIN, DATE_OF_BIRTH, BANK_ACCOUNT_NUMBER, BANK_ROUTING_NUMBER, CREDIT_CARD_NUMBER, CREDIT_SCORE,
-            DRIVERS_LICENSE_NUMBER, PASSPORT_NUMBER, CVV, PIN),
+            DRIVERS_LICENSE_NUMBER, PASSPORT_NUMBER, NATIONAL_ID_NUMBER, CVV, PIN),
     PCI_DSS("PCI DSS",
             "Payment card data: full card numbers, card security codes (CVV) and PINs. All three are locked items, "
                     + "always removed in full.",
@@ -37,11 +38,11 @@ public enum RegulationPack {
             CREDIT_CARD_NUMBER, CVV, PIN),
     HIPAA("HIPAA",
             "The HIPAA identifiers that LexaVault finds: Social Security Numbers, ITINs, dates of birth, bank account "
-                    + "and card numbers, driver’s license and passport numbers.",
+                    + "and card numbers, driver’s license, passport and national ID numbers.",
             "Names, addresses, phone numbers, emails, medical record and health plan numbers, other dates, photos and "
                     + "the remaining HIPAA identifiers are not found.",
             SSN, ITIN, DATE_OF_BIRTH, BANK_ACCOUNT_NUMBER, CREDIT_CARD_NUMBER, DRIVERS_LICENSE_NUMBER,
-            PASSPORT_NUMBER),
+            PASSPORT_NUMBER, NATIONAL_ID_NUMBER),
     FRCP_5_2("FRCP 5.2 (court filings)",
             "Federal court filings: Social Security and taxpayer numbers (SSN, ITIN, EIN), dates of birth, bank "
                     + "account and card numbers. The rule allows the last four digits of these numbers; here never of a "

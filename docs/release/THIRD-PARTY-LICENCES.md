@@ -8,8 +8,9 @@ Sources:
 - lock: `frontend/securedoc-ui/package-lock.json`
 - requirements: `reading-service/requirements-doctr.txt`
 - models: `reading-service/reading_service.py DOCTR_MODELS`
+- downloads: `install/windows-service/downloads.json`
 
-Packages: 177 (maven 119, npm 15, pip 41, model 2). Flagged: 0.
+Packages: 178 (maven 119, npm 15, pip 41, model 2, download 1). Flagged: 0.
 
 ## Flagged (a person checks each before a release)
 
@@ -226,3 +227,9 @@ None.
 |---|---|---|---|
 | fast_base (docTR (Mindee, France)) | v0.8.1 | Apache-2.0 | https://doctr-static.mindee.com/models?id=v0.8.1/fast_base-688a8b34.pt&src=0 |
 | crnn_vgg16_bn (docTR (Mindee, France)) | v0.12.0 | Apache-2.0 | https://doctr-static.mindee.com/models?id=v0.12.0/crnn_vgg16_bn-0417f351.pt&src=0 |
+
+## Downloaded by the customer at install time (not in the package)
+
+| Package | Version | Licence | Source |
+|---|---|---|---|
+| Apache Commons Daemon procrun (prunsrv.exe, amd64) (The Apache Software Foundation (US)) | 1.6.1 | Apache-2.0 | https://commons.apache.org/proper/commons-daemon/download_daemon.cgi |

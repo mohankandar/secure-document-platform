@@ -90,7 +90,7 @@ class RedactionCatalogSaveTest {
         var change = PolicyHistory.parseSensitive(lastDetail());
         assertTrue(change.previousRecorded());
         assertEquals(4, change.now().packs().size());
-        assertEquals(7, change.previous().keepLastFour().size());
+        assertEquals(8, change.previous().keepLastFour().size()); // task 0291: the national ID number too
         assertEquals(List.of("Redacted without review at: 50% → 51%"), PolicyHistory.changeLines(change));
         assertEquals("FRCP 5.2 (court filings)", PolicyHistory.packName("FRCP_5_2"));
     }
