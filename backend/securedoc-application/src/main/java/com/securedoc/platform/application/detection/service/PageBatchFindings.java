@@ -30,7 +30,13 @@ final class PageBatchFindings {
     /** A finding before the entity's confidence policy. */
     record Candidate(EntityType type, FindingLocation location, double confidence, DetectorSource source,
                      FindingOrigin origin, com.securedoc.platform.domain.finding.FindingPlacement placement,
-                     String valueFingerprint) {
+                     String valueFingerprint, String kindKey) {
+        /** Task 0317: no kind key (every built-in kind). */
+        Candidate(EntityType type, FindingLocation location, double confidence, DetectorSource source, FindingOrigin origin,
+                  com.securedoc.platform.domain.finding.FindingPlacement placement, String valueFingerprint) {
+            this(type, location, confidence, source, origin, placement, valueFingerprint, null);
+        }
+
         /** Task 0313: no fingerprint (every finding but an SSN's or ITIN's, and any before task 0313). */
         Candidate(EntityType type, FindingLocation location, double confidence, DetectorSource source, FindingOrigin origin,
                   com.securedoc.platform.domain.finding.FindingPlacement placement) {
@@ -44,7 +50,9 @@ final class PageBatchFindings {
 
         static Candidate of(Finding finding) {
             return new Candidate(finding.entityType(), finding.location(), finding.confidence().value(),
-                    finding.detectorSource(), finding.origin(), finding.placement(), finding.valueFingerprint());
+                    finding.detectorSource(), finding.origin(), finding.placement(), finding.valueFingerprint(),
+                    finding.entityType() == EntityType.CUSTOM && !finding.kind().equals(EntityType.CUSTOM.name())
+                            ? finding.kind() : null);
         }
 
         /** No offsets and no box: a page-level finding for a person. */
@@ -53,7 +61,7 @@ final class PageBatchFindings {
         }
 
         boolean samePlace(Candidate other) {
-            return type == other.type && location.pageNumber() == other.location.pageNumber()
+            return type == other.type && java.util.Objects.equals(kindKey, other.kindKey) && location.pageNumber() == other.location.pageNumber()
                     && location.startOffset() < other.location.endOffset()
                     && other.location.startOffset() < location.endOffset();
         }
@@ -99,6 +107,10 @@ final class PageBatchFindings {
         // Task 0313: at the end, so a result written before it can still be read.
         for (Candidate c : result.candidates()) {
             PageBatchFiles.writeText(out, orEmpty(c.valueFingerprint()));
+        }
+        // Task 0317: at the end, so a result written before it can still be read.
+        for (Candidate c : result.candidates()) {
+            PageBatchFiles.writeText(out, orEmpty(c.kindKey()));
         }
     }
 
@@ -147,6 +159,14 @@ final class PageBatchFindings {
                         c.placement(), fingerprint.isEmpty() ? null : fingerprint));
             }
         }
+        if (in.available() > 0) {
+            for (int i = 0; i < count; i++) {
+                Candidate c = candidates.get(i);
+                String key = PageBatchFiles.readText(in);
+                candidates.set(i, new Candidate(c.type(), c.location(), c.confidence(), c.source(), c.origin(),
+                        c.placement(), c.valueFingerprint(), key.isEmpty() ? null : key));
+            }
+        }
         return new Result(stamp, unlocated, candidates, models);
     }
 
@@ -169,7 +189,7 @@ final class PageBatchFindings {
                     throw new IllegalStateException("A page batch result has a finding on a page it did not search");
                 }
                 if (candidate.unlocated()) {
-                    ofBatch.computeIfAbsent(new Unlocated(candidate.type(), candidate.location().pageNumber(),
+                    ofBatch.computeIfAbsent(new Unlocated(candidate.type(), candidate.kindKey(), candidate.location().pageNumber(),
                             candidate.source().detectorName()), key -> new ArrayList<>()).add(candidate);
                 } else {
                     addLocated(located, candidate);
@@ -185,7 +205,7 @@ final class PageBatchFindings {
         return merged;
     }
 
-    private record Unlocated(EntityType type, int page, String detector) { }
+    private record Unlocated(EntityType type, String kindKey, int page, String detector) { }
 
     /** A union can reach a further finding, so it is compared again until nothing overlaps. */
     private static void addLocated(List<Candidate> located, Candidate added) {
@@ -209,7 +229,7 @@ final class PageBatchFindings {
                 union(a.location().boundingBox(), b.location().boundingBox()));
         return new Candidate(a.type(), place, surer.confidence(), surer.source(), a.origin().with(b.origin()),
                 surer.placement() != null ? surer.placement() : a.placement() != null ? a.placement() : b.placement(),
-                fingerprint(a, b));
+                fingerprint(a, b), a.kindKey());
     }
 
     /**

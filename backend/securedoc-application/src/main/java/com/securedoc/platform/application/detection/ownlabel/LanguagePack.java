@@ -132,6 +132,11 @@ public final class LanguagePack {
         return List.copyOf(phrases);
     }
 
+    /** Task 0317: a kind's own label phrases ({@code kind.<KEY>.words-for}), every language's; empty when none. */
+    public static List<List<String>> kindLabels(String kindKey) {
+        return asWritten("kind." + kindKey + ".words-for");
+    }
+
     /**
      * Task 0317: a text of the pack (a kind's name or "what it finds", a group's name) in {@code language}, else in
      * English; empty when neither has it. Texts are shown as written.

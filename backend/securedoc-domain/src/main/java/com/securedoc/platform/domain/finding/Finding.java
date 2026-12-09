@@ -158,6 +158,29 @@ public final class Finding {
         return valueFingerprint;
     }
 
+    /** Task 0317: the key of a data-only kind of the kinds list (no code constant); null for every built-in kind. */
+    private String kindKey;
+
+    private static final java.util.regex.Pattern KIND_KEY = java.util.regex.Pattern.compile("[A-Z][A-Z0-9_]{1,49}");
+
+    /**
+     * Task 0317: the finding is of a data-only kind of the kinds list. Only a CUSTOM finding carries one; a key of the
+     * wrong form is refused (fail closed), as is the name of a built-in kind.
+     */
+    public void applyKindKey(String key) {
+        if (entityType != EntityType.CUSTOM) throw new IllegalStateException("Only a CUSTOM finding carries a kind key");
+        if (key == null || !KIND_KEY.matcher(key).matches()) throw new IllegalArgumentException("Not a kind key");
+        for (EntityType t : EntityType.values()) {
+            if (t.name().equals(key)) throw new IllegalArgumentException("A built-in kind is not a kind key");
+        }
+        this.kindKey = key;
+    }
+
+    /** Task 0317: the finding's kind as stored and shown: the data-only kind's key, else the built-in kind's name. */
+    public String kind() {
+        return kindKey != null ? kindKey : entityType.name();
+    }
+
     /**
      * Task 0105: a person placed or moved the box. Only a box that differs from the one there is a change; the same box
      * sent again (a plain confirmation) changes nothing and records nobody.

@@ -254,6 +254,51 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return this;
     }
 
+    /**
+     * Task 0317: the kinds list and the entities' data-only kind settings, set only with the kinds-list switch on; null
+     * (off): no data-only kind is looked for, as before 0317.
+     */
+    private com.securedoc.platform.domain.kinds.KindsList listKinds;
+    private com.securedoc.platform.application.port.out.ListKindSettings listKindSettings;
+
+    /** Task 0317: the detector name of a data-only kind's finding; its version is the list's. */
+    static final String LIST_KIND_DETECTOR = "kinds-list-pattern";
+    /**
+     * Task 0317: a data-only kind's value with its shape, its own label and its proofs passed (or none to prove). The
+     * labelled rule values' band (0.85-0.95, task 0131); 0319's score replaces it.
+     */
+    static final double LIST_KIND_CONFIDENCE = 0.90;
+
+    public SensitiveDataDetectionService withListKinds(com.securedoc.platform.domain.kinds.KindsList list,
+                                                       com.securedoc.platform.application.port.out.ListKindSettings settings) {
+        return withListKinds(list, settings, com.securedoc.platform.application.detection.ownlabel.LanguagePack::kindLabels);
+    }
+
+    /** Task 0317: as above, with a kind's label phrases from {@code labels} (the language packs in the product). */
+    public SensitiveDataDetectionService withListKinds(com.securedoc.platform.domain.kinds.KindsList list,
+                                                       com.securedoc.platform.application.port.out.ListKindSettings settings,
+                                                       java.util.function.Function<String, List<List<String>>> labels) {
+        this.listKinds = Objects.requireNonNull(list);
+        this.listKindSettings = Objects.requireNonNull(settings);
+        this.listKindLabels = Objects.requireNonNull(labels);
+        return this;
+    }
+
+    private java.util.function.Function<String, List<List<String>>> listKindLabels;
+
+    /** Task 0317: {@link #withListKinds} when {@code on} and the settings are there; otherwise unchanged (off). */
+    public SensitiveDataDetectionService withListKindsWhen(boolean on, com.securedoc.platform.domain.kinds.KindsList list,
+                                                           com.securedoc.platform.application.port.out.ListKindSettings settings) {
+        return on && settings != null ? withListKinds(list, settings) : this;
+    }
+
+    /** Task 0317: as above, with a kind's label phrases from {@code labels}. */
+    public SensitiveDataDetectionService withListKindsWhen(boolean on, com.securedoc.platform.domain.kinds.KindsList list,
+                                                           com.securedoc.platform.application.port.out.ListKindSettings settings,
+                                                           java.util.function.Function<String, List<List<String>>> labels) {
+        return on && settings != null ? withListKinds(list, settings, labels) : this;
+    }
+
     /** Task 0130 (owner decision 6): null where it is not wired (then no value is a case's own). */
     private CaseOwnValues ownCaseValues;
 
@@ -499,6 +544,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                     Confidence.of(candidate.confidence()), candidate.source(), candidate.origin());
             finding.applyPlacement(candidate.placement());
             finding.applyValueFingerprint(candidate.valueFingerprint());
+            if (candidate.kindKey() != null) finding.applyKindKey(candidate.kindKey());
             findings.add(finding);
         }
         return new AllFindings(findings, routes, notRead, List.copyOf(models));
@@ -676,6 +722,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         List<Finding> findings = createFindings(new DetectionOutput(mergedEntities), document, pagesByNumber,
                 enabledTypes, aiNames, models, semanticResolution.matched(), businessHolds);
         findings.addAll(createUnlocatedSemanticFindings(semanticResolution.unlocated(), document, models, pagesByNumber));
+        findings.addAll(listKindFindings(document, pagesByNumber));
         findings.addAll(createOcrSafetyReviewFindings(ocrSafety.reviewSignals(), document, pagesByNumber));
         if (DebugTrace.on()) {
             for (UnlocatedSemanticFinding u : semanticResolution.unlocated()) {
@@ -1809,6 +1856,39 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
             }
             findings.add(finding);
             if (DebugTrace.on()) traceFinding(entity, page, location, effectiveConfidence);
+        }
+        return findings;
+    }
+
+    /**
+     * Task 0317: the values of the data-only kinds this entity has on (kinds-list switch on only), found by their shape
+     * after their own label ({@link com.securedoc.platform.application.detection.kinds.ListKindFinder}). Each is a CUSTOM
+     * finding carrying its kind's key; covered, or held for a person when its proof failed or it has no place.
+     */
+    List<Finding> listKindFindings(Document document, Map<Integer, PageText> pagesByNumber) {
+        if (listKinds == null) return List.of();
+        Set<String> on = listKindSettings.enabled(document.tenantId());
+        if (on.isEmpty()) return List.of();
+        java.time.LocalDate today = java.time.LocalDate.now(java.time.ZoneOffset.UTC);
+        List<Finding> findings = new ArrayList<>();
+        for (PageText page : pagesByNumber.values()) {
+            for (var hit : com.securedoc.platform.application.detection.kinds.ListKindFinder.find(listKinds, on,
+                    listKindLabels, page.text(), today)) {
+                FindingLocation location = FindingLocation.textOnly(page.pageNumber(), hit.start(), hit.end());
+                var box = FindingLocationMapper.resolveBoundingBox(page, hit.start(), hit.end(), LIST_KIND_DETECTOR);
+                if (box.isPresent()) {
+                    location = FindingLocation.withBounds(page.pageNumber(), hit.start(), hit.end(), box.get());
+                }
+                Finding finding = Finding.create(document.tenantId(), document.id(), EntityType.CUSTOM, location,
+                        Confidence.of(LIST_KIND_CONFIDENCE), new DetectorSource(LIST_KIND_DETECTOR, listKinds.version()),
+                        FindingOrigin.of(DetectionPath.TEXT, List.of()));
+                finding.applyKindKey(hit.kindKey());
+                finding.applyPlacement(FindingPlacements.ofText(page, hit.start(), hit.end(), false,
+                        location.hasBoundingBox(), false).decided(
+                        hit.proofFailed() ? com.securedoc.platform.domain.finding.FindingPlacement.KIND_UNSURE : null,
+                        hit.labelWords()));
+                findings.add(finding);
+            }
         }
         return findings;
     }

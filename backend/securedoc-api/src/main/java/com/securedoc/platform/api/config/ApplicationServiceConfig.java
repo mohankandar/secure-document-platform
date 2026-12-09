@@ -1063,7 +1063,11 @@ public class ApplicationServiceConfig {
                     "${securedoc.detection.other-label-beats-shape.enabled:false}") boolean otherLabelBeatsShape,
             @org.springframework.beans.factory.annotation.Value(
                     "${securedoc.detection.date-role.enabled:false}") boolean dateRole,
-            org.springframework.beans.factory.ObjectProvider<CaseFieldConfig.Parts> caseFieldParts) {
+            org.springframework.beans.factory.ObjectProvider<CaseFieldConfig.Parts> caseFieldParts,
+            @org.springframework.beans.factory.annotation.Value(
+                    "${securedoc.detection.kinds-list.enabled:false}") boolean kindsListEnabled,
+            org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.port.out.ListKindSettings>
+                    listKindSettings) {
         // Task 0049: the checksum port is the page batch results'. Task 0064: routed pages are read by vision.
         return new SensitiveDataDetectionService(
                 documentRepository, packageRepository, artifactRepository,
@@ -1092,7 +1096,10 @@ public class ApplicationServiceConfig {
                 .withOtherLabelBeatsShape(otherLabelBeatsShape)
                 // Task 0313 (a): with keys, SSN and ITIN findings carry a keyed fingerprint for the case gate.
                 .withValueFingerprints(otherLabelBeatsShape ? valueFingerprints(caseFieldParts.getIfAvailable()) : null)
-                .withDateRole(dateRole);
+                .withDateRole(dateRole)
+                // Task 0317: with the kinds-list switch on, the data-only kinds an entity has on are looked for.
+                .withListKindsWhen(kindsListEnabled, com.securedoc.platform.domain.kinds.KindsList.builtIn(),
+                        listKindSettings.getIfAvailable());
     }
 
     /**

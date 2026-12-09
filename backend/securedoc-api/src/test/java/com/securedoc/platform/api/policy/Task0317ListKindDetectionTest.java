@@ -1,0 +1,295 @@
+package com.securedoc.platform.api.policy;
+
+import com.securedoc.platform.application.detection.command.DetectSensitiveDataCommand;
+import com.securedoc.platform.application.detection.service.CaseOwnValues;
+import com.securedoc.platform.application.detection.service.SensitiveDataDetectionService;
+import com.securedoc.platform.application.port.out.ArtifactRepository;
+import com.securedoc.platform.application.port.out.DocumentRepository;
+import com.securedoc.platform.application.port.out.FindingRepository;
+import com.securedoc.platform.application.port.out.PackageRepository;
+import com.securedoc.platform.application.port.out.SensitiveContentAnalysisPort;
+import com.securedoc.platform.application.port.out.SensitiveContentAnalysisPort.DiscoveredSensitiveContent;
+import com.securedoc.platform.application.port.out.SensitiveDataDetectionPort;
+import com.securedoc.platform.application.port.out.StoragePort;
+import com.securedoc.platform.application.port.out.TenantRedactionPolicyRepository;
+import com.securedoc.platform.application.port.out.TextExtractionPort;
+import com.securedoc.platform.application.port.out.TextExtractionPort.ExtractionSource;
+import com.securedoc.platform.application.port.out.TextExtractionPort.PageText;
+import com.securedoc.platform.application.port.out.TextExtractionPort.TextExtractionOutput;
+import com.securedoc.platform.application.port.out.TextExtractionPort.TextSpan;
+import com.securedoc.platform.application.service.AuditService;
+import com.securedoc.platform.domain.artifact.Artifact;
+import com.securedoc.platform.domain.artifact.ArtifactStorageReference;
+import com.securedoc.platform.domain.artifact.ArtifactType;
+import com.securedoc.platform.domain.business.ReviewMode;
+import com.securedoc.platform.domain.business.TenantRedactionPolicy;
+import com.securedoc.platform.domain.document.Document;
+import com.securedoc.platform.domain.document.DocumentPackage;
+import com.securedoc.platform.domain.document.DocumentStatus;
+import com.securedoc.platform.domain.document.DocumentType;
+import com.securedoc.platform.domain.document.PackageMetadata;
+import com.securedoc.platform.domain.document.PackageStatus;
+import com.securedoc.platform.domain.document.PackageType;
+import com.securedoc.platform.domain.document.Page;
+import com.securedoc.platform.domain.finding.EntityType;
+import com.securedoc.platform.domain.finding.Finding;
+import com.securedoc.platform.domain.finding.FindingStatus;
+import com.securedoc.platform.domain.identity.ActorId;
+import com.securedoc.platform.domain.identity.ArtifactId;
+import com.securedoc.platform.domain.identity.CorrelationId;
+import com.securedoc.platform.domain.identity.DocumentId;
+import com.securedoc.platform.domain.identity.FindingId;
+import com.securedoc.platform.domain.identity.PackageId;
+import com.securedoc.platform.domain.identity.TenantId;
+import com.securedoc.platform.domain.vo.Checksum;
+import com.securedoc.platform.domain.vo.FileName;
+import com.securedoc.platform.domain.vo.MimeType;
+import com.securedoc.platform.infrastructure.detection.LocalRuleBasedDetectionAdapter;
+import org.junit.jupiter.api.Test;
+
+import java.io.ByteArrayInputStream;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.stream.IntStream;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * Task 0317 through the product's detection service: a <b>data-only</b> kind of the kinds list (here a made-up "Medical
+ * record number", added as data) is found by its shape after its own label, only with the kinds-list switch on and the
+ * kind on for the entity; it is a CUSTOM finding carrying its key, covered, or held for a person when its proof fails.
+ * Off, or the kind off: nothing, as before 0317. Fake values only.
+ */
+class Task0317ListKindDetectionTest {
+
+    private final TenantId tenantId = TenantId.of(UUID.randomUUID());
+    private final List<Finding> saved = new CopyOnWriteArrayList<>();
+    private final LocalRuleBasedDetectionAdapter rules = new LocalRuleBasedDetectionAdapter();
+    private static final SensitiveDataDetectionPort NO_RULES = pages -> new SensitiveDataDetectionPort.DetectionOutput(List.of());
+    private String pageText;
+    private final List<DiscoveredSensitiveContent> aiAnswer = List.of();
+    private final boolean lastFourOn = false;
+    private boolean switchOn = true;
+    private Set<String> on = Set.of("MEDICAL_RECORD_NUMBER", "TEST_CHECKED_REF");
+    private final com.securedoc.platform.application.port.out.ListKindSettings settings =
+            new com.securedoc.platform.application.port.out.ListKindSettings() {
+                @Override public Set<String> enabled(TenantId t) { return on; }
+                @Override public void save(TenantId t, Set<String> e, Instant at) { }
+            };
+    private static final com.securedoc.platform.domain.kinds.KindsList KINDS = testList();
+
+    @Test
+    void aLabelledValueOfADataOnlyKindIsFoundAndCovered() {
+        pageText = "Patient: see file\nMedical record number: MR-4471023\nVisit 3";
+        List<Finding> found = run(NO_RULES, EnumSet.of(EntityType.SSN));
+        assertEquals(1, found.size());
+        Finding f = found.get(0);
+        assertEquals(EntityType.CUSTOM, f.entityType());
+        assertEquals("MEDICAL_RECORD_NUMBER", f.kind());
+        assertEquals(FindingStatus.CONFIRMED, f.status(), "own label and shape: covered");
+        assertTrue(f.location().hasBoundingBox());
+        assertEquals("medical record number", f.placement().labelWords());
+        assertEquals("MR-4471023", pageText.substring(f.location().startOffset(), f.location().endOffset()));
+    }
+
+    @Test
+    void theShapeAloneIsNotEnough() {
+        pageText = "Order MR-4471023 shipped\nReference: MR-4471023";
+        assertEquals(List.of(), run(NO_RULES, EnumSet.of(EntityType.SSN)), "no own label: not this kind");
+    }
+
+    @Test
+    void aLabelOnAnotherLineIsNotItsLabel() {
+        pageText = "Medical record number:\n\nTotal MR-4471023";
+        assertEquals(List.of(), run(NO_RULES, EnumSet.of(EntityType.SSN)));
+    }
+
+    @Test
+    void aFailedProofGoesToAPerson() {
+        pageText = "Checked ref: 4111111111111112";
+        List<Finding> found = run(NO_RULES, EnumSet.of(EntityType.SSN));
+        assertEquals(1, found.size());
+        assertEquals("TEST_CHECKED_REF", found.get(0).kind());
+        assertEquals(FindingStatus.DETECTED, found.get(0).status(), "proof failed: a person decides");
+        assertEquals("KIND_UNSURE", found.get(0).placement().reason());
+        pageText = "Checked ref: 4111111111111111";
+        assertEquals(FindingStatus.CONFIRMED, run(NO_RULES, EnumSet.of(EntityType.SSN)).get(0).status());
+    }
+
+    @Test
+    void switchOffOrKindOffFindsNothing() {
+        pageText = "Medical record number: MR-4471023";
+        switchOn = false;
+        assertEquals(List.of(), run(NO_RULES, EnumSet.of(EntityType.SSN)), "switch off: as before 0317");
+        switchOn = true;
+        on = Set.of();
+        assertEquals(List.of(), run(NO_RULES, EnumSet.of(EntityType.SSN)), "kind off for the entity");
+    }
+
+    @Test
+    void builtInKindsAreFoundAsBeforeBesideIt() {
+        pageText = "Borrower SSN: 287-65-4321\nMRN: MR-4471023";
+        List<Finding> found = run(rules, EnumSet.of(EntityType.SSN));
+        assertEquals(1, found.stream().filter(f -> f.entityType() == EntityType.SSN).count());
+        assertEquals(1, found.stream().filter(f -> "MEDICAL_RECORD_NUMBER".equals(f.kind())).count());
+        assertTrue(found.stream().filter(f -> f.entityType() == EntityType.SSN).allMatch(f -> f.kind().equals("SSN")));
+    }
+
+    private static final class KindLabelsForTest {
+        static List<List<String>> labels(String key) {
+            return switch (key) {
+                case "MEDICAL_RECORD_NUMBER" -> List.of(List.of("medical", "record", "number"), List.of("mrn"));
+                case "TEST_CHECKED_REF" -> List.of(List.of("checked", "ref"));
+                default -> List.of();
+            };
+        }
+    }
+
+    private static com.securedoc.platform.domain.kinds.KindsList testList() {
+        java.util.Properties p = new java.util.Properties();
+        try (var in = com.securedoc.platform.domain.kinds.KindsList.class.getClassLoader()
+                .getResourceAsStream(com.securedoc.platform.domain.kinds.KindsList.RESOURCE)) {
+            p.load(new java.io.InputStreamReader(in, StandardCharsets.UTF_8));
+        } catch (java.io.IOException e) {
+            throw new IllegalStateException(e);
+        }
+        p.setProperty("kinds.order", p.getProperty("kinds.order") + "|MEDICAL_RECORD_NUMBER|TEST_CHECKED_REF");
+        add(p, "MEDICAL_RECORD_NUMBER", "Medical record number", "AA-N{6,8}|N{8}", "label-only");
+        add(p, "TEST_CHECKED_REF", "Checked reference", "N{16}", "luhn");
+        return com.securedoc.platform.domain.kinds.KindsList.read(p);
+    }
+
+    private static void add(java.util.Properties p, String key, String name, String shapes, String proof) {
+        p.setProperty("kind." + key + ".name", name);
+        p.setProperty("kind." + key + ".group", "identity");
+        p.setProperty("kind." + key + ".detection", "pattern");
+        p.setProperty("kind." + key + ".finders", "pattern");
+        p.setProperty("kind." + key + ".proof", proof);
+        p.setProperty("kind." + key + ".shapes", shapes);
+        p.setProperty("kind." + key + ".whose", "person");
+        p.setProperty("kind." + key + ".default", "off");
+        p.setProperty("kind." + key + ".suggested", "off");
+        p.setProperty("kind." + key + ".locked", "false");
+        p.setProperty("kind." + key + ".styles", "remove");
+    }
+
+    private List<Finding> run(SensitiveDataDetectionPort detection, Set<EntityType> enabled) {
+        saved.clear();
+        SensitiveContentAnalysisPort ai = request -> new SensitiveContentAnalysisPort.AnalysisOutput(aiAnswer);
+        TenantRedactionPolicy policy = new TenantRedactionPolicy(tenantId, enabled, 0.80, ReviewMode.UNCERTAIN_ONLY,
+                lastFourOn, Instant.now());
+        Fixture fixture = fixture();
+        SensitiveDataDetectionService service = new SensitiveDataDetectionService(
+                new Documents(fixture), new Packages(fixture), new Artifacts(fixture), new Storage(), ai, detection, rules,
+                new Policies(policy), new Extraction(), new Findings(), event -> { }, new AuditService(record -> { }));
+        service.withListKindsWhen(switchOn, KINDS, settings, KindLabelsForTest::labels);
+        service.execute(DetectSensitiveDataCommand.of(fixture.document.id(), fixture.pkg.id(), tenantId,
+                CorrelationId.generate()));
+        return List.copyOf(saved);
+    }
+
+    private Fixture fixture() {
+        DocumentPackage pkg = DocumentPackage.create(tenantId, PackageType.MANUAL_UPLOAD,
+                ActorId.of(UUID.randomUUID()), PackageMetadata.empty());
+        Document document = Document.reconstitute(DocumentId.of(UUID.randomUUID()), tenantId, pkg.id(),
+                FileName.of("loan.pdf"), MimeType.pdf(), 100, Checksum.sha256("d"), DocumentType.PDF,
+                Instant.now(), DocumentStatus.DETECTING,
+                new ArrayList<>(IntStream.rangeClosed(1, 1).mapToObj(n -> Page.of(n, 0, 0)).toList()), Instant.now());
+        pkg.addDocument(document);
+        pkg.submit();
+        pkg.startProcessing();
+        assertEquals(PackageStatus.PROCESSING, pkg.status());
+        Artifact original = Artifact.create(tenantId, document.id(), ArtifactType.ORIGINAL, MimeType.pdf(), 100,
+                Checksum.sha256("o"));
+        original.markAvailable(ArtifactStorageReference.local("original.pdf"));
+        return new Fixture(pkg, document, original);
+    }
+
+    private record Fixture(DocumentPackage pkg, Document document, Artifact original) {}
+
+    private final class Findings implements FindingRepository {
+        @Override public void save(Finding finding) { saved.add(finding); }
+        @Override public void saveAll(List<Finding> findings) { saved.addAll(findings); }
+        @Override public Optional<Finding> findByIdAndTenantId(FindingId id, TenantId tenant) { return Optional.empty(); }
+        @Override public List<Finding> findByDocumentIdAndTenantId(DocumentId documentId, TenantId tenant) { return List.of(); }
+        @Override public void deleteByDocumentIdAndTenantId(DocumentId documentId, TenantId tenant) { }
+    }
+
+    private record Policies(TenantRedactionPolicy policy) implements TenantRedactionPolicyRepository {
+        @Override public Optional<TenantRedactionPolicy> findByTenantId(TenantId tenant) { return Optional.of(policy); }
+        @Override public void save(TenantRedactionPolicy policy) { }
+    }
+
+    private record Documents(Fixture fixture) implements DocumentRepository {
+        @Override public void save(Document document) { }
+        @Override public Optional<Document> findByIdAndTenantId(DocumentId id, TenantId tenant) {
+            return fixture.document.id().equals(id) ? Optional.of(fixture.document) : Optional.empty();
+        }
+        @Override public List<Document> findByPackageIdAndTenantId(PackageId packageId, TenantId tenant) {
+            return List.of(fixture.document);
+        }
+    }
+
+    private record Packages(Fixture fixture) implements PackageRepository {
+        @Override public void save(DocumentPackage documentPackage) { }
+        @Override public Optional<DocumentPackage> findByIdAndTenantId(PackageId id, TenantId tenant) {
+            return fixture.pkg.id().equals(id) ? Optional.of(fixture.pkg) : Optional.empty();
+        }
+        @Override public List<DocumentPackage> findByTenantId(TenantId tenant, int offset, int limit) {
+            return List.of(fixture.pkg);
+        }
+        @Override public Optional<DocumentPackage> findByTenantIdAndIntakeFingerprint(TenantId tenant, String fingerprint) {
+            return Optional.empty();
+        }
+        @Override public List<DocumentPackage> findByStatus(PackageStatus status, int limit) { return List.of(); }
+    }
+
+    private record Artifacts(Fixture fixture) implements ArtifactRepository {
+        @Override public void save(Artifact artifact) { }
+        @Override public Optional<Artifact> findByIdAndTenantId(ArtifactId id, TenantId tenant) {
+            return Optional.of(fixture.original);
+        }
+        @Override public List<Artifact> findByDocumentIdAndTenantId(DocumentId documentId, TenantId tenant) {
+            return List.of(fixture.original);
+        }
+    }
+
+    private static final class Storage implements StoragePort {
+        @Override public ArtifactStorageReference store(TenantId tenant, String path, InputStream content,
+                                                        long sizeBytes, String mimeType) {
+            throw new UnsupportedOperationException();
+        }
+        @Override public InputStream retrieve(ArtifactStorageReference reference) {
+            return new ByteArrayInputStream("%PDF-fake".getBytes(StandardCharsets.UTF_8));
+        }
+        @Override public void delete(ArtifactStorageReference reference) { }
+    }
+
+    /** One native-text page with a span per word, so findings get boxes as in a real PDF. */
+    private final class Extraction implements TextExtractionPort {
+        @Override public TextExtractionOutput extract(InputStream content, String mimeType) {
+            List<TextSpan> spans = new ArrayList<>();
+            String[] lines = pageText.split("\n", -1);
+            int offset = 0;
+            for (int line = 0; line < lines.length; line++) {
+                java.util.regex.Matcher word = java.util.regex.Pattern.compile("\\S+").matcher(lines[line]);
+                while (word.find()) {
+                    spans.add(new TextSpan(offset + word.start(), offset + word.end(),
+                            0.05 + word.start() * 0.01, 0.05 + line * 0.04, (word.end() - word.start()) * 0.01, 0.03));
+                }
+                offset += lines[line].length() + 1;
+            }
+            PageText page = new PageText(1, 612, 792, pageText, spans, ExtractionSource.NATIVE_PDF_TEXT, 1.0);
+            return new TextExtractionOutput(List.of(page), pageText.length(), true);
+        }
+    }
+}

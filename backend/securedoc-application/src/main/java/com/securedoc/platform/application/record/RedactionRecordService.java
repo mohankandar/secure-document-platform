@@ -265,7 +265,7 @@ public final class RedactionRecordService {
     private static void item(Json json, Finding f, Map<String, String> names) {
         json.open();
         json.field("page", f.location().pageNumber());
-        json.field("kind", f.entityType().name());
+        json.field("kind", f.kind());
         if (f.location().hasBoundingBox()) {
             FindingLocation.BoundingBox box = f.location().boundingBox();
             json.object("box");

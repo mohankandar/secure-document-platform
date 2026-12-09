@@ -105,7 +105,7 @@ public class JpaFindingRepositoryAdapter implements FindingRepository {
         entity.setId(finding.id().value());
         entity.setTenantId(finding.tenantId().value());
         entity.setDocumentId(finding.documentId().value());
-        entity.setEntityType(finding.entityType().name());
+        entity.setEntityType(finding.kind());
         entity.setPageNumber(finding.location().pageNumber());
         entity.setStartOffset(finding.location().startOffset());
         entity.setEndOffset(finding.location().endOffset());
@@ -201,6 +201,24 @@ public class JpaFindingRepositoryAdapter implements FindingRepository {
     }
 
     private Finding reconstitute(FindingEntity entity) {
+        Finding finding = rebuild(entity);
+        // Task 0317: a kind this version has no constant for is a data-only kind of the kinds list: read as CUSTOM
+        // carrying its key, so it is kept and covered as stored (fail closed), never dropped or refused.
+        String stored = entity.getEntityType();
+        if (finding.entityType() == EntityType.CUSTOM && !isBuiltIn(stored) && !RETIRED.contains(stored)) {
+            finding.applyKindKey(stored);
+        }
+        return finding;
+    }
+
+    private static final java.util.Set<String> RETIRED = java.util.Set.of("FINANCIAL_ACCOUNT", "GOVERNMENT_ID");
+
+    private static boolean isBuiltIn(String stored) {
+        for (EntityType t : EntityType.values()) if (t.name().equals(stored)) return true;
+        return false;
+    }
+
+    private Finding rebuild(FindingEntity entity) {
         FindingLocation location = rehydrateLocation(entity);
 
         return Finding.reconstitute(
@@ -226,7 +244,7 @@ public class JpaFindingRepositoryAdapter implements FindingRepository {
     private static EntityType entityType(String stored) {
         return switch (stored) {
             case "FINANCIAL_ACCOUNT", "GOVERNMENT_ID" -> EntityType.CUSTOM;
-            default -> EntityType.valueOf(stored);
+            default -> isBuiltIn(stored) ? EntityType.valueOf(stored) : EntityType.CUSTOM;
         };
     }
 
