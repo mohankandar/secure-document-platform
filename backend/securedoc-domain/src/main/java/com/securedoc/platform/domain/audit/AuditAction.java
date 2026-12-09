@@ -59,6 +59,8 @@ public enum AuditAction {
     INTAKE_SENSITIVITY_LEVEL_UNKNOWN,
     /** Task 0021: Tenant IT changed a watched folder's settings (its sensitivity level). Detail: level codes only. */
     WATCHED_FOLDER_SETTINGS_CHANGED,
+    /** Task 0293: a new version of a folder's trigger file mapping (version and field keys only). */
+    WATCHED_FOLDER_TRIGGER_MAPPING_CHANGED,
     EXTERNAL_INTAKE_CREATED,
     EXTERNAL_DOCUMENT_RECEIVED,
     EXTERNAL_INTAKE_ACCEPTED,

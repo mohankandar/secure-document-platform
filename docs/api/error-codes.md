@@ -530,6 +530,33 @@ The codes are listed by area: INT intake, SCN scanner and Scan Bridge, PRC proce
 2. Use HTTPS. Behind a proxy, let the proxy say so (X-Forwarded-Proto: https).
 3. If the password was in the address, change it: addresses are kept in logs.
 
+### LV-INT-038 Folder drop has a PDF its trigger file doesn't name
+
+- **Means:** The folder's trigger file lists its documents, and the drop holds a PDF the list doesn't name. Nothing was taken in.
+- **Kind:** Refused
+- **Who acts:** Source system
+- **HTTP status:** —
+- **Support tells the customer:** The folder drop held a PDF its trigger file doesn't list, so nothing was taken in. Please have the source system send the drop again with every PDF listed, or without the extra PDF.
+
+**What to do:**
+
+1. Compare the PDFs in the drop with the files the trigger file lists.
+2. Send the drop again with every PDF listed, or without the extra PDF.
+
+### LV-INT-039 Trigger file is for another entity
+
+- **Means:** The trigger file's entity check doesn't match this folder. Nothing was taken in or sent elsewhere.
+- **Kind:** Refused
+- **Who acts:** Source system, IT Admin
+- **HTTP status:** —
+- **Support tells the customer:** The trigger file says the drop belongs to another part of your organisation, so this folder didn't take it in. Please have the source system put the drop in the right folder.
+
+**What to do:**
+
+1. Check which entity the drop is meant for.
+2. Put the drop in that entity's watched folder.
+3. If it is meant for this folder, ask your IT Admin to check the folder's entity check under Integrations.
+
 ### LV-INT-040 Source system can't be reached
 
 - **Means:** Polling couldn't connect to the source, or it timed out.
