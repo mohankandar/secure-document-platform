@@ -1781,9 +1781,13 @@ public class ApplicationServiceConfig {
             com.securedoc.platform.application.port.out.AuditQueryPort auditQueryPort,
             DocumentRepository documentRepository,
             AuditService auditService,
-            com.securedoc.platform.application.port.out.RedactionRecordPdfPort redactionRecordPdfPort) {
+            com.securedoc.platform.application.port.out.RedactionRecordPdfPort redactionRecordPdfPort,
+            com.securedoc.platform.application.port.out.CaseIntakeTypes caseIntakeTypes,
+            RoutingRuleRepository routingRuleRepository) {
         return new com.securedoc.platform.application.record.RedactionRecordService(redactionRecordRepository,
-                findingRepository, auditQueryPort, documentRepository, auditService, redactionRecordPdfPort);
+                findingRepository, auditQueryPort, documentRepository, auditService, redactionRecordPdfPort)
+                // Task 0307 (R12): a migration case's record says when routing skips live-only rules.
+                .withRouting(caseIntakeTypes, routingRuleRepository);
     }
 
     /** Task 0028: the export job's one rebuild, done by the same export service that owns the idempotency identities. */
