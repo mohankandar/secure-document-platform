@@ -227,6 +227,24 @@ entity's cases. Two settings turn this on (environment variables, or `config/app
 - The folder set at installation keeps working as before, alongside.
 - The start-up line `STARTUP_SETTINGS … watchedFolderPerEntity=on|off` shows the switch.
 
+**The trigger file of an entity's folder** (tasks 0293 and 0304). In the folder's "Trigger file" section the IT admin sets
+how a drop's trigger file is found and read; nothing is coded per sender:
+
+- **Start from an example:** choose one of the sender's own trigger files. LexaVault finds its format from its content, lists
+  its fields, and the admin picks which one fills each case field, the file list, the priority and the level. The example is
+  read once and never kept, logged or audited; a value that looks sensitive is shown only as its shape ("9 digits"). The typed
+  paths stay under "Advanced".
+- **Formats:** LexaVault JSON (the default), JSON, XML (no DOCTYPE), CSV/TSV or any one-character delimiter, `name=value`
+  text, fixed-width text, Excel `.xlsx` (first sheet, stored values only; formulas are never worked out and a workbook with
+  macros is refused) and a marker (any file; its content is not read). Text must be UTF-8 or UTF-16 with its mark. Limits:
+  1 MiB, 1,000 rows, 200 columns, 50 parts in an `.xlsx`. Rows of a CSV, fixed-width or Excel file are one per document
+  (they must agree on the case's fields, else LV-INT-031) or one row for the case.
+- **When a drop is ready:** when the trigger file is there (as before); when the trigger file **and** a completion marker
+  (for example `batch.xml.done`) are both there; or when **no lock file** (for example `*.lck`) is left and nothing in the drop
+  has changed for the settle time (60 s by default, 10 s to 1 h; it can also be set for the other two). A waiting drop shows
+  LV-INT-030; a lock left for 24 hours is logged once (`waiting=lock-too-long`). Marker and lock files are never documents.
+- **Test** reads a pasted sample or a file through the settings on screen; nothing is stored.
+
 ## 6. Check it
 
 Sign in as a person of the entity, create a case with one document and follow it to its delivery (Cases, or the API),

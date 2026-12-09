@@ -215,11 +215,26 @@ public class LocalWatchedFolderSourceAdapter implements WatchedFolderSourcePort 
             return rejected(sourceReference, IntakeRejectionCode.SOURCE_IO_ERROR);
         }
         if (isLinkOrOther(trigger)) return rejected(sourceReference, IntakeRejectionCode.UNSUPPORTED_FILE);
-        if (!Files.isRegularFile(trigger)) {
+        // Task 0304: a lock-while-writing folder with a marker rule needs no trigger file: no lock left is the signal.
+        boolean triggerNeeded = !(rule != null && rule.format() == TriggerFileRule.Format.MARKER
+                && rule.readiness().mode() == TriggerFileRule.ReadinessMode.LOCK_WHILE_WRITING);
+        boolean triggerThere = Files.isRegularFile(trigger);
+        if (triggerNeeded && !triggerThere) {
+            return new WatchedFolderCandidate(sourceReference, false, false, null, Map.of(), Map.of(), List.of());
+        }
+        String waiting;
+        try {
+            waiting = notReady(folder, sourceReference);
+        } catch (IOException unreadable) {
+            return rejected(sourceReference, IntakeRejectionCode.SOURCE_IO_ERROR);
+        }
+        if (waiting != null) {
+            // Task 0304: still WAITING_FOR_TRIGGER (LV-INT-030); the reason is in this line only (names, never values).
+            log.debug("WATCHED_FOLDER_DROP_WAITING drop={} waiting={}", WatchedFolderDropReference.of(sourceReference), waiting);
             return new WatchedFolderCandidate(sourceReference, false, false, null, Map.of(), Map.of(), List.of());
         }
         if (rule != null && rule.format() != TriggerFileRule.Format.LEXAVAULT_JSON) {
-            return readMapped(folder, sourceReference, trigger);
+            return readMapped(folder, sourceReference, triggerThere ? trigger : null);
         }
         String triggerName = trigger.getFileName().toString();
         try {
@@ -248,6 +263,7 @@ public class LocalWatchedFolderSourceAdapter implements WatchedFolderSourcePort 
                     pdfs = entries.stream().filter(entry -> isPlain(entry, false))
                             .filter(p -> !p.getFileName().toString().equals(triggerName))
                             .filter(p -> !p.getFileName().toString().equals(CLAIM_FILE))
+                            .filter(p -> !readinessFile(p.getFileName().toString()))
                             .sorted().toList();
                 }
             } else {
@@ -283,6 +299,60 @@ public class LocalWatchedFolderSourceAdapter implements WatchedFolderSourcePort 
         }
     }
 
+    /** Task 0304: a lock left this long is reported once (a sender that died while copying); the drop keeps waiting. */
+    static final Duration LOCK_TOO_LONG = Duration.ofHours(24);
+    /** Drop and lock already reported as left too long (bounded: cleared when large). */
+    private static final Set<String> REPORTED_LOCKS = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    /** Task 0304: a completion marker or a lock by the folder's readiness pattern (never a document). */
+    private boolean readinessFile(String name) {
+        return rule != null && rule.readinessMatches(name);
+    }
+
+    /**
+     * Task 0304: why a drop whose trigger file is there is not ready yet, or null when it is: {@code marker} (the
+     * completion marker is not there), {@code lock} (a lock is left) or {@code settling} (something in the drop
+     * changed within the settle time). From names, sizes and times only; no content is read.
+     */
+    private String notReady(Path folder, String sourceReference) throws IOException {
+        if (rule == null) return null;
+        TriggerFileRule.Readiness readiness = rule.readiness();
+        List<Path> entries;
+        try (var stream = Files.list(folder)) {
+            entries = stream.filter(p -> !p.getFileName().toString().startsWith(CLAIM_FILE)).toList();
+        }
+        switch (readiness.mode()) {
+            case MANIFEST_AND_MARKER -> {
+                if (entries.stream().noneMatch(p -> readinessFile(p.getFileName().toString()))) return "marker";
+            }
+            case LOCK_WHILE_WRITING -> {
+                for (Path p : entries) {
+                    if (!readinessFile(p.getFileName().toString())) continue;
+                    Instant written = Files.getLastModifiedTime(p, LinkOption.NOFOLLOW_LINKS).toInstant();
+                    if (Duration.between(written, Instant.now()).compareTo(LOCK_TOO_LONG) > 0) {
+                        if (REPORTED_LOCKS.size() > 10_000) REPORTED_LOCKS.clear();
+                        if (REPORTED_LOCKS.add(sourceReference + "|" + p.getFileName() + "|" + written.toEpochMilli())) {
+                            log.warn("WATCHED_FOLDER_DROP_WAITING drop={} reasonCode=WAITING_FOR_TRIGGER waiting=lock-too-long",
+                                    WatchedFolderDropReference.of(sourceReference));
+                        }
+                    }
+                    return "lock";
+                }
+            }
+            default -> { }
+        }
+        if (readiness.settleSeconds() > 0) {
+            // A name added or removed changes the folder's own time; a file still being written, its own.
+            Instant latest = Files.getLastModifiedTime(folder, LinkOption.NOFOLLOW_LINKS).toInstant();
+            for (Path p : entries) {
+                Instant t = Files.getLastModifiedTime(p, LinkOption.NOFOLLOW_LINKS).toInstant();
+                if (t.isAfter(latest)) latest = t;
+            }
+            if (Duration.between(latest, Instant.now()).getSeconds() < readiness.settleSeconds()) return "settling";
+        }
+        return null;
+    }
+
     /** Task 0293: more than one file in the drop matches the folder's trigger pattern. */
     private static final class TwoTriggers extends Exception {
         TwoTriggers() { super(null, null, false, false); }
@@ -300,6 +370,7 @@ public class LocalWatchedFolderSourceAdapter implements WatchedFolderSourcePort 
             matching = stream.filter(p -> !p.getFileName().toString().equals(CLAIM_FILE))
                     .filter(p -> !p.getFileName().toString().equals(CLAIM_FILE + ".tmp"))
                     .filter(p -> rule.matches(p.getFileName().toString()))
+                    .filter(p -> !readinessFile(p.getFileName().toString()))
                     .filter(p -> !isPlain(p, true))
                     .sorted().toList();
         }
@@ -314,13 +385,14 @@ public class LocalWatchedFolderSourceAdapter implements WatchedFolderSourcePort 
      */
     private WatchedFolderCandidate readMapped(Path folder, String sourceReference, Path trigger) {
         try {
-            if (Files.size(trigger) > TriggerFileReaderPort.MAX_BYTES) {
+            if (trigger != null && Files.size(trigger) > TriggerFileReaderPort.MAX_BYTES) {
                 return refusedMapped(sourceReference, IntakeRejectionCode.MALFORMED_TRIGGER, "file");
             }
-            byte[] content = rule.format() == TriggerFileRule.Format.MARKER ? new byte[0] : Files.readAllBytes(trigger);
+            byte[] content = rule.format() == TriggerFileRule.Format.MARKER || trigger == null
+                    ? new byte[0] : Files.readAllBytes(trigger);
             TriggerFileReading reading = reader.read(rule, content);
             if (reading.isRefused()) return refusedMapped(sourceReference, reading.refusal(), reading.refusedAt());
-            String triggerName = trigger.getFileName().toString();
+            String triggerName = trigger == null ? null : trigger.getFileName().toString();
             List<Path> others;
             try (var stream = Files.list(folder)) {
                 List<Path> entries = stream.toList();
@@ -330,6 +402,8 @@ public class LocalWatchedFolderSourceAdapter implements WatchedFolderSourcePort 
                 others = entries.stream().filter(entry -> isPlain(entry, false))
                         .filter(p -> !p.getFileName().toString().equals(triggerName))
                         .filter(p -> !p.getFileName().toString().equals(CLAIM_FILE))
+                        // Task 0304: a completion marker or a lock is never a document.
+                        .filter(p -> !readinessFile(p.getFileName().toString()))
                         .sorted().toList();
             }
             Map<String, String[]> fileIds = new HashMap<>();

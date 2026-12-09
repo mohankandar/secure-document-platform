@@ -30,12 +30,15 @@ public final class DocumentPackage {
     private PackageMetadata metadata;
     private final List<Document> documents;
     private final SensitivityLevel sensitivityLevel;
+    /** Task 0307 (R12): the intake type of the source that made the case; written once, never changed. */
+    private final com.securedoc.platform.domain.intake.IntakeType intakeType;
     private Instant updatedAt;
 
     private DocumentPackage(PackageId id, TenantId tenantId, PackageType packageType,
                             BusinessRecordId businessRecordId, String intakeFingerprint, String sourceReference,
                             ActorId submittedBy, Instant createdAt, PackageMetadata metadata,
-                            SensitivityLevel sensitivityLevel) {
+                            SensitivityLevel sensitivityLevel,
+                            com.securedoc.platform.domain.intake.IntakeType intakeType) {
         this.id = id;
         this.tenantId = tenantId;
         this.packageType = packageType;
@@ -48,6 +51,7 @@ public final class DocumentPackage {
         this.metadata = metadata;
         this.documents = new ArrayList<>();
         this.sensitivityLevel = sensitivityLevel == null ? SensitivityLevel.STANDARD : sensitivityLevel;
+        this.intakeType = Objects.requireNonNull(intakeType, "Intake type must not be null");
         this.updatedAt = createdAt;
     }
 
@@ -84,13 +88,23 @@ public final class DocumentPackage {
                                                BusinessRecordId businessRecordId, String intakeFingerprint,
                                                String sourceReference, ActorId submittedBy,
                                                PackageMetadata metadata, SensitivityLevel sensitivityLevel) {
+        return createIntake(tenantId, packageType, businessRecordId, intakeFingerprint, sourceReference,
+                submittedBy, metadata, sensitivityLevel, com.securedoc.platform.domain.intake.IntakeType.LIVE);
+    }
+
+    /** Task 0307 (R12): a new case with the intake type of the source that made it. */
+    public static DocumentPackage createIntake(TenantId tenantId, PackageType packageType,
+                                               BusinessRecordId businessRecordId, String intakeFingerprint,
+                                               String sourceReference, ActorId submittedBy,
+                                               PackageMetadata metadata, SensitivityLevel sensitivityLevel,
+                                               com.securedoc.platform.domain.intake.IntakeType intakeType) {
         Objects.requireNonNull(tenantId, "TenantId must not be null");
         Objects.requireNonNull(packageType, "PackageType must not be null");
         Objects.requireNonNull(submittedBy, "SubmittedBy must not be null");
         Objects.requireNonNull(metadata, "Metadata must not be null");
         Objects.requireNonNull(sensitivityLevel, "Sensitivity level must not be null");
         return new DocumentPackage(PackageId.generate(), tenantId, packageType, businessRecordId,
-                intakeFingerprint, sourceReference, submittedBy, Instant.now(), metadata, sensitivityLevel);
+                intakeFingerprint, sourceReference, submittedBy, Instant.now(), metadata, sensitivityLevel, intakeType);
     }
 
     /**
@@ -112,8 +126,21 @@ public final class DocumentPackage {
                                                PackageStatus status, PackageMetadata metadata,
                                                List<Document> documents, Instant updatedAt,
                                                SensitivityLevel sensitivityLevel) {
+        return reconstitute(id, tenantId, packageType, businessRecordId, intakeFingerprint, sourceReference,
+                submittedBy, createdAt, status, metadata, documents, updatedAt, sensitivityLevel,
+                com.securedoc.platform.domain.intake.IntakeType.LIVE);
+    }
+
+    /** Task 0307: with its stored intake type. */
+    public static DocumentPackage reconstitute(PackageId id, TenantId tenantId, PackageType packageType,
+                                               BusinessRecordId businessRecordId, String intakeFingerprint,
+                                               String sourceReference, ActorId submittedBy, Instant createdAt,
+                                               PackageStatus status, PackageMetadata metadata,
+                                               List<Document> documents, Instant updatedAt,
+                                               SensitivityLevel sensitivityLevel,
+                                               com.securedoc.platform.domain.intake.IntakeType intakeType) {
         DocumentPackage pkg = new DocumentPackage(id, tenantId, packageType, businessRecordId, intakeFingerprint,
-                sourceReference, submittedBy, createdAt, metadata, sensitivityLevel);
+                sourceReference, submittedBy, createdAt, metadata, sensitivityLevel, intakeType);
         pkg.status = status;
         pkg.documents.addAll(documents);
         pkg.updatedAt = updatedAt;
@@ -367,6 +394,10 @@ public final class DocumentPackage {
 
     public TenantId tenantId() {
         return tenantId;
+    }
+
+    public com.securedoc.platform.domain.intake.IntakeType intakeType() {
+        return intakeType;
     }
 
     public PackageType packageType() {

@@ -207,4 +207,94 @@ class MrzZoneTest {
         assertEquals(EntityType.PASSPORT_NUMBER, zones.get(0).number().kind());
         assertEquals(EntityType.NATIONAL_ID_NUMBER, zones.get(1).number().kind());
     }
+
+    // ------------------------------------------------------------------------------- task 0302: OCR's filler misreadings
+
+    /** A made-up TD1 zone as the generator of the test set prints it: the nationality and fillers after it. */
+    private static String[] card() {
+        return td1("I<", "K0Z12345", "", "880229", "290101", "").split("\n");
+    }
+
+    @Test
+    @DisplayName("0302: a TD1 first line read one filler short (as docTR reads it): confirmed only with the switch on")
+    void td1OneFillerShort() {
+        String[] l = card();
+        String text = "CARD\n" + l[0].substring(0, 29) + "\n" + l[1] + "\n" + l[2] + "\n";
+        assertEquals(0, MrzZone.find(text).size(), "switch off: as 0291");
+        assertEquals(0, MrzZone.find(text, false).size(), "switch off: as 0291");
+        List<MrzZone.Zone> zones = MrzZone.find(text, true);
+        assertEquals(1, zones.size());
+        assertEquals("K0Z12345", at(text, zones.get(0).number()));
+        assertEquals("880229", at(text, zones.get(0).birth()));
+    }
+
+    @Test
+    @DisplayName("0302: fillers read as lower-case letters or marks, a line two long: read as fillers with the switch on")
+    void fillersReadAsLetters() {
+        String[] l = card();
+        String first = l[0].substring(0, 20) + "cee<k#" + l[0].substring(26) + "<<";
+        String third = l[2].substring(0, 25) + "ccccc";
+        String text = first + "\n" + l[1] + "\n" + third;
+        assertEquals(0, MrzZone.find(text, false).size());
+        MrzZone.Zone zone = MrzZone.find(text, true).get(0);
+        assertEquals("K0Z12345", at(text, zone.number()));
+        assertEquals(List.of(), zone.personal(), "the fillers hold no national number");
+    }
+
+    @Test
+    @DisplayName("0302: a filler beside the nationality read as a letter: the composite passes with it read as a filler")
+    void loneLetterInOptionalData() {
+        String[] l = card();
+        String second = l[1].substring(0, 18) + "S" + l[1].substring(19);
+        String text = l[0] + "\n" + second + "\n" + l[2];
+        assertEquals(0, MrzZone.find(text, false).size());
+        List<MrzZone.Zone> zones = MrzZone.find(text, true);
+        assertEquals(1, zones.size());
+        assertEquals("K0Z12345", at(text, zones.get(0).number()));
+        assertEquals(List.of(), zones.get(0).personal(), "the letter is no national number");
+    }
+
+    @Test
+    @DisplayName("0302: a misread the check digits cover is still no zone with the switch on")
+    void tolerantStillAsksEveryDigit() {
+        String good = td1("I<", "K0Z12345", "", "880229", "290101", "4401235550");
+        String[] lines = good.split("\n");
+        int[][] places = {{0, 7}, {1, 2}, {1, 10}, {1, 20}, {0, 16}};
+        for (int[] place : places) {
+            char[] line = lines[place[0]].toCharArray();
+            char was = line[place[1]];
+            line[place[1]] = was == '7' ? '1' : '7';
+            String[] changed = lines.clone();
+            changed[place[0]] = new String(line);
+            assertEquals(0, MrzZone.find(String.join("\n", changed), true).size(),
+                    "changed line " + place[0] + " character " + place[1]);
+        }
+        // a letter inside the number read for a digit: not a filler, and the number's digit fails.
+        char[] first = lines[0].toCharArray();
+        first[6] = 'B';
+        assertEquals(0, MrzZone.find(new String(first) + "\n" + lines[1] + "\n" + lines[2], true).size());
+        // three lines short by three: too far off.
+        String[] l = card();
+        assertEquals(0, MrzZone.find(l[0].substring(0, 27) + "\n" + l[1] + "\n" + l[2], true).size());
+        // a short line that ends in a character, not a filler: not padded.
+        assertEquals(0, MrzZone.find(l[0] + "\n" + l[1].substring(1) + "\n" + l[2], true).size());
+    }
+
+    @Test
+    @DisplayName("0302: ordinary text lines of zone length are no zone with the switch on")
+    void ordinaryTextIsNoZone() {
+        String text = "Ich bestaetige die Angaben im Ausweis\nIdentitaetskarte des Inhabers hier\nunterschrieben am ersten Tag ok\n"
+                + "I certify the holder's identity card\nnumber and date of birth are correct\n";
+        assertEquals(0, MrzZone.find(text, true).size());
+    }
+
+    @Test
+    @DisplayName("0302: a TD3 passport line read one filler long: confirmed with the switch on, not off")
+    void td3OneFillerLong() {
+        String good = td3("P<", "ZX1234567", "850315", "310101", "");
+        String[] lines = good.split("\n");
+        String text = lines[0] + "<\n" + lines[1];
+        assertEquals(0, MrzZone.find(text, false).size());
+        assertEquals("ZX1234567", at(text, MrzZone.find(text, true).get(0).number()));
+    }
 }
