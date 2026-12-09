@@ -36,7 +36,17 @@ class Task0317KindsListControllerTest {
         JsonNode pci = json.get("presets").get(1);
         assertEquals("PCI_DSS", pci.get("key").asText());
         assertEquals("[\"CREDIT_CARD_NUMBER\",\"CVV\",\"PIN\"]", pci.get("kinds").toString());
-        assertEquals(List.of("listVersion", "kinds", "presets"), fieldNames(json));
+        assertEquals(List.of("listVersion", "kinds", "groups", "presets"), fieldNames(json));
+        assertEquals(List.of("key", "name", "finds", "group", "suggested", "locked", "whose", "styles", "presets"),
+                fieldNames(ssn));
+        for (JsonNode kind : json.get("kinds")) {
+            assertFalse(kind.get("finds").asText().isBlank(), kind.get("key").asText() + " says what it finds");
+        }
+        assertEquals("identity", json.get("groups").get(0).get("key").asText());
+        assertEquals("Identity numbers", json.get("groups").get(0).get("name").asText());
+        for (JsonNode group : json.get("groups")) {
+            assertFalse(group.get("name").asText().equals(group.get("key").asText()), group + " has a name");
+        }
         assertEquals(List.of("key", "name", "covers", "notCovered", "kinds", "suggestedKinds"), fieldNames(pci));
     }
 

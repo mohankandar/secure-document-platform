@@ -132,6 +132,19 @@ public final class LanguagePack {
         return List.copyOf(phrases);
     }
 
+    /**
+     * Task 0317: a text of the pack (a kind's name or "what it finds", a group's name) in {@code language}, else in
+     * English; empty when neither has it. Texts are shown as written.
+     */
+    public static java.util.Optional<String> text(String key, String language) {
+        String lang = language == null ? "en" : language.strip().toLowerCase(Locale.ROOT);
+        List<Properties> packs = packs();
+        int at = LANGUAGES.indexOf(lang);
+        if (at >= 0 && packs.get(at).getProperty(key) != null) return java.util.Optional.of(packs.get(at).getProperty(key).strip());
+        String en = packs.get(LANGUAGES.indexOf("en")).getProperty(key);
+        return en == null ? java.util.Optional.empty() : java.util.Optional.of(en.strip());
+    }
+
     /** Task 0317: every key the packs hold (for the check that a kind's labels name a kind of the list). */
     static java.util.Set<String> keys() {
         java.util.Set<String> keys = new java.util.TreeSet<>();
