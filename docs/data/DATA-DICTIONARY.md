@@ -6,7 +6,7 @@ Meanings ending in "(to confirm)" are drafted from the code and wait for the own
 
 The links between the main tables are drawn in [RELATIONSHIPS.md](RELATIONSHIPS.md).
 
-128 tables, 1222 columns.
+129 tables, 1230 columns.
 
 ## LexaVault tables
 
@@ -16,6 +16,7 @@ The links between the main tables are drawn in [RELATIONSHIPS.md](RELATIONSHIPS.
 | [`ai_server_limits`](#ai_server_limits) | The number of requests at once each AI server was found to handle, learned at run time and shared by the whole installation. |
 | [`artifacts`](#artifacts) | Files LexaVault produced or kept for a document (original, extracted text, findings, redacted copy and others), one row per file. |
 | [`audit_records`](#audit_records) | The audit trail: one row per action a person or machine took, with its outcome, kept for compliance and reports. |
+| [`before_review_page_readings`](#before_review_page_readings) | Pages the final check read clean before a case's first Review stop, on the trial file, with a fingerprint of the page image (task 0316, LV-077). After the review a page with no burned box and the same image is not read again. Page numbers and fingerprints only; erased with the case's files. |
 | [`branding_configurations`](#branding_configurations) | Look of the user interface: names, colours and logos, one row per entity plus one installation-wide default row. |
 | [`bulk_sources`](#bulk_sources) | Intake sources an entity has marked as Bulk, with the daily window in which their cases may run (cases from them get priority BULK). |
 | [`capacity_maximums`](#capacity_maximums) | IT's own upper limit per processing stage and for AI requests at once, for the whole installation, no row means no limit set. |
@@ -250,6 +251,22 @@ The audit trail: one row per action a person or machine took, with its outcome, 
   - `idx_audit_records_correlation_id`: `btree (correlation_id)`
   - `idx_audit_records_tenant_id`: `btree (tenant_id)`
   - `idx_audit_records_tenant_occurred`: `btree (tenant_id, occurred_at DESC)`
+
+### before_review_page_readings
+
+Pages the final check read clean before a case's first Review stop, on the trial file, with a fingerprint of the page image (task 0316, LV-077). After the review a page with no burned box and the same image is not read again. Page numbers and fingerprints only; erased with the case's files.
+
+| Column | Type | Required | Default | Meaning |
+|---|---|---|---|---|
+| `document_id` | uuid | yes |  | The document the page belongs to. |
+| `tenant_id` | uuid | yes |  | The entity (tenant) the document belongs to. |
+| `page_number` | integer | yes |  | The page, counted from 1. |
+| `image_fingerprint` | character varying(100) | yes |  | SHA-256 of the page image the final check read clean on the trial file (hex); not the page text and no value. |
+| `read_at` | timestamp with time zone | yes |  | When the page was read clean. |
+
+- Primary key: `document_id`, `page_number`
+- Foreign keys:
+  - `document_id` → `documents` (id), on delete cascade
 
 ### branding_configurations
 
@@ -750,6 +767,7 @@ Cases: one row per document package taken in, grouping its documents through pro
 | `source_reference` | character varying(1024) |  |  | Reference to where the case came from, such as a sender's package reference or folder path. |
 | `dashboard_hidden_at` | timestamp with time zone |  |  | When a person hid the case from the dashboard, empty while it is shown. |
 | `dashboard_hidden_by` | uuid |  |  | The person who hid the case from the dashboard. |
+| `kinds_list_version` | character varying(32) |  |  | The version of the kinds list that searched this case (task 0317), as written in the list's list.version (for example 2026.12.1); the latest search of the case writes it. Copied into each redaction record's body at delivery. Empty for cases searched before task 0317. |
 | `sensitivity_level` | character varying(32) | yes | `'STANDARD'::character varying` | Level sent by the source and passed on at export, never changed by LexaVault: STANDARD, CONFIDENTIAL or HIGHLY_CONFIDENTIAL. |
 | `intake_type` | character varying(20) | yes | `'LIVE'::character varying` | The intake type of the source that made the case (task 0307), written once when the case is made and never changed: LIVE (the default, every upload and every case made before 0307) or MIGRATION. Reprocessing reads it, so a migration case is never routed under a live-only rule. |
 
@@ -852,7 +870,7 @@ The documents (PDF files) of each case, with their processing state.
   - `idx_documents_lineage`: `btree (package_id, lineage_id, version_number)`
   - `idx_documents_package_id`: `btree (package_id)`
   - `idx_documents_tenant_id`: `btree (tenant_id)`
-- Referenced by: `artifacts`, `case_field_check_documents`, `delivery_submission_documents`, `derived_deliveries`, `document_export_records`, `document_page_routes`, `external_intake_documents`, `findings`, `label_spelling_documents`, `vault_entries`
+- Referenced by: `artifacts`, `before_review_page_readings`, `case_field_check_documents`, `delivery_submission_documents`, `derived_deliveries`, `document_export_records`, `document_page_routes`, `external_intake_documents`, `findings`, `label_spelling_documents`, `vault_entries`
 
 ### enterprise_identity_connection_history
 
@@ -1030,6 +1048,8 @@ Sensitive information found in documents, one row per item with its place on the
 | `decided_by` | character varying(64) |  |  | Who or what made the last decision on this finding (task 0294): AUTO:<rule> for an automatic decision (AUTO:CONFIDENCE_POLICY), else the deciding person's actor id. Empty while undecided, and for findings decided before task 0294 (the redaction record then says 'not recorded'). |
 | `decided_at` | timestamp with time zone |  |  | When the last decision on this finding was made (task 0294). Empty while undecided and for findings decided before task 0294. |
 | `held_reason` | character varying(32) |  |  | Why the finding was held for a person, as it was when the person decided it (task 0294): LOW_CONFIDENCE, LOCATION_UNCERTAIN or POLICY_REVIEW. Empty for a finding never held (decided automatically) and for findings decided before task 0294. |
+| `value_fingerprint` | character varying(200) |  |  | A keyed fingerprint (platform-core Fingerprinter, never a plain hash and never the value) of an SSN or ITIN finding's digits (task 0313). Prefixed B: on a business-reference hold. Used only by the case gate, which lets such a hold go unless the same digits are another SSN or ITIN finding of the case. Empty for every other finding, for findings saved before task 0313 or with no key, and after the retention job erased the case's files. |
+| `evidence` | character varying(400) |  |  | The finding's evidence record (task 0318): names and numbers only, never a value or page text, as a versioned text such as e1;shape=MATCHED;proof=PASSED:luhn;for=OWN;... Shown as the reason in Review and the redaction record. Empty for findings saved before task 0318 or with the evidence-record switch off (not recorded). |
 | `redaction_style` | character varying(32) |  |  | Redaction style in force when the document was searched, such as KEEP_LAST_FOUR, empty means removed in full. |
 | `found_by` | character varying(64) |  |  | Which path(s) found it, names joined by +, such as TEXT, VISION or SIGNATURE, empty for older and person-drawn findings. |
 | `ai_models` | character varying(2000) |  |  | The AI model(s) that took part in finding it, names and versions only, empty when no model took part. |
