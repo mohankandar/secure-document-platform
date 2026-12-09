@@ -223,10 +223,11 @@ try {
   await accepted(drop('json-1', jsonCase, json), jsonCase, 2);
   await refused(drop('json-missing-file', missingCase, json, { leaveOut: missingCase.files[missingCase.files.length - 1] }), 'MISSING_FILE');
 
-  // Version 3: a marker; the content is not read, every PDF is taken, no fields from the folder name.
+  // Version 3: a marker; the content is not read and no fields come from the folder name. On an entity with required
+  // case fields a marker drop is refused, fail closed (design chat 8 Dec 23:14, decision (a)).
   useVersion(key, 3);
   await sleep(5000);
-  await accepted(drop('marker-1', markerCase, { name: 'ready.lck', text: 'made up' }), markerCase, 3, { fields: false });
+  await refused(drop('marker-1', markerCase, { name: 'ready.lck', text: 'made up' }), 'MISSING_REQUIRED_IDENTIFIER');
 
   // Back to as installed (no version): LexaVault's own manifest.json, read as before.
   useVersion(key, null);
