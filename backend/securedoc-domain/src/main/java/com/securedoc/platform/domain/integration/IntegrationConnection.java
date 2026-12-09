@@ -52,7 +52,9 @@ public record IntegrationConnection(
         /* Task 0087: the destination's profile and what the installation adds to it; null for every other connection. */
         DestinationSettings destination,
         /* Task 0110: host names the IT Administrator allows to be internal or plain http; by name only, never empty. */
-        java.util.Set<String> allowedHosts) {
+        java.util.Set<String> allowedHosts,
+        /* Task 0310 (R14): a routed-document destination's checks (Expect: 100-continue, presence); null for the rest. */
+        DerivedDeliveryChecks derivedChecks) {
 
     public static final int DEFAULT_TIMEOUT_SECONDS = 60;
     public static final int DEFAULT_RETRY_MAX_ATTEMPTS = 2;
@@ -130,6 +132,37 @@ public record IntegrationConnection(
                 .filter(java.util.Objects::nonNull).map(h -> h.trim().toLowerCase(java.util.Locale.ROOT))
                 .filter(h -> !h.isEmpty()).collect(java.util.stream.Collectors.toUnmodifiableSet());
         validateDestination(purpose, authenticationType, destination);
+        if (derivedChecks != null && (purpose != IntegrationPurpose.DERIVED_DOCUMENT_DELIVERY || providerType != IntegrationProviderType.HTTP_API)) {
+            throw new IllegalArgumentException("Only a routed-document destination over HTTP has delivery checks");
+        }
+    }
+
+    /** Before task 0310: no routed-document delivery checks. */
+    public IntegrationConnection(IntegrationConnectionId id, TenantId tenantId, String name, String description,
+                                 IntegrationPurpose purpose, IntegrationDirection direction, IntegrationProviderType providerType,
+                                 IntegrationAuthenticationType authenticationType, String clientPrincipal, String endpoint,
+                                 String fileShareRoot, String secretReference, int timeoutSeconds, int retryMaxAttempts,
+                                 int incompleteWindowHours, int maxDocumentsPerIntake, long maxPdfSizeBytes, int maxPdfPages,
+                                 IntegrationPollingScheduleType pollingScheduleType, Integer pollingIntervalMinutes,
+                                 LocalTime pollingLocalTime, String pollingTimeZone, Integer pollingBatchLimit,
+                                 IntegrationAcknowledgementMode acknowledgementMode, boolean enabled, int configurationVersion,
+                                 IntegrationHealthStatus healthStatus, Instant lastSuccessAt, Instant lastFailureAt,
+                                 String lastFailureCategory, Instant createdAt, Instant updatedAt,
+                                 DestinationSettings destination, java.util.Set<String> allowedHosts) {
+        this(id, tenantId, name, description, purpose, direction, providerType, authenticationType, clientPrincipal, endpoint,
+                fileShareRoot, secretReference, timeoutSeconds, retryMaxAttempts, incompleteWindowHours, maxDocumentsPerIntake,
+                maxPdfSizeBytes, maxPdfPages, pollingScheduleType, pollingIntervalMinutes, pollingLocalTime, pollingTimeZone,
+                pollingBatchLimit, acknowledgementMode, enabled, configurationVersion, healthStatus, lastSuccessAt, lastFailureAt,
+                lastFailureCategory, createdAt, updatedAt, destination, allowedHosts, null);
+    }
+
+    /** Task 0310: the same connection with these routed-document delivery checks (null: none). */
+    public IntegrationConnection withDerivedChecks(DerivedDeliveryChecks checks) {
+        return new IntegrationConnection(id, tenantId, name, description, purpose, direction, providerType, authenticationType,
+                clientPrincipal, endpoint, fileShareRoot, secretReference, timeoutSeconds, retryMaxAttempts, incompleteWindowHours,
+                maxDocumentsPerIntake, maxPdfSizeBytes, maxPdfPages, pollingScheduleType, pollingIntervalMinutes, pollingLocalTime,
+                pollingTimeZone, pollingBatchLimit, acknowledgementMode, enabled, configurationVersion, healthStatus, lastSuccessAt,
+                lastFailureAt, lastFailureCategory, createdAt, updatedAt, destination, allowedHosts, checks);
     }
 
     /** Before task 0110: no host allowed to be internal. */
@@ -157,7 +190,7 @@ public record IntegrationConnection(
                 clientPrincipal, endpoint, fileShareRoot, secretReference, timeoutSeconds, retryMaxAttempts, incompleteWindowHours,
                 maxDocumentsPerIntake, maxPdfSizeBytes, maxPdfPages, pollingScheduleType, pollingIntervalMinutes, pollingLocalTime,
                 pollingTimeZone, pollingBatchLimit, acknowledgementMode, enabled, configurationVersion, healthStatus, lastSuccessAt,
-                lastFailureAt, lastFailureCategory, createdAt, updatedAt, destination, hosts);
+                lastFailureAt, lastFailureCategory, createdAt, updatedAt, destination, hosts, derivedChecks);
     }
 
     /** Without destination settings (every connection that is not a document store's). */
@@ -184,7 +217,7 @@ public record IntegrationConnection(
                 clientPrincipal, endpoint, fileShareRoot, secretReference, timeoutSeconds, retryMaxAttempts, incompleteWindowHours,
                 maxDocumentsPerIntake, maxPdfSizeBytes, maxPdfPages, pollingScheduleType, pollingIntervalMinutes, pollingLocalTime,
                 pollingTimeZone, pollingBatchLimit, acknowledgementMode, enabled, configurationVersion, healthStatus, lastSuccessAt,
-                lastFailureAt, lastFailureCategory, createdAt, updatedAt, settings, allowedHosts);
+                lastFailureAt, lastFailureCategory, createdAt, updatedAt, settings, allowedHosts, derivedChecks);
     }
 
     private static void validateDestination(IntegrationPurpose purpose, IntegrationAuthenticationType authenticationType,
@@ -286,7 +319,7 @@ public record IntegrationConnection(
                 incompleteWindowHours, maxDocumentsPerIntake, maxPdfSizeBytes, maxPdfPages, pollingScheduleType, pollingIntervalMinutes,
                 pollingLocalTime, pollingTimeZone, pollingBatchLimit, acknowledgementMode, enabled, configurationVersion + 1,
                 enabled ? IntegrationHealthStatus.UNKNOWN : IntegrationHealthStatus.DISABLED,
-                lastSuccessAt, lastFailureAt, lastFailureCategory, createdAt, now, destination, allowedHosts);
+                lastSuccessAt, lastFailureAt, lastFailureCategory, createdAt, now, destination, allowedHosts, derivedChecks);
     }
 
     public IntegrationConnection recordOperationalSuccess(Instant now) {
@@ -294,7 +327,7 @@ public record IntegrationConnection(
                 clientPrincipal, endpoint, fileShareRoot, secretReference, timeoutSeconds, retryMaxAttempts, incompleteWindowHours,
                 maxDocumentsPerIntake, maxPdfSizeBytes, maxPdfPages, pollingScheduleType, pollingIntervalMinutes, pollingLocalTime,
                 pollingTimeZone, pollingBatchLimit, acknowledgementMode, enabled, configurationVersion,
-                enabled ? IntegrationHealthStatus.HEALTHY : IntegrationHealthStatus.DISABLED, now, lastFailureAt, null, createdAt, now, destination, allowedHosts);
+                enabled ? IntegrationHealthStatus.HEALTHY : IntegrationHealthStatus.DISABLED, now, lastFailureAt, null, createdAt, now, destination, allowedHosts, derivedChecks);
     }
 
     public IntegrationConnection recordOperationalFailure(String failureCategory, Instant now) {
@@ -302,7 +335,7 @@ public record IntegrationConnection(
                 clientPrincipal, endpoint, fileShareRoot, secretReference, timeoutSeconds, retryMaxAttempts, incompleteWindowHours,
                 maxDocumentsPerIntake, maxPdfSizeBytes, maxPdfPages, pollingScheduleType, pollingIntervalMinutes, pollingLocalTime,
                 pollingTimeZone, pollingBatchLimit, acknowledgementMode, enabled, configurationVersion,
-                enabled ? IntegrationHealthStatus.DEGRADED : IntegrationHealthStatus.DISABLED, lastSuccessAt, now, failureCategory, createdAt, now, destination, allowedHosts);
+                enabled ? IntegrationHealthStatus.DEGRADED : IntegrationHealthStatus.DISABLED, lastSuccessAt, now, failureCategory, createdAt, now, destination, allowedHosts, derivedChecks);
     }
 
     public boolean pollingSource() {

@@ -230,6 +230,26 @@ public class JdbcDailyReport implements DailyReportPort {
                and p.status not in ('REJECTED', 'CANCELLED')%s
             """;
 
+    /** Task 0310 (R14): routed documents made in the period, by where they stand now. */
+    private static final String ROUTED = """
+            select count(*) filter (where dd.status = 'DELIVERED') as delivered,
+                   count(*) filter (where dd.status in ('PENDING', 'DELIVERING', 'RETRY_PENDING')) as retrying,
+                   count(*) filter (where dd.status = 'UNCONFIRMED') as maybe,
+                   count(*) filter (where dd.status = 'ATTENTION_REQUIRED') as needs_it,
+                   count(*) filter (where dd.status = 'RECONCILED') as reconciled
+              from derived_deliveries dd
+              join reporting_package_facts f on f.tenant_id = dd.tenant_id and f.package_id = dd.package_id
+             where dd.tenant_id = :tenant and dd.created_at >= :from and dd.created_at < :to%s
+            """;
+
+    @Override
+    public DailyReport.Routed routed(TenantId tenantId, Instant from, Instant to, ReportScope scope) {
+        return jdbc.queryForObject(ROUTED.formatted(where(scope)), params(tenantId, scope)
+                .addValue("from", Timestamp.from(from)).addValue("to", Timestamp.from(to)), (rs, n) ->
+                new DailyReport.Routed(rs.getLong("delivered"), rs.getLong("retrying"), rs.getLong("maybe"),
+                        rs.getLong("needs_it"), rs.getLong("reconciled")));
+    }
+
     @Override
     public long notDeliveredFilesDeleted(TenantId tenantId, Instant from, Instant to, ReportScope scope) {
         return number(NOT_DELIVERED_FILES_DELETED.formatted(where(scope)), params(tenantId, scope)

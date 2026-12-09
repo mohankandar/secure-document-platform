@@ -15,6 +15,15 @@ public interface DerivedDestinationDeliveryPort {
     DeliveryReceipt deliver(IntegrationConnection connection, DeliveryRequest request);
     void testConnection(IntegrationConnection connection);
 
+    /**
+     * Task 0310 (R14): asked once after a "maybe received", with the destination's own presence check. PRESENT and
+     * ABSENT are the destination's clear answers; anything else is UNCLEAR. NOT_SET_UP without a check.
+     */
+    default com.securedoc.platform.domain.integration.DerivedDeliveryChecks.Presence checkPresence(
+            IntegrationConnection connection, String sourceDerivedDocumentId) {
+        return com.securedoc.platform.domain.integration.DerivedDeliveryChecks.Presence.NOT_SET_UP;
+    }
+
     @FunctionalInterface interface ContentSource { InputStream open(); }
 
     record DeliveryRequest(String sourceDerivedDocumentId, String fileName, String mimeType,

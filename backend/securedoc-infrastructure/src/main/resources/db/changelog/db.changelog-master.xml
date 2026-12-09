@@ -125,4 +125,6 @@
     <include file="db/changelog/090-schema-comments.xml"/>
     <!-- Task 0117: after 090, whose table remarks it replaces for the retired Document intelligence tables. -->
     <include file="db/changelog/096-retired-document-intelligence.xml"/>
+    <!-- Task 0310: after 090, whose comments on derived_deliveries.status and destination_settings it replaces. -->
+    <include file="db/changelog/112-routed-delivery-comments.xml"/>
 </databaseChangeLog>

@@ -149,6 +149,12 @@ public class ExportJobWorkers {
                     LvErrorCodes.forPlatformFailure(failure).code());
         }
         try {
+            service.moveWaitingSplitsToIt(); // task 0310 (R14, Q2)
+        } catch (RuntimeException failure) {
+            log.warn("EXPORT_SPLIT_TO_IT_SWEEP_FAILED type={} code={}", failure.getClass().getSimpleName(),
+                    LvErrorCodes.forPlatformFailure(failure).code());
+        }
+        try {
             service.probePausedDestinations();
         } catch (RuntimeException failure) {
             log.warn("EXPORT_DESTINATION_PROBE_SWEEP_FAILED type={} code={}", failure.getClass().getSimpleName(),

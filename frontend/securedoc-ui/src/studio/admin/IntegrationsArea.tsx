@@ -28,7 +28,8 @@ import {
   ACK_NAMES, AUTH_NAMES, DEFAULT_MAX_PDF_SIZE_BYTES, INTAKE_TYPES, INTAKE_TYPE_FIELD, intakeTypeOf, RECEIVE_METHODS, SEND_METHODS, SOURCE_FILES_HINT, SOURCE_MAX_FILES, SOURCE_MAX_PAGES, SOURCE_PAGES_HINT, VIEWS,
   advancedSummary, attentionLine, attentionTitle, authName, capToCaseLimits,
   connectionStatus, connectionTag, draftTestResult, entityFolderStatus, failureReason, folderCheckResult, hostList, isPolling, methodOf, slashParts, watchedFolderStatus,
-  type Method, type StatusLine, type View,
+  checksDraft, checksPayload, PRESENCE_ID,
+  type ChecksDraft, type Method, type StatusLine, type View,
 } from './integrationRules';
 import RoutingRules from './RoutingRules';
 import DestinationFields from './DestinationFields';
@@ -38,7 +39,7 @@ import { HelpTip } from './HelpTip';
 import type { HelpKey } from './helpTexts';
 import { LvText } from '../help/LvCodeLink';
 
-type Draft = IntegrationConnectionRequest & { connectionId?: string; secretConfigured?: boolean; allowedHostsText?: string };
+type Draft = IntegrationConnectionRequest & { connectionId?: string; secretConfigured?: boolean; allowedHostsText?: string; checks?: ChecksDraft };
 
 const MB = 1048576;
 
@@ -75,7 +76,7 @@ function applyMethod(cur: Draft, method: Method): Draft {
       pollingLocalTime: cur.pollingLocalTime, pollingTimeZone: cur.pollingTimeZone, pollingBatchLimit: cur.pollingBatchLimit || 100,
     });
     case 'DOCUMENT_STORE': return { ...base, destination: cur.destination ?? emptyDestination(), purpose: 'DOCUMENT_STORE_DELIVERY', direction: 'OUTBOUND', providerType: 'HTTP_API', endpoint: cur.endpoint, acknowledgementMode: 'SUBMISSION_ACK' };
-    case 'BARCODE_WEB': return { ...base, purpose: 'DERIVED_DOCUMENT_DELIVERY', direction: 'OUTBOUND', providerType: 'HTTP_API', endpoint: cur.endpoint, acknowledgementMode: 'DESTINATION_RECEIPT' };
+    case 'BARCODE_WEB': return { ...base, checks: cur.checks ?? checksDraft(null), purpose: 'DERIVED_DOCUMENT_DELIVERY', direction: 'OUTBOUND', providerType: 'HTTP_API', endpoint: cur.endpoint, acknowledgementMode: 'DESTINATION_RECEIPT' };
     case 'BARCODE_SHARE': return { ...base, purpose: 'DERIVED_DOCUMENT_DELIVERY', direction: 'OUTBOUND', providerType: 'FILE_SHARE', authenticationType: 'NONE', fileShareRoot: cur.fileShareRoot, acknowledgementMode: 'DURABLE_FILE_WRITE' };
   }
 }
@@ -91,6 +92,7 @@ function toDraft(c: IntegrationConnection): Draft {
     pollingLocalTime: c.pollingLocalTime || undefined, pollingTimeZone: c.pollingTimeZone || undefined, pollingBatchLimit: c.pollingBatchLimit || undefined,
     acknowledgementMode: c.acknowledgementMode, enabled: c.enabled,
     destination: c.purpose === 'DOCUMENT_STORE_DELIVERY' ? c.destination ?? emptyDestination() : undefined, secretReference: '', secretConfigured: c.secretConfigured,
+    checks: c.purpose === 'DERIVED_DOCUMENT_DELIVERY' && c.providerType === 'HTTP_API' ? checksDraft(c.derivedChecks) : undefined,
   });
 }
 
@@ -124,7 +126,16 @@ function toPayload(d: Draft, profile?: DestinationProfile): IntegrationConnectio
     enabled: d.connectionId ? undefined : Boolean(d.enabled),
     // Without a profile nothing is sent: a stored one stays, and a new connection is saved switched off.
     destination: d.purpose === 'DOCUMENT_STORE_DELIVERY' && d.destination?.profileFile ? toDestination(d.destination, d.authenticationType, profile) : undefined,
+    // Task 0310: a routed-document destination over HTTP sends its checks (a problem is shown before saving).
+    derivedChecks: routedWeb(d) && d.checks ? checksOrNone(d.checks) : undefined,
   };
+}
+
+const routedWeb = (d: Pick<Draft, 'purpose' | 'providerType'>) => d.purpose === 'DERIVED_DOCUMENT_DELIVERY' && d.providerType === 'HTTP_API';
+
+function checksOrNone(c: ChecksDraft) {
+  const r = checksPayload(c);
+  return 'checks' in r ? r.checks : undefined;
 }
 
 /** Which saved connections LexaVault can test: the ones it connects to itself. */
@@ -159,7 +170,7 @@ export default function IntegrationsArea() {
   const count = (v: View) => inView(v).length + (folderRow && (v === 'INGESTION_SOURCE' || v === 'ALL') ? 1 : 0);
   const visible = inView(view);
   const viewCfg = VIEWS.find((v) => v.id === view)!;
-  const failed = (attention.data ?? []).filter((d) => d.status === 'ATTENTION_REQUIRED' || d.status === 'RETRY_PENDING');
+  const failed = (attention.data ?? []).filter((d) => d.status === 'ATTENTION_REQUIRED' || d.status === 'RETRY_PENDING' || d.status === 'UNCONFIRMED'); // 0310: a maybe waits for IT
 
   const refresh = async () => {
     await Promise.all([conns.mutate(), attention.mutate(), overview.mutate(), globalMutate('routing-destinations'), globalMutate('routing-rules'), globalMutate((k) => Array.isArray(k) && k[0] === 'polling')]);
@@ -539,6 +550,19 @@ function FailedFiles({ items, onChanged }: { items: DerivedDelivery[]; onChanged
       setBusy(null);
     }
   }
+  // Task 0310 (R14): a routed document that may have arrived is never sent again; IT checks and closes it.
+  async function reconcile(d: DerivedDelivery, how: 'DESTINATION_HAS_IT' | 'SENT_BY_HAND') {
+    setBusy(d.derivedDeliveryId);
+    try {
+      await apiClient.reconcileDerivedDelivery(d.derivedDeliveryId, how);
+      toast('Closed. Nothing is sent again.');
+      await onChanged();
+    } catch (e) {
+      toast(errorMessage(e, "It couldn't be closed."), 'danger');
+    } finally {
+      setBusy(null);
+    }
+  }
   return (
     <div className="cf-ad-block" role="region" aria-label="Files that couldn't be sent">
       <h3 className="cf-ad-block-title"><span className="cf-ad-health" data-h="warn" aria-hidden="true" />{attentionTitle(items.length)}</h3>
@@ -555,11 +579,18 @@ function FailedFiles({ items, onChanged }: { items: DerivedDelivery[]; onChanged
                   {d.failureCategory && <div><dt>Reason code</dt><dd>{d.failureCategory}</dd></div>}
                   {/* Task 0023 B4: the document id, never the file name. */}
                   {d.sourceDocumentId && <div><dt>Document</dt><dd className="cf-mono">{d.sourceDocumentId}</dd></div>}
+                  {d.sourceDerivedDocumentId && <div><dt>Routed document id</dt><dd className="cf-mono">{d.sourceDerivedDocumentId}</dd></div>}
                   <div><dt>Delivery run</dt><dd>{d.exportCycle}</dd></div>
                 </dl>
               </details>
             </div>
-            {d.markerType && (
+            {d.markerType && d.status === 'UNCONFIRMED' && (
+              <div className="cf-ad-conn-actions" role="group" aria-label="Maybe received: check the destination, then close it">
+                <button type="button" className="cf-btn" data-size="sm" disabled={!!busy} onClick={() => void reconcile(d, 'DESTINATION_HAS_IT')}>{busy === d.derivedDeliveryId && <Spinner label="Closing" />}The destination has it</button>
+                <button type="button" className="cf-btn" data-size="sm" data-variant="ghost" disabled={!!busy} onClick={() => void reconcile(d, 'SENT_BY_HAND')}>Sent by hand</button>
+              </div>
+            )}
+            {d.markerType && d.status !== 'UNCONFIRMED' && (
               <div className="cf-ad-conn-actions">
                 <button type="button" className="cf-btn" data-size="sm" disabled={!!busy} onClick={() => void retry(d)}>{busy === d.derivedDeliveryId && <Spinner label="Retrying" />}Retry</button>
               </div>
@@ -610,6 +641,8 @@ function ConnectionEditor({ draft, original, onChange, onClose, onSaved }: {
 
   async function save() {
     if (nameMissing) { setStep(2); setError('Give the connection a name.'); return; }
+    const checks = routedWeb(d) && d.checks ? checksPayload(d.checks) : null;
+    if (checks && 'problem' in checks) { setStep(2); setError(checks.problem); return; }
     setSaving(true);
     setError(null);
     try {
@@ -760,6 +793,27 @@ function ConnectionEditor({ draft, original, onChange, onClose, onSaved }: {
               </div>
             </fieldset>
           )}
+          {method === 'BARCODE_WEB' && d.checks && (() => {
+            const c = d.checks;
+            const setC = (patch: Partial<ChecksDraft>) => set('checks', { ...c, ...patch });
+            return (
+              <fieldset className="cf-ad-fieldset" data-testid="routed-checks">
+                <legend>Never sent twice</legend>
+                <p className="cf-ad-hint">If LexaVault sends a document and gets no clear answer, it may have arrived. It is never sent again without asking. Without a check here, IT closes it by hand.</p>
+                <div className="cf-ad-grid">
+                  <div className="cf-ad-span"><Toggle label="Ask before sending each document" checked={c.expectContinue} onChange={(v) => setC({ expectContinue: v })}
+                    hint="The destination can say no before the document is sent (Expect: 100-continue). Only if the destination supports it." /></div>
+                  <SelectField label="Check with" value={c.presenceMethod} options={[['GET', 'GET'], ['HEAD', 'HEAD']]} onChange={(v) => setC({ presenceMethod: v as ChecksDraft['presenceMethod'] })} />
+                  <div className="cf-ad-span"><TextField label="Where to ask whether a document arrived (optional)" mono value={c.presencePath} placeholder={`/documents/${PRESENCE_ID}`}
+                    onChange={(v) => setC({ presencePath: v })} hint={`Added to the address above. ${PRESENCE_ID} is replaced by the document's id. Leave empty for no check.`} /></div>
+                  {c.presencePath.trim() && <>
+                    <TextField label='Answers that mean "it is there"' mono value={c.presentText} onChange={(v) => setC({ presentText: v })} hint="For example 200." />
+                    <TextField label='Answers that mean "it is not there"' mono value={c.absentText} onChange={(v) => setC({ absentText: v })} hint="For example 404. Then it is sent again. Any other answer: IT checks by hand." />
+                  </>}
+                </div>
+              </fieldset>
+            );
+          })()}
           {method === 'FOLDER' && <p className="cf-ad-hint">The folder itself is set when LexaVault is installed. Its path and status are on the Receiving list.</p>}
 
           <details className="cf-disclosure">

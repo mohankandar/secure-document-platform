@@ -105,7 +105,7 @@ test.beforeEach(({ page }) => { pageErrors.length = 0; page.on('pageerror', (e) 
 // The Cases screen loads first and gets an empty mock answer; only errors from the Admin screens count here.
 test.afterEach(() => { expect(pageErrors.filter((e) => !/Failed to load resource|GET \/packages returned/.test(e))).toEqual([]); });
 
-async function openIntegrations(page: Page, calls: Call[], connections: readonly unknown[] = CONNECTIONS, folderSettings: unknown = { folderKey: 'installed', sensitivityLevel: 'STANDARD' }) {
+async function openIntegrations(page: Page, calls: Call[], connections: readonly unknown[] = CONNECTIONS, folderSettings: unknown = { folderKey: 'installed', sensitivityLevel: 'STANDARD' }, attention: readonly unknown[] = ATTENTION) {
   await mockIdentityProvider(page);
   await page.route('**/api/v1/**', async (route: Route) => {
     const request = route.request();
@@ -140,7 +140,7 @@ async function openIntegrations(page: Page, calls: Call[], connections: readonly
         fields: [{ key: 'contract_number', found: true, value: '4471200981', masked: false }, { key: 'member_ssn', found: true, value: null, masked: true }],
         drop: sentNames ? { waiting: 'marker', settleSeconds: 0 } : null });
     }
-    if (url.pathname === '/api/v1/derived-deliveries/attention') return json(ATTENTION);
+    if (url.pathname === '/api/v1/derived-deliveries/attention') return json(attention);
     if (url.pathname === '/api/v1/derived-deliveries/dd-1/technical-retry') return json({ ...ATTENTION[0], status: 'DELIVERED' });
     // Task 0307 (R12): every source is Live until an admin sets it.
     if (url.pathname === '/api/v1/integrations/intake-types') {
@@ -332,6 +332,28 @@ test('Sending by barcode: rules as a sentence, failed files by loan number, Retr
   await expect.poll(() => calls.some((c) => c.path === '/api/v1/derived-deliveries/dd-1/technical-retry')).toBe(true);
 });
 
+// Task 0310 (R14): a routed document that may have arrived is never sent again: no Retry, IT checks the destination
+// (by the routed document id) and closes it.
+test('0310: a routed document that may have arrived has no Retry; IT closes it as received or sent by hand', async ({ page }) => {
+  const calls: Call[] = [];
+  const maybe = { ...ATTENTION[0], derivedDeliveryId: 'dd-9', status: 'UNCONFIRMED', failureCategory: 'DELIVERY_IO', lvCode: 'LV-DLV-017',
+    attemptCount: 1, retryable: false, sourceDerivedDocumentId: 'derived-7f3a' };
+  await openIntegrations(page, calls, CONNECTIONS, undefined, [maybe]);
+  await page.route('**/api/v1/derived-deliveries/dd-9/reconcile', (route) => {
+    calls.push({ method: 'POST', path: new URL(route.request().url()).pathname, search: '', body: JSON.parse(route.request().postData() || '{}') });
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...maybe, status: 'RECONCILED' }) });
+  });
+  await page.getByRole('group', { name: 'Connection groups' }).getByRole('button', { name: /^Sending by barcode/ }).click();
+  const failed = page.getByRole('region', { name: 'Sending by barcode' }).getByRole('region', { name: "Files that couldn't be sent" });
+  await expect(failed.locator('.cf-ad-conn-status')).toHaveText('LN204812 · pages 3–4 → Title pages · Maybe received: check the destination, then close it · tried 1 time');
+  await expect(failed.getByRole('button', { name: 'Retry' })).toHaveCount(0);
+  await failed.locator('summary', { hasText: 'Technical details' }).click();
+  await expect(failed.locator('dl')).toContainText('Routed document idderived-7f3a');
+  await failed.getByRole('button', { name: 'The destination has it' }).click();
+  await expect.poll(() => calls.find((c) => c.path === '/api/v1/derived-deliveries/dd-9/reconcile')?.body).toEqual({ how: 'DESTINATION_HAS_IT' });
+  expect(calls.some((c) => c.path.endsWith('/technical-retry'))).toBe(false);
+});
+
 test('0307: a source is Live or Migration (Live until set), and a rule says which cases it applies to (Live only by default)', async ({ page }) => {
   const calls: Call[] = [];
   await openIntegrations(page, calls, CONNECTIONS.filter((c) => c.connectionId !== 'c-folder'));
@@ -397,6 +419,37 @@ test('Add a connection: three steps, plain labels, Advanced closed, and what is 
     endpoint: 'https://servicing.northwind.example/api/outbox', pollingScheduleType: 'INTERVAL', pollingIntervalMinutes: 15, acknowledgementMode: 'SOURCE_PICKUP_ACK', enabled: false,
     // Task 0023 D3: a new connection's size limit is the backend's 50 MB, not 250 MB.
     maxPdfSizeBytes: 52428800,
+  });
+});
+
+test('0310: a barcode web destination: ask before sending (off by default) and where to check whether a document arrived', async ({ page }) => {
+  const calls: Call[] = [];
+  await openIntegrations(page, calls);
+  await page.getByRole('button', { name: 'Add a connection' }).click();
+  const sheet = page.getByRole('dialog');
+  await sheet.getByRole('radio', { name: /^Send documents/ }).check();
+  await sheet.getByRole('button', { name: 'Next', exact: true }).click();
+  await sheet.getByLabel('Name', { exact: true }).fill('Title pages web');
+  await sheet.getByLabel('Where documents go').selectOption({ label: 'Pages by barcode, to a web address' });
+  await sheet.getByLabel('Address').fill('https://titles.example.test/in');
+  const checks = sheet.getByTestId('routed-checks');
+  await expect(checks).toContainText('Never sent twice');
+  await expect(checks.getByRole('switch', { name: /Ask before sending each document/ })).not.toBeChecked();
+  await expect(checks.getByLabel('Answers that mean "it is there"')).toBeHidden();
+  await checks.getByLabel('Where to ask whether a document arrived (optional)').fill('/documents/{sourceDerivedDocumentId}/{sourceDerivedDocumentId}');
+  await sheet.getByRole('button', { name: 'Next: test and save' }).click();
+  await sheet.getByRole('button', { name: 'Save' }).click();
+  await expect(sheet.getByText(/names \{sourceDerivedDocumentId\} once/)).toBeVisible();
+  expect(calls.some((c) => c.method === 'POST' && c.path === '/api/v1/integrations')).toBe(false);
+
+  await checks.getByLabel('Where to ask whether a document arrived (optional)').fill('/documents/{sourceDerivedDocumentId}');
+  await checks.getByLabel('Answers that mean "it is not there"').fill('404, 410');
+  await checks.getByRole('switch', { name: /Ask before sending each document/ }).check();
+  await sheet.getByRole('button', { name: 'Next: test and save' }).click();
+  await sheet.getByRole('button', { name: 'Save' }).click();
+  await expect.poll(() => calls.find((c) => c.method === 'POST' && c.path === '/api/v1/integrations')?.body).toMatchObject({
+    purpose: 'DERIVED_DOCUMENT_DELIVERY', providerType: 'HTTP_API', endpoint: 'https://titles.example.test/in',
+    derivedChecks: { expectContinue: true, presence: { method: 'GET', path: '/documents/{sourceDerivedDocumentId}', present: [200], absent: [404, 410] } },
   });
 });
 

@@ -5,7 +5,7 @@ import { CAP } from '../data';
 import { lvEntry } from '../lvCodes';
 import { durationText } from '../admin/platformRules';
 import { sensitivityName } from '../words';
-import { CLOSING_LINE, NOT_BY_LEVEL, WHERE_WORDS, cases, count, documents, inPeriod, pages, quietText, reasonLink, usualText, versionsText, whenText, type Period, type Preset } from './dailyRules';
+import { CLOSING_LINE, NOT_BY_LEVEL, WHERE_WORDS, cases, count, documents, inPeriod, pages, quietText, reasonLink, routedText, usualText, versionsText, whenText, type Period, type Preset } from './dailyRules';
 import { LvCodeLink } from '../help/LvCodeLink';
 import { HELP_PATH } from '../help/guideRules';
 
@@ -108,6 +108,7 @@ export default function DailyTab({ r, preset, period, caps, zone }: { r: DailyRe
           </Table>
         )}
         {r.waitingForTrigger > 0 && <p className="cf-rp-foot">{count(r.waitingForTrigger, 'folder drop waits', 'folder drops wait')} for the trigger file.</p>}
+        {routedText(r.routed) && <p className="cf-rp-foot" data-testid="daily-routed">{routedText(r.routed)}</p>}
       </Block>
 
       <div className="cf-rp-pair">

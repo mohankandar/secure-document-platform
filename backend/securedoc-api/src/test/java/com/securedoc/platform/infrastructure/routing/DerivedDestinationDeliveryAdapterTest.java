@@ -90,7 +90,10 @@ class DerivedDestinationDeliveryAdapterTest {
 
         TechnicalDependencyException ex = assertThrows(TechnicalDependencyException.class,
                 () -> adapter.deliver(httpConnection("https://example.test/derived"), request()));
-        assertTrue(ex.retryable());
+        // Task 0310 (R14): a 2xx without a receipt may have been received: LV-DLV-017, never retried blindly
+        // (before 0310 it was retryable, LV-DLV-007).
+        assertFalse(ex.retryable());
+        assertEquals(com.securedoc.platform.domain.error.LvErrorCode.DLV_017, ex.lvCode());
         assertEquals("DELIVERY_IO", ex.failureCode().name());
     }
 

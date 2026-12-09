@@ -58,6 +58,11 @@ public interface DailyReportPort {
     List<KnownSource> knownSources(TenantId tenantId);
 
     /** Task 0115: cases whose files were deleted in the period before they were delivered (not rejected or cancelled). */
+    /** Task 0310: the routed documents made in the period, by where they stand now. */
+    default DailyReport.Routed routed(TenantId tenantId, Instant from, Instant to, ReportScope scope) {
+        return DailyReport.Routed.NONE;
+    }
+
     default long notDeliveredFilesDeleted(TenantId tenantId, Instant from, Instant to, ReportScope scope) {
         return 0;
     }

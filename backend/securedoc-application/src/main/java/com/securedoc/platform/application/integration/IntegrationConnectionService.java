@@ -133,7 +133,8 @@ public final class IntegrationConnectionService {
         } catch (IllegalArgumentException e) {
             throw new ValidationException(LvErrorCode.CFG_001, e.getMessage());
         }
-        return addressChecked(checkAddress, made.withAllowedHosts(allowedHosts(input.allowedHosts(), java.util.Set.of())));
+        return addressChecked(checkAddress, derivedChecked(made.withAllowedHosts(allowedHosts(input.allowedHosts(), java.util.Set.of())),
+                input.derivedChecks(), null));
     }
 
     private IntegrationConnection prepareUpdateBody(TenantId tenantId, IntegrationConnectionId id, ConnectionInput input,
@@ -161,7 +162,28 @@ public final class IntegrationConnectionService {
         ensureSingleEnabledDocumentStore(tenantId, input.purpose(), existing.enabled(), id);
         requireZone(tenantId, input);
         IntegrationConnection updated = prepareUpdateBody(tenantId, id, input, existing);
-        return addressChecked(checkAddress, updated.withAllowedHosts(allowedHosts(input.allowedHosts(), existing.allowedHosts())));
+        return addressChecked(checkAddress, derivedChecked(updated.withAllowedHosts(allowedHosts(input.allowedHosts(), existing.allowedHosts())),
+                input.derivedChecks(), existing.derivedChecks()));
+    }
+
+    /**
+     * Task 0310 (R14): a routed-document destination over HTTP keeps its checks; null given keeps the stored ones, and
+     * both off stores none. Any other connection has none (checks given for one are refused).
+     */
+    private IntegrationConnection derivedChecked(IntegrationConnection connection,
+                                                 com.securedoc.platform.domain.integration.DerivedDeliveryChecks given,
+                                                 com.securedoc.platform.domain.integration.DerivedDeliveryChecks stored) {
+        boolean takesChecks = connection.purpose() == IntegrationPurpose.DERIVED_DOCUMENT_DELIVERY
+                && connection.providerType() == com.securedoc.platform.domain.integration.IntegrationProviderType.HTTP_API;
+        if (!takesChecks) {
+            if (given != null && (given.expectContinue() || given.presence() != null)) {
+                throw new ValidationException(LvErrorCode.CFG_001, "Only a routed-document destination over HTTP has delivery checks");
+            }
+            return connection.withDerivedChecks(null);
+        }
+        var chosen = given != null ? given : stored;
+        if (chosen != null && !chosen.expectContinue() && chosen.presence() == null) chosen = null;
+        return connection.withDerivedChecks(chosen);
     }
 
     /**
@@ -336,7 +358,25 @@ public final class IntegrationConnectionService {
             /* Task 0087: null for every connection but a document store's. */
             com.securedoc.platform.domain.integration.DestinationSettings destination,
             /* Task 0110: host names allowed to be internal or plain http; null keeps the stored ones. */
-            java.util.Set<String> allowedHosts) {
+            java.util.Set<String> allowedHosts,
+            /* Task 0310: a routed-document destination's checks; null keeps the stored ones. */
+            com.securedoc.platform.domain.integration.DerivedDeliveryChecks derivedChecks) {
+
+        public ConnectionInput(String name, String description, IntegrationPurpose purpose, IntegrationDirection direction,
+                               IntegrationProviderType providerType, IntegrationAuthenticationType authenticationType,
+                               String clientPrincipal, String endpoint, String fileShareRoot, String secretReference,
+                               boolean preserveSecretReference, Integer timeoutSeconds, Integer retryMaxAttempts,
+                               Integer incompleteWindowHours, Integer maxDocumentsPerIntake, Long maxPdfSizeBytes,
+                               Integer maxPdfPages, IntegrationPollingScheduleType pollingScheduleType,
+                               Integer pollingIntervalMinutes, LocalTime pollingLocalTime, String pollingTimeZone,
+                               Integer pollingBatchLimit, IntegrationAcknowledgementMode acknowledgementMode, boolean enabled,
+                               com.securedoc.platform.domain.integration.DestinationSettings destination,
+                               java.util.Set<String> allowedHosts) {
+            this(name, description, purpose, direction, providerType, authenticationType, clientPrincipal, endpoint, fileShareRoot,
+                    secretReference, preserveSecretReference, timeoutSeconds, retryMaxAttempts, incompleteWindowHours,
+                    maxDocumentsPerIntake, maxPdfSizeBytes, maxPdfPages, pollingScheduleType, pollingIntervalMinutes, pollingLocalTime,
+                    pollingTimeZone, pollingBatchLimit, acknowledgementMode, enabled, destination, allowedHosts, null);
+        }
 
         public ConnectionInput(String name, String description, IntegrationPurpose purpose, IntegrationDirection direction,
                                IntegrationProviderType providerType, IntegrationAuthenticationType authenticationType,

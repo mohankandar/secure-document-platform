@@ -215,6 +215,12 @@ public enum AuditAction {
     DERIVED_DOCUMENT_CREATED,
     DERIVED_DOCUMENT_DELIVERED,
     DERIVED_DOCUMENT_DELIVERY_FAILED,
+    /** Task 0310 (R14): a routed document may have arrived (no clear answer after it was sent); IT reconciles it. */
+    DERIVED_DOCUMENT_UNCONFIRMED,
+    /** Task 0310: a person closed a routed document that may have arrived (the destination has it, or sent by hand). */
+    DERIVED_DOCUMENT_RECONCILED,
+    /** Task 0310: the destination's presence check was asked after a maybe (present, absent or unclear). */
+    DERIVED_DOCUMENT_PRESENCE_CHECKED,
 
     // Export jobs (task 0027, staged pipeline P1). Codes and ids only.
     EXPORT_JOB_QUEUED,

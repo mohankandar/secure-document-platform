@@ -653,7 +653,7 @@ Split documents made from pages matched by a routing rule, and their delivery to
 | `artifact_id` | uuid |  |  | Stored artifact holding the redacted split document. |
 | `source_derived_document_id` | character varying(120) | yes |  | Stable id LexaVault sends for the split document, its idempotency key at the destination. |
 | `file_name` | character varying(255) |  |  | File name sent with the split document. |
-| `status` | character varying(40) | yes |  | Delivery state: PENDING, DELIVERING, RETRY_PENDING, DELIVERED or ATTENTION_REQUIRED. |
+| `status` | character varying(40) | yes |  | Delivery state: PENDING, DELIVERING, RETRY_PENDING, DELIVERED, ATTENTION_REQUIRED (could not be sent), UNCONFIRMED (maybe received: sent without a clear answer, never sent again; IT checks the destination, task 0310) or RECONCILED (closed by IT, never sent again). |
 | `attempt_count` | integer | yes | `0` | Number of delivery attempts made so far. |
 | `last_failure_category` | character varying(120) |  |  | Category code of the latest failure, no content. |
 | `retryable` | boolean | yes | `true` | True when a failed delivery may be tried again. |
@@ -1149,7 +1149,7 @@ Each entity's configured connections to senders (intake sources) and destination
 | `polling_batch_limit` | integer |  |  | Most packages taken in one polling run. |
 | `allowed_hosts` | character varying(2000) |  |  | Host names the IT Administrator allows this connection to reach although internal or plain http, comma-separated, empty for none. |
 | `intake_type` | character varying(20) | yes | `'LIVE'::character varying` | For an inbound source (push API, polling, scanner, an entity's watched folder), what it brings (task 0307): LIVE (today's work, the default) or MIGRATION (documents from the old system, already delivered years ago; a case made from them is never routed under a live-only rule). Set by an admin in Admin, Integrations; audited. Ignored on an outbound connection. |
-| `destination_settings` | text |  |  | JSON settings added to the destination's published profile (profile, token address, client id, field mapping), no secret. |
+| `destination_settings` | text |  |  | JSON settings, no secret. A document store's: what is added to its published profile (profile, token address, client id, field mapping). A routed-document web destination's (task 0310): {"derivedChecks": Expect: 100-continue on or off, and the optional presence check (method, path, the statuses meaning present and absent)}. |
 
 - Primary key: `id`
 - Indexes:
