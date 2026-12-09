@@ -80,3 +80,21 @@ Only references and fingerprints are stored, never a certificate, key or passwor
 5. **Schema:** the columns in section 5, expand only?
 
 Recommended: (A), yes, (a) with inbound as 0309b, yes, yes.
+
+## Revision after reading platform-core 1.3.0 (before building; design chat 16:05 answers kept where they fit)
+
+platform-core 1.3.0, which LexaVault already uses (`platform.version`), has client certificates built in:
+
+- **Using the certificate:** `Outbound.send(..., ClientCertificate)` presents a client certificate. The profile engine (`CallEngine`, used today for the document store) takes a `CertificateSource` and has `SignIn.MutualTls.alone()` and `.with(otherSignIn)`, which is exactly the approved "also present a client certificate" switch (Q2).
+- **Managing certificates:** `IntegrationCredentials` has `useKeystore(integration, KeystoreRef(path, passwordSecretRef, alias))`, matching the approved Q1 A: IT places the file and names it, and LexaVault writes no secret. It also has `upload(...)` (sealed under the customer's keys), which we would not offer. Slots are CURRENT, NEXT and RETIRED, with `switchToNext`, `scheduleSwitch(at)`, `discardNext`, `switchDue(now)` for a job, a history of every change with who and when, and `CredentialView` (subject, issuer, serial, SHA-256, valid from and to).
+- **Expiry and tests:** `CredentialExpiry.check(now)` gives the warnings at the default days. The testkit has `TestCertificates` and a `MockDestination` that sees the peer certificate.
+
+Following the independence rule (use platform-core's libraries, don't rebuild them), 0309 should use these. Two approved points change:
+
+- **R1 (Q4, swap rule):** the library switches explicitly ("Switch now") or at a time IT sets ("Switch at"); `switchDue` runs from a gated job. It has no automatic "use next once valid, fall back on a handshake refusal". Proposed: when IT adds the next certificate, the screen offers "Switch now" or "Switch at <date and time>" (default: when the next one becomes valid). There is no automatic fallback; a refused handshake shows its LV code and IT can switch back to the old certificate until it is retired. Downtime stays at zero when IT times the switch with the far end.
+- **R2 (Q5, schema):** the library's store (`PostgresCredentialStore`) uses its own `int_credential` and `int_credential_change` tables, which belong to its integration schema (`int_integration`, Flyway `db/platform/integration`). LexaVault runs none of that today. Two ways:
+  - **(a) Recommended:** LexaVault implements the library's small `CredentialStore` interface (list, version, save, history, active) over two LexaVault tables. These are the same columns as `int_credential` and `int_credential_change`, without the `sealed` value since there is no upload. Liquibase changelog 117, expand only, with remarks. `integration_id` references `integration_connections`.
+  - **(b):** install platform-core's integration schema next to ours, and mirror each connection into `int_integration`. That means a second schema tool and a second copy of the connections.
+  - The connection itself then needs only the "also present a client certificate" switch (one boolean column), instead of the four reference columns proposed above.
+
+Everything else is unchanged: outbound first, then 0309b inbound through the proxy; OAuth2 for polling through the same engine pieces; Test; 30/7/1-day warnings; nothing secret in our tables or logs.
