@@ -59,7 +59,7 @@ no LV-PRC-008, no attempts used by the stops, 0 unaccounted, 0 doubles.
 | Stops | 3 on job `cf77ad3b` (4, 7, 6 jobs running) | 3: the first on `0693f7c3` (4 jobs running); that job finished in the stop, so stops 2 and 3 went on `de5d292a` (7 and 7 running) |
 | Claims released | 13; 2 bystanders left with 2 of 3 tries used | 14, **all with their server** (`CLAIM_EXPIRED_WITH_SERVER`), attempts 0 |
 | Followed job | `cf77ad3b` NEEDS_IT, LV-PRC-008, case stopped | `de5d292a` released twice with its server (`:1`, `:2`), then DONE, attempts 0, claim expiries 0 |
-| Jobs with attempts, claim expiries or LV-PRC-008 | 14 | **0** |
+| Jobs with attempts, claim expiries or LV-PRC-008 | 13 | **0** |
 | Delivered / Review / stopped | 0 / 77 / 17 | 0 / 83 / 11 (= R0; the 11 are R0's F7 case) |
 | Unaccounted / doubles | 0 / 0 | 0 / 0, reconciled |
 
