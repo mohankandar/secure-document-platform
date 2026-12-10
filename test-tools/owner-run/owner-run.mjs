@@ -160,6 +160,16 @@ const SETS = {
     format: 'v6', heldBack: true,
     kindsOn: ['BANK_ROUTING_NUMBER', 'BANK_ACCOUNT_NUMBER', 'DRIVERS_LICENSE_NUMBER', 'PASSPORT_NUMBER', 'CREDIT_SCORE'],
     traps: ['ts1h-02', 'ts1h-15', 'ts1h-28'] },
+  // Task 0321: the made-up general-business financial set (test-tools\finset\fsgen.py, page types as plug-ins). fs1w is the
+  // working part; fs1h is held back as ts1h is (--held-back, alone, scores only; never tuned or calibrated on). Every
+  // kind the set covers is on, so a miss is the product's, not a switch's.
+  fs1w: { folder: 'watched-drops-fs1w', prefix: /^$/, expected: '../queue/test-sets/watched-drops-fs1w-expected.json', format: 'v6',
+    kindsOn: ['BANK_ROUTING_NUMBER', 'BANK_ACCOUNT_NUMBER', 'DRIVERS_LICENSE_NUMBER', 'PASSPORT_NUMBER', 'EIN', 'CREDIT_SCORE',
+      'NATIONAL_ID_NUMBER'] },
+  fs1h: { folder: 'watched-drops-fs1h', prefix: /^$/, expected: '../queue/test-sets/held-back/watched-drops-fs1h-expected.json',
+    format: 'v6', heldBack: true,
+    kindsOn: ['BANK_ROUTING_NUMBER', 'BANK_ACCOUNT_NUMBER', 'DRIVERS_LICENSE_NUMBER', 'PASSPORT_NUMBER', 'EIN', 'CREDIT_SCORE',
+      'NATIONAL_ID_NUMBER'] },
 };
 // Speed-up 3 (owner 5 Dec 08:01): --sets a,b runs several sets in one round: one app start, every set's folders dropped
 // together, each set scored against its own expected file into <run>\sets\<set> (combinedRound). Used by --quick.
