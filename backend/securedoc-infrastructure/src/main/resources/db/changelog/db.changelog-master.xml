@@ -92,6 +92,8 @@
     <include file="db/changelog/111-trigger-format-comment.xml"/>
     <!-- Task 0309: right after 111, not at the end (the roll-back tests count change sets from the end). -->
     <include file="db/changelog/117-connection-client-certificates.xml"/>
+    <!-- Task 0309b part 2: right after 117, not at the end (see the file). -->
+    <include file="db/changelog/122-sender-certificates.xml"/>
     <include file="db/changelog/043-pipeline-jobs.xml"/>
     <include file="db/changelog/089-connection-allowed-hosts.xml"/>
     <!-- Task 0307: intake_type on sources and cases, routing_rules.applies_to; after 089 (every table it changes exists by then), not at the end (see the file). -->

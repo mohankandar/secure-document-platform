@@ -41,7 +41,8 @@ import { HelpTip } from './HelpTip';
 import type { HelpKey } from './helpTexts';
 import { LvText } from '../help/LvCodeLink';
 import ClientCertificatesPanel from './ClientCertificatesPanel';
-import { mayAlsoPresent, presentsClientCertificate } from './clientCertificateRules';
+import SenderCertificatesPanel from './SenderCertificatesPanel';
+import { mayAlsoPresent, presentsClientCertificate, receivesFromSenders } from './clientCertificateRules';
 
 type Draft = IntegrationConnectionRequest & { connectionId?: string; secretConfigured?: boolean; allowedHostsText?: string; checks?: ChecksDraft };
 
@@ -325,6 +326,7 @@ function Connection({ c, showGroup, folder, onChanged, onEdit, onToggle }: {
           </dl>
         </details>
         {presentsClientCertificate(c) && <ClientCertificatesPanel connectionId={c.connectionId} name={c.name} />}
+        {receivesFromSenders(c) && <SenderCertificatesPanel connectionId={c.connectionId} name={c.name} />}
       </div>
       <div className="cf-ad-conn-actions">
         {polls && <button type="button" className="cf-btn" data-size="sm" disabled={!c.enabled || !!busy} onClick={() => void collect()}>{busy === 'collect' && <Spinner label="Collecting" />}Collect now</button>}

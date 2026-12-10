@@ -729,3 +729,54 @@ test('0308: a Live source has no work lists', async ({ page }) => {
   await expect(page.getByRole('region', { name: 'Receiving documents' }).getByText('Servicing outbox').first()).toBeVisible();
   await expect(page.getByTestId('work-lists')).toHaveCount(0);
 });
+
+test('0309b part 2: a sender\'s certificate is pasted, checked before sending, then required; only fingerprints and dates show', async ({ page }) => {
+  const calls: Call[] = [];
+  await openIntegrations(page, calls);
+  const sha = 'ab'.repeat(32);
+  const state = { required: false, certificates: [] as unknown[], history: [] as unknown[] };
+  await page.route('**/api/v1/integrations/c-los/sender-certificates**', async (route: Route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    const body = JSON.parse(request.postData() || '{}');
+    if (request.method() !== 'GET') calls.push({ method: request.method(), path, search: '', body });
+    const json = (b: unknown) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(b) });
+    if (request.method() === 'POST' && path.endsWith('/sender-certificates')) {
+      const view = { id: 's-1', state: 'CURRENT', sha256: sha, validFrom: minsAgo(60), validTo: minsAgo(-60 * 24 * 300), switchAt: null, addedBy: 'it', addedAt: minsAgo(0), retiredAt: null };
+      state.certificates = [view];
+      state.history = [{ version: 1, kind: 'ADDED', sha256: sha, by: 'it', at: minsAgo(0) }];
+      return json(view);
+    }
+    if (request.method() === 'PUT' && path.endsWith('/required')) {
+      state.required = body.required;
+      state.history = [...state.history, { version: 2, kind: 'REQUIRED', by: 'it', at: minsAgo(0) }];
+    }
+    return json({ receives: true, ...state });
+  });
+  const los = page.getByRole('region', { name: 'Receiving documents' }).getByRole('listitem').filter({ hasText: 'Loan origination system' });
+  await los.locator('summary', { hasText: 'Sender certificates' }).click();
+  const panel = los.getByTestId('sender-certificates');
+  const required = panel.getByRole('switch', { name: /Require the sender's certificate/ });
+  await expect(required).not.toBeChecked();
+  await expect(required).toBeDisabled();
+  await expect(panel.getByText("Add the sender's certificate first.")).toBeVisible();
+
+  const pem = panel.getByLabel("Sender's certificate (PEM)");
+  await pem.fill('-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\n-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----');
+  await expect(panel.getByText("That holds a private key. Paste only the sender's certificate.")).toBeVisible();
+  await expect(panel.getByRole('button', { name: 'Add', exact: true })).toBeDisabled();
+  await pem.fill('-----BEGIN CERTIFICATE-----\nMIIBsender\n-----END CERTIFICATE-----\n');
+  await panel.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect.poll(() => calls.find((c) => c.method === 'POST' && c.path.endsWith('/sender-certificates'))?.body)
+    .toMatchObject({ pem: '-----BEGIN CERTIFICATE-----\nMIIBsender\n-----END CERTIFICATE-----' });
+  await expect(panel.getByText('AB:AB:AB:AB', { exact: false }).first()).toBeVisible();
+  for (const word of [/Subject/, /Issuer/, /Keystore/]) expect(await panel.innerText()).not.toMatch(word);
+
+  await expect(required).toBeEnabled();
+  await required.click();
+  await expect.poll(() => calls.find((c) => c.method === 'PUT')?.body).toEqual({ required: true });
+  await expect(required).toBeChecked();
+  // Switching it off asks first.
+  await required.click();
+  await expect(page.getByRole('dialog', { name: "Stop requiring the sender's certificate?" })).toBeVisible();
+});

@@ -102,6 +102,49 @@ class ClientCertificateSchedulerPostgresTest {
         assertEquals(4, expiring(connection));
     }
 
+    /**
+     * Task 0309b part 2: the sender certificates go through the same round, marked certificate=sender, told once per
+     * threshold; a failing client-certificate side never holds them up.
+     */
+    @Test
+    void senderCertificatesAreSwitchedAndToldInTheSameRoundEvenWhenTheOtherSideFails() throws SQLException {
+        UUID connection = connection();
+        String sha = "5e".repeat(32);
+        Instant end = Instant.now().plusSeconds(86400L * 20);
+        var switched = new com.securedoc.platform.application.port.out.SenderCertificateStore.View(UUID.randomUUID(),
+                connection, TENANT, "CURRENT", sha, Instant.now().minusSeconds(60), end, null, "it", Instant.now(), null);
+        var at30 = new com.securedoc.platform.application.port.out.SenderCertificateStore.Expiring(connection, TENANT,
+                "CURRENT", sha, end, 30, 20, false);
+        com.securedoc.platform.application.port.out.SenderCertificateStore senders =
+                (com.securedoc.platform.application.port.out.SenderCertificateStore) Proxy.newProxyInstance(
+                        getClass().getClassLoader(),
+                        new Class<?>[] {com.securedoc.platform.application.port.out.SenderCertificateStore.class},
+                        (proxy, method, args) -> switch (method.getName()) {
+                            case "switchDue" -> List.of(switched);
+                            case "expiring" -> List.of(at30);
+                            default -> throw new UnsupportedOperationException(method.getName());
+                        });
+        ClientCertificatePort failing = (ClientCertificatePort) Proxy.newProxyInstance(
+                ClientCertificatePort.class.getClassLoader(), new Class<?>[] {ClientCertificatePort.class},
+                (proxy, method, args) -> {
+                    throw new IllegalStateException("client side down");
+                });
+        for (int run = 0; run < 2; run++) {
+            ClientCertificateScheduler job = new ClientCertificateScheduler(failing,
+                    new AuditService(ClientCertificateSchedulerPostgresTest::insert), jdbc, RunOnce.everyServer());
+            job.setSenders(senders);
+            job.clientCertificates();
+        }
+        List<String> changed = jdbc.queryForList("select detail from audit_records where tenant_id = ? and action = ?"
+                + " and resource_id = ?", String.class, TENANT, "INTEGRATION_CLIENT_CERTIFICATE_CHANGED", connection.toString());
+        assertEquals(2, changed.size(), "a switch is told each time the store says it switched one");
+        assertTrue(changed.get(0).startsWith("certificate=sender,change=switched-at-time,state=CURRENT,sha256=" + sha));
+        assertEquals(1, expiring(connection), "the 30-day warning once");
+        assertTrue(jdbc.queryForObject("select detail from audit_records where tenant_id = ? and action = ? and resource_id = ?",
+                String.class, TENANT, "INTEGRATION_CLIENT_CERTIFICATE_EXPIRING", connection.toString())
+                .startsWith("certificate=sender,state=CURRENT,sha256=" + sha + ",threshold=30,"));
+    }
+
     // ---------------------------------------------------------------- helpers
 
     private static ClientCertificateScheduler job(List<ClientCertificatePort.View> due,
