@@ -163,7 +163,9 @@ public final class ExportRetentionService implements ExportCopyRetention {
 
     @Override
     public boolean masterExportOpen(TenantId tenantId, PackageId packageId) {
-        return openExportJobs(tenantId, packageId).stream().anyMatch(j -> j.stage() == PipelineStage.EXPORT);
+        // Task 0312: the keep clock also waits for the SPLITS part (the splits also sent to the document store).
+        return openExportJobs(tenantId, packageId).stream().anyMatch(j -> j.stage() == PipelineStage.EXPORT
+                || j.stage() == PipelineStage.SPLIT_STORE_EXPORT);
     }
 
     @Override
@@ -174,12 +176,14 @@ public final class ExportRetentionService implements ExportCopyRetention {
     @Override
     public Set<ArtifactId> splitCopiesToKeep(TenantId tenantId, PackageId packageId, Instant now) {
         Set<UUID> openItems = new HashSet<>();
-        openExportJobs(tenantId, packageId).stream().filter(j -> j.stage() == PipelineStage.SPLIT_EXPORT)
-                .forEach(j -> openItems.add(j.itemId()));
+        List<PipelineJob> open = openExportJobs(tenantId, packageId);
+        open.stream().filter(j -> j.stage() == PipelineStage.SPLIT_EXPORT).forEach(j -> openItems.add(j.itemId()));
+        // Task 0312: while the splits still go to the document store, every split copy of the case stays.
+        boolean storePartOpen = open.stream().anyMatch(j -> j.stage() == PipelineStage.SPLIT_STORE_EXPORT);
         Set<ArtifactId> keep = new HashSet<>();
         for (DerivedDelivery d : deliveries.findByTenantIdAndPackageId(tenantId, packageId)) {
             if (d.artifactId() == null) continue;
-            if (openItems.contains(d.id())) {
+            if (storePartOpen || openItems.contains(d.id())) {
                 keep.add(d.artifactId());
             } else if (d.status() == DerivedDeliveryStatus.DELIVERED && d.deliveredAt() != null
                     && d.deliveredAt().plus(Duration.ofHours(splitCopyHours(tenantId, d.destinationConnectionId())))
@@ -197,8 +201,9 @@ public final class ExportRetentionService implements ExportCopyRetention {
         for (SplitCopyRetentionPort.SplitCopy copy : dueCopies.findDueSplitCopies(now, limit)) {
             try {
                 boolean open = openExportJobs(copy.tenantId(), copy.packageId()).stream()
-                        .anyMatch(j -> j.stage() == PipelineStage.SPLIT_EXPORT
-                                && copy.derivedDeliveryId().equals(j.itemId()));
+                        .anyMatch(j -> (j.stage() == PipelineStage.SPLIT_EXPORT
+                                && copy.derivedDeliveryId().equals(j.itemId()))
+                                || j.stage() == PipelineStage.SPLIT_STORE_EXPORT);
                 if (open) continue;
                 Artifact artifact = artifacts.findByIdAndTenantId(copy.artifactId(), copy.tenantId()).orElse(null);
                 if (artifact == null || artifact.status() == ArtifactStatus.DELETED) continue;

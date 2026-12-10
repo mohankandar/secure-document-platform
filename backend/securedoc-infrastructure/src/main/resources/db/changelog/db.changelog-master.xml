@@ -105,6 +105,8 @@
     <include file="db/changelog/066-case-fields.xml"/>
     <include file="db/changelog/070-redaction-catalog.xml"/>
     <include file="db/changelog/080-vision-routing.xml"/>
+    <!-- Task 0312: routing_rules.also_to_document_store, delivery_submissions.part, the SPLIT_STORE_EXPORT stage; right after 080, which sets the stage check, not at the end (see the file). -->
+    <include file="db/changelog/118-splits-to-document-store.xml"/>
     <include file="db/changelog/071-package-rejections.xml"/>
     <include file="db/changelog/081-processing-capacity.xml"/>
     <include file="db/changelog/082-case-priority.xml"/>

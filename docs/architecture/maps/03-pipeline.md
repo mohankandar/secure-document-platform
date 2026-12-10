@@ -15,7 +15,10 @@ Paths are relative to `/tmp/sdp`. Short prefixes used below:
 - Each document gets a **TEXT** job (read the text, OCR if needed), then a **FIND** job (find sensitive data), sometimes
   **VISION** jobs (one per page the vision model must read), then a **REDACT** job (black out and check).
 - When every document of a case is redacted, the case gets one **EXPORT** job (send the case to its master
-  destination). Split documents get **SPLIT_EXPORT** jobs (one per split delivery).
+  destination). Split documents get **SPLIT_EXPORT** jobs (one per split delivery). Since task 0312, when a rule with
+  "Also send to the document store" cut splits in a cycle, routing queues one **SPLIT_STORE_EXPORT** job for the case
+  and cycle, to the case's main destination (`APP/pipeline/ExportJobQueue.queueSplitStoreExport`); the export workers
+  claim it with the others (`ExportJobService.EXPORT_STAGES`).
 - Workers on each server take ("claim") the next job, work on it, and save the result. A claim has a number (the
   claim token): only the worker holding the current number may save. A server that dies loses its claims after 2
   minutes and the job goes back in the queue; after 3 lost claims the case stops (LV-PRC-008).
@@ -114,6 +117,7 @@ Paths are relative to `/tmp/sdp`. Short prefixes used below:
    else `ExportPackageDocumentsUseCase.execute` `:686` (export area) then `MasterExportCompletion.complete`
    `APP/pipeline/MasterExportCompletion.java:40` (derived routing, then case COMPLETED, audit `PACKAGE_PROCESSING_COMPLETED`).
 5. SPLIT_EXPORT → `exportSplit` `:702` → `DerivedDeliveryService.autoSend` (routing area).
+   SPLIT_STORE_EXPORT (task 0312) → `exportSplitsToStore` → `APP/export/service/SplitStoreExportService.export` (export area); retried, paused and sent to IT like the case's own export.
 6. Failure → `classify` `:727` (by LV code) → `apply` `:748` (Flow F).
 7. Maintenance every poll `ExportJobWorkers.maintenance` `:143`: release expired claims `ExportJobService.releaseExpiredClaims` `:194`, probe paused destinations `:212`, re-check the network alert `:232`, give back 429 workers `:256`.
 

@@ -104,6 +104,8 @@ public final class AuditSentences {
             entry("DERIVED_DOCUMENT_RECONCILED", "Closed a routed document that may have arrived"),
             entry("ROUTING_ATTENTION_REQUIRED", "A delivery needs attention"),
             entry("ROUTING_SKIPPED_MIGRATION", "Routing skipped: migration"),
+            entry("SPLIT_STORE_EXPORT_QUEUED", "Queued split documents for the document store"),
+            entry("SPLIT_STORE_EXPORTED", "Sent split documents to the document store"),
             entry("SOURCE_INTAKE_TYPE_CHANGED", "Changed an intake source to live or migration"),
             // Settings
             entry("BUSINESS_IDENTIFIER_CONFIGURATION_CHANGED", "Changed the case identifiers"),

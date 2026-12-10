@@ -183,6 +183,26 @@ class ExportRetentionTest {
         assertEquals(ArtifactStatus.DELETED, w.masterCopy.status());
     }
 
+    /** Task 0312 (R13): the keep clock waits for the SPLITS part (the splits also sent to the document store). */
+    @Test
+    void theMasterCopyAndEverySplitCopyAreKeptWhileTheSplitsStillGoToTheDocumentStore() {
+        World w = new World();
+        w.exportMaster();
+        Instant t0 = w.lifecycle().lastExportedAt().orElseThrow();
+        w.splitDelivered(t0.plus(Duration.ofHours(1)));
+        PipelineJob storePart = w.openJob(PipelineStage.SPLIT_STORE_EXPORT);
+
+        w.purge(t0.plus(Duration.ofHours(72)));
+        assertEquals(ArtifactStatus.AVAILABLE, w.masterCopy.status(), "the SPLITS part is still open");
+        assertEquals(ArtifactStatus.AVAILABLE, w.splitCopy.status(), "the store has not confirmed the splits");
+        assertEquals(ArtifactStatus.AVAILABLE, w.original.status());
+
+        w.done(storePart);
+        w.purge(t0.plus(Duration.ofHours(72)));
+        assertEquals(ArtifactStatus.DELETED, w.masterCopy.status());
+        assertEquals(ArtifactStatus.DELETED, w.splitCopy.status());
+    }
+
     @Test
     void withNoExportJobsAndNoPeriodsSetTheMasterCopyFollowsTheRedactedRetentionAsBefore() {
         World w = new World();
@@ -357,8 +377,10 @@ class ExportRetentionTest {
         }
 
         PipelineJob openJob(PipelineStage stage) {
-            PipelineJob job = PipelineJob.ready(tenant, stage, pkg.id(), document.id(),
-                    stage == PipelineStage.EXPORT ? IntegrationConnectionId.generate() : splitDestination,
+            PipelineJob job = PipelineJob.ready(tenant, stage, pkg.id(),
+                    stage == PipelineStage.SPLIT_STORE_EXPORT ? null : document.id(),
+                    stage == PipelineStage.EXPORT || stage == PipelineStage.SPLIT_STORE_EXPORT
+                            ? IntegrationConnectionId.generate() : splitDestination,
                     stage == PipelineStage.SPLIT_EXPORT ? derivedDeliveryId : null, stage == PipelineStage.EXPORT ? 2 : 1,
                     clock.instant());
             jobs.enqueue(job);

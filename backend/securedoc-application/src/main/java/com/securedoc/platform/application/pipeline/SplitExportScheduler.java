@@ -14,4 +14,11 @@ public interface SplitExportScheduler {
     /** Queues one SPLIT_EXPORT job for the derived delivery. Queuing it twice adds nothing. */
     void queueSplitExport(TenantId tenantId, PackageId packageId, DocumentId sourceDocumentId, UUID derivedDeliveryId,
                           IntegrationConnectionId destinationId, int exportCycle, CorrelationId correlationId);
+
+    /**
+     * Task 0312 (R13): queues one SPLIT_STORE_EXPORT job for the case and cycle, to the case's main destination (the
+     * document store). It sends the cycle's splits whose rule also sends to the document store. Queuing it twice adds
+     * nothing.
+     */
+    void queueSplitStoreExport(TenantId tenantId, PackageId packageId, int exportCycle, CorrelationId correlationId);
 }

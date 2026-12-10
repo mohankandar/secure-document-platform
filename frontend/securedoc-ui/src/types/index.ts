@@ -207,6 +207,8 @@ export interface RoutingRule {
   destinationConnectionId: string;
   enabled: boolean;
   appliesTo: RuleScope;
+  /** Task 0312 (R13): the rule's splits also go to the document store; off unless set. */
+  alsoToDocumentStore?: boolean;
 }
 
 export interface RoutingRuleRequest {
@@ -217,6 +219,7 @@ export interface RoutingRuleRequest {
   destinationConnectionId: string;
   enabled: boolean;
   appliesTo?: RuleScope;
+  alsoToDocumentStore?: boolean;
 }
 
 export interface DerivedDelivery {
@@ -239,6 +242,10 @@ export interface DerivedDelivery {
   deliveredAt?: string;
   /** Task 0310: the routed document's own id (its idempotency key), to find it at the destination. Never a file name. */
   sourceDerivedDocumentId?: string | null;
+  /** Task 0312: the split also goes to the document store: IN_STORE or ON_ITS_WAY; absent when it doesn't. */
+  documentStore?: 'IN_STORE' | 'ON_ITS_WAY' | null;
+  /** Task 0312: the store's receipt for the split, once the store has it. */
+  documentStoreReceipt?: string | null;
   /** Only in the attention list: the case's main ID (for example the loan number), when the case has one. */
   primaryIdentifierLabel?: string | null;
   primaryIdentifierValue?: string | null;
@@ -1021,7 +1028,11 @@ export interface DailyReport {
   routed?: DailyRouted | null;
 }
 
-export interface DailyRouted { delivered: number; retrying: number; maybeReceived: number; needsIt: number; reconciled: number }
+export interface DailyRouted {
+  delivered: number; retrying: number; maybeReceived: number; needsIt: number; reconciled: number;
+  /** Task 0312: of these, the splits also sent to the document store; absent from an older server. */
+  storeSent?: number; storeWaiting?: number; storeFailed?: number;
+}
 
 export interface DailyVersions { laterBatches: number; newVersions: number; skippedCopies: number }
 

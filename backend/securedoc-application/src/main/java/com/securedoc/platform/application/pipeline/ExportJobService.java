@@ -91,7 +91,8 @@ import java.util.function.Function;
  */
 public final class ExportJobService {
     private static final Logger log = LoggerFactory.getLogger(ExportJobService.class);
-    public static final Set<PipelineStage> EXPORT_STAGES = EnumSet.of(PipelineStage.EXPORT, PipelineStage.SPLIT_EXPORT);
+    public static final Set<PipelineStage> EXPORT_STAGES = EnumSet.of(PipelineStage.EXPORT, PipelineStage.SPLIT_EXPORT,
+            PipelineStage.SPLIT_STORE_EXPORT);
     /** The codes a single failing case is retried on, by its schedule. */
     static final Set<String> SCHEDULED_CODES = Set.of(LvErrorCode.DLV_001.code(), LvErrorCode.DLV_002.code(),
             LvErrorCode.DLV_007.code(), LvErrorCode.DLV_008.code());
@@ -144,6 +145,15 @@ public final class ExportJobService {
         this.settings = Objects.requireNonNull(settings);
         this.clock = Objects.requireNonNull(clock);
         this.caseNumbers = Objects.requireNonNull(caseNumbers);
+    }
+
+    /** Task 0312: runs SPLIT_STORE_EXPORT jobs; unset, such a job fails with a set-up code and goes to IT. */
+    private com.securedoc.platform.application.export.service.SplitStoreExportService splitStore;
+
+    public ExportJobService withSplitStoreExport(
+            com.securedoc.platform.application.export.service.SplitStoreExportService splitStore) {
+        this.splitStore = Objects.requireNonNull(splitStore);
+        return this;
     }
 
     public ExportJobSettings settings() {
@@ -695,6 +705,7 @@ public final class ExportJobService {
             return switch (job.stage()) {
                 case EXPORT -> exportCase(job, correlationId);
                 case SPLIT_EXPORT -> exportSplit(job, correlationId);
+                case SPLIT_STORE_EXPORT -> exportSplitsToStore(job, correlationId);
                 default -> Outcome.of(Kind.OTHER, LvErrorCode.SYS_001, "STAGE_NOT_EXPORT", null);
             };
         } catch (Exception failure) {
@@ -779,6 +790,16 @@ public final class ExportJobService {
             derivedDeliveries.autoSend(job.tenantId(), delivery.id(), correlationId);
         }
         return Outcome.done(false);
+    }
+
+    /** Task 0312 (R13): the cycle's splits also sent to the document store; the case's own export is done already. */
+    private Outcome exportSplitsToStore(PipelineJob job, CorrelationId correlationId) {
+        if (splitStore == null) return Outcome.of(Kind.OTHER, LvErrorCode.SYS_001, "SPLIT_STORE_NOT_SET_UP", null);
+        if (packages.findByIdAndTenantId(job.packageId(), job.tenantId()).isEmpty()) {
+            return Outcome.of(Kind.STOPPED, LvErrorCode.INT_025, "CASE_NOT_FOUND", null);
+        }
+        return Outcome.done(splitStore.export(job.tenantId(), job.packageId(), job.exportCycle(), correlationId)
+                .alreadyReceived());
     }
 
     /** Task 0030: what {@code last_detail} holds after the internal reason: "; destination=" and the destination's code. */

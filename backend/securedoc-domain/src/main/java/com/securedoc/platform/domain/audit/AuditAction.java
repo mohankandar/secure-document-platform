@@ -210,6 +210,10 @@ public enum AuditAction {
     ROUTING_ATTENTION_REQUIRED,
     /** Task 0307 (R12): a migration case's split routing left out live-only rules (cycle and count only). */
     ROUTING_SKIPPED_MIGRATION,
+    /** Task 0312 (R13): a cycle's splits also go to the document store (cycle, split and rule counts only). */
+    SPLIT_STORE_EXPORT_QUEUED,
+    /** Task 0312 (R13): the splits of a cycle reached the document store (cycle and counts only). */
+    SPLIT_STORE_EXPORTED,
     /** Task 0307 (R12): an admin set an intake source to LIVE or MIGRATION (old and new type, the source kind). */
     SOURCE_INTAKE_TYPE_CHANGED,
     DERIVED_DOCUMENT_CREATED,

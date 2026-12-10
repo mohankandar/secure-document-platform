@@ -1694,14 +1694,23 @@ public class ApplicationServiceConfig {
             com.securedoc.platform.application.port.out.ExportReachabilityAlertRepository exportReachabilityAlertRepository,
             com.securedoc.platform.application.port.in.RebuildPackageExportUseCase rebuildPackageExportUseCase,
             com.securedoc.platform.application.pipeline.ExportJobQueue exportJobQueue,
-            CasePrimaryIdentifierLookup casePrimaryIdentifierLookup) {
+            CasePrimaryIdentifierLookup casePrimaryIdentifierLookup,
+            DocumentRepository documentRepository, RoutingRuleRepository routingRuleRepository,
+            DerivedDeliveryRepository derivedDeliveryRepository, ArtifactRepository artifactRepository,
+            StoragePort storagePort, DeliveryPort deliveryPort, DeliverySubmissionRepository deliverySubmissionRepository,
+            com.securedoc.platform.application.casefields.CaseFieldService caseFields) {
+        // Task 0312 (R13): the SPLITS part (splits also sent to the document store).
+        var splitStore = new com.securedoc.platform.application.export.service.SplitStoreExportService(packageRepository,
+                documentRepository, routingRuleRepository, derivedDeliveryRepository, artifactRepository, storagePort,
+                deliveryPort, deliverySubmissionRepository, caseFields, auditService);
         return new com.securedoc.platform.application.pipeline.ExportJobService(pipelineJobRepository,
                 exportDestinationStateRepository, exportReachabilityAlertRepository, exportPackageDocumentsUseCase,
                 rebuildPackageExportUseCase, derivedDeliveryService, packageRepository, packageLifecycleService,
                 new com.securedoc.platform.application.pipeline.MasterExportCompletion(packageRepository,
                         processDerivedRoutingUseCase, processingIncidentService, auditService),
                 processingIncidentService, auditService, exportDestinationProbePort, integrationConnectionRepository,
-                exportJobQueue, exportJobSettings, java.time.Clock.systemUTC(), casePrimaryIdentifierLookup);
+                exportJobQueue, exportJobSettings, java.time.Clock.systemUTC(), casePrimaryIdentifierLookup)
+                .withSplitStoreExport(splitStore);
     }
 
 

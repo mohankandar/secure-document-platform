@@ -6,7 +6,7 @@ Meanings ending in "(to confirm)" are drafted from the code and wait for the own
 
 The links between the main tables are drawn in [RELATIONSHIPS.md](RELATIONSHIPS.md).
 
-128 tables, 1222 columns.
+128 tables, 1225 columns.
 
 ## LexaVault tables
 
@@ -32,7 +32,7 @@ The links between the main tables are drawn in [RELATIONSHIPS.md](RELATIONSHIPS.
 | [`delivery_approval_requests`](#delivery_approval_requests) | Links an approval request sent to supervisors to the case and case version it asks to approve for delivery. Ids only. |
 | [`delivery_attempts`](#delivery_attempts) | Each attempt to deliver a case submission to the main destination, with its outcome. |
 | [`delivery_submission_documents`](#delivery_submission_documents) | Each redacted document included in a delivery submission, with its checksum and the destination's acknowledgement. |
-| [`delivery_submissions`](#delivery_submissions) | One delivery of a case's redacted documents to the main destination per export cycle, with its status and progress. |
+| [`delivery_submissions`](#delivery_submissions) | One delivery of a case's redacted documents to the main destination per export cycle and part (the case's documents, or SPLITS since task 0312), with its status and progress. |
 | [`derived_deliveries`](#derived_deliveries) | Split documents made from pages matched by a routing rule, and their delivery to the rule's destination. |
 | [`derived_delivery_attempts`](#derived_delivery_attempts) | Each attempt to deliver a split (derived) document, with its outcome. |
 | [`document_export_records`](#document_export_records) | Each document written by a successful case export, with its checksum and where it was put. |
@@ -64,7 +64,7 @@ The links between the main tables are drawn in [RELATIONSHIPS.md](RELATIONSHIPS.
 | [`package_processing_leases`](#package_processing_leases) | Which server is processing a case right now, so only one server works on a case at a time. |
 | [`package_rejections`](#package_rejections) | Why a person rejected a case, as a reason code, one row per case, never free text. |
 | [`person_last_entity`](#person_last_entity) | The entity each person worked in last, so the next sign-in lands there, a convenience that never gives access. |
-| [`pipeline_jobs`](#pipeline_jobs) | Queue of staged pipeline jobs (TEXT, FIND, VISION, REDACT, EXPORT, SPLIT_EXPORT) per case, with retries and claims, no content. |
+| [`pipeline_jobs`](#pipeline_jobs) | Queue of staged pipeline jobs (TEXT, FIND, VISION, REDACT, EXPORT, SPLIT_EXPORT, SPLIT_STORE_EXPORT) per case, with retries and claims, no content. |
 | [`polling_runs`](#polling_runs) | Each run of a polling intake source, with its counts and outcome. |
 | [`processing_incident_events`](#processing_incident_events) | History of each processing incident, one privacy-safe row per step such as a failure, retry, hold or resolution. |
 | [`processing_incidents`](#processing_incidents) | Technical failures seen while processing a case, kept privacy-safe for support, with their retry and resolution state. |
@@ -566,7 +566,7 @@ Each redacted document included in a delivery submission, with its checksum and 
 | `submission_id` | uuid | yes |  | The delivery submission the document belongs to. |
 | `tenant_id` | uuid | yes |  | Entity (tenant) the document belongs to. |
 | `package_id` | uuid | yes |  | The case (document package) being delivered. |
-| `document_id` | uuid | yes |  | The LexaVault document being delivered. |
+| `document_id` | uuid |  |  | The LexaVault document being delivered; empty in a SPLITS submission (task 0312), whose rows name derived_delivery_id instead. |
 | `source_document_id` | character varying(120) | yes |  | Stable id LexaVault sends for this document (doc-<uuid>), used by the destination to recognise repeats. |
 | `file_name` | character varying(512) | yes |  | File name sent with the redacted document. |
 | `size_bytes` | bigint | yes |  | Size in bytes of the redacted file sent. |
@@ -576,18 +576,21 @@ Each redacted document included in a delivery submission, with its checksum and 
 | `destination_document_reference` | character varying(255) |  |  | The destination's own id for the received document, when it returned one. |
 | `destination_location` | character varying(1024) |  |  | Where the destination says it stored the document, when it returned one. |
 | `acknowledged_at` | timestamp with time zone |  |  | When the destination acknowledged the document. |
+| `derived_delivery_id` | uuid |  |  | In a SPLITS submission (task 0312): the split (derived delivery) this row sends; empty for a case document, which names its document_id instead. Exactly one of the two is set. |
 
 - Primary key: `id`
 - Foreign keys:
+  - `derived_delivery_id` → `derived_deliveries` (id), on delete cascade
   - `document_id` → `documents` (id), on delete cascade
   - `submission_id` → `delivery_submissions` (id), on delete cascade
 - Indexes:
+  - `uk_delivery_document_derived_delivery` (unique): `btree (submission_id, derived_delivery_id)`
   - `uk_delivery_document_internal` (unique): `btree (submission_id, document_id)`
   - `uk_delivery_document_source` (unique): `btree (submission_id, source_document_id)`
 
 ### delivery_submissions
 
-One delivery of a case's redacted documents to the main destination per export cycle, with its status and progress.
+One delivery of a case's redacted documents to the main destination per export cycle and part (the case's documents, or SPLITS since task 0312), with its status and progress.
 
 | Column | Type | Required | Default | Meaning |
 |---|---|---|---|---|
@@ -604,6 +607,7 @@ One delivery of a case's redacted documents to the main destination per export c
 | `created_at` | timestamp with time zone | yes |  | When the submission was created. |
 | `updated_at` | timestamp with time zone | yes |  | When the submission last changed. |
 | `completed_at` | timestamp with time zone |  |  | When the submission was fully delivered. |
+| `part` | character varying(16) |  |  | Which part of the case's export cycle this submission sends (task 0312): empty for the case's documents (every submission made before 0312), SPLITS for the splits of rules that also send to the document store. One submission per case, cycle and part. |
 | `destination_progress` | text |  |  | JSON record of how far the delivery got through the destination profile (calls made, the destination's ids), null for older rows. |
 
 - Primary key: `id`
@@ -611,7 +615,7 @@ One delivery of a case's redacted documents to the main destination per export c
   - `package_id` → `document_packages` (id), on delete cascade
 - Indexes:
   - `idx_delivery_submissions_tenant_status`: `btree (tenant_id, status, updated_at)`
-  - `uk_delivery_submission_package_cycle` (unique): `btree (tenant_id, package_id, export_cycle)`
+  - `uk_delivery_submission_package_cycle_part` (unique): `btree (tenant_id, package_id, export_cycle, COALESCE(part, ''::character varying))`
   - `uk_delivery_submission_source_id` (unique): `btree (tenant_id, source_submission_id)`
 - Referenced by: `delivery_attempts`, `delivery_submission_documents`
 
@@ -657,7 +661,7 @@ Split documents made from pages matched by a routing rule, and their delivery to
   - `idx_derived_delivery_package`: `btree (tenant_id, package_id, status)`
   - `uk_derived_delivery_rule_document` (unique): `btree (tenant_id, package_id, export_cycle, source_document_id, routing_rule_id)`
   - `uk_derived_source_id` (unique): `btree (tenant_id, source_derived_document_id)`
-- Referenced by: `derived_delivery_attempts`
+- Referenced by: `delivery_submission_documents`, `derived_delivery_attempts`
 
 ### derived_delivery_attempts
 
@@ -1412,13 +1416,13 @@ The entity each person worked in last, so the next sign-in lands there, a conven
 
 ### pipeline_jobs
 
-Queue of staged pipeline jobs (TEXT, FIND, VISION, REDACT, EXPORT, SPLIT_EXPORT) per case, with retries and claims, no content.
+Queue of staged pipeline jobs (TEXT, FIND, VISION, REDACT, EXPORT, SPLIT_EXPORT, SPLIT_STORE_EXPORT) per case, with retries and claims, no content.
 
 | Column | Type | Required | Default | Meaning |
 |---|---|---|---|---|
 | `id` | uuid | yes |  | Unique id of the job. |
 | `tenant_id` | uuid | yes |  | The entity (tenant) the job belongs to. |
-| `stage` | character varying(32) | yes |  | Pipeline stage of the job: TEXT, FIND, VISION, REDACT, EXPORT or SPLIT_EXPORT. |
+| `stage` | character varying(32) | yes |  | Pipeline stage of the job: TEXT, FIND, VISION, REDACT, EXPORT, SPLIT_EXPORT or SPLIT_STORE_EXPORT (task 0312: a cycle's splits also sent to the document store). |
 | `package_id` | uuid | yes |  | The case (document package) the job works on. |
 | `document_id` | uuid |  |  | The document the job works on (for SPLIT_EXPORT its source document), empty for a whole-case job. |
 | `destination_id` | uuid |  |  | The integration connection the export is sent to, empty for the local export folder. |
@@ -1833,6 +1837,7 @@ Rules that split pages carrying a marker (barcode, QR code or text) into separat
 | `created_at` | timestamp with time zone | yes |  | When the rule was created. |
 | `updated_at` | timestamp with time zone | yes |  | When the rule last changed. |
 | `applies_to` | character varying(20) | yes | `'LIVE_ONLY'::character varying` | Which cases the rule may route, by the case's intake type (task 0307): LIVE_ONLY (the default, and every rule made before 0307), MIGRATION_ONLY or BOTH. A migration case is never routed under a LIVE_ONLY rule; the audit then says routing skipped: migration. |
+| `also_to_document_store` | boolean | yes | `false` | Also send to the document store (task 0312): the rule's splits are sent to the document store in the same export cycle as the case's documents, as their own part (delivery_submissions.part SPLITS). Off by default, and for every rule made before 0312. |
 
 - Primary key: `id`
 - Foreign keys:
