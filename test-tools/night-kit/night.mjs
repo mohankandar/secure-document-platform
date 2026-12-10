@@ -105,6 +105,16 @@ export function isClaimedAgain(statusAndToken, before) {
   return status === 'RUNNING' && Number(token) > Number(before);
 }
 
+/**
+ * Task 0301: the job to stop next. The same job once it is claimed again; if it is no longer RUNNING under its old claim
+ * (it finished as the app was stopped), another job of the stage that was claimed again after a stop (`reclaimed()`).
+ */
+export function nextTarget(statusAndToken, before, reclaimed, job) {
+  if (isClaimedAgain(statusAndToken, before)) return job;
+  if (String(statusAndToken).trim().startsWith('RUNNING ')) return null;
+  return reclaimed() || null;
+}
+
 export function killNow(child, platform = process.platform, run = spawnSync) {
   if (!child?.pid || child.exitCode !== null || child.signalCode !== null) return 'not running';
   if (platform === 'win32') {
@@ -234,19 +244,22 @@ async function main() {
         await hardStop(`${i + 1} (${stage})`);
       }
     } else {
-      const job = await waitFor(() => sql(`select id from pipeline_jobs where status = 'RUNNING' and stage = '${plan.stage}' order by claim_until limit 1`), 600000, 500);
+      // The newest claim: the job least likely to finish in the moment of the stop (F2 proof on the laptop: the oldest
+      // one finished as the app was stopped, so it was never claimed again).
+      let job = await waitFor(() => sql(`select id from pipeline_jobs where status = 'RUNNING' and stage = '${plan.stage}' order by claim_until desc limit 1`), 600000, 500);
       if (!job) say(`NO STOP: nothing of ${plan.stage} was running for 10 minutes`);
-      const token = () => Number(sql(`select claim_token from pipeline_jobs where id = '${job}'`));
       let claim = 0;
       for (let s = 1; job && s <= plan.stops; s++) {
         if (s > 1) {
           // After a hard stop the job still reads RUNNING under the stopped process's claim until that claim runs out
           // (lease 2 min). Only a new claim (claim_token up, RUNNING again) means the restarted app runs it: stop then.
           // (0301 R2 on Lambda: waiting for RUNNING alone stopped three times in 24 s, before any new claim.)
-          const again = await waitFor(() => isClaimedAgain(sql(`select status || ' ' || claim_token from pipeline_jobs where id = '${job}'`), claim), 600000, 200);
+          const again = await waitFor(() => nextTarget(sql(`select status || ' ' || claim_token from pipeline_jobs where id = '${job}'`), claim,
+            () => sql(`select id from pipeline_jobs where status = 'RUNNING' and stage = '${plan.stage}' and claim_token > 1 order by claim_until desc limit 1`), job), 600000, 200);
           if (!again) { say(`job ${job} was not claimed again (status ${sql(`select status from pipeline_jobs where id = '${job}'`)}); stops end at ${s - 1}`); break; }
+          if (again !== job) { say(`job ${job} finished without being claimed again; the stops go on with ${again}, also claimed again after a stop`); job = again; }
         }
-        claim = token();
+        claim = Number(sql(`select claim_token from pipeline_jobs where id = '${job}'`));
         await hardStop(`${s} of ${plan.stops} (same ${plan.stage} job ${job}, claim ${claim})`);
       }
     }

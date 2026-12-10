@@ -78,3 +78,14 @@ test('0301: the app\'s claim-expired lines are kept, plain or inside a JSON log 
     'PIPELINE_JOB_CLAIM_EXPIRED job=a stage=REDACT package=p attempts=0 status=READY detail=CLAIM_EXPIRED_WITH_SERVER:1',
     'EXPORT_JOB_CLAIM_EXPIRED job=b package=p status=READY attempts=1']);
 });
+
+test('0301: the next stop follows the same job once claimed again, or a reclaimed job when it finished', async () => {
+  const { nextTarget } = await import('./night.mjs');
+  const other = () => 'job-b';
+  const none = () => '';
+  assert.equal(nextTarget('RUNNING 1', 1, other, 'job-a'), null, 'still the stopped process\'s claim: wait');
+  assert.equal(nextTarget('RUNNING 2', 1, other, 'job-a'), 'job-a');
+  assert.equal(nextTarget('READY 1', 1, other, 'job-a'), 'job-b', 'released, not claimed yet: follow a reclaimed one');
+  assert.equal(nextTarget('DONE 1', 1, other, 'job-a'), 'job-b', 'it finished in the stop');
+  assert.equal(nextTarget('DONE 1', 1, none, 'job-a'), null, 'nothing reclaimed yet: wait');
+});
