@@ -36,7 +36,7 @@ node test-tools/night-kit/night.mjs --set C:\dev\lexavault\test-pdfs\migration-m
 
 - `--stops N` hard-stops the app N times while cases are mid-pipeline (like a power cut), then starts it again.
 - `--stop-at TEXT,FIND,REDACT,EXPORT` (task 0301) stops once per listed stage, each while a job of that stage runs, `--stop-every-min` apart; `PICKUP` stops while a drop is in `_processing`. Not with `--stops`.
-- `--stop-at REDACT --same-job N` (task 0301) stops N times (1 to 5) while the same job runs, waiting each time for its claim to run out (about 2 minutes) and the job to be claimed again: finding F2 on purpose. TEXT, FIND or REDACT only.
+- `--stop-at REDACT --same-job N` (task 0301) stops N times (1 to 5) while the same job runs, waiting each time for its claim to run out (about 2 minutes) and the job to be claimed again (a new claim: `claim_token` up and RUNNING; the stopped process's claim still reads RUNNING until it runs out): finding F2 on purpose. TEXT, FIND or REDACT only. `restarted-jobs.txt` starts each line with the job id.
 - After the run, `restarted-jobs.txt` lists each job whose claim ran out: stage, status, attempts, claim expiries and code.
 - `--coordination on|off`: `on` is the installed setting, `off` is owner-run's (see finding F1 in the design).
 

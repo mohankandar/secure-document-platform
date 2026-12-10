@@ -89,6 +89,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
  * Ends a process at once, with no shutdown (a hard stop). Windows: taskkill with its children. Elsewhere (a Linux GPU box
  * such as Lambda, which has no taskkill: mig1 night 9 Dec, the app kept running): SIGKILL. Says how it did it.
  */
+/** Task 0301: a job read as "<status> <claim_token>" is claimed again since a stop made at claim token `before`. */
+export function isClaimedAgain(statusAndToken, before) {
+  const [status, token] = String(statusAndToken).trim().split(' ');
+  return status === 'RUNNING' && Number(token) > Number(before);
+}
+
 export function killNow(child, platform = process.platform, run = spawnSync) {
   if (!child?.pid || child.exitCode !== null || child.signalCode !== null) return 'not running';
   if (platform === 'win32') {
@@ -220,13 +226,18 @@ async function main() {
     } else {
       const job = await waitFor(() => sql(`select id from pipeline_jobs where status = 'RUNNING' and stage = '${plan.stage}' order by claim_until limit 1`), 600000, 500);
       if (!job) say(`NO STOP: nothing of ${plan.stage} was running for 10 minutes`);
+      const token = () => Number(sql(`select claim_token from pipeline_jobs where id = '${job}'`));
+      let claim = 0;
       for (let s = 1; job && s <= plan.stops; s++) {
         if (s > 1) {
-          // The claim runs out (lease 2 min) and the job is claimed again: then stop again, the same job.
-          const again = await waitFor(() => sql(`select status from pipeline_jobs where id = '${job}'`) === 'RUNNING', 600000, 1000);
-          if (!again) { say(`job ${job} did not run again (status ${sql(`select status from pipeline_jobs where id = '${job}'`)}); stops end at ${s - 1}`); break; }
+          // After a hard stop the job still reads RUNNING under the stopped process's claim until that claim runs out
+          // (lease 2 min). Only a new claim (claim_token up, RUNNING again) means the restarted app runs it: stop then.
+          // (0301 R2 on Lambda: waiting for RUNNING alone stopped three times in 24 s, before any new claim.)
+          const again = await waitFor(() => isClaimedAgain(sql(`select status || ' ' || claim_token from pipeline_jobs where id = '${job}'`), claim), 600000, 200);
+          if (!again) { say(`job ${job} was not claimed again (status ${sql(`select status from pipeline_jobs where id = '${job}'`)}); stops end at ${s - 1}`); break; }
         }
-        await hardStop(`${s} of ${plan.stops} (same ${plan.stage} job ${job})`);
+        claim = token();
+        await hardStop(`${s} of ${plan.stops} (same ${plan.stage} job ${job}, claim ${claim})`);
       }
     }
 
@@ -252,7 +263,7 @@ async function main() {
     writeFileSync(join(run, 'reconciled.json'), JSON.stringify(r, null, 2));
     printSummary(r, say);
     // Task 0301: the jobs whose claim ran out (a stop during them): attempts, claim expiries, status, code.
-    const restarted = sql(`select stage || ' ' || status || ' attempts=' || attempts || ' claimExpiries=' || claim_expiries
+    const restarted = sql(`select id || ' ' || stage || ' ' || status || ' attempts=' || attempts || ' claimExpiries=' || claim_expiries
       || ' code=' || coalesce(last_lv_code, '-') from pipeline_jobs where claim_expiries > 0 order by stage`);
     writeFileSync(join(run, 'restarted-jobs.txt'), restarted ? `${restarted}\n` : '');
     say(`jobs whose claim ran out: ${restarted ? restarted.split('\n').length : 0} (restarted-jobs.txt)`);

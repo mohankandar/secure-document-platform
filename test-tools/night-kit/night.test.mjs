@@ -57,3 +57,12 @@ test('0301: the stop plan: timed, one stop per listed stage, or the same job aga
   assert.throws(() => parseArgs([...base, '--stop-at', 'EXPORT', '--same-job', '3']), /one stage/);
   assert.throws(() => parseArgs([...base, '--stop-at', 'REDACT', '--same-job', '9']), /1 to 5/);
 });
+
+test('0301: the same job counts as running again only under a new claim, not the stopped process\'s', async () => {
+  const { isClaimedAgain } = await import('./night.mjs');
+  assert.equal(isClaimedAgain('RUNNING 4', 4), false, 'still the stopped process\'s claim');
+  assert.equal(isClaimedAgain('READY 4', 4), false);
+  assert.equal(isClaimedAgain('READY 5', 4), false, 'released, not claimed yet');
+  assert.equal(isClaimedAgain('RUNNING 5', 4), true);
+  assert.equal(isClaimedAgain('DONE 5', 4), false);
+});
