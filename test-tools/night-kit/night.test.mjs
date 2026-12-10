@@ -1,7 +1,8 @@
 // Task 0299: tests for the night runner's settings (node --test test-tools/night-kit/night.test.mjs).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseArgs, appEnv } from './night.mjs';
+import { spawn } from 'node:child_process';
+import { parseArgs, appEnv, killNow, stopAndWait } from './night.mjs';
 
 test('a night has its own throwaway database name; bad names and settings are refused', () => {
   const a = parseArgs(['--set', 's', '--night', 'n1', '--stops', '2', '--keep']);
@@ -23,4 +24,21 @@ test('the app gets the watched folder, local delivery and staged jobs; coordinat
   assert.equal(e.SECUREDOC_AI_VISION_BASE_URL, 'http://x');
   assert.equal(e.COORDINATION, 'off');
   assert.equal('SECUREDOC_AI_API_KEY' in e, false);
+});
+
+test('a hard stop uses taskkill on Windows and SIGKILL elsewhere (Linux has no taskkill)', () => {
+  const calls = [];
+  const fake = () => ({ pid: 42, exitCode: null, signalCode: null, kill: (sig) => calls.push(`kill ${sig}`) });
+  assert.equal(killNow(fake(), 'win32', (cmd, args) => calls.push(`${cmd} ${args.join(' ')}`)), 'taskkill');
+  assert.equal(killNow(fake(), 'linux', () => calls.push('never')), 'SIGKILL');
+  assert.deepEqual(calls, ['taskkill /PID 42 /T /F', 'kill SIGKILL']);
+  assert.equal(killNow({ pid: 42, exitCode: 0, signalCode: null }, 'linux'), 'not running');
+  assert.equal(killNow(null, 'linux'), 'not running');
+});
+
+test('a hard stop waits until the process is really gone', async () => {
+  const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+  await new Promise((r) => child.once('spawn', r));
+  await stopAndWait(child);
+  assert.ok(child.exitCode !== null || child.signalCode !== null, 'stopped');
 });

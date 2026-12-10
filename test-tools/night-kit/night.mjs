@@ -59,6 +59,29 @@ export function appEnv({ password, dbPort, appPort, run, coordination, ai }) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/**
+ * Ends a process at once, with no shutdown (a hard stop). Windows: taskkill with its children. Elsewhere (a Linux GPU box
+ * such as Lambda, which has no taskkill: mig1 night 9 Dec, the app kept running): SIGKILL. Says how it did it.
+ */
+export function killNow(child, platform = process.platform, run = spawnSync) {
+  if (!child?.pid || child.exitCode !== null || child.signalCode !== null) return 'not running';
+  if (platform === 'win32') {
+    run('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
+    return 'taskkill';
+  }
+  child.kill('SIGKILL');
+  return 'SIGKILL';
+}
+
+/** A hard stop that waits until the process is gone, so its port is free before the next start. */
+export async function stopAndWait(child, { platform = process.platform, run = spawnSync, waitMs = 30000 } = {}) {
+  if (!child?.pid || child.exitCode !== null || child.signalCode !== null) return;
+  const gone = new Promise((done) => child.once('exit', done));
+  killNow(child, platform, run);
+  await Promise.race([gone, sleep(waitMs)]);
+  if (child.exitCode === null && child.signalCode === null) throw new Error(`the app (pid ${child.pid}) did not stop`);
+}
+
 async function main() {
   const a = parseArgs(process.argv.slice(2));
   const set = resolve(a.set);
@@ -91,9 +114,9 @@ async function main() {
   writeFileSync(join(run, 'db', 'password'), password);
   const sql = (q) => execFileSync('docker', ['exec', a.container, 'psql', '-U', 'securedoc', '-d', 'securedoc', '-tA', '-c', q], { encoding: 'utf8' }).trim();
   let app = null; let dropper = null; let sampler = null;
-  const stopApp = () => { if (app?.pid) spawnSync('taskkill', ['/PID', String(app.pid), '/T', '/F'], { stdio: 'ignore' }); app = null; };
+  const stopApp = async () => { const running = app; app = null; await stopAndWait(running); };
   const cleanUp = () => {
-    stopApp();
+    killNow(app); app = null;
     if (dropper?.exitCode === null) dropper.kill();
     if (sampler?.exitCode === null) sampler.kill();
     mock?.close();
@@ -123,7 +146,9 @@ async function main() {
       for (let i = 0; i < 120; i++) {
         await sleep(2000);
         if (app.exitCode !== null) throw new Error('the app stopped while starting (app.log in the run folder)');
-        try { if ((await fetch(`${base}/actuator/health`)).ok) return; } catch { /* not yet */ }
+        // Healthy only counts while this start's own process still runs: on the 9 Dec Lambda night the old app answered
+        // while the new one had failed on the port.
+        try { if ((await fetch(`${base}/actuator/health`)).ok && app.exitCode === null) return; } catch { /* not yet */ }
       }
       throw new Error('the app did not start in 4 minutes');
     };
@@ -144,7 +169,7 @@ async function main() {
       const running = sql("select count(*) from pipeline_jobs where status = 'RUNNING'");
       const claimed = readFolders(join(run, 'watched')).processing.length;
       say(`HARD STOP ${s}: ${running} stage jobs running, ${claimed} drops in _processing`);
-      stopApp();
+      await stopApp();
       await sleep(5000);
       await startApp();
       say(`started again after stop ${s}`);
