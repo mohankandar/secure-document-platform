@@ -1,0 +1,195 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.27.xsd">
+
+    <!--
+        Task 0311 (R15, design docs/work/0311-design.md, approved by the design chat 2026-12-09 12:32;
+        schema approved by the owner 2026-12-10): the case footprint, kept for years, and its hash chain.
+
+        case_footprint_events holds one row per event of a case's life (intake, processed, review decided, delivered,
+        split delivered, unconfirmed, failed, files erased, case fields erased): counts, codes, names and receipt numbers
+        only, never a value, a document or free text. The app's database user may insert and read it, never change,
+        delete or empty it (the schema step's APP_NARROWER_RIGHTS, as for audit_records). No foreign key: a footprint
+        outlives the purge of its case.
+
+        The chain is written by the database, not by code: a BEFORE INSERT trigger, running as the schema owner
+        (SECURITY DEFINER), takes the entity's head row with FOR UPDATE, fills chain_seq, prev_hash and row_hash
+        (PostgreSQL's built-in sha256, no extension), and moves the head. The app's user has no right on the heads at all.
+
+        Partitioned by month on occurred_at (design chat 2026-12-10 08:22). A DEFAULT partition takes every row that has
+        no month partition yet, so an insert is never refused. Month partitions are made by one function,
+        footprint_add_month (114-05), owned by the schema owner and run as it (SECURITY DEFINER): it makes the current
+        month or a later one, never an earlier one, and removes nothing. The schema step makes the current month and the
+        next 23 on every run; the app's database user may call it to keep months made ahead. Removing a month past its
+        keep time is never the app's: Admin lists the months that are due, and the IT person drops them through the
+        schema step, which writes a MONTH_REMOVED row into the chain.
+    -->
+    <changeSet id="114-01-case-footprint-events" author="lexavault" labels="expand">
+        <sql splitStatements="false"><![CDATA[
+create table case_footprint_events (
+    id               uuid                     not null,
+    tenant_id        uuid                     not null,
+    occurred_at      timestamp with time zone not null,
+    package_id       uuid                     not null,
+    kind             varchar(32)              not null,
+    identifier_key   varchar(64),
+    identifier_shown varchar(64),
+    about            jsonb                    not null default '{}'::jsonb,
+    chain_seq        bigint                   not null,
+    prev_hash        char(64)                 not null,
+    row_hash         char(64)                 not null,
+    constraint pk_case_footprint_events primary key (id, occurred_at),
+    constraint ck_case_footprint_events_kind check (kind in ('INTAKE', 'PROCESSED', 'REVIEW_DECIDED', 'DELIVERED',
+        'SPLIT_DELIVERED', 'DELIVERY_UNCONFIRMED', 'DELIVERY_FAILED', 'FILES_ERASED', 'CASE_FIELDS_ERASED',
+        'CHAIN_STARTED', 'MONTH_REMOVED'))
+) partition by range (occurred_at);
+
+create table case_footprint_events_default partition of case_footprint_events default;
+
+create index ix_case_footprint_events_identifier on case_footprint_events (tenant_id, identifier_key, occurred_at);
+create index ix_case_footprint_events_case on case_footprint_events (tenant_id, package_id, occurred_at);
+
+comment on table case_footprint_events is 'The case footprint (task 0311, R15): one row per event of a case''s life, kept for the entity''s history keep time (for life by default), never by the file rule. Counts, codes, names and receipt numbers only: never a value, a document or free text. Insert only for the app; hash-chained per entity by a database trigger. Partitioned by month on occurred_at.';
+comment on table case_footprint_events_default is 'The case footprint''s default partition (task 0311): rows of any month that has no month partition of its own yet. Same columns and rules as case_footprint_events.';
+comment on column case_footprint_events.id is 'The event''s id.';
+comment on column case_footprint_events.tenant_id is 'The entity the case belongs to.';
+comment on column case_footprint_events.occurred_at is 'When the event happened (the partition key).';
+comment on column case_footprint_events.package_id is 'The case (document package) id. No foreign key: the footprint outlives the purge of the case.';
+comment on column case_footprint_events.kind is 'What happened: INTAKE, PROCESSED, REVIEW_DECIDED, DELIVERED, SPLIT_DELIVERED, DELIVERY_UNCONFIRMED, DELIVERY_FAILED, FILES_ERASED, CASE_FIELDS_ERASED; CHAIN_STARTED and MONTH_REMOVED are the chain''s own rows.';
+comment on column case_footprint_events.identifier_key is 'The case''s primary identifier (contract number) as a keyed fingerprint (task 0311 3.2): lets a contract''s history be found without keeping the number. Never the value itself.';
+comment on column case_footprint_events.identifier_shown is 'The primary identifier as shown on Cases > History, kept only when the entity''s setting says the field is not sensitive; empty otherwise.';
+comment on column case_footprint_events.about is 'The event''s facts: counts, codes, names and receipt numbers only, from an allow-list per kind (checked by a test). Never a value, a document or free text.';
+comment on column case_footprint_events.chain_seq is 'The row''s place in its entity''s chain (1, 2, 3 ...), set by the database trigger.';
+comment on column case_footprint_events.prev_hash is 'The previous row''s row_hash in the entity''s chain (64 zeros for the first), set by the database trigger.';
+comment on column case_footprint_events.row_hash is 'SHA-256 of prev_hash and this row''s columns in a fixed order, set by the database trigger. A changed or removed row breaks the chain.';
+]]></sql>
+        <rollback>
+            <sql>drop table case_footprint_events</sql>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="114-02-case-footprint-chain-heads" author="lexavault" labels="expand">
+        <createTable tableName="case_footprint_chain_heads"
+                     remarks="The head of each entity's case footprint chain (task 0311): the last chain_seq and row_hash. Moved only by the footprint's insert trigger, which runs as the schema owner; the app's database user has no right on it.">
+            <column name="tenant_id" type="UUID" remarks="The entity.">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="last_seq" type="BIGINT" remarks="The chain_seq of the entity's last footprint row.">
+                <constraints nullable="false"/>
+            </column>
+            <column name="last_hash" type="CHAR(64)" remarks="The row_hash of the entity's last footprint row.">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+    </changeSet>
+
+    <changeSet id="114-03-case-footprint-identifiers" author="lexavault" labels="expand">
+        <createTable tableName="case_footprint_identifiers"
+                     remarks="One row per contract of an entity's case footprint (task 0311 5.1): where its events are, so a lookup reads only the months between first and last. Kept up by the footprint's insert trigger; the app only reads it.">
+            <column name="tenant_id" type="UUID" remarks="The entity.">
+                <constraints nullable="false"/>
+            </column>
+            <column name="identifier_key" type="VARCHAR(64)" remarks="The contract number's keyed fingerprint, as in case_footprint_events. Never the value itself.">
+                <constraints nullable="false"/>
+            </column>
+            <column name="identifier_shown" type="VARCHAR(64)" remarks="The contract number as shown, only when the entity's setting says the field is not sensitive; empty otherwise."/>
+            <column name="first_at" type="TIMESTAMP WITH TIME ZONE" remarks="When the contract's first footprint event happened.">
+                <constraints nullable="false"/>
+            </column>
+            <column name="last_at" type="TIMESTAMP WITH TIME ZONE" remarks="When the contract's latest footprint event happened.">
+                <constraints nullable="false"/>
+            </column>
+            <column name="cases" type="INTEGER" remarks="How many cases of the contract were taken in (INTAKE events).">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addPrimaryKey tableName="case_footprint_identifiers" columnNames="tenant_id, identifier_key"
+                       constraintName="pk_case_footprint_identifiers"/>
+    </changeSet>
+
+    <changeSet id="114-04-case-footprint-chain-trigger" author="lexavault" labels="expand">
+        <sql splitStatements="false"><![CDATA[
+create function case_footprint_chain() returns trigger
+    language plpgsql security definer set search_path from current as $$
+declare
+    head case_footprint_chain_heads%rowtype;
+begin
+    insert into case_footprint_chain_heads (tenant_id, last_seq, last_hash)
+        values (new.tenant_id, 0, repeat('0', 64)) on conflict (tenant_id) do nothing;
+    select * into head from case_footprint_chain_heads where tenant_id = new.tenant_id for update;
+    new.chain_seq := head.last_seq + 1;
+    new.prev_hash := head.last_hash;
+    new.row_hash := encode(sha256(convert_to(concat_ws('|', new.prev_hash, new.tenant_id::text, new.chain_seq::text,
+        to_char(new.occurred_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'), new.kind, new.id::text,
+        new.package_id::text, coalesce(new.identifier_key, ''), coalesce(new.identifier_shown, ''), new.about::text),
+        'UTF8')), 'hex');
+    update case_footprint_chain_heads set last_seq = new.chain_seq, last_hash = new.row_hash
+        where tenant_id = new.tenant_id;
+    if new.identifier_key is not null then
+        insert into case_footprint_identifiers (tenant_id, identifier_key, identifier_shown, first_at, last_at, cases)
+            values (new.tenant_id, new.identifier_key, new.identifier_shown, new.occurred_at, new.occurred_at,
+                    case when new.kind = 'INTAKE' then 1 else 0 end)
+        on conflict (tenant_id, identifier_key) do update set
+            identifier_shown = coalesce(excluded.identifier_shown, case_footprint_identifiers.identifier_shown),
+            first_at = least(case_footprint_identifiers.first_at, excluded.first_at),
+            last_at = greatest(case_footprint_identifiers.last_at, excluded.last_at),
+            cases = case_footprint_identifiers.cases + excluded.cases;
+    end if;
+    return new;
+end
+$$;
+
+comment on function case_footprint_chain() is 'Task 0311: fills a case footprint row''s chain columns, moves the entity''s chain head and keeps the contract lookup up to date. Runs as the schema owner (SECURITY DEFINER), so the app''s database user needs no right on the heads.';
+
+revoke all on function case_footprint_chain() from public;
+
+create trigger case_footprint_chain before insert on case_footprint_events
+    for each row execute function case_footprint_chain();
+]]></sql>
+        <rollback>
+            <sql splitStatements="false">drop trigger case_footprint_chain on case_footprint_events; drop function case_footprint_chain();</sql>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="114-05-case-footprint-add-month" author="lexavault" labels="expand">
+        <sql splitStatements="false"><![CDATA[
+create function footprint_add_month(month date) returns text
+    language plpgsql security definer set search_path from current as $$
+declare
+    first_day date := date_trunc('month', month)::date;
+    part_name text := format('case_footprint_events_y%sm%s', to_char(month, 'YYYY'), to_char(month, 'MM'));
+    starts timestamptz := first_day::timestamp at time zone 'UTC';
+    ends timestamptz := (first_day + interval '1 month')::timestamp at time zone 'UTC';
+begin
+    if month is null or month <> first_day then
+        raise exception 'FOOTPRINT_MONTH_NOT_FIRST_DAY: % is not the first day of a month', month;
+    end if;
+    if first_day < date_trunc('month', now() at time zone 'UTC')::date then
+        raise exception 'FOOTPRINT_MONTH_PAST: % is before the current month; months are only made ahead', month;
+    end if;
+    if to_regclass(part_name) is not null then
+        return 'EXISTS';
+    end if;
+    if exists (select 1 from case_footprint_events_default
+                where occurred_at >= starts and occurred_at < ends) then
+        return 'HAS_ROWS';
+    end if;
+    execute format('create table %I partition of case_footprint_events for values from (%L) to (%L)',
+        part_name, starts, ends);
+    execute format('comment on table %I is %L', part_name, format(
+        'The case footprint for %s (task 0311): one month partition of case_footprint_events (UTC month), made by footprint_add_month. Same columns and rules as case_footprint_events.',
+        to_char(first_day, 'YYYY-MM')));
+    return 'CREATED';
+end
+$$;
+
+comment on function footprint_add_month(date) is 'Task 0311 (design chat 2026-12-10 08:22): makes the case footprint''s partition for one month, a UTC month, the current one or a later one, never an earlier one. Removes nothing. Returns CREATED, EXISTS, or HAS_ROWS when the default partition already holds rows of that month (they stay there). Runs as the schema owner (SECURITY DEFINER); the schema step lets the app''s database user call it.';
+
+revoke all on function footprint_add_month(date) from public;
+]]></sql>
+        <rollback>
+            <sql>drop function footprint_add_month(date)</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

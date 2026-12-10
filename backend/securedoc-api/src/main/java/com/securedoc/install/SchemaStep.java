@@ -160,6 +160,7 @@ public final class SchemaStep {
         new CaseFieldCarryOver(db, out).run();
         liquibaseUpdate(db);
         out.println("  app tables       up to date (" + CHANGELOG + ", history databasechangelog)");
+        footprintMonths(db);
         for (PlatformRun run : PLATFORM_RUNS) {
             if (run != FIELDS_RUN) migrate(db, run);
         }
@@ -167,6 +168,36 @@ public final class SchemaStep {
         if (runtimeUser != null) grantRuntimeUser(db, runtimeUser);
         out.println("Schema step done.");
         return 0;
+    }
+
+    /** Task 0311: how many months of the case footprint the schema step makes, the current one first. */
+    static final int FOOTPRINT_MONTHS_AHEAD = 24;
+
+    /**
+     * Task 0311 (design chat 2026-12-10 08:22): the case footprint's month partitions, the current UTC month and the next
+     * 23, through footprint_add_month (changeset 114-05), on every apply. A month that exists is left as it is; a month
+     * whose rows already sit in the default partition stays there (HAS_ROWS), so no row is ever moved. Nothing is removed.
+     */
+    private void footprintMonths(InstallDb db) {
+        int created = 0;
+        int held = 0;
+        try (Connection c = db.open();
+             PreparedStatement ps = c.prepareStatement("select footprint_add_month((date_trunc('month', now() at time zone"
+                     + " 'UTC') + make_interval(months => ?))::date)")) {
+            for (int m = 0; m < FOOTPRINT_MONTHS_AHEAD; m++) {
+                ps.setInt(1, m);
+                try (ResultSet rs = ps.executeQuery()) {
+                    rs.next();
+                    String result = rs.getString(1);
+                    if ("CREATED".equals(result)) created++;
+                    if ("HAS_ROWS".equals(result)) held++;
+                }
+            }
+        } catch (SQLException e) {
+            throw new InstallException(1, "SCHEMA_STEP_FAILED", "case footprint months: SQL state " + e.getSQLState());
+        }
+        out.println("  " + pad("footprint") + " " + created + " month(s) made ahead" + (held == 0 ? ""
+                : ", " + held + " month(s) left in the default partition (rows already there)"));
     }
 
     /**
@@ -312,7 +343,7 @@ public final class SchemaStep {
                 }
                 // Hardening (task 0051): checked, no injection: only fixed SQL text is joined here; every value is bound.
                 s.execute("revoke all on " + table + " from \"" + runtimeUser + "\""); // nosemgrep
-                if (LIQUIBASE_TABLES.contains(table)) continue;
+                if (LIQUIBASE_TABLES.contains(table) || appGetsNothing(table)) continue;
                 // Hardening (task 0051): checked, no injection: only fixed SQL text is joined here; every value is bound.
                 s.execute("grant " + APP_NARROWER_RIGHTS.getOrDefault(table, DML) + " on " + table + " to \"" // nosemgrep
                         + runtimeUser + "\"");
@@ -324,6 +355,12 @@ public final class SchemaStep {
             // which changesets have run, to check at start that its release fits (AppSchemaCheck). Four columns, read only.
             // Hardening (task 0051): checked, no injection: only fixed SQL text is joined here; every value is bound.
             s.execute("grant select (id, author, filename, labels) on databasechangelog to \"" + runtimeUser + "\""); // nosemgrep
+            // Task 0311 (design chat 2026-12-10 08:22): the app may make footprint months ahead, never remove one; the
+            // function runs as the schema owner and refuses an earlier month.
+            if (functionExists(c, "footprint_add_month")) {
+                // Hardening (task 0051): checked, no injection: only fixed SQL text is joined here; every value is bound.
+                s.execute("grant execute on function footprint_add_month(date) to \"" + runtimeUser + "\""); // nosemgrep
+            }
             c.commit();
             out.println("  runtime user     rights set on " + granted + " platform tables and " + app + " LexaVault tables");
         } catch (SQLException e) {
@@ -337,7 +374,20 @@ public final class SchemaStep {
     /** Task 0114: LexaVault's tables where the app's user gets less than SELECT, INSERT, UPDATE and DELETE. */
     static final Map<String, String> APP_NARROWER_RIGHTS = Map.of("audit_records", "select, insert",
             // Task 0294: the redaction records are insert only too.
-            "document_redaction_records", "select, insert");
+            "document_redaction_records", "select, insert",
+            // Task 0311: the case footprint is insert only; its contract lookup is kept up by the database trigger.
+            "case_footprint_events", "select, insert",
+            "case_footprint_identifiers", "select");
+
+    /**
+     * Task 0311: tables the app's user gets no right on at all. The footprint's chain heads are moved only by the insert
+     * trigger (it runs as the schema owner). The footprint's partitions are reached only through case_footprint_events,
+     * whose rights PostgreSQL checks for every row in them; a right on a partition itself would let the app change or
+     * delete history past the parent's insert-only rule.
+     */
+    static boolean appGetsNothing(String table) {
+        return table.equals("case_footprint_chain_heads") || table.startsWith("case_footprint_events_");
+    }
 
     /** Task 0114: every table of the schema that is not a platform run's. */
     private static List<String> appTables(Connection c) throws SQLException {
@@ -381,6 +431,16 @@ public final class SchemaStep {
             }
         }
         return out;
+    }
+
+    private static boolean functionExists(Connection c, String name) throws SQLException {
+        try (PreparedStatement ps = c.prepareStatement("select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace"
+                + " where n.nspname = current_schema() and p.proname = ?")) {
+            ps.setString(1, name);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next();
+            }
+        }
     }
 
     static boolean tableExists(Connection c, String table) throws SQLException {

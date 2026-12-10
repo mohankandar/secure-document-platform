@@ -29,7 +29,9 @@ import java.util.stream.Collectors;
  * step has just set up (all migrations, nothing else): it reads every table's and column's comment, type, default,
  * keys and indexes, and writes {@value #DICTIONARY} and {@value #RELATIONSHIPS}. {@code check} fails when a table or
  * column has no comment, a dropped table has no note in {@value #RETIRED_NOTES}, or the committed files differ from what
- * it would write.
+ * it would write. Partitions are left out (task 0311): a partitioned table is listed once, by its parent, whose comment
+ * says how it is split; month partitions are made at run time and their names depend on the date, so listing them would
+ * make the dictionary go stale every month.
  *
  * <pre>
  * data-dictionary write DOCS_DATA_DIR    write the two files
@@ -136,7 +138,7 @@ public final class DataDictionary {
         query(c, """
                 select cl.relname, obj_description(cl.oid, 'pg_class')
                   from pg_class cl join pg_namespace n on n.oid = cl.relnamespace
-                 where n.nspname = current_schema() and cl.relkind in ('r', 'p')
+                 where n.nspname = current_schema() and cl.relkind in ('r', 'p') and not cl.relispartition
                 """, rs -> tableComments.put(rs.getString(1), rs.getString(2)));
         Map<String, List<Column>> columns = new LinkedHashMap<>();
         query(c, """
@@ -145,7 +147,7 @@ public final class DataDictionary {
                   from pg_class cl join pg_namespace n on n.oid = cl.relnamespace
                   join pg_attribute a on a.attrelid = cl.oid and a.attnum > 0 and not a.attisdropped
                   left join pg_attrdef d on d.adrelid = cl.oid and d.adnum = a.attnum
-                 where n.nspname = current_schema() and cl.relkind in ('r', 'p')
+                 where n.nspname = current_schema() and cl.relkind in ('r', 'p') and not cl.relispartition
                  order by cl.relname, a.attnum
                 """, rs -> columns.computeIfAbsent(rs.getString(1), k -> new ArrayList<>())
                 .add(new Column(rs.getString(2), rs.getString(3), rs.getBoolean(4), rs.getString(5), rs.getString(6))));
@@ -281,8 +283,10 @@ public final class DataDictionary {
     // ---------------------------------------------------------------- retired tables
 
     private static final Pattern INCLUDE = Pattern.compile("<include\\s+file=\"([^\"]+)\"");
+    /** A partition ({@code create table ... partition of}, task 0311) is not a table of its own and never retires. */
     private static final Pattern CREATED = Pattern.compile(
-            "<createTable[^>]*\\btableName=\"([A-Za-z0-9_]+)\"|(?i)\\bcreate\\s+table\\s+(?:if\\s+not\\s+exists\\s+)?([a-z0-9_]+)");
+            "<createTable[^>]*\\btableName=\"([A-Za-z0-9_]+)\"|(?i)\\bcreate\\s+table\\s+(?:if\\s+not\\s+exists\\s+)?([a-z0-9_]++)"
+                    + "(?!\\s+partition\\s+of\\b)");
 
     /** Every table a changelog ever created that the live schema no longer has. */
     static Set<String> retiredTables(Set<String> live) {
