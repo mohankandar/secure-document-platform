@@ -6,7 +6,7 @@ Meanings ending in "(to confirm)" are drafted from the code and wait for the own
 
 The links between the main tables are drawn in [RELATIONSHIPS.md](RELATIONSHIPS.md).
 
-128 tables, 1222 columns.
+128 tables, 1225 columns.
 
 ## LexaVault tables
 
@@ -750,6 +750,7 @@ Cases: one row per document package taken in, grouping its documents through pro
 | `source_reference` | character varying(1024) |  |  | Reference to where the case came from, such as a sender's package reference or folder path. |
 | `dashboard_hidden_at` | timestamp with time zone |  |  | When a person hid the case from the dashboard, empty while it is shown. |
 | `dashboard_hidden_by` | uuid |  |  | The person who hid the case from the dashboard. |
+| `kinds_list_version` | character varying(32) |  |  | The version of the kinds list that searched this case (task 0317), as written in the list's list.version (for example 2026.12.1); the latest search of the case writes it. Copied into each redaction record's body at delivery. Empty for cases searched before task 0317. |
 | `sensitivity_level` | character varying(32) | yes | `'STANDARD'::character varying` | Level sent by the source and passed on at export, never changed by LexaVault: STANDARD, CONFIDENTIAL or HIGHLY_CONFIDENTIAL. |
 | `intake_type` | character varying(20) | yes | `'LIVE'::character varying` | The intake type of the source that made the case (task 0307), written once when the case is made and never changed: LIVE (the default, every upload and every case made before 0307) or MIGRATION. Reprocessing reads it, so a migration case is never routed under a live-only rule. |
 
@@ -1030,6 +1031,8 @@ Sensitive information found in documents, one row per item with its place on the
 | `decided_by` | character varying(64) |  |  | Who or what made the last decision on this finding (task 0294): AUTO:<rule> for an automatic decision (AUTO:CONFIDENCE_POLICY), else the deciding person's actor id. Empty while undecided, and for findings decided before task 0294 (the redaction record then says 'not recorded'). |
 | `decided_at` | timestamp with time zone |  |  | When the last decision on this finding was made (task 0294). Empty while undecided and for findings decided before task 0294. |
 | `held_reason` | character varying(32) |  |  | Why the finding was held for a person, as it was when the person decided it (task 0294): LOW_CONFIDENCE, LOCATION_UNCERTAIN or POLICY_REVIEW. Empty for a finding never held (decided automatically) and for findings decided before task 0294. |
+| `value_fingerprint` | character varying(200) |  |  | A keyed fingerprint (platform-core Fingerprinter, never a plain hash and never the value) of a finding's value. Task 0313: an SSN or ITIN finding's digits, prefixed B: on a business-reference hold, which the case gate lets go unless the same digits are another SSN or ITIN finding of the case. Task 0318: with the evidence record on and keys set, every other text finding's letters and digits too, which the case gate compares to fill the evidence record's rep slot (recorded only, decides nothing). Empty for findings read from the page picture, with no key, saved before these tasks, and after the retention job erased the case's files. Never logged, exported or shown. |
+| `evidence` | character varying(400) |  |  | The finding's evidence record (task 0318): names and numbers only, never a value or page text, as a versioned text such as e1;shape=MATCHED;proof=PASSED:luhn;for=OWN;... Shown as the reason in Review and the redaction record. Empty for findings saved before task 0318 or with the evidence-record switch off (not recorded). |
 | `redaction_style` | character varying(32) |  |  | Redaction style in force when the document was searched, such as KEEP_LAST_FOUR, empty means removed in full. |
 | `found_by` | character varying(64) |  |  | Which path(s) found it, names joined by +, such as TEXT, VISION or SIGNATURE, empty for older and person-drawn findings. |
 | `ai_models` | character varying(2000) |  |  | The AI model(s) that took part in finding it, names and versions only, empty when no model took part. |

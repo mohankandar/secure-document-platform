@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.27.xsd">
+
+    <!--
+        Task 0318 fix (design chat 10 Dec 2026 04:08/04:09): findings.value_fingerprint has a wider meaning since the 0318
+        fix (feature/0318-evidence-record 696237b2). With the evidence record on and keys set, every text finding carries
+        a keyed fingerprint of its value's letters and digits, compared by the case gate for the record's "rep" slot; task
+        0313's SSN/ITIN fingerprint is kept where it is set. This rewords the column's comment only: no column, type or
+        row changes (expand only). Included right after 120, not at the end, so the roll-back tests that count change sets
+        from the end need no new count.
+    -->
+    <changeSet id="123-01-finding-value-fingerprint-comment" author="lexavault" labels="expand">
+        <setColumnRemarks tableName="findings" columnName="value_fingerprint" columnDataType="VARCHAR(200)"
+                remarks="A keyed fingerprint (platform-core Fingerprinter, never a plain hash and never the value) of a finding's value. Task 0313: an SSN or ITIN finding's digits, prefixed B: on a business-reference hold, which the case gate lets go unless the same digits are another SSN or ITIN finding of the case. Task 0318: with the evidence record on and keys set, every other text finding's letters and digits too, which the case gate compares to fill the evidence record's rep slot (recorded only, decides nothing). Empty for findings read from the page picture, with no key, saved before these tasks, and after the retention job erased the case's files. Never logged, exported or shown."/>
+        <rollback>
+            <setColumnRemarks tableName="findings" columnName="value_fingerprint" columnDataType="VARCHAR(200)"
+                    remarks="A keyed fingerprint (platform-core Fingerprinter, never a plain hash and never the value) of an SSN or ITIN finding's digits (task 0313). Prefixed B: on a business-reference hold. Used only by the case gate, which lets such a hold go unless the same digits are another SSN or ITIN finding of the case. Empty for every other finding, for findings saved before task 0313 or with no key, and after the retention job erased the case's files."/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

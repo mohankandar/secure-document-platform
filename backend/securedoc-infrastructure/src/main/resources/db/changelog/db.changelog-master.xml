@@ -56,6 +56,8 @@
     <!-- Task 0317: document_packages.kinds_list_version (which kinds list searched the case); after 113, not at the end. -->
     <include file="db/changelog/119-case-kinds-list-version.xml"/>
     <include file="db/changelog/120-finding-evidence.xml"/>
+    <!-- Task 0318 fix: findings.value_fingerprint's comment reworded (every text finding with the record on); after 120, not at the end. -->
+    <include file="db/changelog/123-finding-value-fingerprint-comment.xml"/>
     <include file="db/changelog/014-integration-connection-foundation.xml"/>
     <include file="db/changelog/015-external-machine-intake.xml"/>
     <include file="db/changelog/016-polling-ingestion.xml"/>
