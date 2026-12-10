@@ -1,13 +1,18 @@
 package com.securedoc.platform.infrastructure.pipeline;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 
 import java.sql.Connection;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Task 0310: changelog 112 runs after 090, so a new database ends with the new comments; its rollback restores the old. */
+/**
+ * Task 0310: changelog 112 runs after 090, so a new database ends with the new comments; its rollback restores the old.
+ * Runs only when {@code LEXAVAULT_TEST_PG_URL} points at a throwaway database, as its sibling Postgres tests.
+ */
+@EnabledIfEnvironmentVariable(named = "LEXAVAULT_TEST_PG_URL", matches = "jdbc:postgresql:.*")
 class RoutedDeliveryCommentsPostgresTest {
 
     private static final String COMMENT = """
