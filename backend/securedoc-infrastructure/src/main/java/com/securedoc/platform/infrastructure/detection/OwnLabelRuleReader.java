@@ -144,11 +144,15 @@ final class OwnLabelRuleReader {
      * securedoc.detection.own-label.spaced-licence}, internal; default on). Off: only an unbroken licence, as before.
      */
     private boolean spacedLicence = true;
-    /** Task 0291: the machine-readable zone check ({@code securedoc.detection.mrz-check.enabled}; default off). */
+    /**
+     * Task 0291: the machine-readable zone check ({@code securedoc.detection.mrz-check.enabled}). Off here until the
+     * adapter sets it; the setting defaults on since task 0327.
+     */
     private boolean mrzCheck;
     /**
      * Task 0302: the zone check reads OCR's filler misreadings back as fillers ({@code
-     * securedoc.detection.mrz-check.ocr-tolerant.enabled}; default off; only with the zone check on).
+     * securedoc.detection.mrz-check.ocr-tolerant.enabled}; off here until the adapter sets it, the setting defaults on
+     * since task 0327; only with the zone check on).
      */
     private boolean mrzOcrTolerant;
 
