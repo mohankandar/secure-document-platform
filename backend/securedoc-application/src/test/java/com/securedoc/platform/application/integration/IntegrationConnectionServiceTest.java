@@ -151,6 +151,34 @@ class IntegrationConnectionServiceTest {
         }
     }
 
+    /** Task 0309: a polling source signing in with OAuth 2.0 is switched on only with its token address and client ID. */
+    @Test
+    void aPollingSourceWithOAuth2IsSwitchedOnOnlyWithItsTokenSettings() {
+        var refused = assertThrows(ValidationException.class,
+                () -> service.create(tenantA, actor, correlation, oauthPolling("OAuth source", true, null)));
+        assertEquals(com.securedoc.platform.domain.error.LvErrorCode.CFG_003, refused.lvCode());
+        assertTrue(repository.findByTenantId(tenantA).isEmpty());
+
+        var token = new com.securedoc.platform.domain.integration.DestinationSettings(null, null, null,
+                "https://login.example.test/token", "lexavault", "pickups.read", null, false, false,
+                Map.of(), List.of(), null, List.of(), Map.of());
+        var saved = service.create(tenantA, actor, correlation, oauthPolling("OAuth source", true, token));
+        assertEquals("https://login.example.test/token", saved.destination().tokenAddress());
+        assertTrue(saved.enabled());
+        // A draft may wait for its settings.
+        assertDoesNotThrow(() -> service.create(tenantA, actor, correlation, oauthPolling("OAuth draft", false, null)));
+    }
+
+    private IntegrationConnectionService.ConnectionInput oauthPolling(String name, boolean enabled,
+                                                                      com.securedoc.platform.domain.integration.DestinationSettings token) {
+        return new IntegrationConnectionService.ConnectionInput(name, null, IntegrationPurpose.INGESTION_SOURCE,
+                IntegrationDirection.OUTBOUND, IntegrationProviderType.HTTP_API,
+                IntegrationAuthenticationType.OAUTH2_CLIENT_CREDENTIALS, null,
+                "https://source.example.test", null, "vault://tenant-a/title-secret", false, 60, 2, 24, 50, 262144000L, 500,
+                com.securedoc.platform.domain.integration.IntegrationPollingScheduleType.INTERVAL, 15, null, null, 100,
+                IntegrationAcknowledgementMode.SOURCE_PICKUP_ACK, enabled, token, null);
+    }
+
     private IntegrationConnectionService.ConnectionInput polling(String name, String endpoint, Set<String> allowedHosts) {
         return new IntegrationConnectionService.ConnectionInput(name, null, IntegrationPurpose.INGESTION_SOURCE,
                 IntegrationDirection.OUTBOUND, IntegrationProviderType.HTTP_API, IntegrationAuthenticationType.NONE, null,

@@ -10,6 +10,7 @@ import type {
   CaseExport, DestinationView as ExportDestinationView, NeedsIt, ReachabilityAlert, RetentionSettings, WaitingForYou,
 } from '../studio/exportRules';
 import type {
+  AddClientCertificateRequest, ClientCertificate, ClientCertificates, ClientCertificateTestResult,
   FinishPageResult,
   ReviewCasesPage,
   CasePageSettings,
@@ -405,6 +406,31 @@ class ApiClient {
 
   async testPollingConnection(connectionId: string): Promise<PollingConnectionStatus> {
     return this.request(`/integrations/${connectionId}/polling/test-connection`, { method: 'POST' });
+  }
+
+  /** Task 0309: a connection's client certificates. */
+  async listClientCertificates(connectionId: string): Promise<ClientCertificates> {
+    return this.request(`/integrations/${connectionId}/client-certificates`, { cache: 'no-store' });
+  }
+
+  async addClientCertificate(connectionId: string, body: AddClientCertificateRequest): Promise<ClientCertificate> {
+    return this.request(`/integrations/${connectionId}/client-certificates`, { method: 'POST', body: JSON.stringify(body) });
+  }
+
+  async switchClientCertificate(connectionId: string): Promise<ClientCertificate> {
+    return this.request(`/integrations/${connectionId}/client-certificates/switch`, { method: 'POST' });
+  }
+
+  async scheduleClientCertificate(connectionId: string, at: string): Promise<ClientCertificate> {
+    return this.request(`/integrations/${connectionId}/client-certificates/schedule`, { method: 'POST', body: JSON.stringify({ at }) });
+  }
+
+  async discardNextClientCertificate(connectionId: string): Promise<ClientCertificate> {
+    return this.request(`/integrations/${connectionId}/client-certificates/discard-next`, { method: 'POST' });
+  }
+
+  async testNextClientCertificate(connectionId: string): Promise<ClientCertificateTestResult> {
+    return this.request(`/integrations/${connectionId}/client-certificates/test-next`, { method: 'POST' });
   }
 
   async runPollingNow(connectionId: string): Promise<PollingRun> {

@@ -443,6 +443,30 @@ test('Add a connection: three steps, plain labels, Advanced closed, and what is 
   });
 });
 
+test('0309: a collecting source signs in with OAuth: its token address and client ID are asked and saved, nothing else', async ({ page }) => {
+  const calls: Call[] = [];
+  await openIntegrations(page, calls);
+  await page.getByRole('button', { name: 'Add a connection' }).click();
+  const sheet = page.getByRole('dialog');
+  await sheet.getByRole('button', { name: 'Next', exact: true }).click();
+  await sheet.getByLabel('Name').fill('Servicing outbox OAuth');
+  await sheet.getByLabel('How documents arrive').selectOption({ label: 'LexaVault collects them on a schedule' });
+  await sheet.getByLabel('Address').fill('https://servicing.northwind.example/api/outbox');
+  await expect(sheet.getByLabel('Where the token comes from')).toBeHidden();
+  await sheet.getByLabel('How LexaVault proves who it is').selectOption({ label: 'OAuth client credentials' });
+  await sheet.getByLabel('Where the token comes from').fill('https://login.northwind.example/token');
+  await sheet.getByLabel('Client ID').fill('lexavault');
+  await sheet.getByLabel('Scope').fill('pickups.read');
+  await expect(sheet.getByLabel('Destination’s profile')).toBeHidden();
+  await sheet.getByRole('button', { name: 'Next: test and save' }).click();
+  await sheet.getByRole('button', { name: 'Save' }).click();
+  await expect.poll(() => calls.find((c) => c.method === 'POST' && c.path === '/api/v1/integrations')?.body).toMatchObject({
+    purpose: 'INGESTION_SOURCE', providerType: 'HTTP_API', authenticationType: 'OAUTH2_CLIENT_CREDENTIALS',
+    destination: { profileFile: null, tokenAddress: 'https://login.northwind.example/token', clientId: 'lexavault', scope: 'pickups.read',
+      sendAllFields: false, fieldMapping: {}, sensitiveFields: [] },
+  });
+});
+
 test('0310: a barcode web destination: ask before sending (off by default) and where to check whether a document arrived', async ({ page }) => {
   const calls: Call[] = [];
   await openIntegrations(page, calls);

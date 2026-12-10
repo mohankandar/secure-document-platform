@@ -46,7 +46,8 @@ public record DestinationSettings(String profileFile, String profileName, String
 
     public DestinationSettings {
         profileFile = text(profileFile, 110, "Destination profile");
-        if (profileFile == null || !FILE.matcher(profileFile).matches()) {
+        // Task 0309: none for a polling source's OAuth 2.0 settings; a document store must name one (IntegrationConnection).
+        if (profileFile != null && !FILE.matcher(profileFile).matches()) {
             throw new IllegalArgumentException("Destination profile must be the name of a .json file in the profile folder");
         }
         profileName = text(profileName, 100, "Destination profile name");

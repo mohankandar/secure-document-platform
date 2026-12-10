@@ -234,4 +234,67 @@ class IntegrationConnectionTest {
         assertThrows(IllegalArgumentException.class, () -> push(50, 0));
     }
 
+    /** Task 0309: a polling source may sign in with OAuth 2.0 client credentials; its token settings are kept. */
+    @Test
+    void pollingSourceSignsInWithOAuth2AndKeepsItsTokenSettings() {
+        DestinationSettings token = new DestinationSettings(null, null, null, "https://login.example.test/token", "lexavault",
+                "pickups.read", null, false, false, java.util.Map.of(), java.util.List.of(), null, java.util.List.of(), java.util.Map.of());
+        IntegrationConnection source = polling(IntegrationAuthenticationType.OAUTH2_CLIENT_CREDENTIALS).withDestination(token);
+        assertEquals("https://login.example.test/token", source.destination().tokenAddress());
+        assertEquals("pickups.read", source.destination().scope());
+
+        DestinationSettings noClient = new DestinationSettings(null, null, null, "https://login.example.test/token", null,
+                null, null, false, false, java.util.Map.of(), java.util.List.of(), null, java.util.List.of(), java.util.Map.of());
+        assertThrows(IllegalArgumentException.class,
+                () -> polling(IntegrationAuthenticationType.OAUTH2_CLIENT_CREDENTIALS).withDestination(noClient));
+        // Another sign-in on a polling source still has no destination settings.
+        assertThrows(IllegalArgumentException.class, () -> polling(IntegrationAuthenticationType.BASIC).withDestination(token));
+    }
+
+    /** Task 0309: a client certificate alone (MTLS), or "also" beside another sign-in, on connections LexaVault calls. */
+    @Test
+    void aConnectionLexaVaultCallsMayPresentAClientCertificate() {
+        IntegrationConnection mtls = polling(IntegrationAuthenticationType.MTLS);
+        assertTrue(mtls.presentsClientCertificate());
+        assertFalse(mtls.clientCertificateAlso());
+        // A certificate alone names no secret here, even switched on.
+        IntegrationConnection noSecret = IntegrationConnection.create(tenantId, "Pickups", null,
+                IntegrationPurpose.INGESTION_SOURCE, IntegrationDirection.OUTBOUND, IntegrationProviderType.HTTP_API,
+                IntegrationAuthenticationType.MTLS, null, "https://source.example.test", null, null,
+                60, 2, 24, 50, 262144000L, 500, IntegrationPollingScheduleType.INTERVAL, 60, null, null, 100,
+                IntegrationAcknowledgementMode.SOURCE_PICKUP_ACK, true, now);
+        assertTrue(noSecret.enabled());
+        // Beside another sign-in.
+        IntegrationConnection both = polling(IntegrationAuthenticationType.API_KEY).withClientCertificateAlso(true);
+        assertTrue(both.presentsClientCertificate());
+        assertTrue(both.withAllowedHosts(java.util.Set.of("a.example.test")).clientCertificateAlso(), "kept by every copy");
+        assertTrue(both.setEnabled(false, now).clientCertificateAlso());
+        assertTrue(both.recordOperationalFailure("X", now).clientCertificateAlso());
+        // "Also" needs another sign-in: a certificate alone is MTLS.
+        assertThrows(IllegalArgumentException.class,
+                () -> polling(IntegrationAuthenticationType.MTLS).withClientCertificateAlso(true));
+        assertThrows(IllegalArgumentException.class,
+                () -> polling(IntegrationAuthenticationType.NONE).withClientCertificateAlso(true));
+        assertFalse(polling(IntegrationAuthenticationType.BASIC).presentsClientCertificate());
+    }
+
+    @Test
+    void anInboundSourceNeverPresentsALexaVaultCertificate() {
+        IntegrationConnection push = IntegrationConnection.create(tenantId, "Push", null, IntegrationPurpose.INGESTION_SOURCE,
+                IntegrationDirection.INBOUND, IntegrationProviderType.PUSH_API, IntegrationAuthenticationType.JWT,
+                "client-0309", null, null, null, null, null, null, null, null, null,
+                IntegrationAcknowledgementMode.NONE, true, now);
+        assertThrows(IllegalArgumentException.class, () -> push.withClientCertificateAlso(true));
+        assertFalse(push.presentsClientCertificate());
+    }
+
+    private IntegrationConnection polling(IntegrationAuthenticationType sign) {
+        return IntegrationConnection.create(tenantId, "Pickups", null,
+                IntegrationPurpose.INGESTION_SOURCE, IntegrationDirection.OUTBOUND, IntegrationProviderType.HTTP_API,
+                sign, null, "https://source.example.test", null, "env:LEXAVAULT_SECRET_X_POLL",
+                60, 2, 24, 50, 262144000L, 500,
+                IntegrationPollingScheduleType.INTERVAL, 60, null, null, 100,
+                IntegrationAcknowledgementMode.SOURCE_PICKUP_ACK, true, now);
+    }
+
 }

@@ -6,7 +6,7 @@ Meanings ending in "(to confirm)" are drafted from the code and wait for the own
 
 The links between the main tables are drawn in [RELATIONSHIPS.md](RELATIONSHIPS.md).
 
-131 tables, 1256 columns.
+133 tables, 1282 columns.
 
 ## LexaVault tables
 
@@ -51,6 +51,8 @@ The links between the main tables are drawn in [RELATIONSHIPS.md](RELATIONSHIPS.
 | [`findings`](#findings) | Sensitive information found in documents, one row per item with its place on the page and review state, never the value itself. |
 | [`intake_observations`](#intake_observations) | What the watched folder intake saw for each drop: waiting, accepted, refused or duplicate, and why. |
 | [`intake_refusals`](#intake_refusals) | What intake refused or had already taken in, per source system: the LV code and time only. Watched folder drops are in intake_observations. |
+| [`integration_client_certificate_changes`](#integration_client_certificate_changes) | Task 0309: every change of a connection's client certificates, numbered per connection, with who and when (platform-core's credential change history). Never changed or removed. |
+| [`integration_client_certificates`](#integration_client_certificates) | Task 0309: a connection's client certificates (mutual TLS), current, next and retired, as platform-core's credential model keeps them. Only what is shown to people and where the keystore is: never the certificate, its key or a password. |
 | [`integration_connections`](#integration_connections) | Each entity's configured connections to senders (intake sources) and destinations (delivery), without any secret value. |
 | [`label_spelling_counts`](#label_spelling_counts) | How often a label spelling the rules do not know recurs in an entity (task 0168 part 3a): the number of different documents in which a reviewer chose Redact on an AI or vision proposal with that label. No effect on detection; round 8 offers adding the label once it reaches 3 documents. Spellings and counts only, never a value. |
 | [`label_spelling_documents`](#label_spelling_documents) | Which documents have been counted for a label spelling (task 0168 part 3a), so each document counts once. Erased with its document; the count in label_spelling_counts stays. |
@@ -1111,6 +1113,59 @@ What intake refused or had already taken in, per source system: the LV code and 
 - Indexes:
   - `idx_intake_refusals_time`: `btree (tenant_id, occurred_at)`
 
+### integration_client_certificate_changes
+
+Task 0309: every change of a connection's client certificates, numbered per connection, with who and when (platform-core's credential change history). Never changed or removed.
+
+| Column | Type | Required | Default | Meaning |
+|---|---|---|---|---|
+| `connection_id` | uuid | yes |  | The connection whose certificates changed. |
+| `version` | integer | yes |  | The change's number for this connection, from 1; two changes at once cannot take the same number. |
+| `change` | character varying(32) | yes |  | KEYSTORE_SET (added), KEYSTORE_RENEWED (the file now holds another certificate), SWITCH_SCHEDULED, SWITCHED (by hand), SWITCHED_AT_TIME (by the job) or NEXT_DISCARDED. |
+| `certificate_id` | uuid | yes |  | The certificate the change is about. |
+| `sha256` | character varying(64) | yes |  | That certificate's SHA-256 fingerprint at the change. |
+| `changed_by` | character varying(200) | yes |  | Who made the change: the user's actor id, scheduled-switch (the job) or keystore-file (a renewed file found at a call). |
+| `changed_at` | timestamp with time zone | yes |  | When. |
+
+- Primary key: `connection_id`, `version`
+- Foreign keys:
+  - `certificate_id` → `integration_client_certificates` (id)
+  - `connection_id` → `integration_connections` (id)
+
+### integration_client_certificates
+
+Task 0309: a connection's client certificates (mutual TLS), current, next and retired, as platform-core's credential model keeps them. Only what is shown to people and where the keystore is: never the certificate, its key or a password.
+
+| Column | Type | Required | Default | Meaning |
+|---|---|---|---|---|
+| `id` | uuid | yes |  | The certificate's own id. |
+| `connection_id` | uuid | yes |  | The connection that presents it. |
+| `tenant_id` | uuid | yes |  | The connection's entity. |
+| `product` | character varying(32) | yes |  | Always LEXAVAULT (the library's product code). |
+| `state` | character varying(16) | yes |  | CURRENT (presented now), NEXT (added, waiting for its switch) or RETIRED (no longer used; never changes again). |
+| `subject` | character varying(1000) | yes |  | The certificate's subject, as shown on the screen. |
+| `issuer` | character varying(1000) | yes |  | The certificate's issuer, as shown on the screen. |
+| `serial` | character varying(100) | yes |  | The certificate's serial number (hexadecimal). |
+| `sha256` | character varying(64) | yes |  | The certificate's SHA-256 fingerprint, lowercase hexadecimal (a public value). |
+| `valid_from` | timestamp with time zone | yes |  | The certificate is not valid before this time. |
+| `valid_to` | timestamp with time zone | yes |  | The certificate is not valid after this time. |
+| `keystore_path` | character varying(1000) | yes |  | Where the keystore file is: a file of this entity's secret names in the installation's secret folder (absolute path). |
+| `keystore_password_ref` | character varying(600) | yes |  | The reference of the secret holding the keystore's password, under the entity (never the password). |
+| `keystore_alias` | character varying(200) | yes |  | The alias of the key entry in the keystore. |
+| `switch_at` | timestamp with time zone |  |  | NEXT only: when the scheduled job makes it the current one; null to switch by hand. |
+| `added_by` | character varying(200) | yes |  | Who added it (the user's actor id). |
+| `added_at` | timestamp with time zone | yes |  | When it was added. |
+| `retired_at` | timestamp with time zone |  |  | RETIRED only: when it stopped being used. |
+
+- Primary key: `id`
+- Foreign keys:
+  - `connection_id` → `integration_connections` (id)
+- Indexes:
+  - `ix_client_certificates_active`: `btree (state) WHERE ((state)::text = ANY ((ARRAY['CURRENT'::character varying, 'NEXT'::character varying])::text[]))`
+  - `ux_client_certificates_one_current` (unique): `btree (connection_id) WHERE ((state)::text = 'CURRENT'::text)`
+  - `ux_client_certificates_one_next` (unique): `btree (connection_id) WHERE ((state)::text = 'NEXT'::text)`
+- Referenced by: `integration_client_certificate_changes`
+
 ### integration_connections
 
 Each entity's configured connections to senders (intake sources) and destinations (delivery), without any secret value.
@@ -1149,6 +1204,7 @@ Each entity's configured connections to senders (intake sources) and destination
 | `polling_local_time` | time without time zone |  |  | For DAILY polling: local time of day of the run. |
 | `polling_time_zone` | character varying(80) |  |  | Time zone of the daily polling time. |
 | `polling_batch_limit` | integer |  |  | Most packages taken in one polling run. |
+| `client_certificate_also` | boolean | yes | `false` | Task 0309: also present the connection's client certificate (mutual TLS) together with its other sign-in type. False for every existing connection. |
 | `allowed_hosts` | character varying(2000) |  |  | Host names the IT Administrator allows this connection to reach although internal or plain http, comma-separated, empty for none. |
 | `intake_type` | character varying(20) | yes | `'LIVE'::character varying` | For an inbound source (push API, polling, scanner, an entity's watched folder), what it brings (task 0307): LIVE (today's work, the default) or MIGRATION (documents from the old system, already delivered years ago; a case made from them is never routed under a live-only rule). Set by an admin in Admin, Integrations; audited. Ignored on an outbound connection. |
 | `destination_settings` | text |  |  | JSON settings, no secret. A document store's: what is added to its published profile (profile, token address, client id, field mapping). A routed-document web destination's (task 0310): {"derivedChecks": Expect: 100-continue on or off, and the optional presence check (method, path, the statuses meaning present and absent)}. |
@@ -1160,7 +1216,7 @@ Each entity's configured connections to senders (intake sources) and destination
   - `uk_integration_connection_enabled_document_store` (unique): `btree (tenant_id) WHERE (((purpose)::text = 'DOCUMENT_STORE_DELIVERY'::text) AND (enabled = true))`
   - `uk_integration_connection_tenant_client_principal` (unique): `btree (tenant_id, client_principal)`
   - `uk_integration_connection_tenant_name` (unique): `btree (tenant_id, name)`
-- Referenced by: `delivery_attempts`, `derived_deliveries`, `derived_delivery_attempts`, `export_retention_periods`, `external_intakes`, `migration_lists`, `polling_runs`, `routing_rules`
+- Referenced by: `delivery_attempts`, `derived_deliveries`, `derived_delivery_attempts`, `export_retention_periods`, `external_intakes`, `integration_client_certificate_changes`, `integration_client_certificates`, `migration_lists`, `polling_runs`, `routing_rules`
 
 ### label_spelling_counts
 

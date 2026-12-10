@@ -280,6 +280,8 @@ const SENTENCES: Record<string, string> = {
   INTEGRATION_CONNECTION_ENABLED: 'Switched on a connection',
   INTEGRATION_CONNECTION_DISABLED: 'Switched off a connection',
   INTEGRATION_CONNECTION_TESTED: 'Tested a connection',
+  INTEGRATION_CLIENT_CERTIFICATE_CHANGED: 'Changed a connection’s client certificate',
+  INTEGRATION_CLIENT_CERTIFICATE_EXPIRING: 'A connection’s client certificate ends soon',
   POLLING_RUN_STARTED: 'Started checking a connection for documents',
   MIGRATION_LIST_UPLOADED: 'Uploaded a migration work list',
   MIGRATION_LIST_PAUSED: 'Paused a migration work list',

@@ -397,6 +397,12 @@ public final class LvErrorCodes {
         m.put("POLL_AUTH_CONFIGURATION_ERROR", CFG_003);
         m.put("POLL_AUTH_CONFIGURATION_UNSUPPORTED", CFG_003);
         m.put("POLL_CONFIGURATION_ERROR", CFG_003);
+        // Task 0309: OAuth 2.0 for a polling source: the token address unreachable (try again) or the sign-in refused.
+        m.put("POLL_TOKEN_UNAVAILABLE", INT_040);
+        m.put("POLL_TOKEN_REFUSED", CFG_003);
+        // Task 0309: the source's client certificate: not usable here, or refused by the source.
+        m.put("POLL_CERTIFICATE_NOT_USABLE", CFG_016);
+        m.put("POLL_CERTIFICATE_REFUSED", CFG_017);
         // Licence codes (#261, #287, #308, #325, #358).
         m.put("LICENSE_REQUIRED", LIC_001);
         m.put("LICENSE_EXPIRED", LIC_002);

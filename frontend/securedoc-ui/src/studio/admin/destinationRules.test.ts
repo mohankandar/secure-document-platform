@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { emptyDestination, mappingText, parseList, parseMapping, profileOptions, profileWarnings, signInsOf, toDestination } from './destinationRules.ts';
+import { emptyDestination, mappingText, parseList, parseMapping, profileOptions, profileWarnings, signInsOf, toDestination, toSourceToken } from './destinationRules.ts';
 import type { DestinationProfile } from '../../types';
 
 const profile = (p: Partial<DestinationProfile> = {}): DestinationProfile => ({
@@ -41,4 +41,19 @@ test('saved without what the sign-in does not use', () => {
   assert.equal(oauth.scope, undefined);
   assert.equal(toDestination(d, 'API_KEY', profile()).tokenAddress, undefined);
   assert.equal(toDestination(d, 'API_KEY', profile({ takesFields: false })).sendAllFields, false);
+});
+
+test('0309: a polling source keeps only its token settings, with no profile and no case fields', () => {
+  const d = { ...emptyDestination(), profileFile: 'archive.json', tokenAddress: ' https://login.example/token ', clientId: 'lexavault',
+    scope: '', audience: ' api ', clientSecretBasic: true, fieldMapping: { loan: 'contract_number' }, sensitiveFields: ['ssn'] };
+  const t = toSourceToken(d);
+  assert.equal(t.profileFile, null);
+  assert.equal(t.tokenAddress, 'https://login.example/token');
+  assert.equal(t.clientId, 'lexavault');
+  assert.equal(t.scope, undefined);
+  assert.equal(t.audience, 'api');
+  assert.equal(t.clientSecretBasic, true);
+  assert.equal(t.sendAllFields, false);
+  assert.deepEqual(t.fieldMapping, {});
+  assert.deepEqual(t.sensitiveFields, []);
 });

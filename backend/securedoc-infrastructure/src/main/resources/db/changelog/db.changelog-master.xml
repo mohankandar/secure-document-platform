@@ -94,6 +94,8 @@
     <include file="db/changelog/108-trigger-mappings.xml"/>
     <!-- Task 0304: the format column's comment; right after 108, not at the end. -->
     <include file="db/changelog/111-trigger-format-comment.xml"/>
+    <!-- Task 0309: right after 111, not at the end (the roll-back tests count change sets from the end). -->
+    <include file="db/changelog/117-connection-client-certificates.xml"/>
     <include file="db/changelog/043-pipeline-jobs.xml"/>
     <include file="db/changelog/089-connection-allowed-hosts.xml"/>
     <!-- Task 0307: intake_type on sources and cases, routing_rules.applies_to; after 089 (every table it changes exists by then), not at the end (see the file). -->
