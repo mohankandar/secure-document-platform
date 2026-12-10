@@ -114,6 +114,9 @@ public class OperationsLogLines {
                 // Task 0316 (LV-077): pages read clean before review and unchanged are not read again (default off).
                 + " beforeReviewReading=" + onOff(environment.getProperty(
                         "securedoc.redaction.before-review-reading.enabled", "false"))
+                // Task 0328: a turned copy of a covered value is covered too (default off).
+                + " turnedLineCopies=" + onOff(environment.getProperty(
+                        "securedoc.redaction.turned-line-copies.enabled", "false"))
                 // Task 0295: the context layer's confirm step (default off).
                 + " contextLayer=" + (Boolean.parseBoolean(environment.getProperty(
                         "securedoc.detection.context-layer.enabled", "false").strip()) ? "on" : "off")

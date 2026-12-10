@@ -1276,7 +1276,10 @@ public class ApplicationServiceConfig {
             @org.springframework.beans.factory.annotation.Value(
                     "${securedoc.redaction.before-review-reading.enabled:false}") boolean beforeReviewReading,
             org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.port.out.BeforeReviewReadings>
-                    beforeReviewReadings) {
+                    beforeReviewReadings,
+            @org.springframework.beans.factory.annotation.Value(
+                    "${securedoc.redaction.turned-line-copies.enabled:false}") boolean turnedLineCopies,
+            com.securedoc.platform.infrastructure.ocr.TesseractOcrProperties tesseract) {
         // Task 0083: the second check's vision prompt, for a finished file. Not a bean: Find must never get it.
         com.securedoc.platform.ai.analysis.VisionModelAdapter finishedFileVision =
                 new com.securedoc.platform.ai.analysis.VisionModelAdapter(visionLink(visionUrl, ai), visionModel,
@@ -1327,7 +1330,10 @@ public class ApplicationServiceConfig {
                 // Task 0318: the page checks and values left behind carry their evidence record.
                 .withEvidenceRecord(evidenceRecord)
                 // Task 0316 (LV-077): one Review stop; pages read clean before review and unchanged are not read again.
-                .withBeforeReviewReadings(beforeReviewReading ? beforeReviewReadings.getIfAvailable() : null);
+                .withBeforeReviewReadings(beforeReviewReading ? beforeReviewReadings.getIfAvailable() : null)
+                // Task 0328 (R1/R3): a turned copy of a covered value, read as the final check reads, is covered too.
+                .withTurnedLines(turnedLineCopies
+                        ? new com.securedoc.platform.infrastructure.redaction.TesseractTurnedLines(tesseract) : null);
     }
 
     @Bean
