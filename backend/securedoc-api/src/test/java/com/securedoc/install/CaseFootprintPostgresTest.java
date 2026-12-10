@@ -8,6 +8,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestMethodOrder;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
+import com.securedoc.platform.application.footprint.FootprintEvent;
+import com.securedoc.platform.infrastructure.footprint.JdbcCaseFootprint;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.SingleConnectionDataSource;
+
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
@@ -15,6 +20,8 @@ import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.time.Instant;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -228,6 +235,37 @@ class CaseFootprintPostgresTest {
             var names = DataDictionary.read(c).stream().map(DataDictionary.Table::name).toList();
             assertTrue(names.contains("case_footprint_events"), names.toString());
             assertTrue(names.stream().noneMatch(n -> n.startsWith("case_footprint_events_")), names.toString());
+        }
+    }
+
+    /**
+     * The app's adapter, both ways (its own JdbcTemplate, and the caller's connection): the database chains its rows,
+     * the facts arrive as JSON, and the shown identifier is kept only when given.
+     */
+    @Test
+    @Order(8)
+    void theAdapterWritesAnEventTheDatabaseChains() throws SQLException {
+        UUID entity = UUID.randomUUID();
+        UUID caseId = UUID.randomUUID();
+        String key = "f1." + "A".repeat(43);
+        try (Connection c = db.connectAs(APP_USER, APP_PASSWORD)) {
+            new JdbcCaseFootprint(new JdbcTemplate(new SingleConnectionDataSource(c, true))).record(new FootprintEvent(
+                    UUID.randomUUID(), entity, Instant.now(), caseId, FootprintEvent.Kind.INTAKE, key, "C-100",
+                    Map.of("documents", 2, "sourceKind", "UPLOAD")));
+            JdbcCaseFootprint.insert(c, new FootprintEvent(UUID.randomUUID(), entity, Instant.now(), caseId,
+                    FootprintEvent.Kind.FILES_ERASED, key, null, Map.of("originals", 2, "onTime", true)));
+        }
+        try (Connection c = db.connect(); Statement s = c.createStatement()) {
+            assertEquals("2", one(s, "select count(*) from case_footprint_events where tenant_id = '" + entity
+                    + "' and chain_seq in (1, 2) and row_hash = " + RECOMPUTED));
+            assertEquals("2", one(s, "select about ->> 'documents' from case_footprint_events where tenant_id = '"
+                    + entity + "' and kind = 'INTAKE'"));
+            assertEquals("true", one(s, "select about ->> 'onTime' from case_footprint_events where tenant_id = '"
+                    + entity + "' and kind = 'FILES_ERASED'"));
+            assertEquals("C-100", one(s, "select string_agg(coalesce(identifier_shown, '-'), ',' order by chain_seq) "
+                    + "from case_footprint_events where tenant_id = '" + entity + "' and kind = 'INTAKE'"));
+            assertEquals("1", one(s, "select cases from case_footprint_identifiers where tenant_id = '" + entity
+                    + "' and identifier_key = '" + key + "'"));
         }
     }
 

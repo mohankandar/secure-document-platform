@@ -6,7 +6,7 @@ Meanings ending in "(to confirm)" are drafted from the code and wait for the own
 
 The links between the main tables are drawn in [RELATIONSHIPS.md](RELATIONSHIPS.md).
 
-131 tables, 1256 columns.
+134 tables, 1276 columns.
 
 ## LexaVault tables
 
@@ -26,6 +26,9 @@ The links between the main tables are drawn in [RELATIONSHIPS.md](RELATIONSHIPS.
 | [`case_contract_keys`](#case_contract_keys) | Keyed fingerprint of a case's key case fields (primary and required), so a batch arriving after the case's files and field values were deleted still joins the same case (task 0104, owner 2026-11-28). Made with the entity's fingerprint key; never a plain hash or a readable value. Deleted with the case. |
 | [`case_field_check_documents`](#case_field_check_documents) | Each document's result in a case-field check (task 0156): per document and checked field, whether the document matches the entered value, shows it one character off on a scan (Close), shows another value in the field's own place (Different), does not print it, or could not be read. The case is held only when a document is Different or a Close is not confirmed. Field keys and results only, never a value. |
 | [`case_field_checks`](#case_field_checks) | Before export, the case's entered field values looked for in the text read from its documents (task 0107): one row per case and batch with the outcome per field. A look-alike or a value found in no document holds the case in Review until a person saves corrected values or keeps the entered ones. Field keys and outcomes only, never a value. |
+| [`case_footprint_chain_heads`](#case_footprint_chain_heads) | The head of each entity's case footprint chain (task 0311): the last chain_seq and row_hash. Moved only by the footprint's insert trigger, which runs as the schema owner; the app's database user has no right on it. |
+| [`case_footprint_events`](#case_footprint_events) | The case footprint (task 0311, R15): one row per event of a case's life, kept for the entity's history keep time (for life by default), never by the file rule. Counts, codes, names and receipt numbers only: never a value, a document or free text. Insert only for the app; hash-chained per entity by a database trigger. Partitioned by month on occurred_at. |
+| [`case_footprint_identifiers`](#case_footprint_identifiers) | One row per contract of an entity's case footprint (task 0311 5.1): where its events are, so a lookup reads only the months between first and last. Kept up by the footprint's insert trigger; the app only reads it. |
 | [`case_instructions`](#case_instructions) | Where each case's instructions file is stored, one row per case, the text itself is kept encrypted in the file and in no column. |
 | [`case_page_settings`](#case_page_settings) | The entity's Cases-page settings chosen by the Business Admin: when waiting time turns amber and red, and after how many days a case without documents expires. No row: the defaults. |
 | [`case_priorities`](#case_priorities) | A case's priority when it is not the default NORMAL, kept apart from document_packages so processing cannot undo a reviewer's change. |
@@ -459,6 +462,56 @@ Before export, the case's entered field values looked for in the text read from 
   - `idx_case_field_checks_tenant_state`: `btree (tenant_id, state)`
   - `uq_case_field_checks_batch` (unique): `btree (package_id, batch_number)`
 - Referenced by: `case_field_check_documents`
+
+### case_footprint_chain_heads
+
+The head of each entity's case footprint chain (task 0311): the last chain_seq and row_hash. Moved only by the footprint's insert trigger, which runs as the schema owner; the app's database user has no right on it.
+
+| Column | Type | Required | Default | Meaning |
+|---|---|---|---|---|
+| `tenant_id` | uuid | yes |  | The entity. |
+| `last_seq` | bigint | yes |  | The chain_seq of the entity's last footprint row. |
+| `last_hash` | character(64) | yes |  | The row_hash of the entity's last footprint row. |
+
+- Primary key: `tenant_id`
+
+### case_footprint_events
+
+The case footprint (task 0311, R15): one row per event of a case's life, kept for the entity's history keep time (for life by default), never by the file rule. Counts, codes, names and receipt numbers only: never a value, a document or free text. Insert only for the app; hash-chained per entity by a database trigger. Partitioned by month on occurred_at.
+
+| Column | Type | Required | Default | Meaning |
+|---|---|---|---|---|
+| `id` | uuid | yes |  | The event's id. |
+| `tenant_id` | uuid | yes |  | The entity the case belongs to. |
+| `occurred_at` | timestamp with time zone | yes |  | When the event happened (the partition key). |
+| `package_id` | uuid | yes |  | The case (document package) id. No foreign key: the footprint outlives the purge of the case. |
+| `kind` | character varying(32) | yes |  | What happened: INTAKE, PROCESSED, REVIEW_DECIDED, DELIVERED, SPLIT_DELIVERED, DELIVERY_UNCONFIRMED, DELIVERY_FAILED, FILES_ERASED, CASE_FIELDS_ERASED; CHAIN_STARTED and MONTH_REMOVED are the chain's own rows. |
+| `identifier_key` | character varying(64) |  |  | The case's primary identifier (contract number) as a keyed fingerprint (task 0311 3.2): lets a contract's history be found without keeping the number. Never the value itself. |
+| `identifier_shown` | character varying(64) |  |  | The primary identifier as shown on Cases > History, kept only when the entity's setting says the field is not sensitive; empty otherwise. |
+| `about` | jsonb | yes | `'{}'::jsonb` | The event's facts: counts, codes, names and receipt numbers only, from an allow-list per kind (checked by a test). Never a value, a document or free text. |
+| `chain_seq` | bigint | yes |  | The row's place in its entity's chain (1, 2, 3 ...), set by the database trigger. |
+| `prev_hash` | character(64) | yes |  | The previous row's row_hash in the entity's chain (64 zeros for the first), set by the database trigger. |
+| `row_hash` | character(64) | yes |  | SHA-256 of prev_hash and this row's columns in a fixed order, set by the database trigger. A changed or removed row breaks the chain. |
+
+- Primary key: `id`, `occurred_at`
+- Indexes:
+  - `ix_case_footprint_events_case`: `btree (tenant_id, package_id, occurred_at)`
+  - `ix_case_footprint_events_identifier`: `btree (tenant_id, identifier_key, occurred_at)`
+
+### case_footprint_identifiers
+
+One row per contract of an entity's case footprint (task 0311 5.1): where its events are, so a lookup reads only the months between first and last. Kept up by the footprint's insert trigger; the app only reads it.
+
+| Column | Type | Required | Default | Meaning |
+|---|---|---|---|---|
+| `tenant_id` | uuid | yes |  | The entity. |
+| `identifier_key` | character varying(64) | yes |  | The contract number's keyed fingerprint, as in case_footprint_events. Never the value itself. |
+| `identifier_shown` | character varying(64) |  |  | The contract number as shown, only when the entity's setting says the field is not sensitive; empty otherwise. |
+| `first_at` | timestamp with time zone | yes |  | When the contract's first footprint event happened. |
+| `last_at` | timestamp with time zone | yes |  | When the contract's latest footprint event happened. |
+| `cases` | integer | yes |  | How many cases of the contract were taken in (INTAKE events). |
+
+- Primary key: `tenant_id`, `identifier_key`
 
 ### case_instructions
 
