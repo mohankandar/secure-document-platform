@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { closedDeletionNote, deliveryLabel, deliveryStateWords, itToldLine, manualActionShown, nextStepText, rowAction, rowDestination, rowReason } from './caseRules.ts';
+import { closedDeletionNote, deliveryLabel, deliveryStateWords, documentStoreWords, itToldLine, manualActionShown, nextStepText, rowAction, rowDestination, rowReason } from './caseRules.ts';
 import { canContinueManually } from './support/supportRules.ts';
 
 // Capabilities as the backend grants them (ProductAuthorizationPolicy), per role.
@@ -164,4 +164,12 @@ test('task 0151: Continue manually shows for a case stopped in FIND when the ser
   assert.equal(manualActionShown('manual-fallback', { eligible: false }), false);
   assert.equal(manualActionShown('manual-fallback', undefined), false, 'not before the answer');
   assert.equal(manualActionShown('reprocess', undefined), true, 'other actions are not affected');
+});
+
+test('task 0312: a split also sent to the document store says where it stands there; others say nothing', () => {
+  assert.equal(documentStoreWords('IN_STORE', 'file-7'), 'also in the document store (file-7)');
+  assert.equal(documentStoreWords('IN_STORE', null), 'also in the document store');
+  assert.equal(documentStoreWords('ON_ITS_WAY'), 'on its way to the document store');
+  assert.equal(documentStoreWords(null), null);
+  assert.equal(documentStoreWords(undefined), null);
 });

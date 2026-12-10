@@ -732,7 +732,7 @@ public class JdbcPipelineJobRepository implements PipelineJobRepository {
         var params = new MapSqlParameterSource().addValue("tenantId", tenantId.value())
                 .addValue("packageIds", packageIds.stream().map(PackageId::value).distinct().toList());
         return jdbc.query("SELECT " + COLUMNS + " FROM pipeline_jobs WHERE tenant_id = :tenantId"
-                + " AND package_id IN (:packageIds) AND stage IN ('EXPORT', 'SPLIT_EXPORT')"
+                + " AND package_id IN (:packageIds) AND stage IN ('EXPORT', 'SPLIT_EXPORT', 'SPLIT_STORE_EXPORT')"
                 + " ORDER BY queue_seq", params, JdbcPipelineJobRepository::map);
     }
 
@@ -787,7 +787,7 @@ public class JdbcPipelineJobRepository implements PipelineJobRepository {
         Map<UUID, Integer> counts = new HashMap<>();
         jdbc.query("SELECT destination_id, count(*) AS open_jobs FROM pipeline_jobs WHERE tenant_id = :tenantId"
                         + " AND destination_id IS NOT NULL AND status NOT IN ('DONE', 'STOPPED')"
-                        + " AND stage IN ('EXPORT', 'SPLIT_EXPORT') GROUP BY destination_id",
+                        + " AND stage IN ('EXPORT', 'SPLIT_EXPORT', 'SPLIT_STORE_EXPORT') GROUP BY destination_id",
                 new MapSqlParameterSource("tenantId", tenantId.value()),
                 rs -> { counts.put(rs.getObject("destination_id", UUID.class), rs.getInt("open_jobs")); });
         return counts;
@@ -798,7 +798,7 @@ public class JdbcPipelineJobRepository implements PipelineJobRepository {
         Map<UUID, Map<PipelineJobStatus, Integer>> counts = new HashMap<>();
         jdbc.query("SELECT destination_id, status, count(*) AS open_jobs FROM pipeline_jobs WHERE tenant_id = :tenantId"
                         + " AND destination_id IS NOT NULL AND status NOT IN ('DONE', 'STOPPED')"
-                        + " AND stage IN ('EXPORT', 'SPLIT_EXPORT') GROUP BY destination_id, status",
+                        + " AND stage IN ('EXPORT', 'SPLIT_EXPORT', 'SPLIT_STORE_EXPORT') GROUP BY destination_id, status",
                 new MapSqlParameterSource("tenantId", tenantId.value()),
                 rs -> {
                     counts.computeIfAbsent(rs.getObject("destination_id", UUID.class),

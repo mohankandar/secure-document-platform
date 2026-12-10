@@ -249,10 +249,17 @@ public final class ProfileDestinationDeliveryAdapter implements DeliveryPort, Do
             if (!carriesLevel && level != SensitivityLevel.STANDARD) {
                 throw level("The destination's profile has no place for a document's sensitivity level");
             }
+            Map<String, String> attributes = new java.util.LinkedHashMap<>();
+            if (carriesLevel) attributes.put(DestinationProfiles.LEVEL_ATTRIBUTE, level.name());
+            // Task 0312 (Q6 a): a profile that lists documentKind is told which is a split; others get one more document.
+            if (DestinationProfiles.carriesKind(profile)) {
+                attributes.put(DestinationProfiles.KIND_ATTRIBUTE,
+                        item.split() ? DestinationProfiles.KIND_SPLIT : DestinationProfiles.KIND_MAIN);
+            }
             try {
                 return new Delivery.Document(item.sourceDocumentId(), fileName(item.originalFileName()), item.mimeType(),
                         item.sizeBytes(), item.checksumValue().toLowerCase(Locale.ROOT), item.contentSource()::open,
-                        carriesLevel ? Map.of(DestinationProfiles.LEVEL_ATTRIBUTE, level.name()) : Map.of());
+                        Map.copyOf(attributes));
             } catch (IllegalArgumentException e) {
                 throw setUp(IntegrationCode.INT_VALUE_NOT_ALLOWED.name(), "A document's id, name or type can't be sent");
             }

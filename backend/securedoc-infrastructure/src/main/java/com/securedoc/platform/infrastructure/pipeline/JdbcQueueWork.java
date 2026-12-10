@@ -18,7 +18,7 @@ import java.util.Set;
 /** Task 0078: counts and times from pipeline_jobs and the states of cases and documents. Every time is the database's. */
 @Repository
 public class JdbcQueueWork implements QueueWorkPort {
-    private static final String STAGE = "CASE j.stage WHEN 'SPLIT_EXPORT' THEN 'EXPORT' ELSE j.stage END";
+    private static final String STAGE = "CASE WHEN j.stage IN ('SPLIT_EXPORT', 'SPLIT_STORE_EXPORT') THEN 'EXPORT' ELSE j.stage END";
     /** One entity, or each of them, so that the index of (entity, status, time) serves both. */
     private static final String ENTITIES = "j.tenant_id IN (SELECT t.id FROM tenants t WHERE (:tenant)::uuid IS NULL OR t.id = (:tenant)::uuid)";
 

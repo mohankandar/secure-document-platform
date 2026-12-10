@@ -43,7 +43,7 @@ public class DeliveryLeftoverAdapter implements DeliveryLeftoverPort {
     private static final String IDLE_SQL = """
             SELECT EXISTS (SELECT 1 FROM document_packages WHERE id = :packageId AND tenant_id = :tenantId)
                AND NOT EXISTS (SELECT 1 FROM pipeline_jobs
-                                WHERE package_id = :packageId AND stage = 'EXPORT' AND status = 'RUNNING')
+                                WHERE package_id = :packageId AND stage IN ('EXPORT', 'SPLIT_STORE_EXPORT') AND status = 'RUNNING')
                AND NOT EXISTS (SELECT 1 FROM package_processing_leases
                                 WHERE package_id = :packageId AND lease_expires_at > clock_timestamp())
             """;

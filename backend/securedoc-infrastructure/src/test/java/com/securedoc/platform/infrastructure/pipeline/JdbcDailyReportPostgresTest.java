@@ -176,6 +176,77 @@ class JdbcDailyReportPostgresTest {
         }
     }
 
+    /** Task 0312 (R13): of the routed documents, the splits also sent to the document store, by where they stand. */
+    @Test
+    void task0312SplitsAlsoSentToTheDocumentStoreByWhereTheyStand() throws Exception {
+        try (PostgresTestDatabase db = PostgresTestDatabase.migrated("dailystore")) {
+            jdbc = db.jdbc();
+            TestRows.tenant(jdbc, mine);
+            connection(split, "Title desk", "DERIVED_DOCUMENT_DELIVERY", "OUTBOUND");
+            UUID rule = UUID.randomUUID();
+            jdbc.update("""
+                    insert into routing_rules (id, tenant_id, destination_label, marker_type, marker_value, scan_region,
+                        destination_connection_id, enabled, applies_to, also_to_document_store, created_at, updated_at)
+                    values (:id, :t, 'Title', 'BARCODE', 'TC-1', 'BOTH', :c, true, 'LIVE_ONLY', true, now(), now())
+                    """, new MapSqlParameterSource("id", rule).addValue("t", mine.value()).addValue("c", split.value()));
+            // Case 1: its SPLITS part has one split confirmed and one not, and its job is with IT.
+            UUID sent = caseOf(mine, "API_SUBMISSION", "COMPLETED", at("08:00"), null, null);
+            // One split per source document: a rule makes one split of a document in a cycle.
+            UUID confirmed = storeSplit(sent, document(mine, sent, 4, null), rule);
+            UUID stuck = storeSplit(sent, document(mine, sent, 4, null), rule);
+            UUID part = UUID.randomUUID();
+            jdbc.update("""
+                    insert into delivery_submissions (id, tenant_id, package_id, export_cycle, source_submission_id,
+                        destination_type, status, attempt_count, created_at, updated_at, part)
+                    values (:id, :t, :p, 1, :sub, 'document-store', 'RETRY_PENDING', 1, now(), now(), 'SPLITS')
+                    """, new MapSqlParameterSource("id", part).addValue("t", mine.value()).addValue("p", sent)
+                    .addValue("sub", "sub-" + part));
+            partRow(part, sent, confirmed, true);
+            partRow(part, sent, stuck, false);
+            storeJob(sent, "NEEDS_IT");
+            // Case 2: its job is queued, its SPLITS part not made yet.
+            UUID waiting = caseOf(mine, "API_SUBMISSION", "COMPLETED", at("08:00"), null, null);
+            storeSplit(waiting, document(mine, waiting, 4, null), rule);
+            storeJob(waiting, "READY");
+
+            DailyReport.Routed routed = report(mine, ReportScope.EVERYTHING).routed();
+            assertEquals(1, routed.storeSent());
+            assertEquals(1, routed.storeWaiting());
+            assertEquals(1, routed.storeFailed());
+            assertEquals(3, routed.delivered(), "each split's own delivery is counted as before");
+        }
+    }
+
+    private UUID storeSplit(UUID pkg, UUID source, UUID rule) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("""
+                insert into derived_deliveries (id, tenant_id, package_id, source_document_id, export_cycle, destination_connection_id,
+                    destination_label, page_numbers, source_derived_document_id, status, attempt_count, retryable, created_at, updated_at,
+                    routing_rule_id)
+                values (:id, :t, :p, :d, 1, :c, 'Title', '1', :sd, 'DELIVERED', 1, false, :at, :at, :r)
+                """, new MapSqlParameterSource("id", id).addValue("t", mine.value()).addValue("p", pkg).addValue("d", source)
+                .addValue("c", split.value()).addValue("sd", UUID.randomUUID().toString())
+                .addValue("at", Timestamp.from(at("09:00"))).addValue("r", rule));
+        return id;
+    }
+
+    private void partRow(UUID submission, UUID pkg, UUID derivedDelivery, boolean acknowledged) {
+        jdbc.update("""
+                insert into delivery_submission_documents (id, submission_id, tenant_id, package_id, derived_delivery_id,
+                    source_document_id, file_name, size_bytes, checksum_algorithm, checksum_value, acknowledged)
+                values (gen_random_uuid(), :s, :t, :p, :dd, :src, 'split.pdf', 1, 'SHA-256', 'aa', :ack)
+                """, new MapSqlParameterSource("s", submission).addValue("t", mine.value()).addValue("p", pkg)
+                .addValue("dd", derivedDelivery).addValue("src", "split-" + derivedDelivery).addValue("ack", acknowledged));
+    }
+
+    private void storeJob(UUID pkg, String status) {
+        jdbc.update("""
+                insert into pipeline_jobs (id, tenant_id, stage, package_id, export_cycle, priority, status, attempts,
+                    next_attempt_at, claim_token, created_at, updated_at)
+                values (gen_random_uuid(), :t, 'SPLIT_STORE_EXPORT', :p, 1, 'NORMAL', :st, 0, now(), 0, now(), now())
+                """, new MapSqlParameterSource("t", mine.value()).addValue("p", pkg).addValue("st", status));
+    }
+
     private void routedRow(UUID pkg, UUID source, String status, Instant created) {
         jdbc.update("""
                 insert into derived_deliveries (id, tenant_id, package_id, source_document_id, export_cycle, destination_connection_id,

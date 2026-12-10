@@ -29,6 +29,11 @@ public final class DeliverySubmission {
     private String lastFailureCategory;
     private Instant updatedAt;
     private Instant completedAt;
+    /** Task 0312: null for the case's documents; {@link #SPLITS} for the splits also sent to the document store. */
+    private String part;
+
+    /** Task 0312 (R13): the part that sends a cycle's splits to the document store, beside the case's own submission. */
+    public static final String SPLITS = "SPLITS";
 
     public DeliverySubmission(UUID id, TenantId tenantId, PackageId packageId, int exportCycle,
                               String sourceSubmissionId, String destinationType, DeliverySubmissionStatus status,
@@ -53,6 +58,13 @@ public final class DeliverySubmission {
         if (this.documents.isEmpty()) throw new IllegalArgumentException("Delivery submission requires documents");
     }
 
+    /** Task 0312: as stored, with its part (null, the case's documents, or SPLITS). */
+    public DeliverySubmission withPart(String storedPart) {
+        if (storedPart != null && !SPLITS.equals(storedPart)) throw new IllegalArgumentException("Unknown submission part");
+        this.part = storedPart;
+        return this;
+    }
+
     /** Task 0087: as stored, with how far the delivery step got. */
     public DeliverySubmission withStoredProgress(String progress) {
         this.destinationProgress = normalize(progress);
@@ -74,6 +86,23 @@ public final class DeliverySubmission {
         return new DeliverySubmission(UUID.randomUUID(), tenantId, packageId, exportCycle,
                 "sub-" + UUID.randomUUID(), destinationType, DeliverySubmissionStatus.PENDING,
                 0, null, null, now, now, null, states);
+    }
+
+    /**
+     * Task 0312 (R13, design chat 10 Dec 01:05 Q5 a/Q6 a): the SPLITS part of a case's cycle. Each item is a split,
+     * named by its derived delivery's id (held as the item's id; it is not a document of the case), and sent under the
+     * split's own fixed id, so the store sees the same id on every attempt and every resend.
+     */
+    public static DeliverySubmission createSplits(TenantId tenantId, PackageId packageId, int exportCycle,
+                                                  String destinationType, List<NewSplit> splits, Instant now) {
+        Objects.requireNonNull(now);
+        if (splits == null || splits.isEmpty()) throw new IllegalArgumentException("Delivery submission requires documents");
+        List<DocumentState> states = splits.stream().map(d -> new DocumentState(
+                DocumentId.of(d.derivedDeliveryId()), d.fixedId(), d.fileName(), d.sizeBytes(), d.checksum(),
+                false, null, null, null)).toList();
+        return new DeliverySubmission(UUID.randomUUID(), tenantId, packageId, exportCycle,
+                "sub-" + UUID.randomUUID(), destinationType, DeliverySubmissionStatus.PENDING,
+                0, null, null, now, now, null, states).withPart(SPLITS);
     }
 
     public int startAttempt(Instant now) {
@@ -152,7 +181,7 @@ public final class DeliverySubmission {
                     copy.sizeBytes(), copy.checksum(), false, null, null, null));
         }
         return new DeliverySubmission(id, tenantId, packageId, exportCycle, sourceSubmissionId, destinationType,
-                DeliverySubmissionStatus.RETRY_PENDING, attemptCount, null, null, createdAt, now, null, rebuilt);
+                DeliverySubmissionStatus.RETRY_PENDING, attemptCount, null, null, createdAt, now, null, rebuilt).withPart(part);
     }
 
     public boolean allAcknowledged() { return documents.stream().allMatch(DocumentState::acknowledged); }
@@ -178,6 +207,13 @@ public final class DeliverySubmission {
     public Instant updatedAt() { return updatedAt; }
     public Instant completedAt() { return completedAt; }
     public List<DocumentState> documents() { return List.copyOf(documents); }
+    public String part() { return part; }
+    public boolean splitsPart() { return SPLITS.equals(part); }
+
+    /** Task 0312: one split of a SPLITS part: its derived delivery, its fixed id, name, size and checksum. */
+    public record NewSplit(UUID derivedDeliveryId, String fixedId, String fileName, long sizeBytes, Checksum checksum) {
+        public NewSplit { Objects.requireNonNull(derivedDeliveryId); require(fixedId, "fixedId"); require(fileName, "fileName"); if (sizeBytes < 0) throw new IllegalArgumentException("sizeBytes must be >= 0"); Objects.requireNonNull(checksum); }
+    }
 
     public record NewDocument(DocumentId documentId, String fileName, long sizeBytes, Checksum checksum) {
         public NewDocument { Objects.requireNonNull(documentId); require(fileName, "fileName"); if (sizeBytes < 0) throw new IllegalArgumentException("sizeBytes must be >= 0"); Objects.requireNonNull(checksum); }

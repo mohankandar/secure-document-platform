@@ -230,10 +230,10 @@
         <setColumnRemarks tableName="package_rejections" columnName="rejected_at" remarks="When the case was rejected."/>
 
         <!-- pipeline_jobs -->
-        <setTableRemarks tableName="pipeline_jobs" remarks="Queue of staged pipeline jobs (TEXT, FIND, VISION, REDACT, EXPORT, SPLIT_EXPORT) per case, with retries and claims, no content."/>
+        <setTableRemarks tableName="pipeline_jobs" remarks="Queue of staged pipeline jobs (TEXT, FIND, VISION, REDACT, EXPORT, SPLIT_EXPORT, SPLIT_STORE_EXPORT) per case, with retries and claims, no content."/>
         <setColumnRemarks tableName="pipeline_jobs" columnName="id" remarks="Unique id of the job."/>
         <setColumnRemarks tableName="pipeline_jobs" columnName="tenant_id" remarks="The entity (tenant) the job belongs to."/>
-        <setColumnRemarks tableName="pipeline_jobs" columnName="stage" remarks="Pipeline stage of the job: TEXT, FIND, VISION, REDACT, EXPORT or SPLIT_EXPORT."/>
+        <setColumnRemarks tableName="pipeline_jobs" columnName="stage" remarks="Pipeline stage of the job: TEXT, FIND, VISION, REDACT, EXPORT, SPLIT_EXPORT or SPLIT_STORE_EXPORT (task 0312: a cycle's splits also sent to the document store)."/>
         <setColumnRemarks tableName="pipeline_jobs" columnName="package_id" remarks="The case (document package) the job works on."/>
         <setColumnRemarks tableName="pipeline_jobs" columnName="document_id" remarks="The document the job works on (for SPLIT_EXPORT its source document), empty for a whole-case job."/>
         <setColumnRemarks tableName="pipeline_jobs" columnName="destination_id" remarks="The integration connection the export is sent to, empty for the local export folder."/>
@@ -349,7 +349,7 @@
         <setColumnRemarks tableName="delivery_submission_documents" columnName="submission_id" remarks="The delivery submission the document belongs to."/>
         <setColumnRemarks tableName="delivery_submission_documents" columnName="tenant_id" remarks="Entity (tenant) the document belongs to."/>
         <setColumnRemarks tableName="delivery_submission_documents" columnName="package_id" remarks="The case (document package) being delivered."/>
-        <setColumnRemarks tableName="delivery_submission_documents" columnName="document_id" remarks="The LexaVault document being delivered."/>
+        <setColumnRemarks tableName="delivery_submission_documents" columnName="document_id" remarks="The LexaVault document being delivered; empty in a SPLITS submission (task 0312), whose rows name derived_delivery_id instead."/>
         <setColumnRemarks tableName="delivery_submission_documents" columnName="source_document_id" remarks="Stable id LexaVault sends for this document (doc-&lt;uuid&gt;), used by the destination to recognise repeats."/>
         <setColumnRemarks tableName="delivery_submission_documents" columnName="file_name" remarks="File name sent with the redacted document."/>
         <setColumnRemarks tableName="delivery_submission_documents" columnName="size_bytes" remarks="Size in bytes of the redacted file sent."/>
@@ -361,7 +361,7 @@
         <setColumnRemarks tableName="delivery_submission_documents" columnName="acknowledged_at" remarks="When the destination acknowledged the document."/>
 
         <!-- delivery_submissions -->
-        <setTableRemarks tableName="delivery_submissions" remarks="One delivery of a case's redacted documents to the main destination per export cycle, with its status and progress."/>
+        <setTableRemarks tableName="delivery_submissions" remarks="One delivery of a case's redacted documents to the main destination per export cycle and part (the case's documents, or SPLITS since task 0312), with its status and progress."/>
         <setColumnRemarks tableName="delivery_submissions" columnName="id" remarks="Primary key of the submission."/>
         <setColumnRemarks tableName="delivery_submissions" columnName="tenant_id" remarks="Entity (tenant) the case belongs to."/>
         <setColumnRemarks tableName="delivery_submissions" columnName="package_id" remarks="The case (document package) being delivered."/>

@@ -416,7 +416,7 @@ public class JpaOperationsReadAdapter implements OperationsReadPort {
     static final String WAITING_FOR_IT_SQL = """
             select count(distinct w.package_id), min(w.since) from (
               select package_id, coalesce(first_failed_at, updated_at) as since from pipeline_jobs
-               where tenant_id = :tenant and stage in ('EXPORT', 'SPLIT_EXPORT') and status = 'NEEDS_IT'
+               where tenant_id = :tenant and stage in ('EXPORT', 'SPLIT_EXPORT', 'SPLIT_STORE_EXPORT') and status = 'NEEDS_IT'
                  and last_lv_code is not null
               union all
               select i.package_id, i.first_observed_at from processing_incidents i
