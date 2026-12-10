@@ -64,7 +64,7 @@ public final class CaseFieldRedactionRule {
     }
 
     private static Set<EntityType> never() {
-        EnumSet<EntityType> never = EnumSet.copyOf(RedactionCatalog.lockedKinds());
+        EnumSet<EntityType> never = EnumSet.copyOf(RedactionCatalog.lockedInList()); // 0317: the list's flag, not the switch
         never.add(EntityType.SSN);
         return never;
     }

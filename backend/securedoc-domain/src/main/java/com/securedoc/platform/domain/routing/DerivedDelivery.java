@@ -92,6 +92,8 @@ public final class DerivedDelivery {
 
     public void startAttempt(Instant now) {
         if (artifactId == null || destinationConnectionId == null) throw new IllegalStateException("Routing-attention item cannot be delivered");
+        // Task 0310 (R14): never twice. Delivered, reconciled or maybe received: no new attempt, from anyone.
+        if (isFinal() || status == DerivedDeliveryStatus.UNCONFIRMED) throw new IllegalStateException("Derived delivery may already be at its destination");
         status = DerivedDeliveryStatus.DELIVERING; attemptCount++; lastFailureCategory = null; updatedAt = now;
     }
     public void markDelivered(String reference, Instant now) {
@@ -99,6 +101,24 @@ public final class DerivedDelivery {
         status = DerivedDeliveryStatus.DELIVERED; destinationReference = reference; retryable = false;
         deliveredAt = now; updatedAt = now;
     }
+    /** Task 0310 (R14): maybe received. Only from an attempt in progress; nothing sends it again. */
+    public void markUnconfirmed(String category, Instant now) {
+        if (status != DerivedDeliveryStatus.DELIVERING) throw new IllegalStateException("Derived delivery is not in progress");
+        lastFailureCategory = category == null ? "DERIVED_DELIVERY_UNCONFIRMED" : category;
+        retryable = false; status = DerivedDeliveryStatus.UNCONFIRMED; updatedAt = now;
+    }
+
+    /** Task 0310: a person closed an UNCONFIRMED delivery; it is final and never sent again. */
+    public void reconcile(Instant now) {
+        if (status != DerivedDeliveryStatus.UNCONFIRMED) throw new IllegalStateException("Only a delivery that may have been received is reconciled");
+        retryable = false; status = DerivedDeliveryStatus.RECONCILED; updatedAt = now;
+    }
+
+    /** Task 0310: delivered or reconciled; nothing may send it again. */
+    public boolean isFinal() {
+        return status == DerivedDeliveryStatus.DELIVERED || status == DerivedDeliveryStatus.RECONCILED;
+    }
+
     public void markFailure(String category, boolean retryable, Instant now) {
         this.lastFailureCategory = category == null ? "DERIVED_DELIVERY_FAILED" : category;
         this.retryable = retryable;

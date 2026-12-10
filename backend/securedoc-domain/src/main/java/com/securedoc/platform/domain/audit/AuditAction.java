@@ -212,9 +212,23 @@ public enum AuditAction {
     ROUTING_SKIPPED_MIGRATION,
     /** Task 0307 (R12): an admin set an intake source to LIVE or MIGRATION (old and new type, the source kind). */
     SOURCE_INTAKE_TYPE_CHANGED,
+    /** Task 0308 (R11): an admin uploaded a migration work list (counts and settings only, never a contract number). */
+    MIGRATION_LIST_UPLOADED,
+    /** Task 0308: a work list was paused, resumed or cancelled by an admin (its counts). */
+    MIGRATION_LIST_PAUSED,
+    MIGRATION_LIST_RESUMED,
+    MIGRATION_LIST_CANCELLED,
+    /** Task 0308: every row of a work list has a final state (its counts). */
+    MIGRATION_LIST_FINISHED,
     DERIVED_DOCUMENT_CREATED,
     DERIVED_DOCUMENT_DELIVERED,
     DERIVED_DOCUMENT_DELIVERY_FAILED,
+    /** Task 0310 (R14): a routed document may have arrived (no clear answer after it was sent); IT reconciles it. */
+    DERIVED_DOCUMENT_UNCONFIRMED,
+    /** Task 0310: a person closed a routed document that may have arrived (the destination has it, or sent by hand). */
+    DERIVED_DOCUMENT_RECONCILED,
+    /** Task 0310: the destination's presence check was asked after a maybe (present, absent or unclear). */
+    DERIVED_DOCUMENT_PRESENCE_CHECKED,
 
     // Export jobs (task 0027, staged pipeline P1). Codes and ids only.
     EXPORT_JOB_QUEUED,

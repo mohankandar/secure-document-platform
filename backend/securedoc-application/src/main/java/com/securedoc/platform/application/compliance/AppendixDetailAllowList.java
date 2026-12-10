@@ -89,6 +89,9 @@ public final class AppendixDetailAllowList {
             // Task 0293: version numbers, the format and field keys only ("version=3 format=XML changed=priority,files").
             AuditAction.WATCHED_FOLDER_TRIGGER_MAPPING_CHANGED,
             AuditAction.POLLING_RUN_STARTED, AuditAction.POLLING_RUN_COMPLETED, AuditAction.INTEGRATION_CONNECTION_TESTED,
+            // Task 0308: counts and settings only ("rows=2000,toFetch=1990,...").
+            AuditAction.MIGRATION_LIST_UPLOADED, AuditAction.MIGRATION_LIST_PAUSED, AuditAction.MIGRATION_LIST_RESUMED,
+            AuditAction.MIGRATION_LIST_CANCELLED, AuditAction.MIGRATION_LIST_FINISHED,
             AuditAction.ENTERPRISE_IDENTITY_DRAFT_SAVED, AuditAction.ENTERPRISE_IDENTITY_CONNECTION_TESTED,
             AuditAction.ENTERPRISE_IDENTITY_CONNECTION_ACTIVATED,
             AuditAction.ENTERPRISE_IDENTITY_CONNECTION_ACTIVATION_FAILED,
@@ -100,7 +103,8 @@ public final class AppendixDetailAllowList {
             AuditAction.LICENSE_ENFORCEMENT_DENIED, AuditAction.BRANDING_CONFIGURATION_CHANGED,
             // Derived-document routing
             AuditAction.ROUTING_RULE_DELETED, AuditAction.ROUTING_ATTENTION_REQUIRED,
-            AuditAction.DERIVED_DOCUMENT_DELIVERY_FAILED);
+            AuditAction.DERIVED_DOCUMENT_DELIVERY_FAILED, AuditAction.DERIVED_DOCUMENT_UNCONFIRMED,
+            AuditAction.DERIVED_DOCUMENT_RECONCILED, AuditAction.DERIVED_DOCUMENT_PRESENCE_CHECKED);
 
     private AppendixDetailAllowList() {
     }

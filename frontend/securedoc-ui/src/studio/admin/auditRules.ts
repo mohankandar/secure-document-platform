@@ -216,6 +216,9 @@ const SENTENCES: Record<string, string> = {
   DERIVED_DOCUMENT_CREATED: 'Made a document for delivery',
   DERIVED_DOCUMENT_DELIVERED: 'Delivered a document',
   DERIVED_DOCUMENT_DELIVERY_FAILED: 'Could not deliver a document',
+  DERIVED_DOCUMENT_UNCONFIRMED: 'A routed document may have arrived',
+  DERIVED_DOCUMENT_PRESENCE_CHECKED: 'Asked the destination whether a routed document arrived',
+  DERIVED_DOCUMENT_RECONCILED: 'Closed a routed document that may have arrived',
   ROUTING_ATTENTION_REQUIRED: 'A delivery needs attention',
   // Export jobs (tasks 0027 and 0028; words task 0029)
   EXPORT_JOB_QUEUED: 'Queued a case for export',
@@ -278,6 +281,11 @@ const SENTENCES: Record<string, string> = {
   INTEGRATION_CONNECTION_DISABLED: 'Switched off a connection',
   INTEGRATION_CONNECTION_TESTED: 'Tested a connection',
   POLLING_RUN_STARTED: 'Started checking a connection for documents',
+  MIGRATION_LIST_UPLOADED: 'Uploaded a migration work list',
+  MIGRATION_LIST_PAUSED: 'Paused a migration work list',
+  MIGRATION_LIST_RESUMED: 'Resumed a migration work list',
+  MIGRATION_LIST_CANCELLED: 'Cancelled a migration work list',
+  MIGRATION_LIST_FINISHED: 'A migration work list finished',
   POLLING_RUN_COMPLETED: 'Checked a connection for documents',
   POLLING_RUN_FAILED: 'Could not check a connection for documents',
   POLLING_PACKAGE_FAILED: 'Could not take in a case from a connection', // task 0023 B1: one row per failed case in a run

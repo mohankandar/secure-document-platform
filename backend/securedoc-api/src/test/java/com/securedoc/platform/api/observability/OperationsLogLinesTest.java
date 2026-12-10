@@ -92,6 +92,17 @@ class OperationsLogLinesTest {
     }
 
     @Test
+    void task0298_theSettingsLineNamesTheSameValueSwitch() {
+        String byDefault = new OperationsLogLines(new MockEnvironment(), mock(PipelineJobRepository.class))
+                .startupSettingsLine();
+        assertTrue(byDefault.contains(" sameValue=off"), byDefault);
+        String on = new OperationsLogLines(new MockEnvironment()
+                .withProperty("securedoc.detection.same-value.enabled", "true"), mock(PipelineJobRepository.class))
+                .startupSettingsLine();
+        assertTrue(on.contains(" sameValue=on"), on);
+    }
+
+    @Test
     void task0291_theSettingsLineNamesTheMrzCheckSwitch() {
         String byDefault = new OperationsLogLines(new MockEnvironment(), mock(PipelineJobRepository.class))
                 .startupSettingsLine();
@@ -103,6 +114,45 @@ class OperationsLogLinesTest {
     }
 
     @Test
+    void task0313_theSettingsLineNamesTheOtherLabelAndDateRoleSwitches() {
+        String byDefault = new OperationsLogLines(new MockEnvironment(), mock(PipelineJobRepository.class))
+                .startupSettingsLine();
+        assertTrue(byDefault.contains(" otherLabelBeatsShape=off dateRole=off"), byDefault);
+        String on = new OperationsLogLines(new MockEnvironment()
+                .withProperty("securedoc.detection.other-label-beats-shape.enabled", "true")
+                .withProperty("securedoc.detection.date-role.enabled", "true"), mock(PipelineJobRepository.class))
+                .startupSettingsLine();
+        assertTrue(on.contains(" otherLabelBeatsShape=on dateRole=on"), on);
+    }
+
+    @Test
+    void task0316_theSettingsLineNamesTheBeforeReviewReadingSwitch() {
+        String byDefault = new OperationsLogLines(new MockEnvironment(), mock(PipelineJobRepository.class))
+                .startupSettingsLine();
+        assertTrue(byDefault.contains(" beforeReviewReading=off"), byDefault);
+        String on = new OperationsLogLines(new MockEnvironment()
+                .withProperty("securedoc.redaction.before-review-reading.enabled", "true"), mock(PipelineJobRepository.class))
+                .startupSettingsLine();
+        assertTrue(on.contains(" beforeReviewReading=on"), on);
+    }
+
+    @Test
+    void task0295_theSettingsLineNamesTheContextLayerSwitch() {
+        String byDefault = new OperationsLogLines(new MockEnvironment(), mock(PipelineJobRepository.class))
+                .startupSettingsLine();
+        assertTrue(byDefault.contains(" contextLayer=off"), byDefault);
+        String on = new OperationsLogLines(new MockEnvironment()
+                .withProperty("securedoc.detection.context-layer.enabled", "true"), mock(PipelineJobRepository.class))
+                .startupSettingsLine();
+        assertTrue(on.contains(" contextLayer=on"), on);
+        assertTrue(byDefault.contains(" contextRegions=READER_LINES"), byDefault);
+        String docling = new OperationsLogLines(new MockEnvironment()
+                .withProperty("securedoc.detection.context-layer.regions", "docling"), mock(PipelineJobRepository.class))
+                .startupSettingsLine();
+        assertTrue(docling.contains(" contextRegions=DOCLING"), docling);
+    }
+
+    @Test
     void task0302_theSettingsLineNamesTheMrzOcrTolerantSwitch() {
         String byDefault = new OperationsLogLines(new MockEnvironment(), mock(PipelineJobRepository.class))
                 .startupSettingsLine();
@@ -111,6 +161,27 @@ class OperationsLogLinesTest {
                 .withProperty("securedoc.detection.mrz-check.ocr-tolerant.enabled", "true"), mock(PipelineJobRepository.class))
                 .startupSettingsLine();
         assertTrue(on.contains(" mrzOcrTolerant=on"), on);
+    }
+
+    @Test
+    void task0317_theSettingsLineNamesTheKindsListSwitchAndTheListVersion() {
+        String version = com.securedoc.platform.domain.kinds.KindsList.builtIn().version();
+        String byDefault = new OperationsLogLines(new MockEnvironment(), mock(PipelineJobRepository.class))
+                .startupSettingsLine();
+        assertTrue(byDefault.contains(" kindsList=off/" + version), byDefault);
+        String on = new OperationsLogLines(new MockEnvironment()
+                .withProperty("securedoc.detection.kinds-list.enabled", "true"), mock(PipelineJobRepository.class))
+                .startupSettingsLine();
+        assertTrue(on.contains(" kindsList=on/" + version), on);
+    }
+
+    @Test
+    void task0318_theSettingsLineNamesTheEvidenceRecordSwitch() {
+        assertTrue(new OperationsLogLines(new MockEnvironment(), mock(PipelineJobRepository.class)).startupSettingsLine()
+                .contains(" evidenceRecord=off"));
+        assertTrue(new OperationsLogLines(new MockEnvironment()
+                .withProperty("securedoc.detection.evidence-record.enabled", "true"), mock(PipelineJobRepository.class))
+                .startupSettingsLine().contains(" evidenceRecord=on"));
     }
 
     @Test

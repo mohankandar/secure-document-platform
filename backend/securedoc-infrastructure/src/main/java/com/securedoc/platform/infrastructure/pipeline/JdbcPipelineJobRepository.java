@@ -630,8 +630,25 @@ public class JdbcPipelineJobRepository implements PipelineJobRepository {
             UPDATE pipeline_jobs
                SET status = 'READY', resend = true, next_attempt_at = clock_timestamp(), updated_at = clock_timestamp()
              WHERE tenant_id = :tenantId AND destination_id = :destinationId AND status = 'WAITING_FOR_YOU'
+               AND stage <> 'SPLIT_EXPORT'
             RETURNING id, queue_seq
             """;
+
+    /** Task 0310 (R14, Q2): split jobs a person could resend before 0310 go to IT. */
+    static final String WAITING_SPLITS_TO_IT_SQL = """
+            UPDATE pipeline_jobs
+               SET status = 'NEEDS_IT', updated_at = clock_timestamp()
+             WHERE id IN (SELECT id FROM pipeline_jobs
+                           WHERE stage = 'SPLIT_EXPORT' AND status = 'WAITING_FOR_YOU'
+                           ORDER BY queue_seq LIMIT :limit FOR UPDATE SKIP LOCKED)
+            RETURNING *
+            """;
+
+    @Override
+    public List<PipelineJob> moveWaitingSplitsToIt(int limit) {
+        return jdbc.query(WAITING_SPLITS_TO_IT_SQL, new MapSqlParameterSource("limit", Math.max(1, limit)),
+                JdbcPipelineJobRepository::map);
+    }
 
     static final String RECENT_FAILING_CASES_SQL = """
             SELECT count(DISTINCT package_id) FROM pipeline_jobs

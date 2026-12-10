@@ -20,7 +20,9 @@ import java.util.Objects;
  * Tenant-scoped: all findings belong to a specific tenant.
  *
  * <p>A finding never holds the found value, in full, masked or in part (task 0015): only its
- * type, location, confidence, detector and review decisions.
+ * type, location, confidence, detector and review decisions. Task 0313 (design chat 9 Dec 13:32): an SSN or ITIN finding
+ * may carry a keyed fingerprint of its digits ({@link #valueFingerprint}), which cannot give the value back; it is used
+ * only by the case gate's check, never logged, exported or shown, and erased with the case's files.
  */
 public final class Finding {
 
@@ -45,6 +47,8 @@ public final class Finding {
     private FindingDecision decision;
     /** Task 0294: why it is held for a person, noted by the review step just before a person decides it. */
     private String heldReason;
+    /** Task 0313: a keyed fingerprint of an SSN or ITIN finding's digits, for the case gate only; null otherwise. */
+    private String valueFingerprint;
     /** Task 0294: the actor of an automatic decision (the system); its decisions are recorded as {@code AUTO:<rule>}. */
     public static final ActorId SYSTEM = ActorId.of(java.util.UUID.fromString("00000000-0000-0000-0000-000000000000"));
     /** Task 0294: the rule of an automatic decision with no named rule. */
@@ -142,6 +146,51 @@ public final class Finding {
 
     public FindingPlacement placement() {
         return placement;
+    }
+
+    /** Task 0313: sets the keyed fingerprint of the finding's digits (null: none). Never the value itself. */
+    public void applyValueFingerprint(String fingerprint) {
+        this.valueFingerprint = fingerprint == null || fingerprint.isBlank() ? null : fingerprint;
+    }
+
+    /** Task 0313: the keyed fingerprint of the finding's digits, or null. For the case gate's check only. */
+    public String valueFingerprint() {
+        return valueFingerprint;
+    }
+
+    /** Task 0317: the key of a data-only kind of the kinds list (no code constant); null for every built-in kind. */
+    private String kindKey;
+
+    private static final java.util.regex.Pattern KIND_KEY = java.util.regex.Pattern.compile("[A-Z][A-Z0-9_]{1,49}");
+
+    /**
+     * Task 0317: the finding is of a data-only kind of the kinds list. Only a CUSTOM finding carries one; a key of the
+     * wrong form is refused (fail closed), as is the name of a built-in kind.
+     */
+    public void applyKindKey(String key) {
+        if (entityType != EntityType.CUSTOM) throw new IllegalStateException("Only a CUSTOM finding carries a kind key");
+        if (key == null || !KIND_KEY.matcher(key).matches()) throw new IllegalArgumentException("Not a kind key");
+        for (EntityType t : EntityType.values()) {
+            if (t.name().equals(key)) throw new IllegalArgumentException("A built-in kind is not a kind key");
+        }
+        this.kindKey = key;
+    }
+
+    /** Task 0318: everything known about the candidate when it was found; null when not recorded. */
+    private CandidateEvidence evidence;
+
+    /** Task 0318: the candidate's evidence record (null: not recorded, as before 0318 or with the switch off). */
+    public void applyEvidence(CandidateEvidence evidence) {
+        this.evidence = evidence;
+    }
+
+    public CandidateEvidence evidence() {
+        return evidence;
+    }
+
+    /** Task 0317: the finding's kind as stored and shown: the data-only kind's key, else the built-in kind's name. */
+    public String kind() {
+        return kindKey != null ? kindKey : entityType.name();
     }
 
     /**

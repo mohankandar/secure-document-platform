@@ -80,7 +80,8 @@ class ContractTest(unittest.TestCase):
     def test_health_names_engine_and_contract(self):
         status, body = self.running.call("/v1/health")
         self.assertEqual(200, status)
-        self.assertEqual({"status": "ok", "contract": "1", "engine": "fake", "engineVersion": "fake 1"}, body)
+        self.assertEqual({"status": "ok", "contract": "1", "engine": "fake", "engineVersion": "fake 1", "regions": "off"},
+                         body)
 
     def test_read_answers_words_and_png_size(self):
         status, body = self.running.call("/v1/read?mode=page&language=eng&psm=6", tiny_png(3, 2))

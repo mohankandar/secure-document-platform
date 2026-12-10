@@ -6,7 +6,7 @@ Meanings ending in "(to confirm)" are drafted from the code and wait for the own
 
 The links between the main tables are drawn in [RELATIONSHIPS.md](RELATIONSHIPS.md).
 
-131 tables, 1242 columns.
+131 tables, 1256 columns.
 
 ## LexaVault tables
 
@@ -16,6 +16,7 @@ The links between the main tables are drawn in [RELATIONSHIPS.md](RELATIONSHIPS.
 | [`ai_server_limits`](#ai_server_limits) | The number of requests at once each AI server was found to handle, learned at run time and shared by the whole installation. |
 | [`artifacts`](#artifacts) | Files LexaVault produced or kept for a document (original, extracted text, findings, redacted copy and others), one row per file. |
 | [`audit_records`](#audit_records) | The audit trail: one row per action a person or machine took, with its outcome, kept for compliance and reports. |
+| [`before_review_page_readings`](#before_review_page_readings) | Pages the final check read clean before a case's first Review stop, on the trial file, with a fingerprint of the page image (task 0316, LV-077). After the review a page with no burned box and the same image is not read again. Page numbers and fingerprints only; erased with the case's files. |
 | [`branding_configurations`](#branding_configurations) | Look of the user interface: names, colours and logos, one row per entity plus one installation-wide default row. |
 | [`bulk_sources`](#bulk_sources) | Intake sources an entity has marked as Bulk, with the daily window in which their cases may run (cases from them get priority BULK). |
 | [`capacity_maximums`](#capacity_maximums) | IT's own upper limit per processing stage and for AI requests at once, for the whole installation, no row means no limit set. |
@@ -25,9 +26,6 @@ The links between the main tables are drawn in [RELATIONSHIPS.md](RELATIONSHIPS.
 | [`case_contract_keys`](#case_contract_keys) | Keyed fingerprint of a case's key case fields (primary and required), so a batch arriving after the case's files and field values were deleted still joins the same case (task 0104, owner 2026-11-28). Made with the entity's fingerprint key; never a plain hash or a readable value. Deleted with the case. |
 | [`case_field_check_documents`](#case_field_check_documents) | Each document's result in a case-field check (task 0156): per document and checked field, whether the document matches the entered value, shows it one character off on a scan (Close), shows another value in the field's own place (Different), does not print it, or could not be read. The case is held only when a document is Different or a Close is not confirmed. Field keys and results only, never a value. |
 | [`case_field_checks`](#case_field_checks) | Before export, the case's entered field values looked for in the text read from its documents (task 0107): one row per case and batch with the outcome per field. A look-alike or a value found in no document holds the case in Review until a person saves corrected values or keeps the entered ones. Field keys and outcomes only, never a value. |
-| [`case_footprint_chain_heads`](#case_footprint_chain_heads) | The head of each entity's case footprint chain (task 0311): the last chain_seq and row_hash. Moved only by the footprint's insert trigger, which runs as the schema owner; the app's database user has no right on it. |
-| [`case_footprint_events`](#case_footprint_events) | The case footprint (task 0311, R15): one row per event of a case's life, kept for the entity's history keep time (for life by default), never by the file rule. Counts, codes, names and receipt numbers only: never a value, a document or free text. Insert only for the app; hash-chained per entity by a database trigger. Partitioned by month on occurred_at. |
-| [`case_footprint_identifiers`](#case_footprint_identifiers) | One row per contract of an entity's case footprint (task 0311 5.1): where its events are, so a lookup reads only the months between first and last. Kept up by the footprint's insert trigger; the app only reads it. |
 | [`case_instructions`](#case_instructions) | Where each case's instructions file is stored, one row per case, the text itself is kept encrypted in the file and in no column. |
 | [`case_page_settings`](#case_page_settings) | The entity's Cases-page settings chosen by the Business Admin: when waiting time turns amber and red, and after how many days a case without documents expires. No row: the defaults. |
 | [`case_priorities`](#case_priorities) | A case's priority when it is not the default NORMAL, kept apart from document_packages so processing cannot undo a reviewer's change. |
@@ -57,6 +55,8 @@ The links between the main tables are drawn in [RELATIONSHIPS.md](RELATIONSHIPS.
 | [`label_spelling_counts`](#label_spelling_counts) | How often a label spelling the rules do not know recurs in an entity (task 0168 part 3a): the number of different documents in which a reviewer chose Redact on an AI or vision proposal with that label. No effect on detection; round 8 offers adding the label once it reaches 3 documents. Spellings and counts only, never a value. |
 | [`label_spelling_documents`](#label_spelling_documents) | Which documents have been counted for a label spelling (task 0168 part 3a), so each document counts once. Erased with its document; the count in label_spelling_counts stays. |
 | [`licence_metered_documents`](#licence_metered_documents) | One row per document whose pages were counted for the licence, so each document is counted once, it outlives the document. |
+| [`migration_list_items`](#migration_list_items) | One row of a migration work list (task 0308): a contract to fetch, with where it stands and why. Every row ends fetched, not found, skipped, refused or failed, each with a reason, so the list reconciles. |
+| [`migration_lists`](#migration_lists) | A work list an entity's IT Administrator uploaded for a migration source (task 0308): which contracts to fetch from the old system, how fast and when, and where the list stands. The rows are in migration_list_items. |
 | [`notification_mail_settings`](#notification_mail_settings) | How an entity sends its notification e-mail, one row per entity, secrets are never stored here, only where they are kept. |
 | [`notification_people`](#notification_people) | Who signed in with which roles in which entity, with the e-mail address the login system gave, used to choose notification recipients, never for access. |
 | [`notification_published`](#notification_published) | Notifications already sent once, so that several servers send each one only once, rows are removed after 3 days. |
@@ -254,6 +254,22 @@ The audit trail: one row per action a person or machine took, with its outcome, 
   - `idx_audit_records_tenant_id`: `btree (tenant_id)`
   - `idx_audit_records_tenant_occurred`: `btree (tenant_id, occurred_at DESC)`
 
+### before_review_page_readings
+
+Pages the final check read clean before a case's first Review stop, on the trial file, with a fingerprint of the page image (task 0316, LV-077). After the review a page with no burned box and the same image is not read again. Page numbers and fingerprints only; erased with the case's files.
+
+| Column | Type | Required | Default | Meaning |
+|---|---|---|---|---|
+| `document_id` | uuid | yes |  | The document the page belongs to. |
+| `tenant_id` | uuid | yes |  | The entity (tenant) the document belongs to. |
+| `page_number` | integer | yes |  | The page, counted from 1. |
+| `image_fingerprint` | character varying(100) | yes |  | SHA-256 of the page image the final check read clean on the trial file (hex); not the page text and no value. |
+| `read_at` | timestamp with time zone | yes |  | When the page was read clean. |
+
+- Primary key: `document_id`, `page_number`
+- Foreign keys:
+  - `document_id` → `documents` (id), on delete cascade
+
 ### branding_configurations
 
 Look of the user interface: names, colours and logos, one row per entity plus one installation-wide default row.
@@ -443,56 +459,6 @@ Before export, the case's entered field values looked for in the text read from 
   - `idx_case_field_checks_tenant_state`: `btree (tenant_id, state)`
   - `uq_case_field_checks_batch` (unique): `btree (package_id, batch_number)`
 - Referenced by: `case_field_check_documents`
-
-### case_footprint_chain_heads
-
-The head of each entity's case footprint chain (task 0311): the last chain_seq and row_hash. Moved only by the footprint's insert trigger, which runs as the schema owner; the app's database user has no right on it.
-
-| Column | Type | Required | Default | Meaning |
-|---|---|---|---|---|
-| `tenant_id` | uuid | yes |  | The entity. |
-| `last_seq` | bigint | yes |  | The chain_seq of the entity's last footprint row. |
-| `last_hash` | character(64) | yes |  | The row_hash of the entity's last footprint row. |
-
-- Primary key: `tenant_id`
-
-### case_footprint_events
-
-The case footprint (task 0311, R15): one row per event of a case's life, kept for the entity's history keep time (for life by default), never by the file rule. Counts, codes, names and receipt numbers only: never a value, a document or free text. Insert only for the app; hash-chained per entity by a database trigger. Partitioned by month on occurred_at.
-
-| Column | Type | Required | Default | Meaning |
-|---|---|---|---|---|
-| `id` | uuid | yes |  | The event's id. |
-| `tenant_id` | uuid | yes |  | The entity the case belongs to. |
-| `occurred_at` | timestamp with time zone | yes |  | When the event happened (the partition key). |
-| `package_id` | uuid | yes |  | The case (document package) id. No foreign key: the footprint outlives the purge of the case. |
-| `kind` | character varying(32) | yes |  | What happened: INTAKE, PROCESSED, REVIEW_DECIDED, DELIVERED, SPLIT_DELIVERED, DELIVERY_UNCONFIRMED, DELIVERY_FAILED, FILES_ERASED, CASE_FIELDS_ERASED; CHAIN_STARTED and MONTH_REMOVED are the chain's own rows. |
-| `identifier_key` | character varying(64) |  |  | The case's primary identifier (contract number) as a keyed fingerprint (task 0311 3.2): lets a contract's history be found without keeping the number. Never the value itself. |
-| `identifier_shown` | character varying(64) |  |  | The primary identifier as shown on Cases > History, kept only when the entity's setting says the field is not sensitive; empty otherwise. |
-| `about` | jsonb | yes | `'{}'::jsonb` | The event's facts: counts, codes, names and receipt numbers only, from an allow-list per kind (checked by a test). Never a value, a document or free text. |
-| `chain_seq` | bigint | yes |  | The row's place in its entity's chain (1, 2, 3 ...), set by the database trigger. |
-| `prev_hash` | character(64) | yes |  | The previous row's row_hash in the entity's chain (64 zeros for the first), set by the database trigger. |
-| `row_hash` | character(64) | yes |  | SHA-256 of prev_hash and this row's columns in a fixed order, set by the database trigger. A changed or removed row breaks the chain. |
-
-- Primary key: `id`, `occurred_at`
-- Indexes:
-  - `ix_case_footprint_events_case`: `btree (tenant_id, package_id, occurred_at)`
-  - `ix_case_footprint_events_identifier`: `btree (tenant_id, identifier_key, occurred_at)`
-
-### case_footprint_identifiers
-
-One row per contract of an entity's case footprint (task 0311 5.1): where its events are, so a lookup reads only the months between first and last. Kept up by the footprint's insert trigger; the app only reads it.
-
-| Column | Type | Required | Default | Meaning |
-|---|---|---|---|---|
-| `tenant_id` | uuid | yes |  | The entity. |
-| `identifier_key` | character varying(64) | yes |  | The contract number's keyed fingerprint, as in case_footprint_events. Never the value itself. |
-| `identifier_shown` | character varying(64) |  |  | The contract number as shown, only when the entity's setting says the field is not sensitive; empty otherwise. |
-| `first_at` | timestamp with time zone | yes |  | When the contract's first footprint event happened. |
-| `last_at` | timestamp with time zone | yes |  | When the contract's latest footprint event happened. |
-| `cases` | integer | yes |  | How many cases of the contract were taken in (INTAKE events). |
-
-- Primary key: `tenant_id`, `identifier_key`
 
 ### case_instructions
 
@@ -689,7 +655,7 @@ Split documents made from pages matched by a routing rule, and their delivery to
 | `artifact_id` | uuid |  |  | Stored artifact holding the redacted split document. |
 | `source_derived_document_id` | character varying(120) | yes |  | Stable id LexaVault sends for the split document, its idempotency key at the destination. |
 | `file_name` | character varying(255) |  |  | File name sent with the split document. |
-| `status` | character varying(40) | yes |  | Delivery state: PENDING, DELIVERING, RETRY_PENDING, DELIVERED or ATTENTION_REQUIRED. |
+| `status` | character varying(40) | yes |  | Delivery state: PENDING, DELIVERING, RETRY_PENDING, DELIVERED, ATTENTION_REQUIRED (could not be sent), UNCONFIRMED (maybe received: sent without a clear answer, never sent again; IT checks the destination, task 0310) or RECONCILED (closed by IT, never sent again). |
 | `attempt_count` | integer | yes | `0` | Number of delivery attempts made so far. |
 | `last_failure_category` | character varying(120) |  |  | Category code of the latest failure, no content. |
 | `retryable` | boolean | yes | `true` | True when a failed delivery may be tried again. |
@@ -803,6 +769,7 @@ Cases: one row per document package taken in, grouping its documents through pro
 | `source_reference` | character varying(1024) |  |  | Reference to where the case came from, such as a sender's package reference or folder path. |
 | `dashboard_hidden_at` | timestamp with time zone |  |  | When a person hid the case from the dashboard, empty while it is shown. |
 | `dashboard_hidden_by` | uuid |  |  | The person who hid the case from the dashboard. |
+| `kinds_list_version` | character varying(32) |  |  | The version of the kinds list that searched this case (task 0317), as written in the list's list.version (for example 2026.12.1); the latest search of the case writes it. Copied into each redaction record's body at delivery. Empty for cases searched before task 0317. |
 | `sensitivity_level` | character varying(32) | yes | `'STANDARD'::character varying` | Level sent by the source and passed on at export, never changed by LexaVault: STANDARD, CONFIDENTIAL or HIGHLY_CONFIDENTIAL. |
 | `intake_type` | character varying(20) | yes | `'LIVE'::character varying` | The intake type of the source that made the case (task 0307), written once when the case is made and never changed: LIVE (the default, every upload and every case made before 0307) or MIGRATION. Reprocessing reads it, so a migration case is never routed under a live-only rule. |
 
@@ -905,7 +872,7 @@ The documents (PDF files) of each case, with their processing state.
   - `idx_documents_lineage`: `btree (package_id, lineage_id, version_number)`
   - `idx_documents_package_id`: `btree (package_id)`
   - `idx_documents_tenant_id`: `btree (tenant_id)`
-- Referenced by: `artifacts`, `case_field_check_documents`, `delivery_submission_documents`, `derived_deliveries`, `document_export_records`, `document_page_routes`, `external_intake_documents`, `findings`, `label_spelling_documents`, `vault_entries`
+- Referenced by: `artifacts`, `before_review_page_readings`, `case_field_check_documents`, `delivery_submission_documents`, `derived_deliveries`, `document_export_records`, `document_page_routes`, `external_intake_documents`, `findings`, `label_spelling_documents`, `vault_entries`
 
 ### enterprise_identity_connection_history
 
@@ -1083,6 +1050,8 @@ Sensitive information found in documents, one row per item with its place on the
 | `decided_by` | character varying(64) |  |  | Who or what made the last decision on this finding (task 0294): AUTO:<rule> for an automatic decision (AUTO:CONFIDENCE_POLICY), else the deciding person's actor id. Empty while undecided, and for findings decided before task 0294 (the redaction record then says 'not recorded'). |
 | `decided_at` | timestamp with time zone |  |  | When the last decision on this finding was made (task 0294). Empty while undecided and for findings decided before task 0294. |
 | `held_reason` | character varying(32) |  |  | Why the finding was held for a person, as it was when the person decided it (task 0294): LOW_CONFIDENCE, LOCATION_UNCERTAIN or POLICY_REVIEW. Empty for a finding never held (decided automatically) and for findings decided before task 0294. |
+| `value_fingerprint` | character varying(200) |  |  | A keyed fingerprint (platform-core Fingerprinter, never a plain hash and never the value) of an SSN or ITIN finding's digits (task 0313). Prefixed B: on a business-reference hold. Used only by the case gate, which lets such a hold go unless the same digits are another SSN or ITIN finding of the case. Empty for every other finding, for findings saved before task 0313 or with no key, and after the retention job erased the case's files. |
+| `evidence` | character varying(400) |  |  | The finding's evidence record (task 0318): names and numbers only, never a value or page text, as a versioned text such as e1;shape=MATCHED;proof=PASSED:luhn;for=OWN;... Shown as the reason in Review and the redaction record. Empty for findings saved before task 0318 or with the evidence-record switch off (not recorded). |
 | `redaction_style` | character varying(32) |  |  | Redaction style in force when the document was searched, such as KEEP_LAST_FOUR, empty means removed in full. |
 | `found_by` | character varying(64) |  |  | Which path(s) found it, names joined by +, such as TEXT, VISION or SIGNATURE, empty for older and person-drawn findings. |
 | `ai_models` | character varying(2000) |  |  | The AI model(s) that took part in finding it, names and versions only, empty when no model took part. |
@@ -1182,7 +1151,7 @@ Each entity's configured connections to senders (intake sources) and destination
 | `polling_batch_limit` | integer |  |  | Most packages taken in one polling run. |
 | `allowed_hosts` | character varying(2000) |  |  | Host names the IT Administrator allows this connection to reach although internal or plain http, comma-separated, empty for none. |
 | `intake_type` | character varying(20) | yes | `'LIVE'::character varying` | For an inbound source (push API, polling, scanner, an entity's watched folder), what it brings (task 0307): LIVE (today's work, the default) or MIGRATION (documents from the old system, already delivered years ago; a case made from them is never routed under a live-only rule). Set by an admin in Admin, Integrations; audited. Ignored on an outbound connection. |
-| `destination_settings` | text |  |  | JSON settings added to the destination's published profile (profile, token address, client id, field mapping), no secret. |
+| `destination_settings` | text |  |  | JSON settings, no secret. A document store's: what is added to its published profile (profile, token address, client id, field mapping). A routed-document web destination's (task 0310): {"derivedChecks": Expect: 100-continue on or off, and the optional presence check (method, path, the statuses meaning present and absent)}. |
 
 - Primary key: `id`
 - Indexes:
@@ -1191,7 +1160,7 @@ Each entity's configured connections to senders (intake sources) and destination
   - `uk_integration_connection_enabled_document_store` (unique): `btree (tenant_id) WHERE (((purpose)::text = 'DOCUMENT_STORE_DELIVERY'::text) AND (enabled = true))`
   - `uk_integration_connection_tenant_client_principal` (unique): `btree (tenant_id, client_principal)`
   - `uk_integration_connection_tenant_name` (unique): `btree (tenant_id, name)`
-- Referenced by: `delivery_attempts`, `derived_deliveries`, `derived_delivery_attempts`, `export_retention_periods`, `external_intakes`, `polling_runs`, `routing_rules`
+- Referenced by: `delivery_attempts`, `derived_deliveries`, `derived_delivery_attempts`, `export_retention_periods`, `external_intakes`, `migration_lists`, `polling_runs`, `routing_rules`
 
 ### label_spelling_counts
 
@@ -1245,6 +1214,63 @@ One row per document whose pages were counted for the licence, so each document 
 - Primary key: `document_id`
 - Indexes:
   - `idx_licence_metered_documents_waiting`: `btree (processed_at) WHERE (recorded_at IS NULL)`
+
+### migration_list_items
+
+One row of a migration work list (task 0308): a contract to fetch, with where it stands and why. Every row ends fetched, not found, skipped, refused or failed, each with a reason, so the list reconciles.
+
+| Column | Type | Required | Default | Meaning |
+|---|---|---|---|---|
+| `id` | uuid | yes |  | Unique id of the row; logs name a row by this id, never by its contract number. |
+| `list_id` | uuid | yes |  | The list (migration_lists.id) the row belongs to. |
+| `tenant_id` | uuid | yes |  | The entity (tenant) the list belongs to. |
+| `row_number` | integer | yes |  | The row's place in the uploaded file (1 first, the header row not counted). |
+| `contract_number` | character varying(200) |  |  | The contract number as the admin uploaded it: a business identifier, shown to the entity's IT only and never written to a log. Empty for a row without one (refused). |
+| `state` | character varying(20) | yes |  | WAITING (to be fetched, also after a failure until its next try), FETCHING (claimed by a worker until lease_until), FETCHED (its case was made or joined), NOT_FOUND (the source has no such contract), SKIPPED (already migrated), REFUSED (a row for another entity or without a contract number) or FAILED (still failing after its last try). |
+| `lv_code` | character varying(20) |  |  | The reason for the row's state as an LV code (for example LV-INT-046 not found, LV-INT-048 already migrated); empty while waiting and for a fetched row. |
+| `package_id` | uuid |  |  | The case (document_packages.id) the contract's documents went into, once fetched; also the case found when the row was skipped as already migrated. |
+| `attempts` | integer | yes | `0` | How many times the fetch failed (a busy answer from the source is not counted). Tried again after 5 minutes, 15 minutes and 1 hour, then FAILED. |
+| `next_attempt_at` | timestamp with time zone |  |  | A waiting row is not fetched before this time (after a failure or a busy answer); empty when it may be fetched now. |
+| `lease_until` | timestamp with time zone |  |  | While FETCHING: the worker's claim runs out at this time; a row still FETCHING after it (a stop) goes back to WAITING. |
+| `updated_at` | timestamp with time zone | yes |  | When the row last changed. |
+
+- Primary key: `id`
+- Foreign keys:
+  - `list_id` → `migration_lists` (id), on delete cascade
+- Indexes:
+  - `idx_migration_list_items_claim`: `btree (list_id, state, row_number)`
+  - `idx_migration_list_items_contract`: `btree (tenant_id, contract_number)`
+  - `uq_migration_list_items_contract` (unique): `btree (list_id, contract_number)`
+
+### migration_lists
+
+A work list an entity's IT Administrator uploaded for a migration source (task 0308): which contracts to fetch from the old system, how fast and when, and where the list stands. The rows are in migration_list_items.
+
+| Column | Type | Required | Default | Meaning |
+|---|---|---|---|---|
+| `id` | uuid | yes |  | Unique id of the list. |
+| `tenant_id` | uuid | yes |  | The entity (tenant) the list belongs to; only rows for this entity are fetched. |
+| `connection_id` | uuid | yes |  | The migration source (integration_connections.id, a polling source marked MIGRATION) the contracts are fetched from. |
+| `name` | character varying(200) | yes |  | The list's name as the admin gave it (by default the uploaded file's name). |
+| `state` | character varying(20) | yes |  | RUNNING (rows are fetched inside the window), PAUSED (nothing is fetched until resumed), CANCELLED (stopped for good; rows not reached stay WAITING) or DONE (every row has a final state). |
+| `at_a_time` | integer | yes | `2` | At most this many contracts fetched at once (1 to 10; 2 by default). Halved down to 1 while the source is busy or slow, and grown back by one after 20 quick answers. |
+| `window_start` | character varying(5) | yes | `'20:00'::character varying` | Start of the daily window in which contracts are fetched, HH:MM in the entity's time zone (20:00 by default). The same start and end mean all day. |
+| `window_end` | character varying(5) | yes | `'06:00'::character varying` | End of the daily window, HH:MM in the entity's time zone (06:00 by default); a window may run past midnight. |
+| `slow_seconds` | integer | yes | `10` | An answer from the source slower than this many seconds counts as slow and halves at_a_time (10 by default). |
+| `force_refetch` | boolean | yes | `false` | True when the admin ticked 'Fetch again even if migrated' on upload (audited): a contract that already has a migration case is fetched again instead of skipped. |
+| `duplicate_rows` | integer | yes | `0` | Rows of the uploaded file that repeated a contract number already in the list; kept once and counted here. |
+| `created_by` | uuid | yes |  | The person (actor id) who uploaded the list. |
+| `created_at` | timestamp with time zone | yes |  | When the list was uploaded. |
+| `updated_at` | timestamp with time zone | yes |  | When the list's state or settings last changed. |
+
+- Primary key: `id`
+- Foreign keys:
+  - `connection_id` → `integration_connections` (id), on delete cascade
+  - `tenant_id` → `tenants` (id)
+- Indexes:
+  - `idx_migration_lists_connection`: `btree (connection_id)`
+  - `idx_migration_lists_tenant`: `btree (tenant_id, created_at)`
+- Referenced by: `migration_list_items`
 
 ### notification_mail_settings
 
@@ -2120,7 +2146,7 @@ LexaVault's own row per entity (a customer's business unit), mirrored from its p
 - Primary key: `id`
 - Indexes:
   - `tenants_slug_key` (unique): `btree (slug)`
-- Referenced by: `access_requests`, `artifacts`, `branding_configurations`, `bulk_sources`, `case_instructions`, `case_page_settings`, `case_priorities`, `dashboard_column_settings`, `document_packages`, `document_page_routes`, `documents`, `export_destination_states`, `export_reachability_alerts`, `export_retention_periods`, `findings`, `intake_observations`, `intake_refusals`, `label_spelling_counts`, `label_spelling_documents`, `notification_mail_settings`, `notification_people`, `notification_published`, `package_export_records`, `package_lifecycles`, `package_processing_intelligence_snapshots`, `package_processing_leases`, `package_rejections`, `person_last_entity`, `pipeline_jobs`, `processing_storage_assignments`, `processing_storage_cycle_pins`, `reading_fallback_days`, `reporting_dimension_definitions`, `reporting_package_dimensions`, `reporting_package_events`, `reporting_package_facts`, `reporting_tenant_settings`, `review_tasks`, `source_priorities`, `stored_files`, `tenant_capabilities`, `tenant_document_intelligence_policies`, `tenant_license_assignments`, `tenant_license_records`, `tenant_lifecycle_policies`, `tenant_oidc_group_grants`, `tenant_redaction_catalog`, `tenant_redaction_policies`, `tenant_regulation_packs`, `user_case_view`, `vault_entries`, `watched_folder_settings`, `watched_folder_trigger_mappings`
+- Referenced by: `access_requests`, `artifacts`, `branding_configurations`, `bulk_sources`, `case_instructions`, `case_page_settings`, `case_priorities`, `dashboard_column_settings`, `document_packages`, `document_page_routes`, `documents`, `export_destination_states`, `export_reachability_alerts`, `export_retention_periods`, `findings`, `intake_observations`, `intake_refusals`, `label_spelling_counts`, `label_spelling_documents`, `migration_lists`, `notification_mail_settings`, `notification_people`, `notification_published`, `package_export_records`, `package_lifecycles`, `package_processing_intelligence_snapshots`, `package_processing_leases`, `package_rejections`, `person_last_entity`, `pipeline_jobs`, `processing_storage_assignments`, `processing_storage_cycle_pins`, `reading_fallback_days`, `reporting_dimension_definitions`, `reporting_package_dimensions`, `reporting_package_events`, `reporting_package_facts`, `reporting_tenant_settings`, `review_tasks`, `source_priorities`, `stored_files`, `tenant_capabilities`, `tenant_document_intelligence_policies`, `tenant_license_assignments`, `tenant_license_records`, `tenant_lifecycle_policies`, `tenant_oidc_group_grants`, `tenant_redaction_catalog`, `tenant_redaction_policies`, `tenant_regulation_packs`, `user_case_view`, `vault_entries`, `watched_folder_settings`, `watched_folder_trigger_mappings`
 
 ### user_case_view
 

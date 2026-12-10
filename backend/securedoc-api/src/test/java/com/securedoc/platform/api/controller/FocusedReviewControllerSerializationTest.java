@@ -73,4 +73,34 @@ class FocusedReviewControllerSerializationTest {
         assertThat(response.toString()).doesNotContain("412-55-0193");
         assertThat(response.items().get(0).foundText().toString()).doesNotContain("412-55-0193");
     }
+
+    /** Task 0317: a finding of a data-only kind of the kinds list reaches the screen by its key, not as CUSTOM. */
+    @Test
+    void aDataOnlyKindIsSentByItsKey() throws Exception {
+        ReviewItemSummary custom = new ReviewItemSummary(
+                FindingId.of(UUID.randomUUID()), PackageId.of(UUID.randomUUID()), DocumentId.of(UUID.randomUUID()),
+                "chart.pdf", EntityType.CUSTOM, 0.9, 1, true, new ReviewBoundingBoxSummary(0.1, 0.2, 0.3, 0.04),
+                ReviewReason.LOW_CONFIDENCE, null, List.of(), null, null, null, null, null, "MEDICAL_RECORD_NUMBER");
+        ReviewItemSummary builtIn = new ReviewItemSummary(
+                FindingId.of(UUID.randomUUID()), PackageId.of(UUID.randomUUID()), DocumentId.of(UUID.randomUUID()),
+                "loan.pdf", EntityType.SSN, 0.9, 1, true, new ReviewBoundingBoxSummary(0.1, 0.2, 0.3, 0.04),
+                ReviewReason.LOW_CONFIDENCE, null);
+        String json = JsonMapper.builderWithJackson2Defaults().build().writeValueAsString(
+                FocusedReviewController.ReviewQueueResponse.from(new ReviewQueueResult(List.of(custom, builtIn), 2)));
+        assertThat(json).contains("\"MEDICAL_RECORD_NUMBER\"").contains("\"SSN\"").doesNotContain("\"CUSTOM\"");
+    }
+
+    /** Task 0318: the evidence record's codes and reason sentence reach the screen; a value never does. */
+    @Test
+    void theEvidenceAndItsReasonAreSent() throws Exception {
+        ReviewItemSummary item = new ReviewItemSummary(
+                FindingId.of(UUID.randomUUID()), PackageId.of(UUID.randomUUID()), DocumentId.of(UUID.randomUUID()),
+                "loan.pdf", EntityType.SSN, 0.9, 1, true, new ReviewBoundingBoxSummary(0.1, 0.2, 0.3, 0.04),
+                ReviewReason.LOW_CONFIDENCE, null, List.of(), null, null, null, null, null, null,
+                "e1;shape=MATCHED;proof=PASSED:ssn-rules;for=OWN;against=NONE;layout=UNKNOWN;read=PDF_TEXT;rep=UNKNOWN;ai=AGREED",
+                "its own SSN label, a valid SSN (ssn-rules), read from the PDF's text, the AI found it too");
+        String json = JsonMapper.builderWithJackson2Defaults().build().writeValueAsString(
+                FocusedReviewController.ReviewQueueResponse.from(new ReviewQueueResult(List.of(item), 1)));
+        assertThat(json).contains("\"evidence\":\"e1;shape=MATCHED").contains("\"because\":\"its own SSN label");
+    }
 }

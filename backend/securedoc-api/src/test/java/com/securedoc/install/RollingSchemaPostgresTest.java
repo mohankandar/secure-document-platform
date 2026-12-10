@@ -84,10 +84,19 @@ class RollingSchemaPostgresTest {
 
     /** Takes the last row of a history table aside (its migration is then pending) and puts it back afterwards. */
     private static void withLastRowAside(String table, String orderColumn, Runnable check) throws SQLException {
+        withLastRowAside(table, orderColumn, "true", check);
+    }
+
+    /**
+     * The same, for the last row that matches {@code which} (SQL). Task 0310: the master's last changeset (112) is
+     * labelled expand, so the unlabelled case takes the last unlabelled row instead of the last row.
+     */
+    private static void withLastRowAside(String table, String orderColumn, String which, Runnable check)
+            throws SQLException {
         String aside = "lv_test_aside_" + table;
-        owner("create table " + aside + " as select * from " + table + " where " + orderColumn + " = (select max("
-                + orderColumn + ") from " + table + ")");
-        owner("delete from " + table + " where " + orderColumn + " = (select max(" + orderColumn + ") from " + table + ")");
+        String last = orderColumn + " = (select max(" + orderColumn + ") from " + table + " where " + which + ")";
+        owner("create table " + aside + " as select * from " + table + " where " + last);
+        owner("delete from " + table + " where " + last);
         try {
             check.run();
         } finally {
@@ -133,7 +142,7 @@ class RollingSchemaPostgresTest {
     @Test
     @Order(4)
     void aPendingAppChangesetWithoutALabelRefusesExpandOnlyAndTheJarWouldNotStart() throws SQLException {
-        withLastRowAside("databasechangelog", "orderexecuted", () -> {
+        withLastRowAside("databasechangelog", "orderexecuted", "coalesce(labels, '') = ''", () -> {
             Run expand = step("apply", "--expand-only");
             assertEquals(2, expand.code(), expand.text());
             assertTrue(expand.text().contains("EXPAND_ONLY_REFUSED: 1 pending app changeset(s) labelled neither expand nor"

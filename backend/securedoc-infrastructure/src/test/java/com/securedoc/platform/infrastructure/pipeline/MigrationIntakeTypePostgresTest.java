@@ -55,8 +55,15 @@ class MigrationIntakeTypePostgresTest {
             assertEquals(IntakeType.MIGRATION, types.of(tenant, source.value().toString()));
             assertEquals(IntakeType.LIVE, types.of(TenantId.generate(), source.value().toString()), "another entity's key");
             assertFalse(types.set(tenant, outbound.value().toString(), IntakeType.MIGRATION, ActorId.generate()),
-                    "an outbound connection has no intake type");
+                    "a destination has no intake type");
             assertFalse(types.set(TenantId.generate(), source.value().toString(), IntakeType.LIVE, ActorId.generate()));
+            // Task 0308: a polling source is stored outbound (LexaVault calls it); it is a receiving source all the same.
+            IntegrationConnectionId polling = IntegrationConnectionId.generate();
+            TestRows.connection(jdbc, tenant, polling);
+            jdbc.update("UPDATE integration_connections SET purpose = 'INGESTION_SOURCE', direction = 'OUTBOUND' WHERE id = :id",
+                    new MapSqlParameterSource("id", polling.value()));
+            assertTrue(types.set(tenant, polling.value().toString(), IntakeType.MIGRATION, ActorId.generate()), "a polling source");
+            assertEquals(IntakeType.MIGRATION, types.of(tenant, polling.value().toString()));
 
             assertTrue(types.set(tenant, "folder:installed", IntakeType.MIGRATION, ActorId.generate()), "row made");
             assertEquals(IntakeType.MIGRATION, types.of(tenant, "folder:installed"));
