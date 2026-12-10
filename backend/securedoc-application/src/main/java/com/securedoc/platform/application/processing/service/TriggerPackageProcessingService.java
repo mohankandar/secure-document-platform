@@ -62,6 +62,8 @@ public final class TriggerPackageProcessingService {
     private final ProcessingIncidentService processingIncidentService;
     private final ExportJobScheduler exportJobScheduler;
     private final CaseFieldGate caseFieldGate;
+    private com.securedoc.platform.application.footprint.CaseFootprintRecorder footprint =
+            com.securedoc.platform.application.footprint.CaseFootprintRecorder.NONE;
 
     public TriggerPackageProcessingService(PackageRepository packageRepository,
                                            DocumentRepository documentRepository,
@@ -183,6 +185,23 @@ public final class TriggerPackageProcessingService {
     }
 
     /**
+     * Task 0311: the case's PROCESSED footprint row, written by the gate in its own transaction when the run is handed
+     * to export: once per export cycle (the queue says whether it queued the run now), after any Review or final
+     * approval, so a reviewed case is not counted twice. A pause for Review is the REVIEW_DECIDED row's business.
+     */
+    public TriggerPackageProcessingService withFootprint(
+            com.securedoc.platform.application.footprint.CaseFootprintRecorder footprint) {
+        this.footprint = java.util.Objects.requireNonNull(footprint);
+        return this;
+    }
+
+    private void processed(DocumentPackage pkg, List<Document> documents) {
+        footprint.record(pkg, com.securedoc.platform.application.footprint.FootprintEvent.Kind.PROCESSED,
+                java.util.Map.of("documents", documents.size(),
+                        "pages", documents.stream().mapToInt(Document::pageCount).sum()));
+    }
+
+    /**
      * The staged gate's case decision, inside the gate's own transaction (task 0052): a failed document fails the case;
      * a finding for a person sends it to Review; when every document is processed, it waits for final approval (if the
      * entity asks for it) or is Ready for export with its export job queued. Nothing is ever sent from here.
@@ -272,8 +291,9 @@ public final class TriggerPackageProcessingService {
         // review; not failed, not completed) while its export jobs run; the EXPORT job completes it. Queuing the same run
         // twice adds nothing.
         try {
-            exportJobScheduler.queueCaseExport(tenantId, packageId,
+            boolean queued = exportJobScheduler.queueCaseExport(tenantId, packageId,
                     lifecycleService.nextExportCycle(packageId, tenantId), correlationId);
+            if (queued) processed(pkg, documents);
         } catch (Exception e) {
             processingIncidentService.recordFailure(tenantId, packageId, null, ProcessingStage.DELIVERY,
                     e, correlationId, "Package export could not be queued", java.util.Map.of());

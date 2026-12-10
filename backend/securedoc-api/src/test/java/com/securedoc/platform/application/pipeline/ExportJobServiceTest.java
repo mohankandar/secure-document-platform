@@ -66,8 +66,10 @@ class ExportJobServiceTest {
     void queuingTheSameCaseRunTwiceAddsNothing() {
         ExportJobFixture f = new ExportJobFixture();
         DocumentPackage pkg = f.caseReadyForExport();
-        f.queue.queueCaseExport(f.tenant, pkg.id(), 1, CorrelationId.generate());
+        assertFalse(f.queue.queueCaseExport(f.tenant, pkg.id(), 1, CorrelationId.generate()),
+                "task 0311: it says the run was already queued");
         assertEquals(1, f.jobs.all().size());
+        assertTrue(f.queue.queueCaseExport(f.tenant, pkg.id(), 2, CorrelationId.generate()), "a new run is queued");
     }
 
     @Test

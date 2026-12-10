@@ -46,9 +46,9 @@ public final class ExportJobQueue implements ExportJobScheduler, SplitExportSche
     }
 
     @Override
-    public void queueCaseExport(TenantId tenantId, PackageId packageId, int exportCycle, CorrelationId correlationId) {
+    public boolean queueCaseExport(TenantId tenantId, PackageId packageId, int exportCycle, CorrelationId correlationId) {
         IntegrationConnectionId destination = masterDestination(tenantId);
-        queue(PipelineJob.ready(tenantId, PipelineStage.EXPORT, packageId, null, destination, null, exportCycle,
+        return queue(PipelineJob.ready(tenantId, PipelineStage.EXPORT, packageId, null, destination, null, exportCycle,
                 clock.instant()), correlationId);
     }
 
@@ -61,11 +61,11 @@ public final class ExportJobQueue implements ExportJobScheduler, SplitExportSche
                 correlationId);
     }
 
-    private void queue(PipelineJob job, CorrelationId correlationId) {
+    private boolean queue(PipelineJob job, CorrelationId correlationId) {
         if (!jobs.enqueue(job)) {
             log.info("EXPORT_JOB_ALREADY_QUEUED package={} stage={} cycle={}", job.packageId(), job.stage(),
                     job.exportCycle());
-            return;
+            return false;
         }
         audit.recordSuccess(job.tenantId(), SYSTEM_ACTOR, AuditAction.EXPORT_JOB_QUEUED, "DocumentPackage",
                 job.packageId().toString(), job.packageId(), correlationId,
@@ -73,6 +73,7 @@ public final class ExportJobQueue implements ExportJobScheduler, SplitExportSche
                         + ", destination=" + destinationText(job.destinationId()));
         log.info("EXPORT_JOB_QUEUED job={} package={} stage={} cycle={}", job.id(), job.packageId(), job.stage(),
                 job.exportCycle());
+        return true;
     }
 
     static String destinationText(IntegrationConnectionId destination) {

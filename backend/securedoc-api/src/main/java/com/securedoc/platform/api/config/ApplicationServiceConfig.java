@@ -1599,13 +1599,14 @@ public class ApplicationServiceConfig {
             AuditService auditService,
             ProcessingIncidentService processingIncidentService,
             com.securedoc.platform.application.pipeline.ExportJobQueue exportJobQueue,
-            com.securedoc.platform.application.casefields.check.CaseFieldCheckService caseFieldCheck) {
+            com.securedoc.platform.application.casefields.check.CaseFieldCheckService caseFieldCheck,
+            com.securedoc.platform.application.footprint.CaseFootprintRecorder caseFootprintRecorder) {
         // Task 0121: the case-level steps the staged pipeline shares; there is no inline run any more.
-        // Task 0107: with the case-field check before export.
+        // Task 0107: with the case-field check before export. Task 0311: with the case's PROCESSED footprint row.
         return new TriggerPackageProcessingService(packageRepository, documentRepository,
                 findingRepository, artifactRepository, processingLockPort, packageLifecycleService,
                 auditService, processingIncidentService, exportJobQueue,
-                caseFieldCheck);
+                caseFieldCheck).withFootprint(caseFootprintRecorder);
     }
 
     /**

@@ -163,6 +163,9 @@ class StagedPipelinePostgresTest {
     /** Task 0052: where a finished case is handed to export; a test may use the real queue instead of the stand-in. */
     private ExportJobScheduler scheduler = exports;
     private final List<String> batchesRun = new CopyOnWriteArrayList<>();
+    /** Task 0311: the footprint rows the gate writes. */
+    private final List<com.securedoc.platform.application.footprint.FootprintEvent> footprintRows =
+            new CopyOnWriteArrayList<>();
     /** Task 0064: the document's routed pages, and whether a page was read inside a transaction. */
     private List<Integer> visionPages = List.of();
     private final List<Boolean> readInTransaction = new CopyOnWriteArrayList<>();
@@ -230,6 +233,10 @@ class StagedPipelinePostgresTest {
                 + " WHERE status NOT IN ('DONE', 'STOPPED')");
         when(lifecycle.nextExportCycle(any(), any())).thenReturn(1);
         when(lifecycle.requiresFinalApproval(any(), any())).thenReturn(false);
+        // As the real queue: a run is queued once; asked again for the same run, it says it already has it.
+        java.util.Set<String> queuedRuns = java.util.concurrent.ConcurrentHashMap.newKeySet();
+        when(exports.queueCaseExport(any(), any(), anyInt(), any()))
+                .thenAnswer(i -> queuedRuns.add(i.getArgument(1) + "/" + i.getArgument(2)));
         AuditService audit = new AuditService(audits::add);
 
         StartPackageProcessingUseCase startPackage = command -> tx.execute(s -> {
@@ -365,7 +372,8 @@ class StagedPipelinePostgresTest {
         };
         TriggerPackageProcessingService inline = new TriggerPackageProcessingService(packages, documents, findings,
                 artifacts, mock(ProcessingLockPort.class), lifecycle,
-                audit, incidents, scheduler);
+                audit, incidents, scheduler).withFootprint(new com.securedoc.platform.application.footprint
+                .CaseFootprintRecorder(footprintRows::add, null, java.time.Clock.systemUTC()));
         recovery = new PackageProcessingRecoveryService(packages, lifecycle, incidents, audit, telemetry);
         StagedProcessingSettings settings = new StagedProcessingSettings(PipelineMode.STAGED, Duration.ofSeconds(30),
                 3, 1, 1, 1, Duration.ofMillis(200));
@@ -406,6 +414,8 @@ class StagedPipelinePostgresTest {
         verify(exports, never()).queueCaseExport(any(), any(), anyInt(), any());
         runOne(PipelineStage.REDACT);
         verify(exports, times(1)).queueCaseExport(eq(pkg.tenantId()), eq(pkg.id()), eq(1), any());
+        assertEquals(List.of(java.util.Map.of("documents", 3, "pages", 3)), processedRows(pkg),
+                "task 0311: one PROCESSED row when the run is handed to export");
         documents.findByPackageIdAndTenantId(pkg.id(), pkg.tenantId())
                 .forEach(d -> assertEquals(DocumentStatus.PROCESSED, d.status()));
         assertTrue(jobsOf(pkg).stream().allMatch(j -> j.status() == PipelineJobStatus.DONE));
@@ -421,6 +431,13 @@ class StagedPipelinePostgresTest {
         service.gate(pkg.tenantId(), pkg.id(), CorrelationId.generate());
         verify(exports, times(2)).queueCaseExport(eq(pkg.tenantId()), eq(pkg.id()), eq(1), any());
         assertEquals(9, jobsOf(pkg).size());
+        assertEquals(1, processedRows(pkg).size(), "task 0311: the run already queued writes no second row");
+    }
+
+    private List<java.util.Map<String, Object>> processedRows(DocumentPackage pkg) {
+        return footprintRows.stream().filter(e -> e.packageId().equals(pkg.id().value())
+                && e.kind() == com.securedoc.platform.application.footprint.FootprintEvent.Kind.PROCESSED)
+                .map(com.securedoc.platform.application.footprint.FootprintEvent::about).toList();
     }
 
     @Test
@@ -447,6 +464,7 @@ class StagedPipelinePostgresTest {
         assertEquals(1, documents.findByPackageIdAndTenantId(pkg.id(), pkg.tenantId()).stream()
                 .filter(d -> d.status() == DocumentStatus.PROCESSED).count(), "the other document is finished");
         verify(exports, times(0)).queueCaseExport(any(), any(), org.mockito.ArgumentMatchers.anyInt(), any());
+        assertTrue(processedRows(pkg).isEmpty(), "task 0311: a pause for Review writes no PROCESSED row");
 
         Finding reviewed = findings.findByDocumentIdAndTenantId(forReview.get(0).documentId(), pkg.tenantId()).get(0);
         reviewed.confirm(ActorId.generate(), "reviewed");
@@ -455,6 +473,7 @@ class StagedPipelinePostgresTest {
         assertEquals(2, count(pkg, PipelineStage.REDACT), "the reviewer's continue queues every document");
         runAll(PipelineStage.REDACT);
         verify(exports, times(1)).queueCaseExport(eq(pkg.tenantId()), eq(pkg.id()), eq(1), any());
+        assertEquals(1, processedRows(pkg).size(), "task 0311: one PROCESSED row, after the review");
     }
 
     // Task 0313 (a): the case gate and the business holds. Keyed fingerprints from platform-core's own test keys.
