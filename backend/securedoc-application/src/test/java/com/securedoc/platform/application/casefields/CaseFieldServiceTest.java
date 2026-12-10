@@ -290,6 +290,43 @@ class CaseFieldServiceTest {
                 "never a plain hash without a key service");
     }
 
+    /**
+     * Task 0311 (3.2): the footprint's identifier is the primary field alone, keyed per entity, in the fingerprinter's
+     * form; typing the value on Cases > History finds the same key; the value is shown only when the field is not
+     * sensitive; nothing without a key service or a primary value.
+     */
+    @Test
+    void theFootprintIdentifierIsThePrimaryFieldKeyedAndFoundByTyping() {
+        CaseFieldService service = text();
+        var id = service.footprintIdentifier(tenant, contract("C-100", "M-200", "000")).orElseThrow();
+        assertTrue(id.key().matches("f[1-9][0-9]{0,8}\\.[A-Za-z0-9_-]{43}"), "the fingerprinter's form");
+        assertFalse(id.key().contains("C-100"), "no value in the key");
+        assertEquals("C-100", id.shown(), "not sensitive: shown");
+        assertEquals(id.key(), service.footprintIdentifier(tenant, contract("C-100", "M-999", "111")).orElseThrow().key(),
+                "the primary field alone");
+        assertEquals(id.key(), service.footprintIdentifier(tenant, Map.of("contract_number", "c-100")).orElseThrow().key(),
+                "normalised like the value");
+        assertTrue(service.footprintSearchKeys(tenant, "c-100").contains(id.key()), "found by typing it");
+        assertFalse(service.footprintSearchKeys(tenant, "C-101").contains(id.key()));
+        assertTrue(service.footprintSearchKeys(tenant, " ").isEmpty());
+        assertTrue(service.footprintIdentifier(tenant, Map.of("member_number", "M-200")).isEmpty(), "no primary value");
+
+        TenantId otherEntity = TenantId.generate();
+        fields.add(otherEntity, upper("contract_number", "Contract Number", 1).required(true).primary(true));
+        assertNotEquals(id.key(), service.footprintIdentifier(otherEntity, Map.of("contract_number", "C-100"))
+                .orElseThrow().key(), "keyed per entity");
+
+        TestCaseFields secret = new TestCaseFields();
+        secret.add(tenant, upper("contract_number", "Contract Number", 1).required(true).primary(true).sensitive(true));
+        var hidden = secret.service().footprintIdentifier(tenant, Map.of("contract_number", "C-100")).orElseThrow();
+        assertNull(hidden.shown(), "sensitive: never shown");
+
+        TestCaseFields noKeys = new TestCaseFields(false);
+        noKeys.add(tenant, upper("contract_number", "Contract Number", 1).required(true).primary(true));
+        assertTrue(noKeys.service().footprintIdentifier(tenant, Map.of("contract_number", "C-100")).isEmpty(),
+                "never a plain hash without a key service");
+    }
+
     private static Map<String, String> contract(String contract, String member, String service) {
         return Map.of("contract_number", contract, "member_number", member, "service_entity", service);
     }

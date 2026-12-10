@@ -36,6 +36,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -474,6 +475,62 @@ public final class CaseFieldService {
             log.warn("CASE_CONTRACT_KEY_NOT_MADE code={}", closed.code().name());
             return List.of();
         }
+    }
+
+    /**
+     * Task 0311 (3.2): the case's primary identifier for its footprint. The key is the primary field's normalised value,
+     * fingerprinted with the entity's key under its own purpose ({@code lexavault-footprint:<entity>:<field>}), so a person
+     * who types the contract number on Cases > History finds it ({@link #footprintSearchKeys}); the case's contract key
+     * mixes in every required field and could not be typed. The value itself is shown only when the field is not
+     * sensitive. Empty without a key service, without a primary field or value, or when the value is invalid.
+     */
+    public Optional<FootprintIdentifier> footprintIdentifier(TenantId tenantId, Map<String, String> supplied) {
+        if (fingerprinter == null || supplied == null) return Optional.empty();
+        Optional<FieldDefinition> primary = active(tenantId).stream().filter(d -> d.spec().primary())
+                .min(Comparator.comparing(d -> d.key().folded()));
+        if (primary.isEmpty()) return Optional.empty();
+        String value = supplied.entrySet().stream().filter(e -> folded(e.getKey()).equals(primary.get().key().folded()))
+                .map(Map.Entry::getValue).filter(v -> v != null && !v.isBlank()).findFirst().orElse(null);
+        String normalised = value == null ? null : normalised(primary.get(), value);
+        if (normalised == null) return Optional.empty();
+        try {
+            String key = fingerprinter.fingerprint(customer, footprintContext(tenantId, primary.get()), normalised).text();
+            boolean shown = !primary.get().spec().sensitive() && normalised.length() <= 64;
+            return Optional.of(new FootprintIdentifier(key, shown ? normalised : null));
+        } catch (CryptoException closed) {
+            log.warn("CASE_FOOTPRINT_KEY_NOT_MADE code={}", closed.code().name());
+            return Optional.empty();
+        }
+    }
+
+    /** Task 0311: the keys a typed primary identifier may have in the footprint, by every usable key version. */
+    public List<String> footprintSearchKeys(TenantId tenantId, String typed) {
+        if (fingerprinter == null || typed == null || typed.isBlank()) return List.of();
+        Optional<FieldDefinition> primary = active(tenantId).stream().filter(d -> d.spec().primary())
+                .min(Comparator.comparing(d -> d.key().folded()));
+        String normalised = primary.map(p -> normalised(p, typed)).orElse(null);
+        if (normalised == null) return List.of();
+        try {
+            return fingerprinter.searchTerms(customer, footprintContext(tenantId, primary.get()), normalised).stream()
+                    .map(f -> f.text()).distinct().toList();
+        } catch (CryptoException closed) {
+            return List.of();
+        }
+    }
+
+    private static String footprintContext(TenantId tenantId, FieldDefinition field) {
+        return "lexavault-footprint:" + tenantId.value() + ":" + field.key().folded();
+    }
+
+    private static String normalised(FieldDefinition field, String value) {
+        List<FieldValue> read = CaseFieldText.read(value);
+        if (read.isEmpty()) return null;
+        var checked = FieldValidator.check(field.spec(), read.get(0));
+        return checked.ok() ? checked.valid().normalisedText() : null;
+    }
+
+    /** Task 0311: the footprint's identifier key, and the value itself only when the field is not sensitive. */
+    public record FootprintIdentifier(String key, String shown) {
     }
 
     /**
