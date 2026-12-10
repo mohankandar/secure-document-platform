@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { readGuide, stageTimes, hardware, render, GUIDE } from './morning-report.mjs';
+import { readGuide, stageTimes, hardware, render, details, reviewReasons, GUIDE } from './morning-report.mjs';
 import { parseGpu, modelsInVram } from './hw-sample.mjs';
 import { reconcile } from './buckets.mjs';
 
@@ -82,4 +82,44 @@ test('an unreconciled night says so first', () => {
   const r = { ...reconcile([{ case: 'c1', reference: 'installed/c1', files: ['a.pdf'] }], { observations: [], packages: [], documents: [], jobs: [], exports: [], incidents: [], jobDoubles: 0 }), timing: null };
   const text = render({ r, drops: { night: 'n1', drops: [] }, stages: null, hw: 'not sampled', guide: new Map() });
   assert.match(text.split('\n')[2], /NOT RECONCILED: 1 documents unaccounted/);
+});
+
+test('F7/F8: the stopped documents by file name and the Review cases by reason code', () => {
+  const db = { observations: [], packages: [], documents: [], jobs: [], exports: [], incidents: [], jobDoubles: 0,
+    stopJobs: [
+      { packageId: 'p1', fileName: 'scan-02.pdf', stage: 'REDACT', status: 'STOPPED', code: 'LV-RED-005' },
+      { packageId: 'p9', fileName: 'other.pdf', stage: 'TEXT', status: 'STOPPED', code: 'LV-PRC-005' }] };
+  const drops = [];
+  const statuses = { p1: 'FAILED', p2: 'FAILED', p3: 'PENDING_REVIEW', p4: 'PENDING_REVIEW', p5: 'PENDING_REVIEW' };
+  for (const [id, status] of Object.entries(statuses)) {
+    drops.push({ case: `c-${id}`, reference: `installed/${id}`, files: ['scan-01.pdf', 'scan-02.pdf'] });
+    db.observations.push({ reference: `installed/${id}`, status: 'ACCEPTED', packageId: id });
+    db.packages.push({ id, status });
+    db.documents.push({ packageId: id, fileName: 'scan-01.pdf' }, { packageId: id, fileName: 'scan-02.pdf' });
+  }
+  db.jobs.push({ packageId: 'p1', status: 'STOPPED', lvCode: 'LV-RED-005', updatedAt: '1' });
+  const log = [
+    'x CASE_FINISHED case=p3 outcome=REVIEW documents=2 pages=2 time=TEXT:wait=0ms/work=1ms reasons=LOW_CONFIDENCE:SSN,LOW_CONFIDENCE:CARD',
+    'x CASE_FINISHED case=p4 outcome=REVIEW documents=2 pages=2 time=TEXT:wait=0ms/work=1ms reasons=FINAL_CHECK:SSN,LOW_CONFIDENCE:SSN',
+    'x CASE_FINISHED case=p6 outcome=REVIEW documents=1 pages=1 time=not-on-this-server reasons=FIELD_CHECK',
+    'x CASE_FINISHED case=p6 outcome=EXPORTED documents=1 pages=1 time=not-on-this-server',
+  ].join('\n');
+  const reasons = reviewReasons(log);
+  assert.equal(reasons.has('p6'), false, 'a later outcome takes the case out of Review');
+  const r = reconcile(drops, db);
+  r.details = details(r, db, reasons);
+  assert.deepEqual(r.details.stopped, [
+    { case: 'c-p1', file: 'scan-02.pdf', stage: 'REDACT', status: 'STOPPED', code: 'LV-RED-005' },
+    { case: 'c-p2', file: null, stage: null, status: null, code: 'no code recorded' }]);
+  assert.deepEqual(r.details.review, { cases: 3, notInLog: 1,
+    byKind: [{ code: 'LOW_CONFIDENCE', cases: 2 }, { code: 'FINAL_CHECK', cases: 1 }],
+    byReason: [{ code: 'LOW_CONFIDENCE:SSN', cases: 2 }, { code: 'FINAL_CHECK:SSN', cases: 1 }, { code: 'LOW_CONFIDENCE:CARD', cases: 1 }] });
+  const text = render({ r: { ...r, timing: null }, drops: { night: 'n2', drops }, stages: null, hw: 'CPU (test)', guide: new Map() });
+  assert.match(text, /## Stopped documents/);
+  assert.match(text, /\| c-p1 \| scan-02.pdf \| REDACT \| STOPPED \| LV-RED-005 \|/);
+  assert.match(text, /\| c-p2 \| \(the whole case\) \| - \| - \| no code recorded \|/);
+  assert.match(text, /## Waiting in Review, by reason/);
+  assert.match(text, /\*\*1 cases have no reason in the app log\*\*/);
+  assert.match(text, /By reason: LOW_CONFIDENCE 2, FINAL_CHECK 1\./);
+  assert.match(text, /\| LOW_CONFIDENCE:SSN \| 2 \|/);
 });

@@ -61,6 +61,10 @@ export function readDatabase(container, references) {
     documents: rows(`select package_id::text, file_name from documents where ${where}`).map(([packageId, fileName]) => ({ packageId, fileName })),
     jobs: rows(`select package_id::text, status, coalesce(last_lv_code, ''), updated_at::text from pipeline_jobs where ${where}`)
       .map(([packageId, status, lvCode, updatedAt]) => ({ packageId, status, lvCode: lvCode || null, updatedAt })),
+    // Task 0299 (F7): every job with a code: the document's file name, stage, job status and code (names and codes only).
+    stopJobs: rows(`select j.package_id::text, coalesce(d.file_name, ''), j.stage, j.status, j.last_lv_code from pipeline_jobs j
+        left join documents d on d.id = j.document_id where j.${where} and j.last_lv_code is not null order by 1, 2, 3`)
+      .map(([packageId, fileName, stage, status, code]) => ({ packageId, fileName: fileName || null, stage, status, code })),
     exports: rows(`select package_id::text, cycle_number from package_export_records where ${where}`).map(([packageId, c]) => ({ packageId, cycle: Number(c) })),
     incidents: rows(`select package_id::text, reason_code from processing_incidents where ${where}`).map(([packageId, reason]) => ({ packageId, reason })),
     // As load-run: a reading, finding or covering job for the same document, stage and pages more than once.

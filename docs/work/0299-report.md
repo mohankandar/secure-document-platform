@@ -119,3 +119,25 @@ See the design, section 6. F1 to F3 are from the code (file and line in the desi
 - The trigger as XML or customer JSON (task 0293, not merged; it needs an entity folder and a saved mapping). `drop.mjs` can already drop those files (`--trigger xml|customer-json`). `night.mjs` uses the installed folder and the LexaVault manifest for now.
 
 No other product's name or behaviour in code.
+
+## Morning report names what F7 and F8 couldn't (design chat 2026-12-10 03:08: accepted)
+
+Test tools only, branch `feature/0299-morning-details` (from 0301's `50bfee6a`).
+
+- **Stopped documents** (F7): `reconcile.mjs` also reads every job that has a code (`pipeline_jobs.last_lv_code`) with
+  its document's `file_name`, stage and status. The report lists them per stopped case, or "(the whole case)" when
+  no job carries a code.
+- **Waiting in Review, by reason** (F8): the product's own reason codes from each case's last
+  `CASE_FINISHED … outcome=REVIEW` line in `app.log` (a later outcome takes the case out), counted per case, by
+  reason (`LOW_CONFIDENCE`, `FINAL_CHECK`, …) and by reason with its kind. Review cases with no such line are
+  counted and shown in bold. The kit doesn't copy the product's reason logic.
+- `reconciled.json` now keeps each case's package id and these details, so the report can be rebuilt later from the
+  files alone.
+
+| Command | Result |
+|---|---|
+| `node --test test-tools/night-kit/*.test.mjs` | 30/30 (one new test: stopped files, review reasons, a later outcome, no line in the log) |
+| `git add -N . && python docs/architecture/maps/check-refs.py .` | 0 broken |
+| `bash scripts/ci/check-product-names.sh` | clean |
+
+Not run against a real night yet: the next Lambda or laptop night uses it. No other product's name or behaviour in code.

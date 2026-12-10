@@ -19,7 +19,7 @@ import { fileURLToPath } from 'node:url';
 import { aiSettings, requireSetting } from '../lib/ai-settings.mjs';
 import { reconcile } from './buckets.mjs';
 import { PROTECTED, readDatabase, readFolders, printSummary } from './reconcile.mjs';
-import { render, readGuide, stageTimes, hardware, GUIDE } from './morning-report.mjs';
+import { render, readGuide, stageTimes, hardware, details, reviewReasons, GUIDE } from './morning-report.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '..', '..');
@@ -249,6 +249,8 @@ async function main() {
     const drops = JSON.parse(readFileSync(dropsFile, 'utf8'));
     const db = readDatabase(a.container, drops.drops.map((d) => d.reference));
     const r = { ...reconcile(drops.drops, db, readFolders(join(run, 'watched'))), timing: db.timing };
+    // Task 0299 (F7, F8): the stopped documents by name and the Review reasons by code, read before the database goes.
+    r.details = details(r, db, reviewReasons(readFileSync(join(run, 'app.log'), 'utf8')));
     writeFileSync(join(run, 'reconciled.json'), JSON.stringify(r, null, 2));
     printSummary(r, say);
     // Task 0301: the jobs whose claim ran out (a stop during them): attempts, claim expiries, status, code.

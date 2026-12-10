@@ -2,7 +2,7 @@
 // Task 0299: the morning report an operator reads after a migration night. One Markdown page.
 //   node test-tools/night-kit/morning-report.mjs --reconciled <reconcile --json file> --drops <drops json>
 //        [--log <app log>] [--hardware <hw-sample jsonl>] [--out report.md]
-// Counts, codes, times and the hardware seen only, never a value.
+// Counts, codes, times, the hardware seen and the stopped documents' file names (task 0299, F7) only, never a value.
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -46,6 +46,49 @@ export function hardware(lines) {
   return `GPU (models in GPU memory in ${inVram.length} of ${samples.length} samples; GPU busy in ${gpuBusy.length}, at most ${most} %)`;
 }
 
+/**
+ * Task 0299 (F8): each case's Review reasons as the product wrote them, from its last CASE_FINISHED line in the app
+ * log (codes such as LOW_CONFIDENCE:SSN or FINAL_CHECK:CARD). A later line with another outcome takes the case out.
+ */
+export function reviewReasons(logText) {
+  const out = new Map();
+  for (const line of logText.split('\n')) {
+    const m = /CASE_FINISHED case=(\S+) outcome=(\S+)/.exec(line);
+    if (!m) continue;
+    if (m[2] !== 'REVIEW') { out.delete(m[1]); continue; }
+    const reasons = /\breasons=(\S*)/.exec(line)?.[1];
+    out.set(m[1], reasons ? reasons.split(',') : []);
+  }
+  return out;
+}
+
+/**
+ * Task 0299 (F7, F8): the stopped documents by file name, and the cases waiting in Review counted by reason code.
+ * r: reconcile's result (perCase carries each case's package id); db: readDatabase's stopJobs; reasons: reviewReasons.
+ */
+export function details(r, db, reasons) {
+  const jobs = new Map();
+  for (const j of db.stopJobs ?? []) jobs.set(j.packageId, [...(jobs.get(j.packageId) ?? []), j]);
+  const stopped = [];
+  for (const c of r.perCase.filter((x) => x.bucket === STOPPED)) {
+    const own = jobs.get(c.packageId) ?? [];
+    if (!own.length) stopped.push({ case: c.case, file: null, stage: null, status: null, code: c.code ?? null });
+    for (const j of own) stopped.push({ case: c.case, file: j.fileName, stage: j.stage, status: j.status, code: j.code });
+  }
+  const byReason = {};
+  const byKind = {};
+  let notInLog = 0;
+  const review = r.perCase.filter((x) => x.bucket === IN_REVIEW);
+  for (const c of review) {
+    const codes = reasons.get(c.packageId);
+    if (!codes) { notInLog++; continue; }
+    for (const code of new Set(codes)) byReason[code] = (byReason[code] ?? 0) + 1;
+    for (const kind of new Set(codes.map((x) => x.split(':')[0]))) byKind[kind] = (byKind[kind] ?? 0) + 1;
+  }
+  const sorted = (o) => Object.entries(o).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([code, cases]) => ({ code, cases }));
+  return { stopped, review: { cases: review.length, notInLog, byKind: sorted(byKind), byReason: sorted(byReason) } };
+}
+
 const minutes = (ms) => (ms == null || Number.isNaN(ms) ? '?' : `${Math.round(ms / 60000)} min`);
 
 export function render({ r, drops, stages, hw, guide }) {
@@ -84,6 +127,24 @@ export function render({ r, drops, stages, hw, guide }) {
   const busy = r.byCode.find((c) => c.code === 'LV-PRC-012');
   if (busy) {
     out.push(`**${busy.cases} cases stopped because the text reader was too busy (LV-PRC-012).** IT Admin: Support, "Retry ${busy.cases} cases stopped as too busy since ${drops.started ?? 'the night\'s start'}" retries each once.`, '');
+  }
+  const d = r.details;
+  if (d?.stopped?.length) {
+    out.push('## Stopped documents', '', '| Case | File | Stage | Job | Code |', '|---|---|---|---|---|');
+    for (const s of d.stopped) out.push(`| ${s.case} | ${s.file ?? '(the whole case)'} | ${s.stage ?? '-'} | ${s.status ?? '-'} | ${s.code ?? 'no code recorded'} |`);
+    out.push('');
+  }
+  if (d?.review?.cases) {
+    const v = d.review;
+    out.push('## Waiting in Review, by reason', '');
+    out.push(`${v.cases} cases. A case can have several reasons, so the counts add up to more than that.`
+      + `${v.notInLog ? ` **${v.notInLog} cases have no reason in the app log** (no CASE_FINISHED line sent them to Review).` : ''}`, '');
+    if (v.byKind.length) out.push(`By reason: ${v.byKind.map((k) => `${k.code} ${k.cases}`).join(', ')}.`, '');
+    if (v.byReason.length) {
+      out.push('| Reason | Cases |', '|---|---|');
+      for (const x of v.byReason) out.push(`| ${x.code} | ${x.cases} |`);
+      out.push('');
+    }
   }
   if (r.doubles.length) out.push('## Taken in twice', '', ...r.doubles.map((d) => `- ${d.case}: ${d.what}`), '');
   out.push('## Time', '');

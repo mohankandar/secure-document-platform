@@ -65,7 +65,7 @@ export function reconcile(drops, db, folders = { processing: [], incoming: [] })
   for (const d of drops) {
     const seen = obs.get(d.reference) ?? [];
     const packageIds = [...new Set(seen.map((o) => o.packageId).filter(Boolean))];
-    const one = (bucket, code) => ({ case: d.case, documents: d.files.length, bucket, code,
+    const one = (bucket, code) => ({ case: d.case, packageId: packageIds.length === 1 ? packageIds[0] : null, documents: d.files.length, bucket, code,
       intake: packageIds.length === 1 ? pkgs.get(packageIds[0])?.intakeType ?? null : null });
     let row;
     if (packageIds.length > 1) {
