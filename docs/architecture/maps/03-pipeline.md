@@ -207,7 +207,7 @@ Paths are relative to `/tmp/sdp`. Short prefixes used below:
 | `POST /api/v1/support/export-jobs/retry-group` | `:111` | IT retry of one group | `studio/support/SupportExport.tsx` (`retryExportGroup`) | IN USE |
 | `POST /api/v1/support/export-destinations/{id}/working` | `:129` | IT sets destination working | `SupportExport.tsx` | IN USE |
 | `POST /api/v1/support/export-destinations/{id}/check` | `:147` | Check now | `SupportExport.tsx` | IN USE |
-| `GET/PUT /api/v1/business-admin/export-retention` | `API/pipeline/ExportRetentionController.java:37/44` | Retention per export destination (1-168 h since 0141; DB check widened by migration 099) | `studio/admin/PolicyArea.tsx:401` | IN USE (retention area owns the rule) |
+| `GET/PUT /api/v1/business-admin/export-retention` | `API/pipeline/ExportRetentionController.java:37/44` | Retention per export destination (1-168 h since 0141; DB check widened by migration 099) | `studio/admin/PolicyArea.tsx:350` | IN USE (retention area owns the rule) |
 | `GET /api/v1/platform-admin/queue` | `API/platform/PipelineQueueController.java:50` | Stage queues and ETA | `studio/admin/QueueSection.tsx` | IN USE |
 | `GET/PUT /api/v1/platform-admin/capacity` | `API/platform/ProcessingCapacityController.java:57/70` | Workers and IT maximums | admin screen (`client.ts:530-534`) | IN USE |
 | `GET /api/v1/operations/processing-pause` | `API/controller/ProcessingPauseController.java:39` | AI or storage outage banner (task 0142: reason and code) | `studio/data.ts:336` | IN USE |

@@ -497,12 +497,15 @@ public class ApplicationServiceConfig {
             ReportingConfigurationRepository reportingConfigurationRepository,
             AuditService auditService,
             com.securedoc.platform.application.port.out.ListKindSettings listKindSettings,
+            AuditQueryPort auditQueryPort,
             @org.springframework.beans.factory.annotation.Value(
                     "${securedoc.detection.kinds-list.enabled:false}") boolean kindsListEnabled) {
         // Task 0317: the data-only kinds of the kinds list are switched by key, only with the kinds-list switch on.
+        // Task 0322 Q2: the audit history tells settings kept at upgrade (changelog 121) from a person's save.
         return new BusinessAdminConfigurationService(
                 caseFieldSettings, tenantRedactionPolicyRepository, tenantLifecyclePolicyRepository,
-                reportingConfigurationRepository, auditService).withListKinds(listKindSettings, kindsListEnabled);
+                reportingConfigurationRepository, auditService).withListKinds(listKindSettings, kindsListEnabled)
+                .withAuditQuery(auditQueryPort);
     }
 
     /** Task 0079. */
@@ -1976,12 +1979,20 @@ public class ApplicationServiceConfig {
             com.securedoc.platform.application.port.out.CaseIntakeTypes caseIntakeTypes,
             RoutingRuleRepository routingRuleRepository,
             org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.port.out.CaseKindsListVersion>
-                    caseKindsListVersion) {
+                    caseKindsListVersion,
+            org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.compliance.ComplianceReportService>
+                    complianceReports) {
         return new com.securedoc.platform.application.record.RedactionRecordService(redactionRecordRepository,
                 findingRepository, auditQueryPort, documentRepository, auditService, redactionRecordPdfPort)
                 // Task 0307 (R12): a migration case's record says when routing skips live-only rules.
                 .withRouting(caseIntakeTypes, routingRuleRepository)
-                .withKindsListVersions(caseKindsListVersion.getIfAvailable()); // task 0317
+                .withKindsListVersions(caseKindsListVersion.getIfAvailable()) // task 0317
+                .withSettingsAt(settingsAt(complianceReports.getIfAvailable())); // task 0322
+    }
+
+    private static com.securedoc.platform.application.record.RedactionRecordService.SettingsAt settingsAt(
+            com.securedoc.platform.application.compliance.ComplianceReportService reports) {
+        return reports == null ? null : reports::settingsAt;
     }
 
     /** Task 0028: the export job's one rebuild, done by the same export service that owns the idempotency identities. */

@@ -121,8 +121,8 @@ LexaVault keeps a customer's files (originals, redacted copies, split copies, wo
 | `POST /api/v1/lifecycle/purge-due?limit=` (PLATFORM_OPERATIONS) | `api/controller/PackageLifecycleController.java:105-115` | runs the purge by hand | `test-tools/export-e2e` scenario (`test-tools/export-e2e/application-export-e2e.yml:25`); no UI | IN USE (ops/test) |
 | `GET /api/v1/packages/{id}/lifecycle` (DASHBOARD_ACCESS) | `PackageLifecycleController.java:57-63` | lifecycle summary incl. delete times, hold, filesDeleted | UI case panel (`ui/studio/CaseDrawer.tsx`) | IN USE |
 | `POST /api/v1/packages/{id}/technical-hold` (TECHNICAL_HOLD_MANAGE) | `PackageLifecycleController.java:91-103` | always refused LV-CFG-011 ("kept until IT acts; there is no deletion time to extend", task 0141) | `ui/api/client.ts:822` `extendTechnicalHold`, which nothing calls (`docs/work/0117-report.md:44`) | OUT OF DATE / delete candidate |
-| `PUT /api/v1/business-admin/lifecycle-policy` (TENANT_POLICY_MANAGE) | `api/controller/BusinessAdminController.java:148-161` → `app/business/admin/BusinessAdminConfigurationService.java:379-402` | saves keep periods + final approval; audit `LIFECYCLE_POLICY_CHANGED`; no-change saves nothing (Task 0017) | Admin "Keeping and deleting" card `ui/studio/admin/PolicyArea.tsx:356-393` | IN USE |
-| `GET/PUT /api/v1/business-admin/export-retention` (TENANT_POLICY_MANAGE) | `api/pipeline/ExportRetentionController.java:37-67` | per-destination periods | Admin "Keeping exported copies" `ui/studio/admin/PolicyArea.tsx:396-427,580` | IN USE |
+| `PUT /api/v1/business-admin/lifecycle-policy` (TENANT_POLICY_MANAGE) | `api/controller/BusinessAdminController.java:148-161` → `app/business/admin/BusinessAdminConfigurationService.java:379-402` | saves keep periods + final approval; audit `LIFECYCLE_POLICY_CHANGED`; no-change saves nothing (Task 0017) | Admin "Keeping and deleting" card `ui/studio/admin/PolicyArea.tsx:305-342` | IN USE |
+| `GET/PUT /api/v1/business-admin/export-retention` (TENANT_POLICY_MANAGE) | `api/pipeline/ExportRetentionController.java:37-67` | per-destination periods | Admin "Keeping exported copies" `ui/studio/admin/PolicyArea.tsx:345-376,529` | IN USE |
 | `/api/v1/platform/processing-storage` (+ `/providers`, `/test`, `/activate-default`, `/activate-tenant/{t}`, `DELETE /tenant-overrides/{t}`, `/retire`) (PLATFORM_OPERATIONS) | `api/controller/ProcessingStorageController.java:23-122` | manage storage providers; each audited (`PROCESSING_STORAGE_*`) | Platform console (other area) | IN USE |
 | Job: storage heartbeat + probe (5 s) | `api/storage/ProcessingStorageNodeMonitor.java:35-50`; probe `inf/storage/ProcessingStorageFilesystemProbe.java:18-53` | node row + per-provider HEALTHY/UNHEALTHY | Spring scheduler (never gated) | IN USE |
 | Startup: LOCAL storage bootstrap | `api/storage/ProcessingStorageLocalBootstrap.java:38-50` | seeds a local provider in `local` profile | ApplicationReadyEvent | IN USE (LOCAL) |
@@ -286,7 +286,7 @@ Read fully:
 - `inf/persistence/repository/SpringDataPackageLifecycleRepository.java` 30, `SpringDataTenantLifecyclePolicyRepository.java` 9, `SpringDataArtifactRepository.java` 15
 - `inf/persistence/mapper/VaultEntryMapper.java` 66
 - `chg/097-keep-at-most-7-days.xml` 58, `chg/100-undelivered-kept-until-it-acts.xml` 52, `chg/010-delivery-lifecycle.xml` 101
-- `ui/studio/admin/adminRules.ts` (lines 120-142), `ui/studio/caseRules.ts` (lines 150-167), `ui/studio/admin/PolicyArea.tsx` (lines 340-430)
+- `ui/studio/admin/adminRules.ts` (lines 120-142), `ui/studio/caseRules.ts` (lines 150-167), `ui/studio/admin/PolicyArea.tsx` (lines 289-379)
 
 Read in part / by their SQL or signatures (named sections only):
 - `inf/storage/JdbcProcessingStorageConfigurationRepository.java` 251 (all SQL statements and lines 95-122, 180-212)

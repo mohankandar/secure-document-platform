@@ -5,7 +5,7 @@ import { Notice } from '../atoms';
 import { useToast } from '../toast';
 import { fileNameFromDisposition } from './complianceRules';
 import {
-  counts, decidedLine, factsLine, foundByLine, idOrNull, itemTitle, words,
+  counts, decidedLine, factsLine, foundByLine, idOrNull, itemTitle, settingsLine, words,
   type RedactionRecordOfCase, type RedactionRecordView,
 } from './redactionRecordRules';
 import './compliance.css';
@@ -201,6 +201,7 @@ function RecordView({ record, busy, onDownload }: { record: RedactionRecordView;
         <dt>Case</dt><dd className="cf-mono">{record.packageId}</dd>
         <dt>Delivered</dt><dd>{record.deliveredAt} · delivery {record.exportCycle} · {record.destination}</dd>
         <dt>Pages</dt><dd>{record.pageCount ?? 'not recorded'}</dd>
+        <dt>Settings</dt><dd data-testid="rr-settings">{settingsLine(record.body) ?? 'not recorded'}</dd>
         <dt>File {record.fileChecksumAlgorithm}</dt><dd className="cf-mono cf-rr-hash">{record.fileChecksum}</dd>
         <dt>Record SHA-256</dt><dd className="cf-mono cf-rr-hash">{record.recordSha256}</dd>
       </dl>

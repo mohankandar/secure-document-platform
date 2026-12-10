@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.27.xsd">
+
+    <!--
+        Task 0322, design question 2 (design chat 9 Dec 2026 22:16: yes). Data only, no schema change.
+
+        An entity that never saved its sensitive-data policy has no stored policy and follows the built-in defaults.
+        With the kinds-list switch on (task 0317) a new entity starts from the suggested settings instead, so such an
+        entity would silently change what it redacts. At upgrade, each entity without a stored policy gets today's
+        effective settings stored once, as changelog 070 did for its own change: the policy row with the table's
+        defaults, one catalog row per kind with today's switch (the kinds list's "default", style remove fully), and
+        one audit record as the system ("kept at upgrade"), in the same format a person's save writes. The screen's
+        review notice stays until a person saves (BusinessAdminConfigurationService.policyReviewed).
+
+        The kinds turned on here are the list's default=on kinds; PolicyKeptAtUpgradePostgresTest fails if they
+        ever differ from RedactionCatalog's defaults with the switch off, and checks the audit detail word for word.
+
+        Included right after 119, not at the end, so the roll-back tests that count change sets from the end are
+        unchanged. At that place on a new database the catalog table (070) does not exist yet and there is no entity,
+        so the change set is marked as run with nothing to do; on an existing database it runs. 120 is A's (0318).
+    -->
+    <changeSet id="121-01-policy-kept-at-upgrade" author="lexavault" labels="data">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="tenant_redaction_catalog"/>
+            <tableExists tableName="tenant_redaction_policies"/>
+        </preConditions>
+        <sql>
+            CREATE TEMPORARY TABLE kept_at_upgrade ON COMMIT DROP AS
+                SELECT t.id AS tenant_id FROM tenants t
+                 WHERE NOT EXISTS (SELECT 1 FROM tenant_redaction_policies p WHERE p.tenant_id = t.id);
+
+            INSERT INTO tenant_redaction_policies (tenant_id, updated_at)
+                SELECT tenant_id, now() FROM kept_at_upgrade;
+
+            INSERT INTO tenant_redaction_catalog (tenant_id, kind_key, enabled, style, updated_at)
+                SELECT k.tenant_id, d.kind_key, d.enabled, 'REMOVE_FULLY', now()
+                  FROM kept_at_upgrade k
+                 CROSS JOIN (VALUES
+                    ('SSN', true), ('DATE_OF_BIRTH', true), ('CREDIT_CARD_NUMBER', true), ('CREDIT_SCORE', true),
+                    ('BANK_ROUTING_NUMBER', false), ('BANK_ACCOUNT_NUMBER', false), ('ITIN', false), ('EIN', false),
+                    ('DRIVERS_LICENSE_NUMBER', false), ('PASSPORT_NUMBER', false), ('NATIONAL_ID_NUMBER', true),
+                    ('PERSON_NAME', false), ('SIGNATURE', false), ('FACE_PHOTO', false), ('CVV', true), ('PIN', true),
+                    ('CARD_EXPIRY', false)) AS d(kind_key, enabled)
+                    ON CONFLICT (tenant_id, kind_key) DO NOTHING;
+
+            INSERT INTO audit_records (id, tenant_id, actor_id, action, resource_type, resource_id, outcome,
+                                       correlation_id, detail, occurred_at, created_at)
+                SELECT gen_random_uuid(), tenant_id, '00000000-0000-0000-0000-000000000000',
+                       'SENSITIVE_DATA_POLICY_CHANGED', 'SensitiveDataPolicy', tenant_id::text, 'SUCCESS',
+                       gen_random_uuid(),
+                       'Sensitive-data policy changed: enabledCount=7, threshold=0.80, reviewMode=UNCERTAIN_ONLY,'
+                       || ' maskSsnLastFour=true,'
+                       || ' enabledTypes=CREDIT_CARD_NUMBER,CREDIT_SCORE,CVV,DATE_OF_BIRTH,NATIONAL_ID_NUMBER,PIN,SSN,'
+                       || ' preset=BALANCED, previous=none, reason=kept-at-upgrade',
+                       now(), now()
+                  FROM kept_at_upgrade;
+        </sql>
+        <rollback>
+            <!-- Data only: the stored settings equal what these entities followed before, so nothing is undone. -->
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

@@ -4,6 +4,7 @@
  */
 
 import { sensitiveTypeName } from '../words.ts';
+import { presetName } from '../admin/kindsRules.ts';
 
 export const REDACTION_RECORD_CAP = 'REDACTION_RECORD_VIEW';
 
@@ -33,6 +34,10 @@ export interface RecordBody {
   items: RecordItem[];
   pagesFinished: { page: number | null; person?: string | null; personId?: string | null; at?: string | null }[];
   checks: RecordCheck[];
+  /** Task 0317: the kinds list that searched the case (absent before 0317). */
+  kindsListVersion?: string | null;
+  /** Task 0322: the kinds and presets on, by key, when the case was delivered (absent when not recorded). */
+  settings?: { kindsOn: string[]; presetsOn: string[] } | null;
 }
 
 export interface RedactionRecordView {
@@ -133,6 +138,22 @@ export function counts(body: RecordBody): { hidden: number; notHidden: number; b
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** The id a person typed or pasted, trimmed; null when it is not an id (the server would refuse it). */
+/**
+ * Task 0322: the settings line, e.g. "3 kinds on (SSN, ITIN, Date of birth) · presets Financial (GLBA) · kinds list
+ * 2026.12.1"; null when the record holds neither (a record from before 0322). Kinds are named, never shown as keys.
+ */
+export function settingsLine(body: RecordBody): string | null {
+  const parts: string[] = [];
+  const s = body.settings;
+  if (s) {
+    const kinds = s.kindsOn.map((k) => sensitiveTypeName(k));
+    parts.push(kinds.length === 0 ? 'no kinds on' : `${kinds.length} ${kinds.length === 1 ? 'kind' : 'kinds'} on (${kinds.join(', ')})`);
+    parts.push(s.presetsOn.length === 0 ? 'no presets' : `presets ${s.presetsOn.map(presetName).join(', ')}`);
+  }
+  if (body.kindsListVersion) parts.push(`kinds list ${body.kindsListVersion}`);
+  return parts.length === 0 ? null : parts.join(' · ');
+}
+
 export function idOrNull(raw: string): string | null {
   const t = raw.trim();
   return UUID.test(t) ? t.toLowerCase() : null;
