@@ -691,10 +691,24 @@ public class ApplicationServiceConfig {
             IntakeLicence intakeLicence,
             PackageRepository packageRepository,
             DomainEventPublisher eventPublisher,
-            AuditService auditService) {
+            AuditService auditService,
+            com.securedoc.platform.application.footprint.CaseFootprintRecorder caseFootprintRecorder,
+            org.springframework.transaction.PlatformTransactionManager transactionManager) {
+        var together = new org.springframework.transaction.support.TransactionTemplate(transactionManager);
         return new SubmitPackageService(
                 tenantContextService, capabilityEnforcementService, intakeLicence,
-                packageRepository, eventPublisher, auditService);
+                packageRepository, eventPublisher, auditService)
+                // Task 0311: the submit and its INTAKE footprint row are stored together or not at all.
+                .withFootprint(caseFootprintRecorder, work -> together.executeWithoutResult(status -> work.run()));
+    }
+
+    /** Task 0311: one footprint row per moment of a case's life, named by its primary field's keyed fingerprint. */
+    @Bean
+    public com.securedoc.platform.application.footprint.CaseFootprintRecorder caseFootprintRecorder(
+            com.securedoc.platform.application.port.out.CaseFootprint caseFootprint,
+            com.securedoc.platform.application.casefields.CaseFieldService caseFields) {
+        return new com.securedoc.platform.application.footprint.CaseFootprintRecorder(caseFootprint, caseFields,
+                java.time.Clock.systemUTC());
     }
 
     @Bean

@@ -16,7 +16,11 @@ import com.securedoc.platform.domain.identity.CorrelationId;
 import com.securedoc.platform.domain.tenant.Capability;
 import com.securedoc.platform.domain.tenant.Tenant;
 
+import com.securedoc.platform.application.footprint.CaseFootprintRecorder;
+import com.securedoc.platform.domain.document.DocumentStatus;
+
 import java.util.Objects;
+import java.util.function.Consumer;
 
 /**
  * Application service implementing the submit-package use case.
@@ -30,6 +34,8 @@ public final class SubmitPackageService implements SubmitPackageUseCase {
     private final IntakeLicence intakeLicence;
     private final DomainEventPublisher eventPublisher;
     private final AuditService auditService;
+    private CaseFootprintRecorder footprint = CaseFootprintRecorder.NONE;
+    private Consumer<Runnable> together = Runnable::run;
 
     public SubmitPackageService(TenantContextService tenantContextService,
                                  CapabilityEnforcementService capabilityEnforcement,
@@ -43,6 +49,16 @@ public final class SubmitPackageService implements SubmitPackageUseCase {
         this.packageRepository = Objects.requireNonNull(packageRepository);
         this.eventPublisher = Objects.requireNonNull(eventPublisher);
         this.auditService = Objects.requireNonNull(auditService);
+    }
+
+    /**
+     * Task 0311: the case's INTAKE footprint row is written with the submit, in one transaction ({@code together}
+     * joins the caller's or opens one), so a submitted case always has its row and a row never stands without it.
+     */
+    public SubmitPackageService withFootprint(CaseFootprintRecorder footprint, Consumer<Runnable> together) {
+        this.footprint = Objects.requireNonNull(footprint);
+        this.together = Objects.requireNonNull(together);
+        return this;
     }
 
     @Override
@@ -70,9 +86,13 @@ public final class SubmitPackageService implements SubmitPackageUseCase {
         // Task 0104: a delivered case's next batch goes back to SUBMITTED with only its new documents to process.
         if (command.nextBatch()) documentPackage.submitNextBatch();
         else documentPackage.submit();
+        int batch = (int) documentPackage.documents().stream().filter(d -> d.status() == DocumentStatus.UPLOADED).count();
 
-        // 5. Persist
-        packageRepository.save(documentPackage);
+        // 5. Persist, with the case's INTAKE footprint row (task 0311)
+        together.accept(() -> {
+            packageRepository.save(documentPackage);
+            footprint.intake(documentPackage, batch);
+        });
 
         // 6. Publish domain event
         CorrelationId correlationId = command.correlationId();
