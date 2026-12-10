@@ -441,6 +441,14 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
         return this;
     }
 
+    /** Task 0318 fix: fills the evidence record's 'rep' slot at the case gate; null (the default) leaves it unknown. */
+    private com.securedoc.platform.application.detection.service.CaseRepeats caseRepeats;
+
+    public StagedProcessingService withCaseRepeats(com.securedoc.platform.application.detection.service.CaseRepeats repeats) {
+        this.caseRepeats = repeats;
+        return this;
+    }
+
     /** Task 0116: an AI server outage makes the work wait (see {@link AiServerOutage}). */
     private com.securedoc.platform.application.port.out.CaseKindsListVersion kindsListVersion;
     private String kindsListVersionValue;
@@ -1095,6 +1103,11 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
         if (businessNumbers != null && !anyFailed && pkg.status() == PackageStatus.PROCESSING) {
             int letGo = businessNumbers.letGo(tenantId, documents);
             if (letGo > 0) log.info("CASE_BUSINESS_NUMBERS_LET_GO package={} findings={}", packageId, letGo);
+        }
+        // Task 0318 fix: with the evidence record on, each record's 'rep' slot, now that every document is searched
+        // (recorded only; it decides nothing).
+        if (caseRepeats != null && !anyFailed && pkg.status() == PackageStatus.PROCESSING) {
+            caseRepeats.mark(tenantId, documents);
         }
         boolean needsReview = documents.stream().anyMatch(document ->
                 inline.hasDetectedFindings(document.id(), tenantId));

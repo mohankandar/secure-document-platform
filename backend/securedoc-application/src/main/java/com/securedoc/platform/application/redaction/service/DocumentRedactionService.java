@@ -909,6 +909,9 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
             if (evidenceRecord && page.evidence() == null) {
                 page.applyEvidence(com.securedoc.platform.application.detection.service.EvidenceOf.placed(page));
             }
+            // Task 0318 fix: the label slots as the hold's own reason says.
+            if (evidenceRecord) page.applyEvidence(com.securedoc.platform.application.detection.service.EvidenceOf.verdict(
+                    page.evidence(), page.placement()));
         }
     }
 
