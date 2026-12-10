@@ -82,3 +82,6 @@ test-tools/compliance-report/output/
 
 # Task 0139: local AI settings (link, model names); never committed.
 lexavault-ai.properties
+
+# Task 0333: the demo install's own data (database password, case files, logs)
+/demo-data/
