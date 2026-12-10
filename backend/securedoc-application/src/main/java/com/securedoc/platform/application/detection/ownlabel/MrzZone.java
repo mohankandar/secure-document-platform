@@ -106,6 +106,41 @@ public final class MrzZone {
         return zones;
     }
 
+    /** Task 0323: the stand-in for a character of a value the zone covers, in {@link #knownLines}. */
+    public static final char COVERED = '\u0000';
+
+    /**
+     * Task 0323 (owner's test 9 Dec, TS-530781): a confirmed zone's lines as the page text holds them, every character
+     * known: spaces taken out, "«" as "&lt;", a character no zone holds as "&lt;" (OCR's filler misreadings, as 0302 reads
+     * them), and each character of a value the zone covers (number, date of birth, optional data holding a digit) as
+     * {@link #COVERED}. What is left is the zone's other positions (code, issuer, check digits, sex, expiry, nationality,
+     * names, fillers): no value of the catalog. In memory only; never saved or logged.
+     */
+    public static List<String> knownLines(String text, Zone zone) {
+        List<Field> covered = new ArrayList<>(zone.personal());
+        covered.add(zone.number());
+        covered.add(zone.birth());
+        List<String> lines = new ArrayList<>(zone.lineStarts().length);
+        for (int n = 0; n < zone.lineStarts().length; n++) {
+            StringBuilder line = new StringBuilder();
+            for (int i = zone.lineStarts()[n]; i < zone.lineEnds()[n]; i++) {
+                char c = text.charAt(i);
+                if (Character.isWhitespace(c)) continue;
+                boolean ofAValue = false;
+                for (Field field : covered) {
+                    if (i >= field.start() && i < field.end()) {
+                        ofAValue = true;
+                        break;
+                    }
+                }
+                boolean zoneCharacter = (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '<';
+                line.append(ofAValue ? COVERED : zoneCharacter ? c : '<');
+            }
+            lines.add(line.toString());
+        }
+        return List.copyOf(lines);
+    }
+
     /** ICAO 9303 part 3, 4.9: weights 7, 3, 1; digits as themselves, A-Z as 10-35, "&lt;" as 0. -1: a character outside. */
     public static int checkDigit(CharSequence characters) {
         int[] weights = {7, 3, 1};

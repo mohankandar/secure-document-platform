@@ -196,8 +196,25 @@ public interface PdfRedactionPort {
 
         /** Task 0242: with the kind of the finding the cover removes (null: not known). */
         public CoveredCharacters(String characters, com.securedoc.platform.domain.finding.EntityType kind) {
+            this(characters, kind, java.util.List.of());
+        }
+
+        /**
+         * Task 0323: with the known lines of the confirmed machine-readable zone the value stands in
+         * ({@code MrzZone.knownLines}; empty: none, or the zone check is off).
+         */
+        public CoveredCharacters(String characters, com.securedoc.platform.domain.finding.EntityType kind,
+                                 java.util.List<String> zoneLines) {
             this.characters = characters == null ? "" : characters;
             this.kind = kind;
+            this.zoneLines = zoneLines == null ? java.util.List.of() : java.util.List.copyOf(zoneLines);
+        }
+
+        private final java.util.List<String> zoneLines;
+
+        /** Task 0323: the known lines of the confirmed zone the covered value stands in; empty: none. */
+        public java.util.List<String> zoneLines() {
+            return zoneLines;
         }
 
         /** Task 0242: the kind of the value the cover removes, or null. */
