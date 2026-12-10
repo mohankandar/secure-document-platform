@@ -53,6 +53,8 @@ function Read-OneMachineSettings([string]$path) {
         Add-Port 'front' $s.front.port
         if (-not $s.front.serverName -or ([string]$s.front.serverName -notmatch '^[A-Za-z0-9.-]{1,253}$')) { $refusals.Add('front.serverName: a host name') }
         foreach ($f in 'certificate', 'certificateKey') { if (-not $s.front.$f) { $refusals.Add("front.$f`: the file's full path") } }
+        # Task 0309b, optional: the CA bundle that signs the senders' client certificates.
+        if ($s.front.senderCa -and [string]$s.front.senderCa -match '[";#'']') { $refusals.Add("front.senderCa's path holds `" or ; or # or '") }
     }
     if ($s.reader) {
         Add-Port 'reader' $s.reader.port
@@ -96,7 +98,8 @@ function Get-OneMachineKitSettingNames {
         'SECUREDOC_STORAGE_LOCAL_ROOT_PATH', 'SECUREDOC_WORK_FOLDER', 'PLATFORM_ERASELOG_LOCATION',
         'PLATFORM_CRYPTO_VAULT_ADDRESS', 'PLATFORM_CRYPTO_VAULT_ROLEID', 'PLATFORM_CRYPTO_VAULT_SECRETIDFILE',
         'PLATFORM_TENANT_CONFIG', 'SECUREDOC_LOGGING_CONFIG', 'SECUREDOC_LOG_DIR', 'SECUREDOC_READING_PYTHON_URL',
-        'PLATFORM_OUTBOUND_PRIVATE_CA_FILE', 'PLATFORM_OUTBOUND_ALLOW_INTERNAL_ADDRESSES')
+        'PLATFORM_OUTBOUND_PRIVATE_CA_FILE', 'PLATFORM_OUTBOUND_ALLOW_INTERNAL_ADDRESSES',
+        'SECUREDOC_INTAKE_CLIENT_CERTIFICATE_TRUSTED_PROXIES')
 }
 
 # The sign-in file: the login system and LexaVault's part of it (setup reads the same file, so they never differ).
@@ -160,6 +163,8 @@ function Get-ApiServerSettings($s, $server, $signin) {
         $out['PLATFORM_OUTBOUND_PRIVATE_CA_FILE'] = [string]$s.privateCaFile
         $out['PLATFORM_OUTBOUND_ALLOW_INTERNAL_ADDRESSES'] = 'true'
     }
+    # Task 0309b: with senders' certificates on, the app takes the certificate header from this machine's nginx only.
+    if ($s.front -and $s.front.senderCa) { $out['SECUREDOC_INTAKE_CLIENT_CERTIFICATE_TRUSTED_PROXIES'] = '127.0.0.1' }
     if ($s.settings) { foreach ($p in $s.settings.PSObject.Properties) { $out[$p.Name] = [string]$p.Value } }
     return $out
 }
@@ -184,6 +189,11 @@ function New-OneMachineNginxConf([string]$sample, $s) {
         @('(?m)^    server_name lexavault\.example\.internal;$', "    server_name $($s.front.serverName);", 'server_name'),
         @('(?m)^    ssl_certificate     \S+;$', ('    ssl_certificate     "' + ($s.front.certificate -replace '\\', '/') + '";'), 'ssl_certificate'),
         @('(?m)^    ssl_certificate_key \S+;$', ('    ssl_certificate_key "' + ($s.front.certificateKey -replace '\\', '/') + '";'), 'ssl_certificate_key'))
+    # Task 0309b: senders' client certificates, only when front.senderCa names the CA bundle; otherwise the lines stay off.
+    if ($s.front.senderCa) {
+        $edits += , @('(?m)^    # ssl_client_certificate \S+;$', ('    ssl_client_certificate "' + ($s.front.senderCa -replace '\\', '/') + '";'), 'ssl_client_certificate')
+        $edits += , @('(?m)^    # ssl_verify_client optional;$', '    ssl_verify_client optional;', 'ssl_verify_client')
+    }
     foreach ($e in $edits) {
         $m = [regex]::Matches($text, $e[0])
         if ($m.Count -ne 1) { $refusals.Add("the nginx sample changed: $($e[2]) found $($m.Count) times (one needed)"); continue }

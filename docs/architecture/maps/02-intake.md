@@ -97,7 +97,7 @@ TO BUILD: every scan or upload is its own independent case; LexaVault never join
 TO BUILD: bridge mode `real` by default, simulator only on request; only the local profile accepts simulated scans (production, dev and test refuse them); the product build ships no simulator; every scan is marked real or simulated (owner Q8)
 
 ### Flow H: Safety stop and refusal counting (all HTTP doors)
-1. `IntakeSpaceInterceptor.preHandle` (`API/intake/IntakeSpaceInterceptor.java:26-29`) on POST to the 6 intake paths (`:15-17`, registered in `API/config/WebMvcConfig.java:36`) → `IntakeGate.requireSpace` → 429 LV-INT-027 with Retry-After (`APP/exception/IntakeBusyException.java`).
+1. `IntakeSpaceInterceptor.preHandle` (`API/intake/IntakeSpaceInterceptor.java:26-29`) on POST to the 6 intake paths (`:15-17`, registered in `API/config/WebMvcConfig.java:38-39`; after it, on the two sender paths, the sender certificate check of task 0309b, map 10 step 5a) → `IntakeGate.requireSpace` → 429 LV-INT-027 with Retry-After (`APP/exception/IntakeBusyException.java`).
 2. `IntakeSpaceGate.full` (`API/intake/IntakeSpaceGate.java:75-90`): below stop % on any storage root or the database budget → stop; resume only above resume % and when everything is measurable; measured at most every 5 s.
 3. `IntakeRefusals.beforeBodyWrite` (`API/intake/IntakeRefusals.java:53-78`): every 4xx error body (not 401/404/405/429, not LV-AUT) of a POST to machine routes or manual `/api/v1/packages[/{id}/(documents|submit)]` is counted in `intake_refusals` (`INF/intake/JdbcIntakeRefusals.java:31-43`, own transaction).
 

@@ -192,6 +192,8 @@ Inventory row numbers (`#n`) show where each code comes from.
 | LV-AUT-008 | Integration client not allowed | The source system's client isn't linked to an enabled connection for this entity, or is using another connection's case. | Not allowed | IT Admin | 403 | 254, 255, 256, 257, 258, 259, 260, 270 |
 | LV-AUT-009 | Sign-in didn't complete | The browser's sign-in with the login system failed part way. | Not allowed | Person, IT Admin | — | 277 |
 | LV-AUT-010 | Feature not switched on | This feature isn't switched on for your entity. | Set-up | Platform Ops | 403 | 262, 309, 279 |
+| LV-AUT-011 | Certificate came from an unknown address | A sender certificate was passed on by an address that isn't one of the configured proxies, so the request was refused. | Not allowed | IT Admin | 403 | task 0309b |
+| LV-AUT-012 | Sender certificate not accepted | This connection needs the sender's certificate as well as its sign-in, and none came, or it isn't on the connection's list, or it has expired. | Not allowed | IT Admin | 403 | task 0309b |
 
 ### LIC: licence (001–009)
 
@@ -248,7 +250,7 @@ Inventory row numbers (`#n`) show where each code comes from.
 | LV-SYS-016 | Server just started | A LexaVault server started or stopped a moment ago, so documents are not stored for a few seconds. | Waiting | Nobody | 503 | 0125 |
 | LV-SYS-017 | Saving the work failed | The database refused to save part of the work. This is a LexaVault fault, not an outage. IT has the details. | Stopped | IT Admin | 500 | 0150 |
 
-**Totals:** INT 45 · SCN 21 · PRC 12 · AI 8 · RED 5 · REV 9 · DLV 15 · AUT 10 · LIC 4 · CFG 11 · SYS 9 = **149 codes** (none reserved: LV-DLV-009 and LV-DLV-015 are given by the export jobs, task 0143 corrected their marks; LV-INT-027 is in use since task 0067). *(The first version said 124; the tables then held 129. Eight codes were added on 2026-11-21 after task 0025; LV-INT-028 and LV-INT-029 on 2026-11-22 by task 0038, for the case limits; LV-RED-005 by task 0044; LV-PRC-010 by task 0053; LV-PRC-011 by task 0112; LV-INT-045 by task 0110; LV-INT-036 and 037 by task 0063; LV-AI-008 by task 0064; LV-SYS-010 to 014 by task 0060; LV-SCN-022 and LV-CFG-012 to 015 by task 0061; LV-INT-038 and 039 by task 0293; LV-PRC-012 by task 0297.)*
+**Totals:** INT 45 · SCN 21 · PRC 12 · AI 8 · RED 5 · REV 9 · DLV 15 · AUT 12 · LIC 4 · CFG 11 · SYS 9 = **151 codes** (none reserved: LV-DLV-009 and LV-DLV-015 are given by the export jobs, task 0143 corrected their marks; LV-INT-027 is in use since task 0067). *(The first version said 124; the tables then held 129. Eight codes were added on 2026-11-21 after task 0025; LV-INT-028 and LV-INT-029 on 2026-11-22 by task 0038, for the case limits; LV-RED-005 by task 0044; LV-PRC-010 by task 0053; LV-PRC-011 by task 0112; LV-INT-045 by task 0110; LV-INT-036 and 037 by task 0063; LV-AI-008 by task 0064; LV-SYS-010 to 014 by task 0060; LV-SCN-022 and LV-CFG-012 to 015 by task 0061; LV-INT-038 and 039 by task 0293; LV-PRC-012 by task 0297.)*
 
 ## 3. Rows with no code on purpose
 

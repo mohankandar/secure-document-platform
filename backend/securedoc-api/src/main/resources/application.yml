@@ -111,6 +111,13 @@ securedoc:
       # From this many waiting jobs the watched folder and polling check half as often and take half as much; from twice as
       # many a quarter, from four times as many an eighth.
       long-queue: ${SECUREDOC_INTAKE_PACING_LONG_QUEUE:200}
+    client-certificate:
+      # Task 0309b: the front end (proxy) checks a sender's client certificate and passes it on, URL-escaped PEM, in this
+      # header, on the two sender paths only. LexaVault reads the header only from these proxy addresses (single
+      # addresses or ranges such as 10.0.0.0/24, written as numbers, not names). Empty, the default: never read, and a
+      # request carrying the header is refused (LV-AUT-011).
+      trusted-proxies: ${SECUREDOC_INTAKE_CLIENT_CERTIFICATE_TRUSTED_PROXIES:}
+      header: ${SECUREDOC_INTAKE_CLIENT_CERTIFICATE_HEADER:X-Client-Cert}
   logging:
     environment: ${SECUREDOC_ENVIRONMENT:production}
     # Task 0273: this server's name. Empty: the host name and the port (host-8080), so servers on one machine differ.

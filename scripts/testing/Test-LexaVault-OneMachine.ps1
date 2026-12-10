@@ -92,6 +92,19 @@ try {
     Check ($t -match 'location /actuator/ \{\s*return 404;' -and $t -match 'proxy_next_upstream error timeout http_502 http_503;') 'the sample''s closed /actuator/ and its no-repeat rule stay' $t
     foreach ($a in @($example.api)) { Check ((Set-UpstreamServerDown $t "127.0.0.1:$($a.port)" $true).Count -eq 1) "the rolling patch finds $($a.name) on one line (task 0284)" }
     Check ((New-OneMachineNginxConf ($sample -replace 'listen 443 ssl;', 'listen 8443 ssl;') $example).Refusals -join ' ' -match 'listen 443 found 0') 'a changed sample is refused, not guessed'
+    # Task 0309b: senders' client certificates. Off unless front.senderCa is given; a header from outside never passes.
+    Check ($t -match '(?m)^    # ssl_client_certificate ' -and $t -match '(?m)^    # ssl_verify_client optional;' -and $t -notmatch '(?m)^    ssl_verify_client') 'without front.senderCa nginx asks no sender for a certificate' $t
+    Check ($t -match '(?s)location /api/ \{[^}]*proxy_set_header X-Client-Cert "";') 'on /api/ a certificate header sent from outside is cleared' $t
+    Check ($t -match '(?s)location ~ \^/api/v1/\(external-intakes\|scanner-intakes\)\(/\|\$\) \{[^}]*proxy_set_header X-Client-Cert \$lexavault_sender_cert;' -and ([regex]::Matches($t, 'X-Client-Cert \$lexavault_sender_cert')).Count -eq 1) 'only the two sender paths pass a certificate on' $t
+    Check ($t -match '(?s)map \$ssl_client_verify \$lexavault_sender_cert \{\s*SUCCESS \$ssl_client_escaped_cert;\s*default "";') 'nginx passes on only a certificate it checked itself' $t
+    Check (-not (Get-ApiServerSettings $example $example.api[0] $signin).Contains('SECUREDOC_INTAKE_CLIENT_CERTIFICATE_TRUSTED_PROXIES')) 'without front.senderCa the app reads no certificate header'
+    $withCa = $example | ConvertTo-Json -Depth 10 | ConvertFrom-Json
+    $withCa.front | Add-Member -NotePropertyName senderCa -NotePropertyValue 'C:\LexaVaultCluster\tls\senders-ca.pem'
+    $c = New-OneMachineNginxConf $sample $withCa
+    Check ($c.Refusals.Count -eq 0 -and $c.Text -match '(?m)^    ssl_client_certificate "C:/LexaVaultCluster/tls/senders-ca\.pem";' -and $c.Text -match '(?m)^    ssl_verify_client optional;') 'with front.senderCa nginx checks senders against that CA bundle' ($c.Refusals -join "`n")
+    Check ((Get-ApiServerSettings $withCa $withCa.api[0] $signin).SECUREDOC_INTAKE_CLIENT_CERTIFICATE_TRUSTED_PROXIES -eq '127.0.0.1') 'with front.senderCa the app takes the header from this machine''s nginx only'
+    $badCa = $withCa | ConvertTo-Json -Depth 10 | ConvertFrom-Json; $badCa.front.senderCa = 'C:\tls\ca.pem;evil'
+    Check (((Read-OneMachineSettings (Write-Json $badCa (Join-Path $work 'bad-ca.json'))).Refusals -join ' ') -match 'front\.senderCa') 'a senderCa path with ; is refused'
     $servers = New-OneMachineRollingServers $example | ConvertFrom-Json
     Check (@($servers.servers).Count -eq 3 -and $servers.servers[1].address -eq '127.0.0.1:18182' -and $servers.servers[1].jar -match 'api-2\\lexavault\.jar$') 'the rolling patch''s servers file lists the three servers, each with its own jar'
 
