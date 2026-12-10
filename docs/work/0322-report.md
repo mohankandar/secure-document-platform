@@ -64,7 +64,24 @@ The first two frontend runs stopped at my own mistakes (the 600px breakpoint and
 
 - **Review: A's `because` sentence (0318)** is not on this branch (0318 is a separate branch). It will be shown as is once 0318 is in `next`; this is a small follow-up.
 - **Review: names of data-only kinds** already read well: `sensitiveTypeName` turns an unknown key into words ("Medical record number"), and A's 0317 names CARD_EXPIRY in `words.ts`. Reviewers have no right to `GET /business-admin/kinds`. Names from the language pack in Review come with the list's languages (A, 0317 step 2).
-- **Design question 2 (entities that never saved)** is still open. The review notice asks them to review; storing their current settings once at upgrade waits for the design chat.
+- **Design question 2 (entities that never saved)**: answered yes by the design chat (22:16) and built; see the section below.
 - The audit detail's "presets on / list version" words: today's from/to values already carry the packs, so nothing was added.
 
-No schema change. No new dependency. No other product's name or behaviour in code.
+No schema change (changelog 121 below is data only). No new dependency. No other product's name or behaviour in code.
+
+## Follow-up: design question 2, settings kept at upgrade (design chat 9 Dec 2026 22:16)
+
+**What changed:** changelog `121-policy-kept-at-upgrade.xml` is data only. At upgrade, each entity without a stored sensitive-data policy gets today's effective settings stored once:
+- the policy row with the table's defaults;
+- one catalog row per kind with the kinds list's `default`, which is the behaviour with the switch off: SSN, date of birth, card number, credit score, national ID, CVV and PIN on, the rest off, style "remove fully", card expiry off;
+- one audit record by the system, with the same detail a person's save writes plus `reason=kept-at-upgrade`.
+
+So the kinds-list switch's new suggestions reach new entities only. `policyReviewed` stays false while the upgrade's record is the only policy change, so the screen still asks these entities to review until a person saves. It reads the policy's audit history (`BusinessAdminConfigurationService.withAuditQuery`). An entity that had saved before is left alone.
+
+**Why a changeset and not a startup job:** creating an entity stores no policy. A job at every start could not tell an entity that existed before the upgrade from one created after it, and would freeze new entities to the old defaults. A Liquibase change set runs exactly once, at the upgrade, on every server. Changelog 070 did the same for its own change. 121 is included right after 119, not at the end, so the roll-back counts are unchanged. A precondition marks it run on a new database, where 070's table does not exist yet at that place and there are no entities.
+
+**Tests:**
+- `PolicyKeptAtUpgradePostgresTest` (2): a new database marks it run. On a database with entities, the one that never saved gets exactly the switch-off defaults: every policy column, every catalog kind, and the audit detail word for word as `keptAtUpgradeDetail` writes it. The one that had saved is unchanged and gets no record.
+- `BusinessAdminConfigurationServiceTest` (+2): kept at upgrade isn't a review and a person's save is; the detail format.
+
+**Proof:** `cd backend; mvn -o -B -Pdev-build verify -pl securedoc-domain,securedoc-application,securedoc-infrastructure,securedoc-scan-bridge,securedoc-api` with `LEXAVAULT_TEST_PG_URL` set to C's throwaway PostgreSQL (`lexavault-0307-pg`): BUILD SUCCESS, domain 226, application 1,218, scan bridge 149, infrastructure 445 (3 skipped), API 1,461 (10 skipped), 0 failed (`PolicyKeptAtUpgradePostgresTest` 2). `python docs/architecture/maps/check-refs.py .`: 0 broken. No frontend change, so no frontend run. The data dictionary is unchanged (no table or column changed).

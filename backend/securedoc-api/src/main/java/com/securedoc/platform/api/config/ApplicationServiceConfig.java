@@ -456,12 +456,15 @@ public class ApplicationServiceConfig {
             ReportingConfigurationRepository reportingConfigurationRepository,
             AuditService auditService,
             com.securedoc.platform.application.port.out.ListKindSettings listKindSettings,
+            AuditQueryPort auditQueryPort,
             @org.springframework.beans.factory.annotation.Value(
                     "${securedoc.detection.kinds-list.enabled:false}") boolean kindsListEnabled) {
         // Task 0317: the data-only kinds of the kinds list are switched by key, only with the kinds-list switch on.
+        // Task 0322 Q2: the audit history tells settings kept at upgrade (changelog 121) from a person's save.
         return new BusinessAdminConfigurationService(
                 caseFieldSettings, tenantRedactionPolicyRepository, tenantLifecyclePolicyRepository,
-                reportingConfigurationRepository, auditService).withListKinds(listKindSettings, kindsListEnabled);
+                reportingConfigurationRepository, auditService).withListKinds(listKindSettings, kindsListEnabled)
+                .withAuditQuery(auditQueryPort);
     }
 
     /** Task 0079. */

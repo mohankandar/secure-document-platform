@@ -55,6 +55,8 @@
     <include file="db/changelog/113-finding-value-fingerprint.xml"/>
     <!-- Task 0317: document_packages.kinds_list_version (which kinds list searched the case); after 113, not at the end. -->
     <include file="db/changelog/119-case-kinds-list-version.xml"/>
+    <!-- Task 0322 Q2: data only, each entity without a stored policy keeps today's settings; after 119, not at the end (marked run on a new database). -->
+    <include file="db/changelog/121-policy-kept-at-upgrade.xml"/>
     <include file="db/changelog/014-integration-connection-foundation.xml"/>
     <include file="db/changelog/015-external-machine-intake.xml"/>
     <include file="db/changelog/016-polling-ingestion.xml"/>

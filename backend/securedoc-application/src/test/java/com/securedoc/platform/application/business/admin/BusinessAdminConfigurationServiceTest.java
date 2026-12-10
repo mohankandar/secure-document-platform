@@ -170,14 +170,51 @@ class BusinessAdminConfigurationServiceTest {
         assertFalse(service.policyReviewed(TenantId.generate()), "another entity is not reviewed by this save");
     }
 
+    @Test
+    void settingsKeptAtUpgradeAskForAReviewUntilAPersonSaves() {
+        // Task 0322 Q2: changelog 121 stored today's settings for an entity that never saved, audited as the system.
+        TenantId tenant = TenantId.generate();
+        List<com.securedoc.platform.application.audit.query.AuditRecordSummary> log = new ArrayList<>();
+        java.util.Map<TenantId, TenantRedactionPolicy> stored = new java.util.HashMap<>();
+        BusinessAdminConfigurationService service = service(new TestCaseFields(), stored, log);
+        stored.put(tenant, TenantRedactionPolicy.defaults(tenant));
+        log.add(new com.securedoc.platform.application.audit.query.AuditRecordSummary("1",
+                "00000000-0000-0000-0000-000000000000", "SENSITIVE_DATA_POLICY_CHANGED", "SensitiveDataPolicy",
+                tenant.toString(), "SUCCESS", "c", BusinessAdminConfigurationService.keptAtUpgradeDetail(
+                        TenantRedactionPolicy.defaults(tenant)), java.time.Instant.now()));
+        assertFalse(service.policyReviewed(tenant), "kept at upgrade is not a review");
+
+        service.updateSensitiveDataPolicy(tenant, ActorId.generate(), CorrelationId.generate(),
+                Set.of(com.securedoc.platform.domain.finding.EntityType.SSN), 0.9, ReviewMode.UNCERTAIN_ONLY, false);
+        assertTrue(service.policyReviewed(tenant), "a person's save is");
+
+        // An entity that saved before 0322 (stored, a person's record or none kept) stays reviewed.
+        TenantId earlier = TenantId.generate();
+        stored.put(earlier, TenantRedactionPolicy.defaults(earlier));
+        assertTrue(service.policyReviewed(earlier));
+    }
+
+    @Test
+    void theKeptAtUpgradeDetailIsAnOrdinaryPolicyDetailWithItsMark() {
+        String detail = BusinessAdminConfigurationService.keptAtUpgradeDetail(TenantRedactionPolicy.defaults(TenantId.generate()));
+        assertTrue(detail.startsWith("Sensitive-data policy changed: enabledCount="), detail);
+        assertTrue(detail.endsWith(", previous=none, reason=kept-at-upgrade"), detail);
+    }
+
     private FieldDefinition numericContract(TestCaseFields definitions, TenantId tenant) {
         return definitions.add(tenant, FieldSpec.builder("contract_number", "Contract Number", FieldType.NUMBER)
                 .pattern("[0-9]+").exactLength(12).required(true).primary(true).searchable(true).displayOrder(1));
     }
 
     private BusinessAdminConfigurationService service(TestCaseFields definitions) {
+        return service(definitions, new java.util.HashMap<>(), null);
+    }
+
+    /** With {@code log}: the audit records the service writes are read back by its audit query (task 0322 Q2). */
+    private BusinessAdminConfigurationService service(TestCaseFields definitions,
+                                                      java.util.Map<TenantId, TenantRedactionPolicy> saved,
+                                                      List<com.securedoc.platform.application.audit.query.AuditRecordSummary> log) {
         TenantRedactionPolicyRepository policies = new TenantRedactionPolicyRepository() {
-            private final java.util.Map<TenantId, TenantRedactionPolicy> saved = new java.util.HashMap<>();
             public Optional<TenantRedactionPolicy> findByTenantId(TenantId tenantId) { return Optional.ofNullable(saved.get(tenantId)); }
             public void save(TenantRedactionPolicy policy) { saved.put(policy.tenantId(), policy); }
         };
@@ -190,7 +227,15 @@ class BusinessAdminConfigurationServiceTest {
             public ReportingConfiguration findByTenantId(TenantId tenantId) { return value; }
             public void save(TenantId tenantId, ReportingConfiguration configuration) { value = configuration; }
         };
-        return new BusinessAdminConfigurationService(definitions.settings(), policies, lifecycle, reporting, new AuditService(record -> { }));
+        if (log == null) {
+            return new BusinessAdminConfigurationService(definitions.settings(), policies, lifecycle, reporting, new AuditService(record -> { }));
+        }
+        AuditService audit = new AuditService(r -> log.add(new com.securedoc.platform.application.audit.query.AuditRecordSummary(
+                r.id().toString(), r.actorId().value().toString(), r.action().name(), r.resourceType(), r.resourceId(),
+                r.outcome().name(), r.correlationId().value().toString(), r.detail(), r.timestamp())));
+        return new BusinessAdminConfigurationService(definitions.settings(), policies, lifecycle, reporting, audit)
+                .withAuditQuery(filter -> log.stream().filter(r -> r.resourceId().equals(filter.tenantId().toString())
+                        && r.action().equals(filter.action())).toList());
     }
 
 }
