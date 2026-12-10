@@ -184,16 +184,19 @@ public final class ExportJobService {
 
     /**
      * Jobs whose claim ran out (a server stopped mid-export) go back to READY; that counts as an attempt. A job whose
-     * claim has run out the maximum number of times goes to NEEDS_IT with LV-PRC-008.
+     * claim has run out the maximum number of times goes to NEEDS_IT with LV-PRC-008. Task 0301 (F2): a claim that ran
+     * out with the rest of its server (the server stopped) uses no attempt, up to {@code maxWithServer} in a row.
      */
     public int releaseExpiredClaims() {
         // Task 0048: export jobs only; Text/Find/Redact jobs are released by their own workers.
-        List<PipelineJob> released = jobs.releaseExpiredClaims(EXPORT_STAGES, settings.maxAttempts(),
-                LvErrorCode.PRC_008.code(), 100);
+        List<PipelineJob> released = jobs.releaseExpiredClaims(EXPORT_STAGES,
+                new PipelineJobRepository.ClaimRelease(settings.maxAttempts(), settings.maxWithServer(),
+                        settings.together(), LvErrorCode.PRC_008.code()), 100);
         for (PipelineJob job : released) {
             CorrelationId correlationId = CorrelationId.generate();
             auditStatus(job, PipelineJobStatus.RUNNING, job.status(), job.attempts(), job.lastLvCode(),
-                    "CLAIM_EXPIRED", ExportJobQueue.SYSTEM_ACTOR, correlationId);
+                    job.lastDetail() == null ? "CLAIM_EXPIRED" : job.lastDetail(), ExportJobQueue.SYSTEM_ACTOR,
+                    correlationId);
             if (job.status() == PipelineJobStatus.NEEDS_IT) {
                 toItQueue(job, LvErrorCode.PRC_008.code(), LvErrorCode.PRC_008, null, correlationId);
             }

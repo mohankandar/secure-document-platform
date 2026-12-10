@@ -56,7 +56,7 @@ Paths are relative to `/tmp/sdp`. Short forms used below:
 6. LV-DLV-005 → destination NEEDS_IT + job NEEDS_IT (:798-801, `destinationNeedsIt` :989).
 7. Anything else → NEEDS_IT with its code (:802); first NEEDS_IT of a destination+code opens one incident and one `EXPORT_JOB_NEEDS_IT_NOTIFICATION` audit; later ones join the group (`toItQueue` :1028).
 8. A resend that fails → NEEDS_IT with LV-DLV-015, the real code kept as detail (:805-812).
-9. Claim ran out (server stopped) → back to READY counting one attempt; at `maxAttempts` (3) → NEEDS_IT LV-PRC-008 (`releaseExpiredClaims` :193).
+9. Claim ran out alone → back to READY counting one attempt; at `maxAttempts` (3) → NEEDS_IT LV-PRC-008 (`releaseExpiredClaims` :190). Task 0301: claims of one server process that ran out together (the server stopped) → READY using no attempt; NEEDS_IT LV-PRC-008 only at `maxWithServer` (6) in a row.
 
 ### Flow D. People and IT acting on export jobs (API `api/pipeline/ExportJobController.java`)
 1. "Waiting for you" list grouped by destination (`waitingForYou` :267; task 0137: total and counts per code from SQL, at most 500 jobs listed per destination, the screen says "Showing 500 of N") → Send again for chosen jobs (`resend` :342: claims WAITING_FOR_YOU jobs, runs one attempt now, in the request thread) or "Resend all" for a destination (`resendAll` :364: back to READY with `resend=true`, oldest first).
@@ -222,6 +222,7 @@ Screens (frontend, read only for callers): `frontend/securedoc-ui/src/studio/adm
 | `…export-jobs.rate-limit-default-wait-ms` (60 s), `…rate-limit-recovery-ms` (10 min) | :1449-1450 | 429 handling | IN USE |
 | `…export-jobs.all-unreachable-window-ms` (2 min) | :1451 | network alert window | IN USE |
 | `…export-jobs.max-attempts` (3) | :1440 | claim expiries before LV-PRC-008 | IN USE |
+| `…export-jobs.max-claim-expiries` (6) | :1628 | task 0301: claims that ran out with their server, in a row, before LV-PRC-008 | IN USE |
 | `…export-jobs.probe-interval-ms` (5 min) | :1442 | paused/alert check interval | IN USE |
 | `…export-jobs.claim-lease-ms` (2 min) | :1443 | claim lease; also leftover quiet time base | IN USE |
 | `…export-jobs.workers-per-destination` (4) | :1444 | per-destination cap; total = max(8, this) but real count from ProcessingCapacity (task 0067) | IN USE |
