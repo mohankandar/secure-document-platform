@@ -43,9 +43,19 @@ The fix is on `feature/0301-restart-proof`:
 | `git add -N . && python docs/architecture/maps/check-refs.py .` | 0 broken |
 | `bash scripts/ci/check-product-names.sh` | clean |
 
-F2 still stands from the code: `JdbcPipelineJobRepository.RELEASE_EXPIRED_SQL` stops the case with LV-PRC-008 at
-`stage-jobs.max-attempts` (3) claims run out. R2 runs again with the fixed kit to show it. The fix design is a draft in
-`docs/work/0301-f2-design.md` until then.
+## R2 again with the fixed kit: F2 shown (B, 05:40)
+
+- Three stops, each after a new claim of REDACT job `cf77ad3b` (10:31:32, 10:33:35, 10:35:36Z).
+- At the three stops, 4, 7 and 6 stage jobs were running.
+- `cf77ad3b` ended **NEEDS_IT, attempts 3, claim expiries 3, LV-PRC-008**, and its case (6 documents) stopped:
+  delivered 0, Review 77, stopped 17 (R0's 11 + 6).
+- Unaccounted 0, doubles 0, reconciled.
+- Two bystander jobs ended DONE with 2 of their 3 tries used by restarts alone.
+- Files: `C:\dev\lexavault\lambda-results\run-0301\out\r0301-r2b*`.
+
+**F2 is confirmed: three restarts stop an innocent case.** The fix design, with this evidence, is in
+`docs/work/0301-f2-design.md`. Recommended: a job is blamed only when its claim runs out alone. When the server
+goes down, nothing is blamed; a separate cap stops a poison job. No schema change.
 
 **Not tested yet:** a stop during EXPORT. The stand-in AI sends every case to Review, so nothing is exported. That
 needs a set that delivers (as proposed, or a Review approval step).
