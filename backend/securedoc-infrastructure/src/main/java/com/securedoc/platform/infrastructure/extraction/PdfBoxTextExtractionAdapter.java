@@ -173,7 +173,9 @@ public class PdfBoxTextExtractionAdapter implements TextExtractionPort {
         float pageWidth = mediaBox.getWidth();
         float pageHeight = mediaBox.getHeight();
 
-        PositionCapturingStripper stripper = new PositionCapturingStripper(pageWidth, pageHeight);
+        // Task 0324 part 2: with turned text on, the turned glyphs are read once, by TurnedText, as lines; the ordinary
+        // reading (one or two characters a line, or pieces at 270°) leaves them out, so no unlabelled copy of a value stays.
+        PositionCapturingStripper stripper = new PositionCapturingStripper(pageWidth, pageHeight, turnedText);
         stripper.setStartPage(i);
         stripper.setEndPage(i);
         stripper.getText(document);
@@ -213,9 +215,26 @@ public class PdfBoxTextExtractionAdapter implements TextExtractionPort {
         private final List<TextSpan> spans = new ArrayList<>();
         private final StringBuilder captured = new StringBuilder();
 
-        PositionCapturingStripper(float pageWidth, float pageHeight) throws IOException {
+        private final boolean leaveTurned;
+        private int pageTurn;
+
+        PositionCapturingStripper(float pageWidth, float pageHeight, boolean leaveTurned) throws IOException {
             this.pageWidth = pageWidth;
             this.pageHeight = pageHeight;
+            this.leaveTurned = leaveTurned;
+        }
+
+        @Override
+        protected void startPage(org.apache.pdfbox.pdmodel.PDPage page) throws IOException {
+            pageTurn = page.getRotation();
+            super.startPage(page);
+        }
+
+        @Override
+        protected void processTextPosition(TextPosition text) {
+            // Task 0324 part 2: a turned glyph is TurnedText's (read there as a line, its box where it is printed).
+            if (leaveTurned && TurnedText.turned(text, pageTurn)) return;
+            super.processTextPosition(text);
         }
 
         @Override
