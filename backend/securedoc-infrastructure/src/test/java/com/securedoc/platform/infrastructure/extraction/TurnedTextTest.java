@@ -69,7 +69,10 @@ class TurnedTextTest {
         byte[] pdf = page(angle, 300, 400, 0);
         PageText on = read(pdf, true);
         assertTrue(onOneLine(on.text(), "SSN 412-55-7531"), "turned " + angle + "°: the label and the number on one line");
-        assertTrue(on.text().startsWith(read(pdf, false).text()), "the page's own text first, unchanged");
+        // Task 0324 part 2: the upright text first; the turned glyphs are read once, as the turned line, and no longer
+        // also in pieces in the page's own text (before: "the page's own text first, unchanged").
+        assertTrue(on.text().startsWith(BODY), "the upright text first");
+        assertEquals(1, on.text().split("412-55-7531", -1).length - 1, "the turned number read once: " + on.text());
     }
 
     @Test

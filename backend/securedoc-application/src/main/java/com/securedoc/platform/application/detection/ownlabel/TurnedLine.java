@@ -9,15 +9,19 @@ import java.util.List;
  * the label search works in the page's rows: a turned line's words stand one above the other there, so no word is
  * "before it on its row" and the SSN went to a person (STRONG_SHAPE_NO_LABEL).
  *
- * <p>A text line is <b>turned</b> when its words run more down (or up) the page than across it: from its first word's
- * middle to its last word's, the distance down is more than the distance across (at least two words, real boxes), and
- * its words are turned themselves: every word of three characters or more is taller than it is wide (one at least). Such
+ * <p>A text line is <b>turned</b> when, from its first word's middle to its last word's, it does not read left to right
+ * (more than {@value #STRAIGHT_DEGREES}° off: down or up the page at 90° or 270°, right to left upside down at 180°;
+ * at least two words, real boxes), and its words are turned themselves: every word of three characters or more is
+ * longer along the line than across it (taller than wide down or up the page, wider than tall at 180°). Such
  * a line is set upright: each word's box is projected on the line's own direction (reading order, first to last word)
  * and across it, and the line becomes a page of its own words alone, one row, in reading order. The label search then
  * reads it as it reads a straight row, both sides of the value. Nothing of the page outside that line is read for it
  * (a caption above, a previous page's foot): those places mean nothing for a turned note. In memory only.</p>
  */
 final class TurnedLine {
+
+    /** Within this many degrees of reading left to right, a line is straight. */
+    static final double STRAIGHT_DEGREES = 30.0;
 
     private TurnedLine() {
     }
@@ -45,17 +49,27 @@ final class TurnedLine {
         PageWord last = line.get(line.size() - 1);
         double dx = (last.left() + last.width() / 2) - (first.left() + first.width() / 2);
         double dy = last.centre() - first.centre();
-        if (Math.abs(dy) <= Math.abs(dx)) return null;
-        // Its words are turned too: each of three characters or more is taller than wide (one at least). A page's text
-        // line can hold upright words at different heights (a cell's value under its label); that is no turned line.
+        // Reading left to right (within 30°): a straight line, read as rows are.
+        double length = Math.hypot(dx, dy);
+        if (!(length > 0) || dx / length >= Math.cos(Math.toRadians(STRAIGHT_DEGREES))) return null;
+        // Its words are turned too: each of three characters or more is longer along the line than across it (one at
+        // least). A page's text line can hold upright words at different heights (a cell's value under its label):
+        // they run down the page but are wide, so that is no turned line.
+        boolean down = Math.abs(dy) > Math.abs(dx);
         int turnedWords = 0;
         for (PageWord w : line) {
             if (w.text().length() < 3) continue;
-            if (w.height() <= w.width()) return null;
+            if (down ? w.height() <= w.width() : w.width() <= w.height()) return null;
             turnedWords++;
         }
         if (turnedWords == 0) return null;
-        double length = Math.hypot(dx, dy);
+        if (!down) {
+            // Right to left (upside down): one row, every word's middle within a word's height of the first's; a line
+            // whose words wrap onto a row further down and left is no upside-down line.
+            for (PageWord w : line) {
+                if (Math.abs(w.centre() - first.centre()) > Math.max(w.height(), first.height())) return null;
+            }
+        }
         double ux = dx / length;
         double uy = dy / length;
         // Across the line: the reading direction turned a quarter clockwise (upright text reads right, its "down" is +y).

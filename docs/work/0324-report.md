@@ -27,7 +27,27 @@ There is no switch of its own. Turned lines exist only through 0300's switch (`s
 
 My first version left out the second condition (the words themselves turned). `Task0191CaptionBelowTest` then failed: a test page's text line can hold upright words at different heights. The condition was added, and that test passes.
 
-Not changed: at 270°, PDFBox's ordinary reading also writes the note into the page's own text, in pieces ("S|S|N| ... 1948 ok / K|T"), and that copy still goes to a person. The owner's note is at 90°. If a 270° case matters, it needs its own small task.
+## Part 2: every turn, every reading path (design chat 9 Dec 22:06)
+
+The design chat asked for 270° and 180° to be read like 90°, in every reading path, as a general rule. Two gaps closed:
+
+1. **270°: a second, unlabelled copy.** PDFBox's ordinary reading also wrote the note into the page's own text, in pieces ("S|S|N| 536-72-1948 ok / K|T"), and that copy went to a person. Now, with turned text on, the ordinary reading leaves turned glyphs out (`PositionCapturingStripper.processTextPosition`, with the same rule as `TurnedText`, now `TurnedText.turned`). They are read once, as the turned line. With the switch off, the page's own text is as before.
+2. **180°: a right-to-left line.** An upside-down line reads right to left on the page with wide words, so the first rule (down or up the page, tall words) did not see it. `TurnedLine` now takes any line that does not read left to right (more than 30° off). Each word of three characters or more must be longer along the line than across it. A right-to-left line must also be a single row, so words that wrap onto a row further down and left are not taken.
+
+A test changed its expectation, deliberately: `TurnedTextTest.aTurnedNoteIsReadAsWordsOnOneLineWhenOn` asserted "the page's own text first, unchanged" with the switch on. It now asserts that the upright text comes first and that the turned number is read exactly once. Part 2 changes exactly that behaviour.
+
+Part 2 tests (`Task0324TurnedLabelTest`): the generator's page with the note at 90°, 180° and 270°. Each angle is checked in both reading paths: by OCR (docTR's own reading of that page, read 9 Dec on 8765, plus `HiddenNativeText.with`), and by the page's own text alone. Results:
+
+- With "SSN" before the value: one SSN, covered.
+- Without a label: one SSN, STRONG_SHAPE_NO_LABEL (a person), as before.
+- At 180°, docTR reads the upside-down number as "8161-22-989", which is no SSN shape.
+
+Red before part 2 (the three changed files taken back to `e500104b`, then restored): 180° and 270° failed, 90° passed.
+
+Part 2 commands, from `backend/`:
+
+- `mvn -o -q -T 2 -Pdev-build -pl securedoc-application,securedoc-infrastructure -am test -Dtest='Task0324TurnedLabelTest,TurnedTextTest,TurnedTextVerificationTest,Task0191CaptionBelowTest'`: green after the `TurnedTextTest` change above.
+- `mvn -o -T 2 -Pdev-build -pl securedoc-api -am test`: exit 0. Domain 215, application 1,191, infrastructure 503 (109 skipped), API 1,447 (201 skipped), 0 failed.
 
 No other product's name or behaviour in code.
 
