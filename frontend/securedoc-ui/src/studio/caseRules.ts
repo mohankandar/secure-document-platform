@@ -103,14 +103,20 @@ export function deliveryLabel(delivery: { destinationLabel?: string | null; sour
 }
 
 /**
- * Task 0117 (a): what a supervisor may do with one split-document delivery in the case panel. The server refuses a
- * delivery that needs technical attention (IT retries it in Support) and one that is on its way; "again" sends a
- * delivered one a second time and asks first.
+ * Task 0310 (R14): a routed (split) document is never sent again from LexaVault, so the case panel only says where
+ * each delivery is. Resends are done by hand from the document store; IT reconciles a "maybe received" in Support.
  */
-export function deliverySendAction(status: string): 'send' | 'again' | null {
-  if (status === 'PENDING' || status === 'RETRY_PENDING') return 'send';
-  if (status === 'DELIVERED') return 'again';
-  return null;
+export function deliveryStateWords(status: string): string {
+  switch (status) {
+    case 'DELIVERED': return 'Delivered';
+    case 'PENDING': return 'Waiting to send';
+    case 'DELIVERING': return 'Sending';
+    case 'RETRY_PENDING': return 'Not received; LexaVault tries again';
+    case 'UNCONFIRMED': return 'Maybe received; IT is checking';
+    case 'RECONCILED': return 'Closed by IT';
+    case 'ATTENTION_REQUIRED': return 'Needs IT';
+    default: return 'Needs IT';
+  }
 }
 
 /* ---------- Task 0048: where a case is in processing (case panel) ---------- */

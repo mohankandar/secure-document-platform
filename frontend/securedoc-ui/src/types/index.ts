@@ -218,6 +218,17 @@ export interface RoutingDestinationOption {
   healthStatus: string;
 }
 
+/** Task 0307 (R12): which cases a rule may route. */
+export type RuleScope = 'LIVE_ONLY' | 'MIGRATION_ONLY' | 'BOTH';
+/** Task 0307 (R12): what an intake source brings. */
+export type IntakeType = 'LIVE' | 'MIGRATION';
+export interface SourceIntakeType {
+  sourceKey: string;
+  name: string;
+  kind: string;
+  intakeType: IntakeType;
+}
+
 export interface RoutingRule {
   ruleId: string;
   destinationLabel: string;
@@ -226,6 +237,7 @@ export interface RoutingRule {
   scanRegion: RoutingScanRegion;
   destinationConnectionId: string;
   enabled: boolean;
+  appliesTo: RuleScope;
 }
 
 export interface RoutingRuleRequest {
@@ -235,6 +247,7 @@ export interface RoutingRuleRequest {
   scanRegion: RoutingScanRegion;
   destinationConnectionId: string;
   enabled: boolean;
+  appliesTo?: RuleScope;
 }
 
 export interface DerivedDelivery {
@@ -246,7 +259,8 @@ export interface DerivedDelivery {
   markerType?: RoutingMarkerType;
   markerValue?: string;
   pageNumbers: number[];
-  status: 'PENDING' | 'DELIVERING' | 'RETRY_PENDING' | 'DELIVERED' | 'ATTENTION_REQUIRED' | string;
+  /** Task 0310: UNCONFIRMED (maybe received; IT reconciles) and RECONCILED (closed by IT). */
+  status: 'PENDING' | 'DELIVERING' | 'RETRY_PENDING' | 'DELIVERED' | 'ATTENTION_REQUIRED' | 'UNCONFIRMED' | 'RECONCILED' | string;
   attemptCount: number;
   failureCategory?: string;
   /** Task 0025: the LV code for failureCategory, when the server sends it. */
@@ -254,6 +268,8 @@ export interface DerivedDelivery {
   retryable: boolean;
   destinationReference?: string;
   deliveredAt?: string;
+  /** Task 0310: the routed document's own id (its idempotency key), to find it at the destination. Never a file name. */
+  sourceDerivedDocumentId?: string | null;
   /** Only in the attention list: the case's main ID (for example the loan number), when the case has one. */
   primaryIdentifierLabel?: string | null;
   primaryIdentifierValue?: string | null;
@@ -719,6 +735,12 @@ export type IntegrationAuthenticationType = 'NONE' | 'BASIC' | 'API_KEY' | 'JWT'
 export type IntegrationAcknowledgementMode = 'NONE' | 'HTTP_SUCCESS' | 'DESTINATION_RECEIPT' | 'DURABLE_FILE_WRITE' | 'SOURCE_PICKUP_ACK' | 'SUBMISSION_ACK';
 export type IntegrationPollingScheduleType = 'INTERVAL' | 'DAILY';
 
+/** Task 0310 (R14): how a routed-document destination is asked, so a document is never delivered twice. */
+export interface DerivedDeliveryChecks {
+  expectContinue: boolean;
+  presence: { method: 'GET' | 'HEAD'; path: string; present: number[]; absent: number[] } | null;
+}
+
 export interface IntegrationConnection {
   connectionId: string;
   name: string;
@@ -731,6 +753,8 @@ export interface IntegrationConnection {
   endpoint?: string | null;
   /** Task 0110: host names allowed to be internal or plain http. Absent from an older server: none. */
   allowedHosts?: string[];
+  /** Task 0310: a routed-document destination's checks; null or absent when none. */
+  derivedChecks?: DerivedDeliveryChecks | null;
   fileShareRoot?: string | null;
   secretConfigured: boolean;
   timeoutSeconds: number;
@@ -803,6 +827,8 @@ export interface IntegrationConnectionRequest {
   endpoint?: string;
   /** Task 0110: host names allowed to be internal or plain http; absent keeps the stored ones. */
   allowedHosts?: string[];
+  /** Task 0310: a routed-document destination's checks; absent keeps the stored ones. */
+  derivedChecks?: DerivedDeliveryChecks;
   fileShareRoot?: string;
   secretReference?: string;
   clearSecretReference?: boolean;
@@ -874,7 +900,30 @@ export interface TechnicalExceptionItem {
 
 /** Task 0021: the watched folder's settings (Tenant IT). */
 /** Task 0293: how a watched folder's trigger file is found and read. Paths and words only, never a value. */
-export type TriggerFileFormat = 'LEXAVAULT_JSON' | 'JSON' | 'XML' | 'MARKER';
+export type TriggerFileFormat = 'LEXAVAULT_JSON' | 'JSON' | 'XML' | 'MARKER' | 'DELIMITED' | 'KEY_VALUE' | 'FIXED_WIDTH' | 'XLSX';
+
+/** Task 0304: one row per document (the rows agree on the case's fields), or one row for the case. */
+export type TriggerRows = 'PER_DOCUMENT' | 'ONE_ROW';
+
+/** Task 0304: how a DELIMITED, FIXED_WIDTH, XLSX or KEY_VALUE file is cut into values. */
+export interface TriggerLayout { delimiter?: string | null; header?: boolean; rows?: TriggerRows; listSeparator?: string | null }
+
+/** Task 0304: when a drop is ready. */
+export type TriggerReadinessMode = 'TRIGGER' | 'MANIFEST_AND_MARKER' | 'LOCK_WHILE_WRITING';
+export interface TriggerReadiness { mode: TriggerReadinessMode; pattern?: string | null; settleSeconds?: number }
+
+/** Task 0304: one field an example held. A value that looks sensitive comes as its shape only (sample null). */
+export interface FoundTriggerField { name: string; path: string; repeated: boolean; sample: string | null; shape: string; group: string | null }
+
+/** Task 0304: what "Start from an example" found. */
+export interface TriggerDiscovery {
+  format: TriggerFileFormat;
+  layout: TriggerLayout;
+  rows: number;
+  fields: FoundTriggerField[];
+  filesPath: string | null;
+  fileNamePath: string | null;
+}
 
 export interface TriggerMapping {
   /** Null: the installed default (read-only when sent). */
@@ -894,6 +943,9 @@ export interface TriggerMapping {
   entityCheckValue?: string | null;
   restoredFrom?: number | null;
   createdAt?: string | null;
+  /** Task 0304 (null or missing: the defaults). */
+  layout?: TriggerLayout | null;
+  readiness?: TriggerReadiness | null;
 }
 
 /** required: required or Primary (0293: a drop without it is refused). */
@@ -908,6 +960,11 @@ export interface TriggerMappingTestResult {
   level: string | null;
   files: string[];
   notFound: string[];
+  /**
+   * Task 0304: when names were sent, whether a drop holding them would be taken now (waiting null) or why it waits:
+   * trigger, marker, lock, or two-triggers (refused). settleSeconds above 0: taken once nothing has changed that long.
+   */
+  drop?: { waiting: 'trigger' | 'marker' | 'lock' | 'two-triggers' | null; settleSeconds: number } | null;
 }
 
 export interface WatchedFolderSettings {
@@ -991,7 +1048,11 @@ export interface DailyReport {
   versions?: DailyVersions | null;
   /** Task 0115: cases of the period whose files were deleted before they were delivered. */
   notDeliveredFilesDeleted?: number;
+  /** Task 0310: routed documents made in the period, by where they stand now; absent from an older server. */
+  routed?: DailyRouted | null;
 }
+
+export interface DailyRouted { delivered: number; retrying: number; maybeReceived: number; needsIt: number; reconciled: number }
 
 export interface DailyVersions { laterBatches: number; newVersions: number; skippedCopies: number }
 
@@ -1430,4 +1491,30 @@ export interface EntityWatchedFolderStatus {
   lastRunAt?: string | null;
   lastOutcome: string;
   lastResult?: { discovered: number; waitingForTrigger: number; accepted: number; rejected: number; duplicates: number; outcome?: string | null } | null;
+}
+
+/** Task 0308: a migration work list (Admin, Integrations, a polling source marked Migration). */
+export type WorkListState = 'RUNNING' | 'PAUSED' | 'CANCELLED' | 'DONE';
+
+export interface WorkListCounts {
+  rows: number; waiting: number; fetching: number; fetched: number; notFound: number; skipped: number; refused: number;
+  failed: number; duplicates: number; left: number;
+}
+
+export interface WorkList {
+  id: string; name: string; state: WorkListState; atATime: number; windowStart: string; windowEnd: string;
+  slowSeconds: number; fetchAgainEvenIfMigrated: boolean; createdAt: string; updatedAt: string; counts: WorkListCounts;
+}
+
+/** What is sent to check or upload a list: the file as base64 and where its two fields are. */
+export interface WorkListUpload {
+  name: string; fileBase64: string; format: TriggerFileFormat; layout?: { delimiter?: string | null; header: boolean } | null;
+  rowsPath?: string | null; contractNumber: string; entityId: string; atATime: number; windowStart: string; windowEnd: string;
+  slowSeconds: number; fetchAgainEvenIfMigrated: boolean;
+}
+
+/** What a check or an upload found (listId null for a check). Contract numbers: IT only. */
+export interface WorkListCheck {
+  listId: string | null; rows: number; toFetch: number; otherEntity: number; noContractNumber: number; duplicates: number;
+  preview: { row: number; contractNumber: string | null; entityId: string | null }[];
 }

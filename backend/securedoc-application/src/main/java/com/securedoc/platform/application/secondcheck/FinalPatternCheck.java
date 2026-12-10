@@ -191,14 +191,24 @@ public final class FinalPatternCheck {
      * @param pagesReread        task 0119: pages read again with OCR (and the vision model where it reads them)
      */
     public record Result(int pagesChecked, int pagesSkipped, List<Finding> pagesToCheck,
-                         Set<Integer> leftOnCheckedPages, int pagesReread) {
+                         Set<Integer> leftOnCheckedPages, int pagesReread, Set<Integer> readClean) {
         public Result(int pagesChecked, int pagesSkipped, List<Finding> pagesToCheck) {
-            this(pagesChecked, pagesSkipped, pagesToCheck, Set.of(), 0);
+            this(pagesChecked, pagesSkipped, pagesToCheck, Set.of(), 0, Set.of());
         }
 
+        public Result(int pagesChecked, int pagesSkipped, List<Finding> pagesToCheck, Set<Integer> leftOnCheckedPages,
+                      int pagesReread) {
+            this(pagesChecked, pagesSkipped, pagesToCheck, leftOnCheckedPages, pagesReread, Set.of());
+        }
+
+        /**
+         * Task 0316: {@code readClean} is the pages read again (OCR, and vision where it reads them) on which no reader
+         * held anything at all, before any held item was set aside for a waiting finding or a person's earlier word.
+         */
         public Result {
             pagesToCheck = List.copyOf(pagesToCheck);
             leftOnCheckedPages = Set.copyOf(leftOnCheckedPages);
+            readClean = Set.copyOf(readClean);
         }
 
         public String auditDetail() {
@@ -432,7 +442,30 @@ public final class FinalPatternCheck {
                 byReader.getOrDefault(Reader.OCR_RULES, 0), byReader.getOrDefault(Reader.VISION, 0), wideHeld[0],
                 leftOnChecked.size(),
                 (System.nanoTime() - started) / 1_000_000L);
-        return new Result(stored.size(), skipped, toCheck, leftOnChecked, reread.size());
+        // Task 0316: read again, and nothing held on the page by any reader (the strictest sense of clean).
+        Set<Integer> readClean = new java.util.TreeSet<>(reread);
+        readClean.removeAll(byPage.keySet());
+        return new Result(stored.size(), skipped, toCheck, leftOnChecked, reread.size(), readClean);
+    }
+
+    /**
+     * Task 0316: a SHA-256 of each named page's image (as the vision reading sees it) in the file; a page that cannot be
+     * drawn has none, and so counts as changed (read again). Never the page's text or a value.
+     */
+    public Map<Integer, String> imageFingerprints(SecondCheck.Finished file, Set<Integer> pages) {
+        Map<Integer, String> out = new TreeMap<>();
+        if (images == null || pages == null) return out;
+        for (int page : pages) {
+            try (InputStream in = file.open()) {
+                byte[] png = images.render(in, page, com.securedoc.platform.application.port.out.VisionModelPort
+                        .IMAGE_LONG_SIDE).png();
+                java.security.MessageDigest sha = java.security.MessageDigest.getInstance("SHA-256");
+                out.put(page, java.util.HexFormat.of().formatHex(sha.digest(png)));
+            } catch (IOException | RuntimeException | java.security.NoSuchAlgorithmException notDrawn) {
+                // Fail closed: no fingerprint, the page is read again.
+            }
+        }
+        return out;
     }
 
     /** Task 0165 (item 3): which reader of the finished file raised an alarm; logged as a code. */

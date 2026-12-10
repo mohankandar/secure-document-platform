@@ -154,6 +154,31 @@ public class LocalRuleBasedDetectionAdapter implements SensitiveDataDetectionPor
         ownLabelRule.withDateRole(on);
     }
 
+    /**
+     * Task 0295 (context layer, hold 4): a value split over two lines after its own label whose joined characters pass
+     * the kind's own check is covered ({@code securedoc.detection.context-layer.enabled}, default off; named on
+     * STARTUP_SETTINGS).
+     */
+    @org.springframework.beans.factory.annotation.Autowired
+    public void contextLayer(
+            @org.springframework.beans.factory.annotation.Value("${securedoc.detection.context-layer.enabled:false}")
+            boolean on) {
+        ownLabelRule.withContextLayer(on);
+    }
+
+    /**
+     * Task 0302: the zone check reads OCR's usual misreadings of a zone's fillers (a lower-case letter or a mark, one or
+     * two fillers dropped or added at a line's end, one lone letter in an optional-data field) back as fillers; every
+     * check digit must still pass ({@code securedoc.detection.mrz-check.ocr-tolerant.enabled}, default off; named on
+     * STARTUP_SETTINGS).
+     */
+    @org.springframework.beans.factory.annotation.Autowired
+    public void mrzOcrTolerant(
+            @org.springframework.beans.factory.annotation.Value("${securedoc.detection.mrz-check.ocr-tolerant.enabled:false}")
+            boolean on) {
+        ownLabelRule.withMrzOcrTolerant(on);
+    }
+
     @Override
     public DetectionOutput detect(List<PageInput> pages) {
         List<DetectedEntity> entities = new ArrayList<>();

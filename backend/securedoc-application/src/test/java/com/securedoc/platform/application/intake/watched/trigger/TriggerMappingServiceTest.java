@@ -136,6 +136,34 @@ class TriggerMappingServiceTest {
     }
 
     @Test
+    void task0304TestSaysWhetherADropWithTheseNamesWouldBeTakenNowOrWait() {
+        TriggerFileRule rule = new TriggerFileRule(Format.XML, "batch.xml", Map.of("contract_number", "/P/N"), null,
+                null, null, null, null, Map.of(), null, Map.of(), null, null, null,
+                new TriggerFileRule.Readiness(TriggerFileRule.ReadinessMode.MANIFEST_AND_MARKER, "*.done", 60));
+        answer = new TriggerFileReading(null, null, Map.of("contract_number", "4471200981"), null, null, null, List.of());
+        var waits = service.test(tenant, "connection:x", rule, "<P/>".getBytes(), List.of("a.pdf", "batch.xml"));
+        assertFalse(waits.drop().takenNow());
+        assertEquals("marker", waits.drop().waiting());
+        var taken = service.test(tenant, "connection:x", rule, "<P/>".getBytes(),
+                List.of("a.pdf", "batch.xml", "batch.xml.done"));
+        assertTrue(taken.drop().takenNow());
+        assertEquals(60, taken.drop().settleSeconds(), "taken once nothing has changed for the settle time");
+        assertNull(service.test(tenant, "connection:x", rule, "<P/>").drop(), "no names sent: no drop answer");
+        assertTrue(store.rows.isEmpty(), "Test stores nothing");
+        assertTrue(audits.isEmpty());
+    }
+
+    @Test
+    void task0304TooManyDropNamesOrATooLongNameIsRefused() {
+        List<String> many = new ArrayList<>();
+        for (int i = 0; i <= TriggerMappingService.MAX_DROP_NAMES; i++) many.add("f" + i + ".pdf");
+        assertThrows(ValidationException.class,
+                () -> service.test(tenant, "connection:x", xml("/P/N"), new byte[0], many));
+        assertThrows(ValidationException.class, () -> service.test(tenant, "connection:x", xml("/P/N"), new byte[0],
+                List.of("x".repeat(TriggerMappingService.MAX_DROP_NAME + 1))));
+    }
+
+    @Test
     void testGivesARefusalsCode() {
         answer = TriggerFileReading.refused(IntakeRejectionCode.WRONG_ENTITY, "entityCheck");
         var result = service.test(tenant, "connection:x", xml("/P/N"), "<P/>");
@@ -150,6 +178,47 @@ class TriggerMappingServiceTest {
                 null, "/P/Handling", Map.of("RUSH", "LOW"), null, Map.of(), "/E", "NORTH");
         assertEquals(List.of("entityCheck", "files", "priority"), TriggerMappingService.changed(a, b));
         assertEquals(List.of("none"), TriggerMappingService.changed(a, a));
+    }
+
+    // ---- task 0304 ----
+
+    @Test
+    void testTakesTheSamplesOwnBytes() {
+        byte[][] seen = new byte[1][];
+        TriggerMappingService bytes = new TriggerMappingService(store, (rule, content) -> {
+            seen[0] = content;
+            return answer;
+        }, t -> fields.service().active(t), new AuditService(audits::add), null, "manifest.json");
+        byte[] sample = {'P', 'K', 3, 4, 0, (byte) 0xFF};
+        bytes.test(tenant, "connection:x", xml("/P/N"), sample);
+        assertArrayEquals(sample, seen[0], "an .xlsx is read as it was sent, never as text");
+    }
+
+    @Test
+    void discoverHandsTheExampleToTheDiscoveryAndStoresNothing() {
+        TriggerFileDiscoveryPort.Discovery found = new TriggerFileDiscoveryPort.Discovery(Format.KEY_VALUE,
+                TriggerFileRule.Layout.NONE, 0, List.of(new TriggerFileDiscoveryPort.FoundField("contract", "contract",
+                        false, null, "10 digits", null)), null, null);
+        TriggerMappingService discovering = new TriggerMappingService(store, (rule, content) -> answer,
+                t -> fields.service().active(t), new AuditService(audits::add), null, "manifest.json", example -> found);
+        assertSame(found, discovering.discover(tenant, "connection:x", "contract=4471200981".getBytes()));
+        assertTrue(store.rows.isEmpty());
+        assertTrue(audits.isEmpty(), "like Test: the example is never audited");
+        assertThrows(ValidationException.class, () -> discovering.discover(tenant, "connection:x", new byte[0]));
+        assertThrows(ValidationException.class, () -> discovering.discover(tenant, "connection:x",
+                new byte[TriggerFileReaderPort.MAX_BYTES + 1]));
+        assertThrows(ValidationException.class, () -> service.discover(tenant, "connection:x", new byte[] {1}),
+                "without a discovery: refused, never guessed");
+    }
+
+    @Test
+    void changedNamesTheLayoutAndTheReadiness() {
+        TriggerFileRule a = new TriggerFileRule(Format.DELIMITED, "*.csv", Map.of(), null, null, null, null, null,
+                Map.of(), null, Map.of(), null, null, new TriggerFileRule.Layout(",", true, null, null), null);
+        TriggerFileRule b = new TriggerFileRule(Format.DELIMITED, "*.csv", Map.of(), null, null, null, null, null,
+                Map.of(), null, Map.of(), null, null, new TriggerFileRule.Layout(";", true, null, null),
+                new TriggerFileRule.Readiness(TriggerFileRule.ReadinessMode.MANIFEST_AND_MARKER, "*.ok", 0));
+        assertEquals(List.of("layout", "readiness"), TriggerMappingService.changed(a, b));
     }
 
     /** In memory, insert only. */

@@ -78,6 +78,28 @@ public final class RedactionRecordService {
         this.pdf = Objects.requireNonNull(pdf);
     }
 
+    private com.securedoc.platform.application.port.out.CaseIntakeTypes intakeTypes;
+    private com.securedoc.platform.application.port.out.RoutingRuleRepository routingRules;
+
+    /**
+     * Task 0307 (R12, owner Q4): a migration case's record says 'routing: skipped: migration' when split routing will
+     * leave out live-only rules. Worked out here as the routing filter does (routing runs after this record is written).
+     */
+    public RedactionRecordService withRouting(com.securedoc.platform.application.port.out.CaseIntakeTypes intakeTypes,
+                                              com.securedoc.platform.application.port.out.RoutingRuleRepository routingRules) {
+        this.intakeTypes = Objects.requireNonNull(intakeTypes);
+        this.routingRules = Objects.requireNonNull(routingRules);
+        return this;
+    }
+
+    /** Live-only rules a migration case leaves out; 0 for a live case or with no routing wired. */
+    private int liveRulesLeftOut(TenantId tenantId, PackageId packageId) {
+        if (intakeTypes == null) return 0;
+        if (intakeTypes.of(tenantId, packageId) != com.securedoc.platform.domain.intake.IntakeType.MIGRATION) return 0;
+        return (int) routingRules.findEnabledByTenantId(tenantId).stream()
+                .filter(r -> !r.appliesTo(com.securedoc.platform.domain.intake.IntakeType.MIGRATION)).count();
+    }
+
     /**
      * A document's records, newest delivery first, for the entity the person is signed in to. Empty with
      * {@code documentKnown} true: the document is the entity's but has no record (delivered before task 0294, or not
@@ -141,12 +163,21 @@ public final class RedactionRecordService {
     public int writeAtDelivery(TenantId tenantId, PackageId packageId, int exportCycle, String destination,
                                Instant deliveredAt, List<Delivered> delivered) {
         List<AuditRecordSummary> rows;
+        int leftOut;
         try {
             java.util.Set<String> wanted = new java.util.HashSet<>(CHECKS);
             wanted.addAll(PERSON_ROWS);
             rows = audit.caseRecords(tenantId, packageId.toString(), wanted);
         } catch (RuntimeException e) {
             log.error("REDACTION_RECORD_NOT_WRITTEN package={} cycle={} reason=AUDIT_READ_FAILED type={}",
+                    packageId, exportCycle, e.getClass().getSimpleName());
+            return 0;
+        }
+        try {
+            leftOut = liveRulesLeftOut(tenantId, packageId);
+        } catch (RuntimeException e) {
+            // Task 0307: never a record that leaves out a routing skip it should show: 'not recorded' instead.
+            log.error("REDACTION_RECORD_NOT_WRITTEN package={} cycle={} reason=ROUTING_READ_FAILED type={}",
                     packageId, exportCycle, e.getClass().getSimpleName());
             return 0;
         }
@@ -157,7 +188,7 @@ public final class RedactionRecordService {
                 records.add(build(tenantId, packageId, exportCycle, destination, deliveredAt, d,
                         findings.findByDocumentIdAndTenantId(d.documentId(), tenantId), rows, Instant.now(),
                         kindsListVersions == null ? null : kindsListVersions.of(tenantId, packageId).orElse(null),
-                        settings(tenantId, deliveredAt)));
+                        settings(tenantId, deliveredAt), leftOut));
                 written++;
             } catch (RuntimeException e) {
                 // The document is delivered; the record view then says 'not recorded' for it (never made up).
@@ -216,7 +247,7 @@ public final class RedactionRecordService {
                                  Instant deliveredAt, Delivered d, List<Finding> documentFindings,
                                  List<AuditRecordSummary> caseRows, Instant now) {
         return build(tenantId, packageId, exportCycle, destination, deliveredAt, d, documentFindings, caseRows, now,
-                null);
+                null, 0);
     }
 
     /**
@@ -227,7 +258,7 @@ public final class RedactionRecordService {
                                  Instant deliveredAt, Delivered d, List<Finding> documentFindings,
                                  List<AuditRecordSummary> caseRows, Instant now, String kindsListVersion) {
         return build(tenantId, packageId, exportCycle, destination, deliveredAt, d, documentFindings, caseRows, now,
-                kindsListVersion, null);
+                kindsListVersion, null, 0);
     }
 
     /** As above; {@code settings} (task 0322), when known, is written as {@code settings: {kindsOn, presetsOn}}. */
@@ -235,6 +266,32 @@ public final class RedactionRecordService {
                                  Instant deliveredAt, Delivered d, List<Finding> documentFindings,
                                  List<AuditRecordSummary> caseRows, Instant now, String kindsListVersion,
                                  Settings settings) {
+        return build(tenantId, packageId, exportCycle, destination, deliveredAt, d, documentFindings, caseRows, now,
+                kindsListVersion, settings, 0);
+    }
+
+    /** As above; {@code routingRulesLeftOut} > 0 adds 'routing: skipped: migration' (task 0307); 0 adds nothing. */
+    static RedactionRecord build(TenantId tenantId, PackageId packageId, int exportCycle, String destination,
+                                 Instant deliveredAt, Delivered d, List<Finding> documentFindings,
+                                 List<AuditRecordSummary> caseRows, Instant now, int routingRulesLeftOut) {
+        return build(tenantId, packageId, exportCycle, destination, deliveredAt, d, documentFindings, caseRows, now,
+                null, null, routingRulesLeftOut);
+    }
+
+    /** Both: the kinds list version (task 0317) and the routing rules left out (task 0307). */
+    static RedactionRecord build(TenantId tenantId, PackageId packageId, int exportCycle, String destination,
+                                 Instant deliveredAt, Delivered d, List<Finding> documentFindings,
+                                 List<AuditRecordSummary> caseRows, Instant now, String kindsListVersion,
+                                 int routingRulesLeftOut) {
+        return build(tenantId, packageId, exportCycle, destination, deliveredAt, d, documentFindings, caseRows, now,
+                kindsListVersion, null, routingRulesLeftOut);
+    }
+
+    /** All three: the kinds list version (0317), the settings in force (0322) and the routing rules left out (0307). */
+    static RedactionRecord build(TenantId tenantId, PackageId packageId, int exportCycle, String destination,
+                                 Instant deliveredAt, Delivered d, List<Finding> documentFindings,
+                                 List<AuditRecordSummary> caseRows, Instant now, String kindsListVersion,
+                                 Settings settings, int routingRulesLeftOut) {
         String document = d.documentId().toString();
         Map<String, String> names = new HashMap<>();
         for (AuditRecordSummary r : caseRows) {
@@ -266,6 +323,10 @@ public final class RedactionRecordService {
             settings.presetsOn().stream().sorted().forEach(json::value);
             json.close(']');
             json.close('}');
+        }
+        if (routingRulesLeftOut > 0) {
+            json.field("routing", "skipped: migration");
+            json.field("routingRulesLeftOut", routingRulesLeftOut);
         }
 
         json.array("items");
@@ -315,6 +376,12 @@ public final class RedactionRecordService {
                 deliveredAt, RedactionRecord.FORMAT_VERSION, body, sha256(body), now);
     }
 
+    /** Task 0318: the kind's name in the kinds list (its key when the list has none). */
+    public static String kindName(Finding f) {
+        return com.securedoc.platform.domain.kinds.KindsList.builtIn().kind(f.kind())
+                .map(com.securedoc.platform.domain.kinds.KindsList.Kind::name).orElse(f.kind());
+    }
+
     private static void item(Json json, Finding f, Map<String, String> names) {
         json.open();
         json.field("page", f.location().pageNumber());
@@ -332,6 +399,12 @@ public final class RedactionRecordService {
         json.field("shown", f.status() == FindingStatus.DISMISSED ? null : f.redactionStyle().name());
         json.field("foundBy", f.origin().encodePaths());
         json.field("detector", f.detectorSource().detectorName());
+        // Task 0318: the evidence record (names and numbers only) and its reason sentence, when recorded.
+        if (f.evidence() != null) {
+            json.field("evidence", f.evidence().encode());
+            json.field("because", com.securedoc.platform.application.detection.kinds.EvidenceWords.because(kindName(f),
+                    f.evidence()));
+        }
         FindingPlacement p = f.placement();
         if (p != null) {
             json.field("reader", p.reader().name());

@@ -111,11 +111,18 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
  * covered values read with detection's reading and, under python, places vision items on the python reading of the
  * finished page too, as the app does now) or {@code off} (as a python round ran before 0228); task 0266:
  * {@code REPLAY_CLEAN_UP} {@code on} (under python: the service cleans each page before reading it) or {@code off}
- * (default). Test-set documents only.</p>
+ * (default); task 0295: {@code REPLAY_CONTEXT_LAYER} {@code on} (the context layer's confirm step, in detection and
+ * the rules) or {@code off} (default), with {@code REPLAY_CONTEXT_REGIONS} {@code docling} (table cells from
+ * {@code REPLAY_CONTEXT_REGIONS_URL}, default {@code http://127.0.0.1:8786}) or {@code reader-lines} (default);
+ * task 0300: {@code REPLAY_TURNED_TEXT} {@code on} (default, as the app; turned text read as words, in detection's reading and in
+ * the verification of the redacted copy) or {@code off}. Test-set documents only.</p>
  */
 class PageReplayTool {
 
     private static final ObjectMapper JSON = JsonMapper.builderWithJackson2Defaults().build();
+
+    /** Task 0300: REPLAY_TURNED_TEXT, for the reading and for the verification of the redacted copy. */
+    private boolean turnedText;
     private static final Set<EntityType> BENCHMARK_KINDS = EnumSet.of(EntityType.BANK_ROUTING_NUMBER,
             EntityType.BANK_ACCOUNT_NUMBER, EntityType.DRIVERS_LICENSE_NUMBER, EntityType.PASSPORT_NUMBER,
             EntityType.EIN, EntityType.ITIN, EntityType.CREDIT_SCORE);
@@ -170,10 +177,16 @@ class PageReplayTool {
             reading.setCleanUp(env("REPLAY_CLEAN_UP", "off").equalsIgnoreCase("on"));
             tesseract = new TesseractOcrAdapter(ocrSettings, reading);
         }
-        HybridPdfTextExtractionAdapter reader = new HybridPdfTextExtractionAdapter(new PdfBoxTextExtractionAdapter(),
-                tesseract, ocrSettings);
+        // Task 0300: REPLAY_TURNED_TEXT=on reads turned text as words, as the app's switch does.
+        turnedText = env("REPLAY_TURNED_TEXT", "on").equalsIgnoreCase("on");
+        HybridPdfTextExtractionAdapter reader = new HybridPdfTextExtractionAdapter(
+                new PdfBoxTextExtractionAdapter().withTurnedText(turnedText), tesseract, ocrSettings);
         TextExtractionPort onlyThesePages = new OnlyPages(reader, pages);
         LocalRuleBasedDetectionAdapter rules = new LocalRuleBasedDetectionAdapter();
+        // Task 0295: the context layer as the app's switches set it.
+        boolean contextLayer = env("REPLAY_CONTEXT_LAYER", "off").equalsIgnoreCase("on");
+        boolean doclingCells = env("REPLAY_CONTEXT_REGIONS", "reader-lines").equalsIgnoreCase("docling");
+        rules.contextLayer(contextLayer);
         Path answers = ai.equals("recorded") ? Path.of(env("REPLAY_ANSWERS", "")).toAbsolutePath() : null;
         if (answers != null && !Files.isDirectory(answers)) {
             throw new IllegalArgumentException("REPLAY_ANSWERS is not a folder of an earlier bundle: " + answers);
@@ -213,6 +226,11 @@ class PageReplayTool {
                 event -> { }, new AuditService(record -> { }), null,
                 visionModel == null ? null : new SensitiveDataDetectionService.Vision(new Routes(),
                         new VisionPageReader(new Artifacts(), new Storage(), images, visionModel)));
+        detection.withContextLayer(contextLayer).withPageRegions(contextLayer && doclingCells
+                ? new com.securedoc.platform.infrastructure.regions.ReadingServicePageRegions(
+                        env("REPLAY_CONTEXT_REGIONS_URL", "http://127.0.0.1:8786"), Duration.ofSeconds(5),
+                        Duration.ofSeconds(60))
+                : null);
 
         DebugTrace.install(new DebugTraceWriter(out), true);
         try (DebugTrace.Scope ignored = DebugTrace.open(new DebugTrace.Target(caseRef, source.getFileName().toString()),
@@ -220,7 +238,8 @@ class PageReplayTool {
             DebugTrace.record(DebugTrace.DOCUMENT, "replay", DebugTrace.data("file", source.toString(),
                     "pages", List.copyOf(pages), "ai", ai, "answers", answers == null ? null : answers.toString(),
                     "kinds", policy.enabledEntityTypes().stream().map(Enum::name).sorted().toList(),
-                    "maskSsnLastFour", policy.maskSsnLastFour(), "vision", vision, "reading", python ? "PYTHON" : "STANDARD"));
+                    "maskSsnLastFour", policy.maskSsnLastFour(), "vision", vision, "reading", python ? "PYTHON" : "STANDARD",
+                    "contextLayer", contextLayer, "contextRegions", contextLayer && doclingCells ? "DOCLING" : "READER_LINES"));
             var command = DetectSensitiveDataCommand.of(document.id(), pkg.id(), tenantId, CorrelationId.generate());
             ReadingScope.using(python ? ReadingEngine.PYTHON : ReadingEngine.STANDARD, () -> {
                 detection.execute(command);
@@ -334,7 +353,8 @@ class PageReplayTool {
                 new com.securedoc.platform.application.redaction.service.DocumentRedactionService(new Documents(),
                         new Packages(), new Artifacts(), new Findings(), new Storage(),
                         new PdfBoxBurnFlatRedactionAdapter(tesseract),
-                        new com.securedoc.platform.infrastructure.redaction.PdfBoxRedactionVerificationAdapter(),
+                        new com.securedoc.platform.infrastructure.redaction.PdfBoxRedactionVerificationAdapter()
+                                .withTurnedText(turnedText),
                         new com.securedoc.platform.infrastructure.checksum.Sha256ChecksumAdapter(), event -> { },
                         new AuditService(record -> { }), new Policies(), reading)
                         .withNonProductionMark(() -> marked).withFinalCheck(check).withFindReading(findReading)

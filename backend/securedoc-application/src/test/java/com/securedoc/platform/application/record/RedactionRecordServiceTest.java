@@ -101,6 +101,21 @@ class RedactionRecordServiceTest {
     }
 
     @Test
+    void task0318_anItemCarriesItsEvidenceAndTheReason() {
+        List<Finding> found = new java.util.ArrayList<>(findings());
+        found.get(0).applyEvidence(com.securedoc.platform.domain.finding.CandidateEvidence.UNKNOWN
+                .withWordsFor(com.securedoc.platform.domain.finding.CandidateEvidence.WordsFor.OWN)
+                .withProof(com.securedoc.platform.domain.finding.CandidateEvidence.Proof.PASSED, "ssn-rules"));
+        String body = RedactionRecordService.build(TENANT, CASE, 1, "LOCAL_FOLDER", DELIVERED,
+                new RedactionRecordService.Delivered(DOC, 3, new Checksum("SHA-256", "ab".repeat(32)), 1234L),
+                found, caseRows(), DELIVERED, null).body();
+        assertTrue(body.contains("\"evidence\":\"e1;shape=UNKNOWN;proof=PASSED:ssn-rules;for=OWN;"), body);
+        assertTrue(body.contains("\"because\":\"its own Social Security Number label, a valid Social Security Number"
+                + " (ssn-rules)\""), body);
+        assertFalse(built().body().contains("\"evidence\""), "not recorded: no field");
+    }
+
+    @Test
     void task0317_theRecordNamesTheKindsListVersionThatSearchedTheCase() {
         String body = RedactionRecordService.build(TENANT, CASE, 1, "LOCAL_FOLDER", DELIVERED,
                 new RedactionRecordService.Delivered(DOC, 3, new Checksum("SHA-256", "ab".repeat(32)), 1234L),
@@ -226,6 +241,42 @@ class RedactionRecordServiceTest {
         assertThrows(NotFoundException.class, () -> fx.service.ofDocument(other, DOC));
         assertThrows(NotFoundException.class, () -> fx.service.pdf(other, DOC, null));
         assertTrue(fx.audited.isEmpty());
+    }
+
+    /** Task 0307 (R12, owner Q4): a migration case's record says routing was skipped; a live case's record is unchanged. */
+    @Test
+    void aMigrationCasesRecordSaysRoutingSkippedAndALiveCasesRecordIsUnchanged() {
+        com.securedoc.platform.domain.identity.IntegrationConnectionId place =
+                com.securedoc.platform.domain.identity.IntegrationConnectionId.generate();
+        Instant at = Instant.parse("2026-12-09T10:00:00Z");
+        var live = com.securedoc.platform.domain.routing.RoutingRule.create(TENANT, "ATL",
+                com.securedoc.platform.domain.routing.RoutingMarkerType.BARCODE, "TC-1",
+                com.securedoc.platform.domain.routing.RoutingScanRegion.BOTH, place, true, at);
+        var both = com.securedoc.platform.domain.routing.RoutingRule.create(TENANT, "ARCHIVE",
+                com.securedoc.platform.domain.routing.RoutingMarkerType.BARCODE, "TC-2",
+                com.securedoc.platform.domain.routing.RoutingScanRegion.BOTH, place, true,
+                com.securedoc.platform.domain.routing.RuleScope.BOTH, at);
+        com.securedoc.platform.application.port.out.RoutingRuleRepository rules =
+                proxy(com.securedoc.platform.application.port.out.RoutingRuleRepository.class,
+                        (name, args) -> name.equals("findEnabledByTenantId") ? List.of(live, both) : null);
+        RedactionRecordService.Delivered d = new RedactionRecordService.Delivered(DOC, 3, new Checksum("SHA-256", "ab".repeat(32)), 10L);
+
+        Fixture liveCase = new Fixture();
+        liveCase.service.withRouting((t, p) -> com.securedoc.platform.domain.intake.IntakeType.LIVE, rules)
+                .writeAtDelivery(TENANT, CASE, 1, "LOCAL_FOLDER", DELIVERED, List.of(d));
+        assertFalse(liveCase.stored.get(0).body().contains("routing"), "a live case's record has no routing field, as before");
+
+        Fixture migration = new Fixture();
+        migration.service.withRouting((t, p) -> com.securedoc.platform.domain.intake.IntakeType.MIGRATION, rules)
+                .writeAtDelivery(TENANT, CASE, 1, "LOCAL_FOLDER", DELIVERED, List.of(d));
+        String body = migration.stored.get(0).body();
+        assertTrue(body.contains("\"routing\":\"skipped: migration\""), body);
+        assertTrue(body.contains("\"routingRulesLeftOut\":1"), "the Both rule still applies");
+        assertFalse(body.contains("TC-1"), "no marker value");
+
+        Fixture failing = new Fixture();
+        assertEquals(0, failing.service.withRouting((t, p) -> { throw new IllegalStateException("db"); }, rules)
+                .writeAtDelivery(TENANT, CASE, 1, "LOCAL_FOLDER", DELIVERED, List.of(d)), "not recorded, never a record without the line");
     }
 
     /** In-memory record store, the document known only to TENANT, a PDF of two bytes. */

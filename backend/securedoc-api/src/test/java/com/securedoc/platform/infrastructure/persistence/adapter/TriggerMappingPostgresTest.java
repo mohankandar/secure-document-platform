@@ -131,6 +131,31 @@ class TriggerMappingPostgresTest {
     }
 
     @Test
+    void task0304LayoutAndReadinessReadBackInTheSameColumn() {
+        TenantId tenant = newTenant();
+        TriggerFileRule fixed = new TriggerFileRule(Format.FIXED_WIDTH, "*.txt",
+                Map.of("contract_number", "characters 1-10"), "characters 12-40", null, null, null, null, Map.of(), null,
+                Map.of(), null, null, new TriggerFileRule.Layout(null, true, TriggerFileRule.Rows.PER_DOCUMENT, ";"),
+                new TriggerFileRule.Readiness(TriggerFileRule.ReadinessMode.LOCK_WHILE_WRITING, "*.lck", 120));
+        mappings.add(tenant, "connection:d", fixed, null, null, Instant.now());
+        assertEquals(fixed, mappings.active(tenant, "connection:d").orElseThrow().rule());
+        assertEquals("FIXED_WIDTH", jdbc.queryForObject(
+                "SELECT format FROM watched_folder_trigger_mappings WHERE tenant_id = ? AND folder_key = 'connection:d'",
+                String.class, tenant.value()));
+    }
+
+    @Test
+    void task0304TheFormatColumnsCommentNamesTheFormatsSetUpFromAnExample() {
+        String comment = jdbc.queryForObject("SELECT col_description('watched_folder_trigger_mappings'::regclass, "
+                + "(SELECT attnum FROM pg_attribute WHERE attrelid = 'watched_folder_trigger_mappings'::regclass "
+                + "AND attname = 'format'))", String.class);
+        assertNotNull(comment);
+        for (Format f : Format.values()) {
+            assertTrue(comment.contains(f.name()), "comment names " + f);
+        }
+    }
+
+    @Test
     void theFoldersLevelIsKeptAndANewRowGetsTheDefault() {
         TenantId tenant = newTenant();
         new JpaWatchedFolderSettingsRepositoryAdapterAccess(context).save(tenant, "connection:c", SensitivityLevel.HIGHLY_CONFIDENTIAL);

@@ -121,6 +121,39 @@ class Task0313DetectionServiceTest {
                 + "\",\"contextText\":\"" + context + "\",\"confidence\":0.9}";
     }
 
+    /** Task 0298 (same-value copies) with 0313: a value held as a business number gives no copies. */
+    private boolean sameValue;
+
+    private static final String CONTRACT_WITH_COPY = CONTRACT + "filed 412-557-310 ref\n";
+
+    @Test
+    void withSameValueCopiesAHeldBusinessReferenceGivesNoCopy() throws Exception {
+        sameValue = true;
+        PAGES = List.of(CONTRACT_WITH_COPY);
+        startServer(NOTHING);
+        run(connector(), EnumSet.of(EntityType.SSN), true);
+        assertEquals(List.of(), values(EntityType.SSN), "no reference, no copy of it");
+
+        stop();
+        savedFindings.clear();
+        fingerprints = (tenant, digits) -> "k1:" + Integer.toHexString(digits.hashCode());
+        startServer(NOTHING);
+        run(connector(), EnumSet.of(EntityType.SSN), true);
+        assertEquals(List.of("412-55-7310"), values(EntityType.SSN), "with keys: the hold only, no copy");
+        assertFalse(savedFindings.stream().anyMatch(f -> "same-value".equals(f.detectorSource().detectorName())));
+    }
+
+    @Test
+    void withSameValueCopiesAndThisSwitchOffTheHeldValueGivesItsCopyAsBefore() throws Exception {
+        sameValue = true;
+        PAGES = List.of(CONTRACT_WITH_COPY);
+        startServer(NOTHING);
+        run(connector(), EnumSet.of(EntityType.SSN), false);
+        assertEquals(List.of("412-55-7310", "412-557-310"), values(EntityType.SSN), "0298 alone: the copy too");
+        assertTrue(savedFindings.stream().filter(f -> f.entityType() == EntityType.SSN)
+                .allMatch(f -> f.status() == FindingStatus.DETECTED), "a person decides both");
+    }
+
     @Test
     void offAnSsnShapedServiceReferenceIsHeldForAPerson() throws Exception {
         PAGES = List.of(CONTRACT);
@@ -248,7 +281,8 @@ class Task0313DetectionServiceTest {
                 events::add, new AuditService(auditRecords::add))
                 .withOtherLabelBeatsShape(on)
                 .withValueFingerprints(fingerprints)
-                .withDateRole(on);
+                .withDateRole(on)
+                .withSameValueCopies(sameValue);
         this.service = service;
         fixture();
         return service.execute(DetectSensitiveDataCommand.of(

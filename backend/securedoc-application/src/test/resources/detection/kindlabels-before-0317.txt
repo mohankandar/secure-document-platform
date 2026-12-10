@@ -1,6 +1,7 @@
 # Task 0317: KindLabels.ALL as task 0313 left it in code (phrase words joined by one space, then a tab, then its
 # kinds sorted, comma-separated; empty = the label of something else), in its order. Task0317LabelTablesTest checks
 # that the tables read from the language pack give the same phrases, kinds and order.
+# Round 13 (merge with next): the four captions task 0302 added in code after this file was written are added to it.
 social security number or itin	ITIN,SSN
 numero de seguro social	ITIN,SSN
 número de seguro social	ITIN,SSN
@@ -134,6 +135,7 @@ sec code	CVV
 pin code	PIN
 national id	NATIONAL_ID_NUMBER
 identity card	NATIONAL_ID_NUMBER
+ausweis nr	NATIONAL_ID_NUMBER
 reference number	
 ref no	
 transaction id	
@@ -278,6 +280,9 @@ personalausweis	NATIONAL_ID_NUMBER
 personalausweisnummer	NATIONAL_ID_NUMBER
 cedula	NATIONAL_ID_NUMBER
 cédula	NATIONAL_ID_NUMBER
+ausweisnummer	NATIONAL_ID_NUMBER
+documentnummer	NATIONAL_ID_NUMBER
+cic	NATIONAL_ID_NUMBER
 ref	
 reference	
 trans	

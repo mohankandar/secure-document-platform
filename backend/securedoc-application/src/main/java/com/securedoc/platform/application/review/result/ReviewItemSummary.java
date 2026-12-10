@@ -38,8 +38,22 @@ public record ReviewItemSummary(
            screen says typed, scan or photo; null for findings saved before 0105. A name, never a value. */
         String reader,
         /* Task 0317: the key of a data-only kind of the kinds list (the item is CUSTOM); null for every built-in kind. */
-        String kindKey
+        String kindKey,
+        /* Task 0318: the evidence record's codes (names and numbers only) and its reason sentence; null when not recorded. */
+        String evidence,
+        String because
 ) {
+    /** Before task 0318: no evidence record. */
+    public ReviewItemSummary(FindingId findingId, PackageId packageId, DocumentId documentId, String fileName,
+                             EntityType entityType, double confidence, int pageNumber, boolean hasBoundingBox,
+                             ReviewBoundingBoxSummary boundingBox, ReviewReason reason, ReviewFoundText foundText,
+                             java.util.List<String> foundBy, java.util.List<String> secondCheck, String pageCheck,
+                             String reasonCode, String labelWords, String reader, String kindKey) {
+        this(findingId, packageId, documentId, fileName, entityType, confidence, pageNumber, hasBoundingBox,
+                boundingBox, reason, foundText, foundBy, secondCheck, pageCheck, reasonCode, labelWords, reader, kindKey,
+                null, null);
+    }
+
     /** Before task 0317: no kind key. */
     public ReviewItemSummary(FindingId findingId, PackageId packageId, DocumentId documentId, String fileName,
                              EntityType entityType, double confidence, int pageNumber, boolean hasBoundingBox,
@@ -58,6 +72,11 @@ public record ReviewItemSummary(
     public ReviewItemSummary {
         foundBy = foundBy == null ? java.util.List.of() : java.util.List.copyOf(foundBy);
         secondCheck = secondCheck == null ? null : java.util.List.copyOf(secondCheck);
+    }
+
+    /** Task 0295: true review (nothing readable at the place) or system review (readable, not decided). */
+    public ReviewKind reviewKind() {
+        return ReviewKind.of(reasonCode, pageCheck, foundBy, foundText);
     }
 
     public ReviewItemSummary(FindingId findingId, PackageId packageId, DocumentId documentId, String fileName,
@@ -95,7 +114,7 @@ public record ReviewItemSummary(
     public ReviewItemSummary withFoundText(ReviewFoundText text) {
         return new ReviewItemSummary(findingId, packageId, documentId, fileName, entityType,
                 confidence, pageNumber, hasBoundingBox, boundingBox, reason, text, foundBy, secondCheck, pageCheck,
-                reasonCode, labelWords, reader, kindKey);
+                reasonCode, labelWords, reader, kindKey, evidence, because);
     }
 
     @Override

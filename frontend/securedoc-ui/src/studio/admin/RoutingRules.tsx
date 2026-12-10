@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import useSWR from 'swr';
 import { apiClient } from '../../api/client';
-import type { RoutingDestinationOption, RoutingMarkerType, RoutingRule, RoutingRuleRequest, RoutingScanRegion } from '../../types';
+import type { RoutingDestinationOption, RoutingMarkerType, RoutingRule, RoutingRuleRequest, RoutingScanRegion, RuleScope } from '../../types';
 import { errorMessage } from '../data';
 import { Notice, Spinner } from '../atoms';
 import { useToast } from '../toast';
 import { ConfirmDialog, Loading, SelectField, Sheet, TextField, Toggle } from './shared';
-import { ruleSentence } from './integrationRules';
+import { RULE_SCOPES, RULE_SCOPE_HINT, ruleSentence } from './integrationRules';
 import { useUnsavedWork } from '../unsavedWork';
 import { HelpTip } from './HelpTip';
 
@@ -15,7 +15,7 @@ type Draft = RoutingRuleRequest & { ruleId?: string };
 const MARKERS: [RoutingMarkerType, string][] = [['BARCODE', 'A barcode'], ['QR_CODE', 'A QR code'], ['TEXT_PATTERN', 'Text']];
 const REGIONS: [RoutingScanRegion, string][] = [['TOP_RIGHT', 'Top right'], ['BOTTOM_LEFT', 'Bottom left'], ['BOTH', 'Top right or bottom left']];
 
-const emptyDraft = (): Draft => ({ destinationLabel: '', markerType: 'TEXT_PATTERN', markerValue: '', scanRegion: 'TOP_RIGHT', destinationConnectionId: '', enabled: true });
+const emptyDraft = (): Draft => ({ destinationLabel: '', markerType: 'TEXT_PATTERN', markerValue: '', scanRegion: 'TOP_RIGHT', destinationConnectionId: '', enabled: true, appliesTo: 'LIVE_ONLY' });
 
 /**
  * Sending by barcode: each rule reads as a sentence ("Title pages: barcode “TITLE-001”, top right of the page →
@@ -44,7 +44,7 @@ export default function RoutingRules() {
     setFormError(null);
     void destinations.mutate();
     setDraft(rule
-      ? { ruleId: rule.ruleId, destinationLabel: rule.destinationLabel, markerType: rule.markerType, markerValue: rule.markerValue, scanRegion: rule.scanRegion, destinationConnectionId: rule.destinationConnectionId, enabled: rule.enabled }
+      ? { ruleId: rule.ruleId, destinationLabel: rule.destinationLabel, markerType: rule.markerType, markerValue: rule.markerValue, scanRegion: rule.scanRegion, destinationConnectionId: rule.destinationConnectionId, enabled: rule.enabled, appliesTo: rule.appliesTo ?? 'LIVE_ONLY' }
       : emptyDraft());
   };
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setDraft((d) => (d ? { ...d, [k]: v } : d));
@@ -147,6 +147,7 @@ export default function RoutingRules() {
             <SelectField label="Send to" value={draft.destinationConnectionId} options={destOptions}
               onChange={(v) => set('destinationConnectionId', v)}
               hint={currentUnavailable ? 'This place is switched off or gone. Choose one that is switched on before saving.' : 'The places are the connections listed above.'} />
+            <SelectField<RuleScope> label="Applies to" value={draft.appliesTo ?? 'LIVE_ONLY'} options={RULE_SCOPES} onChange={(v) => set('appliesTo', v)} hint={RULE_SCOPE_HINT} />
             <Toggle label="Switched on" checked={draft.enabled} onChange={(v) => set('enabled', v)} hint="Only rules that are switched on are used." />
             {formError && <Notice tone="danger">{formError}</Notice>}
           </div>

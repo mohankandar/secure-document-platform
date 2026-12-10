@@ -174,6 +174,14 @@ class EraseReplayDrillPostgresTest {
         assertEquals("1", one(of + liveCase + "'"));
     }
 
+    /** Task 0316: the erased case keeps no page readings; the live case keeps its own. */
+    private static void assertPageReadings(PackageId erasedCase, PackageId liveCase, boolean there) throws SQLException {
+        String of = "select count(*) from before_review_page_readings r join documents d on d.id = r.document_id"
+                + " where d.package_id = '";
+        assertEquals(there ? "1" : "0", one(of + erasedCase + "'"));
+        assertEquals("1", one(of + liveCase + "'"));
+    }
+
     private static void assertValues(String record, boolean there) throws SQLException {
         assertEquals(there ? "3" : "0", one("select count(*) from fld_value v join fld_record r on r.record_uuid = v.record_uuid"
                 + " where r.record_id = '" + record + "'"));
@@ -196,6 +204,10 @@ class EraseReplayDrillPostgresTest {
                         + " confidence, detector_name, status, detected_at, updated_at, value_fingerprint) values ('"
                         + UUID.randomUUID() + "', '" + ENTITY.value() + "', '" + document.value() + "', 'SSN', 1, 0, 11, 0.9,"
                         + " 'test', 'CONFIRMED', now(), now(), 'B:synthetic-fingerprint-" + pkg + "')");
+                // Task 0316: a page read clean before review, with its image fingerprint, in every case.
+                change("insert into before_review_page_readings (document_id, tenant_id, page_number, image_fingerprint,"
+                        + " read_at) values ('" + document.value() + "', '" + ENTITY.value() + "', 2, '"
+                        + "0".repeat(64) + "', now())");
                 for (ArtifactType type : List.of(ArtifactType.ORIGINAL, ArtifactType.EXTRACTED_TEXT, ArtifactType.REDACTED)) {
                     add(app, pkg, document, type);
                 }
@@ -255,6 +267,7 @@ class EraseReplayDrillPostgresTest {
         assertValues(sharedRecord, true); // a live case still needs it
         assertInstructions(false);
         assertFingerprints(finalDue, live, false);
+        assertPageReadings(finalDue, live, false);
         assertEquals("7", one("select count(*) from audit_records where action = 'FILES_ERASED'"));
         assertEquals("1", one("select count(*) from audit_records where action = 'CASE_FIELDS_ERASED' and resource_id = '" + ownRecord + "'"));
         assertEquals("8", one("select applied_seq from erl_position"));
@@ -274,6 +287,7 @@ class EraseReplayDrillPostgresTest {
             assertValues(ownRecord, true);
             assertInstructions(true);
             assertFingerprints(finalDue, live, true);
+            assertPageReadings(finalDue, live, true);
             int port = ((WebServerApplicationContext) app).getWebServer().getPort();
             HttpResponse<String> refused = call(port, "POST", "/api/v1/packages", newCaseBody());
             assertEquals(503, refused.statusCode(), refused.body());
@@ -302,6 +316,7 @@ class EraseReplayDrillPostgresTest {
         assertEquals(8, report.appliedCount(), report.describe());
         assertInstructions(false);
         assertFingerprints(finalDue, live, false);
+        assertPageReadings(finalDue, live, false);
         assertValues(ownRecord, false);
         assertValues(sharedRecord, true);
         try (ConfigurableApplicationContext app = start()) {
@@ -341,6 +356,7 @@ class EraseReplayDrillPostgresTest {
         assertTrue(storageOnly.passed(), storageOnly.describe());
         assertInstructions(false);
         assertFingerprints(finalDue, live, false);
+        assertPageReadings(finalDue, live, false);
         try (ConfigurableApplicationContext app = start()) {
             assertGone(app, erased);
             for (String file : kept) assertReadable(app, file);

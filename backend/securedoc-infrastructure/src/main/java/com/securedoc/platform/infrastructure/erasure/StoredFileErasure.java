@@ -94,6 +94,7 @@ public class StoredFileErasure {
         return inTransaction(context, c -> {
             eraseInstructions(c, entry.request());
             eraseValueFingerprints(c, entry.request());
+            erasePageReadings(c, entry.request());
             return erase(c, entry, ofCase(c, entry.request()), newerFiles(c, entry.request())
                     ? Set.of() : caseFolderFiles(entry.request().entity(), packageId), packageId);
         });
@@ -182,6 +183,25 @@ public class StoredFileErasure {
         }
     }
 
+    /** Task 0316: the pages read clean before review (page numbers and image fingerprints) go with the case's files. */
+    private static void erasePageReadings(Connection c, EraseRequest request) throws SQLException {
+        try (PreparedStatement drop = c.prepareStatement("delete from before_review_page_readings"
+                + " where document_id in (select id from documents where package_id = ?) and tenant_id = ?")) {
+            caseKey(drop, request);
+            drop.executeUpdate();
+        }
+    }
+
+    private static boolean pageReadingsLeft(Connection c, EraseRequest request) throws SQLException {
+        try (PreparedStatement select = c.prepareStatement("select 1 from before_review_page_readings"
+                + " where document_id in (select id from documents where package_id = ?) and tenant_id = ?")) {
+            caseKey(select, request);
+            try (ResultSet rs = select.executeQuery()) {
+                return rs.next();
+            }
+        }
+    }
+
     private static boolean instructionsLeft(Connection c, EraseRequest request) throws SQLException {
         try (PreparedStatement select = c.prepareStatement("select 1 from case_instructions where package_id = ? and tenant_id = ?"
                 + " and changed_at <= ?")) {
@@ -235,6 +255,7 @@ public class StoredFileErasure {
     EraseHandler.Verified verifyCase(EraseEntry entry) {
         UUID packageId = EraseRecord.caseId(entry.request());
         return read(c -> instructionsLeft(c, entry.request()) || valueFingerprintsLeft(c, entry.request())
+                || pageReadingsLeft(c, entry.request())
                 ? EraseHandler.Verified.READABLE
                 : gone(ofCase(c, entry.request()), newerFiles(c, entry.request()) ? Set.of()
                 : caseFolderFiles(entry.request().entity(), packageId)));

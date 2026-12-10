@@ -1,5 +1,7 @@
 package com.securedoc.platform.application.detection.service;
 
+import com.securedoc.platform.domain.finding.CandidateEvidence;
+
 import com.securedoc.platform.application.pipeline.PageBatch;
 import com.securedoc.platform.application.pipeline.PageBatchFiles;
 import com.securedoc.platform.domain.finding.FindingOrigin;
@@ -30,7 +32,13 @@ final class PageBatchFindings {
     /** A finding before the entity's confidence policy. */
     record Candidate(EntityType type, FindingLocation location, double confidence, DetectorSource source,
                      FindingOrigin origin, com.securedoc.platform.domain.finding.FindingPlacement placement,
-                     String valueFingerprint, String kindKey) {
+                     String valueFingerprint, String kindKey, CandidateEvidence evidence) {
+        /** Task 0318: no evidence record. */
+        Candidate(EntityType type, FindingLocation location, double confidence, DetectorSource source, FindingOrigin origin,
+                  com.securedoc.platform.domain.finding.FindingPlacement placement, String valueFingerprint, String kindKey) {
+            this(type, location, confidence, source, origin, placement, valueFingerprint, kindKey, null);
+        }
+
         /** Task 0317: no kind key (every built-in kind). */
         Candidate(EntityType type, FindingLocation location, double confidence, DetectorSource source, FindingOrigin origin,
                   com.securedoc.platform.domain.finding.FindingPlacement placement, String valueFingerprint) {
@@ -52,7 +60,7 @@ final class PageBatchFindings {
             return new Candidate(finding.entityType(), finding.location(), finding.confidence().value(),
                     finding.detectorSource(), finding.origin(), finding.placement(), finding.valueFingerprint(),
                     finding.entityType() == EntityType.CUSTOM && !finding.kind().equals(EntityType.CUSTOM.name())
-                            ? finding.kind() : null);
+                            ? finding.kind() : null, finding.evidence());
         }
 
         /** No offsets and no box: a page-level finding for a person. */
@@ -112,6 +120,10 @@ final class PageBatchFindings {
         for (Candidate c : result.candidates()) {
             PageBatchFiles.writeText(out, orEmpty(c.kindKey()));
         }
+        // Task 0318: at the end, so a result written before it can still be read.
+        for (Candidate c : result.candidates()) {
+            PageBatchFiles.writeText(out, c.evidence() == null ? "" : c.evidence().encode());
+        }
     }
 
     private static String orEmpty(String text) {
@@ -165,6 +177,14 @@ final class PageBatchFindings {
                 String key = PageBatchFiles.readText(in);
                 candidates.set(i, new Candidate(c.type(), c.location(), c.confidence(), c.source(), c.origin(),
                         c.placement(), c.valueFingerprint(), key.isEmpty() ? null : key));
+            }
+        }
+        if (in.available() > 0) {
+            for (int i = 0; i < count; i++) {
+                Candidate c = candidates.get(i);
+                CandidateEvidence evidence = CandidateEvidence.decode(PageBatchFiles.readText(in));
+                candidates.set(i, new Candidate(c.type(), c.location(), c.confidence(), c.source(), c.origin(),
+                        c.placement(), c.valueFingerprint(), c.kindKey(), evidence));
             }
         }
         return new Result(stamp, unlocated, candidates, models);
@@ -229,7 +249,8 @@ final class PageBatchFindings {
                 union(a.location().boundingBox(), b.location().boundingBox()));
         return new Candidate(a.type(), place, surer.confidence(), surer.source(), a.origin().with(b.origin()),
                 surer.placement() != null ? surer.placement() : a.placement() != null ? a.placement() : b.placement(),
-                fingerprint(a, b), a.kindKey());
+                fingerprint(a, b), a.kindKey(), surer.evidence() != null ? surer.evidence() : a.evidence() != null
+                        ? a.evidence() : b.evidence());
     }
 
     /**

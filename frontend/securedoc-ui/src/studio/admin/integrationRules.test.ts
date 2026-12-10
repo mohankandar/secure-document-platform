@@ -3,6 +3,8 @@ import test from 'node:test';
 import {
   DEFAULT_MAX_PDF_SIZE_BYTES, SOURCE_FILES_HINT, SOURCE_MAX_FILES, SOURCE_MAX_PAGES, SOURCE_PAGES_HINT, VIEWS, advancedSummary, capToCaseLimits, ago, folderCheckResult, attentionLine, attentionTitle, connectionStatus, connectionTag, draftTestResult, everyText, failureReason,
   hostList, methodOf, pagesText, ruleSentence, slashParts, statusText, watchedFolderStatus, entityFolderStatus,
+  checksDraft, checksPayload, statusList,
+  INTAKE_TYPES, RULE_SCOPES, intakeTypeOf,
 } from './integrationRules.ts';
 
 const NOW = Date.parse('2026-11-18T12:00:00Z');
@@ -206,4 +208,36 @@ test("task 0274: an entity's own folder says whether it is read, why not, and wh
   assert.equal(statusText(entityFolderStatus({ ...w, role: 'STANDBY', lastRunAt: null, lastOutcome: 'STANDBY', lastResult: null }, NOW)),
     'Working · not checked since LexaVault started · read by another server');
   assert.equal(entityFolderStatus({ ...w, lastOutcome: 'COORDINATION_DEGRADED', lastResult: null }, NOW).word, 'Having problems');
+});
+
+test('task 0310: a routed destination\'s checks: off by default, a path names the document once, answers can\'t mean both', () => {
+  const none = checksDraft(null);
+  assert.deepEqual(none, { expectContinue: false, presenceMethod: 'GET', presencePath: '', presentText: '200', absentText: '404' });
+  assert.deepEqual(checksPayload(none), { checks: { expectContinue: false, presence: null } });
+  assert.deepEqual(checksPayload({ ...none, expectContinue: true, presencePath: '/documents/{sourceDerivedDocumentId}', absentText: '404, 410' }),
+    { checks: { expectContinue: true, presence: { method: 'GET', path: '/documents/{sourceDerivedDocumentId}', present: [200], absent: [404, 410] } } });
+  for (const path of ['documents/{sourceDerivedDocumentId}', '/documents', '/../{sourceDerivedDocumentId}', '/{sourceDerivedDocumentId}/{sourceDerivedDocumentId}']) {
+    assert.ok('problem' in checksPayload({ ...none, presencePath: path }), path);
+  }
+  assert.ok('problem' in checksPayload({ ...none, presencePath: '/d/{sourceDerivedDocumentId}', absentText: '200' }));
+  assert.ok('problem' in checksPayload({ ...none, presencePath: '/d/{sourceDerivedDocumentId}', absentText: '' }));
+  assert.equal(statusList('500'), null, 'a 5xx is never a clear answer');
+  assert.deepEqual(statusList('204; 200 200'), [200, 204]);
+  const stored = checksDraft({ expectContinue: true, presence: { method: 'HEAD', path: '/d/{sourceDerivedDocumentId}', present: [204], absent: [404] } });
+  assert.equal(stored.presenceMethod, 'HEAD');
+  assert.equal(stored.presentText, '204');
+});
+
+test('task 0307: a Live-only rule reads as before; other scopes say which cases; a source is Live until set', () => {
+  const rule = { destinationLabel: 'Title pages', markerType: 'BARCODE' as const, markerValue: 'TITLE-001', scanRegion: 'TOP_RIGHT' as const };
+  const before = 'Title pages: barcode “TITLE-001”, top right of the page → Title team folder';
+  assert.equal(ruleSentence({ ...rule, appliesTo: 'LIVE_ONLY' }, 'Title team folder'), before);
+  assert.equal(ruleSentence({ ...rule, appliesTo: 'MIGRATION_ONLY' }, 'Title team folder'), `${before} (migration cases only)`);
+  assert.equal(ruleSentence({ ...rule, appliesTo: 'BOTH' }, 'Title team folder'), `${before} (live and migration cases)`);
+  assert.deepEqual(RULE_SCOPES.map(([v]) => v), ['LIVE_ONLY', 'MIGRATION_ONLY', 'BOTH'], 'Live only first: the default');
+  assert.deepEqual(INTAKE_TYPES.map(([v]) => v), ['LIVE', 'MIGRATION']);
+  const types = [{ sourceKey: 'folder:installed', name: 'Installed folder', kind: 'WATCHED_FOLDER', intakeType: 'MIGRATION' as const }];
+  assert.equal(intakeTypeOf(types, 'folder:installed'), 'MIGRATION');
+  assert.equal(intakeTypeOf(types, 'another'), 'LIVE');
+  assert.equal(intakeTypeOf(undefined, 'folder:installed'), 'LIVE');
 });

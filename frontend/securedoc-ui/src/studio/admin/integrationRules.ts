@@ -7,6 +7,7 @@ import { lvCodeFor, lvLabel } from '../lvCodes.ts';
 import { MAX_FILES_PER_CASE, MAX_PAGES_PER_FILE } from '../intakeRules.ts';
 import type {
   DerivedDelivery,
+  DerivedDeliveryChecks,
   IntegrationAcknowledgementMode,
   IntegrationAuthenticationType,
   IntegrationConnection,
@@ -14,6 +15,9 @@ import type {
   IntegrationPurpose,
   RoutingMarkerType,
   RoutingScanRegion,
+  RuleScope,
+  IntakeType,
+  SourceIntakeType,
   WatchedFolderAdminStatus,
   EntityWatchedFolderStatus,
 } from '../../types';
@@ -168,10 +172,32 @@ const REGION_WORDS: Record<RoutingScanRegion, string> = { TOP_RIGHT: 'top right 
  * "Title pages: barcode “TITLE-001”, top right of the page → Title team folder". A barcode or QR code must match the
  * value exactly; text is found anywhere in the region (PdfRoutingMarkerDetectionAdapter).
  */
-export function ruleSentence(rule: { destinationLabel: string; markerType: RoutingMarkerType; markerValue: string; scanRegion: RoutingScanRegion }, destinationName: string | undefined): string {
+export function ruleSentence(rule: { destinationLabel: string; markerType: RoutingMarkerType; markerValue: string; scanRegion: RoutingScanRegion; appliesTo?: RuleScope }, destinationName: string | undefined): string {
   const marker = rule.markerType === 'TEXT_PATTERN' ? `text “${rule.markerValue}”` : `${MARKER_WORDS[rule.markerType] ?? 'marker'} “${rule.markerValue}”`;
-  return `${rule.destinationLabel}: ${marker}, ${REGION_WORDS[rule.scanRegion] ?? 'anywhere on the page'} → ${destinationName ?? 'a place that no longer exists'}`;
+  return `${rule.destinationLabel}: ${marker}, ${REGION_WORDS[rule.scanRegion] ?? 'anywhere on the page'} → ${destinationName ?? 'a place that no longer exists'}${SCOPE_NOTES[rule.appliesTo ?? 'LIVE_ONLY']}`;
 }
+
+/* ---------- Live or migration (task 0307, R12) ---------- */
+
+/** A Live-only rule (the default, and every rule before 0307) reads as before; the others say so. */
+const SCOPE_NOTES: Record<RuleScope, string> = { LIVE_ONLY: '', MIGRATION_ONLY: ' (migration cases only)', BOTH: ' (live and migration cases)' };
+
+export const RULE_SCOPES: [RuleScope, string][] = [
+  ['LIVE_ONLY', 'Live cases only'],
+  ['MIGRATION_ONLY', 'Migration cases only'],
+  ['BOTH', 'Live and migration cases'],
+];
+export const RULE_SCOPE_HINT = 'Migration cases hold documents from the old system that were delivered years ago. A Live-only rule never sends them again.';
+
+export const INTAKE_TYPES: [IntakeType, string][] = [['LIVE', 'Live'], ['MIGRATION', 'Migration']];
+export const INTAKE_TYPE_FIELD = {
+  label: 'What this source brings',
+  hint: 'Migration: documents from the old system, already delivered years ago. Their cases go to the document store as usual but are sent by barcode only under rules for migration cases.',
+};
+
+/** The type a source has, or Live when it is not listed (today's behaviour). */
+export const intakeTypeOf = (types: SourceIntakeType[] | undefined, sourceKey: string): IntakeType =>
+  (Array.isArray(types) ? types.find((t) => t.sourceKey === sourceKey)?.intakeType : undefined) ?? 'LIVE';
 
 /** "page 3", "pages 3–4", "pages 2, 5–7". */
 export function pagesText(pages: number[]): string {
@@ -194,7 +220,8 @@ export type AttentionItem = DerivedDelivery;
 export function attentionLine(d: AttentionItem): string {
   const parts = [d.primaryIdentifierValue?.trim() || 'Case without a main ID', pagesText(d.pageNumbers)];
   if (d.destinationLabel && d.markerType) parts[1] += ` → ${d.destinationLabel}`;
-  parts.push(failureReason(d.failureCategory, d.lvCode));
+  // Task 0310 (R14): may have arrived: never sent again; IT checks the destination and closes it.
+  parts.push(d.status === 'UNCONFIRMED' ? 'Maybe received: check the destination, then close it' : failureReason(d.failureCategory, d.lvCode));
   if (d.attemptCount > 0) parts.push(`tried ${d.attemptCount} time${d.attemptCount === 1 ? '' : 's'}`);
   return parts.join(' · ');
 }
@@ -308,4 +335,43 @@ export function entityFolderStatus(w: EntityWatchedFolderStatus, now: number): S
   const outcome = (w.lastOutcome ?? '').toUpperCase();
   const failed = outcome.includes('FAIL') || outcome.includes('ERROR') || outcome.includes('DEGRADED');
   return { tone: failed ? 'warn' : 'ok', word: failed ? 'Having problems' : 'Working', rest };
+}
+
+/** Task 0310 (R14): what the screen holds for a routed-document destination's checks. */
+export interface ChecksDraft { expectContinue: boolean; presenceMethod: 'GET' | 'HEAD'; presencePath: string; presentText: string; absentText: string }
+
+export const PRESENCE_ID = '{sourceDerivedDocumentId}';
+
+export function checksDraft(c: DerivedDeliveryChecks | null | undefined): ChecksDraft {
+  return {
+    expectContinue: Boolean(c?.expectContinue),
+    presenceMethod: c?.presence?.method ?? 'GET',
+    presencePath: c?.presence?.path ?? '',
+    presentText: (c?.presence?.present ?? [200]).join(', '),
+    absentText: (c?.presence?.absent ?? [404]).join(', '),
+  };
+}
+
+/** "200, 204" → [200, 204]; null when an entry is not a status between 200 and 499. */
+export function statusList(text: string): number[] | null {
+  const parts = text.split(/[\s,;]+/).filter(Boolean);
+  if (!parts.every((p) => /^[2-4]\d\d$/.test(p))) return null;
+  return [...new Set(parts.map(Number))].sort((a, b) => a - b);
+}
+
+/**
+ * The checks to save, or the reason they can't be. No path: no presence check. The server checks the same rules
+ * again (the path stays under the destination's address and names the document once).
+ */
+export function checksPayload(d: ChecksDraft): { checks: DerivedDeliveryChecks } | { problem: string } {
+  const path = d.presencePath.trim();
+  if (!path) return { checks: { expectContinue: d.expectContinue, presence: null } };
+  if (!path.startsWith('/') || path.includes('..') || path.includes('//') || path.split(PRESENCE_ID).length !== 2) {
+    return { problem: `The check's path starts with / and names ${PRESENCE_ID} once.` };
+  }
+  const present = statusList(d.presentText);
+  const absent = statusList(d.absentText);
+  if (!present?.length || !absent?.length) return { problem: 'Give the answers that mean "it is there" and "it is not there", for example 200 and 404.' };
+  if (present.some((s) => absent.includes(s))) return { problem: 'An answer can\'t mean both "there" and "not there".' };
+  return { checks: { expectContinue: d.expectContinue, presence: { method: d.presenceMethod, path, present, absent } } };
 }

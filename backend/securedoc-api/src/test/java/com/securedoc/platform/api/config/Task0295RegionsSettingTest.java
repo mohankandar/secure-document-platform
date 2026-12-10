@@ -1,0 +1,27 @@
+package com.securedoc.platform.api.config;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+/** Task 0295 (Source A): {@code securedoc.detection.context-layer.regions}: reader-lines by default; docling needs the reading service's address; anything else stops the start. */
+class Task0295RegionsSettingTest {
+
+    @Test
+    @DisplayName("reader-lines (or unset): no cell source; docling with an address: the reading service's regions")
+    void values() {
+        assertNull(ApplicationServiceConfig.pageRegions("reader-lines", "http://127.0.0.1:8765"));
+        assertNull(ApplicationServiceConfig.pageRegions(" ", ""));
+        assertNotNull(ApplicationServiceConfig.pageRegions(" Docling ", "http://127.0.0.1:8765"));
+    }
+
+    @Test
+    @DisplayName("docling without an address, or an unknown value: refused")
+    void refused() {
+        assertThrows(IllegalStateException.class, () -> ApplicationServiceConfig.pageRegions("docling", " "));
+        assertThrows(IllegalStateException.class, () -> ApplicationServiceConfig.pageRegions("layout", "http://x"));
+    }
+}

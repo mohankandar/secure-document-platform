@@ -23,6 +23,10 @@ import type {
   TriggerMapping,
   MappableField,
   TriggerMappingTestResult,
+  TriggerDiscovery,
+  WorkList,
+  WorkListCheck,
+  WorkListUpload,
   EntityWatchedFolderStatus,
   PackageStatusResult,
   DocumentUploadResult,
@@ -68,6 +72,8 @@ import type {
   DraftConnectionTestResult,
   RoutingRule,
   RoutingRuleRequest,
+  SourceIntakeType,
+  IntakeType,
   RoutingDestinationOption,
   DerivedDelivery,
   ProcessingStorageOverview,
@@ -503,16 +509,17 @@ class ApiClient {
     return response.blob();
   }
 
-  async sendDerivedDelivery(packageId: string, deliveryId: string): Promise<DerivedDelivery> {
-    return this.request(`/packages/${packageId}/derived-deliveries/${deliveryId}/send`, { method: 'POST' });
-  }
-
   async listDerivedDeliveryAttention(): Promise<DerivedDelivery[]> {
     return this.request('/derived-deliveries/attention');
   }
 
   async retryDerivedDelivery(deliveryId: string): Promise<DerivedDelivery> {
     return this.request(`/derived-deliveries/${deliveryId}/technical-retry`, { method: 'POST' });
+  }
+
+  /** Task 0310 (R14): IT closes a routed document that may have arrived; nothing is sent. */
+  async reconcileDerivedDelivery(deliveryId: string, how: 'DESTINATION_HAS_IT' | 'SENT_BY_HAND'): Promise<DerivedDelivery> {
+    return this.request(`/derived-deliveries/${deliveryId}/reconcile`, { method: 'POST', body: JSON.stringify({ how }) });
   }
 
   // --- IT / Platform Admin (Unit 24) ---
@@ -556,6 +563,15 @@ class ApiClient {
 
   async unmarkBulkSource(source: string): Promise<BulkSources> {
     return this.request(`/bulk-sources/${encodeURIComponent(source)}`, { method: 'DELETE' });
+  }
+
+  /** Task 0307 (R12): each intake source is Live or Migration. */
+  async listIntakeTypes(): Promise<SourceIntakeType[]> {
+    return this.request('/integrations/intake-types');
+  }
+
+  async setIntakeType(sourceKey: string, intakeType: IntakeType): Promise<SourceIntakeType> {
+    return this.request('/integrations/intake-types', { method: 'PUT', body: JSON.stringify({ sourceKey, intakeType }) });
   }
 
   async getSourcePriorities(): Promise<SourcePriorities> {
@@ -1187,8 +1203,46 @@ class ApiClient {
     return this.request(`/platform-admin/watched-folders/${encodeURIComponent(connectionId)}/trigger-mapping/versions/${version}/restore`, { method: 'POST' });
   }
 
-  async testTriggerMapping(connectionId: string, mapping: TriggerMapping, sample: string): Promise<TriggerMappingTestResult> {
-    return this.request(`/platform-admin/watched-folders/${encodeURIComponent(connectionId)}/trigger-mapping/test`, { method: 'POST', body: JSON.stringify({ mapping, sample }) });
+  /** Task 0304: the sample as pasted text, or as a file's bytes in base64 (so an .xlsx is sent as it is). */
+  async testTriggerMapping(connectionId: string, mapping: TriggerMapping, sample: string | { base64: string }, dropNames?: string[]): Promise<TriggerMappingTestResult> {
+    const body = {
+      ...(typeof sample === 'string' ? { mapping, sample } : { mapping, sampleBase64: sample.base64 }),
+      ...(dropNames && dropNames.length ? { dropNames } : {}),
+    };
+    return this.request(`/platform-admin/watched-folders/${encodeURIComponent(connectionId)}/trigger-mapping/test`, { method: 'POST', body: JSON.stringify(body) });
+  }
+
+  /** Task 0304: "Start from an example": what an example trigger file holds. Nothing is stored. */
+  /** Task 0308: a migration source's work lists, newest first. */
+  async listWorkLists(connectionId: string): Promise<WorkList[]> {
+    return this.request(`/integrations/${encodeURIComponent(connectionId)}/work-lists`);
+  }
+
+  async discoverWorkList(connectionId: string, fileBase64: string): Promise<TriggerDiscovery> {
+    return this.request(`/integrations/${encodeURIComponent(connectionId)}/work-lists/discover`, { method: 'POST', body: JSON.stringify({ fileBase64 }) });
+  }
+
+  /** Reads the list and says what would be fetched; nothing is saved. */
+  async checkWorkList(connectionId: string, upload: WorkListUpload): Promise<WorkListCheck> {
+    return this.request(`/integrations/${encodeURIComponent(connectionId)}/work-lists/check`, { method: 'POST', body: JSON.stringify(upload) });
+  }
+
+  async uploadWorkList(connectionId: string, upload: WorkListUpload): Promise<WorkListCheck> {
+    return this.request(`/integrations/${encodeURIComponent(connectionId)}/work-lists`, { method: 'POST', body: JSON.stringify(upload) });
+  }
+
+  async changeWorkList(connectionId: string, listId: string, action: 'pause' | 'resume' | 'cancel'): Promise<WorkList> {
+    return this.request(`/integrations/${encodeURIComponent(connectionId)}/work-lists/${encodeURIComponent(listId)}/${action}`, { method: 'POST' });
+  }
+
+  /** Every row with its state and reason, as CSV. */
+  async downloadWorkListReconciliation(connectionId: string, listId: string): Promise<Blob> {
+    const response = await this.request<Response>(`/integrations/${encodeURIComponent(connectionId)}/work-lists/${encodeURIComponent(listId)}/reconciliation`);
+    return response.blob();
+  }
+
+  async discoverTriggerMapping(connectionId: string, base64: string): Promise<TriggerDiscovery> {
+    return this.request(`/platform-admin/watched-folders/${encodeURIComponent(connectionId)}/trigger-mapping/discover`, { method: 'POST', body: JSON.stringify({ sampleBase64: base64 }) });
   }
 
   async updateEntityWatchedFolderSettings(connectionId: string, sensitivityLevel: string): Promise<WatchedFolderSettings> {
