@@ -158,6 +158,18 @@ class BusinessAdminConfigurationServiceTest {
         assertEquals(120, saved.deliveryTargetMinutes());
     }
 
+    @Test
+    void thePolicyCountsAsReviewedOnlyOnceTheEntitySavesIt() {
+        TenantId tenant = TenantId.generate();
+        BusinessAdminConfigurationService service = service(new TestCaseFields());
+        assertFalse(service.policyReviewed(tenant), "an entity that never saved follows the suggestions");
+
+        service.updateSensitiveDataPolicy(tenant, ActorId.generate(), CorrelationId.generate(),
+                Set.of(com.securedoc.platform.domain.finding.EntityType.SSN), 0.9, ReviewMode.UNCERTAIN_ONLY, false);
+        assertTrue(service.policyReviewed(tenant));
+        assertFalse(service.policyReviewed(TenantId.generate()), "another entity is not reviewed by this save");
+    }
+
     private FieldDefinition numericContract(TestCaseFields definitions, TenantId tenant) {
         return definitions.add(tenant, FieldSpec.builder("contract_number", "Contract Number", FieldType.NUMBER)
                 .pattern("[0-9]+").exactLength(12).required(true).primary(true).searchable(true).displayOrder(1));
@@ -165,8 +177,9 @@ class BusinessAdminConfigurationServiceTest {
 
     private BusinessAdminConfigurationService service(TestCaseFields definitions) {
         TenantRedactionPolicyRepository policies = new TenantRedactionPolicyRepository() {
-            public Optional<TenantRedactionPolicy> findByTenantId(TenantId tenantId) { return Optional.empty(); }
-            public void save(TenantRedactionPolicy policy) { }
+            private final java.util.Map<TenantId, TenantRedactionPolicy> saved = new java.util.HashMap<>();
+            public Optional<TenantRedactionPolicy> findByTenantId(TenantId tenantId) { return Optional.ofNullable(saved.get(tenantId)); }
+            public void save(TenantRedactionPolicy policy) { saved.put(policy.tenantId(), policy); }
         };
         TenantLifecyclePolicyRepository lifecycle = new TenantLifecyclePolicyRepository() {
             public Optional<TenantLifecyclePolicy> findByTenantId(TenantId tenantId) { return Optional.empty(); }

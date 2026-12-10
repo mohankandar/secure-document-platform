@@ -4,6 +4,7 @@ import { capabilitiesFor } from '../e2e-oidc/policyCapabilities';
 import { INLINE_EXPORT, exportApi, exportCases, retentionSettings } from '../e2e-oidc/exportFixtures';
 import { reportTabsAnswer } from '../e2e-oidc/dailyReportFixture';
 import { reviewCasesOf, reviewItemsFor } from '../e2eReview';
+import { KINDS_LIST } from '../e2eKinds';
 
 /**
  * UI task U026: one mocked identity provider and one mocked API that answers every Case File screen, so the
@@ -441,6 +442,7 @@ export async function mockApi(page: Page, who: Who, options: MockOptions = {}) {
 
     // Admin › Redaction & retention, Case fields
     if (path === '/business-admin/configuration') return json(configuration());
+    if (path === '/business-admin/kinds') return json(KINDS_LIST);
     if (path === '/business-admin/sensitive-data-policy/estimate') return json(ESTIMATE);
 
     // Admin › Integrations, Sign-in

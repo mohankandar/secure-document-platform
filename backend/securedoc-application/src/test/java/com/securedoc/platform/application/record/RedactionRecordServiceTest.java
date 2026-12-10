@@ -110,6 +110,34 @@ class RedactionRecordServiceTest {
     }
 
     @Test
+    void task0322_theRecordNamesTheKindsAndPresetsOnByKeyAndNeverMakesThemUp() {
+        String body = RedactionRecordService.build(TENANT, CASE, 1, "LOCAL_FOLDER", DELIVERED,
+                new RedactionRecordService.Delivered(DOC, 3, new Checksum("SHA-256", "ab".repeat(32)), 1234L),
+                findings(), caseRows(), DELIVERED, "2026.12.1",
+                new RedactionRecordService.Settings(Set.of("SSN", "MEDICAL_RECORD_NUMBER", "ITIN"), Set.of("GLBA"))).body();
+        assertTrue(body.contains("\"kindsListVersion\":\"2026.12.1\",\"settings\":{\"kindsOn\":"
+                + "[\"ITIN\",\"MEDICAL_RECORD_NUMBER\",\"SSN\"],\"presetsOn\":[\"GLBA\"]}"), body);
+        assertFalse(built().body().contains("\"settings\""), "no settings known: no key");
+
+        // At delivery: the settings in force then; a read that fails leaves the key out and still writes the record.
+        Fixture fx = new Fixture();
+        List<Instant> asked = new ArrayList<>();
+        fx.service.withSettingsAt((tenant, at) -> {
+            asked.add(at);
+            return new RedactionRecordService.Settings(Set.of("SSN"), Set.of());
+        });
+        RedactionRecordService.Delivered d = new RedactionRecordService.Delivered(DOC, 3,
+                new Checksum("SHA-256", "cd".repeat(32)), 10L);
+        assertEquals(1, fx.service.writeAtDelivery(TENANT, CASE, 1, "LOCAL_FOLDER", DELIVERED, List.of(d)));
+        assertEquals(List.of(DELIVERED), asked);
+        assertTrue(fx.stored.get(0).body().contains("\"settings\":{\"kindsOn\":[\"SSN\"],\"presetsOn\":[]}"),
+                fx.stored.get(0).body());
+        fx.service.withSettingsAt((tenant, at) -> { throw new IllegalStateException("audit down"); });
+        assertEquals(1, fx.service.writeAtDelivery(TENANT, CASE, 2, "LOCAL_FOLDER", DELIVERED, List.of(d)));
+        assertFalse(fx.stored.get(1).body().contains("\"settings\""), fx.stored.get(1).body());
+    }
+
+    @Test
     void theRecordHoldsNoValueFileNameOrNameFromTheDocument() {
         String body = built().body();
         for (String planted : PLANTED) assertFalse(body.contains(planted), planted);

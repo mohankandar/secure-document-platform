@@ -1840,10 +1840,18 @@ public class ApplicationServiceConfig {
             AuditService auditService,
             com.securedoc.platform.application.port.out.RedactionRecordPdfPort redactionRecordPdfPort,
             org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.port.out.CaseKindsListVersion>
-                    caseKindsListVersion) {
+                    caseKindsListVersion,
+            org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.compliance.ComplianceReportService>
+                    complianceReports) {
         return new com.securedoc.platform.application.record.RedactionRecordService(redactionRecordRepository,
                 findingRepository, auditQueryPort, documentRepository, auditService, redactionRecordPdfPort)
-                .withKindsListVersions(caseKindsListVersion.getIfAvailable()); // task 0317
+                .withKindsListVersions(caseKindsListVersion.getIfAvailable()) // task 0317
+                .withSettingsAt(settingsAt(complianceReports.getIfAvailable())); // task 0322
+    }
+
+    private static com.securedoc.platform.application.record.RedactionRecordService.SettingsAt settingsAt(
+            com.securedoc.platform.application.compliance.ComplianceReportService reports) {
+        return reports == null ? null : reports::settingsAt;
     }
 
     /** Task 0028: the export job's one rebuild, done by the same export service that owns the idempotency identities. */

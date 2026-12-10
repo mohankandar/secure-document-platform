@@ -54,9 +54,10 @@ const CATALOG = {
     { key: 'FRCP_5_2', name: 'FRCP 5.2 (court filings)', covers: 'Social Security and taxpayer numbers.', notCovered: 'Names of minors are not found.', kinds: ['SSN', 'ITIN', 'EIN', 'DATE_OF_BIRTH', 'CREDIT_CARD_NUMBER'], suggestedKinds: ['PERSON_NAME'] },
   ],
 };
-function catalogConfiguration(lockedItemsOn: boolean) {
+/** Task 0322: the kinds card; {@code reviewed} false shows the notice before the entity's first save. */
+function catalogConfiguration(reviewed: boolean) {
   const c = configuration();
-  return { ...c, redactionCatalog: CATALOG, sensitiveDataPolicy: { ...c.sensitiveDataPolicy, enabledPacks: ['FRCP_5_2'], keepLastFourKinds: ['SSN'], lockedItemsOn } };
+  return { ...c, redactionCatalog: CATALOG, sensitiveDataPolicy: { ...c.sensitiveDataPolicy, enabledPacks: ['GLBA'], keepLastFourKinds: ['SSN'], lockedItemsOn: true, policyReviewed: reviewed } };
 }
 
 const pageFinding = (findingId: string, pageNumber: number, secondCheck?: string[]) => ({ findingId, packageId: REVIEW_CASE.packageId, documentId: 'doc-1', fileName: 'Closing_Disclosure.pdf', entityType: 'UNREAD_PAGE',
@@ -91,9 +92,9 @@ export async function adminFields(page: Page) {
   await openAt(page, 'business', '/admin/fields', (p) => answer(p, '/business-admin/configuration', fieldsConfiguration()));
   await expect(page.getByRole('button', { name: 'Switch on Old reference' })).toBeVisible();
 }
-export async function catalog(page: Page, lockedOn = true) {
-  await openAt(page, 'business', '/admin/policy', (p) => answer(p, '/business-admin/configuration', catalogConfiguration(lockedOn)));
-  await expect(page.getByRole('switch', { name: /^FRCP 5.2/ })).toBeVisible();
+export async function catalog(page: Page, reviewed = true) {
+  await openAt(page, 'business', '/admin/policy', (p) => answer(p, '/business-admin/configuration', catalogConfiguration(reviewed)));
+  await expect(page.getByRole('switch', { name: /^Financial \(GLBA\)/ })).toBeVisible();
 }
 async function rejectDialog(page: Page, where: 'panel' | 'review') {
   if (where === 'panel') await openAt(page, 'supervisor', `/case/${APPROVAL_CASE.packageId}`);
@@ -233,8 +234,8 @@ export const STATES: State[] = [
   { task: '0061', name: 'Admin fields: a field without a name', shows: 'Every case field needs a name', open: async (p) => { await adminFields(p); await p.getByRole('button', { name: 'Add case field' }).click(); await p.getByRole('button', { name: 'Add to list' }).click(); } },
 
   /* 0062: redaction catalog and packs */
-  { task: '0062', name: 'Catalog: packs, locked items, styles', shows: 'FRCP 5.2 (court filings)', open: (p) => catalog(p) },
-  { task: '0062', name: 'Catalog: locked items from the next save', shows: 'They turn on with your next save', open: (p) => catalog(p, false) },
+  { task: '0322', name: 'Kinds: presets, kinds and what stays visible', shows: 'Use our suggestions', open: (p) => catalog(p) },
+  { task: '0322', name: 'Kinds: our suggestions to review before the first save', shows: 'These are our suggestions. Review them', open: (p) => catalog(p, false) },
   { task: '0062', name: 'Catalog: save refused', shows: 'Something went wrong', open: async (p) => {
     await catalog(p);
     await refuse('/business-admin/sensitive-data-policy')(p);

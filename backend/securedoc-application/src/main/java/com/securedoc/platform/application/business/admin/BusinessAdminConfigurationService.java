@@ -137,6 +137,11 @@ public final class BusinessAdminConfigurationService {
         return new BusinessAdminConfiguration(identifiers, policy, lifecyclePolicy, reportingConfiguration);
     }
 
+    /** Task 0322: whether the entity has saved its sensitive-data policy once (else it follows the suggestions). */
+    public boolean policyReviewed(TenantId tenantId) {
+        return policyRepository.findByTenantId(tenantId).isPresent();
+    }
+
     /** Task 0061: the entity's case fields, in one transaction of the caller. */
     public List<FieldDefinition> updateIdentifiers(TenantId tenantId, ActorId actorId, CorrelationId correlationId,
                                                    List<CaseFieldSettings.Input> requested) {

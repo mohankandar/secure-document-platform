@@ -83,6 +83,37 @@ export interface SensitiveDataPolicyConfiguration {
   keepLastFourKinds?: string[];
   /** Task 0062, read only: false for an entity from before the catalog, until its policy is saved. */
   lockedItemsOn?: boolean;
+  /** Task 0322, read only: the entity has saved this policy once. False: it still follows our suggestions. */
+  policyReviewed?: boolean;
+}
+
+/** Task 0322: the kinds list (task 0317, GET /business-admin/kinds): every kind, its group and the presets. */
+export interface KindsList {
+  listVersion: string;
+  kinds: KindEntry[];
+  groups: { key: string; name: string }[];
+  presets: KindPreset[];
+}
+
+export interface KindEntry {
+  key: string;
+  name: string;
+  finds: string;
+  group: string;
+  suggested: boolean;
+  locked: boolean;
+  whose: string;
+  styles: string[];
+  presets: string[];
+}
+
+export interface KindPreset {
+  key: string;
+  name: string;
+  covers: string;
+  notCovered: string;
+  kinds: string[];
+  suggestedKinds: string[];
 }
 
 /** Task 0062: the redaction catalog and the regulation packs, the same for every entity. */
