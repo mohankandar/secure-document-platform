@@ -85,6 +85,7 @@ Paths are relative to `/tmp/sdp`. Short prefixes used below:
 2. `decide` reads jobs first, then case, then documents (task 0119 ordering, `:845-852`).
 3. Any document UPLOADED/EXTRACTING/DETECTING → nothing yet (`:854-858`).
    3b. Task 0313 (a), switch `securedoc.detection.other-label-beats-shape.enabled` and keys only: while the case is PROCESSING and nothing failed, `CaseBusinessNumbers.letGo` lets go of business holds whose digits are no other SSN or ITIN of the case (`SPS:1080-1085`; detail in 01-detection/03-orchestration 7b).
+   3c. Task 0318 fix, switch `securedoc.detection.evidence-record.enabled` and keys only (`CFG` `withCaseRepeats`): same moment, `CaseRepeats.mark` (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/CaseRepeats.java`) fills each evidence record's `rep` by keyed value fingerprint: PROVEN_ELSEWHERE (same value, same kind, covered without a person elsewhere in the case), CONFLICTS (same value as another kind), NONE; UNKNOWN without a fingerprint; nothing when key versions differ. Recorded only; decides nothing. Test `Task0318CaseRepeatsTest`.
 4. Findings for a person, case PROCESSING, nothing failed → `checkEveryDocumentBeforeReview` `:909`: every REDACTING document gets
    its REDACT run in this cycle before Review (task 0119, "one review stop per case"); returns while one is open.
 5. Failed document or findings for a person → `TriggerPackageProcessingService.completeStagedPackageIfReady`

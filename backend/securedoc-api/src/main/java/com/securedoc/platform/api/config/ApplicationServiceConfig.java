@@ -1193,6 +1193,9 @@ public class ApplicationServiceConfig {
                 .withOtherLabelBeatsShape(otherLabelBeatsShape)
                 // Task 0313 (a): with keys, SSN and ITIN findings carry a keyed fingerprint for the case gate.
                 .withValueFingerprints(otherLabelBeatsShape ? valueFingerprints(caseFieldParts.getIfAvailable()) : null)
+                // Task 0318 fix: with the evidence record on and keys set, every text finding's value fingerprint, for
+                // the case gate's 'rep' slot (recorded only).
+                .withRepeatFingerprints(evidenceRecord ? valueFingerprints(caseFieldParts.getIfAvailable()) : null)
                 .withDateRole(dateRole)
                 // Task 0317: with the kinds-list switch on, the data-only kinds an entity has on are looked for.
                 .withListKindsWhen(kindsListEnabled, com.securedoc.platform.domain.kinds.KindsList.builtIn(),
@@ -1672,7 +1675,9 @@ public class ApplicationServiceConfig {
             org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.port.out.DocumentReadingStore>
                     documentReadingStore,
             org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.port.out.CaseKindsListVersion>
-                    caseKindsListVersion) {
+                    caseKindsListVersion,
+            @org.springframework.beans.factory.annotation.Value(
+                    "${securedoc.detection.evidence-record.enabled:false}") boolean evidenceRecord) {
         // Task 0049: page batches. A page count that cannot be told means one job, whose step reports the problem.
         var batching = new com.securedoc.platform.application.processing.service.StagedProcessingService.PageBatching(
                 tenant -> tenantRedactionPolicyRepository.findByTenantId(tenant)
@@ -1711,6 +1716,10 @@ public class ApplicationServiceConfig {
                 // Task 0313 (a): the case gate lets go of business holds; only with the switch on and keys set.
                 .withCaseBusinessNumbers(otherLabelBeatsShape && valueFingerprints(caseFieldParts.getIfAvailable()) != null
                         ? new com.securedoc.platform.application.detection.service.CaseBusinessNumbers(findingRepository)
+                        : null)
+                // Task 0318 fix: the case gate fills the evidence record's 'rep' slot; only with the record on and keys set.
+                .withCaseRepeats(evidenceRecord && valueFingerprints(caseFieldParts.getIfAvailable()) != null
+                        ? new com.securedoc.platform.application.detection.service.CaseRepeats(findingRepository)
                         : null)
                 // Task 0317: the kinds list version that searched each case (changelog 119), in both switch positions.
                 .withKindsListVersion(caseKindsListVersion.getIfAvailable(),
