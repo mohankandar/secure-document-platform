@@ -129,17 +129,23 @@ public final class DerivedRoutingService implements ProcessDerivedRoutingUseCase
         }
         RoutingMarkerDetectionResult result;
         long detectionStartedNanos=System.nanoTime();
-        try(var in=storage.retrieve(master.storageReference())){
+        // Task 0326 (F1): markers are read on the document as it was sent, where redaction has not resampled the page;
+        // the splits are still built from the redacted master only. Only page numbers cross over.
+        ScanSource source=scanSource(document,tenantId,master);
+        try(var in=storage.retrieve(source.artifact().storageReference())){
             result=detector.detect(in,active);
             int matchedRules=result.pagesByRule().size();
-            StructuredLogContext.info(log,"DERIVED_ROUTING_DETECTION_COMPLETED",Map.of(
-                    "documentId",document.id(),
-                    "exportCycle",exportCycle,
-                    "enabledRules",active.size(),
-                    "matchedRules",matchedRules,
-                    "ambiguousPages",result.ambiguousPages().size(),
-                    "durationMs",elapsedMillis(detectionStartedNanos),
-                    "status","COMPLETED"),"Derived routing marker detection completed");
+            Map<String,Object> fields=new LinkedHashMap<>();
+            fields.put("documentId",document.id());
+            fields.put("exportCycle",exportCycle);
+            fields.put("enabledRules",active.size());
+            fields.put("matchedRules",matchedRules);
+            fields.put("ambiguousPages",result.ambiguousPages().size());
+            fields.put("scanned",source.scanned());
+            if(source.why()!=null) fields.put("scannedBecause",source.why());
+            fields.put("durationMs",elapsedMillis(detectionStartedNanos));
+            fields.put("status","COMPLETED");
+            StructuredLogContext.info(log,"DERIVED_ROUTING_DETECTION_COMPLETED",fields,"Derived routing marker detection completed");
         }
         catch(Exception e){
             StructuredLogContext.warn(log,"DERIVED_ROUTING_DETECTION_FAILED",Map.of(
@@ -191,6 +197,26 @@ public final class DerivedRoutingService implements ProcessDerivedRoutingUseCase
                 ensureAttention(tenantId,packageId,document.id(),exportCycle,pages,BUILD_FAILED,correlationId);
             }
         }
+    }
+    /** Task 0326: what the markers are read on. {@code why} says why the master was scanned instead of the original. */
+    record ScanSource(Artifact artifact,String scanned,String why){}
+    static final String SCANNED_ORIGINAL="ORIGINAL", SCANNED_MASTER="MASTER";
+    /**
+     * Task 0326 (F1): the original when it is still kept, is a PDF and has exactly the master's pages; otherwise the master,
+     * as before, with the reason (ORIGINAL_MISSING, ORIGINAL_NOT_PDF, PAGES_DIFFER or PAGES_UNREAD). Never fails routing.
+     */
+    ScanSource scanSource(Document document,TenantId tenantId,Artifact master){
+        Artifact original=artifacts.findByDocumentIdAndTenantId(document.id(),tenantId).stream()
+                .filter(a->a.artifactType()==ArtifactType.ORIGINAL&&a.isAvailable()).max(Comparator.comparing(Artifact::createdAt)).orElse(null);
+        if(original==null) return new ScanSource(master,SCANNED_MASTER,"ORIGINAL_MISSING");
+        if(original.mimeType()==null||!original.mimeType().isPdf()) return new ScanSource(master,SCANNED_MASTER,"ORIGINAL_NOT_PDF");
+        int originalPages, masterPages;
+        try{
+            try(var in=storage.retrieve(original.storageReference())){originalPages=detector.pageCount(in);}
+            try(var in=storage.retrieve(master.storageReference())){masterPages=detector.pageCount(in);}
+        }catch(Exception e){return new ScanSource(master,SCANNED_MASTER,"PAGES_UNREAD");}
+        if(originalPages<1||originalPages!=masterPages) return new ScanSource(master,SCANNED_MASTER,"PAGES_DIFFER");
+        return new ScanSource(original,SCANNED_ORIGINAL,null);
     }
     private void ensureAttention(TenantId tenantId,PackageId packageId,DocumentId documentId,int exportCycle,List<Integer> pages,String category,CorrelationId correlationId){
         boolean exists=deliveries.findByTenantIdAndPackageId(tenantId,packageId).stream().anyMatch(d->d.sourceDocumentId().equals(documentId)&&d.exportCycle()==exportCycle&&d.routingRuleId()==null&&Objects.equals(d.lastFailureCategory(),category)&&d.pageNumbers().equals(pages));

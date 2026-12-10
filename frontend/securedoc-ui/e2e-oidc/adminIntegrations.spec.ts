@@ -424,6 +424,8 @@ test('Add a connection: three steps, plain labels, Advanced closed, and what is 
   await expect(advanced).not.toHaveAttribute('open', '');
   await expect(sheet.getByLabel('Wait for an answer')).toBeHidden();
   for (const code of [/Purpose/, /Transfer method/, /Acknowledgement/, /client principal/i]) expect(await sheet.innerText()).not.toMatch(code);
+  // Task 0326 (F4): a new connection is switched on when saved unless the admin unticks it.
+  await expect(sheet.getByRole('switch', { name: 'Switch on when saved' })).toBeChecked();
 
   await sheet.getByRole('button', { name: 'Next: test and save' }).click();
   await expect(sheet).toContainText('Step 3 of 3');
@@ -437,7 +439,7 @@ test('Add a connection: three steps, plain labels, Advanced closed, and what is 
   await sheet.getByRole('button', { name: 'Save' }).click();
   await expect.poll(() => calls.find((c) => c.method === 'POST' && c.path === '/api/v1/integrations')?.body).toMatchObject({
     name: 'Servicing outbox 2', purpose: 'INGESTION_SOURCE', direction: 'OUTBOUND', providerType: 'HTTP_API', authenticationType: 'API_KEY',
-    endpoint: 'https://servicing.northwind.example/api/outbox', pollingScheduleType: 'INTERVAL', pollingIntervalMinutes: 15, acknowledgementMode: 'SOURCE_PICKUP_ACK', enabled: false,
+    endpoint: 'https://servicing.northwind.example/api/outbox', pollingScheduleType: 'INTERVAL', pollingIntervalMinutes: 15, acknowledgementMode: 'SOURCE_PICKUP_ACK', enabled: true,
     // Task 0023 D3: a new connection's size limit is the backend's 50 MB, not 250 MB.
     maxPdfSizeBytes: 52428800,
   });

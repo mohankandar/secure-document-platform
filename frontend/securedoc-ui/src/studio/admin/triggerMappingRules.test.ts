@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  applyDiscovery, changed, discoveryLine, dropLine, dropNames, fieldOptions, fileListOptions, fileNameOptions, formatWords, foundLabel, layoutFor,
-  markerWarning, nameKey, parseWords, readinessFor, suggestFields, testLines, toBase64, toSend, versionLine,
+  DEFAULT_PATTERN, applyDiscovery, changed, discoveryLine, dropLine, dropNames, fieldOptions, fileListOptions, fileNameOptions, formatWords, foundLabel, layoutFor,
+  markerWarning, nameKey, parseWords, readinessFor, suggestFields, suggestedPattern, testLines, toBase64, toSend, versionLine,
 } from './triggerMappingRules.ts';
 import type { MappableField, TriggerDiscovery, TriggerMapping } from '../../types';
 
@@ -172,4 +172,17 @@ test('a file is sent as base64, byte for byte', () => {
   assert.equal(toBase64(new Uint8Array([0x50, 0x4b, 3, 4, 0xff])), 'UEsDBP8=');
   const big = new Uint8Array(100_000).fill(65);
   assert.equal(atob(toBase64(big)).length, 100_000);
+});
+
+test('0326 (F3): an example suggests its own extension while the pattern is blank or the built-in one; a chosen pattern stays', () => {
+  assert.equal(suggestedPattern('TS-425566.xml'), '*.xml');
+  assert.equal(suggestedPattern(' Batch.CSV '), '*.csv');
+  assert.equal(suggestedPattern('manifest'), null);
+  assert.equal(suggestedPattern('a.pdf'), null, 'a trigger file is never a PDF');
+  assert.equal(suggestedPattern(undefined), null);
+  const xmlFound: TriggerDiscovery = { ...csv, format: 'XML' };
+  assert.equal(applyDiscovery({ ...base, pattern: DEFAULT_PATTERN }, xmlFound, caseFields, 'TS-425566.xml').pattern, '*.xml');
+  assert.equal(applyDiscovery({ ...base, pattern: '  ' }, xmlFound, caseFields, 'TS-425566.xml').pattern, '*.xml');
+  assert.equal(applyDiscovery({ ...base, pattern: 'drop-*.xml' }, xmlFound, caseFields, 'TS-425566.xml').pattern, 'drop-*.xml');
+  assert.equal(applyDiscovery({ ...base, pattern: DEFAULT_PATTERN }, xmlFound, caseFields).pattern, DEFAULT_PATTERN, 'no name: kept');
 });

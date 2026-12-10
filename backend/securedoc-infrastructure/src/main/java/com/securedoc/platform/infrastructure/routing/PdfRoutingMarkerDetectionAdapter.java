@@ -55,8 +55,9 @@ import java.util.UUID;
 @Component
 public class PdfRoutingMarkerDetectionAdapter implements RoutingMarkerDetectionPort {
     private static final float DPI = 160f;
-    private static final double REGION_WIDTH = 0.40d;
-    private static final double REGION_HEIGHT = 0.25d;
+    /** The fixed scan regions, as shares of the page as shown (task 0326: the test mark keeps off them). */
+    public static final double REGION_WIDTH = 0.40d;
+    public static final double REGION_HEIGHT = 0.25d;
 
     private final OcrPort ocr;
 
@@ -65,12 +66,12 @@ public class PdfRoutingMarkerDetectionAdapter implements RoutingMarkerDetectionP
     }
 
     @Override
-    public RoutingMarkerDetectionResult detect(InputStream redactedPdf, List<RoutingRule> rules) {
+    public RoutingMarkerDetectionResult detect(InputStream pdf, List<RoutingRule> rules) {
         if (rules == null || rules.isEmpty()) {
             return new RoutingMarkerDetectionResult(Map.of(), Set.of());
         }
 
-        try (PdfBoxTempFileSupport.StagedPdf staged = PdfBoxTempFileSupport.stage(redactedPdf, "lexavault-routing-")) {
+        try (PdfBoxTempFileSupport.StagedPdf staged = PdfBoxTempFileSupport.stage(pdf, "lexavault-routing-")) {
             PDDocument doc = staged.document();
             PDFRenderer renderer = new PDFRenderer(doc);
             Map<RoutingScanRegion, List<RoutingRule>> rulesByRegion = rulesByRegion(rules);
@@ -150,7 +151,17 @@ public class PdfRoutingMarkerDetectionAdapter implements RoutingMarkerDetectionP
             pages.forEach((key, value) -> immutable.put(key, List.copyOf(value)));
             return new RoutingMarkerDetectionResult(immutable, ambiguous);
         } catch (IOException e) {
-            throw new UncheckedIOException("Failed to scan redacted PDF routing markers", e);
+            throw new UncheckedIOException("Failed to scan PDF routing markers", e);
+        }
+    }
+
+    /** Task 0326: the PDF's page count (routing compares the original's with the master's before scanning the original). */
+    @Override
+    public int pageCount(InputStream pdf) {
+        try (PdfBoxTempFileSupport.StagedPdf staged = PdfBoxTempFileSupport.stage(pdf, "lexavault-routing-count-")) {
+            return staged.document().getNumberOfPages();
+        } catch (IOException e) {
+            throw new UncheckedIOException("Failed to count PDF pages for routing", e);
         }
     }
 

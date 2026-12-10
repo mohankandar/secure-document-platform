@@ -49,7 +49,7 @@ const baseDraft = (): Draft => ({
   clientPrincipal: '', endpoint: '', fileShareRoot: '', secretReference: '', timeoutSeconds: 60, retryMaxAttempts: 2,
   incompleteWindowHours: 24, maxDocumentsPerIntake: SOURCE_MAX_FILES, maxPdfSizeBytes: DEFAULT_MAX_PDF_SIZE_BYTES, maxPdfPages: SOURCE_MAX_PAGES,
   pollingScheduleType: undefined, pollingIntervalMinutes: undefined, pollingLocalTime: undefined, pollingTimeZone: undefined, pollingBatchLimit: undefined,
-  acknowledgementMode: 'NONE', enabled: false,
+  acknowledgementMode: 'NONE', enabled: true,
 });
 
 const NO_POLLING = { pollingScheduleType: undefined, pollingIntervalMinutes: undefined, pollingLocalTime: undefined, pollingTimeZone: undefined, pollingBatchLimit: undefined };
