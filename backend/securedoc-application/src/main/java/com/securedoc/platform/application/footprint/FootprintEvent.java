@@ -46,8 +46,11 @@ public record FootprintEvent(UUID id, UUID tenantId, Instant occurredAt, UUID pa
 
     /** A code, a name or a receipt number: letters, digits, spaces and a few marks, at most 80 characters. */
     private static final Pattern TOKEN = Pattern.compile("[\\p{L}\\p{N} _.:/#-]{1,80}");
-    /** A keyed fingerprint (hex), never the identifier itself. */
-    private static final Pattern FINGERPRINT = Pattern.compile("[0-9a-f]{16,64}");
+    /**
+     * A keyed fingerprint as platform-core's Fingerprinter writes it ({@code f<key version>.<43 base64url characters>},
+     * at most 54 characters), never the identifier itself.
+     */
+    static final Pattern FINGERPRINT = Pattern.compile("f[1-9][0-9]{0,8}\\.[A-Za-z0-9_-]{43}");
 
     public FootprintEvent {
         Objects.requireNonNull(id, "id");
