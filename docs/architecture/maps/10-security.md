@@ -346,6 +346,7 @@ Docs checked against code: docs/product/AUTHORIZATION.md 111 (matrix matches), d
 | OPEN | `GET /api/v1/me/tenants` | OidcTenantDiscoveryController.list :78 |
 | OPEN | `GET /api/v1/scanner-intakes/{packageId}` | ScannerIntakeController.status :93 |
 | OPEN | `POST /api/v1/compliance-reports` | ComplianceReportController.create :62 |
+| OPEN | `POST /api/v1/compliance-reports/trial` | TrialReportController.create :59 (checks its two report capabilities itself, records its own refusal) |
 | OPEN | `POST /api/v1/external-intakes` | ExternalIntakeController.create :32 |
 | OPEN | `POST /api/v1/external-intakes/{packageId}/documents/{externalSourceDocumentId}` | ExternalIntakeController.uploadDocument :44 |
 | OPEN | `POST /api/v1/me/entity` | EnteredEntityController.entered :37 |

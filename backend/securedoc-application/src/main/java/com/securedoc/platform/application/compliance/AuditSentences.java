@@ -172,6 +172,7 @@ public final class AuditSentences {
             entry("DELIVERY_APPROVAL_LINK_REFUSED", "An approval link was refused"),
             // Exports
             entry("REPORT_CSV_EXPORTED", "Exported a report"),
+            entry("TRIAL_REPORT_CREATED", "Created a trial report"),
             entry("AUDIT_EXPORTED", "Exported the audit trail"));
 
     private static final Map<String, String> FINDING_SENTENCES = Map.of(

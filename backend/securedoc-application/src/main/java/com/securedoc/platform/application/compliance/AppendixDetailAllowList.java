@@ -82,6 +82,8 @@ public final class AppendixDetailAllowList {
             AuditAction.COMPLIANCE_REPORT_CREATED,
             // Task 0294: the document id and "view" or "pdf".
             AuditAction.REDACTION_RECORD_VIEWED,
+            // Task 0303: the period, counts and the file's SHA-256.
+            AuditAction.TRIAL_REPORT_CREATED,
             // IT and platform administration
             AuditAction.PLATFORM_HEALTH_CHECKED, AuditAction.WATCHED_FOLDER_SCAN_TRIGGERED,
             // Task 0021: level codes only ("sensitivityLevel=STANDARD->CONFIDENTIAL").
