@@ -202,7 +202,10 @@ final class KindLabels {
                 p("identity", "card", "number"), p("identity", "card", "no"), p("id", "card", "number"),
                 p("id", "card", "no"), p("dni"), p("nie"), p("curp"), p("bsn"), p("personalausweis"),
                 p("personalausweisnummer"), p("documento", "nacional", "de", "identidad"), p("cedula"), p("cédula"),
-                p("cedula", "de", "identidad"), p("cédula", "de", "identidad")));
+                p("cedula", "de", "identidad"), p("cédula", "de", "identidad"),
+                // Task 0302 (ts1w's ID cards): the card number's own caption on a German, a Dutch and a Mexican card
+                // ("Ausweisnummer", "Documentnummer", "CIC", the voter card's identification code).
+                p("ausweisnummer"), p("ausweis", "nr"), p("documentnummer"), p("cic")));
         // "cwv": how OCR reads "CVV" in an image (the hard set's IMAGE case).
         m.put(EntityType.CVV, List.of(p("cvv"), p("cwv"), p("cvv2"), p("cvc"), p("cvc2"), p("cv2"), p("csc"), p("cvn"),
                 p("card", "security", "code"), p("card", "verification", "code"), p("card", "code"),

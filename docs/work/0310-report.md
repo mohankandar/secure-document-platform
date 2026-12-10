@@ -65,6 +65,18 @@ Not 0310's: `NotificationsAppPostgresTest.approvingThroughTheLinkIsTheNormalAppr
 | `git add -N .; python docs/architecture/maps/check-refs.py .` | 7,370 references, 0 broken |
 | `bash scripts/ci/check-product-names.sh` | clean |
 
+## Reproof after round 12 (9 Dec)
+
+`next` `e44dea55` merged in (`20970df5`). Conflicts were settled by keeping both sides: `AuditController` (the actions of both), map 06 (5a kept, next's step 6), `adminBusiness`-area spec and `integrationRules.test.ts` (both tests kept), `docs/data` (next's, then regenerated: 128 tables).
+
+| Command | Result |
+|---|---|
+| `cd backend; mvn -o -B -Pdev-build verify -pl securedoc-domain,securedoc-application,securedoc-infrastructure,securedoc-api,securedoc-scan-bridge` (throwaway PostgreSQL 16 for the Postgres tests) | domain 217, application 1,191, scan bridge 149, infrastructure 495 (3 skipped), API 1,482 (10 skipped); 0 failed |
+| `cd frontend/securedoc-ui; LV_E2E_PORT_BASE=15375 npm run test:standalone` | exit 0: auth 19, vocabulary 343, ui-framework 8, OIDC sign-in e2e 272, tablet 110, keyboard and screens 532; 0 failed |
+| `bash scripts/Update-LexaVault-DataDictionary.sh` | regenerated after the merge; every table and column has a comment |
+| `git add -N .; python docs/architecture/maps/check-refs.py .` | 7,387 references, 0 broken |
+| `bash scripts/ci/check-product-names.sh` | clean (2,461 files) |
+
 ## Next
 
 Merge note: changelog 112 is the last in the master (after 096); the roll-back counts are one higher (disclosed). Then 0308, 0309 and 0312. After the night: the 0299 report and this kit change.

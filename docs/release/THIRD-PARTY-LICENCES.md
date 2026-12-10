@@ -10,7 +10,7 @@ Sources:
 - models: `reading-service/reading_service.py DOCTR_MODELS`
 - downloads: `install/windows-service/downloads.json`
 
-Packages: 178 (maven 119, npm 15, pip 41, model 2, download 1). Flagged: 0.
+Packages: 179 (maven 119, npm 15, pip 41, model 2, download 2). Flagged: 0.
 
 ## Flagged (a person checks each before a release)
 
@@ -233,3 +233,4 @@ None.
 | Package | Version | Licence | Source |
 |---|---|---|---|
 | Apache Commons Daemon procrun (prunsrv.exe, amd64) (The Apache Software Foundation (US)) | 1.6.1 | Apache-2.0 | https://commons.apache.org/proper/commons-daemon/download_daemon.cgi |
+| nginx for Windows (F5, Inc. / nginx.org (US)) | 1.28.0 | BSD-2-Clause | https://nginx.org/en/download.html |

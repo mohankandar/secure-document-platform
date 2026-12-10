@@ -145,6 +145,26 @@ public class CaseBatchIntake {
      * As {@link #openCase(TenantId, UUID)}; when the record has no case (its earlier values were erased, so the arrival's
      * values made a new record), the case whose contract has the same keyed fingerprint.
      */
+    private com.securedoc.platform.application.port.out.SourceIntakeTypes intakeTypes =
+            com.securedoc.platform.application.port.out.SourceIntakeTypes.allLive();
+
+    /** Task 0307 (R12): an arrival joins only an open case of its own source's intake type. */
+    public CaseBatchIntake withIntakeTypes(com.securedoc.platform.application.port.out.SourceIntakeTypes types) {
+        this.intakeTypes = Objects.requireNonNull(types);
+        return this;
+    }
+
+    /**
+     * Task 0307 (R12, owner 9 Dec: Q3): as {@link #openCase(TenantId, Contract)}, but an open case of the other intake
+     * type (live or migration) is not joined: the arrival makes its own case, so a migration document never becomes a
+     * batch of a live case (or the other way round).
+     */
+    public Optional<DocumentPackage> openCase(TenantId tenantId, Contract contract, String sourceKey) {
+        com.securedoc.platform.domain.intake.IntakeType arriving =
+                Objects.requireNonNull(intakeTypes.of(tenantId, sourceKey), "Source intake type is required");
+        return openCase(tenantId, contract).filter(open -> open.intakeType() == arriving);
+    }
+
     public Optional<DocumentPackage> openCase(TenantId tenantId, Contract contract) {
         Optional<PackageId> found = store.openCaseFor(tenantId, contract.businessRecordId());
         if (found.isEmpty()) found = store.openCaseForContract(tenantId, contract.keys());

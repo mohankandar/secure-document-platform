@@ -37,6 +37,20 @@ public class PdfBoxRedactionVerificationAdapter implements RedactionVerification
     private static final double REQUIRED_DARK_RATIO_WITH_DIGITS = 0.40;
     private static final double INTERIOR_MARGIN_RATIO = 0.15;
 
+    /** Task 0300: turned text in the output is read as words too (switch securedoc.reading.turned-text.enabled). */
+    private boolean turnedText = true;
+
+    @org.springframework.beans.factory.annotation.Value("${securedoc.reading.turned-text.enabled:true}")
+    void setTurnedText(boolean enabled) {
+        this.turnedText = enabled;
+    }
+
+    /** Task 0300: the same check with turned text read as words, or not. */
+    public PdfBoxRedactionVerificationAdapter withTurnedText(boolean enabled) {
+        this.turnedText = enabled;
+        return this;
+    }
+
     @Override
     public VerificationResult verify(InputStream pdfContent,
                                      int expectedSourcePageCount,
@@ -153,7 +167,12 @@ public class PdfBoxRedactionVerificationAdapter implements RedactionVerification
         for (int pageNumber = 1; pageNumber <= document.getNumberOfPages(); pageNumber++) {
             stripper.setStartPage(pageNumber);
             stripper.setEndPage(pageNumber);
-            RedactedValues.Found found = values.find(stripper.getText(document));
+            String text = stripper.getText(document);
+            if (turnedText) {
+                // Task 0300: a turned copy of a covered value is found as words too, so it stops the document.
+                text = text + "\n" + com.securedoc.platform.infrastructure.extraction.TurnedText.textOf(document, pageNumber);
+            }
+            RedactedValues.Found found = values.find(text);
             if (found != null) return found(found, pageNumber, "PAGE_TEXT");
         }
         return null;

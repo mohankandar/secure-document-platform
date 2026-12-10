@@ -42,7 +42,8 @@ public final class DocumentPackageMapper {
                 metadata,
                 documents,
                 entity.getUpdatedAt(),
-                SensitivityLevel.valueOf(entity.getSensitivityLevel())
+                SensitivityLevel.valueOf(entity.getSensitivityLevel()),
+                com.securedoc.platform.domain.intake.IntakeType.fromStored(entity.getIntakeType())
         );
     }
 
@@ -57,6 +58,7 @@ public final class DocumentPackageMapper {
         entity.setStatus(pkg.status().name());
         entity.setMetadataJson(serializeMetadata(pkg.metadata()));
         entity.setSensitivityLevel(pkg.sensitivityLevel().name());
+        entity.setIntakeType(pkg.intakeType().name());
         entity.setCreatedBy(pkg.submittedBy().value());
         entity.setCreatedAt(pkg.createdAt());
         entity.setUpdatedAt(pkg.updatedAt());
