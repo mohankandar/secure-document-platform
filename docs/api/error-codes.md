@@ -2126,6 +2126,34 @@ The codes are listed by area: INT intake, SCN scanner and Scan Bridge, PRC proce
 1. Leave these settings as they were, or add a new field with the new settings and switch the old one off.
 2. Existing values stay with the old field.
 
+### LV-CFG-016 Client certificate can't be used
+
+- **Means:** The connection's client certificate is missing, expired, not valid yet, or its keystore can't be read (file, password or alias).
+- **Kind:** Set-up
+- **Who acts:** IT Admin
+- **HTTP status:** 400
+- **Support tells the customer:** LexaVault has no client certificate it can use for this connection. Please have your IT Admin check the connection's client certificates.
+
+**What to do:**
+
+1. Open the connection's Client certificates and check the dates of the certificate in use.
+2. Check that the keystore file is in the secret folder, and that the password reference and alias are right.
+3. If it has ended, add the renewed certificate as the next one and switch to it.
+
+### LV-CFG-017 Client certificate refused
+
+- **Means:** The far end refused the connection's client certificate during the secure connection.
+- **Kind:** Set-up
+- **Who acts:** IT Admin
+- **HTTP status:** —
+- **Support tells the customer:** The system LexaVault connects to didn't accept its client certificate. Please have your IT Admin check with that system's team.
+
+**What to do:**
+
+1. Ask the other side's team whether they trust this certificate and its issuer (compare the fingerprint).
+2. If you have just switched, add the earlier certificate again as the next one and switch back while it is still valid.
+3. Use Test next to check a certificate before switching to it.
+
 ## SYS: system
 
 ### LV-SYS-001 Something went wrong

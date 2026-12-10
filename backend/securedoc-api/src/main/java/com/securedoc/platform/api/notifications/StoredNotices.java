@@ -223,6 +223,9 @@ public class StoredNotices {
     public void publishNew(TenantId entity, Notifier notifier) {
         each(entity, notifier, LexaVaultEvents.FILES_REJECTED, "INTAKE_REJECTED", "/admin/audit");
         each(entity, notifier, LexaVaultEvents.POLICY_CHANGED, "SENSITIVE_DATA_POLICY_CHANGED", "/admin/policy");
+        // Task 0309: one message per client certificate and threshold (30, 7, 1 days, ended); the job records each once.
+        each(entity, notifier, LexaVaultEvents.CERTIFICATE_EXPIRING, "INTEGRATION_CLIENT_CERTIFICATE_EXPIRING",
+                "/admin/integrations");
     }
 
     private void each(TenantId entity, Notifier notifier, EventTypeId type, String action, String link) {

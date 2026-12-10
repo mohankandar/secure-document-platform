@@ -38,6 +38,8 @@ import { useUnsavedWork } from '../unsavedWork';
 import { HelpTip } from './HelpTip';
 import type { HelpKey } from './helpTexts';
 import { LvText } from '../help/LvCodeLink';
+import ClientCertificatesPanel from './ClientCertificatesPanel';
+import { mayAlsoPresent, presentsClientCertificate } from './clientCertificateRules';
 
 type Draft = IntegrationConnectionRequest & { connectionId?: string; secretConfigured?: boolean; allowedHostsText?: string };
 
@@ -59,7 +61,7 @@ const NO_POLLING = { pollingScheduleType: undefined, pollingIntervalMinutes: und
  */
 function applyMethod(cur: Draft, method: Method): Draft {
   const keep = { connectionId: cur.connectionId, secretConfigured: cur.secretConfigured, name: cur.name, description: cur.description, enabled: cur.enabled,
-    timeoutSeconds: cur.timeoutSeconds, retryMaxAttempts: cur.retryMaxAttempts, authenticationType: cur.authenticationType, secretReference: cur.secretReference };
+    timeoutSeconds: cur.timeoutSeconds, retryMaxAttempts: cur.retryMaxAttempts, authenticationType: cur.authenticationType, secretReference: cur.secretReference, clientCertificateAlso: cur.clientCertificateAlso };
   const base = { ...baseDraft(), ...keep };
   const receive = (providerType: IntegrationProviderType, extra: Partial<Draft> = {}): Draft => ({
     ...base, purpose: 'INGESTION_SOURCE', direction: 'INBOUND', providerType, acknowledgementMode: 'NONE', clientPrincipal: cur.clientPrincipal,
@@ -94,6 +96,7 @@ function toDraft(c: IntegrationConnection): Draft {
     acknowledgementMode: c.acknowledgementMode, enabled: c.enabled,
     destination: c.purpose === 'DOCUMENT_STORE_DELIVERY' || (c.purpose === 'INGESTION_SOURCE' && c.providerType === 'HTTP_API')
       ? { ...emptyDestination(), ...c.destination } : undefined, secretReference: '', secretConfigured: c.secretConfigured,
+    clientCertificateAlso: !!c.clientCertificateAlso,
   });
 }
 
@@ -125,6 +128,7 @@ function toPayload(d: Draft, profile?: DestinationProfile): IntegrationConnectio
     pollingBatchLimit: polling ? d.pollingBatchLimit : undefined,
     acknowledgementMode: scanner ? 'NONE' : d.acknowledgementMode,
     enabled: d.connectionId ? undefined : Boolean(d.enabled),
+    clientCertificateAlso: mayAlsoPresent(d) && Boolean(d.clientCertificateAlso), // task 0309
     // Without a profile nothing is sent: a stored one stays, and a new connection is saved switched off.
     destination: d.purpose === 'DOCUMENT_STORE_DELIVERY' && d.destination?.profileFile ? toDestination(d.destination, d.authenticationType, profile)
       // Task 0309: a polling source signing in with OAuth 2.0 keeps only its token settings.
@@ -296,7 +300,7 @@ function Connection({ c, showGroup, folder, onChanged, onEdit, onToggle }: {
           <summary>Technical details</summary>
           <dl className="cf-ad-facts cf-ad-facts-compact">
             <div><dt>Provider</dt><dd>{c.providerType} · {c.direction}</dd></div>
-            <div><dt>Sign-in</dt><dd>{authName(c.authenticationType)}{c.authenticationType !== 'NONE' && (c.secretConfigured ? ' · key stored' : ' · no key stored')}</dd></div>
+            <div><dt>Sign-in</dt><dd>{authName(c.authenticationType)}{c.clientCertificateAlso && ' and a client certificate'}{c.authenticationType !== 'NONE' && c.authenticationType !== 'MTLS' && (c.secretConfigured ? ' · key stored' : ' · no key stored')}</dd></div>
             {c.purpose === 'DOCUMENT_STORE_DELIVERY' && <div><dt>Profile</dt><dd>{c.destination ? `${c.destination.profileName ?? c.destination.profileFile} ${c.destination.profileVersion ?? ''}` : 'Not chosen: nothing is sent'}</dd></div>}
             {c.clientPrincipal && <div><dt>Signs in as</dt><dd className="cf-mono">{c.clientPrincipal}</dd></div>}
             <div><dt>Settings</dt><dd>{advancedSummary(c)}</dd></div>
@@ -308,6 +312,7 @@ function Connection({ c, showGroup, folder, onChanged, onEdit, onToggle }: {
             <div><dt>Connection ID</dt><dd className="cf-mono">{c.connectionId}</dd></div>
           </dl>
         </details>
+        {presentsClientCertificate(c) && <ClientCertificatesPanel connectionId={c.connectionId} name={c.name} />}
       </div>
       <div className="cf-ad-conn-actions">
         {polls && <button type="button" className="cf-btn" data-size="sm" disabled={!c.enabled || !!busy} onClick={() => void collect()}>{busy === 'collect' && <Spinner label="Collecting" />}Collect now</button>}
@@ -742,7 +747,14 @@ function ConnectionEditor({ draft, original, onChange, onClose, onSaved }: {
                     options={method === 'DOCUMENT_STORE' ? AUTH_NAMES.filter(([a]) => a === d.authenticationType || signInsOf(profile).includes(a)) : AUTH_NAMES}
                     onChange={(v) => set('authenticationType', v)} hint="The sign-in method the other side expects." />
                 )}
-                {d.authenticationType !== 'NONE' && (
+                {mayAlsoPresent(d) && (
+                  <Toggle label="Also present a client certificate" checked={Boolean(d.clientCertificateAlso)} onChange={(v) => set('clientCertificateAlso', v)}
+                    hint="For a system that asks for a certificate besides the sign-in above. Add the certificate after saving, under Client certificates." />
+                )}
+                {outbound && hasAddress && d.authenticationType === 'MTLS' && (
+                  <p className="cf-ad-hint cf-ad-span">Add the certificate after saving, under Client certificates on this connection. LexaVault shows its subject, fingerprint and dates, never the key.</p>
+                )}
+                {d.authenticationType !== 'NONE' && !(outbound && hasAddress && d.authenticationType === 'MTLS') && (
                   <TextField label="Where the key is stored" type="password" value={d.secretReference || ''}
                     placeholder={d.secretConfigured ? 'A key is stored. Leave empty to keep it.' : 'env:LEXAVAULT_SECRET_…'}
                     onChange={(v) => set('secretReference', v)} hint="A reference to your secrets store. The key itself is never shown." />
@@ -803,7 +815,7 @@ function ConnectionEditor({ draft, original, onChange, onClose, onSaved }: {
             <div><dt>Name</dt><dd>{d.name}</dd></div>
             <div><dt>{receive ? 'How documents arrive' : 'Where documents go'}</dt><dd>{methodLabel}</dd></div>
             {(d.endpoint || d.fileShareRoot) && <div className="cf-ad-span"><dt>{method === 'BARCODE_SHARE' ? 'Folder' : 'Address'}</dt><dd className="cf-mono cf-ad-address">{slashParts((hasAddress ? d.endpoint : d.fileShareRoot) ?? '').map((part, i) => <span key={i}>{part}<wbr /></span>)}</dd></div>}
-            {method !== 'BARCODE_SHARE' && method !== 'FOLDER' && <div><dt>Sign-in</dt><dd>{authName(d.authenticationType)}</dd></div>}
+            {method !== 'BARCODE_SHARE' && method !== 'FOLDER' && <div><dt>Sign-in</dt><dd>{authName(d.authenticationType)}{mayAlsoPresent(d) && d.clientCertificateAlso && ' and a client certificate'}</dd></div>}
             {method === 'DOCUMENT_STORE' && <div><dt>Profile</dt><dd>{profile ? `${profile.name} ${profile.version}` : d.destination?.profileFile || 'Not chosen: nothing is sent'}</dd></div>}
             <div><dt>Advanced</dt><dd>{advancedSummary(d)}</dd></div>
             {!editing && <div><dt>When saved</dt><dd>{d.enabled ? 'Switched on' : 'Switched off'}</dd></div>}

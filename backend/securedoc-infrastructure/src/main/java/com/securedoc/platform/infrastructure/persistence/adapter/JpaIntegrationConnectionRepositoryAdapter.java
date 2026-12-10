@@ -94,6 +94,7 @@ public class JpaIntegrationConnectionRepositoryAdapter implements IntegrationCon
         entity.setAllowedHosts(connection.allowedHosts().isEmpty() ? null
                 : String.join(",", new java.util.TreeSet<>(connection.allowedHosts())));
         entity.setFileShareRoot(connection.fileShareRoot());
+        entity.setClientCertificateAlso(connection.clientCertificateAlso());
         entity.setSecretReference(connection.secretReference());
         entity.setTimeoutSeconds(connection.timeoutSeconds());
         entity.setRetryMaxAttempts(connection.retryMaxAttempts());
@@ -136,7 +137,8 @@ public class JpaIntegrationConnectionRepositoryAdapter implements IntegrationCon
                 entity.getDestinationSettings() == null ? null
                         : JSON.readValue(entity.getDestinationSettings(), com.securedoc.platform.domain.integration.DestinationSettings.class),
                 entity.getAllowedHosts() == null ? java.util.Set.of()
-                        : java.util.Set.of(entity.getAllowedHosts().split(",")));
+                        : java.util.Set.of(entity.getAllowedHosts().split(",")),
+                entity.isClientCertificateAlso());
     }
 
     /** Task 0274: every entity's enabled watched folder source. */

@@ -172,6 +172,10 @@ public enum AuditAction {
     INTEGRATION_CONNECTION_UPDATED,
     INTEGRATION_CONNECTION_ENABLED,
     INTEGRATION_CONNECTION_DISABLED,
+    /** Task 0309: a connection's client certificate added, switched, scheduled or discarded (state and fingerprint only). */
+    INTEGRATION_CLIENT_CERTIFICATE_CHANGED,
+    /** Task 0309: a connection's client certificate ends within 30, 7 or 1 days, or has ended (one record each). */
+    INTEGRATION_CLIENT_CERTIFICATE_EXPIRING,
     POLLING_RUN_STARTED,
     POLLING_RUN_COMPLETED,
     POLLING_RUN_FAILED,

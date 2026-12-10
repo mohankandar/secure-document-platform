@@ -27,5 +27,7 @@ public record IntegrationConnectionRequest(
         Boolean enabled,
         com.securedoc.platform.domain.integration.DestinationSettings destination,
         /* Task 0110: host names allowed to be internal or plain http (by name only). */
-        java.util.Set<String> allowedHosts) {
+        java.util.Set<String> allowedHosts,
+        /* Task 0309: also present the client certificate with the sign-in type; null keeps the stored choice. */
+        Boolean clientCertificateAlso) {
 }

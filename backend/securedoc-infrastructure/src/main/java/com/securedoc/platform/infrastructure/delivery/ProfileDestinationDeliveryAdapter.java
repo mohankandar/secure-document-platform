@@ -400,6 +400,16 @@ public final class ProfileDestinationDeliveryAdapter implements DeliveryPort, Do
     /** The platform's outcome as an LV code and what the export job does with it. The platform's own code is the detail. */
     static TechnicalDependencyException failed(AttemptResult r, DestinationSettings settings, String message) {
         String detail = r.destinationCode() != null ? r.destinationCode() : r.code().name();
+        // Task 0309: the client certificate refused by the far end, or not usable here (expired, unreadable, missing).
+        if (r.code() == IntegrationCode.INT_CREDENTIAL_REFUSED) {
+            return failure(TechnicalFailureCode.DELIVERY_DESTINATION_INVALID, false, message, null)
+                    .withLvCode(LvErrorCode.CFG_017).withDestinationCode(detail);
+        }
+        if (r.code() != null && r.code().name().startsWith("INT_CREDENTIAL_")
+                && r.code() != IntegrationCode.INT_CREDENTIAL_KEY_SERVICE_FAILED) {
+            return failure(TechnicalFailureCode.DELIVERY_DESTINATION_INVALID, false, message, null)
+                    .withLvCode(LvErrorCode.CFG_016).withDestinationCode(detail);
+        }
         return switch (r.outcome()) {
             case BUSY -> failure(TechnicalFailureCode.DELIVERY_IO, true, message, null).withLvCode(LvErrorCode.DLV_002)
                     .withDestinationCode(r.destinationCode()).asRateLimited(waitFor(r.retryAfter()));

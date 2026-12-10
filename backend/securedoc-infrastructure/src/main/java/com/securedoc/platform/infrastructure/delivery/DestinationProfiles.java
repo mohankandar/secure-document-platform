@@ -140,8 +140,11 @@ public final class DestinationProfiles implements DestinationProfilePort {
             throw refused("This destination's profile takes no case fields");
         }
         IntegrationConnection stored = c.withDestination(d.withProfile(profile.name(), profile.version()));
-        // Without a credential a connection can only be stored switched off (IntegrationConnection checks that).
-        if (!c.enabled() && (c.secretReference() == null || c.endpoint() == null)) return stored;
+        // Without a credential a connection can only be stored switched off (IntegrationConnection checks that). Task
+        // 0309: a certificate alone names no secret, so its settings are checked once there is an address.
+        boolean noCredential = c.secretReference() == null
+                && c.authenticationType() != com.securedoc.platform.domain.integration.IntegrationAuthenticationType.MTLS;
+        if (!c.enabled() && (noCredential || c.endpoint() == null)) return stored;
         try {
             resolve(stored, key -> true, known);
         } catch (NotUsable e) {
@@ -196,6 +199,10 @@ public final class DestinationProfiles implements DestinationProfilePort {
         if (com.securedoc.platform.application.integration.OutboundAddressRule.check(c.endpoint(), c.allowedHosts())
                 .isPresent()) {
             throw new NotUsable(IntegrationCode.INT_CONFIG_INVALID.name(), "The destination's address is not allowed");
+        }
+        if (c.presentsClientCertificate() && !p.signInTypes().contains("MUTUAL_TLS")) {
+            throw new NotUsable(IntegrationCode.INT_CONFIG_INVALID.name(),
+                    "This destination's profile takes no client certificate");
         }
         IntegrationConfig made;
         try {
@@ -272,7 +279,19 @@ public final class DestinationProfiles implements DestinationProfilePort {
 
     // ---------------------------------------------------------------- sign-in
 
+    /**
+     * Task 0309: a client certificate alone (MTLS), or presented together with the sign-in type ("also"). The engine
+     * takes the connection's CURRENT certificate from its certificate source at each call.
+     */
     private SignIn signIn(IntegrationConnection c, IntegrationProfile p) {
+        if (c.authenticationType() == com.securedoc.platform.domain.integration.IntegrationAuthenticationType.MTLS) {
+            return SignIn.MutualTls.alone();
+        }
+        SignIn base = baseSignIn(c, p);
+        return c.clientCertificateAlso() ? SignIn.MutualTls.with(base) : base;
+    }
+
+    private SignIn baseSignIn(IntegrationConnection c, IntegrationProfile p) {
         DestinationSettings d = c.destination();
         return switch (c.authenticationType()) {
             case NONE -> new SignIn.None();
@@ -286,8 +305,7 @@ public final class DestinationProfiles implements DestinationProfilePort {
                 if (d.clientSecretBasic()) s = s.withClientAuth(SignIn.OAuth2ClientCredentials.ClientAuth.BASIC);
                 yield s;
             }
-            case MTLS -> throw new NotUsable(IntegrationCode.INT_CONFIG_INVALID.name(),
-                    "Client certificates for a destination are not available");
+            case MTLS -> throw new IllegalStateException("MTLS is handled above");
         };
     }
 

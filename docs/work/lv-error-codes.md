@@ -223,6 +223,8 @@ Inventory row numbers (`#n`) show where each code comes from.
 | LV-CFG-013 | Can't be a case field | A locked item (Social Security Number, card number, CVV, PIN) is never kept as a case field. | Refused | Business Admin | 400 | 0061 |
 | LV-CFG-014 | Case field or redaction item, not both | The same item is redacted in this entity and named as a case field. | Refused | Business Admin | 400 | 0061 |
 | LV-CFG-015 | Case field can't change any more | The case field has values, so its type, Sensitive, Primary and several-values settings stay as they are. | Refused | Business Admin | 400 | 0061 |
+| LV-CFG-016 | Client certificate can't be used | The connection's client certificate is missing, expired, not valid yet, or its keystore can't be read (file, password or alias). | Set-up | IT Admin | 400 | 0309 |
+| LV-CFG-017 | Client certificate refused | The far end refused the connection's client certificate during the secure connection. | Set-up | IT Admin | — | 0309 |
 
 ### SYS: system (001–019)
 

@@ -132,6 +132,8 @@ public final class AuditSentences {
             entry("INTEGRATION_CONNECTION_ENABLED", "Switched on a connection"),
             entry("INTEGRATION_CONNECTION_DISABLED", "Switched off a connection"),
             entry("INTEGRATION_CONNECTION_TESTED", "Tested a connection"),
+            entry("INTEGRATION_CLIENT_CERTIFICATE_CHANGED", "Changed a connection’s client certificate"),
+            entry("INTEGRATION_CLIENT_CERTIFICATE_EXPIRING", "A connection’s client certificate ends soon"),
             entry("POLLING_RUN_STARTED", "Started checking a connection for documents"),
             entry("POLLING_RUN_COMPLETED", "Checked a connection for documents"),
             entry("POLLING_RUN_FAILED", "Could not check a connection for documents"),

@@ -737,7 +737,35 @@ export interface IntegrationConnection {
   updatedAt: string;
   /** Task 0087: a document store connection's profile and settings; null when IT has not chosen a profile yet. */
   destination?: DestinationSettings | null;
+  /** Task 0309: LexaVault also presents a client certificate besides its sign-in. Absent from an older server: no. */
+  clientCertificateAlso?: boolean;
 }
+
+/** Task 0309: one client certificate of a connection: public values and references only, never a key or a password. */
+export interface ClientCertificate {
+  id: string;
+  state: 'CURRENT' | 'NEXT' | 'RETIRED';
+  subject: string;
+  issuer: string;
+  serial: string;
+  sha256: string;
+  validFrom: string;
+  validTo: string;
+  keystoreReference: string;
+  keystoreAlias: string;
+  switchAt?: string | null;
+  addedBy: string;
+  addedAt: string;
+  retiredAt?: string | null;
+}
+
+export interface ClientCertificateChange { version: number; kind: string; certificate?: string | null; sha256?: string | null; by: string; at: string }
+
+export interface ClientCertificates { presents: boolean; certificates: ClientCertificate[]; history: ClientCertificateChange[] }
+
+export interface ClientCertificateTestResult { works: boolean; lvCode?: string | null; detail?: string | null }
+
+export interface AddClientCertificateRequest { keystoreReference: string; passwordReference: string; alias?: string; switchAt?: string }
 
 /** Task 0087: what IT adds to a destination's published profile. No secret. */
 export interface DestinationSettings {
@@ -802,6 +830,8 @@ export interface IntegrationConnectionRequest {
   pollingBatchLimit?: number;
   acknowledgementMode: IntegrationAcknowledgementMode;
   enabled?: boolean;
+  /** Task 0309: also present a client certificate (outbound web connections whose sign-in is not a certificate). */
+  clientCertificateAlso?: boolean;
 }
 
 

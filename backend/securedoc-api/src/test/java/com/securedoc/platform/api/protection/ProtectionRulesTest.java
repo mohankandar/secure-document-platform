@@ -210,7 +210,8 @@ class ProtectionRulesTest {
         // Task 0152: OperationsLogLines.pipelineStatus (14th) only reads job counts and logs them; it is gated like the
         // work it reports on (while the gate is closed no work runs, so there is nothing to report).
         // Task 0274: EntityWatchedFolderScheduler.scheduledScan (15th) takes in documents, so it is gated like the installed folder's.
-        assertEquals(15, found.size(), "a new scheduled task is gated by default; decide here if it must run always: " + found);
+        // Task 0309: ClientCertificateScheduler.clientCertificates (16th) switches certificates and records expiry, so gated.
+        assertEquals(16, found.size(), "a new scheduled task is gated by default; decide here if it must run always: " + found);
 
         AtomicInteger ran = new AtomicInteger();
         AtomicBoolean open = new AtomicBoolean();

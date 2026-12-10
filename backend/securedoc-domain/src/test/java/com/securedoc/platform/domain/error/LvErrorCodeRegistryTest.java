@@ -133,10 +133,10 @@ class LvErrorCodeRegistryTest {
         expected.put(LvErrorCode.Area.DLV, 16);
         expected.put(LvErrorCode.Area.AUT, 10);
         expected.put(LvErrorCode.Area.LIC, 4);
-        expected.put(LvErrorCode.Area.CFG, 15); // task 0061: + LV-CFG-012 to 015
+        expected.put(LvErrorCode.Area.CFG, 17); // task 0061: + LV-CFG-012 to 015; task 0309: + LV-CFG-016, 017
         expected.put(LvErrorCode.Area.SYS, 17); // task 0150: + LV-SYS-017; task 0060: + LV-SYS-010 to 014; task 0055: + LV-SYS-015; task 0125: + LV-SYS-016
         expected.forEach((area, count) -> assertEquals(count, LvErrorCode.inArea(area).size(), area.name()));
         // Task 0026: 129 codes after 0025, plus the 8 added on 2026-11-21; task 0038 adds LV-INT-028 and 029.
-        assertEquals(169, LvErrorCode.values().length); // task 0297: + LV-PRC-012; task 0293: + LV-INT-038, 039; task 0150: + LV-SYS-017; task 0125: + LV-SYS-016; task 0110: + LV-INT-045; task 0112: + LV-PRC-011; task 0087: + LV-DLV-016; // task 0055: + LV-SYS-015; // task 0060: + LV-SYS-010 to 014; // task 0044: + LV-RED-005; task 0053: + LV-PRC-010; 0063: + LV-INT-036, 037; 0064: + LV-AI-008
+        assertEquals(171, LvErrorCode.values().length); // task 0309: + LV-CFG-016, 017; task 0297: + LV-PRC-012; task 0293: + LV-INT-038, 039; task 0150: + LV-SYS-017; task 0125: + LV-SYS-016; task 0110: + LV-INT-045; task 0112: + LV-PRC-011; task 0087: + LV-DLV-016; // task 0055: + LV-SYS-015; // task 0060: + LV-SYS-010 to 014; // task 0044: + LV-RED-005; task 0053: + LV-PRC-010; 0063: + LV-INT-036, 037; 0064: + LV-AI-008
     }
 }

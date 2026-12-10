@@ -42,11 +42,13 @@ public class HttpPollingSourceAdapter implements PollingSourcePort {
                                     @org.springframework.beans.factory.annotation.Value(
                                             "${lexavault.polling.max-answer-bytes:" + DEFAULT_MAX_ANSWER_BYTES + "}")
                                     int maxAnswerBytes,
-                                    org.springframework.beans.factory.ObjectProvider<com.documentplatform.outbound.Outbound> outbound) {
+                                    org.springframework.beans.factory.ObjectProvider<com.documentplatform.outbound.Outbound> outbound,
+                                    org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.infrastructure.certificates.ConnectionCertificates> certificates) {
         this(HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build(), mapper,
                 null, secrets, maxAnswerBytes);
         com.documentplatform.outbound.Outbound o = outbound.getIfAvailable();
         this.tokens = o == null ? null : new PollingTokens(o, java.time.Clock.systemUTC());
+        this.certificates = certificates.getIfAvailable();
     }
 
     HttpPollingSourceAdapter(HttpClient client, ObjectMapper mapper, Path stagingRoot, IntegrationSecrets secrets) {
@@ -66,6 +68,26 @@ public class HttpPollingSourceAdapter implements PollingSourcePort {
     HttpPollingSourceAdapter withTokens(PollingTokens tokens) {
         this.tokens = tokens;
         return this;
+    }
+
+    /** Task 0309: the connections' client certificates (null: none can be presented, so MTLS and "also" are refused). */
+    private com.securedoc.platform.infrastructure.certificates.ConnectionCertificates certificates;
+
+    HttpPollingSourceAdapter withCertificates(com.securedoc.platform.infrastructure.certificates.ConnectionCertificates certificates) {
+        this.certificates = certificates;
+        return this;
+    }
+
+    /** The client for this connection: one presenting its current client certificate when it asks for one. */
+    private HttpClient clientFor(IntegrationConnection c) {
+        if (!c.presentsClientCertificate()) return client;
+        if (certificates == null) throw technical("POLL_AUTH_CONFIGURATION_UNSUPPORTED",
+                "Client certificates need the app's certificate store, which this process does not have", null);
+        try {
+            return certificates.client(c);
+        } catch (com.securedoc.platform.application.port.out.ClientCertificatePort.Refused e) {
+            throw technical("POLL_CERTIFICATE_NOT_USABLE", "The client certificate can't be used: " + e.code(), null);
+        }
     }
 
     @Override
@@ -151,15 +173,14 @@ public class HttpPollingSourceAdapter implements PollingSourcePort {
 
     private HttpRequest.Builder authorized(IntegrationConnection c, HttpRequest.Builder builder) {
         IntegrationAuthenticationType type = c.authenticationType();
-        if (type == IntegrationAuthenticationType.NONE) return builder;
+        if (type == IntegrationAuthenticationType.NONE || type == IntegrationAuthenticationType.MTLS) return builder;
         String secret = resolveSecret(c);
         return switch (type) {
             case BASIC -> builder.header("Authorization", "Basic " + Base64.getEncoder().encodeToString(secret.getBytes(StandardCharsets.UTF_8)));
             case API_KEY -> builder.header("X-API-Key", secret);
             case JWT -> builder.header("Authorization", "Bearer " + secret);
             case OAUTH2_CLIENT_CREDENTIALS -> builder.header("Authorization", "Bearer " + token(c, secret));
-            case MTLS -> throw technical("POLL_AUTH_CONFIGURATION_UNSUPPORTED",
-                    "mTLS polling requires deployment-managed client TLS configuration", null);
+            case MTLS -> builder; // Task 0309: the certificate is presented by the connection's client (clientFor)
             case NONE -> builder;
         };
     }
@@ -211,7 +232,7 @@ public class HttpPollingSourceAdapter implements PollingSourcePort {
 
     private <T> HttpResponse<T> send(HttpRequest req, HttpResponse.BodyHandler<T> handler, IntegrationConnection connection) {
         try {
-            HttpResponse<T> response = client.send(req, handler);
+            HttpResponse<T> response = clientFor(connection).send(req, handler);
             // Task 0309: the source refused the token; the next attempt fetches a new one (this one fails as before).
             if (response != null && response.statusCode() == 401 && tokens != null
                     && connection.authenticationType() == IntegrationAuthenticationType.OAUTH2_CLIENT_CREDENTIALS) {
@@ -220,7 +241,14 @@ public class HttpPollingSourceAdapter implements PollingSourcePort {
             return response;
         }
         catch (InterruptedException e) { Thread.currentThread().interrupt(); throw technical("POLL_INTERRUPTED", "Polling request was interrupted", e); }
-        catch (IOException e) { throw technical("POLL_SOURCE_UNAVAILABLE", "Polling source is unavailable", e); }
+        catch (IOException e) {
+            // Task 0309: a secure connection that failed while presenting a certificate: most often the source refused it.
+            if (connection.presentsClientCertificate()
+                    && com.securedoc.platform.infrastructure.certificates.ConnectionCertificates.handshakeFailed(e)) {
+                throw technical("POLL_CERTIFICATE_REFUSED", "The source refused the client certificate", null);
+            }
+            throw technical("POLL_SOURCE_UNAVAILABLE", "Polling source is unavailable", e);
+        }
     }
     private record Answer(int statusCode, String body) {}
 
