@@ -155,6 +155,36 @@ class JdbcDailyReportPostgresTest {
         }
     }
 
+    /** Task 0310 (R14): the routed documents made in the period, by where they stand now; another day or entity never. */
+    @Test
+    void task0310RoutedDocumentsOfThePeriodByWhereTheyStand() throws Exception {
+        try (PostgresTestDatabase db = PostgresTestDatabase.migrated("dailyrouted")) {
+            jdbc = db.jdbc();
+            TestRows.tenant(jdbc, mine);
+            TestRows.tenant(jdbc, other);
+            connection(split, "Title desk", "DERIVED_DOCUMENT_DELIVERY", "OUTBOUND");
+            assertEquals(DailyReport.Routed.NONE, report(mine, ReportScope.EVERYTHING).routed(), "nothing yet");
+            UUID kase = caseOf(mine, "API_SUBMISSION", "COMPLETED", at("08:00"), null, null);
+            UUID source = document(mine, kase, 4, null);
+            for (String status : new String[] {"DELIVERED", "DELIVERED", "RETRY_PENDING", "PENDING", "UNCONFIRMED", "ATTENTION_REQUIRED", "RECONCILED"}) {
+                routedRow(kase, source, status, at("09:00"));
+            }
+            routedRow(kase, source, "UNCONFIRMED", day(TODAY.minusDays(1)));
+
+            assertEquals(new DailyReport.Routed(2, 2, 1, 1, 1), report(mine, ReportScope.EVERYTHING).routed());
+            assertEquals(DailyReport.Routed.NONE, report(other, ReportScope.EVERYTHING).routed());
+        }
+    }
+
+    private void routedRow(UUID pkg, UUID source, String status, Instant created) {
+        jdbc.update("""
+                insert into derived_deliveries (id, tenant_id, package_id, source_document_id, export_cycle, destination_connection_id,
+                    destination_label, page_numbers, source_derived_document_id, status, attempt_count, retryable, created_at, updated_at)
+                values (gen_random_uuid(), :t, :p, :d, 1, :c, 'Title', '1', :sd, :status, 1, false, :at, :at)
+                """, new MapSqlParameterSource("t", mine.value()).addValue("p", pkg).addValue("d", source).addValue("c", split.value())
+                .addValue("sd", UUID.randomUUID().toString()).addValue("status", status).addValue("at", Timestamp.from(created)));
+    }
+
     private UUID versionedCase(TenantId tenant) {
         UUID id = UUID.randomUUID();
         jdbc.update("""

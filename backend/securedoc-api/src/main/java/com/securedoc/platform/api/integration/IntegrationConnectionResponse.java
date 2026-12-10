@@ -39,5 +39,7 @@ public record IntegrationConnectionResponse(
         /* Task 0110: host names allowed to be internal or plain http (by name only). */
         java.util.Set<String> allowedHosts,
         /* Task 0309: also presents the client certificate with the sign-in type. */
-        boolean clientCertificateAlso) {
+        boolean clientCertificateAlso,
+        /* Task 0310: a routed-document destination's checks (Expect: 100-continue, presence check); null otherwise. */
+        com.securedoc.platform.domain.integration.DerivedDeliveryChecks derivedChecks) {
 }

@@ -203,6 +203,23 @@ public final class ExportJobService {
         return released.size();
     }
 
+    /**
+     * Task 0310 (R14, Q2, design chat 11:45): split jobs left in "Waiting for you" by an earlier release go to IT, with
+     * their code, audited and in IT's grouped alert. Runs with each maintenance pass, so at the first start too.
+     */
+    public int moveWaitingSplitsToIt() {
+        List<PipelineJob> moved = jobs.moveWaitingSplitsToIt(100);
+        for (PipelineJob job : moved) {
+            CorrelationId correlationId = CorrelationId.generate();
+            auditStatus(job, PipelineJobStatus.WAITING_FOR_YOU, PipelineJobStatus.NEEDS_IT, job.attempts(),
+                    job.lastLvCode(), "SPLIT_TO_IT", ExportJobQueue.SYSTEM_ACTOR, correlationId);
+            LvErrorCode code = LvErrorCode.fromCode(job.lastLvCode()).orElse(LvErrorCode.DLV_004);
+            toItQueue(job, code.code(), code, null, correlationId);
+            log.info("EXPORT_SPLIT_JOB_TO_IT job={} package={} code={}", job.id(), job.packageId(), code.code());
+        }
+        return moved.size();
+    }
+
     /** Probes the PAUSED destinations that are due; a destination whose check passes is WORKING again. */
     public int probePausedDestinations() {
         int resumed = 0;
@@ -337,6 +354,11 @@ public final class ExportJobService {
     public List<JobResult> resend(TenantId tenantId, List<UUID> jobIds, ActorId actorId, CorrelationId correlationId) {
         List<JobResult> results = new ArrayList<>();
         for (UUID id : distinctIds(jobIds)) {
+            // Task 0310 (R14): a routed (split) document is never sent again by a person.
+            if (jobs.findByTenantIdAndId(tenantId, id).map(j -> j.stage() == PipelineStage.SPLIT_EXPORT).orElse(false)) {
+                results.add(JobResult.refused(id));
+                continue;
+            }
             Optional<PipelineJob> claimed = jobs.claim(tenantId, id, EnumSet.of(PipelineJobStatus.WAITING_FOR_YOU),
                     "resend/" + UUID.randomUUID(), settings.claimLease());
             if (claimed.isEmpty()) {
@@ -385,7 +407,7 @@ public final class ExportJobService {
         List<JobResult> results = new ArrayList<>();
         for (UUID id : distinctIds(jobIds)) {
             PipelineJob job = jobs.findByTenantIdAndId(tenantId, id).orElse(null);
-            if (job == null || job.status() != PipelineJobStatus.NEEDS_IT) {
+            if (job == null || job.status() != PipelineJobStatus.NEEDS_IT || !splitMaySendAgain(job)) {
                 results.add(JobResult.refused(id));
                 continue;
             }
@@ -407,6 +429,40 @@ public final class ExportJobService {
             results.add(new JobResult(id, PipelineJobStatus.READY.name(), job.lastLvCode(), true));
         }
         return results;
+    }
+
+    /**
+     * Task 0310 (R14): IT may retry a split only when the document definitely did not arrive. A job with LV-DLV-017,
+     * or whose delivery is delivered, reconciled or UNCONFIRMED, is refused (the main export is not affected).
+     */
+    private boolean splitMaySendAgain(PipelineJob job) {
+        if (job.stage() != PipelineStage.SPLIT_EXPORT) return true;
+        if (LvErrorCode.DLV_017.code().equals(job.lastLvCode())) return false;
+        if (job.itemId() == null) return false;
+        try {
+            return DerivedDeliveryService.definitelyNotReceived(derivedDeliveries.get(job.tenantId(), job.itemId()));
+        } catch (RuntimeException unreadable) {
+            return false;
+        }
+    }
+
+    /**
+     * Task 0310 (R14): IT closes a routed document that may have arrived (the destination has it, or it was sent by
+     * hand from the document store). The delivery becomes RECONCILED and its NEEDS_IT job DONE; nothing is sent.
+     */
+    public DerivedDelivery reconcileSplit(TenantId tenantId, UUID deliveryId, DerivedDeliveryService.Reconciled how,
+                                          ActorId actorId, CorrelationId correlationId) {
+        DerivedDelivery reconciled = derivedDeliveries.reconcile(tenantId, deliveryId, how, actorId, correlationId);
+        for (PipelineJob job : jobs.findByTenantIdAndPackageId(tenantId, reconciled.packageId())) {
+            if (job.stage() != PipelineStage.SPLIT_EXPORT || !deliveryId.equals(job.itemId())
+                    || job.status() != PipelineJobStatus.NEEDS_IT) continue;
+            if (jobs.changeStatus(tenantId, job.id(), PipelineJobStatus.NEEDS_IT, PipelineJobStatus.DONE, job.attempts(),
+                    job.lastLvCode(), "RECONCILED")) {
+                auditStatus(job, PipelineJobStatus.NEEDS_IT, PipelineJobStatus.DONE, job.attempts(), job.lastLvCode(),
+                        "RECONCILED", actorId, correlationId);
+            }
+        }
+        return reconciled;
     }
 
     /**
@@ -718,7 +774,8 @@ public final class ExportJobService {
 
     private Outcome exportSplit(PipelineJob job, CorrelationId correlationId) {
         DerivedDelivery delivery = derivedDeliveries.get(job.tenantId(), job.itemId());
-        if (delivery.status() != DerivedDeliveryStatus.DELIVERED) {
+        // Task 0310 (R14): delivered or reconciled is final; an UNCONFIRMED one is refused by autoSend (LV-DLV-017).
+        if (delivery.status() != DerivedDeliveryStatus.DELIVERED && delivery.status() != DerivedDeliveryStatus.RECONCILED) {
             derivedDeliveries.autoSend(job.tenantId(), delivery.id(), correlationId);
         }
         return Outcome.done(false);
@@ -811,7 +868,9 @@ public final class ExportJobService {
                 to = scheduled(attempts);
                 delay = scheduledDelay(attempts);
             }
-            case REFUSED -> to = PipelineJobStatus.WAITING_FOR_YOU;
+            // Task 0310 (R14): nobody but IT acts on a routed document, so a refused split goes to IT.
+            case REFUSED -> to = job.stage() == PipelineStage.SPLIT_EXPORT ? PipelineJobStatus.NEEDS_IT
+                    : PipelineJobStatus.WAITING_FOR_YOU;
             case CREDENTIAL -> {
                 if (destination != null) destinationNeedsIt(job, code, correlationId);
                 to = PipelineJobStatus.NEEDS_IT;

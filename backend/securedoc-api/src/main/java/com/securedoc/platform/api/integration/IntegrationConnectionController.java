@@ -128,7 +128,7 @@ public class IntegrationConnectionController {
                 parse(body.acknowledgementMode(), IntegrationAcknowledgementMode.class, "acknowledgement mode"),
                 Boolean.TRUE.equals(body.enabled()), body.destination(),
                 body.allowedHosts() == null ? null : new java.util.LinkedHashSet<>(body.allowedHosts()),
-                body.clientCertificateAlso());
+                body.clientCertificateAlso(), body.derivedChecks());
     }
 
     private <E extends Enum<E>> E parse(String raw, Class<E> type, String label) {
@@ -172,6 +172,7 @@ public class IntegrationConnectionController {
                 connection.acknowledgementMode().name(), connection.enabled(), connection.configurationVersion(),
                 connection.healthStatus().name(), connection.lastSuccessAt(), connection.lastFailureAt(),
                 connection.lastFailureCategory(), connection.createdAt(), connection.updatedAt(), connection.destination(),
-                new java.util.TreeSet<>(connection.allowedHosts()), connection.clientCertificateAlso());
+                new java.util.TreeSet<>(connection.allowedHosts()), connection.clientCertificateAlso(),
+                connection.derivedChecks());
     }
 }

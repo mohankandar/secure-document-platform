@@ -51,6 +51,13 @@
     <include file="db/changelog/107-document-reading.xml"/>
     <!-- Task 0294: document_redaction_records and findings.decided_by, decided_at, held_reason; after 107, not at the end. -->
     <include file="db/changelog/109-redaction-records.xml"/>
+    <!-- Task 0313: findings.value_fingerprint (the case gate's check); after 109 (and 110-112 where they land), not at the end. -->
+    <include file="db/changelog/113-finding-value-fingerprint.xml"/>
+    <!-- Task 0316: before_review_page_readings (expand); after 109, not at the end. -->
+    <include file="db/changelog/116-before-review-page-readings.xml"/>
+    <!-- Task 0317: document_packages.kinds_list_version (which kinds list searched the case); after 113, not at the end. -->
+    <include file="db/changelog/119-case-kinds-list-version.xml"/>
+    <include file="db/changelog/120-finding-evidence.xml"/>
     <include file="db/changelog/014-integration-connection-foundation.xml"/>
     <include file="db/changelog/015-external-machine-intake.xml"/>
     <include file="db/changelog/016-polling-ingestion.xml"/>
@@ -89,6 +96,8 @@
     <include file="db/changelog/089-connection-allowed-hosts.xml"/>
     <!-- Task 0307: intake_type on sources and cases, routing_rules.applies_to; after 089 (every table it changes exists by then), not at the end (see the file). -->
     <include file="db/changelog/110-migration-intake-type.xml"/>
+    <!-- Task 0308: migration_lists and migration_list_items (expand); right after 110, not at the end (see the file). -->
+    <include file="db/changelog/115-migration-work-lists.xml"/>
     <include file="db/changelog/044-export-followups.xml"/>
     <!-- Task 0141: right after 044, before 045 (see its note). -->
     <include file="db/changelog/099-destination-keep-at-most-7-days.xml"/>
@@ -120,4 +129,6 @@
     <include file="db/changelog/090-schema-comments.xml"/>
     <!-- Task 0117: after 090, whose table remarks it replaces for the retired Document intelligence tables. -->
     <include file="db/changelog/096-retired-document-intelligence.xml"/>
+    <!-- Task 0310: after 090, whose comments on derived_deliveries.status and destination_settings it replaces. -->
+    <include file="db/changelog/112-routed-delivery-comments.xml"/>
 </databaseChangeLog>

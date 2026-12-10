@@ -228,7 +228,8 @@ export interface DerivedDelivery {
   markerType?: RoutingMarkerType;
   markerValue?: string;
   pageNumbers: number[];
-  status: 'PENDING' | 'DELIVERING' | 'RETRY_PENDING' | 'DELIVERED' | 'ATTENTION_REQUIRED' | string;
+  /** Task 0310: UNCONFIRMED (maybe received; IT reconciles) and RECONCILED (closed by IT). */
+  status: 'PENDING' | 'DELIVERING' | 'RETRY_PENDING' | 'DELIVERED' | 'ATTENTION_REQUIRED' | 'UNCONFIRMED' | 'RECONCILED' | string;
   attemptCount: number;
   failureCategory?: string;
   /** Task 0025: the LV code for failureCategory, when the server sends it. */
@@ -236,6 +237,8 @@ export interface DerivedDelivery {
   retryable: boolean;
   destinationReference?: string;
   deliveredAt?: string;
+  /** Task 0310: the routed document's own id (its idempotency key), to find it at the destination. Never a file name. */
+  sourceDerivedDocumentId?: string | null;
   /** Only in the attention list: the case's main ID (for example the loan number), when the case has one. */
   primaryIdentifierLabel?: string | null;
   primaryIdentifierValue?: string | null;
@@ -701,6 +704,12 @@ export type IntegrationAuthenticationType = 'NONE' | 'BASIC' | 'API_KEY' | 'JWT'
 export type IntegrationAcknowledgementMode = 'NONE' | 'HTTP_SUCCESS' | 'DESTINATION_RECEIPT' | 'DURABLE_FILE_WRITE' | 'SOURCE_PICKUP_ACK' | 'SUBMISSION_ACK';
 export type IntegrationPollingScheduleType = 'INTERVAL' | 'DAILY';
 
+/** Task 0310 (R14): how a routed-document destination is asked, so a document is never delivered twice. */
+export interface DerivedDeliveryChecks {
+  expectContinue: boolean;
+  presence: { method: 'GET' | 'HEAD'; path: string; present: number[]; absent: number[] } | null;
+}
+
 export interface IntegrationConnection {
   connectionId: string;
   name: string;
@@ -713,6 +722,8 @@ export interface IntegrationConnection {
   endpoint?: string | null;
   /** Task 0110: host names allowed to be internal or plain http. Absent from an older server: none. */
   allowedHosts?: string[];
+  /** Task 0310: a routed-document destination's checks; null or absent when none. */
+  derivedChecks?: DerivedDeliveryChecks | null;
   fileShareRoot?: string | null;
   secretConfigured: boolean;
   timeoutSeconds: number;
@@ -814,6 +825,8 @@ export interface IntegrationConnectionRequest {
   endpoint?: string;
   /** Task 0110: host names allowed to be internal or plain http; absent keeps the stored ones. */
   allowedHosts?: string[];
+  /** Task 0310: a routed-document destination's checks; absent keeps the stored ones. */
+  derivedChecks?: DerivedDeliveryChecks;
   fileShareRoot?: string;
   secretReference?: string;
   clearSecretReference?: boolean;
@@ -1035,7 +1048,11 @@ export interface DailyReport {
   versions?: DailyVersions | null;
   /** Task 0115: cases of the period whose files were deleted before they were delivered. */
   notDeliveredFilesDeleted?: number;
+  /** Task 0310: routed documents made in the period, by where they stand now; absent from an older server. */
+  routed?: DailyRouted | null;
 }
+
+export interface DailyRouted { delivered: number; retrying: number; maybeReceived: number; needsIt: number; reconciled: number }
 
 export interface DailyVersions { laterBatches: number; newVersions: number; skippedCopies: number }
 
@@ -1474,4 +1491,30 @@ export interface EntityWatchedFolderStatus {
   lastRunAt?: string | null;
   lastOutcome: string;
   lastResult?: { discovered: number; waitingForTrigger: number; accepted: number; rejected: number; duplicates: number; outcome?: string | null } | null;
+}
+
+/** Task 0308: a migration work list (Admin, Integrations, a polling source marked Migration). */
+export type WorkListState = 'RUNNING' | 'PAUSED' | 'CANCELLED' | 'DONE';
+
+export interface WorkListCounts {
+  rows: number; waiting: number; fetching: number; fetched: number; notFound: number; skipped: number; refused: number;
+  failed: number; duplicates: number; left: number;
+}
+
+export interface WorkList {
+  id: string; name: string; state: WorkListState; atATime: number; windowStart: string; windowEnd: string;
+  slowSeconds: number; fetchAgainEvenIfMigrated: boolean; createdAt: string; updatedAt: string; counts: WorkListCounts;
+}
+
+/** What is sent to check or upload a list: the file as base64 and where its two fields are. */
+export interface WorkListUpload {
+  name: string; fileBase64: string; format: TriggerFileFormat; layout?: { delimiter?: string | null; header: boolean } | null;
+  rowsPath?: string | null; contractNumber: string; entityId: string; atATime: number; windowStart: string; windowEnd: string;
+  slowSeconds: number; fetchAgainEvenIfMigrated: boolean;
+}
+
+/** What a check or an upload found (listId null for a check). Contract numbers: IT only. */
+export interface WorkListCheck {
+  listId: string | null; rows: number; toFetch: number; otherEntity: number; noContractNumber: number; duplicates: number;
+  preview: { row: number; contractNumber: string | null; entityId: string | null }[];
 }

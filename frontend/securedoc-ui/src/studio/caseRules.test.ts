@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { closedDeletionNote, deliveryLabel, deliverySendAction, itToldLine, manualActionShown, nextStepText, rowAction, rowDestination, rowReason } from './caseRules.ts';
+import { closedDeletionNote, deliveryLabel, deliveryStateWords, itToldLine, manualActionShown, nextStepText, rowAction, rowDestination, rowReason } from './caseRules.ts';
 import { canContinueManually } from './support/supportRules.ts';
 
 // Capabilities as the backend grants them (ProductAuthorizationPolicy), per role.
@@ -117,13 +117,15 @@ test('processing step: Text, Find, Redact from the documents; Review while a per
   assert.equal(processingStepOf('PROCESSING', [], true, undefined)?.chipStage, 'exporting');
 });
 
-test('0117 (a): one delivery can be sent now, sent again once delivered, and never while IT has it or it is on its way', () => {
-  assert.equal(deliverySendAction('PENDING'), 'send');
-  assert.equal(deliverySendAction('RETRY_PENDING'), 'send');
-  assert.equal(deliverySendAction('DELIVERED'), 'again');
-  assert.equal(deliverySendAction('ATTENTION_REQUIRED'), null);
-  assert.equal(deliverySendAction('DELIVERING'), null);
-  assert.equal(deliverySendAction('SOMETHING_NEW'), null);
+test('0310 (R14, replaces 0117 (a)): the case panel only says where a routed delivery is; nothing sends it again', () => {
+  assert.equal(deliveryStateWords('DELIVERED'), 'Delivered');
+  assert.equal(deliveryStateWords('PENDING'), 'Waiting to send');
+  assert.equal(deliveryStateWords('DELIVERING'), 'Sending');
+  assert.equal(deliveryStateWords('RETRY_PENDING'), 'Not received; LexaVault tries again');
+  assert.equal(deliveryStateWords('UNCONFIRMED'), 'Maybe received; IT is checking');
+  assert.equal(deliveryStateWords('RECONCILED'), 'Closed by IT');
+  assert.equal(deliveryStateWords('ATTENTION_REQUIRED'), 'Needs IT');
+  assert.equal(deliveryStateWords('SOMETHING_NEW'), 'Needs IT');
 });
 
 test('task 0115: after its files are deleted a case says exported or not, and why', async () => {

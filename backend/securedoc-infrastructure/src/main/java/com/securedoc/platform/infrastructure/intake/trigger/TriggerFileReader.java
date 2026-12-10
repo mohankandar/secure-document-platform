@@ -1,6 +1,7 @@
 package com.securedoc.platform.infrastructure.intake.trigger;
 
 import com.securedoc.platform.application.casefields.CaseFieldText;
+import com.securedoc.platform.application.intake.migration.WorkListReaderPort;
 import com.securedoc.platform.application.intake.model.IntakeRejectionCode;
 import com.securedoc.platform.application.intake.watched.trigger.TriggerFileReaderPort;
 import com.securedoc.platform.application.intake.watched.trigger.TriggerFileReading;
@@ -37,7 +38,7 @@ import java.util.Map;
  * read is logged; a refusal names the setting or field key it came from.
  */
 @Component
-public class TriggerFileReader implements TriggerFileReaderPort {
+public class TriggerFileReader implements TriggerFileReaderPort, WorkListReaderPort {
 
     private final ObjectMapper json = JsonMapper.builderWithJackson2Defaults().build();
 
@@ -55,6 +56,71 @@ public class TriggerFileReader implements TriggerFileReaderPort {
             case KEY_VALUE -> readKeyValues(rule, content);
             case LEXAVAULT_JSON -> throw new IllegalArgumentException("LexaVault JSON is read by the folder adapter");
         };
+    }
+
+    /**
+     * Task 0308: a migration work list, one row per contract. Rows formats use 0304's rows (header skipped, blank rows
+     * skipped); JSON and XML take each item at {@code rowsPath} and read the two values within it. A value found more
+     * than once in one item, or a list over {@link WorkListReaderPort#MAX_ROWS} rows, is refused.
+     */
+    @Override
+    public WorkListReaderPort.Reading read(WorkListReaderPort.Format format, byte[] content) {
+        if (content == null || content.length == 0 || content.length > WorkListReaderPort.MAX_LIST_BYTES) {
+            return WorkListReaderPort.Reading.refused("file");
+        }
+        if (!format.problems().isEmpty()) return WorkListReaderPort.Reading.refused("format");
+        try {
+            List<WorkListReaderPort.Row> out = new ArrayList<>();
+            switch (format.format()) {
+                case DELIMITED, FIXED_WIDTH, XLSX -> {
+                    List<Row> rows = rowsOf(format.asRule(), content, WorkListReaderPort.MAX_ROWS + 1);
+                    if (rows.size() > WorkListReaderPort.MAX_ROWS) return WorkListReaderPort.Reading.refused("rows");
+                    for (Row row : rows) {
+                        out.add(new WorkListReaderPort.Row(out.size() + 1, blankToNull(row, format.contractPath()),
+                                blankToNull(row, format.entityPath())));
+                    }
+                }
+                case JSON -> {
+                    JsonNode root;
+                    try {
+                        root = json.readTree(content);
+                    } catch (RuntimeException unreadable) {
+                        return WorkListReaderPort.Reading.refused("file");
+                    }
+                    if (root == null || !(root.isObject() || root.isArray())) return WorkListReaderPort.Reading.refused("file");
+                    if (!items(jsonFinder(), root, format, out)) return WorkListReaderPort.Reading.refused("rows");
+                }
+                case XML -> {
+                    Document document;
+                    try {
+                        document = safeBuilder().parse(new ByteArrayInputStream(content));
+                    } catch (Exception unreadable) {
+                        return WorkListReaderPort.Reading.refused("file");
+                    }
+                    if (!items(xmlFinder(), (Node) document, format, out)) return WorkListReaderPort.Reading.refused("rows");
+                }
+                default -> {
+                    return WorkListReaderPort.Reading.refused("format");
+                }
+            }
+            return new WorkListReaderPort.Reading(out, null);
+        } catch (Refusal refusal) {
+            return WorkListReaderPort.Reading.refused(refusal.at);
+        } catch (TriggerTables.Unreadable unreadable) {
+            return WorkListReaderPort.Reading.refused("file");
+        }
+    }
+
+    /** Each item at the rows path as one row; false when there are too many. */
+    private static <N> boolean items(Finder<N> finder, N root, WorkListReaderPort.Format format,
+                                     List<WorkListReaderPort.Row> out) {
+        List<N> items = finder.all(root, format.rowsPath());
+        if (items.size() > WorkListReaderPort.MAX_ROWS) return false;
+        for (N item : items) {
+            out.add(new WorkListReaderPort.Row(out.size() + 1, one(finder, item, format.contractPath(), "contractNumber"),
+                    one(finder, item, format.entityPath(), "entityId")));
+        }
+        return true;
     }
 
     /** Thrown inside one reading: a refusal at a setting or field key. */
@@ -179,7 +245,11 @@ public class TriggerFileReader implements TriggerFileReaderPort {
         if (root == null || !(root.isObject() || root.isArray())) {
             return TriggerFileReading.refused(IntakeRejectionCode.MALFORMED_TRIGGER, "file");
         }
-        return map(rule, root, new Finder<JsonNode>() {
+        return map(rule, root, jsonFinder());
+    }
+
+    private Finder<JsonNode> jsonFinder() {
+        return new Finder<JsonNode>() {
             @Override public List<JsonNode> all(JsonNode from, String path) {
                 JsonNode found;
                 try {
@@ -202,7 +272,7 @@ public class TriggerFileReader implements TriggerFileReaderPort {
                 if (values.size() == 1) return CaseFieldJson.text(values.get(0));
                 return CaseFieldJson.text(json.valueToTree(values));
             }
-        });
+        };
     }
 
     // ---- Task 0304: rows (DELIMITED, FIXED_WIDTH, XLSX) and KEY_VALUE ----
@@ -214,9 +284,14 @@ public class TriggerFileReader implements TriggerFileReaderPort {
 
     /** The rows of values: the header row (when the layout has one) is not among them. */
     static List<Row> rowsOf(TriggerFileRule rule, byte[] content) {
+        return rowsOf(rule, content, TriggerTables.MAX_ROWS);
+    }
+
+    /** The same with another row limit, the header row included (task 0308: a work list). */
+    static List<Row> rowsOf(TriggerFileRule rule, byte[] content, int maxRows) {
         TriggerFileRule.Layout layout = rule.layout();
         if (rule.format() == TriggerFileRule.Format.FIXED_WIDTH) {
-            List<String> lines = new ArrayList<>(TriggerTables.lines(TriggerTables.text(content)));
+            List<String> lines = new ArrayList<>(TriggerTables.lines(TriggerTables.text(content), maxRows));
             if (layout.header() && !lines.isEmpty()) lines.remove(0);
             List<Row> rows = new ArrayList<>();
             for (String line : lines) {
@@ -229,8 +304,8 @@ public class TriggerFileReader implements TriggerFileReaderPort {
             return rows;
         }
         List<List<String>> cells = rule.format() == TriggerFileRule.Format.XLSX
-                ? XlsxSheet.rows(content, MAX_BYTES)
-                : TriggerTables.delimited(TriggerTables.text(content), layout.delimiter().charAt(0));
+                ? XlsxSheet.rows(content, MAX_BYTES, maxRows)
+                : TriggerTables.delimited(TriggerTables.text(content), layout.delimiter().charAt(0), maxRows);
         Map<String, Integer> names = new LinkedHashMap<>();
         int first = 0;
         if (layout.header() && !cells.isEmpty()) {
@@ -401,8 +476,12 @@ public class TriggerFileReader implements TriggerFileReaderPort {
             // A DOCTYPE lands here too: it is refused, never read.
             return TriggerFileReading.refused(IntakeRejectionCode.MALFORMED_TRIGGER, "file");
         }
+        return map(rule, (Node) document, xmlFinder());
+    }
+
+    private static Finder<Node> xmlFinder() {
         XPath xpath = safeXPath();
-        return map(rule, (Node) document, new Finder<Node>() {
+        return new Finder<Node>() {
             @Override public List<Node> all(Node from, String path) {
                 NodeList found;
                 try {
@@ -427,7 +506,7 @@ public class TriggerFileReader implements TriggerFileReaderPort {
                 if (texts.isEmpty()) return null;
                 return texts.size() == 1 ? texts.get(0) : CaseFieldText.several(texts);
             }
-        });
+        };
     }
 
     private static boolean hasChildElements(Node node) {

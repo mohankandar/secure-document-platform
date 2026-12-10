@@ -6,6 +6,7 @@ import ch.qos.logback.core.Appender;
 import ch.qos.logback.core.FileAppender;
 import com.securedoc.platform.ai.analysis.AiRequestLog;
 import com.securedoc.platform.application.port.out.PipelineJobRepository;
+import com.securedoc.platform.domain.kinds.KindsList;
 import com.securedoc.platform.domain.pipeline.PipelineJobStatus;
 import com.securedoc.platform.domain.pipeline.PipelineStage;
 import org.slf4j.LoggerFactory;
@@ -98,11 +99,38 @@ public class OperationsLogLines {
                 // Task 0279: the own-label rule's spaced licence candidates (internal switch, default on).
                 + " spacedLicence=" + (Boolean.parseBoolean(environment.getProperty(
                         "securedoc.detection.own-label.spaced-licence", "true")) ? "on" : "off")
+                // Task 0298: every other copy of a found value is covered with it (default off).
+                + " sameValue=" + onOff(environment.getProperty("securedoc.detection.same-value.enabled", "false"))
                 // Task 0291: the machine-readable zone check (default off).
                 + " mrzCheck=" + onOff(environment.getProperty("securedoc.detection.mrz-check.enabled", "false"))
+                // Task 0313: a business's own number beats the SSN shape (a); a date's role decides its kind (b). Default off.
+                + " otherLabelBeatsShape=" + onOff(environment.getProperty(
+                        "securedoc.detection.other-label-beats-shape.enabled", "false"))
+                + " dateRole=" + onOff(environment.getProperty("securedoc.detection.date-role.enabled", "false"))
+                // Task 0317: the rules read their kind facts from the kinds list (default off); the list's version.
+                + " kindsList=" + onOff(environment.getProperty("securedoc.detection.kinds-list.enabled", "false"))
+                + "/" + kindsListVersion()
+                + " evidenceRecord=" + onOff(environment.getProperty("securedoc.detection.evidence-record.enabled", "false"))
+                // Task 0316 (LV-077): pages read clean before review and unchanged are not read again (default off).
+                + " beforeReviewReading=" + onOff(environment.getProperty(
+                        "securedoc.redaction.before-review-reading.enabled", "false"))
+                // Task 0295: the context layer's confirm step (default off).
+                + " contextLayer=" + (Boolean.parseBoolean(environment.getProperty(
+                        "securedoc.detection.context-layer.enabled", "false").strip()) ? "on" : "off")
+                // Task 0295 (Source A): where its table cells come from (reader-lines by default, or docling).
+                + " contextRegions=" + environment.getProperty("securedoc.detection.context-layer.regions", "reader-lines")
+                        .strip().toUpperCase(java.util.Locale.ROOT).replace('-', '_')
                 // Task 0302: the zone check reads OCR's filler misreadings back as fillers (default off).
                 + " mrzOcrTolerant=" + onOff(environment.getProperty("securedoc.detection.mrz-check.ocr-tolerant.enabled", "false"))
                 + switches(); // 0269a and the reading switches, last
+    }
+
+    private static String kindsListVersion() {
+        try {
+            return KindsList.builtIn().version();
+        } catch (RuntimeException refused) {
+            return "refused";
+        }
     }
 
     private static String onOff(String value) {

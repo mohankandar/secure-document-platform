@@ -186,7 +186,9 @@ public final class RedactionRecordService {
             try {
                 if (records.exists(tenantId.value(), d.documentId().value(), exportCycle)) continue;
                 records.add(build(tenantId, packageId, exportCycle, destination, deliveredAt, d,
-                        findings.findByDocumentIdAndTenantId(d.documentId(), tenantId), rows, Instant.now(), leftOut));
+                        findings.findByDocumentIdAndTenantId(d.documentId(), tenantId), rows, Instant.now(),
+                        kindsListVersions == null ? null : kindsListVersions.of(tenantId, packageId).orElse(null),
+                        leftOut));
                 written++;
             } catch (RuntimeException e) {
                 // The document is delivered; the record view then says 'not recorded' for it (never made up).
@@ -198,17 +200,47 @@ public final class RedactionRecordService {
         return written;
     }
 
+    private com.securedoc.platform.application.port.out.CaseKindsListVersion kindsListVersions;
+
+    /** Task 0317: the record's body names the kinds list version that searched the case (R7, R15). */
+    public RedactionRecordService withKindsListVersions(
+            com.securedoc.platform.application.port.out.CaseKindsListVersion versions) {
+        this.kindsListVersions = versions;
+        return this;
+    }
+
     /** The record, built from the document's findings and the case's audit rows (package-private for tests). */
     static RedactionRecord build(TenantId tenantId, PackageId packageId, int exportCycle, String destination,
                                  Instant deliveredAt, Delivered d, List<Finding> documentFindings,
                                  List<AuditRecordSummary> caseRows, Instant now) {
-        return build(tenantId, packageId, exportCycle, destination, deliveredAt, d, documentFindings, caseRows, now, 0);
+        return build(tenantId, packageId, exportCycle, destination, deliveredAt, d, documentFindings, caseRows, now,
+                null, 0);
+    }
+
+    /**
+     * As above; {@code kindsListVersion} (task 0317) is the kinds list that searched the case, written in the body as
+     * {@code kindsListVersion} when known (no key for a case searched before 0317).
+     */
+    static RedactionRecord build(TenantId tenantId, PackageId packageId, int exportCycle, String destination,
+                                 Instant deliveredAt, Delivered d, List<Finding> documentFindings,
+                                 List<AuditRecordSummary> caseRows, Instant now, String kindsListVersion) {
+        return build(tenantId, packageId, exportCycle, destination, deliveredAt, d, documentFindings, caseRows, now,
+                kindsListVersion, 0);
     }
 
     /** As above; {@code routingRulesLeftOut} > 0 adds 'routing: skipped: migration' (task 0307); 0 adds nothing. */
     static RedactionRecord build(TenantId tenantId, PackageId packageId, int exportCycle, String destination,
                                  Instant deliveredAt, Delivered d, List<Finding> documentFindings,
                                  List<AuditRecordSummary> caseRows, Instant now, int routingRulesLeftOut) {
+        return build(tenantId, packageId, exportCycle, destination, deliveredAt, d, documentFindings, caseRows, now,
+                null, routingRulesLeftOut);
+    }
+
+    /** Both: the kinds list version (task 0317) and the routing rules left out (task 0307). */
+    static RedactionRecord build(TenantId tenantId, PackageId packageId, int exportCycle, String destination,
+                                 Instant deliveredAt, Delivered d, List<Finding> documentFindings,
+                                 List<AuditRecordSummary> caseRows, Instant now, String kindsListVersion,
+                                 int routingRulesLeftOut) {
         String document = d.documentId().toString();
         Map<String, String> names = new HashMap<>();
         for (AuditRecordSummary r : caseRows) {
@@ -230,6 +262,7 @@ public final class RedactionRecordService {
         json.field("fileSize", d.sizeBytes());
         json.field("destination", destination);
         json.field("deliveredAt", deliveredAt.toString());
+        if (kindsListVersion != null) json.field("kindsListVersion", kindsListVersion);
         if (routingRulesLeftOut > 0) {
             json.field("routing", "skipped: migration");
             json.field("routingRulesLeftOut", routingRulesLeftOut);
@@ -282,10 +315,16 @@ public final class RedactionRecordService {
                 deliveredAt, RedactionRecord.FORMAT_VERSION, body, sha256(body), now);
     }
 
+    /** Task 0318: the kind's name in the kinds list (its key when the list has none). */
+    public static String kindName(Finding f) {
+        return com.securedoc.platform.domain.kinds.KindsList.builtIn().kind(f.kind())
+                .map(com.securedoc.platform.domain.kinds.KindsList.Kind::name).orElse(f.kind());
+    }
+
     private static void item(Json json, Finding f, Map<String, String> names) {
         json.open();
         json.field("page", f.location().pageNumber());
-        json.field("kind", f.entityType().name());
+        json.field("kind", f.kind());
         if (f.location().hasBoundingBox()) {
             FindingLocation.BoundingBox box = f.location().boundingBox();
             json.object("box");
@@ -299,6 +338,12 @@ public final class RedactionRecordService {
         json.field("shown", f.status() == FindingStatus.DISMISSED ? null : f.redactionStyle().name());
         json.field("foundBy", f.origin().encodePaths());
         json.field("detector", f.detectorSource().detectorName());
+        // Task 0318: the evidence record (names and numbers only) and its reason sentence, when recorded.
+        if (f.evidence() != null) {
+            json.field("evidence", f.evidence().encode());
+            json.field("because", com.securedoc.platform.application.detection.kinds.EvidenceWords.because(kindName(f),
+                    f.evidence()));
+        }
         FindingPlacement p = f.placement();
         if (p != null) {
             json.field("reader", p.reader().name());

@@ -54,6 +54,8 @@ public class DerivedDestinationDeliveryAdapter implements DerivedDestinationDeli
                 .header("X-Source-Derived-Document-Id",r.sourceDerivedDocumentId())
                 .header("X-Original-File-Name",safeHeader(r.fileName()));
         if(r.sha256()!=null)b.header("X-Content-SHA256",r.sha256());
+        // Task 0310 (Q3): the destination may refuse before the body is sent (a clear "not received"); off by default.
+        if(c.derivedChecks()!=null&&c.derivedChecks().expectContinue())b.expectContinue(true);
         if(r.markerValue()!=null)b.header("X-Routing-Marker",safeHeader(r.markerValue()));
         addMetadataHeader(b,"X-LexaVault-Package-Id",r.metadata().get("packageId"));
         addMetadataHeader(b,"X-LexaVault-Source-Document-Id",r.metadata().get("sourceDocumentId"));
@@ -62,9 +64,18 @@ public class DerivedDestinationDeliveryAdapter implements DerivedDestinationDeli
         // Task 0021: the source document's level and the case level, as the source system set them.
         addMetadataHeader(b,SENSITIVITY_HEADER,r.metadata().get(DerivedDestinationDeliveryPort.SENSITIVITY_LEVEL));
         addMetadataHeader(b,CASE_SENSITIVITY_HEADER,r.metadata().get(DerivedDestinationDeliveryPort.CASE_SENSITIVITY_LEVEL));
-        HttpResponse<String> resp=send(c,b.POST(HttpRequest.BodyPublishers.ofInputStream(r.contentSource()::open)).build(),HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-        try{ require2xx(resp.statusCode(),"Derived HTTP delivery failed"); }
-        catch(TechnicalDependencyException e){ throw com.securedoc.platform.infrastructure.delivery.RetryAfter.mark(e,resp).withDestinationCode(destinationCode(resp)); } // task 0028: a 429 keeps its Retry-After; task 0030: the destination's own code (safe pattern only)
+        // Task 0310 (R14): whether any of the PDF went out (bytes handed to the client; a count, never the content).
+        // Before that, nothing can have arrived; after it, a failure without a clear answer is "maybe received".
+        BodyStarted started=new BodyStarted(r.contentSource());
+        HttpResponse<String> resp;
+        try{ resp=send(c,b.POST(HttpRequest.BodyPublishers.ofInputStream(started::open)).build(),HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8)); }
+        catch(TechnicalDependencyException e){ throw started.started()?maybeReceived("Derived destination gave no answer after the document was sent",e):e; }
+        int status=resp.statusCode();
+        if(status>=500&&started.started())throw maybeReceived("Derived destination failed after the document was sent",null).withDestinationCode(destinationCode(resp));
+        try{ require2xx(status,"Derived HTTP delivery failed"); }
+        catch(TechnicalDependencyException e){
+            if(status!=429&&e.lvCode()==com.securedoc.platform.domain.error.LvErrorCode.DLV_007&&started.started())throw maybeReceived("Derived destination's answer was not clear",null).withDestinationCode(destinationCode(resp));
+            throw com.securedoc.platform.infrastructure.delivery.RetryAfter.mark(e,resp).withDestinationCode(destinationCode(resp)); } // task 0028: a 429 keeps its Retry-After; task 0030: the destination's own code (safe pattern only)
         String ref=null;
         try{
             if(resp.body()!=null&&!resp.body().isBlank()){
@@ -73,10 +84,63 @@ public class DerivedDestinationDeliveryAdapter implements DerivedDestinationDeli
                 else if(j.hasNonNull("documentId"))ref=j.get("documentId").asString("");
             }
         }catch(Exception e){
-            throw failure(true,TechnicalFailureCode.DELIVERY_IO,"Derived destination returned an unreadable receipt",e).withLvCode(com.securedoc.platform.domain.error.LvErrorCode.DLV_007);
+            throw maybeReceived("Derived destination returned an unreadable receipt",e); // task 0310: a 2xx, so it may have it
         }
-        if(ref==null||ref.isBlank())throw failure(true,TechnicalFailureCode.DELIVERY_IO,"Derived destination did not return a durable receipt",null).withLvCode(com.securedoc.platform.domain.error.LvErrorCode.DLV_007);
+        if(ref==null||ref.isBlank())throw maybeReceived("Derived destination did not return a durable receipt",null);
         return new DeliveryReceipt(ref,c.endpoint());});}
+    /**
+     * Task 0310 (R14): the destination's presence check, asked once after a maybe. Its path sits under the
+     * connection's own address (same address rule and sign-in); any failure to get a clear answer is UNCLEAR.
+     */
+    @Override public DerivedDeliveryChecks.Presence checkPresence(IntegrationConnection c,String sourceDerivedDocumentId){
+        validate(c);
+        DerivedDeliveryChecks checks=c.derivedChecks();
+        if(c.providerType()!=IntegrationProviderType.HTTP_API||checks==null||checks.presence()==null)return DerivedDeliveryChecks.Presence.NOT_SET_UP;
+        DerivedDeliveryChecks.PresenceCheck p=checks.presence();
+        try{
+            URI uri=presenceUri(endpoint(c),p.pathFor(sourceDerivedDocumentId));
+            HttpRequest req=authorized(c,HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(c.timeoutSeconds()))
+                    .header("X-Source-Derived-Document-Id",sourceDerivedDocumentId).method(p.method(),HttpRequest.BodyPublishers.noBody())).build();
+            int status=client.send(req,HttpResponse.BodyHandlers.discarding()).statusCode();
+            return p.present().contains(status)?DerivedDeliveryChecks.Presence.PRESENT
+                    :p.absent().contains(status)?DerivedDeliveryChecks.Presence.ABSENT:DerivedDeliveryChecks.Presence.UNCLEAR;
+        }catch(InterruptedException e){Thread.currentThread().interrupt();return DerivedDeliveryChecks.Presence.UNCLEAR;}
+        catch(IOException|RuntimeException e){
+            log.debug("DERIVED_PRESENCE_CHECK_UNCLEAR connection={} type={}",c.id(),e.getClass().getSimpleName());
+            return DerivedDeliveryChecks.Presence.UNCLEAR;
+        }
+    }
+    /** Task 0310: the endpoint's scheme, host and path, then the check's path; no query, no fragment. */
+    static URI presenceUri(URI endpoint,String path){
+        String base=endpoint.getRawPath()==null?"":endpoint.getRawPath();
+        while(base.endsWith("/"))base=base.substring(0,base.length()-1);
+        try{return new URI(endpoint.getScheme(),endpoint.getRawAuthority(),base+path,null,null);}
+        catch(java.net.URISyntaxException e){throw new IllegalArgumentException("Presence check address is not valid",e);}
+    }
+
+    /**
+     * Task 0310 (R14): the body was sent (or the destination answered 2xx) and no clear answer came back: LV-DLV-017,
+     * never retried blindly (the job sends it to IT, which reconciles it).
+     */
+    private TechnicalDependencyException maybeReceived(String msg,Throwable cause){
+        return failure(false,TechnicalFailureCode.DELIVERY_IO,msg,cause).withLvCode(com.securedoc.platform.domain.error.LvErrorCode.DLV_017);
+    }
+
+    /** Task 0310: opens the content and notes whether any byte of it was read (handed to the HTTP client). */
+    static final class BodyStarted{
+        private final com.securedoc.platform.application.port.out.DerivedDestinationDeliveryPort.ContentSource source;
+        private final java.util.concurrent.atomic.AtomicBoolean started=new java.util.concurrent.atomic.AtomicBoolean();
+        BodyStarted(com.securedoc.platform.application.port.out.DerivedDestinationDeliveryPort.ContentSource source){this.source=source;}
+        boolean started(){return started.get();}
+        InputStream open(){
+            InputStream in=source.open();
+            return new java.io.FilterInputStream(in){
+                @Override public int read() throws IOException{int v=super.read();if(v>=0)started.set(true);return v;}
+                @Override public int read(byte[] buf,int off,int len) throws IOException{int n=super.read(buf,off,len);if(n>0)started.set(true);return n;}
+            };
+        }
+    }
+
     private DeliveryReceipt deliverFile(IntegrationConnection c,DeliveryRequest r){
         Path root=safeRoot(c);String name=r.sourceDerivedDocumentId()+"__"+sanitize(r.fileName());Path target=root.resolve(name).normalize();if(!target.startsWith(root))throw invalid("Derived file path escaped configured root",null);
         Path temp=null;
@@ -90,8 +154,18 @@ public class DerivedDestinationDeliveryAdapter implements DerivedDestinationDeli
                 out.flush();
                 channel.force(true);
             }
-            try{Files.move(temp,target,StandardCopyOption.REPLACE_EXISTING,StandardCopyOption.ATOMIC_MOVE);}
-            catch(AtomicMoveNotSupportedException e){Files.move(temp,target,StandardCopyOption.REPLACE_EXISTING);}
+            try{
+                try{Files.move(temp,target,StandardCopyOption.REPLACE_EXISTING,StandardCopyOption.ATOMIC_MOVE);}
+                catch(AtomicMoveNotSupportedException e){Files.move(temp,target,StandardCopyOption.REPLACE_EXISTING);}
+            }catch(IOException moveFailed){
+                // Task 0310 (R14): the move may have happened before it failed. The file there, whole: received;
+                // otherwise nothing of this attempt is there (the copy stayed in the temp file, removed below).
+                if(!Files.exists(temp,LinkOption.NOFOLLOW_LINKS)&&wholeThere(target,r.sizeBytes())){
+                    temp=null;
+                    return new DeliveryReceipt(r.sourceDerivedDocumentId(),"file-share:"+r.sourceDerivedDocumentId());
+                }
+                throw moveFailed;
+            }
             temp=null;
             forceDirectory(c,root);
             // Task 0023 (B4, #222): the receipt names the delivery by its id only. The file name and the share
@@ -99,6 +173,11 @@ public class DerivedDestinationDeliveryAdapter implements DerivedDestinationDeli
             return new DeliveryReceipt(r.sourceDerivedDocumentId(),"file-share:"+r.sourceDerivedDocumentId());
         }catch(IOException e){throw failure(true,TechnicalFailureCode.DELIVERY_IO,"Derived file-share delivery failed",e);}
         finally{if(temp!=null)deleteTempBestEffort(c,r,temp);}
+    }
+    /** Task 0310: the delivered file is at its place with the size sent (no link followed). */
+    static boolean wholeThere(Path target,long size){
+        try{return Files.isRegularFile(target,LinkOption.NOFOLLOW_LINKS)&&(size<=0||Files.size(target)==size);}
+        catch(IOException unreadable){return false;}
     }
     /** A temp file left after a failure holds redacted output: remove it, and log the delivery id (never the path) if that fails. */
     private void deleteTempBestEffort(IntegrationConnection c,DeliveryRequest r,Path temp){

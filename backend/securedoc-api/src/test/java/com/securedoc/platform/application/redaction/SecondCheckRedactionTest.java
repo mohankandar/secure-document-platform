@@ -176,6 +176,26 @@ class SecondCheckRedactionTest {
         assertEquals(List.of(1), pagesSeen, "the image of the redacted page only; page 2 has text of its own");
     }
 
+    /** Task 0318: with the evidence record on, the page for a person is saved with its record; off, with none. */
+    @Test
+    void aPageForAPersonCarriesItsEvidenceRecordOnlyWithTheSwitchOn() {
+        textAnswer = List.of(hit("SSN", 2, MISSED));
+        redact();
+        assertNull(onlyPageToCheck().evidence(), "off: saved as before");
+
+        reset();
+        evidenceRecord = true;
+        textAnswer = List.of(hit("SSN", 2, MISSED));
+        redact();
+        com.securedoc.platform.domain.finding.CandidateEvidence record = onlyPageToCheck().evidence();
+        assertEquals(com.securedoc.platform.domain.finding.CandidateEvidence.Ai.AGREED, record.ai());
+        assertEquals(com.securedoc.platform.domain.finding.CandidateEvidence.Shape.UNKNOWN, record.shape());
+        assertFalse(record.encode().contains(MISSED) || record.encode().contains("7741"), "no value in the record");
+        assertTrue(outputs.isEmpty(), "the same outcome in both positions: nothing stored");
+    }
+
+    private boolean evidenceRecord;
+
     /** Task 0092: the model says nothing about it. */
     @Test
     void aCheckLineStillToBeSeenSendsItsPageToAPerson() {
@@ -410,7 +430,8 @@ class SecondCheckRedactionTest {
         return new DocumentRedactionService(documents, packages, artifacts, findings, storage,
                 new PdfBoxBurnFlatRedactionAdapter(), new PdfBoxRedactionVerificationAdapter(), checksum,
                 mock(DomainEventPublisher.class), new AuditService(audits::add), policies,
-                new PdfBoxTextExtractionAdapter()).withUsageMeter((t, p, d, pages) -> counted.add(pages));
+                new PdfBoxTextExtractionAdapter()).withUsageMeter((t, p, d, pages) -> counted.add(pages))
+                .withEvidenceRecord(evidenceRecord);
     }
 
     private Finding onlyPageToCheck() {

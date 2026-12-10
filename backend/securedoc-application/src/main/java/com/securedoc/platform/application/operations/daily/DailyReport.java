@@ -12,7 +12,29 @@ public record DailyReport(Instant generatedAt, Instant from, Instant to, boolean
                           List<Quiet> quiet, Received received, Exported exported, NotExported notExported,
                           Attention attention, List<Reason> reasons, List<Destination> destinations,
                           List<Source> sources, Handled handled, List<Level> levels, long waitingForTrigger,
-                          Versions versions, long notDeliveredFilesDeleted) {
+                          Versions versions, long notDeliveredFilesDeleted, Routed routed) {
+
+    public DailyReport {
+        routed = routed == null ? Routed.NONE : routed;
+    }
+
+    /** Before task 0310: no routed-document counts. */
+    public DailyReport(Instant generatedAt, Instant from, Instant to, boolean includesNow, boolean refusalsCounted,
+                       List<Quiet> quiet, Received received, Exported exported, NotExported notExported,
+                       Attention attention, List<Reason> reasons, List<Destination> destinations,
+                       List<Source> sources, Handled handled, List<Level> levels, long waitingForTrigger,
+                       Versions versions, long notDeliveredFilesDeleted) {
+        this(generatedAt, from, to, includesNow, refusalsCounted, quiet, received, exported, notExported, attention, reasons,
+                destinations, sources, handled, levels, waitingForTrigger, versions, notDeliveredFilesDeleted, Routed.NONE);
+    }
+
+    /**
+     * Task 0310 (R14): the routed (split) documents made in the period, by where they stand now. {@code maybeReceived}
+     * waits for IT to check the destination; {@code needsIt} could not be sent; {@code reconciled} was closed by IT.
+     */
+    public record Routed(long delivered, long retrying, long maybeReceived, long needsIt, long reconciled) {
+        public static final Routed NONE = new Routed(0, 0, 0, 0, 0);
+    }
 
     public DailyReport(Instant generatedAt, Instant from, Instant to, boolean includesNow, boolean refusalsCounted,
                        List<Quiet> quiet, Received received, Exported exported, NotExported notExported,

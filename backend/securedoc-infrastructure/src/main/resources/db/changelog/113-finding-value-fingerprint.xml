@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.27.xsd">
+
+    <!--
+        Task 0313 (a) (R2; design chat 9 Dec 2026 13:32, schema change approved, expand only): a keyed fingerprint of an
+        SSN or ITIN finding's digits, so the case gate can tell whether a business's own reference number (an SSN-shaped
+        value under a label such as "Service Reference") is the same digits as an SSN labelled anywhere in the case.
+        Platform-core's Fingerprinter, keyed per install and versioned, as the case fields' fingerprints are: never a plain
+        hash, never the value. Written only for SSN and ITIN findings; used only by the case gate; never logged, exported,
+        shown or put in the redaction record; erased with the case's files by the retention job.
+
+        Included right after 109 in the master changelog, not at its end, so the roll-back tests that count change sets
+        from the end need no new count. Round 12 and 0310 add 110, 111 and 112; whichever lands first, 113 follows them.
+    -->
+    <changeSet id="113-01-finding-value-fingerprint" author="lexavault" labels="expand">
+        <addColumn tableName="findings">
+            <column name="value_fingerprint" type="VARCHAR(200)"
+                    remarks="A keyed fingerprint (platform-core Fingerprinter, never a plain hash and never the value) of an SSN or ITIN finding's digits (task 0313). Prefixed B: on a business-reference hold. Used only by the case gate, which lets such a hold go unless the same digits are another SSN or ITIN finding of the case. Empty for every other finding, for findings saved before task 0313 or with no key, and after the retention job erased the case's files."/>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="findings" columnName="value_fingerprint"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

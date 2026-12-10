@@ -343,6 +343,8 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
             ranges = List.of(new PageBatchPlan.Range(1, document.pageCount()));
         }
         queueRanges(PipelineStage.FIND, tenantId, packageId, document.id(), ranges, cycle, correlationId);
+        // Task 0317: the kinds list that searches this case, for its redaction record (R7, R15).
+        if (kindsListVersion != null) kindsListVersion.record(tenantId, packageId, kindsListVersionValue);
         for (int page : visionPages) {
             PipelineJob job = PipelineJob.readyBatch(tenantId, PipelineStage.VISION, packageId, document.id(), page,
                     page, cycle, Instant.now());
@@ -429,7 +431,28 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
     private static final Set<PipelineStage> AI_STAGES = EnumSet.of(PipelineStage.FIND, PipelineStage.VISION,
             PipelineStage.REDACT);
 
+    /** Task 0313 (a): lets go of the case's business holds at the gate; null while the switch is off or without keys. */
+    private com.securedoc.platform.application.detection.service.CaseBusinessNumbers businessNumbers;
+
+    /** Task 0313 (a): set only when {@code securedoc.detection.other-label-beats-shape.enabled} is on and keys are set. */
+    public StagedProcessingService withCaseBusinessNumbers(
+            com.securedoc.platform.application.detection.service.CaseBusinessNumbers businessNumbers) {
+        this.businessNumbers = businessNumbers;
+        return this;
+    }
+
     /** Task 0116: an AI server outage makes the work wait (see {@link AiServerOutage}). */
+    private com.securedoc.platform.application.port.out.CaseKindsListVersion kindsListVersion;
+    private String kindsListVersionValue;
+
+    /** Task 0317: writes the kinds list's version on each case it searches (changelog 119). */
+    public StagedProcessingService withKindsListVersion(
+            com.securedoc.platform.application.port.out.CaseKindsListVersion store, String version) {
+        this.kindsListVersion = store;
+        this.kindsListVersionValue = Objects.requireNonNull(version);
+        return this;
+    }
+
     public StagedProcessingService withAiOutage(AiServerOutage outage) {
         this.aiOutage = Objects.requireNonNull(outage);
         return this;
@@ -1067,6 +1090,12 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
                         || document.status() == DocumentStatus.DETECTING);
         if (stillReadingOrFinding) return;
         boolean anyFailed = documents.stream().anyMatch(document -> document.status() == DocumentStatus.FAILED);
+        // Task 0313 (a): before the case goes to Review or is redacted, a business hold whose digits are no other SSN or
+        // ITIN finding of the case is let go (only while the case is still processing; a person's case is never touched).
+        if (businessNumbers != null && !anyFailed && pkg.status() == PackageStatus.PROCESSING) {
+            int letGo = businessNumbers.letGo(tenantId, documents);
+            if (letGo > 0) log.info("CASE_BUSINESS_NUMBERS_LET_GO package={} findings={}", packageId, letGo);
+        }
         boolean needsReview = documents.stream().anyMatch(document ->
                 inline.hasDetectedFindings(document.id(), tenantId));
         if (!anyFailed && needsReview && pkg.status() == PackageStatus.PROCESSING
