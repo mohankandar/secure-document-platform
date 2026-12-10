@@ -133,6 +133,11 @@ final class OwnLabelRuleReader {
     private boolean spacedLicence = true;
     /** Task 0291: the machine-readable zone check ({@code securedoc.detection.mrz-check.enabled}; default off). */
     private boolean mrzCheck;
+    /**
+     * Task 0302: the zone check reads OCR's filler misreadings back as fillers ({@code
+     * securedoc.detection.mrz-check.ocr-tolerant.enabled}; default off; only with the zone check on).
+     */
+    private boolean mrzOcrTolerant;
 
     OwnLabelRuleReader(Clock clock) {
         this.clock = clock;
@@ -262,7 +267,7 @@ final class OwnLabelRuleReader {
     private void mrz(Page p) {
         String text = p.text();
         // Task 0291: a zone whose check digits all pass first; its lines are then not read again one by one.
-        List<MrzZone.Zone> zones = mrzCheck ? MrzZone.find(text) : List.of();
+        List<MrzZone.Zone> zones = mrzCheck ? MrzZone.find(text, mrzOcrTolerant) : List.of();
         for (MrzZone.Zone zone : zones) mrzZone(p, zone);
         int from = 0;
         while (from <= text.length()) {
@@ -332,6 +337,12 @@ final class OwnLabelRuleReader {
     /** Task 0291: whether a confirmed machine-readable zone proves its values (default off). */
     OwnLabelRuleReader withMrzCheck(boolean on) {
         this.mrzCheck = on;
+        return this;
+    }
+
+    /** Task 0302: whether the zone check reads OCR's filler misreadings back as fillers (default off). */
+    OwnLabelRuleReader withMrzOcrTolerant(boolean on) {
+        this.mrzOcrTolerant = on;
         return this;
     }
 
