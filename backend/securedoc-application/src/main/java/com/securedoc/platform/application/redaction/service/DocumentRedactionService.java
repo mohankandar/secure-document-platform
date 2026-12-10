@@ -186,6 +186,22 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
         return this;
     }
 
+    /** Task 0323: the zone check's switches, as detection reads them (both default off). */
+    private boolean mrzCheck;
+    private boolean mrzOcrTolerant;
+
+    /**
+     * Task 0323 (owner's test 9 Dec, TS-530781): with the machine-readable zone check on
+     * ({@code securedoc.detection.mrz-check.enabled}, and its OCR-tolerant reading), each cover of a value standing in a
+     * confirmed zone of the original page carries that zone's known lines ({@code MrzZone.knownLines}), so the final
+     * check can tell an item on the zone's other positions (expiry, nationality, check digits, fillers) from a value.
+     */
+    public DocumentRedactionService withMrzZone(boolean check, boolean ocrTolerant) {
+        this.mrzCheck = check;
+        this.mrzOcrTolerant = ocrTolerant;
+        return this;
+    }
+
     private com.securedoc.platform.application.port.out.AuditQueryPort personDecisions;
 
     /** Task 0119: where the decisions a person made in Review are read from (the audit trail). */
@@ -696,6 +712,8 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
         java.util.Map<Integer, TextExtractionPort.PageText> pages = new java.util.HashMap<>();
         for (TextExtractionPort.PageText page : extracted.pages()) pages.put(page.pageNumber(), page);
         java.util.Map<Finding, FoundValue> values = new java.util.IdentityHashMap<>();
+        java.util.Map<Integer, List<com.securedoc.platform.application.detection.ownlabel.MrzZone.Zone>> zones =
+                new java.util.HashMap<>();
         for (Finding finding : confirmedFindings) {
             FindingLocation location = finding.location();
             TextExtractionPort.PageText page = pages.get(location.pageNumber());
@@ -705,14 +723,30 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
             int end = location.endOffset();
             if (start >= 0 && end > start && end <= text.length()) {
                 values.put(finding, new FoundValue(text.substring(start, end),
-                        page.source() == TextExtractionPort.ExtractionSource.NATIVE_PDF_TEXT));
+                        page.source() == TextExtractionPort.ExtractionSource.NATIVE_PDF_TEXT,
+                        zoneLines(text, start, end, zones.computeIfAbsent(location.pageNumber(), n -> mrzCheck
+                                ? com.securedoc.platform.application.detection.ownlabel.MrzZone.find(text, mrzOcrTolerant)
+                                : List.of()))));
             }
         }
         return values;
     }
 
+    /** Task 0323: the known lines of the confirmed zone whose lines hold [start, end); empty: none. */
+    private static List<String> zoneLines(String text, int start, int end,
+                                          List<com.securedoc.platform.application.detection.ownlabel.MrzZone.Zone> zones) {
+        for (var zone : zones) {
+            for (int n = 0; n < zone.lineStarts().length; n++) {
+                if (start >= zone.lineStarts()[n] && end <= zone.lineEnds()[n]) {
+                    return com.securedoc.platform.application.detection.ownlabel.MrzZone.knownLines(text, zone);
+                }
+            }
+        }
+        return List.of();
+    }
+
     /** A value read again from the original, in memory for this redaction only; never printed. */
-    private record FoundValue(String raw, boolean exact) {
+    private record FoundValue(String raw, boolean exact, List<String> zoneLines) {
         @Override
         public String toString() {
             return "FoundValue[exact=" + exact + "]";
@@ -778,7 +812,7 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
             FoundValue value = values.get(findings.get(n));
             out.add(value == null ? targets.get(n)
                     : targets.get(n).covering(new PdfRedactionPort.CoveredCharacters(value.raw(),
-                            findings.get(n).entityType())));
+                            findings.get(n).entityType(), value.zoneLines())));
         }
         return out;
     }
