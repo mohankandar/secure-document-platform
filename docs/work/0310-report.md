@@ -80,3 +80,17 @@ Not 0310's: `NotificationsAppPostgresTest.approvingThroughTheLinkIsTheNormalAppr
 ## Next
 
 Merge note: changelog 112 is the last in the master (after 096); the roll-back counts are one higher (disclosed). Then 0308, 0309 and 0312. After the night: the 0299 report and this kit change.
+
+## Follow-up 2026-12-10: the Postgres test's guard (A's heads-up, round 14)
+
+`RoutedDeliveryCommentsPostgresTest` had no `@EnabledIfEnvironmentVariable(LEXAVAULT_TEST_PG_URL)` guard, unlike its
+sibling Postgres tests, so a verify without a test database failed there ("The url cannot be null"). Branch
+`fix/0310-postgres-guard` (from `next` `89987d03`) adds the guard; test code only, no product change, no map change.
+
+| Command (in `backend`) | Result |
+|---|---|
+| `mvn -o -B -Pdev-build test -pl securedoc-domain,securedoc-application,securedoc-infrastructure -Dtest=RoutedDeliveryCommentsPostgresTest -Dsurefire.failIfNoSpecifiedTests=false` (no test database) | 1 run, 1 skipped, BUILD SUCCESS |
+| the same with `LEXAVAULT_TEST_PG_*` set to the throwaway `lexavault-0307-pg` | 1 run, 0 failures, BUILD SUCCESS |
+
+Every other test class that opens a `PostgresTestDatabase` already has the guard (checked with grep). No other
+product's name or behaviour in code.
