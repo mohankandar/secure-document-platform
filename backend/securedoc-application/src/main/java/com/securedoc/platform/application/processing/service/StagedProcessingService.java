@@ -852,8 +852,8 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
     /** UPLOADED to DETECTING: the document is read, or its read batches are gathered. */
     private void startAndRead(PipelineJob job, Document document, CorrelationId correlationId,
                               List<PageBatch> batches) {
-        if (job.attempts() > 0) {
-            // A lost run's document lock (an inline run's, or one written outside this transaction) must not refuse
+        if (job.attempts() > 0 || job.claimToken() > 1) {
+            // Task 0301: claimed before (a claim that ran out with its server uses no attempt). A lost run's document lock (an inline run's, or one written outside this transaction) must not refuse
             // the retry. While this job is claimed no other worker works on this document.
             processingLockPort.forceRelease(DOCUMENT_PROCESSING_LOCK_PREFIX + document.id().value());
         }
@@ -1150,18 +1150,21 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
     // ------------------------------------------------------------------------------------------- expired claims
 
     /**
-     * Stage jobs whose claim ran out (a server stopped mid-job) go back to the queue; that counts as an attempt. A job
-     * whose claim ran out {@code maxAttempts} times goes to NEEDS_IT with LV-PRC-008 and stops its case.
+     * Stage jobs whose claim ran out (a server stopped mid-job) go back to the queue. Task 0301 (F2): a claim that ran
+     * out alone counts as an attempt, and at {@code maxAttempts} the job goes to NEEDS_IT with LV-PRC-008 and stops its
+     * case; a claim that ran out with the rest of its server (the server stopped) uses no attempt, up to
+     * {@code maxWithServer} in a row.
      */
     public int releaseExpiredClaims() {
-        List<PipelineJob> released = jobs.releaseExpiredClaims(STAGES, settings.maxAttempts(),
-                LvErrorCode.PRC_008.code(), 100);
+        List<PipelineJob> released = jobs.releaseExpiredClaims(STAGES,
+                new PipelineJobRepository.ClaimRelease(settings.maxAttempts(), settings.maxWithServer(),
+                        settings.together(), LvErrorCode.PRC_008.code()), 100);
         for (PipelineJob job : released) {
             CorrelationId correlationId = CorrelationId.generate();
             auditStatus(job, PipelineJobStatus.RUNNING, job.status(), job.lastLvCode(), job.lastDetail(),
                     correlationId);
-            log.warn("PIPELINE_JOB_CLAIM_EXPIRED job={} stage={} package={} attempts={} status={}", job.id(),
-                    job.stage(), job.packageId(), job.attempts(), job.status());
+            log.warn("PIPELINE_JOB_CLAIM_EXPIRED job={} stage={} package={} attempts={} status={} detail={}", job.id(),
+                    job.stage(), job.packageId(), job.attempts(), job.status(), job.lastDetail());
             if (job.status() == PipelineJobStatus.NEEDS_IT) {
                 try {
                     transactions.inNewTransaction(() -> recoveryService.exhaustStagedCase(job.packageId(),

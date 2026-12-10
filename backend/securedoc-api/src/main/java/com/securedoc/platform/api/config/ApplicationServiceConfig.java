@@ -1453,14 +1453,16 @@ public class ApplicationServiceConfig {
             @org.springframework.beans.factory.annotation.Value("${securedoc.processing.export-mode:}") String exportMode,
             @org.springframework.beans.factory.annotation.Value("${securedoc.processing.stage-jobs.claim-lease-ms:120000}") long claimLeaseMs,
             @org.springframework.beans.factory.annotation.Value("${securedoc.processing.stage-jobs.max-attempts:3}") int maxAttempts,
-            @org.springframework.beans.factory.annotation.Value("${securedoc.processing.stage-jobs.poll-interval-ms:1000}") long pollIntervalMs) {
+            @org.springframework.beans.factory.annotation.Value("${securedoc.processing.stage-jobs.poll-interval-ms:1000}") long pollIntervalMs,
+            @org.springframework.beans.factory.annotation.Value("${securedoc.processing.stage-jobs.max-claim-expiries:6}") int maxWithServer) {
         var mode = com.securedoc.platform.application.pipeline.PipelineMode.parse(pipelineMode);
         com.securedoc.platform.application.pipeline.ExportMode.parse(exportMode);
         // Task 0067: the numbers of workers and of AI requests at once are ProcessingCapacity's.
         var defaults = com.securedoc.platform.application.pipeline.StagedProcessingSettings.defaults(mode);
         return new com.securedoc.platform.application.pipeline.StagedProcessingSettings(mode,
                 java.time.Duration.ofMillis(claimLeaseMs), maxAttempts, defaults.textWorkers(), defaults.findWorkers(),
-                defaults.redactWorkers(), java.time.Duration.ofMillis(pollIntervalMs), defaults.visionWorkers());
+                defaults.redactWorkers(), java.time.Duration.ofMillis(pollIntervalMs), defaults.visionWorkers(),
+                maxWithServer);
     }
 
     /** Task 0048: each staged step (and each gate) is one transaction of its own. */
@@ -1622,7 +1624,8 @@ public class ApplicationServiceConfig {
             @org.springframework.beans.factory.annotation.Value("${securedoc.processing.export-jobs.failing-cases-window-ms:600000}") long failingCasesWindowMs,
             @org.springframework.beans.factory.annotation.Value("${securedoc.processing.export-jobs.rate-limit-default-wait-ms:60000}") long rateLimitDefaultWaitMs,
             @org.springframework.beans.factory.annotation.Value("${securedoc.processing.export-jobs.rate-limit-recovery-ms:600000}") long rateLimitRecoveryMs,
-            @org.springframework.beans.factory.annotation.Value("${securedoc.processing.export-jobs.all-unreachable-window-ms:120000}") long allUnreachableWindowMs) {
+            @org.springframework.beans.factory.annotation.Value("${securedoc.processing.export-jobs.all-unreachable-window-ms:120000}") long allUnreachableWindowMs,
+            @org.springframework.beans.factory.annotation.Value("${securedoc.processing.export-jobs.max-claim-expiries:6}") int maxWithServer) {
         // Task 0028: retry-delay-ms and pause-after-failures are still read (and checked) but no longer used.
         return new com.securedoc.platform.application.pipeline.ExportJobSettings(
                 com.securedoc.platform.application.pipeline.ExportMode.parse(exportMode),
@@ -1633,7 +1636,7 @@ public class ApplicationServiceConfig {
                 com.securedoc.platform.application.pipeline.ExportJobSettings.parseSchedule(retrySchedule),
                 rebuildBeforeRetry, failingCasesToPause, java.time.Duration.ofMillis(failingCasesWindowMs),
                 java.time.Duration.ofMillis(rateLimitDefaultWaitMs), java.time.Duration.ofMillis(rateLimitRecoveryMs),
-                java.time.Duration.ofMillis(allUnreachableWindowMs));
+                java.time.Duration.ofMillis(allUnreachableWindowMs), maxWithServer);
     }
 
     @Bean

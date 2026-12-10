@@ -1,6 +1,7 @@
 package com.securedoc.platform.infrastructure.pipeline;
 
 import com.securedoc.platform.application.port.out.ExportDestinationStateRepository;
+import com.securedoc.platform.application.port.out.PipelineJobRepository;
 import com.securedoc.platform.domain.identity.IntegrationConnectionId;
 import com.securedoc.platform.domain.identity.PackageId;
 import com.securedoc.platform.domain.identity.TenantId;
@@ -267,5 +268,136 @@ class JdbcPipelineJobRepositoryPostgresTest {
         assertFalse(orphans.contains(waiting.value()), "Ready for export is not interrupted work");
         assertTrue(orphans.contains(done.value()), "a case without an open export job is recovered as before");
         dueNow(doneJob.id());
+    }
+
+    // ------------------------------------------------------------------- task 0301 (F2): blame a claim only alone
+
+    private static final PipelineJobRepository.ClaimRelease RULE =
+            new PipelineJobRepository.ClaimRelease(3, 6, Duration.ofSeconds(10), "LV-PRC-008");
+
+    private List<PipelineJob> releaseBlamingAlone() {
+        return jobs.releaseExpiredClaims(EnumSet.of(PipelineStage.EXPORT, PipelineStage.SPLIT_EXPORT), RULE, 10);
+    }
+
+    /** The claim runs out (or ran out) this many seconds from now; negative: in the past. */
+    private void claimUntil(UUID id, int seconds) {
+        jdbc.update("UPDATE pipeline_jobs SET claim_until = clock_timestamp() + (:s * interval '1 second') WHERE id = :id",
+                new MapSqlParameterSource("id", id).addValue("s", seconds));
+    }
+
+    private PipelineJob row(UUID id) {
+        return jobs.findByTenantIdAndId(tenant, id).orElseThrow();
+    }
+
+    @Test
+    void claimsOfOneProcessThatRanOutTogetherUseNoAttempt() {
+        queueCase(1);
+        queueCase(1);
+        PipelineJob a = claim("node/export-worker-1/p1").orElseThrow();
+        PipelineJob b = claim("node/export-worker-2/p1").orElseThrow();
+        claimUntil(a.id(), -2);
+        claimUntil(b.id(), -1);
+        List<PipelineJob> released = releaseBlamingAlone();
+        assertEquals(2, released.size(), "the server stopped: both come back");
+        for (PipelineJob j : released) {
+            assertEquals(PipelineJobStatus.READY, j.status());
+            assertEquals(0, j.attempts(), "a server that stopped costs the job no attempt");
+            assertEquals(0, j.claimExpiries());
+            assertEquals("CLAIM_EXPIRED_WITH_SERVER:1", j.lastDetail());
+            assertNull(j.claimOwner());
+        }
+    }
+
+    @Test
+    void aClaimThatRanOutWhileItsProcessRenewsAnotherIsBlamedAsBefore() {
+        queueCase(1);
+        queueCase(1);
+        PipelineJob hung = claim("node/export-worker-1/p1").orElseThrow();
+        PipelineJob live = claim("node/export-worker-2/p1").orElseThrow();
+        claimUntil(hung.id(), -1);
+        List<PipelineJob> released = releaseBlamingAlone();
+        assertEquals(1, released.size());
+        assertEquals(hung.id(), released.get(0).id());
+        assertEquals(1, released.get(0).attempts(), "it ran out alone: an attempt");
+        assertEquals(1, released.get(0).claimExpiries());
+        assertEquals("CLAIM_EXPIRED", released.get(0).lastDetail());
+        assertEquals(PipelineJobStatus.RUNNING, row(live.id()).status(), "the renewed claim is untouched");
+    }
+
+    @Test
+    void claimsOfTwoProcessesAreEachAlone() {
+        queueCase(1);
+        queueCase(1);
+        PipelineJob a = claim("node/export-worker-1/p1").orElseThrow();
+        PipelineJob b = claim("node/export-worker-1/p2").orElseThrow();
+        claimUntil(a.id(), -1);
+        claimUntil(b.id(), -1);
+        List<PipelineJob> released = releaseBlamingAlone();
+        assertEquals(2, released.size());
+        assertTrue(released.stream().allMatch(j -> j.attempts() == 1 && "CLAIM_EXPIRED".equals(j.lastDetail())));
+    }
+
+    @Test
+    void aClaimWaitsWhileAnotherOfItsProcessIsAboutToRunOut() {
+        queueCase(1);
+        queueCase(1);
+        PipelineJob a = claim("node/export-worker-1/p1").orElseThrow();
+        PipelineJob b = claim("node/export-worker-2/p1").orElseThrow();
+        claimUntil(a.id(), -1);
+        claimUntil(b.id(), 3);
+        assertTrue(releaseBlamingAlone().isEmpty(), "the other claim runs out within the renewal interval: wait for it");
+        claimUntil(b.id(), -1);
+        List<PipelineJob> released = releaseBlamingAlone();
+        assertEquals(2, released.size());
+        assertTrue(released.stream().allMatch(j -> j.attempts() == 0), "released together, as a stopped server");
+    }
+
+    @Test
+    void aJobThatGoesDownWithItsServerEveryTimeStopsAtTheCap() {
+        PackageId first = queueCase(1);
+        queueCase(1);
+        for (int round = 1; round <= 6; round++) {
+            PipelineJob a = claim("node/export-worker-1/p" + round).orElseThrow();
+            PipelineJob b = claim("node/export-worker-2/p" + round).orElseThrow();
+            claimUntil(a.id(), -2);
+            claimUntil(b.id(), -1);
+            List<PipelineJob> released = releaseBlamingAlone();
+            assertEquals(2, released.size());
+            for (PipelineJob j : released) {
+                assertEquals("CLAIM_EXPIRED_WITH_SERVER:" + round, j.lastDetail());
+                assertEquals(0, j.attempts());
+                if (round < 6) {
+                    assertEquals(PipelineJobStatus.READY, j.status(), "round " + round);
+                } else {
+                    assertEquals(PipelineJobStatus.NEEDS_IT, j.status(), "six times in a row: a job that stops servers");
+                    assertEquals("LV-PRC-008", j.lastLvCode());
+                }
+            }
+        }
+        assertEquals(2, jobs.findByTenantIdAndStatus(tenant, PipelineJobStatus.NEEDS_IT, 10).size());
+        assertFalse(jobs.findByTenantIdAndPackageId(tenant, first).isEmpty());
+    }
+
+    @Test
+    void aResultBetweenServerStopsStartsTheCountAgain() {
+        queueCase(1);
+        queueCase(1);
+        PipelineJob a = claim("node/export-worker-1/p1").orElseThrow();
+        PipelineJob b = claim("node/export-worker-2/p1").orElseThrow();
+        claimUntil(a.id(), -1);
+        claimUntil(b.id(), -1);
+        assertEquals(2, releaseBlamingAlone().size());
+        PipelineJob again = claim("node/export-worker-1/p2").orElseThrow();
+        assertTrue(jobs.finish(again.id(), again.claimToken(), PipelineJobStatus.WAITING_RETRY, 1, Duration.ZERO,
+                "LV-DLV-002", "DELIVERY_IO"));
+        dueNow(again.id());
+        PipelineJob x = claim("node/export-worker-1/p3").orElseThrow();
+        PipelineJob y = claim("node/export-worker-2/p3").orElseThrow();
+        claimUntil(x.id(), -1);
+        claimUntil(y.id(), -1);
+        releaseBlamingAlone();
+        assertEquals("CLAIM_EXPIRED_WITH_SERVER:1", row(again.id()).lastDetail(), "its run in between had a result");
+        PipelineJob other = again.id().equals(a.id()) ? b : a;
+        assertEquals("CLAIM_EXPIRED_WITH_SERVER:2", row(other.id()).lastDetail());
     }
 }
