@@ -66,3 +66,15 @@ test('0301: the same job counts as running again only under a new claim, not the
   assert.equal(isClaimedAgain('RUNNING 5', 4), true);
   assert.equal(isClaimedAgain('DONE 5', 4), false);
 });
+
+test('0301: the app\'s claim-expired lines are kept, plain or inside a JSON log line', async () => {
+  const { claimExpiredLines } = await import('./night.mjs');
+  const log = [
+    'x WARN PIPELINE_JOB_CLAIM_EXPIRED job=a stage=REDACT package=p attempts=0 status=READY detail=CLAIM_EXPIRED_WITH_SERVER:1',
+    '{"message":"EXPORT_JOB_CLAIM_EXPIRED job=b package=p status=READY attempts=1","level":"WARN"}',
+    'x INFO something else',
+  ].join('\n');
+  assert.deepEqual(claimExpiredLines(log), [
+    'PIPELINE_JOB_CLAIM_EXPIRED job=a stage=REDACT package=p attempts=0 status=READY detail=CLAIM_EXPIRED_WITH_SERVER:1',
+    'EXPORT_JOB_CLAIM_EXPIRED job=b package=p status=READY attempts=1']);
+});

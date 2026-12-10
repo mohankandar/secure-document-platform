@@ -89,6 +89,16 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
  * Ends a process at once, with no shutdown (a hard stop). Windows: taskkill with its children. Elsewhere (a Linux GPU box
  * such as Lambda, which has no taskkill: mig1 night 9 Dec, the app kept running): SIGKILL. Says how it did it.
  */
+/** Task 0301: the app's PIPELINE_JOB_CLAIM_EXPIRED / EXPORT_JOB_CLAIM_EXPIRED lines, from "job=" on (ids and codes only). */
+export function claimExpiredLines(logText) {
+  const out = [];
+  for (const line of logText.split('\n')) {
+    const m = /\b((?:PIPELINE|EXPORT)_JOB_CLAIM_EXPIRED) (job=[^"\\]*)/.exec(line);
+    if (m) out.push(`${m[1]} ${m[2].trim()}`);
+  }
+  return out;
+}
+
 /** Task 0301: a job read as "<status> <claim_token>" is claimed again since a stop made at claim token `before`. */
 export function isClaimedAgain(statusAndToken, before) {
   const [status, token] = String(statusAndToken).trim().split(' ');
@@ -267,6 +277,11 @@ async function main() {
       || ' code=' || coalesce(last_lv_code, '-') from pipeline_jobs where claim_expiries > 0 order by stage`);
     writeFileSync(join(run, 'restarted-jobs.txt'), restarted ? `${restarted}\n` : '');
     say(`jobs whose claim ran out: ${restarted ? restarted.split('\n').length : 0} (restarted-jobs.txt)`);
+    // Task 0301 (F2 fix): a claim that ran out with its server uses no attempt and no claim expiry, so the database no
+    // longer shows it once the job has a result: the app's own lines do (job, stage, status, detail; ids and codes only).
+    const expiredLines = claimExpiredLines(readFileSync(join(run, 'app.log'), 'utf8'));
+    writeFileSync(join(run, 'claim-expired-lines.txt'), expiredLines.length ? `${expiredLines.join('\n')}\n` : '');
+    say(`claims released (app log): ${expiredLines.length}, with their server: ${expiredLines.filter((l) => l.includes('WITH_SERVER')).length} (claim-expired-lines.txt)`);
     const report = render({ r, drops, stages: stageTimes(readFileSync(join(run, 'app.log'), 'utf8')),
       hw: existsSync(join(run, 'hw.jsonl')) ? hardware(readFileSync(join(run, 'hw.jsonl'), 'utf8').split('\n')) : (a.ai === 'mock' ? 'stand-in AI (no model)' : 'not sampled'),
       guide: readGuide(readFileSync(GUIDE, 'utf8')) });
