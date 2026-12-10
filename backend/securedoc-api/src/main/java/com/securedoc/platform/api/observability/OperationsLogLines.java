@@ -107,6 +107,9 @@ public class OperationsLogLines {
                 + " otherLabelBeatsShape=" + onOff(environment.getProperty(
                         "securedoc.detection.other-label-beats-shape.enabled", "false"))
                 + " dateRole=" + onOff(environment.getProperty("securedoc.detection.date-role.enabled", "false"))
+                // Task 0325: a date of birth takes its label only from its own place (default off).
+                + " dateOfBirthPlace=" + onOff(environment.getProperty(
+                        "securedoc.detection.date-of-birth-place.enabled", "false"))
                 // Task 0317: the rules read their kind facts from the kinds list (default off); the list's version.
                 + " kindsList=" + onOff(environment.getProperty("securedoc.detection.kinds-list.enabled", "false"))
                 + "/" + kindsListVersion()

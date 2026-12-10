@@ -1142,6 +1142,8 @@ public class ApplicationServiceConfig {
                     "${securedoc.detection.other-label-beats-shape.enabled:false}") boolean otherLabelBeatsShape,
             @org.springframework.beans.factory.annotation.Value(
                     "${securedoc.detection.date-role.enabled:false}") boolean dateRole,
+            @org.springframework.beans.factory.annotation.Value(
+                    "${securedoc.detection.date-of-birth-place.enabled:false}") boolean dateOfBirthPlace,
             org.springframework.beans.factory.ObjectProvider<CaseFieldConfig.Parts> caseFieldParts,
             @org.springframework.beans.factory.annotation.Value(
                     "${securedoc.detection.kinds-list.enabled:false}") boolean kindsListEnabled,
@@ -1194,6 +1196,7 @@ public class ApplicationServiceConfig {
                 // Task 0313 (a): with keys, SSN and ITIN findings carry a keyed fingerprint for the case gate.
                 .withValueFingerprints(otherLabelBeatsShape ? valueFingerprints(caseFieldParts.getIfAvailable()) : null)
                 .withDateRole(dateRole)
+                .withDateOfBirthPlace(dateOfBirthPlace)
                 // Task 0317: with the kinds-list switch on, the data-only kinds an entity has on are looked for.
                 .withListKindsWhen(kindsListEnabled, com.securedoc.platform.domain.kinds.KindsList.builtIn(),
                         listKindSettings.getIfAvailable())

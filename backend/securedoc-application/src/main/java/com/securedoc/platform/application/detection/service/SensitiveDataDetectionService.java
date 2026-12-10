@@ -234,6 +234,21 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return this;
     }
 
+    /**
+     * Task 0325 (R2) ({@code securedoc.detection.date-of-birth-place.enabled}, default off): a date of birth takes its
+     * label only from its own place: (a) a column header stands in a cell of its own ({@code OwnLabelRule}); (b) a date
+     * printed elsewhere on the page under a label of something else is no date of birth where it has no birth label of
+     * its own ({@code DateCopies}; the AI's answers here, the final check's vision in {@link VisionFindings}).
+     */
+    private boolean dateOfBirthPlace;
+
+    public SensitiveDataDetectionService withDateOfBirthPlace(boolean on) {
+        this.dateOfBirthPlace = on;
+        VisionFindings.dateOfBirthPlace(on);
+        com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.headerInItsOwnCell(on);
+        return this;
+    }
+
     /** Task 0313 (b): the kinds a dated value is never. */
     static boolean datedKind(EntityType type) {
         return type == EntityType.DATE_OF_BIRTH || type == EntityType.DRIVERS_LICENSE_NUMBER;
@@ -1232,6 +1247,13 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                     com.securedoc.platform.application.detection.ownlabel.ValuePlace.ofText(offsets[0], offsets[1]))) {
                 plausibility = SensitiveCandidatePlausibilityPolicy.Evaluation.reject("DATE_ROLE");
             }
+            // Task 0325 (b): the same date printed elsewhere under a label of something else is no date of birth here.
+            // A proposal the page holds more than once with no context to tell the copies apart is judged at each.
+            if (dateOfBirthPlace && plausibility.plausible() && type == EntityType.DATE_OF_BIRTH
+                    && labelledOtherwiseElsewhere(page, offsets != null ? List.<int[]>of(offsets)
+                    : ValuePlaces.of(page.text(), matchedText))) {
+                plausibility = SensitiveCandidatePlausibilityPolicy.Evaluation.reject("DATE_COPY_LABELLED");
+            }
             if (!plausibility.plausible()) {
                 // Do not persist impossible/contradictory classifications as low-confidence review
                 // clutter. Log only type/page/reason; never the candidate value or surrounding text.
@@ -1327,6 +1349,15 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
      * kind. OCR or the AI dropping or adding a digit is no evidence that it isn't one, so the own-label rule decides it,
      * and at most a person. Every other reject (another kind's shape, a contradicting check, a policy) still drops it.
      */
+    /** Task 0325 (b): at one of these places the date has no birth label and a copy elsewhere a label of something else. */
+    static boolean labelledOtherwiseElsewhere(PageText page, List<int[]> places) {
+        if (page == null || places == null || places.isEmpty()) return false;
+        com.securedoc.platform.application.detection.ownlabel.PageWords words =
+                com.securedoc.platform.application.detection.ownlabel.PageWords.fromPageText(page);
+        return places.stream().anyMatch(o -> com.securedoc.platform.application.detection.ownlabel.DateCopies
+                .labelledOtherwiseElsewhere(words, com.securedoc.platform.application.detection.ownlabel.ValuePlace.ofText(o[0], o[1])));
+    }
+
     static boolean passedOnForAPerson(EntityType type, String rejectReason) {
         return type == EntityType.SSN && "SSN_VALUE_NOT_NINE_DIGITS".equals(rejectReason);
     }
