@@ -42,3 +42,18 @@ test('a hard stop waits until the process is really gone', async () => {
   await stopAndWait(child);
   assert.ok(child.exitCode !== null || child.signalCode !== null, 'stopped');
 });
+
+test('0301: the stop plan: timed, one stop per listed stage, or the same job again', () => {
+  const base = ['--set', 's', '--night', 'n1'];
+  assert.deepEqual(parseArgs([...base, '--stops', '2']).plan, { kind: 'timed', stops: 2 });
+  assert.deepEqual(parseArgs([...base, '--stop-at', 'text,FIND,REDACT,EXPORT']).plan,
+    { kind: 'stages', stages: ['TEXT', 'FIND', 'REDACT', 'EXPORT'] });
+  assert.deepEqual(parseArgs([...base, '--stop-at', 'PICKUP']).plan, { kind: 'stages', stages: ['PICKUP'] });
+  assert.deepEqual(parseArgs([...base, '--stop-at', 'REDACT', '--same-job', '3']).plan, { kind: 'same-job', stage: 'REDACT', stops: 3 });
+  assert.throws(() => parseArgs([...base, '--stop-at', 'VISION']), /--stop-at: one of/);
+  assert.throws(() => parseArgs([...base, '--stops', '2', '--stop-at', 'TEXT']), /one or the other/);
+  assert.throws(() => parseArgs([...base, '--same-job', '3']), /needs --stop-at/);
+  assert.throws(() => parseArgs([...base, '--stop-at', 'TEXT,FIND', '--same-job', '3']), /one stage/);
+  assert.throws(() => parseArgs([...base, '--stop-at', 'EXPORT', '--same-job', '3']), /one stage/);
+  assert.throws(() => parseArgs([...base, '--stop-at', 'REDACT', '--same-job', '9']), /1 to 5/);
+});

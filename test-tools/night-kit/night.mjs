@@ -36,9 +36,35 @@ export function parseArgs(argv) {
   if (!/^[a-z0-9-]{1,30}$/.test(a.night)) throw new Error('--night: small letters, digits and dashes only');
   if (!['on', 'off'].includes(a.coordination)) throw new Error('--coordination must be on or off');
   if (!['mock', 'real'].includes(a.ai)) throw new Error('--ai must be mock or real');
+  a.plan = stopPlan(a);
   a.container = `lv-night-${a.night}-pg`;
   if (PROTECTED.includes(a.container)) throw new Error('refused');
   return a;
+}
+
+/** Task 0301: the stages a stop may wait for; PICKUP waits for a drop in _processing. */
+export const STOP_STAGES = ['TEXT', 'FIND', 'REDACT', 'EXPORT', 'PICKUP'];
+
+/**
+ * Task 0301: the hard stops of a night. `--stops n` (every `--stop-every-min`, whatever runs then), or `--stop-at`
+ * with a comma list of stages (one stop each, in that order), or `--stop-at <STAGE> --same-job n` (n stops while the
+ * same job of that stage runs again, so finding F2 happens on purpose).
+ */
+export function stopPlan(a) {
+  const sameJob = a['same-job'] === undefined ? 0 : Number(a['same-job']);
+  if (!Number.isInteger(sameJob) || sameJob < 0 || sameJob > 5) throw new Error('--same-job: 1 to 5');
+  if (a['stop-at'] === undefined) {
+    if (sameJob) throw new Error('--same-job needs --stop-at with one stage');
+    return { kind: 'timed', stops: Number(a.stops) };
+  }
+  if (Number(a.stops) !== 0) throw new Error('--stops and --stop-at: one or the other');
+  const stages = String(a['stop-at']).split(',').map((x) => x.trim().toUpperCase());
+  for (const st of stages) if (!STOP_STAGES.includes(st)) throw new Error(`--stop-at: one of ${STOP_STAGES.join(', ')}`);
+  if (sameJob) {
+    if (stages.length !== 1 || stages[0] === 'PICKUP' || stages[0] === 'EXPORT') throw new Error('--same-job: one stage of TEXT, FIND or REDACT');
+    return { kind: 'same-job', stage: stages[0], stops: sameJob };
+  }
+  return { kind: 'stages', stages };
 }
 
 /** The app's settings for a night. Coordination on is the installed setting; off is owner-run's (finding F1). */
@@ -163,16 +189,45 @@ async function main() {
     const dropsFile = join(run, `drops-${a.night}.json`);
 
     // Hard stops while cases are mid-pipeline: kill the app (no shutdown), start it again.
-    for (let s = 1; s <= Number(a.stops); s++) {
-      await sleep(Number(a['stop-every-min']) * 60000);
-      for (let i = 0; i < 150 && Number(sql("select count(*) from pipeline_jobs where status = 'RUNNING'")) === 0; i++) await sleep(2000);
-      const running = sql("select count(*) from pipeline_jobs where status = 'RUNNING'");
-      const claimed = readFolders(join(run, 'watched')).processing.length;
-      say(`HARD STOP ${s}: ${running} stage jobs running, ${claimed} drops in _processing`);
+    const running = () => sql("select count(*) from pipeline_jobs where status = 'RUNNING'");
+    const hardStop = async (label) => {
+      say(`HARD STOP ${label}: ${running()} stage jobs running, ${readFolders(join(run, 'watched')).processing.length} drops in _processing`);
       await stopApp();
       await sleep(5000);
       await startApp();
-      say(`started again after stop ${s}`);
+      say(`started again after stop ${label}`);
+    };
+    const waitFor = async (test, ms, every = 2000) => {
+      for (const end = Date.now() + ms; Date.now() < end; await sleep(every)) { const v = test(); if (v) return v; }
+      return null;
+    };
+    const plan = a.plan;
+    if (plan.kind === 'timed') {
+      for (let s = 1; s <= plan.stops; s++) {
+        await sleep(Number(a['stop-every-min']) * 60000);
+        await waitFor(() => Number(running()) > 0, 300000);
+        await hardStop(String(s));
+      }
+    } else if (plan.kind === 'stages') {
+      for (const [i, stage] of plan.stages.entries()) {
+        if (i > 0) await sleep(Number(a['stop-every-min']) * 60000);
+        const hit = stage === 'PICKUP'
+          ? await waitFor(() => readFolders(join(run, 'watched')).processing.length > 0, 600000, 200)
+          : await waitFor(() => Number(sql(`select count(*) from pipeline_jobs where status = 'RUNNING' and stage = '${stage}'`)) > 0, 600000, 500);
+        if (!hit) { say(`NO STOP ${i + 1}: nothing of ${stage} was running for 10 minutes`); continue; }
+        await hardStop(`${i + 1} (${stage})`);
+      }
+    } else {
+      const job = await waitFor(() => sql(`select id from pipeline_jobs where status = 'RUNNING' and stage = '${plan.stage}' order by claim_until limit 1`), 600000, 500);
+      if (!job) say(`NO STOP: nothing of ${plan.stage} was running for 10 minutes`);
+      for (let s = 1; job && s <= plan.stops; s++) {
+        if (s > 1) {
+          // The claim runs out (lease 2 min) and the job is claimed again: then stop again, the same job.
+          const again = await waitFor(() => sql(`select status from pipeline_jobs where id = '${job}'`) === 'RUNNING', 600000, 1000);
+          if (!again) { say(`job ${job} did not run again (status ${sql(`select status from pipeline_jobs where id = '${job}'`)}); stops end at ${s - 1}`); break; }
+        }
+        await hardStop(`${s} of ${plan.stops} (same ${plan.stage} job ${job})`);
+      }
     }
 
     // Wait until nothing moves: every wave dropped, then no change in the database or the folders for 10 minutes,
@@ -196,6 +251,11 @@ async function main() {
     const r = { ...reconcile(drops.drops, db, readFolders(join(run, 'watched'))), timing: db.timing };
     writeFileSync(join(run, 'reconciled.json'), JSON.stringify(r, null, 2));
     printSummary(r, say);
+    // Task 0301: the jobs whose claim ran out (a stop during them): attempts, claim expiries, status, code.
+    const restarted = sql(`select stage || ' ' || status || ' attempts=' || attempts || ' claimExpiries=' || claim_expiries
+      || ' code=' || coalesce(last_lv_code, '-') from pipeline_jobs where claim_expiries > 0 order by stage`);
+    writeFileSync(join(run, 'restarted-jobs.txt'), restarted ? `${restarted}\n` : '');
+    say(`jobs whose claim ran out: ${restarted ? restarted.split('\n').length : 0} (restarted-jobs.txt)`);
     const report = render({ r, drops, stages: stageTimes(readFileSync(join(run, 'app.log'), 'utf8')),
       hw: existsSync(join(run, 'hw.jsonl')) ? hardware(readFileSync(join(run, 'hw.jsonl'), 'utf8').split('\n')) : (a.ai === 'mock' ? 'stand-in AI (no model)' : 'not sampled'),
       guide: readGuide(readFileSync(GUIDE, 'utf8')) });

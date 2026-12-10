@@ -35,6 +35,9 @@ node test-tools/night-kit/night.mjs --set C:\dev\lexavault\test-pdfs\migration-m
 **Settings:**
 
 - `--stops N` hard-stops the app N times while cases are mid-pipeline (like a power cut), then starts it again.
+- `--stop-at TEXT,FIND,REDACT,EXPORT` (task 0301) stops once per listed stage, each while a job of that stage runs, `--stop-every-min` apart; `PICKUP` stops while a drop is in `_processing`. Not with `--stops`.
+- `--stop-at REDACT --same-job N` (task 0301) stops N times (1 to 5) while the same job runs, waiting each time for its claim to run out (about 2 minutes) and the job to be claimed again: finding F2 on purpose. TEXT, FIND or REDACT only.
+- After the run, `restarted-jobs.txt` lists each job whose claim ran out: stage, status, attempts, claim expiries and code.
 - `--coordination on|off`: `on` is the installed setting, `off` is owner-run's (see finding F1 in the design).
 
 **On a Linux GPU box (Lambda, design chat 9 Dec 08:55):** the same command, with PowerShell 7 (`pwsh`) installed for the database install step, Docker, Java 21 and Node 22. Build `mig1` there with section 1 (same seed, so the same set); pass `--jar` for the jar built from the branch and `--ai real` with `SECUREDOC_AI_BASE_URL`, `SECUREDOC_AI_MODEL` and `SECUREDOC_AI_VISION_MODEL` set for the box's AI server.
