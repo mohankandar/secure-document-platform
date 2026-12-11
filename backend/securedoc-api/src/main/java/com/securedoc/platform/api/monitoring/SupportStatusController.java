@@ -99,16 +99,29 @@ public class SupportStatusController {
             boolean working = r.state() == CheckState.WORKING;
             // Task 0263 (owner 6 Dec 18:46): the reading service in plain business words, what it means and what to
             // do; no engine name, no page counts (those are internal).
-            boolean reading = ReadingServiceCheck.NAME.equals(r.name());
+            // Task 0330 (a): the vision model and the page layout reader in the same plain words.
+            String[] plain = switch (r.name()) {
+                case ReadingServiceCheck.NAME -> new String[] {READING_DOWN_MEANS, READING_DOWN_TO_DO};
+                case ModelServerCheck.VISION_NAME -> new String[] {VISION_DOWN_MEANS, VISION_DOWN_TO_DO};
+                case ReadingServiceCheck.LAYOUT_NAME -> new String[] {LAYOUT_DOWN_MEANS, LAYOUT_DOWN_TO_DO};
+                default -> new String[] {r.cause(), r.fix()};
+            };
             return new CheckView(r.name(), r.group(), r.state().name(), r.code().code(),
-                    working ? null : reading ? READING_DOWN_MEANS : r.cause(),
-                    working ? null : reading ? READING_DOWN_TO_DO : r.fix(), r.requiredAtStartup(), r.checkedAt());
+                    working ? null : plain[0], working ? null : plain[1], r.requiredAtStartup(), r.checkedAt());
         }
 
         static final String READING_DOWN_MEANS = "The reading service is not answering. Documents kept being processed,"
                 + " checked and redacted; nothing is waiting.";
         static final String READING_DOWN_TO_DO = "Restart the LexaVault reading service. Contact support if it keeps"
                 + " happening.";
+        static final String VISION_DOWN_MEANS = "The image AI is not answering. Documents that need it are sent to a"
+                + " person; none is passed unchecked.";
+        static final String VISION_DOWN_TO_DO = "Check that the AI server runs and offers the image model. Contact support"
+                + " if it keeps happening.";
+        static final String LAYOUT_DOWN_MEANS = "The table layout reader is not answering. Documents kept being"
+                + " processed, checked and redacted; tables are read line by line.";
+        static final String LAYOUT_DOWN_TO_DO = "Restart the LexaVault reading service with table layout on. Contact"
+                + " support if it keeps happening.";
     }
 
     public record FailureView(Instant at, String code, String reference, String cause, String whatToDo) {

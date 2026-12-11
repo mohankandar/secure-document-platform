@@ -86,6 +86,64 @@ public class MonitoringConfig {
         return new ReadingServiceCheck(url);
     }
 
+    /**
+     * Task 0330 (a): the vision model (the clerk's eye) is checked when a vision model is set and has a link (its own,
+     * else the AI link), as the vision adapter is built ({@code ApplicationServiceConfig.visionLink}). Never with the
+     * heuristic provider. Never required at start: without it the pages that need vision go to a person.
+     */
+    static final class UsesVisionModel implements Condition {
+        @Override
+        public boolean matches(ConditionContext context, AnnotatedTypeMetadata metadata) {
+            var env = context.getEnvironment();
+            if (AiRuntimeProperties.HEURISTIC.equalsIgnoreCase(env.getProperty("securedoc.ai.provider", "").trim())) {
+                return false;
+            }
+            return !env.getProperty("securedoc.ai.vision.model", "").isBlank() && !visionLink(env).isBlank();
+        }
+    }
+
+    private static String visionLink(org.springframework.core.env.Environment env) {
+        String own = env.getProperty("securedoc.ai.vision.base-url", "").trim();
+        return own.isEmpty() ? env.getProperty("securedoc.ai.base-url", "").trim() : own;
+    }
+
+    @Bean
+    @Conditional(UsesVisionModel.class)
+    DependencyCheck visionModelCheck(AiRuntimeProperties ai,
+                                     @Value("${securedoc.ai.vision.base-url:}") String visionUrl,
+                                     @Value("${securedoc.ai.vision.model}") String visionModel) {
+        String link = visionUrl == null || visionUrl.isBlank() ? ai.getBaseUrl() : visionUrl.trim();
+        return new ModelServerCheck(ModelServerCheck.VISION_NAME, List.of(server(link, visionModel.trim(),
+                ai.getApiKey())), false);
+    }
+
+    /**
+     * Task 0330 (a): the page layout reader is checked when the context layer is on and takes its table cells from the
+     * reading service's docling layout (its own address, else the reading service's), as
+     * {@code ApplicationServiceConfig.pageRegions} builds it. Never required at start: without it the context layer
+     * reads the pages' lines.
+     */
+    static final class UsesPageLayout implements Condition {
+        @Override
+        public boolean matches(ConditionContext context, AnnotatedTypeMetadata metadata) {
+            var env = context.getEnvironment();
+            return Boolean.parseBoolean(env.getProperty("securedoc.detection.context-layer.enabled", "false").trim())
+                    && "docling".equalsIgnoreCase(env.getProperty("securedoc.detection.context-layer.regions", "").trim())
+                    && !layoutUrl(env).isBlank();
+        }
+    }
+
+    private static String layoutUrl(org.springframework.core.env.Environment env) {
+        String own = env.getProperty("securedoc.detection.context-layer.regions-url", "").trim();
+        return own.isEmpty() ? env.getProperty("securedoc.reading.python.url", "").trim() : own;
+    }
+
+    @Bean
+    @Conditional(UsesPageLayout.class)
+    DependencyCheck pageLayoutCheck(org.springframework.core.env.Environment env) {
+        return ReadingServiceCheck.layout(layoutUrl(env));
+    }
+
     @Bean
     DependencyCheck processingStorageCheck(ProcessingStorageConfigurationRepository repository,
                                            @Value("${securedoc.monitoring.storage-required:true}") boolean required) {

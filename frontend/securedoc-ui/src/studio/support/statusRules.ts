@@ -22,6 +22,9 @@ export function checkName(name: string): string {
   switch (name) {
     case 'database': return 'Database';
     case 'service-model-server': return 'AI model server';
+    case 'service-reading': return 'Reading service';
+    case 'service-vision-model': return 'Image AI';
+    case 'service-page-layout': return 'Table layout reader';
     case 'licence': return 'Licence';
     case 'storage': return 'Document storage';
     case 'login-system': return 'Login system';

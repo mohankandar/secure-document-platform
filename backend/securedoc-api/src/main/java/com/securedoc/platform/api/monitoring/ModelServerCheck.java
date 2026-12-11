@@ -26,6 +26,8 @@ import java.util.Objects;
 public final class ModelServerCheck implements DependencyCheck {
 
     public static final String NAME = "service-model-server";
+    /** Task 0330 (a): the vision model's server, the clerk's eye (Path Review §7a: every plug-in has a health check). */
+    public static final String VISION_NAME = "service-vision-model";
     private static final Duration TIMEOUT = Duration.ofSeconds(5);
 
     /** One server: the address of its list of models, the model it must have (blank: any), its key (may be blank). */
@@ -36,12 +38,19 @@ public final class ModelServerCheck implements DependencyCheck {
         }
     }
 
+    private final String name;
     private final List<Server> servers;
     private final boolean required;
     private final HttpClient http = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER)
             .connectTimeout(TIMEOUT).build();
 
     public ModelServerCheck(List<Server> servers, boolean required) {
+        this(NAME, servers, required);
+    }
+
+    /** Task 0330 (a): the same check under another name, for another model on its server (the vision model). */
+    public ModelServerCheck(String name, List<Server> servers, boolean required) {
+        this.name = Objects.requireNonNull(name);
         this.servers = List.copyOf(servers);
         this.required = required;
         if (servers.isEmpty()) throw new IllegalArgumentException("at least one model server");
@@ -49,7 +58,7 @@ public final class ModelServerCheck implements DependencyCheck {
 
     @Override
     public String name() {
-        return NAME;
+        return name;
     }
 
     @Override

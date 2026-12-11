@@ -9,6 +9,9 @@ shared part). Support, Status shows each check as Working, Having problems or Do
 | `licence` | the stored licence (`LICENSING.md`); a missing or refused licence stops the start by itself | no |
 | `login-system` | your login system's published details and keys | no |
 | `service-model-server` | the AI model server answers and has the model (with a pool: every server) | only with `SECUREDOC_MONITORING_MODEL_SERVER_REQUIRED=true` |
+| `service-vision-model` | when an image (vision) model is set: its server answers and has that model (its own link, else the AI link) | no: pages that need it go to a person |
+| `service-reading` | when the reading service reads the pages: it answers its health with contract 1 (`READING-SERVICE.md`) | no: pages are read the standard way |
+| `service-page-layout` | when the context layer takes its tables from the reading service (`regions=docling`): the service answers and says its table layout is on | no: tables are read line by line |
 | `storage` | every document storage in use exists and can be read and written; its disk is not nearly full | yes; `SECUREDOC_MONITORING_STORAGE_REQUIRED=false` switches that off (the local profile does) |
 | `key-service` | the key service answers and the customer's keys are there (`KEY_SERVICE.md`); not in a local development start without one | no: the app starts and waits |
 | `erase-log` | the erase log can be used, the database is in step with it, no erasure is stuck (`ERASE_LOG.md`) | no: the app starts and takes no work |
