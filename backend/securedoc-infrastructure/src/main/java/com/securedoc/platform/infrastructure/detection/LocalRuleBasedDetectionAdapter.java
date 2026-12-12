@@ -138,7 +138,8 @@ public class LocalRuleBasedDetectionAdapter implements SensitiveDataDetectionPor
      */
     @org.springframework.beans.factory.annotation.Autowired
     public void mrzCheck(
-            @org.springframework.beans.factory.annotation.Value("${securedoc.detection.mrz-check.enabled:true}")
+            @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.detection.ownlabel.MrzCheckSetting.VALUE)
             boolean on) {
         ownLabelRule.withMrzCheck(on);
     }
@@ -175,7 +176,8 @@ public class LocalRuleBasedDetectionAdapter implements SensitiveDataDetectionPor
      */
     @org.springframework.beans.factory.annotation.Autowired
     public void mrzOcrTolerant(
-            @org.springframework.beans.factory.annotation.Value("${securedoc.detection.mrz-check.ocr-tolerant.enabled:true}")
+            @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.detection.ownlabel.MrzCheckSetting.OCR_TOLERANT_VALUE)
             boolean on) {
         ownLabelRule.withMrzOcrTolerant(on);
     }

@@ -182,7 +182,8 @@ public class ApplicationServiceConfig {
     @Bean
     public com.securedoc.platform.domain.kinds.KindsList kindsList(
             @org.springframework.beans.factory.annotation.Value(
-                    "${securedoc.detection.kinds-list.enabled:false}") boolean kindsListEnabled) {
+                    "${" + com.securedoc.platform.domain.kinds.KindsList.SWITCH + ":"
+                            + com.securedoc.platform.domain.kinds.KindsList.ON_UNLESS_SET + "}") boolean kindsListEnabled) {
         var list = com.securedoc.platform.application.detection.kinds.KindsListCheck.verify(
                 com.securedoc.platform.domain.kinds.KindsList.builtIn());
         // Owner 9 Dec 16:14: with the switch on nothing is locked and a new entity starts from the suggested settings.
@@ -499,7 +500,8 @@ public class ApplicationServiceConfig {
             com.securedoc.platform.application.port.out.ListKindSettings listKindSettings,
             AuditQueryPort auditQueryPort,
             @org.springframework.beans.factory.annotation.Value(
-                    "${securedoc.detection.kinds-list.enabled:false}") boolean kindsListEnabled) {
+                    "${" + com.securedoc.platform.domain.kinds.KindsList.SWITCH + ":"
+                            + com.securedoc.platform.domain.kinds.KindsList.ON_UNLESS_SET + "}") boolean kindsListEnabled) {
         // Task 0317: the data-only kinds of the kinds list are switched by key, only with the kinds-list switch on.
         // Task 0322 Q2: the audit history tells settings kept at upgrade (changelog 121) from a person's save.
         return new BusinessAdminConfigurationService(
@@ -1161,7 +1163,8 @@ public class ApplicationServiceConfig {
                     "${securedoc.detection.date-of-birth-place.enabled:false}") boolean dateOfBirthPlace,
             org.springframework.beans.factory.ObjectProvider<CaseFieldConfig.Parts> caseFieldParts,
             @org.springframework.beans.factory.annotation.Value(
-                    "${securedoc.detection.kinds-list.enabled:false}") boolean kindsListEnabled,
+                    "${" + com.securedoc.platform.domain.kinds.KindsList.SWITCH + ":"
+                            + com.securedoc.platform.domain.kinds.KindsList.ON_UNLESS_SET + "}") boolean kindsListEnabled,
             org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.port.out.ListKindSettings>
                     listKindSettings,
             @org.springframework.beans.factory.annotation.Value(
@@ -1298,8 +1301,12 @@ public class ApplicationServiceConfig {
                     "${securedoc.redaction.before-review-reading.enabled:false}") boolean beforeReviewReading,
             org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.port.out.BeforeReviewReadings>
                     beforeReviewReadings,
-            @org.springframework.beans.factory.annotation.Value("${securedoc.detection.mrz-check.enabled:false}") boolean mrzCheck,
-            @org.springframework.beans.factory.annotation.Value("${securedoc.detection.mrz-check.ocr-tolerant.enabled:false}") boolean mrzOcrTolerant,
+            // Task 0327b: the same setting and default as detection's (MrzCheckSetting); was its own copy, default off.
+            @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.detection.ownlabel.MrzCheckSetting.VALUE) boolean mrzCheck,
+            @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.detection.ownlabel.MrzCheckSetting.OCR_TOLERANT_VALUE)
+            boolean mrzOcrTolerant,
             @org.springframework.beans.factory.annotation.Value(
                     "${securedoc.redaction.turned-line-copies.enabled:false}") boolean turnedLineCopies,
             com.securedoc.platform.infrastructure.ocr.TesseractOcrProperties tesseract) {
