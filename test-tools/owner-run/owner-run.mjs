@@ -51,6 +51,7 @@ import { countReadingFallbacks, documentReadings, documentReadingsIn, documentRe
   readingFallbacksMarkdown } from './reading-fallbacks.mjs';
 import { attribute, coveredAt, pipelineWaits, placeNear, placeOfValue, setFigures, setMarkdown } from './review-cost.mjs';
 import { reviewSplit, splitLine, splitMarkdown } from './review-split.mjs';
+import { askedLine, askedMarkdown, askedOnPage, foundButAsked, truthOf } from './found-but-asked.mjs';
 import { quickCheck } from './quick.mjs';
 import { contractFor } from './originals.mjs';
 import { mustNotState, placeOfOccurrence, readableFolded } from './must-not.mjs';
@@ -329,6 +330,25 @@ const MASKED_CARD = /^[X*•\s-]{4,}\d{4}$/i;
 
 /* ---------- reading a PDF: text layer, OCR, vision ---------- */
 /** Task 0183: a value's place on the original page (null: OCR did not read it) and the finding there. */
+/** Task 0331: the found-but-asked items of one file: { case, kind, reason, truth } (places and codes only). */
+function askedItems(caseName, file, findings, originalOf, expected, mustNot) {
+  const pages = [...new Set(findings.filter((f) => f.toPerson && f.box && f.file === file).map((f) => f.page))];
+  if (!pages.length) return [];
+  const original = originalOf();
+  const items = [];
+  for (const p of pages) {
+    const pg = original.pages.find((x) => x.page === p);
+    const words = pg ? ocrWords(pg.image) : [];
+    const truePlaces = expected.filter((v) => v.file === file && (v.page === p || v.page === null))
+      .map((v) => v.box ?? placeOfValue(words, v.value));
+    const mustNotPlaces = mustNot.filter((m) => m.file === file && m.page === p).map((m) => placeOfValue(words, m.value));
+    for (const f of askedOnPage(findings, file, p)) {
+      items.push({ case: caseName, kind: f.kind, reason: f.reason, truth: truthOf(f.box, truePlaces, mustNotPlaces) });
+    }
+  }
+  return items;
+}
+
 function placed(findings, file, page, kind, value, image) {
   const box = placeOfValue(ocrWords(image), value);
   return { placed: box != null, finding: attribute(findings, { file, page, kind, box }) };
@@ -673,7 +693,11 @@ async function score(run, drops, label, previous) {
       }
       const result = { drop: d.name, file, delivered: Boolean(out), sha256: outSha, leaks: [], extra: [], pages: 0 };
       scored.files.push(result);
-      if (SET.format === 'v6') result.v6 = { values: [], mustNot: [] };
+      if (SET.format === 'v6') result.v6 = { values: [], mustNot: [], asked: [] };
+      // Task 0331: the items sent to a person whose value was already found and placed, with the key's truth at their
+      // place on the original page (read only where such an item is).
+      const originalOf = () => readPdf(join(run, 'prepared', d.name, file), join(run, readRoot, 'original', d.name, file));
+      if (result.v6) result.v6.asked = askedItems(d.name, file, entry.findings.list, originalOf, expected, mustNot);
       if (!out) {
         if (result.v6) {
           for (const v of expected.filter((x) => x.file === file)) result.v6.values.push({ kind: v.kind, hard: v.hard, file, page: v.page, state: 'not delivered' });
@@ -890,6 +914,8 @@ function v6Totals(scored, cases, contracts, unreadable = []) {
     reviewSplit: reviewSplit(cases.map((c) => ({ name: c.name, inReview: inReview(c), stopped: c.status === 'FAILED' || Boolean(c.stuck), fieldHeld: c.fieldCheck?.state === 'HELD',
       findings: c.findings.list })), unreadable, (name) => contractFor(contracts, name)?.era ?? null),
     stopped: cases.filter((c) => c.status === 'FAILED' || c.stuck).length,
+    // Task 0331 (owner 11 Dec 16:33): items asked of a person though found and placed.
+    foundButAsked: foundButAsked(scored.files.flatMap((f) => f.v6?.asked ?? [])),
     traps,
   };
 }
@@ -1011,6 +1037,7 @@ function markdown(s, before) {
       `Must-not values: ${v.mustNot} (the task named 419). **Wrongly covered ${v.wronglyCovered}**${v.wronglyCoveredWhat ? ` (${v.wronglyCoveredWhat})` : ''}; read on neither page ${v.mustNotUnknown}; kept (reading differs: placed nowhere, no cover, read only on the original) ${v.mustNotReadingDiffers ?? 0}; not delivered (yet) ${v.mustNotNotDelivered}.`, '',
       `Cases: exported ${v.exported}, to Review ${v.review}, stopped ${v.stopped} (of ${s.totals.accepted}).`, '',
       ...(v.reviewSplit ? [...splitMarkdown(v.reviewSplit), ''] : []),
+      ...(v.foundButAsked ? [...askedMarkdown(v.foundButAsked), ''] : []),
       '| Kind | Covered | Missed | Hard for OCR: covered | Hard for OCR: missed | Not delivered |', '|---|---|---|---|---|---|',
       ...Object.entries(v.byKind).sort().map(([k, n]) => `| ${k} | ${n.covered} | ${n.missed} | ${n.hardCovered} | ${n.hardMissed} | ${n.notDelivered} |`),
       '', '| Trap | Field check expected | Outcome | As expected |', '|---|---|---|---|',
@@ -1116,6 +1143,7 @@ function consoleSummary(s, file) {
     say(`  v6 must-not:       ${v.wronglyCovered} wrongly covered of ${v.mustNot} (unknown ${v.mustNotUnknown}, reading differs ${v.mustNotReadingDiffers ?? 0})`);
     say(`  v6 cases:          exported ${v.exported}, Review ${v.review}, stopped ${v.stopped}; traps: ${v.traps.map((x) => `${x.drop} ${x.outcome} (expected ${x.expected})`).join('; ')}`);
     if (v.reviewSplit) say(`  ${splitLine(v.reviewSplit)}`);
+    if (v.foundButAsked) say(`  ${askedLine(v.foundButAsked)}`);
   }
   say(`Scorecard: ${file}`);
 }
