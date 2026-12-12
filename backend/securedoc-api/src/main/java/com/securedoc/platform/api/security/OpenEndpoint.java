@@ -32,5 +32,7 @@ public @interface OpenEndpoint {
             "ScannerIntakeController.attentionSummary",
             "ScannerIntakeController.create",
             "ScannerIntakeController.status",
-            "ScannerIntakeController.uploadDocument");
+            "ScannerIntakeController.uploadDocument",
+            // Task 0303: the trial report checks its two report capabilities itself and records its own refusal.
+            "TrialReportController.create");
 }
