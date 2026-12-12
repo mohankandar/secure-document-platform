@@ -11,7 +11,7 @@ Asked by the design chat (QUEUE-C, 12 Dec 12:13), after 0340. 0340 found two hel
   - `http://localhost:11434`, `qwen3-vl:8b-instruct` (round 16's STARTUP_SETTINGS).
 - **The classes:** taken from the built app jar. The vision adapter, the vision reading, the final check and `PdfPageImageAdapter` have no diff between round 14 (`9a2d331b`) and `83e33d78`.
 - **The images:** 0340's renders of each round's delivered page. PDFBox 3.0.8, the app's version; RGB; long side 1,400 px, as `PdfPageImageAdapter.render` makes them for the model. In each pair the only difference is the mark's two clipped ends: "TEST –" bottom left and "ON USE" top right.
-- **The asks:** 4 images, asked in turn, 20 rounds: 80 asks, 12:23-12:45, laptop GPU alone (MERGE-SLOT claim and release).
+- **The asks:** 4 images, asked in turn, 20 rounds: 80 asks, 12:23-12:36, laptop GPU alone (MERGE-SLOT claim and release).
 - **What is counted per ask, from the adapter's result and its log lines** (`AI_REQUEST` at DEBUG; the harness is `Repeat.java`):
   - **held:** the page not read, or read in part (READ_IN_PART), as the final check holds it (UNREAD / READ_IN_PART);
   - **6-token answers:** a request with at most 8 tokens out;
@@ -48,6 +48,6 @@ On the round-14 image the first answer is clean every time, with no second ask.
 
 - `java -Dlogback.configurationFile=logback.xml -cp "classes;<BOOT-INF/lib of the built app jar>" Repeat http://localhost:11434 qwen3-vl:8b-instruct 20 <4 images>`: 80 RESULT lines, exit 0.
 - The counts above were made from `run.log` with a short Python summary: per image, held, READ_IN_PART, not read, asks with a request of 8 tokens or fewer, asks with `finish=length`, and the first answer's tokens.
-- No Maven, no app and no change to the AI server. The GPU was used alone, 12:23-12:45.
+- No Maven, no app and no change to the AI server. The GPU was used alone, 12:23-12:36.
 
 No other product's name or behaviour in code (no code changed).
