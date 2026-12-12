@@ -131,6 +131,17 @@ class OperationsLogLinesTest {
     }
 
     @Test
+    void task0325_theSettingsLineNamesTheDateOfBirthPlaceSwitch() {
+        String byDefault = new OperationsLogLines(new MockEnvironment(), mock(PipelineJobRepository.class))
+                .startupSettingsLine();
+        assertTrue(byDefault.contains(" dateRole=off dateOfBirthPlace=off"), byDefault);
+        String on = new OperationsLogLines(new MockEnvironment()
+                .withProperty("securedoc.detection.date-of-birth-place.enabled", "true"), mock(PipelineJobRepository.class))
+                .startupSettingsLine();
+        assertTrue(on.contains(" dateOfBirthPlace=on"), on);
+    }
+
+    @Test
     void task0316_theSettingsLineNamesTheBeforeReviewReadingSwitch() {
         String byDefault = new OperationsLogLines(new MockEnvironment(), mock(PipelineJobRepository.class))
                 .startupSettingsLine();
