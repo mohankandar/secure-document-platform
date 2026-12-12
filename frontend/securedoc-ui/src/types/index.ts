@@ -83,6 +83,37 @@ export interface SensitiveDataPolicyConfiguration {
   keepLastFourKinds?: string[];
   /** Task 0062, read only: false for an entity from before the catalog, until its policy is saved. */
   lockedItemsOn?: boolean;
+  /** Task 0322, read only: the entity has saved this policy once. False: it still follows our suggestions. */
+  policyReviewed?: boolean;
+}
+
+/** Task 0322: the kinds list (task 0317, GET /business-admin/kinds): every kind, its group and the presets. */
+export interface KindsList {
+  listVersion: string;
+  kinds: KindEntry[];
+  groups: { key: string; name: string }[];
+  presets: KindPreset[];
+}
+
+export interface KindEntry {
+  key: string;
+  name: string;
+  finds: string;
+  group: string;
+  suggested: boolean;
+  locked: boolean;
+  whose: string;
+  styles: string[];
+  presets: string[];
+}
+
+export interface KindPreset {
+  key: string;
+  name: string;
+  covers: string;
+  notCovered: string;
+  kinds: string[];
+  suggestedKinds: string[];
 }
 
 /** Task 0062: the redaction catalog and the regulation packs, the same for every entity. */
@@ -207,6 +238,8 @@ export interface RoutingRule {
   destinationConnectionId: string;
   enabled: boolean;
   appliesTo: RuleScope;
+  /** Task 0312 (R13): the rule's splits also go to the document store; off unless set. */
+  alsoToDocumentStore?: boolean;
 }
 
 export interface RoutingRuleRequest {
@@ -217,6 +250,7 @@ export interface RoutingRuleRequest {
   destinationConnectionId: string;
   enabled: boolean;
   appliesTo?: RuleScope;
+  alsoToDocumentStore?: boolean;
 }
 
 export interface DerivedDelivery {
@@ -239,6 +273,10 @@ export interface DerivedDelivery {
   deliveredAt?: string;
   /** Task 0310: the routed document's own id (its idempotency key), to find it at the destination. Never a file name. */
   sourceDerivedDocumentId?: string | null;
+  /** Task 0312: the split also goes to the document store: IN_STORE or ON_ITS_WAY; absent when it doesn't. */
+  documentStore?: 'IN_STORE' | 'ON_ITS_WAY' | null;
+  /** Task 0312: the store's receipt for the split, once the store has it. */
+  documentStoreReceipt?: string | null;
   /** Only in the attention list: the case's main ID (for example the loan number), when the case has one. */
   primaryIdentifierLabel?: string | null;
   primaryIdentifierValue?: string | null;
@@ -748,11 +786,40 @@ export interface IntegrationConnection {
   updatedAt: string;
   /** Task 0087: a document store connection's profile and settings; null when IT has not chosen a profile yet. */
   destination?: DestinationSettings | null;
+  /** Task 0309: LexaVault also presents a client certificate besides its sign-in. Absent from an older server: no. */
+  clientCertificateAlso?: boolean;
 }
+
+/** Task 0309: one client certificate of a connection: public values and references only, never a key or a password. */
+export interface ClientCertificate {
+  id: string;
+  state: 'CURRENT' | 'NEXT' | 'RETIRED';
+  subject: string;
+  issuer: string;
+  serial: string;
+  sha256: string;
+  validFrom: string;
+  validTo: string;
+  keystoreReference: string;
+  keystoreAlias: string;
+  switchAt?: string | null;
+  addedBy: string;
+  addedAt: string;
+  retiredAt?: string | null;
+}
+
+export interface ClientCertificateChange { version: number; kind: string; certificate?: string | null; sha256?: string | null; by: string; at: string }
+
+export interface ClientCertificates { presents: boolean; certificates: ClientCertificate[]; history: ClientCertificateChange[] }
+
+export interface ClientCertificateTestResult { works: boolean; lvCode?: string | null; detail?: string | null }
+
+export interface AddClientCertificateRequest { keystoreReference: string; passwordReference: string; alias?: string; switchAt?: string }
 
 /** Task 0087: what IT adds to a destination's published profile. No secret. */
 export interface DestinationSettings {
-  profileFile: string;
+  /** None for a polling source's OAuth 2.0 token settings (task 0309). */
+  profileFile?: string | null;
   profileName?: string | null;
   profileVersion?: string | null;
   tokenAddress?: string | null;
@@ -814,6 +881,8 @@ export interface IntegrationConnectionRequest {
   pollingBatchLimit?: number;
   acknowledgementMode: IntegrationAcknowledgementMode;
   enabled?: boolean;
+  /** Task 0309: also present a client certificate (outbound web connections whose sign-in is not a certificate). */
+  clientCertificateAlso?: boolean;
 }
 
 
@@ -1021,7 +1090,11 @@ export interface DailyReport {
   routed?: DailyRouted | null;
 }
 
-export interface DailyRouted { delivered: number; retrying: number; maybeReceived: number; needsIt: number; reconciled: number }
+export interface DailyRouted {
+  delivered: number; retrying: number; maybeReceived: number; needsIt: number; reconciled: number;
+  /** Task 0312: of these, the splits also sent to the document store; absent from an older server. */
+  storeSent?: number; storeWaiting?: number; storeFailed?: number;
+}
 
 export interface DailyVersions { laterBatches: number; newVersions: number; skippedCopies: number }
 

@@ -64,14 +64,14 @@ public class JdbcDailyReport implements DailyReportPort {
               from pipeline_jobs j
               join reporting_package_facts f on f.tenant_id = j.tenant_id and f.package_id = j.package_id
               left join export_destination_states s on s.tenant_id = j.tenant_id and s.connection_id = j.destination_id
-             where j.tenant_id = :tenant and j.stage in ('EXPORT', 'SPLIT_EXPORT') and j.status not in ('DONE', 'STOPPED')%1$s
+             where j.tenant_id = :tenant and j.stage in ('EXPORT', 'SPLIT_EXPORT', 'SPLIT_STORE_EXPORT') and j.status not in ('DONE', 'STOPPED')%1$s
              group by f.tenant_id, f.package_id
             union all
             select f.tenant_id, f.package_id, 'READY', f.last_observed_at, null
               from reporting_package_facts f
              where f.tenant_id = :tenant and f.status in ('APPROVED', 'VAULTED') and f.first_delivered_at is null%1$s
                and not exists (select 1 from pipeline_jobs e where e.tenant_id = f.tenant_id and e.package_id = f.package_id
-                                  and e.stage in ('EXPORT', 'SPLIT_EXPORT'))
+                                  and e.stage in ('EXPORT', 'SPLIT_EXPORT', 'SPLIT_STORE_EXPORT'))
             """;
 
     private static final String FINISHED = "(f.first_delivered_at is not null or f.status = 'COMPLETED')";
@@ -144,7 +144,7 @@ public class JdbcDailyReport implements DailyReportPort {
                                   order by pi.last_observed_at desc limit 1) i on true
              where f.tenant_id = :tenant and f.status = 'FAILED'%s
                and not exists (select 1 from pipeline_jobs j where j.tenant_id = f.tenant_id and j.package_id = f.package_id
-                                  and j.stage in ('EXPORT', 'SPLIT_EXPORT') and j.status = 'NEEDS_IT')
+                                  and j.stage in ('EXPORT', 'SPLIT_EXPORT', 'SPLIT_STORE_EXPORT') and j.status = 'NEEDS_IT')
              group by 1, 2, 3
             """;
 
@@ -152,7 +152,7 @@ public class JdbcDailyReport implements DailyReportPort {
     private static final String DELIVERY_DESTINATION = """
             left join lateral (select a.connection_id from delivery_submissions s
                                  join delivery_attempts a on a.submission_id = s.id
-                                where s.tenant_id = %1$s.tenant_id and s.package_id = %1$s.package_id%2$s
+                                where s.tenant_id = %1$s.tenant_id and s.package_id = %1$s.package_id and s.part is null%2$s
                                 order by a.attempt_number desc limit 1) a on true
             """;
 
@@ -176,7 +176,7 @@ public class JdbcDailyReport implements DailyReportPort {
                        filter (where j.status = 'WAITING_RETRY') as waiting
               from pipeline_jobs j
               join reporting_package_facts f on f.tenant_id = j.tenant_id and f.package_id = j.package_id
-             where j.tenant_id = :tenant and j.stage in ('EXPORT', 'SPLIT_EXPORT') and j.status in ('NEEDS_IT', 'WAITING_RETRY')%1$s
+             where j.tenant_id = :tenant and j.stage in ('EXPORT', 'SPLIT_EXPORT', 'SPLIT_STORE_EXPORT') and j.status in ('NEEDS_IT', 'WAITING_RETRY')%1$s
              group by 1, 2
             union all
             select dd.destination_connection_id, true, count(*) filter (where dd.status = 'ATTENTION_REQUIRED'),
@@ -196,7 +196,7 @@ public class JdbcDailyReport implements DailyReportPort {
             """ + DELIVERY_DESTINATION.formatted("f", "") + """
              where f.tenant_id = :tenant and f.status = 'FAILED'%1$s
                and not exists (select 1 from pipeline_jobs j where j.tenant_id = f.tenant_id and j.package_id = f.package_id
-                                  and j.stage in ('EXPORT', 'SPLIT_EXPORT') and j.status = 'NEEDS_IT')
+                                  and j.stage in ('EXPORT', 'SPLIT_EXPORT', 'SPLIT_STORE_EXPORT') and j.status = 'NEEDS_IT')
              group by 1
             """;
 
@@ -236,9 +236,28 @@ public class JdbcDailyReport implements DailyReportPort {
                    count(*) filter (where dd.status in ('PENDING', 'DELIVERING', 'RETRY_PENDING')) as retrying,
                    count(*) filter (where dd.status = 'UNCONFIRMED') as maybe,
                    count(*) filter (where dd.status = 'ATTENTION_REQUIRED') as needs_it,
-                   count(*) filter (where dd.status = 'RECONCILED') as reconciled
+                   count(*) filter (where dd.status = 'RECONCILED') as reconciled,
+                   count(*) filter (where st.acknowledged) as store_sent,
+                   count(*) filter (where (st.in_part and not st.acknowledged and not st.stuck)
+                                       or (not st.in_part and st.queued)) as store_waiting,
+                   count(*) filter (where st.in_part and not st.acknowledged and st.stuck) as store_failed
               from derived_deliveries dd
               join reporting_package_facts f on f.tenant_id = dd.tenant_id and f.package_id = dd.package_id
+              -- Task 0312 (R13): where the split stands in its case's SPLITS part, and that part's job.
+              cross join lateral (
+                  select exists (select 1 from delivery_submission_documents sd
+                                  where sd.derived_delivery_id = dd.id) as in_part,
+                         exists (select 1 from delivery_submission_documents sd
+                                  where sd.derived_delivery_id = dd.id and sd.acknowledged) as acknowledged,
+                         exists (select 1 from pipeline_jobs j
+                                  where j.tenant_id = dd.tenant_id and j.package_id = dd.package_id
+                                    and j.export_cycle = dd.export_cycle and j.stage = 'SPLIT_STORE_EXPORT'
+                                    and j.status in ('NEEDS_IT', 'WAITING_FOR_YOU', 'STOPPED')) as stuck,
+                         exists (select 1 from pipeline_jobs j
+                                   join routing_rules r on r.id = dd.routing_rule_id and r.also_to_document_store
+                                  where j.tenant_id = dd.tenant_id and j.package_id = dd.package_id
+                                    and j.export_cycle = dd.export_cycle and j.stage = 'SPLIT_STORE_EXPORT'
+                                    and j.status not in ('DONE', 'STOPPED')) as queued) st
              where dd.tenant_id = :tenant and dd.created_at >= :from and dd.created_at < :to%s
             """;
 
@@ -247,7 +266,8 @@ public class JdbcDailyReport implements DailyReportPort {
         return jdbc.queryForObject(ROUTED.formatted(where(scope)), params(tenantId, scope)
                 .addValue("from", Timestamp.from(from)).addValue("to", Timestamp.from(to)), (rs, n) ->
                 new DailyReport.Routed(rs.getLong("delivered"), rs.getLong("retrying"), rs.getLong("maybe"),
-                        rs.getLong("needs_it"), rs.getLong("reconciled")));
+                        rs.getLong("needs_it"), rs.getLong("reconciled"), rs.getLong("store_sent"),
+                        rs.getLong("store_waiting"), rs.getLong("store_failed")));
     }
 
     @Override

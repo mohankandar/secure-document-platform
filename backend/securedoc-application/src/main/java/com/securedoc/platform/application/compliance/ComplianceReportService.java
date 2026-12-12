@@ -425,6 +425,13 @@ public final class ComplianceReportService {
         }
     }
 
+    /** Task 0322: the kinds and presets on at a time, for the redaction record's settings line (null types: unknown). */
+    public com.securedoc.platform.application.record.RedactionRecordService.Settings settingsAt(TenantId tenantId, Instant at) {
+        SensitivePolicy policy = sensitivePolicyAt(tenantId, at);
+        if (policy == null || policy.types() == null) return null;
+        return new com.securedoc.platform.application.record.RedactionRecordService.Settings(policy.types(), policy.packs());
+    }
+
     private SensitivePolicy sensitivePolicyAt(TenantId tenantId, Instant end) {
         Optional<AuditRecordSummary> latest = readPort.latestSuccess(tenantId,
                 AuditAction.SENSITIVE_DATA_POLICY_CHANGED.name(), end);

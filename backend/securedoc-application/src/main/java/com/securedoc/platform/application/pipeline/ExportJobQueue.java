@@ -61,6 +61,13 @@ public final class ExportJobQueue implements ExportJobScheduler, SplitExportSche
                 correlationId);
     }
 
+    @Override
+    public void queueSplitStoreExport(TenantId tenantId, PackageId packageId, int exportCycle,
+                                      CorrelationId correlationId) {
+        queue(PipelineJob.ready(tenantId, PipelineStage.SPLIT_STORE_EXPORT, packageId, null,
+                masterDestination(tenantId), null, exportCycle, clock.instant()), correlationId);
+    }
+
     private boolean queue(PipelineJob job, CorrelationId correlationId) {
         if (!jobs.enqueue(job)) {
             log.info("EXPORT_JOB_ALREADY_QUEUED package={} stage={} cycle={}", job.packageId(), job.stage(),

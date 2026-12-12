@@ -47,6 +47,8 @@ import com.securedoc.platform.domain.vo.FileName;
 import com.securedoc.platform.domain.vo.MimeType;
 import com.securedoc.platform.infrastructure.detection.LocalRuleBasedDetectionAdapter;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
@@ -81,6 +83,7 @@ class Task0318EvidenceDetectionTest {
     private List<DiscoveredSensitiveContent> aiAnswer = List.of();
     private final boolean lastFourOn = true;
     private boolean evidenceOn = true;
+    private com.securedoc.platform.application.detection.service.CaseBusinessNumbers.Fingerprints fingerprints;
 
     @Test
     void aLabelledValidSsnFoundByTheRulesCarriesItsEvidence() {
@@ -113,6 +116,45 @@ class Task0318EvidenceDetectionTest {
         for (Finding f : found) {
             assertEquals(CandidateEvidence.Shape.UNKNOWN, f.evidence().shape(), "no text to check");
             assertEquals(CandidateEvidence.Proof.UNKNOWN, f.evidence().proof());
+        }
+    }
+
+    /**
+     * Task 0318 fix (design chat 10 Dec 01:05), the pattern of ts1w's 109 OTHER_LABEL_CLAIMS holds: a value of a strong
+     * shape under another kind's label was recorded "own label, nothing against" because label words stood beside it.
+     * The record now says what the own-label rule decided. General labels, made-up digits.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"Service reference: 287-65-4321", "Reservation confirmation No. 287-65-4321",
+            "Reference No. 287-65-4321"})
+    void aValueAnotherLabelClaimsIsRecordedAsClaimedNotAsOwnLabelled(String page) {
+        pageText = page;
+        Finding f = only(run(rules, EnumSet.of(EntityType.SSN)), EntityType.SSN);
+        assertEquals("OTHER_LABEL_CLAIMS", f.placement().reason(), "the rule's own verdict");
+        assertEquals(CandidateEvidence.WordsFor.NONE, f.evidence().wordsFor());
+        assertEquals(CandidateEvidence.WordsAgainst.OTHER_LABEL, f.evidence().wordsAgainst());
+    }
+
+    @Test
+    void aStrongShapeWithNoLabelIsRecordedWithoutAnOwnLabel() {
+        pageText = "Notes 287-65-4321 see file";
+        Finding f = only(run(rules, EnumSet.of(EntityType.SSN)), EntityType.SSN);
+        assertEquals("STRONG_SHAPE_NO_LABEL", f.placement().reason());
+        assertEquals(CandidateEvidence.WordsFor.NONE, f.evidence().wordsFor());
+        assertEquals(CandidateEvidence.WordsAgainst.NONE, f.evidence().wordsAgainst());
+    }
+
+    @Test
+    void withKeysEveryTextFindingCarriesAValueFingerprintForTheCaseGate() {
+        pageText = "Borrower SSN: 287-65-4321\nAccount number: 4410098765";
+        fingerprints = (tenant, value) -> "fp:" + value.length();
+        List<Finding> found = run(rules, EnumSet.of(EntityType.SSN, EntityType.BANK_ACCOUNT_NUMBER));
+        assertEquals(2, found.size());
+        for (Finding f : found) assertTrue(f.valueFingerprint() != null && !f.valueFingerprint().contains("4"),
+                "a fingerprint, never the value");
+        evidenceOn = false;
+        for (Finding f : run(rules, EnumSet.of(EntityType.SSN, EntityType.BANK_ACCOUNT_NUMBER))) {
+            assertNull(f.valueFingerprint(), "record off: no fingerprint");
         }
     }
 
@@ -169,7 +211,7 @@ class Task0318EvidenceDetectionTest {
         SensitiveDataDetectionService service = new SensitiveDataDetectionService(
                 new Documents(fixture), new Packages(fixture), new Artifacts(fixture), new Storage(), ai, detection, rules,
                 new Policies(policy), new Extraction(), new Findings(), event -> { }, new AuditService(record -> { }));
-        service.withEvidenceRecord(evidenceOn);
+        service.withEvidenceRecord(evidenceOn).withRepeatFingerprints(fingerprints);
         service.execute(DetectSensitiveDataCommand.of(fixture.document.id(), fixture.pkg.id(), tenantId,
                 CorrelationId.generate()));
         return List.copyOf(saved);

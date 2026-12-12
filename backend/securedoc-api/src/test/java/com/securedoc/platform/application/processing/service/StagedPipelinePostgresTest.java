@@ -107,6 +107,7 @@ import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -174,6 +175,8 @@ class StagedPipelinePostgresTest {
     private Consumer<PageBatchCommand> inBatch = command -> { };
     private StagedProcessingService service;
     private java.util.function.Function<StagedProcessingSettings, StagedProcessingService> serviceWith;
+    /** Task 0301: the document locks of the staged service, to see a retry free a lost run's lock. */
+    private ProcessingLockPort locks;
     private PackageProcessingRecoveryService recovery;
 
     @BeforeAll
@@ -377,7 +380,8 @@ class StagedPipelinePostgresTest {
         recovery = new PackageProcessingRecoveryService(packages, lifecycle, incidents, audit, telemetry);
         StagedProcessingSettings settings = new StagedProcessingSettings(PipelineMode.STAGED, Duration.ofSeconds(30),
                 3, 1, 1, 1, Duration.ofMillis(200));
-        serviceWith = chosen -> new StagedProcessingService(chosen, jobs, packages, documents, mock(ProcessingLockPort.class),
+        locks = mock(ProcessingLockPort.class);
+        serviceWith = chosen -> new StagedProcessingService(chosen, jobs, packages, documents, locks,
                 startPackage, startDocument, extract, detect, redact, lifecycle, incidents, recovery, audit,
                 telemetry, inline, transactions, storage,
                 new StagedProcessingService.PageBatching(t -> batchSettings,
@@ -1121,6 +1125,34 @@ class StagedPipelinePostgresTest {
         assertTrue(audits.stream().anyMatch(a -> a.action() == AuditAction.PACKAGE_PROCESSING_RECOVERY_EXHAUSTED
                 && a.detail().contains("LV-PRC-008")));
         assertEquals(Optional.empty(), service.claimNext(PipelineStage.TEXT, "server-b/text-worker-1"));
+    }
+
+    /**
+     * Task 0301 (F2): the server stopped with two jobs running (claims of one process that ran out together). The jobs go
+     * back using no attempt, three times over without stopping the case, and the retry frees the lost run's document lock.
+     */
+    @Test
+    void claimsThatRanOutWithTheirServerUseNoAttemptAndTheRetryFreesTheDocumentLock() {
+        DocumentPackage pkg = submittedCase(2);
+        service.plan(trigger(pkg));
+        for (int stop = 1; stop <= 3; stop++) {
+            PipelineJob a = service.claimNext(PipelineStage.TEXT, "server-a/text-worker-1/p" + stop).orElseThrow();
+            PipelineJob b = service.claimNext(PipelineStage.TEXT, "server-a/text-worker-2/p" + stop).orElseThrow();
+            jdbc.update("UPDATE pipeline_jobs SET claim_until = clock_timestamp() - interval '1 second' WHERE id IN (?, ?)",
+                    a.id(), b.id());
+            assertEquals(2, service.releaseExpiredClaims());
+            for (PipelineJob claimed : List.of(a, b)) {
+                PipelineJob after = jobs.findByTenantIdAndId(pkg.tenantId(), claimed.id()).orElseThrow();
+                assertEquals(PipelineJobStatus.READY, after.status(), "stop " + stop);
+                assertEquals(0, after.attempts(), "a server that stopped costs the job no attempt");
+                assertEquals("CLAIM_EXPIRED_WITH_SERVER:" + stop, after.lastDetail());
+            }
+        }
+        assertNotEquals(PackageStatus.FAILED, status(pkg), "three server stops do not stop the case");
+        PipelineJob again = service.claimNext(PipelineStage.TEXT, "server-b/text-worker-1/p9").orElseThrow();
+        service.run(again);
+        verify(locks).forceRelease("doc-processing:" + again.documentId().value());
+        assertEquals(PipelineJobStatus.DONE, jobs.findByTenantIdAndId(pkg.tenantId(), again.id()).orElseThrow().status());
     }
 
     @Test

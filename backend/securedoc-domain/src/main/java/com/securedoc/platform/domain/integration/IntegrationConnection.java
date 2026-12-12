@@ -53,6 +53,8 @@ public record IntegrationConnection(
         DestinationSettings destination,
         /* Task 0110: host names the IT Administrator allows to be internal or plain http; by name only, never empty. */
         java.util.Set<String> allowedHosts,
+        /* Task 0309: also present the connection's client certificate (mutual TLS) together with its sign-in type. */
+        boolean clientCertificateAlso,
         /* Task 0310 (R14): a routed-document destination's checks (Expect: 100-continue, presence); null for the rest. */
         DerivedDeliveryChecks derivedChecks) {
 
@@ -132,12 +134,13 @@ public record IntegrationConnection(
                 .filter(java.util.Objects::nonNull).map(h -> h.trim().toLowerCase(java.util.Locale.ROOT))
                 .filter(h -> !h.isEmpty()).collect(java.util.stream.Collectors.toUnmodifiableSet());
         validateDestination(purpose, authenticationType, destination);
+        validateClientCertificate(direction, providerType, authenticationType, clientCertificateAlso);
         if (derivedChecks != null && (purpose != IntegrationPurpose.DERIVED_DOCUMENT_DELIVERY || providerType != IntegrationProviderType.HTTP_API)) {
             throw new IllegalArgumentException("Only a routed-document destination over HTTP has delivery checks");
         }
     }
 
-    /** Before task 0310: no routed-document delivery checks. */
+    /** Before tasks 0309 and 0310: no client certificate together with the sign-in type, no routed-document delivery checks. */
     public IntegrationConnection(IntegrationConnectionId id, TenantId tenantId, String name, String description,
                                  IntegrationPurpose purpose, IntegrationDirection direction, IntegrationProviderType providerType,
                                  IntegrationAuthenticationType authenticationType, String clientPrincipal, String endpoint,
@@ -153,7 +156,16 @@ public record IntegrationConnection(
                 fileShareRoot, secretReference, timeoutSeconds, retryMaxAttempts, incompleteWindowHours, maxDocumentsPerIntake,
                 maxPdfSizeBytes, maxPdfPages, pollingScheduleType, pollingIntervalMinutes, pollingLocalTime, pollingTimeZone,
                 pollingBatchLimit, acknowledgementMode, enabled, configurationVersion, healthStatus, lastSuccessAt, lastFailureAt,
-                lastFailureCategory, createdAt, updatedAt, destination, allowedHosts, null);
+                lastFailureCategory, createdAt, updatedAt, destination, allowedHosts, false, null);
+    }
+
+    /** Task 0309: the same connection, also presenting its client certificate or not (checked again). */
+    public IntegrationConnection withClientCertificateAlso(boolean also) {
+        return new IntegrationConnection(id, tenantId, name, description, purpose, direction, providerType, authenticationType,
+                clientPrincipal, endpoint, fileShareRoot, secretReference, timeoutSeconds, retryMaxAttempts, incompleteWindowHours,
+                maxDocumentsPerIntake, maxPdfSizeBytes, maxPdfPages, pollingScheduleType, pollingIntervalMinutes, pollingLocalTime,
+                pollingTimeZone, pollingBatchLimit, acknowledgementMode, enabled, configurationVersion, healthStatus, lastSuccessAt,
+                lastFailureAt, lastFailureCategory, createdAt, updatedAt, destination, allowedHosts, also, derivedChecks);
     }
 
     /** Task 0310: the same connection with these routed-document delivery checks (null: none). */
@@ -162,7 +174,30 @@ public record IntegrationConnection(
                 clientPrincipal, endpoint, fileShareRoot, secretReference, timeoutSeconds, retryMaxAttempts, incompleteWindowHours,
                 maxDocumentsPerIntake, maxPdfSizeBytes, maxPdfPages, pollingScheduleType, pollingIntervalMinutes, pollingLocalTime,
                 pollingTimeZone, pollingBatchLimit, acknowledgementMode, enabled, configurationVersion, healthStatus, lastSuccessAt,
-                lastFailureAt, lastFailureCategory, createdAt, updatedAt, destination, allowedHosts, checks);
+                lastFailureAt, lastFailureCategory, createdAt, updatedAt, destination, allowedHosts, clientCertificateAlso, checks);
+    }
+
+    /** Task 0309: whether a call presents a client certificate: certificate only (MTLS), or with the sign-in type. */
+    public boolean presentsClientCertificate() {
+        boolean outboundHttp = direction == IntegrationDirection.OUTBOUND && providerType == IntegrationProviderType.HTTP_API;
+        return outboundHttp && (authenticationType == IntegrationAuthenticationType.MTLS || clientCertificateAlso);
+    }
+
+    /**
+     * Task 0309: LexaVault presents a client certificate only to a destination or a source it calls (an outbound HTTP
+     * connection). "Also" sits beside a sign-in type that is not NONE: a certificate alone is MTLS.
+     */
+    private static void validateClientCertificate(IntegrationDirection direction, IntegrationProviderType providerType,
+                                                  IntegrationAuthenticationType authenticationType, boolean also) {
+        boolean outboundHttp = direction == IntegrationDirection.OUTBOUND && providerType == IntegrationProviderType.HTTP_API;
+        // MTLS on an inbound connection keeps its meaning from before (0309b: the proxy checks the sender's certificate).
+        if (also && !outboundHttp) {
+            throw new IllegalArgumentException("A client certificate is presented only on a connection LexaVault calls over HTTP");
+        }
+        if (also && (authenticationType == IntegrationAuthenticationType.NONE
+                || authenticationType == IntegrationAuthenticationType.MTLS)) {
+            throw new IllegalArgumentException("'Also present a client certificate' goes with another sign-in type; a certificate alone is MTLS");
+        }
     }
 
     /** Before task 0110: no host allowed to be internal. */
@@ -190,7 +225,7 @@ public record IntegrationConnection(
                 clientPrincipal, endpoint, fileShareRoot, secretReference, timeoutSeconds, retryMaxAttempts, incompleteWindowHours,
                 maxDocumentsPerIntake, maxPdfSizeBytes, maxPdfPages, pollingScheduleType, pollingIntervalMinutes, pollingLocalTime,
                 pollingTimeZone, pollingBatchLimit, acknowledgementMode, enabled, configurationVersion, healthStatus, lastSuccessAt,
-                lastFailureAt, lastFailureCategory, createdAt, updatedAt, destination, hosts, derivedChecks);
+                lastFailureAt, lastFailureCategory, createdAt, updatedAt, destination, hosts, clientCertificateAlso, derivedChecks);
     }
 
     /** Without destination settings (every connection that is not a document store's). */
@@ -217,13 +252,29 @@ public record IntegrationConnection(
                 clientPrincipal, endpoint, fileShareRoot, secretReference, timeoutSeconds, retryMaxAttempts, incompleteWindowHours,
                 maxDocumentsPerIntake, maxPdfSizeBytes, maxPdfPages, pollingScheduleType, pollingIntervalMinutes, pollingLocalTime,
                 pollingTimeZone, pollingBatchLimit, acknowledgementMode, enabled, configurationVersion, healthStatus, lastSuccessAt,
-                lastFailureAt, lastFailureCategory, createdAt, updatedAt, settings, allowedHosts, derivedChecks);
+                lastFailureAt, lastFailureCategory, createdAt, updatedAt, settings, allowedHosts, clientCertificateAlso, derivedChecks);
     }
 
     private static void validateDestination(IntegrationPurpose purpose, IntegrationAuthenticationType authenticationType,
                                             DestinationSettings destination) {
-        if (destination != null && purpose != IntegrationPurpose.DOCUMENT_STORE_DELIVERY) {
-            throw new IllegalArgumentException("Only a document store connection has destination settings");
+        // Task 0309: a polling source keeps its OAuth 2.0 token settings there too (token address, client ID, scope).
+        boolean pollingOAuth2 = purpose == IntegrationPurpose.INGESTION_SOURCE
+                && authenticationType == IntegrationAuthenticationType.OAUTH2_CLIENT_CREDENTIALS;
+        if (destination != null && purpose != IntegrationPurpose.DOCUMENT_STORE_DELIVERY && !pollingOAuth2) {
+            throw new IllegalArgumentException("Only a document store connection, or a polling source signing in with OAuth 2.0, has destination settings");
+        }
+        if (destination != null && purpose == IntegrationPurpose.DOCUMENT_STORE_DELIVERY && destination.profileFile() == null) {
+            throw new IllegalArgumentException("Destination profile must be the name of a .json file in the profile folder");
+        }
+        if (pollingOAuth2 && destination != null) {
+            if (destination.tokenAddress() == null || destination.clientId() == null) {
+                throw new IllegalArgumentException("OAuth 2.0 sign-in to a source needs its token address and client ID");
+            }
+            if (destination.profileFile() != null || destination.sendAllFields() || !destination.fieldMapping().isEmpty()
+                    || !destination.sensitiveFields().isEmpty() || !destination.levelRefusalCodes().isEmpty()
+                    || !destination.settings().isEmpty()) {
+                throw new IllegalArgumentException("A source's sign-in settings hold only the token address, client ID, scope and audience");
+            }
         }
         if (destination != null && authenticationType == IntegrationAuthenticationType.OAUTH2_CLIENT_CREDENTIALS
                 && (destination.tokenAddress() == null || destination.clientId() == null)) {
@@ -319,7 +370,7 @@ public record IntegrationConnection(
                 incompleteWindowHours, maxDocumentsPerIntake, maxPdfSizeBytes, maxPdfPages, pollingScheduleType, pollingIntervalMinutes,
                 pollingLocalTime, pollingTimeZone, pollingBatchLimit, acknowledgementMode, enabled, configurationVersion + 1,
                 enabled ? IntegrationHealthStatus.UNKNOWN : IntegrationHealthStatus.DISABLED,
-                lastSuccessAt, lastFailureAt, lastFailureCategory, createdAt, now, destination, allowedHosts, derivedChecks);
+                lastSuccessAt, lastFailureAt, lastFailureCategory, createdAt, now, destination, allowedHosts, clientCertificateAlso, derivedChecks);
     }
 
     public IntegrationConnection recordOperationalSuccess(Instant now) {
@@ -327,7 +378,7 @@ public record IntegrationConnection(
                 clientPrincipal, endpoint, fileShareRoot, secretReference, timeoutSeconds, retryMaxAttempts, incompleteWindowHours,
                 maxDocumentsPerIntake, maxPdfSizeBytes, maxPdfPages, pollingScheduleType, pollingIntervalMinutes, pollingLocalTime,
                 pollingTimeZone, pollingBatchLimit, acknowledgementMode, enabled, configurationVersion,
-                enabled ? IntegrationHealthStatus.HEALTHY : IntegrationHealthStatus.DISABLED, now, lastFailureAt, null, createdAt, now, destination, allowedHosts, derivedChecks);
+                enabled ? IntegrationHealthStatus.HEALTHY : IntegrationHealthStatus.DISABLED, now, lastFailureAt, null, createdAt, now, destination, allowedHosts, clientCertificateAlso, derivedChecks);
     }
 
     public IntegrationConnection recordOperationalFailure(String failureCategory, Instant now) {
@@ -335,7 +386,7 @@ public record IntegrationConnection(
                 clientPrincipal, endpoint, fileShareRoot, secretReference, timeoutSeconds, retryMaxAttempts, incompleteWindowHours,
                 maxDocumentsPerIntake, maxPdfSizeBytes, maxPdfPages, pollingScheduleType, pollingIntervalMinutes, pollingLocalTime,
                 pollingTimeZone, pollingBatchLimit, acknowledgementMode, enabled, configurationVersion,
-                enabled ? IntegrationHealthStatus.DEGRADED : IntegrationHealthStatus.DISABLED, lastSuccessAt, now, failureCategory, createdAt, now, destination, allowedHosts, derivedChecks);
+                enabled ? IntegrationHealthStatus.DEGRADED : IntegrationHealthStatus.DISABLED, lastSuccessAt, now, failureCategory, createdAt, now, destination, allowedHosts, clientCertificateAlso, derivedChecks);
     }
 
     public boolean pollingSource() {
@@ -397,11 +448,6 @@ public record IntegrationConnection(
                         && acknowledgementMode != IntegrationAcknowledgementMode.SOURCE_PICKUP_ACK) {
                     throw new IllegalArgumentException("Polling HTTP ingestion sources must use source-pickup acknowledgement");
                 }
-                if (purpose == IntegrationPurpose.INGESTION_SOURCE
-                        && (authenticationType == IntegrationAuthenticationType.OAUTH2_CLIENT_CREDENTIALS
-                        || authenticationType == IntegrationAuthenticationType.MTLS)) {
-                    throw new IllegalArgumentException("V1 polling HTTP sources support NONE, BASIC, API_KEY, or JWT authentication; OAuth2/mTLS require a provider-specific connector");
-                }
             }
             case FILE_SHARE -> {
                 if (direction != IntegrationDirection.OUTBOUND || purpose != IntegrationPurpose.DERIVED_DOCUMENT_DELIVERY) {
@@ -418,10 +464,6 @@ public record IntegrationConnection(
         if (purpose == IntegrationPurpose.DOCUMENT_STORE_DELIVERY && providerType != IntegrationProviderType.HTTP_API) {
             throw new IllegalArgumentException("Document store delivery requires HTTP_API provider in V1");
         }
-        if (purpose == IntegrationPurpose.DOCUMENT_STORE_DELIVERY
-                && authenticationType == IntegrationAuthenticationType.MTLS) {
-            throw new IllegalArgumentException("Document store delivery supports NONE, BASIC, API_KEY, JWT or OAUTH2_CLIENT_CREDENTIALS sign-in");
-        }
         if (purpose == IntegrationPurpose.DERIVED_DOCUMENT_DELIVERY
                 && providerType != IntegrationProviderType.HTTP_API
                 && providerType != IntegrationProviderType.FILE_SHARE) {
@@ -434,11 +476,12 @@ public record IntegrationConnection(
         }
         if (purpose == IntegrationPurpose.DERIVED_DOCUMENT_DELIVERY
                 && providerType == IntegrationProviderType.HTTP_API
-                && (authenticationType == IntegrationAuthenticationType.OAUTH2_CLIENT_CREDENTIALS
-                || authenticationType == IntegrationAuthenticationType.MTLS)) {
-            throw new IllegalArgumentException("V1 derived HTTP delivery supports NONE, BASIC, API_KEY, or JWT authentication; OAuth2/mTLS require a provider-specific connector");
+                && authenticationType == IntegrationAuthenticationType.OAUTH2_CLIENT_CREDENTIALS) {
+            throw new IllegalArgumentException("Derived HTTP delivery supports NONE, BASIC, API_KEY, JWT or MTLS (client certificate) sign-in");
         }
-        if (direction == IntegrationDirection.OUTBOUND && authenticationType != IntegrationAuthenticationType.NONE && enabled
+        // Task 0309: a certificate alone (MTLS) names no secret here; its keystore and password are the certificate's own.
+        if (direction == IntegrationDirection.OUTBOUND && authenticationType != IntegrationAuthenticationType.NONE
+                && authenticationType != IntegrationAuthenticationType.MTLS && enabled
                 && (secretReference == null || secretReference.isBlank())) {
             throw new IllegalArgumentException("Enabled authenticated outbound integration requires a protected secret reference");
         }

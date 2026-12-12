@@ -133,11 +133,12 @@ public class LocalRuleBasedDetectionAdapter implements SensitiveDataDetectionPor
     /**
      * Task 0291 (R1/R3): a machine-readable zone (ICAO 9303 TD1, TD2, TD3) whose check digits all pass proves its
      * document number, date of birth and optional national number, and the same number printed elsewhere on the page
-     * ({@code securedoc.detection.mrz-check.enabled}, default off; named on STARTUP_SETTINGS).
+     * ({@code securedoc.detection.mrz-check.enabled}, default on since task 0327, the owner's word 10 Dec; named on
+     * STARTUP_SETTINGS).
      */
     @org.springframework.beans.factory.annotation.Autowired
     public void mrzCheck(
-            @org.springframework.beans.factory.annotation.Value("${securedoc.detection.mrz-check.enabled:false}")
+            @org.springframework.beans.factory.annotation.Value("${securedoc.detection.mrz-check.enabled:true}")
             boolean on) {
         ownLabelRule.withMrzCheck(on);
     }
@@ -169,12 +170,12 @@ public class LocalRuleBasedDetectionAdapter implements SensitiveDataDetectionPor
     /**
      * Task 0302: the zone check reads OCR's usual misreadings of a zone's fillers (a lower-case letter or a mark, one or
      * two fillers dropped or added at a line's end, one lone letter in an optional-data field) back as fillers; every
-     * check digit must still pass ({@code securedoc.detection.mrz-check.ocr-tolerant.enabled}, default off; named on
-     * STARTUP_SETTINGS).
+     * check digit must still pass ({@code securedoc.detection.mrz-check.ocr-tolerant.enabled}, default on since task 0327;
+     * named on STARTUP_SETTINGS).
      */
     @org.springframework.beans.factory.annotation.Autowired
     public void mrzOcrTolerant(
-            @org.springframework.beans.factory.annotation.Value("${securedoc.detection.mrz-check.ocr-tolerant.enabled:false}")
+            @org.springframework.beans.factory.annotation.Value("${securedoc.detection.mrz-check.ocr-tolerant.enabled:true}")
             boolean on) {
         ownLabelRule.withMrzOcrTolerant(on);
     }

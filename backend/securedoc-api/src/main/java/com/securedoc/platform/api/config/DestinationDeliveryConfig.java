@@ -36,8 +36,10 @@ public class DestinationDeliveryConfig {
     /** Not closed with the bean: the outbound client is the app's, and closing the engine would close it for the others. */
     @Bean(destroyMethod = "")
     @ConditionalOnProperty(name = "securedoc.delivery.type", havingValue = "document-store")
-    CallEngine destinationCallEngine(Outbound outbound, DestinationProfiles profiles, AppSecretResolver secrets) {
-        return new CallEngine(outbound, profiles.secretResolver(secrets), Clock.systemUTC());
+    CallEngine destinationCallEngine(Outbound outbound, DestinationProfiles profiles, AppSecretResolver secrets,
+                                     com.securedoc.platform.infrastructure.certificates.ConnectionCertificates certificates) {
+        // Task 0309: the connection's current client certificate when it presents one (MTLS, or "also").
+        return new CallEngine(outbound, profiles.secretResolver(secrets), certificates.source(), Clock.systemUTC());
     }
 
     @Bean

@@ -41,7 +41,7 @@ async function mockIdentityProvider(page: Page) {
   });
 }
 
-type Policy = { enabledEntityTypes: string[]; autoRedactThreshold: number; reviewMode: 'UNCERTAIN_ONLY' | 'REVIEW_ALL'; maskSsnLastFour: boolean; enabledPacks?: string[]; keepLastFourKinds?: string[]; lockedItemsOn?: boolean };
+type Policy = { enabledEntityTypes: string[]; autoRedactThreshold: number; reviewMode: 'UNCERTAIN_ONLY' | 'REVIEW_ALL'; maskSsnLastFour: boolean; enabledPacks?: string[]; keepLastFourKinds?: string[]; lockedItemsOn?: boolean; policyReviewed?: boolean };
 
 /** Task 0062: as the server sends it, shortened. Tests without it run the screen against an older server. */
 const KIND = (key: string, locked = false, lastFourAllowed = false) => ({ key, name: key, detectionMethod: 'PATTERN', defaultStyle: 'REMOVE_FULLY', locked, lastFourAllowed });
@@ -52,6 +52,26 @@ const CATALOG = {
     { key: 'FRCP_5_2', name: 'FRCP 5.2 (court filings)', covers: 'Social Security and taxpayer numbers.', notCovered: 'Names of minors are not found.', kinds: ['SSN', 'ITIN', 'EIN', 'DATE_OF_BIRTH', 'CREDIT_CARD_NUMBER'], suggestedKinds: ['PERSON_NAME'] },
   ],
 };
+/** Task 0322: the kinds list (task 0317) as the server sends it, shortened. */
+const LK = (key: string, name: string, group: string, suggested: boolean, lastFour = false) => ({
+  key, name, finds: `${name} values`, group, suggested, locked: false, whose: 'person', styles: lastFour ? ['remove', 'last-four'] : ['remove'], presets: [] as string[],
+});
+type Kinds = { listVersion: string; kinds: ReturnType<typeof LK>[]; groups: { key: string; name: string }[]; presets: { key: string; name: string; covers: string; notCovered: string; kinds: string[]; suggestedKinds: string[] }[] };
+const KINDS: Kinds = {
+  listVersion: '2026.12.1',
+  kinds: [LK('SSN', 'Social Security Number', 'identity', true, true), LK('DATE_OF_BIRTH', 'Date of birth', 'identity', true), LK('ITIN', 'ITIN', 'identity', true, true),
+    LK('CREDIT_CARD_NUMBER', 'Credit card number', 'card', true), LK('CVV', 'Card security code (CVV)', 'card', true), LK('PIN', 'PIN', 'card', true),
+    LK('CREDIT_SCORE', 'Credit score', 'financial', false), LK('EIN', 'EIN', 'financial', false, true), LK('PERSON_NAME', 'Person name', 'people', false),
+    LK('SIGNATURE', 'Signature or initials', 'images', false)],
+  groups: [{ key: 'identity', name: 'Identity' }, { key: 'card', name: 'Card' }, { key: 'financial', name: 'Financial' }, { key: 'people', name: 'People' }, { key: 'images', name: 'Images' }],
+  presets: [
+    { key: 'PCI_DSS', name: 'PCI DSS', covers: 'Payment card data.', notCovered: 'Cardholder names are not found.', kinds: ['CREDIT_CARD_NUMBER', 'CVV', 'PIN'], suggestedKinds: [] },
+    { key: 'GLBA', name: 'GLBA', covers: 'Customers’ financial data.', notCovered: 'Account balances are not found.', kinds: ['SSN', 'ITIN', 'DATE_OF_BIRTH', 'CREDIT_SCORE', 'EIN'], suggestedKinds: ['PERSON_NAME'] },
+    { key: 'HIPAA', name: 'HIPAA', covers: 'Health data.', notCovered: 'Diagnoses.', kinds: ['SSN', 'DATE_OF_BIRTH'], suggestedKinds: [] },
+    { key: 'FRCP_5_2', name: 'FRCP 5.2 (court filings)', covers: 'Court filings.', notCovered: 'Names of minors.', kinds: ['SSN'], suggestedKinds: [] },
+  ],
+};
+
 const BALANCED: Policy = { enabledEntityTypes: ['SSN', 'DATE_OF_BIRTH', 'CREDIT_CARD_NUMBER', 'CREDIT_SCORE'], autoRedactThreshold: 0.8, reviewMode: 'UNCERTAIN_ONLY', maskSsnLastFour: true };
 
 function configuration(policy: Policy, catalog?: typeof CATALOG) {
@@ -93,7 +113,7 @@ function defaultEstimate(q: URLSearchParams, cases = 512) {
   };
 }
 
-async function openPolicy(page: Page, opts: { catalog?: typeof CATALOG; policy?: Policy; estimate?: Estimate } = {}): Promise<Harness> {
+async function openPolicy(page: Page, opts: { catalog?: typeof CATALOG; policy?: Policy; estimate?: Estimate; kinds?: Kinds } = {}): Promise<Harness> {
   const h: Harness = { writes: [], estimates: [] };
   let policy = opts.policy ?? BALANCED;
   await mockIdentityProvider(page);
@@ -106,6 +126,7 @@ async function openPolicy(page: Page, opts: { catalog?: typeof CATALOG; policy?:
       return json({ username: 'admin.user@example.test', roles: ['BUSINESS_ADMIN'], tenantName: ENTITY.name, tenantSlug: ENTITY.slug, authenticationMode: 'OIDC', capabilities: CAPS });
     }
     if (url.pathname === '/api/v1/business-admin/configuration') return json(configuration(policy, opts.catalog));
+    if (url.pathname === '/api/v1/business-admin/kinds') return json(opts.kinds ?? KINDS);
     if (url.pathname === '/api/v1/business-admin/sensitive-data-policy/estimate') {
       h.estimates.push(url.search);
       const custom = opts.estimate?.(url.searchParams);
@@ -116,7 +137,7 @@ async function openPolicy(page: Page, opts: { catalog?: typeof CATALOG; policy?:
     if (request.method() === 'PUT' && url.pathname === '/api/v1/business-admin/sensitive-data-policy') {
       const body = JSON.parse(request.postData() || '{}') as Policy;
       h.writes.push(body);
-      policy = body;
+      policy = { ...body, policyReviewed: true };
       return json(configuration(policy, opts.catalog));
     }
     if (url.pathname.startsWith('/api/v1/branding')) return json({});
@@ -150,7 +171,7 @@ test('the card, top to bottom: presets with the saved one "In use", no preview, 
   await expect(preview(page)).toHaveCount(0);
   await expect(c.locator('details')).not.toHaveAttribute('open', '');
   await expect(c.getByRole('heading', { name: 'What is redacted · not changed by presets' })).toBeVisible();
-  await expect(c.getByRole('group', { name: 'Sensitive types (4)' })).toBeVisible();
+  await expect(c.getByRole('group', { name: 'Kinds of values' })).toBeVisible();
   await expect(saveButton(page)).toHaveText('Save');
   await expect(saveButton(page)).toBeDisabled();
   await expect(c.getByRole('button', { name: 'Reset' })).toBeDisabled();
@@ -250,7 +271,7 @@ test('Save waits for a slow estimate: "Working out…", the card locked, a secon
   await expect(c.getByRole('button', { name: 'Reset' })).toBeDisabled();
   for (const name of ['Strict', 'Balanced', 'Light']) await expect(radio(page, name)).toBeDisabled();
   await expect(c.getByLabel(/Auto-redact when confidence is at least/)).toBeDisabled();
-  await expect(c.getByRole('button', { name: 'Credit score' })).toBeDisabled();
+  await expect(c.getByRole('switch', { name: /^Credit score/ })).toBeDisabled();
   await working.click({ force: true });
   await expect(dialog).toBeVisible();
   await expect(page.getByRole('alertdialog')).toHaveCount(1);
@@ -320,7 +341,7 @@ test('confirm step from a preset to Custom uses the Custom wording', async ({ pa
 
 test('only types or the switch changed: "Save", no preview, no estimate asked', async ({ page }) => {
   const h = await openPolicy(page);
-  await card(page).getByRole('button', { name: 'Credit score' }).click();
+  await card(page).getByRole('switch', { name: /^Credit score/ }).click({ force: true });
   await expect(saveButton(page)).toHaveText('Save');
   await expect(saveButton(page)).toBeEnabled();
   await expect(preview(page)).toHaveCount(0);
@@ -458,7 +479,7 @@ test('vision settings: on at 85% until changed; switching off and the new kinds 
   const vision = c.getByRole('switch', { name: /Read hard pages with the vision model/ }).or(c.getByRole('checkbox', { name: /Read hard pages with the vision model/ }));
   await expect(vision).toBeChecked();
   await expect(c.getByText('A scanned page is hard when its text-reading confidence is below 85%')).toBeVisible();
-  await c.getByRole('button', { name: 'Signature or initials' }).click();
+  await c.getByRole('switch', { name: /^Signature or initials/ }).check({ force: true });
   await c.getByRole('slider', { name: /A scanned page is hard/ }).fill('70');
   await vision.click({ force: true });
   if (process.env.P0064_PROOF) await c.screenshot({ path: '../../docs/work/0064-proof/admin-vision-settings.png' });
@@ -468,38 +489,79 @@ test('vision settings: on at 85% until changed; switching off and the new kinds 
   expect(h.writes[0]).toMatchObject({ visionEnabled: false, visionOcrThreshold: 0.7, enabledEntityTypes: [...BALANCED.enabledEntityTypes, 'SIGNATURE'] });
 });
 
-test('task 0062: packs, locked items and styles; what is saved', async ({ page }) => {
-  const h = await openPolicy(page, { catalog: CATALOG, policy: { ...BALANCED, enabledPacks: [], keepLastFourKinds: [], lockedItemsOn: false } });
+test('0322: presets and kinds come from the kinds list: Health and Europe are coming, our suggestion per kind, what is saved', async ({ page }) => {
+  const h = await openPolicy(page, { catalog: CATALOG, policy: { ...BALANCED, enabledPacks: [], keepLastFourKinds: [] } });
   const c = card(page);
-  await expect(c.getByText('This entity does not have the locked items yet')).toBeVisible();
-  for (const [name, on] of [['Credit card number', 'true'], ['Card security code (CVV)', 'false'], ['PIN', 'false']]) {
-    const chip = c.getByRole('button', { name: `${name} (on with your next save)` });
-    await expect(chip).toHaveAttribute('aria-pressed', on);
-    await expect(chip).toHaveAttribute('aria-disabled', 'true');
-    await chip.click({ force: true });
-    await expect(saveButton(page)).toBeDisabled();
-  }
-  const pack = c.getByRole('switch', { name: /^FRCP 5\.2/ });
-  await expect(pack).toHaveAccessibleName(/Not covered: Names of minors are not found\./);
-  await pack.check({ force: true });
-  await expect(c.getByRole('button', { name: 'EIN', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await c.getByRole('button', { name: 'EIN', exact: true }).click();
-  await expect(c.getByText('Turned off by hand: EIN')).toBeVisible();
-  // Task 0072: suggested, not switched on.
-  await expect(c.getByText('Suggested with this pack, off until you turn it on below: Person name')).toBeVisible();
-  await expect(c.getByRole('button', { name: 'Person name', exact: true })).toHaveAttribute('aria-pressed', 'false');
-  // A style only for kinds that are on and allow it: never a locked item, a date of birth or a credit score.
-  await expect(c.getByRole('group', { name: 'What stays visible' }).getByRole('combobox')).toHaveCount(2);
-  await c.getByLabel('Social Security Number', { exact: true }).selectOption('KEEP_LAST_FOUR');
+  const presets = c.getByTestId('kinds-presets');
+  await expect(presets.getByRole('switch', { name: /^Card \(PCI DSS\)/ })).toBeEnabled();
+  await expect(presets.getByRole('switch', { name: 'Health · Coming' })).toBeDisabled();
+  await expect(presets.getByRole('switch', { name: 'Europe · Coming' })).toBeDisabled();
+  await expect(presets.getByText(/FRCP/)).toHaveCount(0);
+  const financial = presets.getByRole('switch', { name: /^Financial \(GLBA\)/ });
+  await expect(financial).toHaveAccessibleName(/Not covered: Account balances are not found\./);
+  await financial.check({ force: true });
+  const row = (key: string) => c.locator(`[data-testid="kind-row"][data-kind="${key}"]`);
+  await expect(row('EIN').getByRole('switch')).toBeChecked();
+  await expect(row('EIN')).toContainText('We suggest: off · differs');
+  await row('EIN').getByRole('switch').uncheck({ force: true });
+  await expect(presets.getByText('Turned off by you: EIN')).toBeVisible();
+  await expect(presets.getByText('Suggested with this preset, off until you turn it on below: Person name')).toBeVisible();
+  // A kind we suggest on asks once before it is left visible; Cancel keeps it on.
+  await row('SSN').getByRole('switch').click({ force: true });
+  const ask = page.getByRole('dialog', { name: 'Leave these values visible?' });
+  await expect(ask).toContainText('Social Security Number will be left visible on finished documents. We suggest keeping it on. You are responsible for this choice.');
+  await ask.getByRole('button', { name: 'Cancel' }).click();
+  await expect(row('SSN').getByRole('switch')).toBeChecked();
+  await row('CVV').getByRole('switch').check({ force: true });
+  await c.getByLabel('Social Security Number: what stays visible').selectOption('last-four');
+  await expect(c.getByLabel('Date of birth: what stays visible')).toHaveCount(0);
+  await expect(c.getByTestId('kinds-list-version')).toHaveText('Kinds list 2026.12.1');
   await saveButton(page).click();
   await expect.poll(() => h.writes.length).toBe(1);
-  expect(h.writes[0].enabledPacks).toEqual(['FRCP_5_2']);
-  expect(h.writes[0].enabledEntityTypes).not.toContain('PERSON_NAME');
+  expect(h.writes[0].enabledPacks).toEqual(['GLBA']);
   expect(h.writes[0].keepLastFourKinds).toEqual(['SSN']);
-  expect(h.writes[0].enabledEntityTypes).toContain('ITIN');
+  expect(h.writes[0].enabledEntityTypes).toEqual(expect.arrayContaining(['SSN', 'ITIN', 'CVV', 'CREDIT_SCORE']));
   expect(h.writes[0].enabledEntityTypes).not.toContain('EIN');
-  expect(h.writes[0]).not.toHaveProperty('lockedItemsOn');
-  // The server's answer has the locked items on (the mock echoes what was sent).
-  await expect(c.getByRole('button', { name: 'PIN (always on)' })).toHaveAttribute('aria-pressed', 'true');
-  if (process.env.PROOF_DIR) await c.screenshot({ path: `${process.env.PROOF_DIR}/policy-catalog.png` });
+  expect(h.writes[0].enabledEntityTypes).not.toContain('PERSON_NAME');
+  if (process.env.PROOF_DIR) await c.screenshot({ path: `${process.env.PROOF_DIR}/policy-kinds.png` });
+});
+
+test('0322: turning off a kind we suggest on, once confirmed, is saved off', async ({ page }) => {
+  const h = await openPolicy(page);
+  const c = card(page);
+  await c.locator('[data-testid="kind-row"][data-kind="DATE_OF_BIRTH"]').getByRole('switch').click({ force: true });
+  await page.getByRole('dialog', { name: 'Leave these values visible?' }).getByRole('button', { name: 'Turn it off' }).click();
+  await saveButton(page).click();
+  await expect.poll(() => h.writes.length).toBe(1);
+  expect(h.writes[0].enabledEntityTypes).not.toContain('DATE_OF_BIRTH');
+});
+
+test('0322: a kind added to the list as data appears with its switch and is saved by its key, with no screen change', async ({ page }) => {
+  const plugIn: Kinds = { ...KINDS, listVersion: '2026.12.2',
+    kinds: [...KINDS.kinds, { ...LK('MEDICAL_RECORD_NUMBER', 'Medical record number', 'health', false), finds: 'A hospital’s own record number, after its label.' }],
+    groups: [...KINDS.groups, { key: 'health', name: 'Health records' }] };
+  const h = await openPolicy(page, { kinds: plugIn });
+  const c = card(page);
+  const group = c.getByRole('group', { name: 'Health records' });
+  const mrn = group.getByRole('switch', { name: /^Medical record number/ });
+  await expect(mrn).toHaveAccessibleName(/A hospital’s own record number, after its label\./);
+  await expect(group).toContainText('We suggest: off');
+  await mrn.check({ force: true });
+  await expect(c.getByTestId('kinds-list-version')).toHaveText('Kinds list 2026.12.2');
+  await saveButton(page).click();
+  await expect.poll(() => h.writes.length).toBe(1);
+  expect(h.writes[0].enabledEntityTypes).toContain('MEDICAL_RECORD_NUMBER');
+});
+
+test('0322: until the first save the card asks for a review; "Use our suggestions" and "Save my choices"', async ({ page }) => {
+  const h = await openPolicy(page, { policy: { ...BALANCED, policyReviewed: false } });
+  const c = card(page);
+  await expect(c.getByText('These are our suggestions. Review them: you choose what is redacted.')).toBeVisible();
+  await expect(saveButton(page)).toHaveText('Save my choices');
+  await c.getByRole('button', { name: 'Use our suggestions' }).click();
+  await expect(c.getByRole('button', { name: 'Use our suggestions' })).toBeDisabled();
+  await saveButton(page).click();
+  await expect.poll(() => h.writes.length).toBe(1);
+  expect([...h.writes[0].enabledEntityTypes].sort()).toEqual(['CREDIT_CARD_NUMBER', 'CVV', 'DATE_OF_BIRTH', 'ITIN', 'PIN', 'SSN']);
+  await expect(c.getByText('These are our suggestions. Review them: you choose what is redacted.')).toHaveCount(0);
 });

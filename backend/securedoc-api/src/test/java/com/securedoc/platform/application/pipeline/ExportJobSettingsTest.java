@@ -24,6 +24,22 @@ class ExportJobSettingsTest {
         assertEquals(Duration.ofMinutes(2), s.allUnreachableWindow());
         assertEquals(Duration.ofMinutes(5), s.probeInterval());
         assertEquals(3, s.maxAttempts());
+        assertEquals(6, s.maxWithServer(), "task 0301: claims that ran out with their server, in a row");
+        assertEquals(Duration.ofSeconds(40), s.together(), "a third of the 2-minute lease (the renewal interval)");
+    }
+
+    @Test
+    void task0301TheCapForClaimsThatRanOutWithTheirServerIsAtLeastOneOnBothSettings() {
+        ExportJobSettings d = ExportJobSettings.defaults(ExportMode.JOB);
+        assertThrows(IllegalArgumentException.class, () -> new ExportJobSettings(d.mode(), d.retryDelay(),
+                d.maxAttempts(), d.pauseAfterFailures(), d.probeInterval(), d.claimLease(), d.workersPerDestination(),
+                d.workersTotal(), d.retrySchedule(), d.rebuildBeforeRetry(), d.failingCasesToPause(),
+                d.failingCasesWindow(), d.rateLimitDefaultWait(), d.rateLimitRecovery(), d.allUnreachableWindow(), 0));
+        StagedProcessingSettings staged = StagedProcessingSettings.defaults(PipelineMode.STAGED);
+        assertEquals(6, staged.maxWithServer());
+        assertEquals(Duration.ofSeconds(40), staged.together());
+        assertThrows(IllegalArgumentException.class, () -> new StagedProcessingSettings(staged.mode(),
+                staged.claimLease(), 3, 1, 1, 1, staged.pollInterval(), 1, 0));
     }
 
     @Test

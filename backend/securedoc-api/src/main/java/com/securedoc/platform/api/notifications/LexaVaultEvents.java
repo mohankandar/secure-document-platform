@@ -44,6 +44,8 @@ public final class LexaVaultEvents {
     public static final EventTypeId APPROVALS_WAITING = EventTypeId.of("work.approvals-waiting");
     public static final EventTypeId SOURCE_UNREACHABLE = EventTypeId.of("intake.source-unreachable");
     public static final EventTypeId FILES_REJECTED = EventTypeId.of("intake.files-rejected");
+    /** Task 0309: a connection's client certificate ends within 30, 7 or 1 days, or has ended (one message each). */
+    public static final EventTypeId CERTIFICATE_EXPIRING = EventTypeId.of("integration.certificate-expiring");
     public static final EventTypeId REPEATED_FAILURES = EventTypeId.of("processing.repeated-failures");
     public static final EventTypeId OVER_TARGET = EventTypeId.of("processing.over-target");
     public static final EventTypeId AI_MODEL_DOWN = EventTypeId.of("system.ai-model-down");
@@ -83,7 +85,7 @@ public final class LexaVaultEvents {
     public static final List<EventTypeId> STUCK = List.of(STUCK_CASES);
 
     /** The technical messages an IT Admin sets per entity. */
-    public static final List<EventTypeId> TECHNICAL = Stream.of(OPERATIONAL.stream(), STUCK.stream(), Stream.of(FILES_REJECTED))
+    public static final List<EventTypeId> TECHNICAL = Stream.of(OPERATIONAL.stream(), STUCK.stream(), Stream.of(FILES_REJECTED, CERTIFICATE_EXPIRING))
             .flatMap(x -> x).toList();
 
     /** Approve delivery, by the Supervisor, as on the case. Links work for 24 hours. */
@@ -129,6 +131,7 @@ public final class LexaVaultEvents {
         c.register(technical(SOURCE_UNREACHABLE, "Intake source can not be reached").schedule(Schedule.immediately())
                 .continuous(OUTAGE).build());
         c.register(technical(FILES_REJECTED, "File rejected at intake").schedule(Schedule.every4Hours()).build());
+        c.register(technical(CERTIFICATE_EXPIRING, "Client certificate ends soon").schedule(Schedule.immediately()).build());
         c.register(technical(REPEATED_FAILURES, "Repeated processing failures").schedule(Schedule.immediately())
                 .continuous(OUTAGE).count("cases", "Problems in the last hour")
                 .threshold(FAILURES_IN_AN_HOUR, "Problems in an hour", 3, 1, 1000).build());

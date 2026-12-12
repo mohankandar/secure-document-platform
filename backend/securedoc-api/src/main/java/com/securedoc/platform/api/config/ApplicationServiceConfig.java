@@ -497,12 +497,15 @@ public class ApplicationServiceConfig {
             ReportingConfigurationRepository reportingConfigurationRepository,
             AuditService auditService,
             com.securedoc.platform.application.port.out.ListKindSettings listKindSettings,
+            AuditQueryPort auditQueryPort,
             @org.springframework.beans.factory.annotation.Value(
                     "${securedoc.detection.kinds-list.enabled:false}") boolean kindsListEnabled) {
         // Task 0317: the data-only kinds of the kinds list are switched by key, only with the kinds-list switch on.
+        // Task 0322 Q2: the audit history tells settings kept at upgrade (changelog 121) from a person's save.
         return new BusinessAdminConfigurationService(
                 caseFieldSettings, tenantRedactionPolicyRepository, tenantLifecyclePolicyRepository,
-                reportingConfigurationRepository, auditService).withListKinds(listKindSettings, kindsListEnabled);
+                reportingConfigurationRepository, auditService).withListKinds(listKindSettings, kindsListEnabled)
+                .withAuditQuery(auditQueryPort);
     }
 
     /** Task 0079. */
@@ -1219,6 +1222,9 @@ public class ApplicationServiceConfig {
                 .withOtherLabelBeatsShape(otherLabelBeatsShape)
                 // Task 0313 (a): with keys, SSN and ITIN findings carry a keyed fingerprint for the case gate.
                 .withValueFingerprints(otherLabelBeatsShape ? valueFingerprints(caseFieldParts.getIfAvailable()) : null)
+                // Task 0318 fix: with the evidence record on and keys set, every text finding's value fingerprint, for
+                // the case gate's 'rep' slot (recorded only).
+                .withRepeatFingerprints(evidenceRecord ? valueFingerprints(caseFieldParts.getIfAvailable()) : null)
                 .withDateRole(dateRole)
                 // Task 0317: with the kinds-list switch on, the data-only kinds an entity has on are looked for.
                 .withListKindsWhen(kindsListEnabled, com.securedoc.platform.domain.kinds.KindsList.builtIn(),
@@ -1302,7 +1308,9 @@ public class ApplicationServiceConfig {
             @org.springframework.beans.factory.annotation.Value(
                     "${securedoc.redaction.before-review-reading.enabled:false}") boolean beforeReviewReading,
             org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.port.out.BeforeReviewReadings>
-                    beforeReviewReadings) {
+                    beforeReviewReadings,
+            @org.springframework.beans.factory.annotation.Value("${securedoc.detection.mrz-check.enabled:false}") boolean mrzCheck,
+            @org.springframework.beans.factory.annotation.Value("${securedoc.detection.mrz-check.ocr-tolerant.enabled:false}") boolean mrzOcrTolerant) {
         // Task 0083: the second check's vision prompt, for a finished file. Not a bean: Find must never get it.
         com.securedoc.platform.ai.analysis.VisionModelAdapter finishedFileVision =
                 new com.securedoc.platform.ai.analysis.VisionModelAdapter(visionLink(visionUrl, ai), visionModel,
@@ -1353,7 +1361,9 @@ public class ApplicationServiceConfig {
                 // Task 0318: the page checks and values left behind carry their evidence record.
                 .withEvidenceRecord(evidenceRecord)
                 // Task 0316 (LV-077): one Review stop; pages read clean before review and unchanged are not read again.
-                .withBeforeReviewReadings(beforeReviewReading ? beforeReviewReadings.getIfAvailable() : null);
+                .withBeforeReviewReadings(beforeReviewReading ? beforeReviewReadings.getIfAvailable() : null)
+                // Task 0323: a cover in a confirmed machine-readable zone carries the zone's known lines (zone check on).
+                .withMrzZone(mrzCheck, mrzOcrTolerant);
     }
 
     @Bean
@@ -1642,14 +1652,16 @@ public class ApplicationServiceConfig {
             @org.springframework.beans.factory.annotation.Value("${securedoc.processing.export-mode:}") String exportMode,
             @org.springframework.beans.factory.annotation.Value("${securedoc.processing.stage-jobs.claim-lease-ms:120000}") long claimLeaseMs,
             @org.springframework.beans.factory.annotation.Value("${securedoc.processing.stage-jobs.max-attempts:3}") int maxAttempts,
-            @org.springframework.beans.factory.annotation.Value("${securedoc.processing.stage-jobs.poll-interval-ms:1000}") long pollIntervalMs) {
+            @org.springframework.beans.factory.annotation.Value("${securedoc.processing.stage-jobs.poll-interval-ms:1000}") long pollIntervalMs,
+            @org.springframework.beans.factory.annotation.Value("${securedoc.processing.stage-jobs.max-claim-expiries:6}") int maxWithServer) {
         var mode = com.securedoc.platform.application.pipeline.PipelineMode.parse(pipelineMode);
         com.securedoc.platform.application.pipeline.ExportMode.parse(exportMode);
         // Task 0067: the numbers of workers and of AI requests at once are ProcessingCapacity's.
         var defaults = com.securedoc.platform.application.pipeline.StagedProcessingSettings.defaults(mode);
         return new com.securedoc.platform.application.pipeline.StagedProcessingSettings(mode,
                 java.time.Duration.ofMillis(claimLeaseMs), maxAttempts, defaults.textWorkers(), defaults.findWorkers(),
-                defaults.redactWorkers(), java.time.Duration.ofMillis(pollIntervalMs), defaults.visionWorkers());
+                defaults.redactWorkers(), java.time.Duration.ofMillis(pollIntervalMs), defaults.visionWorkers(),
+                maxWithServer);
     }
 
     /** Task 0048: each staged step (and each gate) is one transaction of its own. */
@@ -1703,7 +1715,9 @@ public class ApplicationServiceConfig {
             org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.port.out.DocumentReadingStore>
                     documentReadingStore,
             org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.port.out.CaseKindsListVersion>
-                    caseKindsListVersion) {
+                    caseKindsListVersion,
+            @org.springframework.beans.factory.annotation.Value(
+                    "${securedoc.detection.evidence-record.enabled:false}") boolean evidenceRecord) {
         // Task 0049: page batches. A page count that cannot be told means one job, whose step reports the problem.
         var batching = new com.securedoc.platform.application.processing.service.StagedProcessingService.PageBatching(
                 tenant -> tenantRedactionPolicyRepository.findByTenantId(tenant)
@@ -1742,6 +1756,10 @@ public class ApplicationServiceConfig {
                 // Task 0313 (a): the case gate lets go of business holds; only with the switch on and keys set.
                 .withCaseBusinessNumbers(otherLabelBeatsShape && valueFingerprints(caseFieldParts.getIfAvailable()) != null
                         ? new com.securedoc.platform.application.detection.service.CaseBusinessNumbers(findingRepository)
+                        : null)
+                // Task 0318 fix: the case gate fills the evidence record's 'rep' slot; only with the record on and keys set.
+                .withCaseRepeats(evidenceRecord && valueFingerprints(caseFieldParts.getIfAvailable()) != null
+                        ? new com.securedoc.platform.application.detection.service.CaseRepeats(findingRepository)
                         : null)
                 // Task 0317: the kinds list version that searched each case (changelog 119), in both switch positions.
                 .withKindsListVersion(caseKindsListVersion.getIfAvailable(),
@@ -1824,7 +1842,8 @@ public class ApplicationServiceConfig {
             @org.springframework.beans.factory.annotation.Value("${securedoc.processing.export-jobs.failing-cases-window-ms:600000}") long failingCasesWindowMs,
             @org.springframework.beans.factory.annotation.Value("${securedoc.processing.export-jobs.rate-limit-default-wait-ms:60000}") long rateLimitDefaultWaitMs,
             @org.springframework.beans.factory.annotation.Value("${securedoc.processing.export-jobs.rate-limit-recovery-ms:600000}") long rateLimitRecoveryMs,
-            @org.springframework.beans.factory.annotation.Value("${securedoc.processing.export-jobs.all-unreachable-window-ms:120000}") long allUnreachableWindowMs) {
+            @org.springframework.beans.factory.annotation.Value("${securedoc.processing.export-jobs.all-unreachable-window-ms:120000}") long allUnreachableWindowMs,
+            @org.springframework.beans.factory.annotation.Value("${securedoc.processing.export-jobs.max-claim-expiries:6}") int maxWithServer) {
         // Task 0028: retry-delay-ms and pause-after-failures are still read (and checked) but no longer used.
         return new com.securedoc.platform.application.pipeline.ExportJobSettings(
                 com.securedoc.platform.application.pipeline.ExportMode.parse(exportMode),
@@ -1835,7 +1854,7 @@ public class ApplicationServiceConfig {
                 com.securedoc.platform.application.pipeline.ExportJobSettings.parseSchedule(retrySchedule),
                 rebuildBeforeRetry, failingCasesToPause, java.time.Duration.ofMillis(failingCasesWindowMs),
                 java.time.Duration.ofMillis(rateLimitDefaultWaitMs), java.time.Duration.ofMillis(rateLimitRecoveryMs),
-                java.time.Duration.ofMillis(allUnreachableWindowMs));
+                java.time.Duration.ofMillis(allUnreachableWindowMs), maxWithServer);
     }
 
     @Bean
@@ -1897,10 +1916,17 @@ public class ApplicationServiceConfig {
             com.securedoc.platform.application.port.in.RebuildPackageExportUseCase rebuildPackageExportUseCase,
             com.securedoc.platform.application.pipeline.ExportJobQueue exportJobQueue,
             CasePrimaryIdentifierLookup casePrimaryIdentifierLookup,
+            DocumentRepository documentRepository, RoutingRuleRepository routingRuleRepository,
+            DerivedDeliveryRepository derivedDeliveryRepository, ArtifactRepository artifactRepository,
+            StoragePort storagePort, DeliveryPort deliveryPort, DeliverySubmissionRepository deliverySubmissionRepository,
+            com.securedoc.platform.application.casefields.CaseFieldService caseFields,
             com.securedoc.platform.application.footprint.CaseFootprintRecorder caseFootprintRecorder,
-            com.securedoc.platform.application.port.out.DeliverySubmissionRepository deliverySubmissionRepository,
             org.springframework.transaction.PlatformTransactionManager transactionManager) {
         var together = new org.springframework.transaction.support.TransactionTemplate(transactionManager);
+        // Task 0312 (R13): the SPLITS part (splits also sent to the document store).
+        var splitStore = new com.securedoc.platform.application.export.service.SplitStoreExportService(packageRepository,
+                documentRepository, routingRuleRepository, derivedDeliveryRepository, artifactRepository, storagePort,
+                deliveryPort, deliverySubmissionRepository, caseFields, auditService);
         return new com.securedoc.platform.application.pipeline.ExportJobService(pipelineJobRepository,
                 exportDestinationStateRepository, exportReachabilityAlertRepository, exportPackageDocumentsUseCase,
                 rebuildPackageExportUseCase, derivedDeliveryService, packageRepository, packageLifecycleService,
@@ -1911,6 +1937,7 @@ public class ApplicationServiceConfig {
                                 work -> together.executeWithoutResult(status -> work.run())),
                 processingIncidentService, auditService, exportDestinationProbePort, integrationConnectionRepository,
                 exportJobQueue, exportJobSettings, java.time.Clock.systemUTC(), casePrimaryIdentifierLookup)
+                .withSplitStoreExport(splitStore)
                 // Task 0311: a delivery job stopping for good and its DELIVERY_FAILED row together or not at all.
                 .withFootprint(caseFootprintRecorder, work -> together.executeWithoutResult(status -> work.run()));
     }
@@ -1997,12 +2024,20 @@ public class ApplicationServiceConfig {
             com.securedoc.platform.application.port.out.CaseIntakeTypes caseIntakeTypes,
             RoutingRuleRepository routingRuleRepository,
             org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.port.out.CaseKindsListVersion>
-                    caseKindsListVersion) {
+                    caseKindsListVersion,
+            org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.compliance.ComplianceReportService>
+                    complianceReports) {
         return new com.securedoc.platform.application.record.RedactionRecordService(redactionRecordRepository,
                 findingRepository, auditQueryPort, documentRepository, auditService, redactionRecordPdfPort)
                 // Task 0307 (R12): a migration case's record says when routing skips live-only rules.
                 .withRouting(caseIntakeTypes, routingRuleRepository)
-                .withKindsListVersions(caseKindsListVersion.getIfAvailable()); // task 0317
+                .withKindsListVersions(caseKindsListVersion.getIfAvailable()) // task 0317
+                .withSettingsAt(settingsAt(complianceReports.getIfAvailable())); // task 0322
+    }
+
+    private static com.securedoc.platform.application.record.RedactionRecordService.SettingsAt settingsAt(
+            com.securedoc.platform.application.compliance.ComplianceReportService reports) {
+        return reports == null ? null : reports::settingsAt;
     }
 
     /** Task 0028: the export job's one rebuild, done by the same export service that owns the idempotency identities. */

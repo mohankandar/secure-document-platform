@@ -28,6 +28,11 @@ public final class PageWords {
         this.boxesKnown = boxesKnown;
     }
 
+    /** Task 0324: words already placed (a turned line set upright, {@link TurnedLine}). */
+    static PageWords placed(String text, List<PageWord> words) {
+        return new PageWords(text, words, true);
+    }
+
     /** Plain text: line i is row i (top i, height 1), a word's character column is its left edge. */
     public static PageWords fromText(String text) {
         String t = text == null ? "" : text;

@@ -237,7 +237,7 @@ public class BusinessAdminController {
                 // Task 0099: the locked items are on for every entity.
                 names(policy.packs()), names(policy.keepLastFour()), true,
                 policy.vision().enabled(), policy.vision().ocrThreshold(), policy.secondCheck(),
-                policy.documentContext(), policy.finalCheckReread());
+                policy.documentContext(), policy.finalCheckReread(), service.policyReviewed(tenantId));
         var lifecycle = configuration.lifecyclePolicy();
         var lifecycleResponse = new BusinessAdminConfigurationResponse.LifecyclePolicyResponse(
                 lifecycle.originalRetentionHours(), lifecycle.redactedCacheHours(), lifecycle.neverExportedHoldHours(),

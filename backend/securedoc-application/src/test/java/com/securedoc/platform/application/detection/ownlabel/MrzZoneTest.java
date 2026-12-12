@@ -297,4 +297,28 @@ class MrzZoneTest {
         assertEquals(0, MrzZone.find(text, false).size());
         assertEquals("ZX1234567", at(text, MrzZone.find(text, true).get(0).number()));
     }
+
+    @Test
+    @DisplayName("0323: the known lines: a covered value's characters stand in as COVERED, every other position as read")
+    void knownLines() {
+        String text = "IDENTITY CARD\n" + td1("I<", "K0Z12345", "", "880229", "290101", "4401235550") + "\n";
+        MrzZone.Zone zone = MrzZone.find(text).get(0);
+        List<String> known = MrzZone.knownLines(text, zone);
+        String[] lines = text.split("\n");
+        assertEquals(3, known.size());
+        char c = MrzZone.COVERED;
+        String nine = String.valueOf(c).repeat(8);
+        assertEquals("I<XXA" + nine + lines[1].substring(13), known.get(0), "number covered, its check digit known");
+        assertEquals(String.valueOf(c).repeat(6) + lines[2].substring(6, 18) + String.valueOf(c).repeat(10)
+                + lines[2].substring(28), known.get(1), "birth date and the optional national number covered");
+        assertEquals(lines[3], known.get(2), "names: all known");
+        // OCR's filler misreads (0302) read back as fillers; spaces and guillemets as the zone holds them.
+        String odd = text.replace("SAMPLE<<ALEX", "SAMPLE« <ALEX").replace("XXA<", "XXAc");
+        List<MrzZone.Zone> tolerant = MrzZone.find(odd, true);
+        if (!tolerant.isEmpty()) {
+            for (String line : MrzZone.knownLines(odd, tolerant.get(0))) {
+                assertTrue(line.matches("[A-Z0-9<\u0000]+"), line.replace(c, '#'));
+            }
+        }
+    }
 }

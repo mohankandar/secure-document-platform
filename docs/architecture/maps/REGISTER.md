@@ -642,7 +642,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: medium. Status: FIXED (0132; sheets still close without asking, browser Back does not ask). Area: 13b frontend-admin / 08.
 - Sources: 08 S1, 13b S1, IR-15.
-- Evidence: `frontend/securedoc-ui/src/studio/admin/shared.tsx:62-66`, `frontend/securedoc-ui/src/studio/admin/PolicyArea.tsx:367`, `frontend/securedoc-ui/src/studio/admin/PolicyArea.tsx:508`, `frontend/securedoc-ui/src/studio/admin/PolicyArea.tsx:571`, `frontend/securedoc-ui/src/studio/admin/FieldsArea.tsx:296-298`, `frontend/securedoc-ui/src/studio/unsavedWork.ts:4-10`.
+- Evidence: `frontend/securedoc-ui/src/studio/admin/shared.tsx:62-66`, `frontend/securedoc-ui/src/studio/admin/PolicyArea.tsx:316`, `frontend/securedoc-ui/src/studio/admin/PolicyArea.tsx:457`, `frontend/securedoc-ui/src/studio/admin/PolicyArea.tsx:520`, `frontend/securedoc-ui/src/studio/admin/FieldsArea.tsx:296-298`, `frontend/securedoc-ui/src/studio/unsavedWork.ts:4-10`.
 - `SettingsCard` resets the draft whenever `value` is a new object; Lifecycle and Reporting cards pass a new literal on every render; every save replaces the whole cached configuration. No `beforeunload` or route blocker anywhere. Fix: compare by content or memoise, and warn on leave.
 - Fixed in task 0132: `SettingsCard` keeps the draft unless the saved content changes, and leaving a screen asks Save / Discard / Stay (map 13b F6, F6a). Still open: sheets close on Esc/Close/Cancel without asking; browser Back does not ask.
 
@@ -2200,7 +2200,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: low. Status: FIXED (0141). Area: 07 / 13b.
 - Sources: IR-25, 13b S7, 13b cleanup (e2e fixture 720 h).
-- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/lifecycle/TenantLifecyclePolicy.java:20-28`, `frontend/securedoc-ui/src/studio/admin/PolicyArea.tsx:361`, `frontend/securedoc-ui/src/studio/admin/PolicyArea.tsx:382`.
+- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/lifecycle/TenantLifecyclePolicy.java:20-28`, `frontend/securedoc-ui/src/studio/admin/PolicyArea.tsx:310`, `frontend/securedoc-ui/src/studio/admin/PolicyArea.tsx:331`.
 - Same maximum for both, default 24 h.
 - **Fixed in 0141:** `MAX_REDACTED_CACHE_HOURS = MAX_KEEP_HOURS` (168 h, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/lifecycle/TenantLifecyclePolicy.java:26-27`); per-destination periods follow (`ExportRetentionService.MAX_HOURS`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/ExportRetentionService.java:52`); DB check on `tenant_lifecycle_policies.redacted_cache_hours` 1-168 (`backend/securedoc-infrastructure/src/main/resources/db/changelog/100-undelivered-kept-until-it-acts.xml:15-29`). The screens read the maximum from the API (no separate client cap). Tests: `KeepAtMostSevenDaysTest.aSettingAboveSevenDaysIsRefusedForBothCopies`, `ExportRetentionTest` (169 h refused), `e2e-oidc/adminBusiness.spec.ts`. The per-destination table check is 1-168 h too (`backend/securedoc-infrastructure/src/main/resources/db/changelog/099-destination-keep-at-most-7-days.xml:12-26`; `UndeliveredKeptMigrationPostgresTest`).
 

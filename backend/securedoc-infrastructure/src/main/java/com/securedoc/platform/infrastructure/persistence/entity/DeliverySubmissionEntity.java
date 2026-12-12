@@ -5,7 +5,8 @@ import java.time.Instant;
 import java.util.UUID;
 
 @Entity
-@Table(name = "delivery_submissions", uniqueConstraints = @UniqueConstraint(name="uk_delivery_submission_package_cycle", columnNames={"tenant_id","package_id","export_cycle"}))
+/* Task 0312: one per case, cycle and part: the unique index uk_delivery_submission_package_cycle_part (changelog 118). */
+@Table(name = "delivery_submissions")
 public class DeliverySubmissionEntity {
     @Id private UUID id;
     @Column(name="tenant_id", nullable=false) private UUID tenantId;
@@ -18,6 +19,8 @@ public class DeliverySubmissionEntity {
     @Column(name="destination_submission_reference", length=255) private String destinationSubmissionReference;
     @Column(name="last_failure_category", length=120) private String lastFailureCategory;
     @Column(name="destination_progress", columnDefinition="TEXT") private String destinationProgress;
+    /** Task 0312: null for the case's documents, SPLITS for the splits also sent to the document store. */
+    @Column(name="part", length=16) private String part;
     @Column(name="created_at", nullable=false) private Instant createdAt;
     @Column(name="updated_at", nullable=false) private Instant updatedAt;
     @Column(name="completed_at") private Instant completedAt;
@@ -31,6 +34,7 @@ public class DeliverySubmissionEntity {
     public int getAttemptCount(){return attemptCount;} public void setAttemptCount(int v){attemptCount=v;}
     public String getDestinationSubmissionReference(){return destinationSubmissionReference;} public void setDestinationSubmissionReference(String v){destinationSubmissionReference=v;}
     public String getDestinationProgress(){return destinationProgress;} public void setDestinationProgress(String v){destinationProgress=v;}
+    public String getPart(){return part;} public void setPart(String v){part=v;}
     public String getLastFailureCategory(){return lastFailureCategory;} public void setLastFailureCategory(String v){lastFailureCategory=v;}
     public Instant getCreatedAt(){return createdAt;} public void setCreatedAt(Instant v){createdAt=v;}
     public Instant getUpdatedAt(){return updatedAt;} public void setUpdatedAt(Instant v){updatedAt=v;}

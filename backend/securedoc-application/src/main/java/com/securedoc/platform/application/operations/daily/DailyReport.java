@@ -32,8 +32,16 @@ public record DailyReport(Instant generatedAt, Instant from, Instant to, boolean
      * Task 0310 (R14): the routed (split) documents made in the period, by where they stand now. {@code maybeReceived}
      * waits for IT to check the destination; {@code needsIt} could not be sent; {@code reconciled} was closed by IT.
      */
-    public record Routed(long delivered, long retrying, long maybeReceived, long needsIt, long reconciled) {
-        public static final Routed NONE = new Routed(0, 0, 0, 0, 0);
+    public record Routed(long delivered, long retrying, long maybeReceived, long needsIt, long reconciled,
+                         /* Task 0312 (R13): of these, the splits also sent to the document store: confirmed by the
+                            store, still on their way, or stopped with IT. */
+                         long storeSent, long storeWaiting, long storeFailed) {
+        public static final Routed NONE = new Routed(0, 0, 0, 0, 0, 0, 0, 0);
+
+        /** Before task 0312: nothing also sent to the document store. */
+        public Routed(long delivered, long retrying, long maybeReceived, long needsIt, long reconciled) {
+            this(delivered, retrying, maybeReceived, needsIt, reconciled, 0, 0, 0);
+        }
     }
 
     public DailyReport(Instant generatedAt, Instant from, Instant to, boolean includesNow, boolean refusalsCounted,

@@ -106,7 +106,12 @@ class OperationsLogLinesTest {
     void task0291_theSettingsLineNamesTheMrzCheckSwitch() {
         String byDefault = new OperationsLogLines(new MockEnvironment(), mock(PipelineJobRepository.class))
                 .startupSettingsLine();
-        assertTrue(byDefault.contains(" mrzCheck=off"), byDefault);
+        // Task 0327 (the owner's word, 10 Dec): on by default; off only when set to false.
+        assertTrue(byDefault.contains(" mrzCheck=on"), byDefault);
+        String off = new OperationsLogLines(new MockEnvironment()
+                .withProperty("securedoc.detection.mrz-check.enabled", "false"), mock(PipelineJobRepository.class))
+                .startupSettingsLine();
+        assertTrue(off.contains(" mrzCheck=off"), off);
         String on = new OperationsLogLines(new MockEnvironment()
                 .withProperty("securedoc.detection.mrz-check.enabled", "true"), mock(PipelineJobRepository.class))
                 .startupSettingsLine();
@@ -156,7 +161,12 @@ class OperationsLogLinesTest {
     void task0302_theSettingsLineNamesTheMrzOcrTolerantSwitch() {
         String byDefault = new OperationsLogLines(new MockEnvironment(), mock(PipelineJobRepository.class))
                 .startupSettingsLine();
-        assertTrue(byDefault.contains(" mrzOcrTolerant=off"), byDefault);
+        // Task 0327 (the owner's word, 10 Dec): on by default; off only when set to false.
+        assertTrue(byDefault.contains(" mrzOcrTolerant=on"), byDefault);
+        String off = new OperationsLogLines(new MockEnvironment()
+                .withProperty("securedoc.detection.mrz-check.ocr-tolerant.enabled", "false"), mock(PipelineJobRepository.class))
+                .startupSettingsLine();
+        assertTrue(off.contains(" mrzOcrTolerant=off"), off);
         String on = new OperationsLogLines(new MockEnvironment()
                 .withProperty("securedoc.detection.mrz-check.ocr-tolerant.enabled", "true"), mock(PipelineJobRepository.class))
                 .startupSettingsLine();

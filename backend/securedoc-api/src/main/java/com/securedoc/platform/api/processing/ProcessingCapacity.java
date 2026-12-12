@@ -190,7 +190,8 @@ public class ProcessingCapacity {
     private int bulkWanted(PipelineStage stage) {
         synchronized (bulkBusy) {
             return Math.min(dueBulk.getOrDefault(stage, 0)
-                            + (stage == PipelineStage.EXPORT ? dueBulk.getOrDefault(PipelineStage.SPLIT_EXPORT, 0) : 0),
+                            + (stage == PipelineStage.EXPORT ? dueBulk.getOrDefault(PipelineStage.SPLIT_EXPORT, 0)
+                                    + dueBulk.getOrDefault(PipelineStage.SPLIT_STORE_EXPORT, 0) : 0),
                     Math.max(0, bulkPlaces(stage) - bulkRunning.getOrDefault(stage, 0)));
         }
     }
@@ -281,7 +282,8 @@ public class ProcessingCapacity {
 
     private int waiting(PipelineStage stage) {
         return due.getOrDefault(stage, 0)
-                + (stage == PipelineStage.EXPORT ? due.getOrDefault(PipelineStage.SPLIT_EXPORT, 0) : 0);
+                + (stage == PipelineStage.EXPORT ? due.getOrDefault(PipelineStage.SPLIT_EXPORT, 0)
+                        + due.getOrDefault(PipelineStage.SPLIT_STORE_EXPORT, 0) : 0);
     }
 
     /** Find and Vision: what the AI servers take now, and one waiting per server (else one more is never tried). */

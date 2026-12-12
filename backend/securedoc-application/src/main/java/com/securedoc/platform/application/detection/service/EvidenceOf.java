@@ -68,6 +68,31 @@ public final class EvidenceOf {
         return e.withAi(f.origin().models().isEmpty() ? CandidateEvidence.Ai.UNKNOWN : CandidateEvidence.Ai.AGREED);
     }
 
+    /**
+     * Task 0318 fix (design chat 10 Dec 01:05): the two label slots as the own-label rule decided them, from the finding's
+     * own reason code once every reason is final. Before, {@code for} said OWN whenever any label words stood beside the
+     * value, so a value held because another label claims it ("Service ref") was recorded as own-labelled. A reason
+     * about labels sets the slots; any other reason (or none) keeps what the find step recorded. A business hold's
+     * {@code against} stays.
+     */
+    public static CandidateEvidence verdict(CandidateEvidence e, FindingPlacement placement) {
+        if (e == null || placement == null || placement.reason() == null) return e;
+        CandidateEvidence.WordsAgainst against = e.wordsAgainst() == CandidateEvidence.WordsAgainst.UNKNOWN
+                ? CandidateEvidence.WordsAgainst.NONE : e.wordsAgainst();
+        return switch (placement.reason()) {
+            // Another kind's label claims the value: its own label is not there.
+            case "OTHER_LABEL_CLAIMS" -> e.withWordsFor(CandidateEvidence.WordsFor.NONE)
+                    .withWordsAgainst(CandidateEvidence.WordsAgainst.OTHER_LABEL);
+            // Its own label and another stand in the same place: both slots say so.
+            case "TWO_LABELS_CLAIM" -> e.withWordsFor(CandidateEvidence.WordsFor.OWN)
+                    .withWordsAgainst(CandidateEvidence.WordsAgainst.OTHER_LABEL);
+            // No label the rules know as this kind's.
+            case "NO_OWN_LABEL", "STRONG_SHAPE_NO_LABEL", "LABEL_NOT_RECOGNISED", "LABELS_NOT_RECOGNISED_ON_PAGE" ->
+                    e.withWordsFor(CandidateEvidence.WordsFor.NONE).withWordsAgainst(against);
+            default -> e;
+        };
+    }
+
     private static String value(PageText page, int start, int end) {
         if (page == null || page.text() == null || start < 0 || end <= start || end > page.text().length()) return null;
         return page.text().substring(start, end);

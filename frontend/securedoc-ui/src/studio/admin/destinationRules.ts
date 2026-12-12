@@ -57,6 +57,16 @@ export function profileWarnings(profile: DestinationProfile | undefined): string
   return out;
 }
 
+/** Task 0309: a polling source's OAuth 2.0 settings as they are saved: the token address, client ID, scope and audience only. */
+export function toSourceToken(d: DestinationSettings): DestinationSettings {
+  const text = (v: string | null | undefined) => v?.trim() || undefined;
+  return {
+    ...emptyDestination(), profileFile: null, sendAllFields: false,
+    tokenAddress: text(d.tokenAddress), clientId: text(d.clientId), scope: text(d.scope), audience: text(d.audience),
+    clientSecretBasic: d.clientSecretBasic,
+  };
+}
+
 /** The settings as they are saved: no empty text, and only what the sign-in uses. */
 export function toDestination(d: DestinationSettings, auth: IntegrationAuthenticationType, profile?: DestinationProfile): DestinationSettings {
   const oauth = auth === 'OAUTH2_CLIENT_CREDENTIALS';
