@@ -64,12 +64,12 @@ import java.util.stream.Collectors;
 public class PdfBoxBurnFlatRedactionAdapter implements PdfRedactionPort {
 
     /** Render redacted/dynamic pages at 150 DPI for current V1 visual quality. */
-    private static final float RENDER_DPI = 150f;
+    static final float RENDER_DPI = 150f;
     /**
      * Task 0044: the redacted page image is enlarged this much (no new detail, only the same pixels interpolated)
      * before OCR, because Tesseract reads 150 DPI text poorly. The page itself stays the 150 DPI image.
      */
-    private static final int OCR_UPSCALE = 2;
+    static final int OCR_UPSCALE = 2;
 
     /** The dates of the output (task 0050). Fixed by tests that compare two outputs byte for byte. */
     java.time.Clock clock = java.time.Clock.systemUTC();

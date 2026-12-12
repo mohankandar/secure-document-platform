@@ -10,7 +10,7 @@ import type {
   CaseExport, DestinationView as ExportDestinationView, NeedsIt, ReachabilityAlert, RetentionSettings, WaitingForYou,
 } from '../studio/exportRules';
 import type {
-  AddClientCertificateRequest, ClientCertificate, ClientCertificates, ClientCertificateTestResult,
+  AddClientCertificateRequest, ClientCertificate, ClientCertificates, ClientCertificateTestResult, SenderCertificate, SenderCertificates,
   FinishPageResult,
   ReviewCasesPage,
   CasePageSettings,
@@ -431,6 +431,31 @@ class ApiClient {
 
   async testNextClientCertificate(connectionId: string): Promise<ClientCertificateTestResult> {
     return this.request(`/integrations/${connectionId}/client-certificates/test-next`, { method: 'POST' });
+  }
+
+  /** Task 0309b part 2: the sender certificates a receiving connection accepts, and its require switch. */
+  async listSenderCertificates(connectionId: string): Promise<SenderCertificates> {
+    return this.request(`/integrations/${connectionId}/sender-certificates`, { cache: 'no-store' });
+  }
+
+  async setSenderCertificateRequired(connectionId: string, required: boolean): Promise<SenderCertificates> {
+    return this.request(`/integrations/${connectionId}/sender-certificates/required`, { method: 'PUT', body: JSON.stringify({ required }) });
+  }
+
+  async addSenderCertificate(connectionId: string, pem: string, switchAt?: string): Promise<SenderCertificate> {
+    return this.request(`/integrations/${connectionId}/sender-certificates`, { method: 'POST', body: JSON.stringify({ pem, switchAt }) });
+  }
+
+  async switchSenderCertificate(connectionId: string): Promise<SenderCertificate> {
+    return this.request(`/integrations/${connectionId}/sender-certificates/switch`, { method: 'POST' });
+  }
+
+  async scheduleSenderCertificate(connectionId: string, at: string): Promise<SenderCertificate> {
+    return this.request(`/integrations/${connectionId}/sender-certificates/schedule`, { method: 'POST', body: JSON.stringify({ at }) });
+  }
+
+  async discardNextSenderCertificate(connectionId: string): Promise<SenderCertificate> {
+    return this.request(`/integrations/${connectionId}/sender-certificates/discard-next`, { method: 'POST' });
   }
 
   async runPollingNow(connectionId: string): Promise<PollingRun> {

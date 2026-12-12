@@ -816,6 +816,21 @@ export interface ClientCertificateTestResult { works: boolean; lvCode?: string |
 
 export interface AddClientCertificateRequest { keystoreReference: string; passwordReference: string; alias?: string; switchAt?: string }
 
+/** Task 0309b part 2: a sender certificate a receiving connection accepts: its fingerprint and dates only. */
+export interface SenderCertificate {
+  id: string;
+  state: 'CURRENT' | 'NEXT' | 'RETIRED';
+  sha256: string;
+  validFrom: string;
+  validTo: string;
+  switchAt?: string | null;
+  addedBy: string;
+  addedAt: string;
+  retiredAt?: string | null;
+}
+
+export interface SenderCertificates { receives: boolean; required: boolean; certificates: SenderCertificate[]; history: ClientCertificateChange[] }
+
 /** Task 0087: what IT adds to a destination's published profile. No secret. */
 export interface DestinationSettings {
   /** None for a polling source's OAuth 2.0 token settings (task 0309). */

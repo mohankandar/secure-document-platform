@@ -518,8 +518,23 @@ public final class VisionFindings {
         dateRole = on;
     }
 
+    /** Task 0325 (b): the date-of-birth place rule is on ({@code securedoc.detection.date-of-birth-place.enabled}). */
+    private static volatile boolean dateOfBirthPlace;
+
+    /** Task 0325 (b): switches it (the detection service's wiring at start; tests set and reset it). */
+    static void dateOfBirthPlace(boolean on) {
+        dateOfBirthPlace = on;
+    }
+
     static boolean dateNotOfThisKind(EntityType type, BoundingBox box, PageText page, boolean checkLine,
                                      VisionPageResult.Item item) {
+        // Task 0325 (b): a date of birth whose date stands elsewhere on the page under a label of something else.
+        if (dateOfBirthPlace && type == EntityType.DATE_OF_BIRTH && page != null && box != null && !checkLine
+                && onlyADate(OcrLabelBinding.textIn(page, box).text())
+                && com.securedoc.platform.application.detection.ownlabel.DateCopies.labelledOtherwiseElsewhere(
+                PageWords.fromPageText(page), ValuePlace.ofBox(box.left(), box.top(), box.width(), box.height()))) {
+            return true;
+        }
         if (dateRole && page != null && box != null && !checkLine && SensitiveDataDetectionService.datedKind(type)
                 && datedNotThisKind(type, box, page)) {
             return true;

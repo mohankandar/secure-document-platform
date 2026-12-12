@@ -231,10 +231,29 @@ export function fileNameOptions(d: TriggerDiscovery, filesPath: string | null | 
   return [['', '— the entry itself —'], ...inside.map((f): [string, string] => [f.path, foundLabel(f)])];
 }
 
-/** The draft after an example: its format, layout, file list and the clear suggestions; pattern, words and readiness kept. */
-export function applyDiscovery(draft: TriggerMapping, d: TriggerDiscovery, caseFields: readonly MappableField[]): TriggerMapping {
+/** The pattern a new connection starts with (the watched folder's built-in trigger file name). */
+export const DEFAULT_PATTERN = 'manifest.json';
+
+/**
+ * Task 0326 (F3): the pattern an example suggests, from its own file name: `*.xml` for `TS-425566.xml`. None for a name
+ * without an extension or a PDF (a trigger file is never a PDF).
+ */
+export function suggestedPattern(exampleName: string | null | undefined): string | null {
+  const m = /\.([A-Za-z0-9]{1,10})$/.exec((exampleName ?? '').trim());
+  if (!m || m[1].toLowerCase() === 'pdf') return null;
+  return `*.${m[1].toLowerCase()}`;
+}
+
+/**
+ * The draft after an example: its format, layout, file list and the clear suggestions; words and readiness kept. The
+ * pattern is kept unless it is still blank or the built-in one, when the example's own extension is suggested (0326).
+ */
+export function applyDiscovery(draft: TriggerMapping, d: TriggerDiscovery, caseFields: readonly MappableField[], exampleName?: string): TriggerMapping {
+  const untouched = !draft.pattern?.trim() || draft.pattern.trim() === DEFAULT_PATTERN;
+  const suggested = suggestedPattern(exampleName);
   return {
     ...draft,
+    pattern: untouched && suggested ? suggested : draft.pattern,
     format: d.format,
     layout: layoutFor(d.format, d.layout),
     fields: readsPaths(d.format) ? suggestFields(d, caseFields) : {},

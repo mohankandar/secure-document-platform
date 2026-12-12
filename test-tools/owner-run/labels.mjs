@@ -8,6 +8,8 @@ export const REAL_KINDS = { SSN: 'SSN', 'Date of birth': 'DATE_OF_BIRTH', 'Bank 
   "Driver's license number": 'DRIVERS_LICENSE_NUMBER', 'Credit score': 'CREDIT_SCORE' };
 export const V6_KINDS = { ...REAL_KINDS, EIN: 'EIN', ITIN: 'ITIN', CVV: 'CVV', 'Passport number': 'PASSPORT_NUMBER',
   'Passport number (MRZ line)': 'PASSPORT_NUMBER', 'Date of birth (MRZ, YYMMDD)': 'DATE_OF_BIRTH',
+  // Task 0289 (owner 8 Dec 21:03): foreign national ID cards have their own kind; the card's zone line counts anywhere.
+  'National ID number': 'NATIONAL_ID_NUMBER', 'National ID number (MRZ line)': 'NATIONAL_ID_NUMBER',
   // Corrected v6 file (1 Dec): a labelled last four is covered while "Treat labeled last-four SSNs as sensitive" is on.
   'SSN (labelled last four; covered because "Treat labeled last-four SSNs as sensitive" is on)': 'SSN' };
 
