@@ -4,23 +4,29 @@ import { apiClient } from '../../api/client';
 import type { BusinessAdminConfiguration, CasePageSettings, BusinessReviewMode, ReportingConfiguration } from '../../types';
 import { Notice, Spinner } from '../atoms';
 import { onArrowKeys } from '../arrowKeys';
-import { SettingsCard, Toggle, Loading, useBusinessAdmin, SelectField, DurationField } from './shared';
+import { SettingsCard, Toggle, Loading, useBusinessAdmin, DurationField } from './shared';
 import { HOUR_UNITS, KEEP_AT_MOST_HOURS, MINUTE_UNITS, durationText, keepPeriodError } from './adminRules';
 import { ErrorBoundary, checked, isRecord } from '../failure';
 import useSWR from 'swr';
 import { RETENTION_WORDS, retentionPlaceholder, retentionValueError, type RetentionSettings } from '../exportRules';
 import { HelpTip } from './HelpTip';
+import KindsSection from './KindsSection';
+import { KINDS_WORDS } from './kindsRules';
 import { MAX_MINUTES_PER_PAGE, MIN_MINUTES_PER_PAGE, MINUTES_PER_PAGE_ERROR, TIME_SAVED_SETTING_IS_NEW, minutesPerPageError } from '../reports/timeSavedRules';
-import { SENSITIVE_TYPES, sensitiveTypeName, SENSITIVE_TYPES_HEADING, CATALOG_WORDS, SEARCHABLE_PAGES_WORDS, DOCUMENT_CONTEXT_WORDS, FINAL_CHECK_WORDS, SECOND_CHECK_WORDS, VISION_WORDS } from '../words';
+import { sensitiveTypeName, SEARCHABLE_PAGES_WORDS, DOCUMENT_CONTEXT_WORDS, FINAL_CHECK_WORDS, SECOND_CHECK_WORDS, VISION_WORDS } from '../words';
 import {
   MODE_WORDS, PRESETS, PREVIEW_WORDS, applyPreset, confirmWords, estimateQuery, estimateRunner, needsConfirm, presetOf, previewHeadline,
-  previewTiles, reviewChanged, saveLabel, setKeepLastFour, setPack, tunedOff, type ConfirmWords, type EstimateRunner, type PolicyEstimate,
+  previewTiles, reviewChanged, saveLabel, type ConfirmWords, type EstimateRunner, type PolicyEstimate,
 } from './policyRules';
 
 /** The one name for a sensitive type (words.ts), shared with Review, the case panel and Continue manually. */
 export const typeName = sensitiveTypeName;
 
 type SensitiveDataPolicy = BusinessAdminConfiguration['sensitiveDataPolicy'];
+
+/** Task 0322: the kinds list's answer, as far as this screen reads it. */
+const isKindsList = (v: unknown) => isRecord(v) && typeof v.listVersion === 'string' && Array.isArray(v.kinds)
+  && Array.isArray(v.groups) && Array.isArray(v.presets);
 
 /** The estimate is used for the confirm step only when it answers for these saved and edited values. */
 const estimateKey = (saved: SensitiveDataPolicy, draft: SensitiveDataPolicy) =>
@@ -33,11 +39,8 @@ const estimateKey = (saved: SensitiveDataPolicy, draft: SensitiveDataPolicy) =>
 function SensitiveDataCard({ data, mutate, entityName }: { data: BusinessAdminConfiguration; mutate: (d: BusinessAdminConfiguration) => unknown; entityName: string }) {
   const sdp = data.sensitiveDataPolicy;
   const savedPreset = presetOf(sdp.reviewMode, sdp.autoRedactThreshold);
-  const unsupported = sdp.enabledEntityTypes.filter((t) => !SENSITIVE_TYPES.some((s) => s.key === t));
   const catalog = data.redactionCatalog;
-  const locked = catalog ? catalog.kinds.filter((k) => k.locked).map((k) => k.key) : [];
-  // Without the catalog (an older server), the two new locked kinds are not offered as switches.
-  const listed = SENSITIVE_TYPES.filter((t) => catalog || (t.key !== 'CVV' && t.key !== 'PIN'));
+  const kinds = useSWR('GET /business-admin/kinds', () => checked('GET /business-admin/kinds', apiClient.getKindsList(), isKindsList));
   const radioName = useId();
   const saveButton = useRef<HTMLButtonElement>(null);
   const [runner] = useState(() => estimateRunner((query, signal) => apiClient.sensitiveDataPolicyEstimate(query, signal)));
@@ -83,14 +86,15 @@ function SensitiveDataCard({ data, mutate, entityName }: { data: BusinessAdminCo
         return mutate(await apiClient.updateSensitiveDataPolicy(d));
       }}
       footer={({ draft, dirty, saving, save, reset }) => {
-        const off = !dirty || saving || waiting;
+        // Task 0322: until the entity saves once, saving our suggestions as they are counts as its review.
+        const off = (!dirty && sdp.policyReviewed !== false) || saving || waiting;
         return (
           <>
-            <button type="button" className="cf-btn cf-sp-action" disabled={off} onClick={reset}>Reset</button>
+            <button type="button" className="cf-btn cf-sp-action" disabled={!dirty || saving || waiting} onClick={reset}>Reset</button>
             {/* aria-disabled, not disabled, so focus can come back here after the confirm step. */}
             <button ref={saveButton} type="button" className="cf-btn cf-sp-action" data-variant="solid" aria-disabled={off || undefined}
               aria-busy={waiting || undefined} onClick={() => { if (!off) void requestSave(draft, save, reset); }}>
-              {saving && <Spinner label="Saving" />}{waiting ? 'Working out…' : saveLabel(sdp, draft)}
+              {saving && <Spinner label="Saving" />}{waiting ? 'Working out…' : sdp.policyReviewed === false && !reviewChanged(sdp, draft) ? KINDS_WORDS.saveFirst : saveLabel(sdp, draft)}
             </button>
           </>
         );
@@ -100,6 +104,7 @@ function SensitiveDataCard({ data, mutate, entityName }: { data: BusinessAdminCo
         const chosen = presetOf(d.reviewMode, d.autoRedactThreshold);
         return (
         <fieldset className="cf-sp-lock" disabled={waiting}>
+          {sdp.policyReviewed === false && <Notice tone="mark">{KINDS_WORDS.reviewNotice}</Notice>}
           <fieldset className="cf-ad-fieldset" aria-labelledby={`${radioName}-presets`}>
             <legend className="cf-ad-title"><span id={`${radioName}-presets`}>How much should a person check?</span><HelpTip topic="presets" /></legend>
             <div className="cf-sp-presets">
@@ -145,71 +150,15 @@ function SensitiveDataCard({ data, mutate, entityName }: { data: BusinessAdminCo
           </details>
           <div className="cf-sp-section">
           <h3 className="cf-sp-heading">What is redacted <span>· not changed by presets</span></h3>
-          {catalog && (
-            <fieldset className="cf-ad-fieldset">
-              <legend>{CATALOG_WORDS.packsHeading}</legend>
-              <div className="cf-ad-list">
-                {catalog.packs.map((pack) => {
-                  const on = (d.enabledPacks ?? []).includes(pack.key);
-                  const off = on ? tunedOff(d, pack, locked) : [];
-                  const suggested = on ? (pack.suggestedKinds ?? []).filter((k) => !d.enabledEntityTypes.includes(k)) : [];
-                  return (
-                    <div key={pack.key}>
-                      <Toggle label={pack.name} hint={`${pack.covers} ${CATALOG_WORDS.notCovered} ${pack.notCovered}`} checked={on}
-                        onChange={(v) => set(setPack(d, pack, v))} />
-                      {off.length > 0 && <p className="cf-ad-hint cf-ad-pack-off">{CATALOG_WORDS.tunedOff} {off.map(typeName).join(', ')}</p>}
-                      {suggested.length > 0 && <p className="cf-ad-hint cf-ad-pack-off">{CATALOG_WORDS.suggested} {suggested.map(typeName).join(', ')}</p>}
-                    </div>
-                  );
-                })}
-              </div>
-              <p className="cf-ad-hint">{CATALOG_WORDS.packsHint}</p>
-            </fieldset>
-          )}
-          <fieldset className="cf-ad-fieldset">
-            <legend>{SENSITIVE_TYPES_HEADING} <span className="cf-muted">({d.enabledEntityTypes.length})</span></legend>
-            <div className="cf-ad-chips">
-              {[...listed.map((s) => s.key), ...unsupported].map((t) => {
-                const on = d.enabledEntityTypes.includes(t);
-                if (locked.includes(t)) {
-                  // Focusable, so its state can be read; it does nothing.
-                  return <button key={t} type="button" aria-pressed={on || d.lockedItemsOn !== false} aria-disabled="true" className="cf-ad-chip" data-locked="">{typeName(t)} ({d.lockedItemsOn === false ? CATALOG_WORDS.lockedSoon : CATALOG_WORDS.locked})</button>;
-                }
-                const meta = SENSITIVE_TYPES.find((s) => s.key === t);
-                return (
-                  <button key={t} type="button" aria-pressed={on} className="cf-ad-chip" title={meta?.detects}
-                    onClick={() => set({ ...d, enabledEntityTypes: on ? d.enabledEntityTypes.filter((x) => x !== t) : [...d.enabledEntityTypes, t] })}>
-                    {typeName(t)}{!meta && ' (not supported)'}
-                  </button>
-                );
-              })}
-            </div>
-            <dl className="cf-ad-defs">
-              {listed.map((s) => <div key={s.key}><dt>{s.name}</dt><dd>{s.detects}</dd></div>)}
-            </dl>
-            <p className="cf-ad-hint">
-              Detection works on single values, not document types. Each finding blacks out only that value, signature or
-              photo on the page. A copy of a driver’s license, for example, is not blacked out as a whole: its number is found
-              only when Driver’s license number is on, and an SSN or date of birth printed on it is found like any other.
-            </p>
-            {catalog && <p className="cf-ad-hint">{CATALOG_WORDS.lockedHint}</p>}
-            {catalog && d.lockedItemsOn === false && <Notice tone="mark">{CATALOG_WORDS.lockedPending}</Notice>}
-            {unsupported.length > 0 && <p className="cf-ad-warn">{unsupported.map(typeName).join(', ')} {unsupported.length === 1 ? 'is' : 'are'} not acted on by the detection engine. Turn {unsupported.length === 1 ? 'it' : 'them'} off to keep the policy accurate.</p>}
-            {d.enabledEntityTypes.length === 0 && <p className="cf-ad-warn">Enable at least one category. The policy cannot be saved empty.</p>}
-          </fieldset>
-          {catalog && (
-            <fieldset className="cf-ad-fieldset">
-              <legend>{CATALOG_WORDS.styleHeading}</legend>
-              <p className="cf-ad-hint">{CATALOG_WORDS.styleHint}</p>
-              <div className="cf-ad-grid">
-                {catalog.kinds.filter((k) => k.lastFourAllowed && d.enabledEntityTypes.includes(k.key)).map((k) => (
-                  <SelectField key={k.key} label={typeName(k.key)} value={(d.keepLastFourKinds ?? []).includes(k.key) ? 'KEEP_LAST_FOUR' : 'REMOVE_FULLY'}
-                    options={[['REMOVE_FULLY', CATALOG_WORDS.removeFully], ['KEEP_LAST_FOUR', CATALOG_WORDS.keepLastFour]] as ['REMOVE_FULLY' | 'KEEP_LAST_FOUR', string][]}
-                    onChange={(v) => set(setKeepLastFour(d, k.key, v === 'KEEP_LAST_FOUR'))} />
-                ))}
-              </div>
-            </fieldset>
-          )}
+          {/* Task 0322: presets and kinds drawn from the kinds list; without it no kind can be changed (fail closed). */}
+          {kinds.data ? <KindsSection list={kinds.data} values={d} set={set} />
+            : <Loading error={kinds.error} retry={() => kinds.mutate()} label="What is redacted" request="GET /business-admin/kinds" />}
+          {d.enabledEntityTypes.length === 0 && <p className="cf-ad-warn">Enable at least one category. The policy cannot be saved empty.</p>}
+          <p className="cf-ad-hint">
+            Detection works on single values, not document types. Each finding blacks out only that value, signature or
+            photo on the page. A copy of a driver’s license, for example, is not blacked out as a whole: its number is found
+            only when Driver’s license number is on, and an SSN or date of birth printed on it is found like any other.
+          </p>
           <Toggle label="Treat labeled last-four SSNs as sensitive" hint="When on, a last-four value is also redacted, but only when it is explicitly labeled SSN." checked={d.maskSsnLastFour} disabled={!d.enabledEntityTypes.includes('SSN')} onChange={(v) => set({ ...d, maskSsnLastFour: v })} />
           <Toggle label={SEARCHABLE_PAGES_WORDS.label} hint={SEARCHABLE_PAGES_WORDS.hint} checked={d.searchableRedactedPages !== false} onChange={(v) => set({ ...d, searchableRedactedPages: v })} />
           <Toggle label={VISION_WORDS.label} hint={VISION_WORDS.hint} checked={d.visionEnabled !== false} onChange={(v) => set({ ...d, visionEnabled: v })} />

@@ -129,7 +129,8 @@ public final class IntegrationConnectionService {
                     input.direction(), input.providerType(), input.authenticationType(), input.clientPrincipal(), input.endpoint(),
                     input.fileShareRoot(), input.secretReference(), input.timeoutSeconds(), input.retryMaxAttempts(), input.incompleteWindowHours(), input.maxDocumentsPerIntake(), input.maxPdfSizeBytes(), input.maxPdfPages(),
                     input.pollingScheduleType(), input.pollingIntervalMinutes(), input.pollingLocalTime(), input.pollingTimeZone(), input.pollingBatchLimit(),
-                    input.acknowledgementMode(), input.enabled(), Instant.now(clock)), input.destination());
+                    input.acknowledgementMode(), input.enabled(), Instant.now(clock))
+                    .withClientCertificateAlso(Boolean.TRUE.equals(input.clientCertificateAlso())), input.destination());
         } catch (IllegalArgumentException e) {
             throw new ValidationException(LvErrorCode.CFG_001, e.getMessage());
         }
@@ -145,7 +146,10 @@ public final class IntegrationConnectionService {
                     input.providerType(), input.authenticationType(), input.clientPrincipal(), input.endpoint(), input.fileShareRoot(),
                     input.secretReference(), input.preserveSecretReference(), input.timeoutSeconds(), input.retryMaxAttempts(), input.incompleteWindowHours(), input.maxDocumentsPerIntake(), input.maxPdfSizeBytes(), input.maxPdfPages(),
                     input.pollingScheduleType(), input.pollingIntervalMinutes(), input.pollingLocalTime(), input.pollingTimeZone(), input.pollingBatchLimit(),
-                    input.acknowledgementMode(), Instant.now(clock)),
+                    input.acknowledgementMode(), Instant.now(clock))
+                    .withClientCertificateAlso(input.clientCertificateAlso() == null
+                            ? existing.clientCertificateAlso() && input.authenticationType() == existing.authenticationType()
+                            : input.clientCertificateAlso()),
                     input.destination() != null || input.purpose() != IntegrationPurpose.DOCUMENT_STORE_DELIVERY
                             ? input.destination() : existing.destination());
         } catch (IllegalArgumentException e) {
@@ -303,6 +307,12 @@ public final class IntegrationConnectionService {
                                                      com.securedoc.platform.domain.integration.DestinationSettings settings) {
         IntegrationConnection wanted = connection.withDestination(settings);
         checkedSecretReference(wanted);
+        // Task 0309: a polling source signing in with OAuth 2.0 needs its token address and client ID to be switched on.
+        if (wanted.purpose() == IntegrationPurpose.INGESTION_SOURCE
+                && wanted.authenticationType() == com.securedoc.platform.domain.integration.IntegrationAuthenticationType.OAUTH2_CLIENT_CREDENTIALS
+                && wanted.enabled() && settings == null) {
+            throw new ValidationException(LvErrorCode.CFG_003, "Enter the source's token address and client ID before switching it on");
+        }
         if (destinationProfiles == null || wanted.purpose() != IntegrationPurpose.DOCUMENT_STORE_DELIVERY) return wanted;
         if (settings == null) {
             if (!wanted.enabled()) return wanted;
@@ -359,9 +369,12 @@ public final class IntegrationConnectionService {
             com.securedoc.platform.domain.integration.DestinationSettings destination,
             /* Task 0110: host names allowed to be internal or plain http; null keeps the stored ones. */
             java.util.Set<String> allowedHosts,
+            /* Task 0309: also present the client certificate; null keeps the stored choice (false for a new one). */
+            Boolean clientCertificateAlso,
             /* Task 0310: a routed-document destination's checks; null keeps the stored ones. */
             com.securedoc.platform.domain.integration.DerivedDeliveryChecks derivedChecks) {
 
+        /** Before tasks 0309 and 0310. */
         public ConnectionInput(String name, String description, IntegrationPurpose purpose, IntegrationDirection direction,
                                IntegrationProviderType providerType, IntegrationAuthenticationType authenticationType,
                                String clientPrincipal, String endpoint, String fileShareRoot, String secretReference,
@@ -375,7 +388,7 @@ public final class IntegrationConnectionService {
             this(name, description, purpose, direction, providerType, authenticationType, clientPrincipal, endpoint, fileShareRoot,
                     secretReference, preserveSecretReference, timeoutSeconds, retryMaxAttempts, incompleteWindowHours,
                     maxDocumentsPerIntake, maxPdfSizeBytes, maxPdfPages, pollingScheduleType, pollingIntervalMinutes, pollingLocalTime,
-                    pollingTimeZone, pollingBatchLimit, acknowledgementMode, enabled, destination, allowedHosts, null);
+                    pollingTimeZone, pollingBatchLimit, acknowledgementMode, enabled, destination, allowedHosts, null, null);
         }
 
         public ConnectionInput(String name, String description, IntegrationPurpose purpose, IntegrationDirection direction,

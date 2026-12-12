@@ -32,13 +32,13 @@ public final class RoutingRuleService {
     public RoutingRule get(TenantId tenantId, UUID id){ return rules.findByTenantIdAndId(tenantId,id).orElseThrow(()->new NotFoundException("RoutingRule",id.toString())); }
     public RoutingRule create(TenantId tenantId, ActorId actorId, CorrelationId correlationId, RoutingRuleInput input){
         validate(tenantId,input,null); RoutingRule rule;
-        try { rule=RoutingRule.create(tenantId,input.destinationLabel(),input.markerType(),input.markerValue(),input.scanRegion(),input.destinationConnectionId(),input.enabled(),input.appliesTo()==null?com.securedoc.platform.domain.routing.RuleScope.LIVE_ONLY:input.appliesTo(),Instant.now()); }
+        try { rule=RoutingRule.create(tenantId,input.destinationLabel(),input.markerType(),input.markerValue(),input.scanRegion(),input.destinationConnectionId(),input.enabled(),input.appliesTo()==null?com.securedoc.platform.domain.routing.RuleScope.LIVE_ONLY:input.appliesTo(),Instant.now()).alsoToDocumentStore(Boolean.TRUE.equals(input.alsoToDocumentStore())); }
         catch(IllegalArgumentException e){throw new ValidationException(LvErrorCode.CFG_006, e.getMessage());}
         rules.save(rule); audit.recordSuccess(tenantId,actorId, AuditAction.ROUTING_RULE_CREATED,"RoutingRule",rule.id().toString(),correlationId,safe(rule)); return rule;
     }
     public RoutingRule update(TenantId tenantId, UUID id, ActorId actorId, CorrelationId correlationId, RoutingRuleInput input){
         RoutingRule rule=get(tenantId,id); validate(tenantId,input,id);
-        try { rule.update(input.destinationLabel(),input.markerType(),input.markerValue(),input.scanRegion(),input.destinationConnectionId(),input.enabled(),input.appliesTo()==null?rule.scope():input.appliesTo(),Instant.now()); }
+        try { rule.update(input.destinationLabel(),input.markerType(),input.markerValue(),input.scanRegion(),input.destinationConnectionId(),input.enabled(),input.appliesTo()==null?rule.scope():input.appliesTo(),Instant.now()); if(input.alsoToDocumentStore()!=null) rule.alsoToDocumentStore(input.alsoToDocumentStore()); }
         catch(IllegalArgumentException e){throw new ValidationException(LvErrorCode.CFG_006, e.getMessage());}
         rules.save(rule); audit.recordSuccess(tenantId,actorId,AuditAction.ROUTING_RULE_UPDATED,"RoutingRule",id.toString(),correlationId,safe(rule)); return rule;
     }
@@ -50,5 +50,5 @@ public final class RoutingRuleService {
         if(!c.enabled()) throw new ValidationException(LvErrorCode.CFG_006, "Routing rule destination must be enabled before it can be mapped");
         if(rules.existsDuplicate(tenantId,input.markerType(),input.markerValue(),input.scanRegion(),exclude)) throw new ValidationException(LvErrorCode.CFG_006, "A routing rule already exists for this marker and scan region");
     }
-    private String safe(RoutingRule r){ return "markerType="+r.markerType()+",scanRegion="+r.scanRegion()+",destinationLabel="+r.destinationLabel()+",enabled="+r.enabled()+",appliesTo="+r.scope(); }
+    private String safe(RoutingRule r){ return "markerType="+r.markerType()+",scanRegion="+r.scanRegion()+",destinationLabel="+r.destinationLabel()+",enabled="+r.enabled()+",appliesTo="+r.scope()+",alsoToDocumentStore="+r.alsoToDocumentStore(); }
 }

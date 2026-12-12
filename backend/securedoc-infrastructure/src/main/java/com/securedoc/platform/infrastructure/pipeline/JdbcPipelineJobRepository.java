@@ -542,6 +542,76 @@ public class JdbcPipelineJobRepository implements PipelineJobRepository {
         return jdbc.query(RELEASE_EXPIRED_OF_STAGES_SQL, params, JdbcPipelineJobRepository::map);
     }
 
+    /** The server process of a claim: the last part of {@code claim_owner} (a new id each time the workers start). */
+    private static final String PROCESS_OF = "substring(%s.claim_owner from '[^/]*$')";
+
+    /**
+     * Task 0301 (F2): see {@link PipelineJobRepository#releaseExpiredClaims(Set, ClaimRelease, int)}. {@code due}: an
+     * expired claim waits while another claim of its process is about to run out within {@code :togetherMs} (a stopped
+     * server's claims are released together). {@code withServer}: another claim of the process ran out within
+     * {@code :togetherMs} of it. A live process renews its other claims, so theirs lie a lease ahead and never count.
+     */
+    static final String RELEASE_EXPIRED_BLAMING_ALONE_SQL = """
+            WITH expired AS (
+                SELECT id, claim_until, %1$s AS process
+                  FROM pipeline_jobs e
+                 WHERE status = 'RUNNING' AND claim_until <= clock_timestamp() AND stage IN (:stages)
+                 ORDER BY claim_until
+                 LIMIT :limit
+                   FOR UPDATE SKIP LOCKED),
+            due AS (
+                SELECT x.* FROM expired x
+                 WHERE NOT EXISTS (SELECT 1 FROM pipeline_jobs o
+                                    WHERE o.status = 'RUNNING' AND o.id <> x.id AND %2$s = x.process
+                                      AND o.claim_until > clock_timestamp()
+                                      AND o.claim_until <= x.claim_until + (:togetherMs * interval '1 millisecond'))),
+            counted AS (
+                SELECT d.id,
+                       EXISTS (SELECT 1 FROM pipeline_jobs o
+                                WHERE o.status = 'RUNNING' AND o.id <> d.id AND %2$s = d.process
+                                  AND o.claim_until <= clock_timestamp()
+                                  AND o.claim_until >= d.claim_until - (:togetherMs * interval '1 millisecond')
+                                  AND o.claim_until <= d.claim_until + (:togetherMs * interval '1 millisecond'))
+                           AS with_server,
+                       (CASE WHEN j.last_detail LIKE 'CLAIM_EXPIRED_WITH_SERVER:%%'
+                             THEN coalesce(nullif(regexp_replace(j.last_detail, '[^0-9]', '', 'g'), '')::int, 0)
+                             ELSE 0 END) + 1 AS in_a_row,
+                       j.claim_expiries
+                  FROM due d JOIN pipeline_jobs j ON j.id = d.id),
+            decided AS (
+                SELECT id, with_server, in_a_row,
+                       CASE WHEN with_server THEN in_a_row >= :maxWithServer
+                            ELSE claim_expiries + 1 >= :maxAttempts END AS exhausted
+                  FROM counted)
+            UPDATE pipeline_jobs j
+               SET status = CASE WHEN d.exhausted THEN 'NEEDS_IT' ELSE 'READY' END,
+                   attempts = CASE WHEN d.with_server THEN j.attempts ELSE j.attempts + 1 END,
+                   claim_expiries = CASE WHEN d.with_server THEN j.claim_expiries ELSE j.claim_expiries + 1 END,
+                   last_lv_code = CASE WHEN d.exhausted THEN :exhaustedCode ELSE j.last_lv_code END,
+                   last_detail = CASE WHEN d.with_server THEN 'CLAIM_EXPIRED_WITH_SERVER:' || d.in_a_row
+                                      ELSE 'CLAIM_EXPIRED' END,
+                   claim_owner = NULL,
+                   claim_until = NULL,
+                   next_attempt_at = clock_timestamp(),
+                   updated_at = clock_timestamp()
+              FROM decided d
+             WHERE j.id = d.id
+            RETURNING j.*
+            """.formatted(PROCESS_OF.formatted("e"), PROCESS_OF.formatted("o"));
+
+    @Override
+    public List<PipelineJob> releaseExpiredClaims(Set<PipelineStage> stages, ClaimRelease rule, int limit) {
+        if (stages == null || stages.isEmpty()) return List.of();
+        var params = new MapSqlParameterSource()
+                .addValue("stages", stages.stream().map(Enum::name).toList())
+                .addValue("maxAttempts", rule.maxAttempts())
+                .addValue("maxWithServer", rule.maxWithServer())
+                .addValue("togetherMs", rule.together().toMillis())
+                .addValue("exhaustedCode", rule.exhaustedLvCode())
+                .addValue("limit", Math.max(1, limit));
+        return jdbc.query(RELEASE_EXPIRED_BLAMING_ALONE_SQL, params, JdbcPipelineJobRepository::map);
+    }
+
     @Override
     public void lockCaseGate(TenantId tenantId, PackageId packageId) {
         jdbc.query("SELECT pg_advisory_xact_lock(hashtextextended('lexavault.case-gate:' || :tenantId || ':' "
@@ -662,7 +732,7 @@ public class JdbcPipelineJobRepository implements PipelineJobRepository {
         var params = new MapSqlParameterSource().addValue("tenantId", tenantId.value())
                 .addValue("packageIds", packageIds.stream().map(PackageId::value).distinct().toList());
         return jdbc.query("SELECT " + COLUMNS + " FROM pipeline_jobs WHERE tenant_id = :tenantId"
-                + " AND package_id IN (:packageIds) AND stage IN ('EXPORT', 'SPLIT_EXPORT')"
+                + " AND package_id IN (:packageIds) AND stage IN ('EXPORT', 'SPLIT_EXPORT', 'SPLIT_STORE_EXPORT')"
                 + " ORDER BY queue_seq", params, JdbcPipelineJobRepository::map);
     }
 
@@ -717,7 +787,7 @@ public class JdbcPipelineJobRepository implements PipelineJobRepository {
         Map<UUID, Integer> counts = new HashMap<>();
         jdbc.query("SELECT destination_id, count(*) AS open_jobs FROM pipeline_jobs WHERE tenant_id = :tenantId"
                         + " AND destination_id IS NOT NULL AND status NOT IN ('DONE', 'STOPPED')"
-                        + " AND stage IN ('EXPORT', 'SPLIT_EXPORT') GROUP BY destination_id",
+                        + " AND stage IN ('EXPORT', 'SPLIT_EXPORT', 'SPLIT_STORE_EXPORT') GROUP BY destination_id",
                 new MapSqlParameterSource("tenantId", tenantId.value()),
                 rs -> { counts.put(rs.getObject("destination_id", UUID.class), rs.getInt("open_jobs")); });
         return counts;
@@ -728,7 +798,7 @@ public class JdbcPipelineJobRepository implements PipelineJobRepository {
         Map<UUID, Map<PipelineJobStatus, Integer>> counts = new HashMap<>();
         jdbc.query("SELECT destination_id, status, count(*) AS open_jobs FROM pipeline_jobs WHERE tenant_id = :tenantId"
                         + " AND destination_id IS NOT NULL AND status NOT IN ('DONE', 'STOPPED')"
-                        + " AND stage IN ('EXPORT', 'SPLIT_EXPORT') GROUP BY destination_id, status",
+                        + " AND stage IN ('EXPORT', 'SPLIT_EXPORT', 'SPLIT_STORE_EXPORT') GROUP BY destination_id, status",
                 new MapSqlParameterSource("tenantId", tenantId.value()),
                 rs -> {
                     counts.computeIfAbsent(rs.getObject("destination_id", UUID.class),

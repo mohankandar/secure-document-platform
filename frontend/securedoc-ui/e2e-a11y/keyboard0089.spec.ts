@@ -216,18 +216,17 @@ test.describe('0061 Case fields', () => {
 });
 
 test.describe('0062 Redaction catalog and packs', () => {
-  test('packs, locked items and styles: the whole screen; Space switches a pack; a locked item is read and does nothing', async ({ page }) => {
+  test('0322 presets and kinds: the whole screen; Space switches a preset and a kind; a coming preset is no Tab stop', async ({ page }) => {
     await catalog(page);
     await expectWalk(page);
     await top(page);
-    await tabTo(page, /^PCI DSS/, 60);
+    await tabTo(page, /^Card \(PCI DSS\)/, 60);
     await page.keyboard.press('Space');
-    await expect(page.getByRole('switch', { name: /^PCI DSS/ })).toBeChecked();
-    await tabTo(page, /locked|always/i, 40);
-    const before = await page.evaluate(() => document.activeElement!.getAttribute('aria-pressed'));
+    await expect(page.getByRole('switch', { name: /^Card \(PCI DSS\)/ })).toBeChecked();
+    await tabTo(page, /^EIN/, 60);
     await page.keyboard.press('Space');
-    expect(await page.evaluate(() => document.activeElement!.getAttribute('aria-pressed'))).toBe(before);
-    expect(await page.evaluate(() => document.activeElement!.getAttribute('aria-disabled'))).toBe('true');
+    await expect(page.getByRole('switch', { name: /^EIN/ })).toBeChecked();
+    await expect(page.getByRole('switch', { name: 'Health · Coming' })).toBeDisabled();
   });
 
   test('Send to review: one Tab stop, arrows choose', async ({ page }) => {

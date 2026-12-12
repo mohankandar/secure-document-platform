@@ -172,6 +172,10 @@ public enum AuditAction {
     INTEGRATION_CONNECTION_UPDATED,
     INTEGRATION_CONNECTION_ENABLED,
     INTEGRATION_CONNECTION_DISABLED,
+    /** Task 0309: a connection's client certificate added, switched, scheduled or discarded (state and fingerprint only). */
+    INTEGRATION_CLIENT_CERTIFICATE_CHANGED,
+    /** Task 0309: a connection's client certificate ends within 30, 7 or 1 days, or has ended (one record each). */
+    INTEGRATION_CLIENT_CERTIFICATE_EXPIRING,
     POLLING_RUN_STARTED,
     POLLING_RUN_COMPLETED,
     POLLING_RUN_FAILED,
@@ -210,6 +214,10 @@ public enum AuditAction {
     ROUTING_ATTENTION_REQUIRED,
     /** Task 0307 (R12): a migration case's split routing left out live-only rules (cycle and count only). */
     ROUTING_SKIPPED_MIGRATION,
+    /** Task 0312 (R13): a cycle's splits also go to the document store (cycle, split and rule counts only). */
+    SPLIT_STORE_EXPORT_QUEUED,
+    /** Task 0312 (R13): the splits of a cycle reached the document store (cycle and counts only). */
+    SPLIT_STORE_EXPORTED,
     /** Task 0307 (R12): an admin set an intake source to LIVE or MIGRATION (old and new type, the source kind). */
     SOURCE_INTAKE_TYPE_CHANGED,
     /** Task 0308 (R11): an admin uploaded a migration work list (counts and settings only, never a contract number). */

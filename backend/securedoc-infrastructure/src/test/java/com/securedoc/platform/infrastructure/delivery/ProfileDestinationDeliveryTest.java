@@ -106,6 +106,31 @@ class ProfileDestinationDeliveryTest {
         assertTrue(noted.stream().noneMatch(n -> n.contains("LN-1") || n.contains("M-77") || n.contains("token-")), "no value in the progress");
     }
 
+    /** Task 0312 (Q6 a): a profile that lists documentKind (MAIN, SPLIT) is told which document is a split. */
+    @Test
+    void aProfileThatListsTheDocumentKindIsToldWhichIsASplit() throws Exception {
+        Path file = folder.resolve("archive.json");
+        Files.writeString(file, Files.readString(file)
+                .replace("\"X-Archive-Level\": \"{doc.attr.sensitivityLevel}\"", "\"X-Archive-Level\": \"{doc.attr.documentKind}\"")
+                .replace("{\"name\": \"sensitivityLevel\",", "{\"name\": \"documentKind\", \"values\": [\"MAIN\", \"SPLIT\"], \"default\": \"MAIN\"},\n    {\"name\": \"sensitivityLevel\","));
+        var items = List.of(item("doc-a", SensitivityLevel.STANDARD), split("split-1"));
+
+        adapter(true).deliverBatch(batch(items, SensitivityLevel.STANDARD, null, allFields()));
+
+        assertEquals("MAIN", archive.levels.get("doc-a"));
+        assertEquals("SPLIT", archive.levels.get("split-1"));
+    }
+
+    /** Task 0312 (Q6 a): a profile without documentKind gets the split as one more document of the case. */
+    @Test
+    void aProfileWithoutTheDocumentKindGetsTheSplitAsOneMoreDocument() {
+        adapter(true).deliverBatch(batch(List.of(item("doc-a", SensitivityLevel.STANDARD), split("split-1")),
+                SensitivityLevel.STANDARD, null, allFields()));
+
+        assertEquals(Set.of("doc-a", "split-1"), archive.files.keySet());
+        assertEquals("STANDARD", archive.levels.get("split-1"));
+    }
+
     @Test
     void theOrderOfTheBatchDoesNotChangeTheCall() {
         var a = item("doc-a", SensitivityLevel.STANDARD);
@@ -533,6 +558,12 @@ class ProfileDestinationDeliveryTest {
             }
             @Override public void progressed(String progress) { noted.add(progress); }
         };
+    }
+
+    private static DeliveryPort.DeliveryItem split(String id) {
+        byte[] pdf = ("%PDF-" + id).getBytes();
+        return new DeliveryPort.DeliveryItem(DocumentId.generate(), id, id + ".pdf", () -> new ByteArrayInputStream(pdf), pdf.length,
+                "application/pdf", "SHA-256", ArchiveServer.sha(pdf), SensitivityLevel.STANDARD, true);
     }
 
     private static DeliveryPort.DeliveryItem item(String id, SensitivityLevel level) {

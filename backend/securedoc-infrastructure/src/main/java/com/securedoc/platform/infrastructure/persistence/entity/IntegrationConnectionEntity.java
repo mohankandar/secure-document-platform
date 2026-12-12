@@ -35,6 +35,10 @@ public class IntegrationConnectionEntity {
     /** Migration 089 (task 0110): host names allowed to be internal or plain http, comma-separated; null: none. */
     @Column(name = "allowed_hosts", length = 2000)
     private String allowedHosts;
+
+    /** Migration 117 (task 0309): also present the client certificate together with the sign-in type. */
+    @Column(name = "client_certificate_also", nullable = false)
+    private boolean clientCertificateAlso;
     @Column(name = "file_share_root", length = 1000)
     private String fileShareRoot;
     @Column(name = "secret_reference", length = 500)
@@ -105,6 +109,8 @@ public class IntegrationConnectionEntity {
     public void setEndpoint(String endpoint) { this.endpoint = endpoint; }
     public String getAllowedHosts() { return allowedHosts; }
     public void setAllowedHosts(String allowedHosts) { this.allowedHosts = allowedHosts; }
+    public boolean isClientCertificateAlso() { return clientCertificateAlso; }
+    public void setClientCertificateAlso(boolean clientCertificateAlso) { this.clientCertificateAlso = clientCertificateAlso; }
     public String getFileShareRoot() { return fileShareRoot; }
     public void setFileShareRoot(String fileShareRoot) { this.fileShareRoot = fileShareRoot; }
     public String getSecretReference() { return secretReference; }

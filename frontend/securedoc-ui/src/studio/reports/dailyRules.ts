@@ -62,7 +62,7 @@ export const pages = (n: number) => count(n, 'page', 'pages');
  * null when nothing came for a case already there.
  */
 /** Task 0310 (R14): routed documents by where they stand; null when there were none. */
-export function routedText(r: { delivered: number; retrying: number; maybeReceived: number; needsIt: number; reconciled: number } | null | undefined): string | null {
+export function routedText(r: { delivered: number; retrying: number; maybeReceived: number; needsIt: number; reconciled: number; storeSent?: number; storeWaiting?: number; storeFailed?: number } | null | undefined): string | null {
   if (!r) return null;
   const parts = [
     r.delivered && `${r.delivered.toLocaleString('en-US')} delivered`,
@@ -71,7 +71,14 @@ export function routedText(r: { delivered: number; retrying: number; maybeReceiv
     r.needsIt && `${r.needsIt.toLocaleString('en-US')} could not be sent (with IT)`,
     r.reconciled && `${r.reconciled.toLocaleString('en-US')} closed by IT`,
   ].filter(Boolean);
-  return parts.length ? `Routed documents: ${parts.join(' · ')}.` : null;
+  if (!parts.length) return null;
+  // Task 0312 (R13): of these, the splits also sent to the document store, said only when there were some.
+  const store = [
+    r.storeSent && `${r.storeSent.toLocaleString('en-US')} in the store`,
+    r.storeWaiting && `${r.storeWaiting.toLocaleString('en-US')} on their way`,
+    r.storeFailed && `${r.storeFailed.toLocaleString('en-US')} not sent (with IT)`,
+  ].filter(Boolean);
+  return `Routed documents: ${parts.join(' · ')}.${store.length ? ` Also sent to the document store: ${store.join(' · ')}.` : ''}`;
 }
 
 export function versionsText(v: { laterBatches: number; newVersions: number; skippedCopies: number } | null | undefined): string | null {

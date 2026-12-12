@@ -137,6 +137,37 @@ public final class BusinessAdminConfigurationService {
         return new BusinessAdminConfiguration(identifiers, policy, lifecyclePolicy, reportingConfiguration);
     }
 
+    /** Task 0322 Q2: the audit detail's mark on the settings changelog 121 kept for an entity that never saved. */
+    public static final String KEPT_AT_UPGRADE = "reason=kept-at-upgrade";
+    private static final String SYSTEM_ACTOR = "00000000-0000-0000-0000-000000000000";
+
+    private com.securedoc.platform.application.port.out.AuditQueryPort auditQuery;
+
+    /** Task 0322 Q2: reads the policy's audit history, to tell settings kept at upgrade from a person's save. */
+    public BusinessAdminConfigurationService withAuditQuery(com.securedoc.platform.application.port.out.AuditQueryPort auditQuery) {
+        this.auditQuery = auditQuery;
+        return this;
+    }
+
+    /**
+     * Task 0322: whether a person has saved the entity's sensitive-data policy (else the screen asks for a review).
+     * Q2: settings stored at upgrade for an entity that never saved (changelog 121) don't count until a person saves.
+     */
+    public boolean policyReviewed(TenantId tenantId) {
+        if (policyRepository.findByTenantId(tenantId).isEmpty()) return false;
+        if (auditQuery == null) return true;
+        var records = auditQuery.findByFilter(new com.securedoc.platform.application.audit.query.AuditRecordFilter(tenantId,
+                AuditAction.SENSITIVE_DATA_POLICY_CHANGED.name(), null, null, null, null, null, null, null, 5000, true));
+        boolean kept = records.stream().anyMatch(r -> SYSTEM_ACTOR.equals(r.actorId())
+                && r.detail() != null && r.detail().contains(KEPT_AT_UPGRADE));
+        return !kept || records.stream().anyMatch(r -> !SYSTEM_ACTOR.equals(r.actorId()));
+    }
+
+    /** Task 0322 Q2: the audit detail changelog 121 writes, word for word (its test compares them). */
+    public static String keptAtUpgradeDetail(TenantRedactionPolicy policy) {
+        return sensitiveDataPolicyChangeDetail(policy, null) + ", " + KEPT_AT_UPGRADE;
+    }
+
     /** Task 0061: the entity's case fields, in one transaction of the caller. */
     public List<FieldDefinition> updateIdentifiers(TenantId tenantId, ActorId actorId, CorrelationId correlationId,
                                                    List<CaseFieldSettings.Input> requested) {

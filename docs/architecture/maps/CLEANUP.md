@@ -418,7 +418,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: `TenantRedactionPolicy.lockedItemsOn` / `locked_items_on` (API always sends true; screen branches for false never show; DTO comment out of date)
 - Label: STORED_VALUE (map kind: DOES NOTHING). Sources: 01 rules, 08 #4.
-- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/business/TenantRedactionPolicy.java:21-22`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/controller/BusinessAdminController.java:206-207`, `frontend/securedoc-ui/src/studio/admin/PolicyArea.tsx:176`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/dto/BusinessAdminConfigurationResponse.java:71`. Column and DTO field are contracts.
+- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/business/TenantRedactionPolicy.java:21-22`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/controller/BusinessAdminController.java:206-207`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/dto/BusinessAdminConfigurationResponse.java:71`. Column and DTO field are contracts.
 - Review 2026-11-29: column `locked_items_on` is stored and the DTO field is in the REST response (`BusinessAdminConfigurationResponse.java:71`). Needs a migration and an API change.
 
 ### CL-027

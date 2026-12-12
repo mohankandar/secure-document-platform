@@ -94,6 +94,7 @@ public final class DerivedRoutingService implements ProcessDerivedRoutingUseCase
         boolean byJob=splitExportScheduler!=null;
         try{
             for(Document document:packageDocuments) processDocumentRecordingFailure(packageId,tenantId,exportCycle,document,active,byJob,correlationId);
+            if(byJob) queueStorePart(packageId,tenantId,exportCycle,active,correlationId);
         }finally{
             StructuredLogContext.info(log,"DERIVED_ROUTING_COMPLETED",Map.of(
                     "exportCycle",exportCycle,
@@ -102,6 +103,21 @@ public final class DerivedRoutingService implements ProcessDerivedRoutingUseCase
                     "durationMs",elapsedMillis(startedNanos),
                     "status","COMPLETED"),"Derived routing completed");
         }
+    }
+    /**
+     * Task 0312 (R13): when a rule that also sends to the document store cut splits in this cycle, one more job sends
+     * them to the case's main destination, after routing. The main export is already done and never waits for it.
+     */
+    private void queueStorePart(PackageId packageId,TenantId tenantId,int exportCycle,List<RoutingRule> active,CorrelationId correlationId){
+        java.util.Set<java.util.UUID> storeRules=new java.util.HashSet<>();
+        for(RoutingRule r:active) if(r.alsoToDocumentStore()) storeRules.add(r.id());
+        if(storeRules.isEmpty()) return;
+        long splits=deliveries.findByTenantIdAndPackageId(tenantId,packageId).stream()
+                .filter(d->d.exportCycle()==exportCycle&&d.artifactId()!=null&&storeRules.contains(d.routingRuleId())).count();
+        if(splits==0) return;
+        splitExportScheduler.queueSplitStoreExport(tenantId,packageId,exportCycle,correlationId);
+        audit.recordSuccess(tenantId,SYSTEM_ACTOR,AuditAction.SPLIT_STORE_EXPORT_QUEUED,"DocumentPackage",packageId.toString(),correlationId,
+                "Splits also sent to the document store: cycle="+exportCycle+", splits="+splits+", rules="+storeRules.size());
     }
     /**
      * Task 0023 (C4, #181/#190): one document's routing failure no longer escapes unrecorded. It becomes an

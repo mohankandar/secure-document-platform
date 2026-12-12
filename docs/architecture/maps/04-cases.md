@@ -103,7 +103,7 @@ Case panel History → `POST /packages/{id}/documents/{doc}/link-as-version` (FI
 - **Sensitive case-field values hidden in lists; on case detail only for allowed roles** — Task 0061. `ListPackagesQueryService.java:58-63`, `GetPackageQueryService.java:20-30`. IN USE. Test: no unit test in this area found; covered elsewhere per 0104 report (`CaseFieldsAppPostgresTest`, unsure).
 - **Stop reason code on the list** — Task 0038/0071. `ListPackagesQueryService.java:46-55`. IN USE. Test: ListPackagesStopReasonTest.
 - **Empty-case expiry** — Task 0111, 0108. F7. IN USE. Test: EmptyCaseExpiryServiceTest (3), IntakeSchedulerFailureLoggingTest (scheduler logs failures).
-- **Cases-page settings (amber/red waiting, expiry days)** — Task 0108 addendum 2, 0111 q1. `app/casepage/CasePageSettings.java:9-31`, `CasePageSettingsService.java:38-75`. Save with no change writes nothing (`:50`). IN USE (`studio/admin/PolicyArea.tsx:592`). Test: CasePageSettingsServiceTest, CasePageSettingsControllerTest, CasePageSettingsStorePostgresTest.
+- **Cases-page settings (amber/red waiting, expiry days)** — Task 0108 addendum 2, 0111 q1. `app/casepage/CasePageSettings.java:9-31`, `CasePageSettingsService.java:38-75`. Save with no change writes nothing (`:50`). IN USE (`studio/admin/PolicyArea.tsx:541`). Test: CasePageSettingsServiceTest, CasePageSettingsControllerTest, CasePageSettingsStorePostgresTest.
 - **View menu per person (sort, order, columns ≤40, density)** — Task 0108. `app/caseview/CaseViewService.java:25-98`, `CaseViewSettings.java:22-25`; columns = displayable case fields + received/uploaded/source; sort = received/waitingLongest/priority/primary field. Fail closed on save, lenient on read. IN USE (`studio/caseView.ts:43`). Test: CaseViewServiceTest (6), CaseViewControllerTest, CaseViewStorePostgresTest.
 - **Reprocess ("Process again")** — F8. IN USE. Test: ReprocessPackageServiceTest (2), IntakeStoppedByLicenceTest `noFinishedCaseIsProcessedAgain`.
 - **Lifecycle summary on case panel ("files deleted, why")** — Task 0115. `PackageLifecycleService.java:566-588`. IN USE (`studio/data.ts:212-216`). Test: PackageLifecycleDashboardRetentionTest `aDeliveredCaseSaysDeliveredFilesDeletedAfterItsKeepPeriod`.
@@ -131,7 +131,7 @@ Case panel History → `POST /packages/{id}/documents/{doc}/link-as-version` (FI
 | POST /packages/{id}/dashboard-hide | PackageDashboardController.java:33 | Hide a COMPLETED case | none in frontend/scripts/test-tools (search above) | NOT CALLED by product UI (doc §7 says "only the API and the older screens" — older screens removed, 0117) |
 | POST /bulk-approval/offer, /bulk-approval | BulkApprovalController.java:36, 45 | Bulk approval | BulkApprove.tsx:45 | IN USE |
 | GET/PUT /me/case-view | CaseViewController.java:33, 41 | View menu | caseView.ts:43 | IN USE |
-| GET/PUT /business-admin/case-page-settings | CasePageSettingsController.java:45, 53 | Entity settings | PolicyArea.tsx:592 | IN USE |
+| GET/PUT /business-admin/case-page-settings | CasePageSettingsController.java:45, 53 | Entity settings | PolicyArea.tsx:541 | IN USE |
 | Job: EmptyCaseExpiryScheduler | api/lifecycle/EmptyCaseExpiryScheduler.java:38 | Close empty cases | Spring schedule, one server at a time (0273) | IN USE |
 | Border: /packages/{id}/process, /finalize | PackageWorkflowController.java:55, 81 | Old trigger/finalize (processing map) | install-proof, owner-run scripts | not mapped here |
 | Border: /export-jobs/resend ("Send again") | api/pipeline/ExportJobController.java:51, 60 | Export map | client.ts:734-739 | — |

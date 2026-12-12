@@ -21,7 +21,7 @@ export default function DestinationFields({ value, auth, profiles, unavailable, 
   const mappingProblem = parseMapping(mapping).problem;
   return <>
     <div className="cf-ad-span">
-      <SelectField label="Destination’s profile" value={value.profileFile} options={profileOptions(profiles, value.profileFile)}
+      <SelectField label="Destination’s profile" value={value.profileFile ?? ''} options={profileOptions(profiles, value.profileFile ?? '')}
         onChange={(v) => set({ profileFile: v })}
         hint="A file the destination’s owner publishes. Put it in LexaVault’s profile folder; it says how the destination works." />
       {unavailable && <Notice tone="danger">The profiles couldn’t be read. Try again.</Notice>}

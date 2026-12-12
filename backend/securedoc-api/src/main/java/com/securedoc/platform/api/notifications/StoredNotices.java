@@ -156,7 +156,7 @@ public class StoredNotices {
     /** Export jobs waiting for IT, per destination and code: the cases and since when. */
     static final String STUCK_EXPORTS_SQL = "select destination_id, last_lv_code, count(distinct package_id) as cases,"
             + " min(coalesce(first_failed_at, updated_at)) as since from pipeline_jobs where tenant_id = ?"
-            + " and stage in ('EXPORT', 'SPLIT_EXPORT') and status = 'NEEDS_IT' and last_lv_code is not null"
+            + " and stage in ('EXPORT', 'SPLIT_EXPORT', 'SPLIT_STORE_EXPORT') and status = 'NEEDS_IT' and last_lv_code is not null"
             + " group by destination_id, last_lv_code";
     /** Failed cases not delivered, not closed and not deleted, per stage and reason of their open incident. */
     static final String STUCK_PROCESSING_SQL = "select i.stage, i.reason_code, count(distinct i.package_id) as cases,"
@@ -168,7 +168,7 @@ public class StoredNotices {
             + " group by i.stage, i.reason_code";
     /** The stuck cases, each once (a case may wait on an export and on a processing failure). */
     static final String STUCK_CASES_SQL = "select count(*) from (select package_id from pipeline_jobs where tenant_id = ?"
-            + " and stage in ('EXPORT', 'SPLIT_EXPORT') and status = 'NEEDS_IT' and last_lv_code is not null"
+            + " and stage in ('EXPORT', 'SPLIT_EXPORT', 'SPLIT_STORE_EXPORT') and status = 'NEEDS_IT' and last_lv_code is not null"
             + " union select i.package_id from processing_incidents i"
             + " join document_packages p on p.id = i.package_id and p.tenant_id = i.tenant_id"
             + " left join package_lifecycles l on l.package_id = p.id"
@@ -223,6 +223,9 @@ public class StoredNotices {
     public void publishNew(TenantId entity, Notifier notifier) {
         each(entity, notifier, LexaVaultEvents.FILES_REJECTED, "INTAKE_REJECTED", "/admin/audit");
         each(entity, notifier, LexaVaultEvents.POLICY_CHANGED, "SENSITIVE_DATA_POLICY_CHANGED", "/admin/policy");
+        // Task 0309: one message per client certificate and threshold (30, 7, 1 days, ended); the job records each once.
+        each(entity, notifier, LexaVaultEvents.CERTIFICATE_EXPIRING, "INTEGRATION_CLIENT_CERTIFICATE_EXPIRING",
+                "/admin/integrations");
     }
 
     private void each(TenantId entity, Notifier notifier, EventTypeId type, String action, String link) {

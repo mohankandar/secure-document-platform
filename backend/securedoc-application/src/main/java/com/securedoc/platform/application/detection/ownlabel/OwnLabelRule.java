@@ -1006,6 +1006,14 @@ public final class OwnLabelRule {
                                     boolean charactersUnsure, PageWords previousPage) {
         List<PageWord> value = page.wordsAt(place);
         if (value.isEmpty() || kind == null) return new Evidence(null, shape, null, charactersUnsure);
+        // Task 0324 (owner's test 9 Dec, TS-611209): a value on a turned line (a margin note at 90°) is read on that line
+        // set upright, as a straight row: its label before or after it on the line. Nothing else of the page labels it.
+        TurnedLine.Upright turned = TurnedLine.of(page, value);
+        if (turned != null) {
+            page = turned.page();
+            value = turned.value();
+            previousPage = null;
+        }
         Found found = sameRowBefore(kind, page, value);
         if (found.labels.isEmpty()) {
             Found after = afterOnRow(page, value);

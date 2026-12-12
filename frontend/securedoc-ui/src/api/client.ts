@@ -10,6 +10,7 @@ import type {
   CaseExport, DestinationView as ExportDestinationView, NeedsIt, ReachabilityAlert, RetentionSettings, WaitingForYou,
 } from '../studio/exportRules';
 import type {
+  AddClientCertificateRequest, ClientCertificate, ClientCertificates, ClientCertificateTestResult,
   FinishPageResult,
   ReviewCasesPage,
   CasePageSettings,
@@ -97,6 +98,7 @@ import type {
   NotificationEventChange,
   NotificationItOverview,
   IntakeSettings,
+  KindsList,
 } from '../types';
 
 /** Task 0101: the longest a page preview may take before it is shown as failed. */
@@ -406,6 +408,31 @@ class ApiClient {
     return this.request(`/integrations/${connectionId}/polling/test-connection`, { method: 'POST' });
   }
 
+  /** Task 0309: a connection's client certificates. */
+  async listClientCertificates(connectionId: string): Promise<ClientCertificates> {
+    return this.request(`/integrations/${connectionId}/client-certificates`, { cache: 'no-store' });
+  }
+
+  async addClientCertificate(connectionId: string, body: AddClientCertificateRequest): Promise<ClientCertificate> {
+    return this.request(`/integrations/${connectionId}/client-certificates`, { method: 'POST', body: JSON.stringify(body) });
+  }
+
+  async switchClientCertificate(connectionId: string): Promise<ClientCertificate> {
+    return this.request(`/integrations/${connectionId}/client-certificates/switch`, { method: 'POST' });
+  }
+
+  async scheduleClientCertificate(connectionId: string, at: string): Promise<ClientCertificate> {
+    return this.request(`/integrations/${connectionId}/client-certificates/schedule`, { method: 'POST', body: JSON.stringify({ at }) });
+  }
+
+  async discardNextClientCertificate(connectionId: string): Promise<ClientCertificate> {
+    return this.request(`/integrations/${connectionId}/client-certificates/discard-next`, { method: 'POST' });
+  }
+
+  async testNextClientCertificate(connectionId: string): Promise<ClientCertificateTestResult> {
+    return this.request(`/integrations/${connectionId}/client-certificates/test-next`, { method: 'POST' });
+  }
+
   async runPollingNow(connectionId: string): Promise<PollingRun> {
     return this.request(`/integrations/${connectionId}/polling/run-now`, { method: 'POST' });
   }
@@ -447,6 +474,11 @@ class ApiClient {
 
   async deleteRoutingRule(ruleId: string): Promise<void> {
     await this.request(`/business-admin/routing-rules/${ruleId}`, { method: 'DELETE' });
+  }
+
+  /** Task 0322: the kinds list (task 0317): every kind, its group, our suggestion and the presets. */
+  async getKindsList(): Promise<KindsList> {
+    return this.request('/business-admin/kinds');
   }
 
   /** Task 0108: the entity's Cases-page settings (Business Admin): waiting-time colours and empty-case expiry. */

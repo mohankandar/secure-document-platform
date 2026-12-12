@@ -111,6 +111,13 @@ securedoc:
       # From this many waiting jobs the watched folder and polling check half as often and take half as much; from twice as
       # many a quarter, from four times as many an eighth.
       long-queue: ${SECUREDOC_INTAKE_PACING_LONG_QUEUE:200}
+    client-certificate:
+      # Task 0309b: the front end (proxy) checks a sender's client certificate and passes it on, URL-escaped PEM, in this
+      # header, on the two sender paths only. LexaVault reads the header only from these proxy addresses (single
+      # addresses or ranges such as 10.0.0.0/24, written as numbers, not names). Empty, the default: never read, and a
+      # request carrying the header is refused (LV-AUT-011).
+      trusted-proxies: ${SECUREDOC_INTAKE_CLIENT_CERTIFICATE_TRUSTED_PROXIES:}
+      header: ${SECUREDOC_INTAKE_CLIENT_CERTIFICATE_HEADER:X-Client-Cert}
   logging:
     environment: ${SECUREDOC_ENVIRONMENT:production}
     # Task 0273: this server's name. Empty: the host name and the port (host-8080), so servers on one machine differ.
@@ -298,6 +305,9 @@ securedoc:
       claim-lease-ms: ${SECUREDOC_STAGE_JOBS_CLAIM_LEASE_MS:120000}
       # Claims that may run out (a server stopping mid-job) before the case stops with LV-PRC-008.
       max-attempts: ${SECUREDOC_STAGE_JOBS_MAX_ATTEMPTS:3}
+      # Task 0301: claims that ran out together with the rest of their server (the server stopped), in a row, before
+      # LV-PRC-008. These use no attempt; max-attempts counts a claim that ran out alone (a job that hung).
+      max-claim-expiries: ${SECUREDOC_STAGE_JOBS_MAX_CLAIM_EXPIRIES:6}
       # Task 0067: the most workers per stage on this server (1 to 64). Empty: measured when the app starts.
       text-workers: ${SECUREDOC_STAGE_JOBS_TEXT_WORKERS:}
       find-workers: ${SECUREDOC_STAGE_JOBS_FIND_WORKERS:}
@@ -315,6 +325,8 @@ securedoc:
       retry-delay-ms: ${SECUREDOC_EXPORT_JOBS_RETRY_DELAY_MS:300000}
       # Claims that may run out (a server stopping mid-job) before LV-PRC-008.
       max-attempts: ${SECUREDOC_EXPORT_JOBS_MAX_ATTEMPTS:3}
+      # Task 0301: as stage-jobs.max-claim-expiries, for export jobs.
+      max-claim-expiries: ${SECUREDOC_EXPORT_JOBS_MAX_CLAIM_EXPIRIES:6}
       pause-after-failures: ${SECUREDOC_EXPORT_JOBS_PAUSE_AFTER_FAILURES:3}
       # A single failing case: the delays between tries (s, m, h), then IT. Rebuilt once before this retry.
       retry-schedule: ${SECUREDOC_EXPORT_JOBS_RETRY_SCHEDULE:5m,15m,1h,4h,12h}
