@@ -153,6 +153,17 @@ class OperationsLogLinesTest {
     }
 
     @Test
+    void task0328_theSettingsLineNamesTheTurnedLineCopiesSwitch() {
+        String byDefault = new OperationsLogLines(new MockEnvironment(), mock(PipelineJobRepository.class))
+                .startupSettingsLine();
+        assertTrue(byDefault.contains(" beforeReviewReading=off turnedLineCopies=off"), byDefault);
+        String on = new OperationsLogLines(new MockEnvironment()
+                .withProperty("securedoc.redaction.turned-line-copies.enabled", "true"), mock(PipelineJobRepository.class))
+                .startupSettingsLine();
+        assertTrue(on.contains(" turnedLineCopies=on"), on);
+    }
+
+    @Test
     void task0295_theSettingsLineNamesTheContextLayerSwitch() {
         String byDefault = new OperationsLogLines(new MockEnvironment(), mock(PipelineJobRepository.class))
                 .startupSettingsLine();
