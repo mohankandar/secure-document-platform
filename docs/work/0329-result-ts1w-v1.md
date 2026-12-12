@@ -229,3 +229,7 @@ Still with a person for lack of an own label (ts1w): DL 32, card 31, DOB 22, SSN
 | v6e | 0 | 0 |
 
 The v6 one, seen only now because switched-off kinds now count as must-nots: an ITIN on a loan application (`467370806426-01-urla.pdf` p1), ITIN switched off in v6. The clerk said SSN, and our own-label proof holds in the Tesseract reading (the form's caption is the SSN field's own label). Before the fix the scorer counted it as a true value (the key lists ITIN). For the design chat: either a wrong cover (an ITIN covered while ITIN is off) or correct (the form labels the field as the SSN's).
+
+### 0329d with the kind-by-shape rule (design chat 12 Dec 10:12)
+
+The value's own shape decides its kind before the label (`OwnLabelRule.kindOfValue`: a 9xx number is an ITIN, as the product's `ninesAreItins`), and a kind switched off is never covered. Re-decided with the same answers: **leaks 0 / 0 / 0 / 0, wrong covers 0 / 0 / 0 / 0** (ts1w / v6d / v6 / v6e), traps 15 of 15, ts1w still 117 of 306 settled. The rule touched 3 items, one per v6 set, each an SSN-labelled 9xx value now with a person (`KIND_OFF:ITIN`). Only v6's was a cover before (the wrong cover); v6d's and v6e's were already with a person.

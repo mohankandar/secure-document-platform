@@ -481,6 +481,18 @@ public class Proof {
             else if (anyUnreadable) why = "UNREADABLE";
             else if (named != null) {
                 d.put("clerkKind", named.name());
+                // Design chat 12 Dec 10:12: the value's own shape decides its kind (a 9xx number is an ITIN, as the
+                // product's ninesAreItins), then the label; covered only when that kind is switched on.
+                if (RULES_D) {
+                    ValuePlace place = ValuePlace.ofBox(t.box[0], t.box[1], t.box[2], t.box[3]);
+                    for (Reading r : readings.values()) {
+                        List<PageWord> at = r.page().wordsAt(place);
+                        if (at.isEmpty()) continue;
+                        EntityType byShape = OwnLabelRule.kindOfValue(named,
+                                String.join(" ", at.stream().map(PageWord::text).toList()));
+                        if (byShape != null && byShape != named) { d.put("kindByShape", byShape.name()); named = byShape; break; }
+                    }
+                }
                 if (!kindsOn.contains(named)) why = "KIND_OFF:" + named;
                 else {
                     String p = proof(named, t, readings);
