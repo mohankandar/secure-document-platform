@@ -44,6 +44,18 @@ Copy `install/cluster/nginx-lexavault.conf`, change the server name, the certifi
 `nginx -s reload`. It sends `/api/` to the API servers and everything else to the UI servers, sets `X-Forwarded-Proto`
 itself, takes uploads up to 60 MB and never repeats a POST on another server.
 
+**Senders' client certificates (optional, task 0309b).** A sender (push or scanner) can be asked for a client
+certificate as well as its sign-in token, never instead of it. nginx checks the certificate: put the CA bundle that
+signs the senders' certificates where `ssl_client_certificate` says and remove the `#` of that line and of
+`ssl_verify_client optional;`. nginx then passes a certificate it checked itself to the app in `X-Client-Cert`, on the two
+sender paths only; on every other path, and from outside, the header is cleared. Tell the app where nginx is:
+`SECUREDOC_INTAKE_CLIENT_CERTIFICATE_TRUSTED_PROXIES` (addresses or ranges, as numbers, for example `127.0.0.1` or
+`10.0.0.0/24`). Left empty (the default) the app never reads the header, and a request that carries it is refused
+(LV-AUT-011). The app works out the fingerprint and the dates from the certificate itself. Which certificates a
+connection accepts is set per connection (a later step: where they are kept waits for the owner's word); until then no
+connection asks for one, so nothing changes for senders. A refused certificate is LV-AUT-012, audited with its
+fingerprint only.
+
 **Is a server ready?** Ask each server directly, not through nginx:
 
 ```

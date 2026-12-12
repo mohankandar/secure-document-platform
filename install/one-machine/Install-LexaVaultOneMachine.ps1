@@ -95,6 +95,7 @@ foreach ($pair in @(@('database.ownerPasswordFile', $s.database.ownerPasswordFil
     if (-not (Test-File ([string]$pair[1]))) { Need "no file at $($pair[0])" }
 }
 if ($s.privateCaFile -and -not (Test-File ([string]$s.privateCaFile))) { Need 'no file at privateCaFile' }
+if ($s.front.senderCa -and -not (Test-File ([string]$s.front.senderCa))) { Need 'no file at front.senderCa' }
 if ($TrustStore -and -not (Test-File $TrustStore)) { Need 'no file at -TrustStore' }
 if ($TrustStore -and [string]$TrustStore -match "[;#']") { Refuse "-TrustStore's path holds ; or # or '" }
 if ($s.privateCaFile -and -not $TrustStore) { Note 'trustStore=NOT_GIVEN (a login system with a private certificate authority also needs -TrustStore: finding 1 of report 0282)' }
@@ -283,6 +284,7 @@ Step 'nginx: the Windows service LexaVaultNginx (procrun, exe mode; nginx -s qui
     Grant $layout.Ui 'NT SERVICE\LexaVaultNginx' '(OI)(CI)RX'
     Grant $layout.Nginx 'NT SERVICE\LexaVaultNginx' '(OI)(CI)M'
     foreach ($f in [string]$s.front.certificate, [string]$s.front.certificateKey) { Grant $f 'NT SERVICE\LexaVaultNginx' 'R' }
+    if ($s.front.senderCa) { Grant ([string]$s.front.senderCa) 'NT SERVICE\LexaVaultNginx' 'R' }
 }
 if (-not $NoStart) {
     $startOrder = @(); if ($s.reader) { $startOrder += 'LexaVaultReader' }

@@ -100,12 +100,21 @@ const ATTENTION = [{
 
 type Call = { method: string; path: string; search: string; body: Record<string, unknown> };
 
+/** Task 0308: the sources a test marks Migration (every other source is Live). */
+let migrationSources: string[] = [];
+const WORK_LIST = {
+  id: 'wl-1', name: 'march.csv', state: 'RUNNING', atATime: 2, windowStart: '20:00', windowEnd: '06:00', slowSeconds: 10, fetchAgainEvenIfMigrated: false,
+  createdAt: minsAgo(30), updatedAt: minsAgo(1),
+  counts: { rows: 10, waiting: 3, fetching: 1, fetched: 4, notFound: 1, skipped: 0, refused: 1, failed: 0, duplicates: 0, left: 4 },
+};
+
 const pageErrors: string[] = [];
+test.beforeEach(() => { migrationSources = []; });
 test.beforeEach(({ page }) => { pageErrors.length = 0; page.on('pageerror', (e) => pageErrors.push(e.message)); page.on('console', (m) => { if (m.type() === 'error') pageErrors.push(m.text()); }); });
 // The Cases screen loads first and gets an empty mock answer; only errors from the Admin screens count here.
 test.afterEach(() => { expect(pageErrors.filter((e) => !/Failed to load resource|GET \/packages returned/.test(e))).toEqual([]); });
 
-async function openIntegrations(page: Page, calls: Call[], connections: readonly unknown[] = CONNECTIONS, folderSettings: unknown = { folderKey: 'installed', sensitivityLevel: 'STANDARD' }) {
+async function openIntegrations(page: Page, calls: Call[], connections: readonly unknown[] = CONNECTIONS, folderSettings: unknown = { folderKey: 'installed', sensitivityLevel: 'STANDARD' }, attention: readonly unknown[] = ATTENTION) {
   await mockIdentityProvider(page);
   await page.route('**/api/v1/**', async (route: Route) => {
     const request = route.request();
@@ -140,7 +149,7 @@ async function openIntegrations(page: Page, calls: Call[], connections: readonly
         fields: [{ key: 'contract_number', found: true, value: '4471200981', masked: false }, { key: 'member_ssn', found: true, value: null, masked: true }],
         drop: sentNames ? { waiting: 'marker', settleSeconds: 0 } : null });
     }
-    if (url.pathname === '/api/v1/derived-deliveries/attention') return json(ATTENTION);
+    if (url.pathname === '/api/v1/derived-deliveries/attention') return json(attention);
     if (url.pathname === '/api/v1/derived-deliveries/dd-1/technical-retry') return json({ ...ATTENTION[0], status: 'DELIVERED' });
     // Task 0307 (R12): every source is Live until an admin sets it.
     if (url.pathname === '/api/v1/integrations/intake-types') {
@@ -149,13 +158,25 @@ async function openIntegrations(page: Page, calls: Call[], connections: readonly
         return json({ sourceKey: b.sourceKey, name: 'Watched folder', kind: 'WATCHED_FOLDER', intakeType: b.intakeType });
       }
       return json([{ sourceKey: 'folder:installed', name: 'Installed folder', kind: 'WATCHED_FOLDER', intakeType: 'LIVE' },
-        ...connections.map((c) => ({ sourceKey: (c as { connectionId: string }).connectionId, name: 'x', kind: 'PUSH_API', intakeType: 'LIVE' }))]);
+        ...connections.map((c) => ({ sourceKey: (c as { connectionId: string }).connectionId, name: 'x', kind: 'PUSH_API', intakeType: migrationSources.includes((c as { connectionId: string }).connectionId) ? 'MIGRATION' : 'LIVE' }))]);
     }
     if (url.pathname === '/api/v1/business-admin/routing-rules' && request.method() !== 'GET') return json({ ruleId: 'r-new', ...calls.at(-1)!.body as object });
     if (url.pathname === '/api/v1/business-admin/routing-rules') {
       return json([{ ruleId: 'r1', destinationLabel: 'Title pages', markerType: 'BARCODE', markerValue: 'TITLE-001', scanRegion: 'TOP_RIGHT', destinationConnectionId: 'c-title', enabled: true }]);
     }
     if (url.pathname === '/api/v1/business-admin/routing-rules/destinations') return json([{ connectionId: 'c-title', name: 'Title team folder', providerType: 'FILE_SHARE', enabled: false, healthStatus: 'DISABLED' }]);
+    // Task 0308: a migration source's work lists (one running), what a list file holds, a check and an upload.
+    if (url.pathname === '/api/v1/integrations/c-poll/work-lists' && request.method() === 'GET') return json([WORK_LIST]);
+    if (url.pathname === '/api/v1/integrations/c-poll/work-lists/discover') {
+      return json({ format: 'DELIMITED', layout: { delimiter: ',', header: true, rows: 'PER_DOCUMENT', listSeparator: ';' }, rows: 3, filesPath: null, fileNamePath: null,
+        fields: [{ name: 'Contract', path: 'Contract', repeated: true, sample: null, shape: '10 digits', group: null },
+          { name: 'Entity', path: 'Entity', repeated: true, sample: 'northwind', shape: 'text, 9 characters', group: null }] });
+    }
+    if (url.pathname === '/api/v1/integrations/c-poll/work-lists/check' || url.pathname === '/api/v1/integrations/c-poll/work-lists') {
+      return json({ listId: url.pathname.endsWith('/check') ? null : 'wl-2', rows: 3, toFetch: 2, otherEntity: 1, noContractNumber: 0, duplicates: 0,
+        preview: [{ row: 1, contractNumber: '4471200981', entityId: 'northwind' }, { row: 2, contractNumber: '4471200982', entityId: 'other' }] }, url.pathname.endsWith('/check') ? 200 : 201);
+    }
+    if (url.pathname === '/api/v1/integrations/c-poll/work-lists/wl-1/pause') return json({ ...WORK_LIST, state: 'PAUSED' });
     if (url.pathname === '/api/v1/integrations/c-poll/polling') return json({ connectionId: 'c-poll', name: 'Servicing outbox', enabled: true, healthStatus: 'DEGRADED', nextScheduledAt: minsAgo(-10), recentRuns: [] });
     if (url.pathname === '/api/v1/integrations/destination-profiles') {
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([{ file: 'archive.json', name: 'records-archive-v1', version: '1.0.0', description: 'A made-up archive', signInTypes: ['OAUTH2_CLIENT_CREDENTIALS'],
@@ -332,6 +353,28 @@ test('Sending by barcode: rules as a sentence, failed files by loan number, Retr
   await expect.poll(() => calls.some((c) => c.path === '/api/v1/derived-deliveries/dd-1/technical-retry')).toBe(true);
 });
 
+// Task 0310 (R14): a routed document that may have arrived is never sent again: no Retry, IT checks the destination
+// (by the routed document id) and closes it.
+test('0310: a routed document that may have arrived has no Retry; IT closes it as received or sent by hand', async ({ page }) => {
+  const calls: Call[] = [];
+  const maybe = { ...ATTENTION[0], derivedDeliveryId: 'dd-9', status: 'UNCONFIRMED', failureCategory: 'DELIVERY_IO', lvCode: 'LV-DLV-017',
+    attemptCount: 1, retryable: false, sourceDerivedDocumentId: 'derived-7f3a' };
+  await openIntegrations(page, calls, CONNECTIONS, undefined, [maybe]);
+  await page.route('**/api/v1/derived-deliveries/dd-9/reconcile', (route) => {
+    calls.push({ method: 'POST', path: new URL(route.request().url()).pathname, search: '', body: JSON.parse(route.request().postData() || '{}') });
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...maybe, status: 'RECONCILED' }) });
+  });
+  await page.getByRole('group', { name: 'Connection groups' }).getByRole('button', { name: /^Sending by barcode/ }).click();
+  const failed = page.getByRole('region', { name: 'Sending by barcode' }).getByRole('region', { name: "Files that couldn't be sent" });
+  await expect(failed.locator('.cf-ad-conn-status')).toHaveText('LN204812 · pages 3–4 → Title pages · Maybe received: check the destination, then close it · tried 1 time');
+  await expect(failed.getByRole('button', { name: 'Retry' })).toHaveCount(0);
+  await failed.locator('summary', { hasText: 'Technical details' }).click();
+  await expect(failed.locator('dl')).toContainText('Routed document idderived-7f3a');
+  await failed.getByRole('button', { name: 'The destination has it' }).click();
+  await expect.poll(() => calls.find((c) => c.path === '/api/v1/derived-deliveries/dd-9/reconcile')?.body).toEqual({ how: 'DESTINATION_HAS_IT' });
+  expect(calls.some((c) => c.path.endsWith('/technical-retry'))).toBe(false);
+});
+
 test('0307: a source is Live or Migration (Live until set), and a rule says which cases it applies to (Live only by default)', async ({ page }) => {
   const calls: Call[] = [];
   await openIntegrations(page, calls, CONNECTIONS.filter((c) => c.connectionId !== 'c-folder'));
@@ -397,6 +440,61 @@ test('Add a connection: three steps, plain labels, Advanced closed, and what is 
     endpoint: 'https://servicing.northwind.example/api/outbox', pollingScheduleType: 'INTERVAL', pollingIntervalMinutes: 15, acknowledgementMode: 'SOURCE_PICKUP_ACK', enabled: false,
     // Task 0023 D3: a new connection's size limit is the backend's 50 MB, not 250 MB.
     maxPdfSizeBytes: 52428800,
+  });
+});
+
+test('0309: a collecting source signs in with OAuth: its token address and client ID are asked and saved, nothing else', async ({ page }) => {
+  const calls: Call[] = [];
+  await openIntegrations(page, calls);
+  await page.getByRole('button', { name: 'Add a connection' }).click();
+  const sheet = page.getByRole('dialog');
+  await sheet.getByRole('button', { name: 'Next', exact: true }).click();
+  await sheet.getByLabel('Name').fill('Servicing outbox OAuth');
+  await sheet.getByLabel('How documents arrive').selectOption({ label: 'LexaVault collects them on a schedule' });
+  await sheet.getByLabel('Address').fill('https://servicing.northwind.example/api/outbox');
+  await expect(sheet.getByLabel('Where the token comes from')).toBeHidden();
+  await sheet.getByLabel('How LexaVault proves who it is').selectOption({ label: 'OAuth client credentials' });
+  await sheet.getByLabel('Where the token comes from').fill('https://login.northwind.example/token');
+  await sheet.getByLabel('Client ID').fill('lexavault');
+  await sheet.getByLabel('Scope').fill('pickups.read');
+  await expect(sheet.getByLabel('Destination’s profile')).toBeHidden();
+  await sheet.getByRole('button', { name: 'Next: test and save' }).click();
+  await sheet.getByRole('button', { name: 'Save' }).click();
+  await expect.poll(() => calls.find((c) => c.method === 'POST' && c.path === '/api/v1/integrations')?.body).toMatchObject({
+    purpose: 'INGESTION_SOURCE', providerType: 'HTTP_API', authenticationType: 'OAUTH2_CLIENT_CREDENTIALS',
+    destination: { profileFile: null, tokenAddress: 'https://login.northwind.example/token', clientId: 'lexavault', scope: 'pickups.read',
+      sendAllFields: false, fieldMapping: {}, sensitiveFields: [] },
+  });
+});
+
+test('0310: a barcode web destination: ask before sending (off by default) and where to check whether a document arrived', async ({ page }) => {
+  const calls: Call[] = [];
+  await openIntegrations(page, calls);
+  await page.getByRole('button', { name: 'Add a connection' }).click();
+  const sheet = page.getByRole('dialog');
+  await sheet.getByRole('radio', { name: /^Send documents/ }).check();
+  await sheet.getByRole('button', { name: 'Next', exact: true }).click();
+  await sheet.getByLabel('Name', { exact: true }).fill('Title pages web');
+  await sheet.getByLabel('Where documents go').selectOption({ label: 'Pages by barcode, to a web address' });
+  await sheet.getByLabel('Address').fill('https://titles.example.test/in');
+  const checks = sheet.getByTestId('routed-checks');
+  await expect(checks).toContainText('Never sent twice');
+  await expect(checks.getByRole('switch', { name: /Ask before sending each document/ })).not.toBeChecked();
+  await expect(checks.getByLabel('Answers that mean "it is there"')).toBeHidden();
+  await checks.getByLabel('Where to ask whether a document arrived (optional)').fill('/documents/{sourceDerivedDocumentId}/{sourceDerivedDocumentId}');
+  await sheet.getByRole('button', { name: 'Next: test and save' }).click();
+  await sheet.getByRole('button', { name: 'Save' }).click();
+  await expect(sheet.getByText(/names \{sourceDerivedDocumentId\} once/)).toBeVisible();
+  expect(calls.some((c) => c.method === 'POST' && c.path === '/api/v1/integrations')).toBe(false);
+
+  await checks.getByLabel('Where to ask whether a document arrived (optional)').fill('/documents/{sourceDerivedDocumentId}');
+  await checks.getByLabel('Answers that mean "it is not there"').fill('404, 410');
+  await checks.getByRole('switch', { name: /Ask before sending each document/ }).check();
+  await sheet.getByRole('button', { name: 'Next: test and save' }).click();
+  await sheet.getByRole('button', { name: 'Save' }).click();
+  await expect.poll(() => calls.find((c) => c.method === 'POST' && c.path === '/api/v1/integrations')?.body).toMatchObject({
+    purpose: 'DERIVED_DOCUMENT_DELIVERY', providerType: 'HTTP_API', endpoint: 'https://titles.example.test/in',
+    derivedChecks: { expectContinue: true, presence: { method: 'GET', path: '/documents/{sourceDerivedDocumentId}', present: [200], absent: [404, 410] } },
   });
 });
 
@@ -590,4 +688,44 @@ test('0304: start from an example, pick the fields, wait for a marker, test with
     priorityPath: 'Handling', layout: { delimiter: ';', header: true, rows: 'PER_DOCUMENT', listSeparator: ';' },
     readiness: { mode: 'MANIFEST_AND_MARKER', pattern: '*.done', settleSeconds: 0 },
   });
+});
+
+test('0308: a migration source shows its work lists; IT pauses one and uploads a new list after a check', async ({ page }) => {
+  migrationSources = ['c-poll'];
+  const calls: Call[] = [];
+  await openIntegrations(page, calls);
+  const lists = page.getByTestId('work-lists');
+  await expect(lists).toHaveCount(1);
+  await lists.getByText('Work lists').click();
+  const row = lists.getByTestId('work-list');
+  await expect(row).toContainText('march.csv');
+  await expect(row).toContainText('Running');
+  await expect(row.getByTestId('work-list-counts')).toHaveText('10 rows: 4 fetched · 1 not found · 0 skipped · 1 refused · 0 failed · 4 left');
+  await expect(row).toContainText('2 at a time, 20:00 to 06:00 entity time; an answer over 10 s is slow');
+  await row.getByRole('button', { name: 'Pause' }).click();
+  await expect.poll(() => calls.some((c) => c.method === 'POST' && c.path === '/api/v1/integrations/c-poll/work-lists/wl-1/pause')).toBe(true);
+
+  await lists.getByRole('button', { name: 'Upload a work list' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Upload a work list' });
+  const csv = 'Contract,Entity\n4471200981,northwind\n4471200982,other\n';
+  await sheet.getByTestId('work-list-file').setInputFiles({ name: 'april.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
+  await expect(sheet.getByRole('button', { name: 'Chosen: april.csv' })).toBeVisible();
+  await expect(sheet.getByRole('button', { name: 'Upload', exact: true })).toBeDisabled();
+  await sheet.getByLabel('Contract number').selectOption({ label: 'Contract: 10 digits' });
+  await sheet.getByLabel('Entity ID').selectOption({ label: 'Entity: northwind' });
+  await sheet.getByRole('button', { name: 'Check' }).click();
+  await expect(sheet.getByTestId('work-list-check')).toContainText('3 rows: 2 to fetch · 1 for another entity (refused)');
+  await sheet.getByRole('button', { name: 'Upload', exact: true }).click();
+  await expect(page.getByText('Work list uploaded: 3 rows: 2 to fetch', { exact: false })).toBeVisible();
+  const uploaded = calls.find((c) => c.method === 'POST' && c.path === '/api/v1/integrations/c-poll/work-lists')!;
+  expect(uploaded.body).toMatchObject({ name: 'april.csv', format: 'DELIMITED', layout: { delimiter: ',', header: true }, contractNumber: 'Contract', entityId: 'Entity',
+    atATime: 2, windowStart: '20:00', windowEnd: '06:00', slowSeconds: 10, fetchAgainEvenIfMigrated: false });
+  expect(Buffer.from((uploaded.body as { fileBase64: string }).fileBase64, 'base64').toString()).toBe(csv);
+});
+
+test('0308: a Live source has no work lists', async ({ page }) => {
+  const calls: Call[] = [];
+  await openIntegrations(page, calls);
+  await expect(page.getByRole('region', { name: 'Receiving documents' }).getByText('Servicing outbox').first()).toBeVisible();
+  await expect(page.getByTestId('work-lists')).toHaveCount(0);
 });

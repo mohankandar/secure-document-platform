@@ -43,7 +43,7 @@ class AppendixDetailAllowListTest {
         // Task 0293 adds WATCHED_FOLDER_TRIGGER_MAPPING_CHANGED (version numbers, the format and field keys only).
         // Task 0294 adds REDACTION_RECORD_VIEWED (the document id, view or pdf, the cycle and the record's SHA-256).
         // Task 0303 adds TRIAL_REPORT_CREATED (the period, counts, a failure category and the file's SHA-256).
-        assertEquals(99, AppendixDetailAllowList.allowed().size()); // task 0297: + READING_BUSY_RETRY_REQUESTED
+        assertEquals(107, AppendixDetailAllowList.allowed().size()); // task 0303: + TRIAL_REPORT_CREATED; task 0310: + DERIVED_DOCUMENT_UNCONFIRMED, _RECONCILED, _PRESENCE_CHECKED; task 0308: + the five MIGRATION_LIST_ actions; task 0297: + READING_BUSY_RETRY_REQUESTED
         assertTrue(AppendixDetailAllowList.isAllowed("TRIAL_REPORT_CREATED"));
         assertTrue(AppendixDetailAllowList.isAllowed("INTAKE_SETTINGS_CHANGED"));
         assertTrue(AppendixDetailAllowList.isAllowed("WATCHED_FOLDER_TRIGGER_MAPPING_CHANGED"));

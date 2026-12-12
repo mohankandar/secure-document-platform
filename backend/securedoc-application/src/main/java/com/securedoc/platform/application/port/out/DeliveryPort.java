@@ -140,9 +140,14 @@ public interface DeliveryPort {
         }
     }
 
+    /**
+     * {@code split} (task 0312): a split also sent to the document store, not one of the case's documents; its
+     * {@code documentId} then holds its derived delivery's id. A profile that lists {@code documentKind} gets SPLIT.
+     */
     record DeliveryItem(DocumentId documentId, String sourceDocumentId, String originalFileName,
                         ContentSource contentSource, long sizeBytes, String mimeType,
-                        String checksumAlgorithm, String checksumValue, SensitivityLevel sensitivityLevel) {
+                        String checksumAlgorithm, String checksumValue, SensitivityLevel sensitivityLevel,
+                        boolean split) {
         public DeliveryItem {
             Objects.requireNonNull(documentId, "DocumentId must not be null");
             if (sourceDocumentId == null || sourceDocumentId.isBlank()) throw new IllegalArgumentException("Source document id must not be blank");
@@ -151,6 +156,14 @@ public interface DeliveryPort {
             if (sizeBytes < 0) throw new IllegalArgumentException("Size must be >= 0");
             if (mimeType == null || mimeType.isBlank()) throw new IllegalArgumentException("Mime type must not be blank");
             sensitivityLevel = sensitivityLevel == null ? SensitivityLevel.STANDARD : sensitivityLevel;
+        }
+
+        /** One of the case's documents (not a split). */
+        public DeliveryItem(DocumentId documentId, String sourceDocumentId, String originalFileName,
+                            ContentSource contentSource, long sizeBytes, String mimeType,
+                            String checksumAlgorithm, String checksumValue, SensitivityLevel sensitivityLevel) {
+            this(documentId, sourceDocumentId, originalFileName, contentSource, sizeBytes, mimeType,
+                    checksumAlgorithm, checksumValue, sensitivityLevel, false);
         }
 
         /** An item with no document level (Standard). */

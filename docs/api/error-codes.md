@@ -641,6 +641,72 @@ The codes are listed by area: INT intake, SCN scanner and Scan Bridge, PRC proce
 2. If the answers are expected to be this large, have the IT Admin raise the polling answer limit.
 3. Start a new run.
 
+### LV-INT-046 Contract not found at the source
+
+- **Means:** The migration source has no documents for this work-list row's contract number. Nothing was taken in.
+- **Kind:** Warning
+- **Who acts:** IT Admin, source system
+- **HTTP status:** —
+- **Support tells the customer:** The old system answered that it has no such contract, so nothing was taken in for this row. Please check the contract number in the work list.
+
+**What to do:**
+
+1. Check the contract number in the work list against the old system.
+2. If it was mistyped, upload a list with the right number.
+
+### LV-INT-047 Work-list row is for another entity
+
+- **Means:** The row's entity ID is not this entity's, so its contract is not fetched. Nothing was taken in or sent elsewhere.
+- **Kind:** Refused
+- **Who acts:** IT Admin
+- **HTTP status:** —
+- **Support tells the customer:** The row names another entity, so LexaVault did not fetch it. Each entity uploads its own work list.
+
+**What to do:**
+
+1. Take the row out of this entity's list.
+2. Have the other entity's IT Admin upload it in their own list.
+
+### LV-INT-048 Contract already migrated
+
+- **Means:** This contract already has a migration case, so it was skipped and not fetched again.
+- **Kind:** Warning
+- **Who acts:** Nobody
+- **HTTP status:** —
+- **Support tells the customer:** The contract was migrated before, so it was skipped. Nothing more is needed.
+
+**What to do:**
+
+1. Nothing is needed.
+2. To fetch it again anyway, upload it in a list with 'Fetch again even if migrated' ticked.
+
+### LV-INT-049 Work-list row has no contract number
+
+- **Means:** The row has no contract number where the list's setting says it is, so nothing was fetched for it.
+- **Kind:** Refused
+- **Who acts:** IT Admin
+- **HTTP status:** —
+- **Support tells the customer:** The row has no contract number, so nothing was fetched for it. Please fill it in.
+
+**What to do:**
+
+1. Fill in the contract number in the work list.
+2. Upload the corrected rows as a new list.
+
+### LV-INT-050 Work list can't be read
+
+- **Means:** The uploaded work list isn't in the chosen format, is over 1 MiB or 50,000 rows, or the setting names no contract number or entity ID.
+- **Kind:** Refused
+- **Who acts:** IT Admin
+- **HTTP status:** 400
+- **Support tells the customer:** The work list could not be read with its settings, so nothing was saved. Please check the format and the two fields.
+
+**What to do:**
+
+1. Check the format and where the contract number and entity ID are.
+2. Split a list over 1 MiB or 50,000 rows into smaller lists.
+3. Upload it again.
+
 ## SCN: scanner and Scan Bridge
 
 ### LV-SCN-001 Scan must be one document
@@ -1721,6 +1787,20 @@ The codes are listed by area: INT intake, SCN scanner and Scan Bridge, PRC proce
 2. If the connection, address or profile was changed, put the earlier one back and send the case again from the IT error queue.
 3. Otherwise ask support, with the code and the reference number.
 
+### LV-DLV-017 Maybe received: check by hand
+
+- **Means:** A routed document was sent, but no clear answer came back, so it may have arrived.
+- **Kind:** Export failed
+- **Who acts:** IT Admin
+- **HTTP status:** —
+- **Support tells the customer:** A routed document may already be at its destination. LexaVault does not send it again on its own, because every page sent costs you. Please have your IT Admin check the destination.
+
+**What to do:**
+
+1. Look in the destination for the document by its routed document id (shown with the delivery), its case and its time.
+2. If it is there, choose Reconciled and "The destination has it". Nothing is sent again.
+3. If it is not there, send it by hand from the document store, then choose Reconciled and "Sent by hand".
+
 ## AUT: sign-in and access
 
 ### LV-AUT-001 Please sign in again
@@ -1861,6 +1941,34 @@ The codes are listed by area: INT intake, SCN scanner and Scan Bridge, PRC proce
 1. Check whether this entity should have the feature.
 2. If so, switch it on for the entity.
 3. If not, tell the person it isn't available for their entity.
+
+### LV-AUT-011 Certificate came from an unknown address
+
+- **Means:** A sender certificate was passed on by an address that isn't one of the configured proxies, so the request was refused.
+- **Kind:** Not allowed
+- **Who acts:** IT Admin
+- **HTTP status:** 403
+- **Support tells the customer:** Your system's request came through an address LexaVault doesn't take certificates from, so it was refused. Please have your IT Admin check how your system reaches LexaVault.
+
+**What to do:**
+
+1. Check that the sender reaches LexaVault only through the front end (proxy), not directly.
+2. Check that the proxy's address is in LexaVault's trusted proxy setting.
+3. Send the request again.
+
+### LV-AUT-012 Sender certificate not accepted
+
+- **Means:** This connection needs the sender's certificate as well as its sign-in, and none came, or it isn't on the connection's list, or it has expired.
+- **Kind:** Not allowed
+- **Who acts:** IT Admin
+- **HTTP status:** 403
+- **Support tells the customer:** Your system's request was refused because its certificate wasn't accepted for this connection. Please check that your system sends the certificate agreed with the IT Admin and that it hasn't expired.
+
+**What to do:**
+
+1. Check that the sender sends its client certificate.
+2. Check that the certificate is the one added to the connection and that it hasn't expired.
+3. If the sender has a new certificate, add it to the connection and switch to it.
 
 ## LIC: licence
 
@@ -2125,6 +2233,34 @@ The codes are listed by area: INT intake, SCN scanner and Scan Bridge, PRC proce
 
 1. Leave these settings as they were, or add a new field with the new settings and switch the old one off.
 2. Existing values stay with the old field.
+
+### LV-CFG-016 Client certificate can't be used
+
+- **Means:** The connection's client certificate is missing, expired, not valid yet, or its keystore can't be read (file, password or alias).
+- **Kind:** Set-up
+- **Who acts:** IT Admin
+- **HTTP status:** 400
+- **Support tells the customer:** LexaVault has no client certificate it can use for this connection. Please have your IT Admin check the connection's client certificates.
+
+**What to do:**
+
+1. Open the connection's Client certificates and check the dates of the certificate in use.
+2. Check that the keystore file is in the secret folder, and that the password reference and alias are right.
+3. If it has ended, add the renewed certificate as the next one and switch to it.
+
+### LV-CFG-017 Client certificate refused
+
+- **Means:** The far end refused the connection's client certificate during the secure connection.
+- **Kind:** Set-up
+- **Who acts:** IT Admin
+- **HTTP status:** —
+- **Support tells the customer:** The system LexaVault connects to didn't accept its client certificate. Please have your IT Admin check with that system's team.
+
+**What to do:**
+
+1. Ask the other side's team whether they trust this certificate and its issuer (compare the fingerprint).
+2. If you have just switched, add the earlier certificate again as the next one and switch back while it is still valid.
+3. Use Test next to check a certificate before switching to it.
 
 ## SYS: system
 

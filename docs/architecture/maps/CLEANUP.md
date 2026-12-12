@@ -62,7 +62,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 | [CL-022](#cl-022) | STORED_VALUE | DOES NOTHING | `FindingPlacement.How.GENEROUS_COVER` (never produced) | 01 orchestration |
 | [CL-023](#cl-023) | DEAD | NOT CALLED | `OllamaSensitiveContentAnalysisAdapter.formatRate` **(removed in 0143; 0139: its class is gone too)** | 01 AI reader |
 | [CL-024](#cl-024) | DOES_NOTHING | DOES NOTHING | Email and phone detection (kinds not in the catalog; output dropped) | 01 rules |
-| [CL-025](#cl-025) | CONTRACT | NOT CALLED | `RedactionCatalog.DetectionMethod.PATTERN` (kept on purpose per its comment) | 01 rules |
+| [CL-025](#cl-025) | CONTRACT | IN USE again (0291 national ID; 0317 kinds list) | `RedactionCatalog.DetectionMethod.PATTERN` | 01 rules |
 | [CL-026](#cl-026) | STORED_VALUE | DOES NOTHING | `TenantRedactionPolicy.lockedItemsOn` / `locked_items_on` (API always sends true; screen branches for false never show; DTO comment out of date) | 01 rules, 08 #4 |
 | [CL-027](#cl-027) | DEAD | DOES NOTHING | OCR guard patterns `FULL_SSN`, `DOB`, `FULL_PAN` **(removed in 0143)** | 01 OCR |
 | [CL-028](#cl-028) | DOES_NOTHING | DOES NOTHING | `WordRow` block/paragraph/line/word fields (only in `toString`) | 01 OCR |
@@ -302,7 +302,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 - Candidate: `PipelineJobStatus.PAUSED` (never set; still in OPEN_JOB and queue counts)
 - Label: STORED_VALUE (map kind: DOES NOTHING). Sources: 03 #11.
 - Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/StagedProcessingService.java:940-941`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/pipeline/JdbcQueueWork.java:82`. Stored enum value: check no row holds it before removing.
-- Review 2026-11-29: allowed by the check constraint `043-pipeline-jobs.xml:77`; read by `StagedProcessingService.java:969` and `JdbcQueueWork.java:82`. Needs a migration and a check that no row holds it.
+- Review 2026-11-29: allowed by the check constraint `043-pipeline-jobs.xml:77`; read by `StagedProcessingService.java:979` and `JdbcQueueWork.java:82`. Needs a migration and a check that no row holds it.
 
 ### CL-011
 
@@ -411,14 +411,14 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: `RedactionCatalog.DetectionMethod.PATTERN` (kept on purpose per its comment)
 - Label: CONTRACT (map kind: NOT CALLED). Sources: 01 rules.
-- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/business/RedactionCatalog.java:133-136`; `git grep -n "DetectionMethod.PATTERN"` -> none.
+- Evidence (task 0317): the catalog is read from `backend/securedoc-domain/src/main/resources/detection/kinds/kinds.properties`; `NATIONAL_ID_NUMBER` has `detection=pattern` there (task 0291), so PATTERN is in use again.
 - Review 2026-11-29: PATTERN is a possible value of the REST field `detectionMethod` (`BusinessAdminConfigurationResponse.java:86`); screen test fixtures send it (`states0089.ts:48`). The catalog comment keeps it on purpose. Not free to remove.
 
 ### CL-026
 
 - Candidate: `TenantRedactionPolicy.lockedItemsOn` / `locked_items_on` (API always sends true; screen branches for false never show; DTO comment out of date)
 - Label: STORED_VALUE (map kind: DOES NOTHING). Sources: 01 rules, 08 #4.
-- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/business/TenantRedactionPolicy.java:21-22`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/controller/BusinessAdminController.java:206-207`, `frontend/securedoc-ui/src/studio/admin/PolicyArea.tsx:176`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/dto/BusinessAdminConfigurationResponse.java:71`. Column and DTO field are contracts.
+- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/business/TenantRedactionPolicy.java:21-22`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/controller/BusinessAdminController.java:206-207`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/dto/BusinessAdminConfigurationResponse.java:71`. Column and DTO field are contracts.
 - Review 2026-11-29: column `locked_items_on` is stored and the DTO field is in the REST response (`BusinessAdminConfigurationResponse.java:71`). Needs a migration and an API change.
 
 ### CL-027

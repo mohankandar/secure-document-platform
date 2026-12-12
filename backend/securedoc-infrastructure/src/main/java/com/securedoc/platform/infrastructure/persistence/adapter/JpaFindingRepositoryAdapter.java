@@ -105,7 +105,7 @@ public class JpaFindingRepositoryAdapter implements FindingRepository {
         entity.setId(finding.id().value());
         entity.setTenantId(finding.tenantId().value());
         entity.setDocumentId(finding.documentId().value());
-        entity.setEntityType(finding.entityType().name());
+        entity.setEntityType(finding.kind());
         entity.setPageNumber(finding.location().pageNumber());
         entity.setStartOffset(finding.location().startOffset());
         entity.setEndOffset(finding.location().endOffset());
@@ -117,6 +117,9 @@ public class JpaFindingRepositoryAdapter implements FindingRepository {
         persistBoundingBox(finding.location(), entity);
         persistPlacement(finding, entity);
         persistDecision(finding, entity);
+        // Task 0313: written once, with the new row; erased by the retention job, never by an update.
+        entity.setValueFingerprint(finding.valueFingerprint());
+        entity.setEvidence(finding.evidence() == null ? null : finding.evidence().encode());
         entity.setStatus(finding.status().name());
         entity.setRedactionStyle(finding.redactionStyle().name());
         entity.setDetectedAt(finding.detectedAt());
@@ -172,6 +175,8 @@ public class JpaFindingRepositoryAdapter implements FindingRepository {
     private Finding toDomain(FindingEntity entity) {
         Finding finding = reconstitute(entity);
         finding.applyPlacement(placement(entity));
+        finding.applyValueFingerprint(entity.getValueFingerprint());
+        finding.applyEvidence(evidence(entity.getEvidence()));
         // Task 0294: null for a finding undecided or decided before task 0294.
         if (entity.getDecidedBy() != null && entity.getDecidedAt() != null) {
             finding.applyDecision(new com.securedoc.platform.domain.finding.FindingDecision(
@@ -198,6 +203,37 @@ public class JpaFindingRepositoryAdapter implements FindingRepository {
     }
 
     private Finding reconstitute(FindingEntity entity) {
+        Finding finding = rebuild(entity);
+        // Task 0317: a kind this version has no constant for is a data-only kind of the kinds list: read as CUSTOM
+        // carrying its key, so it is kept and covered as stored (fail closed), never dropped or refused.
+        String stored = entity.getEntityType();
+        if (finding.entityType() == EntityType.CUSTOM && !isBuiltIn(stored) && !RETIRED.contains(stored)) {
+            finding.applyKindKey(stored);
+        }
+        return finding;
+    }
+
+    /**
+     * Task 0318: a stored evidence record; one this release cannot read (a later version) is not recorded, never a
+     * failure: the record only explains, it decides nothing, so the finding is read as before.
+     */
+    private static com.securedoc.platform.domain.finding.CandidateEvidence evidence(String stored) {
+        try {
+            return com.securedoc.platform.domain.finding.CandidateEvidence.decode(stored);
+        } catch (IllegalArgumentException unreadable) {
+            org.slf4j.LoggerFactory.getLogger(JpaFindingRepositoryAdapter.class).warn("FINDING_EVIDENCE_UNREADABLE");
+            return null;
+        }
+    }
+
+    private static final java.util.Set<String> RETIRED = java.util.Set.of("FINANCIAL_ACCOUNT", "GOVERNMENT_ID");
+
+    private static boolean isBuiltIn(String stored) {
+        for (EntityType t : EntityType.values()) if (t.name().equals(stored)) return true;
+        return false;
+    }
+
+    private Finding rebuild(FindingEntity entity) {
         FindingLocation location = rehydrateLocation(entity);
 
         return Finding.reconstitute(
@@ -223,7 +259,7 @@ public class JpaFindingRepositoryAdapter implements FindingRepository {
     private static EntityType entityType(String stored) {
         return switch (stored) {
             case "FINANCIAL_ACCOUNT", "GOVERNMENT_ID" -> EntityType.CUSTOM;
-            default -> EntityType.valueOf(stored);
+            default -> isBuiltIn(stored) ? EntityType.valueOf(stored) : EntityType.CUSTOM;
         };
     }
 

@@ -1,5 +1,6 @@
 import { test, expect, type Page, type Route } from '@playwright/test';
 import { capabilitiesFor } from './policyCapabilities';
+import { KINDS_LIST } from '../e2eKinds';
 
 /**
  * UI task U007: Admin for the Business Administrator (UI spec findings 11, 12, 13, 17, 23): Off / Observe / On with
@@ -83,6 +84,7 @@ async function openAdmin(page: Page, writes: { path: string; body: Body }[]) {
       return json({ username: 'admin.user@example.test', roles: ['BUSINESS_ADMIN'], tenantName: ENTITY.name, tenantSlug: ENTITY.slug, authenticationMode: 'OIDC', capabilities: CAPS });
     }
     if (url.pathname === '/api/v1/business-admin/configuration') return json(configuration());
+    if (url.pathname === '/api/v1/business-admin/kinds') return json(KINDS_LIST);
     if (request.method() === 'PUT' && url.pathname.startsWith('/api/v1/business-admin/')) {
       const body = JSON.parse(request.postData() || '{}') as Body;
       writes.push({ path: url.pathname, body });
@@ -254,11 +256,12 @@ test('0268: required at intake or at export, checked in documents, with the note
   expect(sent[1].notPrintedInDocuments).toBe(false);
 });
 
-test('Sensitive data: the types are headed "Sensitive types", never "entities"', async ({ page }) => {
+test('Sensitive data: the kinds are headed "Kinds of values" (task 0322), never "entities"', async ({ page }) => {
   await openAdmin(page, []);
   const card = page.getByRole('region', { name: 'Sensitive data' });
-  await expect(card.getByRole('group', { name: 'Sensitive types (4)' })).toBeVisible();
-  await expect(card).not.toContainText(/entit(y|ies)/i);
+  await expect(card.getByRole('group', { name: 'Kinds of values' })).toBeVisible();
+  // As a word: the kinds list's group "Identity" holds the letters, not the word.
+  await expect(card).not.toContainText(/\bentit(y|ies)\b/i);
 });
 
 // --- U024: the time saved estimate in Report targets -------------------------------------------------------------

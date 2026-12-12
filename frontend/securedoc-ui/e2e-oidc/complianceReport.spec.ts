@@ -31,6 +31,8 @@ const RR_RECORD = {
     ],
     pagesFinished: [{ page: 2, person: 'Rita Reviewer', personId: 'p-1', at: '2026-12-08T22:31:00Z' }],
     checks: [{ check: 'DOCUMENT_REDACTION_VERIFIED', result: 'SUCCESS', at: '2026-12-08T22:50:00Z', facts: { pages: '3', coveredRedactions: '2' } }],
+    kindsListVersion: '2026.12.1',
+    settings: { kindsOn: ['ITIN', 'SSN'], presetsOn: ['GLBA'] },
   },
 };
 
@@ -462,6 +464,8 @@ test('redaction record: find by document ID, read who decided each item, downloa
   await expect(record).toContainText('Decided by Rita Reviewer, 2026-12-08T22:30:00Z; held because: low confidence');
   await expect(record).toContainText('Who decided: not recorded');
   await expect(record).toContainText('Redacted file verified: passed');
+  // Task 0322: the settings in force at delivery, by name, with the kinds list version.
+  await expect(rr.getByTestId('rr-settings')).toHaveText('2 kinds on (ITIN, Social Security Number) · presets Financial (GLBA) · kinds list 2026.12.1');
   expect(mock.recordPaths).toEqual([`/api/v1/redaction-records/documents/${RR_DOC}`]);
 
   const name = finished(page.waitForEvent('download'));

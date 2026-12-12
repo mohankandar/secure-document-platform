@@ -1,0 +1,362 @@
+# Task 0317: KindLabels.ALL as task 0313 left it in code (phrase words joined by one space, then a tab, then its
+# kinds sorted, comma-separated; empty = the label of something else), in its order. Task0317LabelTablesTest checks
+# that the tables read from the language pack give the same phrases, kinds and order.
+# Round 13 (merge with next): the four captions task 0302 added in code after this file was written are added to it.
+social security number or itin	ITIN,SSN
+numero de seguro social	ITIN,SSN
+número de seguro social	ITIN,SSN
+social security account number	ITIN,SSN
+individual taxpayer identification number	ITIN
+numero de identificacion patronal	EIN
+número de identificación patronal	EIN
+documento nacional de identidad	NATIONAL_ID_NUMBER
+social security number	ITIN,SSN
+social security no	ITIN,SSN
+ssn or itin	ITIN,SSN
+itin or ssn	ITIN,SSN
+social security account	ITIN,SSN
+date of birth	DATE_OF_BIRTH
+fecha de nacimiento	DATE_OF_BIRTH
+dt of birth	DATE_OF_BIRTH
+credit card number	CREDIT_CARD_NUMBER
+debit card number	CREDIT_CARD_NUMBER
+numero de tarjeta	CREDIT_CARD_NUMBER
+número de tarjeta	CREDIT_CARD_NUMBER
+your credit score	CREDIT_SCORE
+puntaje de credito	CREDIT_SCORE
+puntaje de crédito	CREDIT_SCORE
+puntuacion de credito	CREDIT_SCORE
+puntuación de crédito	CREDIT_SCORE
+numero de ruta	BANK_ROUTING_NUMBER
+numero de cuenta	BANK_ACCOUNT_NUMBER
+número de cuenta	BANK_ACCOUNT_NUMBER
+demand deposit account	BANK_ACCOUNT_NUMBER
+account to draft	BANK_ACCOUNT_NUMBER
+individual taxpayer identification	ITIN
+individual taxpayer id	ITIN
+indiv taxpayer id	ITIN
+employer identification number	EIN
+federal tax id	EIN
+federal employer id	EIN
+business tax id	EIN
+fed tax id	EIN
+licencia de conducir	DRIVERS_LICENSE_NUMBER
+passport card no	PASSPORT_NUMBER
+passport card number	PASSPORT_NUMBER
+card security code	CVV
+card verification code	CVV
+codigo de seguridad	CVV
+código de seguridad	CVV
+card verification value	CVV
+personal identification number	PIN
+national id number	NATIONAL_ID_NUMBER
+national id no	NATIONAL_ID_NUMBER
+national identity number	NATIONAL_ID_NUMBER
+national identity card	NATIONAL_ID_NUMBER
+national identification number	NATIONAL_ID_NUMBER
+national id card	NATIONAL_ID_NUMBER
+identity card number	NATIONAL_ID_NUMBER
+identity card no	NATIONAL_ID_NUMBER
+id card number	NATIONAL_ID_NUMBER
+id card no	NATIONAL_ID_NUMBER
+cedula de identidad	NATIONAL_ID_NUMBER
+cédula de identidad	NATIONAL_ID_NUMBER
+name on account	
+business license number	
+professional license number	
+contractor license number	
+business licence number	
+employer state id	
+social security	ITIN,SSN
+soc sec	ITIN,SSN
+seguro social	ITIN,SSN
+social sec	ITIN,SSN
+dateof birth	DATE_OF_BIRTH
+date ofbirth	DATE_OF_BIRTH
+birth date	DATE_OF_BIRTH
+birth dt	DATE_OF_BIRTH
+card number	CREDIT_CARD_NUMBER
+card no	CREDIT_CARD_NUMBER
+credit card	CREDIT_CARD_NUMBER
+debit card	CREDIT_CARD_NUMBER
+payment card	CREDIT_CARD_NUMBER
+master card	CREDIT_CARD_NUMBER
+american express	CREDIT_CARD_NUMBER
+credit score	CREDIT_SCORE
+fico score	CREDIT_SCORE
+vantage score	CREDIT_SCORE
+beacon score	CREDIT_SCORE
+credit rating	CREDIT_SCORE
+routing number	BANK_ROUTING_NUMBER
+aba routing	BANK_ROUTING_NUMBER
+transit number	BANK_ROUTING_NUMBER
+routing transit	BANK_ROUTING_NUMBER
+bank routing	BANK_ROUTING_NUMBER
+bnk rte	BANK_ROUTING_NUMBER
+account number	BANK_ACCOUNT_NUMBER
+checking account	BANK_ACCOUNT_NUMBER
+savings account	BANK_ACCOUNT_NUMBER
+bank account	BANK_ACCOUNT_NUMBER
+deposit account	BANK_ACCOUNT_NUMBER
+numero itin	ITIN
+número itin	ITIN
+employer id	EIN
+employer identification	EIN
+tax id	EIN
+fed employer	EIN
+federal employer	EIN
+fed id	EIN
+driver's license	DRIVERS_LICENSE_NUMBER
+drivers license	DRIVERS_LICENSE_NUMBER
+driver license	DRIVERS_LICENSE_NUMBER
+driver's licence	DRIVERS_LICENSE_NUMBER
+drivers licence	DRIVERS_LICENSE_NUMBER
+driver licence	DRIVERS_LICENSE_NUMBER
+drv lic	DRIVERS_LICENSE_NUMBER
+dr lic	DRIVERS_LICENSE_NUMBER
+driver lic	DRIVERS_LICENSE_NUMBER
+driver's lic	DRIVERS_LICENSE_NUMBER
+drivers lic	DRIVERS_LICENSE_NUMBER
+operator's license	DRIVERS_LICENSE_NUMBER
+operators license	DRIVERS_LICENSE_NUMBER
+operator license	DRIVERS_LICENSE_NUMBER
+operator's licence	DRIVERS_LICENSE_NUMBER
+operators licence	DRIVERS_LICENSE_NUMBER
+operator licence	DRIVERS_LICENSE_NUMBER
+chauffeur's license	DRIVERS_LICENSE_NUMBER
+dmv number	DRIVERS_LICENSE_NUMBER
+4d lic	DRIVERS_LICENSE_NUMBER
+passport number	PASSPORT_NUMBER
+passport no	PASSPORT_NUMBER
+passport card	PASSPORT_NUMBER
+card code	CVV
+security code	CVV
+sec code	CVV
+pin code	PIN
+national id	NATIONAL_ID_NUMBER
+identity card	NATIONAL_ID_NUMBER
+ausweis nr	NATIONAL_ID_NUMBER
+reference number	
+ref no	
+transaction id	
+trans id	
+trace number	
+issue date	
+date issued	
+expiration date	
+exp date	
+valid thru	
+valid through	
+loan number	
+member number	
+member id	
+member no	
+owner no	
+owner number	
+owner id	
+customer id	
+employee id	
+file number	
+file no	
+zip code	
+postal code	
+account owner	
+account holder	
+account name	
+account type	
+account information	
+account info	
+business license	
+license plate	
+date signed	
+signature date	
+effective date	
+statement date	
+payment date	
+due date	
+closing date	
+state id	
+ssn	ITIN,SSN
+s.s.n	ITIN,SSN
+ss	ITIN,SSN
+ssn's	ITIN,SSN
+soc.sec	ITIN,SSN
+socsec	ITIN,SSN
+ssn/itin	ITIN,SSN
+itin/ssn	ITIN,SSN
+s.s	ITIN,SSN
+ssn/tin	ITIN,SSN
+tin/ssn	ITIN,SSN
+ssan	ITIN,SSN
+dob	DATE_OF_BIRTH
+d.o.b	DATE_OF_BIRTH
+pop	DATE_OF_BIRTH
+d0b	DATE_OF_BIRTH
+do8	DATE_OF_BIRTH
+birthdate	DATE_OF_BIRTH
+born	DATE_OF_BIRTH
+birthday	DATE_OF_BIRTH
+b-date	DATE_OF_BIRTH
+b'date	DATE_OF_BIRTH
+bdate	DATE_OF_BIRTH
+f.nac	DATE_OF_BIRTH
+nacido	DATE_OF_BIRTH
+nacida	DATE_OF_BIRTH
+d/o/b	DATE_OF_BIRTH
+d-o-b	DATE_OF_BIRTH
+card	CREDIT_CARD_NUMBER
+cc	CREDIT_CARD_NUMBER
+pan	CREDIT_CARD_NUMBER
+visa	CREDIT_CARD_NUMBER
+mastercard	CREDIT_CARD_NUMBER
+amex	CREDIT_CARD_NUMBER
+discover	CREDIT_CARD_NUMBER
+tarjeta	CREDIT_CARD_NUMBER
+visa/mc	CREDIT_CARD_NUMBER
+visa/mastercard	CREDIT_CARD_NUMBER
+mc	CREDIT_CARD_NUMBER
+fico	CREDIT_SCORE
+vantagescore	CREDIT_SCORE
+beacon	CREDIT_SCORE
+empirica	CREDIT_SCORE
+routing	BANK_ROUTING_NUMBER
+aba	BANK_ROUTING_NUMBER
+rtn	BANK_ROUTING_NUMBER
+r/t	BANK_ROUTING_NUMBER
+routing/transit	BANK_ROUTING_NUMBER
+ruta	BANK_ROUTING_NUMBER
+aba/routing	BANK_ROUTING_NUMBER
+routing/aba	BANK_ROUTING_NUMBER
+transit/routing	BANK_ROUTING_NUMBER
+transit	BANK_ROUTING_NUMBER
+account	BANK_ACCOUNT_NUMBER
+acct	BANK_ACCOUNT_NUMBER
+acc	BANK_ACCOUNT_NUMBER
+a/c	BANK_ACCOUNT_NUMBER
+checking	BANK_ACCOUNT_NUMBER
+savings	BANK_ACCOUNT_NUMBER
+cuenta	BANK_ACCOUNT_NUMBER
+dda	BANK_ACCOUNT_NUMBER
+itin	ITIN
+ein	EIN
+fein	EIN
+e.i.n	EIN
+tin	EIN
+f.e.i.n	EIN
+dl	DRIVERS_LICENSE_NUMBER
+d.l	DRIVERS_LICENSE_NUMBER
+dln	DRIVERS_LICENSE_NUMBER
+pl	DRIVERS_LICENSE_NUMBER
+d1	DRIVERS_LICENSE_NUMBER
+cdl	DRIVERS_LICENSE_NUMBER
+dlno	DRIVERS_LICENSE_NUMBER
+dl-no	DRIVERS_LICENSE_NUMBER
+license-number	DRIVERS_LICENSE_NUMBER
+licence-number	DRIVERS_LICENSE_NUMBER
+4dlic	DRIVERS_LICENSE_NUMBER
+dli	DRIVERS_LICENSE_NUMBER
+passport	PASSPORT_NUMBER
+pasaporte	PASSPORT_NUMBER
+pp	PASSPORT_NUMBER
+ppt	PASSPORT_NUMBER
+cvv	CVV
+cwv	CVV
+cvv2	CVV
+cvc	CVV
+cvc2	CVV
+cv2	CVV
+csc	CVV
+cvn	CVV
+cvv/cvc	CVV
+cvc/cvv	CVV
+pin	PIN
+p.i.n	PIN
+nip	PIN
+dni	NATIONAL_ID_NUMBER
+nie	NATIONAL_ID_NUMBER
+curp	NATIONAL_ID_NUMBER
+bsn	NATIONAL_ID_NUMBER
+personalausweis	NATIONAL_ID_NUMBER
+personalausweisnummer	NATIONAL_ID_NUMBER
+cedula	NATIONAL_ID_NUMBER
+cédula	NATIONAL_ID_NUMBER
+ausweisnummer	NATIONAL_ID_NUMBER
+documentnummer	NATIONAL_ID_NUMBER
+cic	NATIONAL_ID_NUMBER
+ref	
+reference	
+trans	
+transaction	
+confirmation	
+conf	
+trace	
+dd	
+iss	
+issued	
+issue	
+exp	
+expires	
+expiry	
+expiration	
+valid	
+rev	
+parcel	
+vin	
+loan	
+member	
+policy	
+claim	
+case	
+invoice	
+order	
+contract	
+customer	
+tracking	
+serial	
+batch	
+lot	
+part	
+receipt	
+ticket	
+employee	
+student	
+patient	
+application	
+document	
+form	
+check	
+cheque	
+phone	
+telephone	
+tel	
+fax	
+mobile	
+cell	
+zip	
+address	
+addr	
+street	
+apt	
+suite	
+unit	
+page	
+signed	
+effective	
+statement	
+payment	
+due	
+closing	
+date	
+dated	
+amount	
+total	
+balance	
+class	
+restrictions	
+endorsements	
+height	
+weight	
+sex	
+eyes	
+hgt	
+wgt	

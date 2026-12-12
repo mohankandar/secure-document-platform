@@ -2,6 +2,7 @@ package com.securedoc.platform.application.detection.service;
 
 import com.securedoc.platform.application.debug.DebugTrace;
 import com.securedoc.platform.domain.error.LvErrorCode;
+import com.securedoc.platform.application.detection.ownlabel.ContextLayer;
 import com.securedoc.platform.application.detection.ownlabel.Outcome;
 import com.securedoc.platform.application.detection.ownlabel.OwnLabelRule;
 import com.securedoc.platform.application.detection.ownlabel.PageWords;
@@ -214,11 +215,157 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return this;
     }
 
+    /**
+     * Task 0313 (a): an SSN-shaped value whose only label beside it is a business's own reference is no finding
+     * ({@link BusinessLabelHolds}; {@code securedoc.detection.other-label-beats-shape.enabled}, default off).
+     */
+    private boolean otherLabelBeatsShape;
+
+    /**
+     * Task 0313 (b): a date with a role label beside it is never a date of birth or a licence number
+     * ({@code securedoc.detection.date-role.enabled}, default off; the AI's answers here, the final check's vision in
+     * {@link VisionFindings}).
+     */
+    private boolean dateRole;
+
+    public SensitiveDataDetectionService withDateRole(boolean on) {
+        this.dateRole = on;
+        VisionFindings.dateRole(on);
+        return this;
+    }
+
+    /** Task 0313 (b): the kinds a dated value is never. */
+    static boolean datedKind(EntityType type) {
+        return type == EntityType.DATE_OF_BIRTH || type == EntityType.DRIVERS_LICENSE_NUMBER;
+    }
+
+    /**
+     * Task 0313 (a): the keyed fingerprints of an SSN's or ITIN's digits (platform-core's Fingerprinter); null without
+     * keys (a local development start): then the business-reference holds are decided within the document.
+     */
+    private CaseBusinessNumbers.Fingerprints valueFingerprints;
+
+    public SensitiveDataDetectionService withValueFingerprints(CaseBusinessNumbers.Fingerprints fingerprints) {
+        this.valueFingerprints = fingerprints;
+        return this;
+    }
+
+    /** Task 0318 fix: with the evidence record on and keys set, every text finding's value fingerprint for {@code rep}. */
+    private CaseBusinessNumbers.Fingerprints repeatFingerprints;
+
+    public SensitiveDataDetectionService withRepeatFingerprints(CaseBusinessNumbers.Fingerprints fingerprints) {
+        this.repeatFingerprints = fingerprints;
+        return this;
+    }
+
+    /** Task 0318 fix: the keyed fingerprint the case gate compares for {@code rep}; 0313's own one is kept when set. */
+    private void repeatFingerprint(Finding finding, Document document, PageText page, int start, int end) {
+        if (!evidenceRecord || repeatFingerprints == null || page == null || finding.valueFingerprint() != null) return;
+        finding.applyValueFingerprint(CaseRepeats.fingerprint(repeatFingerprints, document.tenantId(), page.text(),
+                start, end));
+    }
+
+    public SensitiveDataDetectionService withOtherLabelBeatsShape(boolean on) {
+        this.otherLabelBeatsShape = on;
+        return this;
+    }
+
+    /**
+     * Task 0317: the kinds list and the entities' data-only kind settings, set only with the kinds-list switch on; null
+     * (off): no data-only kind is looked for, as before 0317.
+     */
+    private com.securedoc.platform.domain.kinds.KindsList listKinds;
+    private com.securedoc.platform.application.port.out.ListKindSettings listKindSettings;
+
+    /** Task 0318: with the evidence-record switch on, every finding of the text path carries its evidence record. */
+    private boolean evidenceRecord;
+
+    /** Task 0318: the list the evidence record reads shapes and proofs from: the list in use, else the shipped one. */
+    private com.securedoc.platform.domain.kinds.KindsList evidenceKinds() {
+        return listKinds != null ? listKinds : com.securedoc.platform.domain.kinds.KindsList.builtIn();
+    }
+
+    public SensitiveDataDetectionService withEvidenceRecord(boolean on) {
+        this.evidenceRecord = on;
+        return this;
+    }
+
+    /** Task 0317: the detector name of a data-only kind's finding; its version is the list's. */
+    static final String LIST_KIND_DETECTOR = "kinds-list-pattern";
+    /**
+     * Task 0317: a data-only kind's value with its shape, its own label and its proofs passed (or none to prove). The
+     * labelled rule values' band (0.85-0.95, task 0131); 0319's score replaces it.
+     */
+    static final double LIST_KIND_CONFIDENCE = 0.90;
+
+    public SensitiveDataDetectionService withListKinds(com.securedoc.platform.domain.kinds.KindsList list,
+                                                       com.securedoc.platform.application.port.out.ListKindSettings settings) {
+        return withListKinds(list, settings,
+                com.securedoc.platform.application.detection.ownlabel.LanguagePacks.builtIn()::list);
+    }
+
+    /** Task 0317: as above, with the language-pack lists (labels, page words) by key from {@code labels}. */
+    public SensitiveDataDetectionService withListKinds(com.securedoc.platform.domain.kinds.KindsList list,
+                                                       com.securedoc.platform.application.port.out.ListKindSettings settings,
+                                                       java.util.function.Function<String, List<List<String>>> labels) {
+        this.listKinds = Objects.requireNonNull(list);
+        this.listKindSettings = Objects.requireNonNull(settings);
+        this.listKindLabels = Objects.requireNonNull(labels);
+        return this;
+    }
+
+    private java.util.function.Function<String, List<List<String>>> listKindLabels;
+
+    /** Task 0317: {@link #withListKinds} when {@code on} and the settings are there; otherwise unchanged (off). */
+    public SensitiveDataDetectionService withListKindsWhen(boolean on, com.securedoc.platform.domain.kinds.KindsList list,
+                                                           com.securedoc.platform.application.port.out.ListKindSettings settings) {
+        return on && settings != null ? withListKinds(list, settings) : this;
+    }
+
+    /** Task 0317: as above, with a kind's label phrases from {@code labels}. */
+    public SensitiveDataDetectionService withListKindsWhen(boolean on, com.securedoc.platform.domain.kinds.KindsList list,
+                                                           com.securedoc.platform.application.port.out.ListKindSettings settings,
+                                                           java.util.function.Function<String, List<List<String>>> labels) {
+        return on && settings != null ? withListKinds(list, settings, labels) : this;
+    }
+
+    /**
+     * Task 0295 (R3): the context layer's confirm step ({@code securedoc.detection.context-layer.enabled}, default off):
+     * a held value whose context (its sentence, or its column's header) names its kind and whose own check passes is
+     * covered. Off: as before 0295.
+     */
+    private boolean contextLayer;
+
+    public SensitiveDataDetectionService withContextLayer(boolean on) {
+        this.contextLayer = on;
+        return this;
+    }
+
+    /**
+     * Task 0295 (Source A; owner 9 Dec 08:50): the table cells of a page with a held value, from a layout model
+     * ({@code securedoc.detection.context-layer.regions=docling}; default {@code reader-lines}: null, the page's lines
+     * only). Used only with the context layer on.
+     */
+    private com.securedoc.platform.application.port.out.PageRegionsPort pageRegions;
+
+    public SensitiveDataDetectionService withPageRegions(com.securedoc.platform.application.port.out.PageRegionsPort regions) {
+        this.pageRegions = regions;
+        return this;
+    }
+
     /** Task 0130 (owner decision 6): null where it is not wired (then no value is a case's own). */
     private CaseOwnValues ownCaseValues;
 
     public SensitiveDataDetectionService withOwnCaseValues(CaseOwnValues values) {
         this.ownCaseValues = Objects.requireNonNull(values);
+        return this;
+    }
+
+    /** Task 0298: every other copy of a found value is a finding too (switch securedoc.detection.same-value.enabled). */
+    private boolean sameValueCopies;
+
+    public SensitiveDataDetectionService withSameValueCopies(boolean enabled) {
+        this.sameValueCopies = enabled;
         return this;
     }
 
@@ -458,6 +605,9 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
             Finding finding = Finding.create(document.tenantId(), document.id(), candidate.type(), candidate.location(),
                     Confidence.of(candidate.confidence()), candidate.source(), candidate.origin());
             finding.applyPlacement(candidate.placement());
+            finding.applyValueFingerprint(candidate.valueFingerprint());
+            if (candidate.kindKey() != null) finding.applyKindKey(candidate.kindKey());
+            finding.applyEvidence(candidate.evidence());
             findings.add(finding);
         }
         return new AllFindings(findings, routes, notRead, List.copyOf(models));
@@ -594,6 +744,42 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         mergedEntities = notAnotherKindWhereCovered(mergedEntities, tenantPolicy.autoRedactThreshold());
         List<DetectedEntity> beforeOwnValues = mergedEntities;
         mergedEntities = notTheCasesOwnValues(mergedEntities, pagesByNumber, ownValuesOf(command, document));
+        // Round 13: the context layer confirms first; what it lets go gives no copies.
+        if (contextLayer) mergedEntities = contextConfirmed(mergedEntities, pagesByNumber,
+                pages -> tableCells(document, command.tenantId(), pages));
+        // Task 0298 with 0313: a value held as a business number gives no copies; the copies are then judged by their own
+        // labels like any value, in the business-reference step below.
+        if (sameValueCopies) {
+            Set<DetectedEntity> noSource = otherLabelBeatsShape
+                    ? BusinessLabelHolds.businessNumbers(mergedEntities, pagesByNumber,
+                            java.time.LocalDate.now(java.time.ZoneOffset.UTC))
+                    : Set.of();
+            Map<Integer, String> texts = new java.util.HashMap<>();
+            pagesByNumber.forEach((n, page) -> texts.put(n, page.text()));
+            mergedEntities = new ArrayList<>(com.securedoc.platform.application.detection.samevalue.SameValueCopies.add(
+                    mergedEntities, texts, kind -> enabledTypes.contains(parseEntityType(kind)),
+                    value -> !noSource.contains(value)));
+        }
+        // Task 0313 (a): with keys, the business-reference holds are marked and the case gate decides them over the whole
+        // case (CaseBusinessNumbers); without keys (a local development start), they are let go here, within the document.
+        Set<DetectedEntity> businessHolds = Set.of();
+        if (otherLabelBeatsShape) {
+            java.time.LocalDate today = java.time.LocalDate.now(java.time.ZoneOffset.UTC);
+            if (valueFingerprints != null) {
+                businessHolds = BusinessLabelHolds.businessNumbers(mergedEntities, pagesByNumber, today);
+                if (DebugTrace.on() && !businessHolds.isEmpty()) {
+                    traceEntities("marked.businessNumber", List.copyOf(businessHolds), pagesByNumber);
+                }
+            } else {
+                List<DetectedEntity> beforeBusiness = mergedEntities;
+                mergedEntities = BusinessLabelHolds.withoutBusinessNumbers(mergedEntities, pagesByNumber, today);
+                if (DebugTrace.on() && mergedEntities.size() != beforeBusiness.size()) {
+                    List<DetectedEntity> business = new ArrayList<>(beforeBusiness);
+                    business.removeAll(mergedEntities);
+                    traceEntities("dropped.businessNumber", business, pagesByNumber);
+                }
+            }
+        }
         if (DebugTrace.on()) {
             traceEntities("ocrSafety.found", ocrSafety.locatedEntities(), pagesByNumber);
             traceEntities("merged", mergedEntities, pagesByNumber);
@@ -613,8 +799,10 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
             models.addAll(answered.models());
         }
         List<Finding> findings = createFindings(new DetectionOutput(mergedEntities), document, pagesByNumber,
-                enabledTypes, aiNames, models, semanticResolution.matched());
+                enabledTypes, aiNames, models, semanticResolution.matched(), businessHolds, semanticTypes,
+                aiNotRead != null);
         findings.addAll(createUnlocatedSemanticFindings(semanticResolution.unlocated(), document, models, pagesByNumber));
+        findings.addAll(listKindFindings(document, pagesByNumber));
         findings.addAll(createOcrSafetyReviewFindings(ocrSafety.reviewSignals(), document, pagesByNumber));
         if (DebugTrace.on()) {
             for (UnlocatedSemanticFinding u : semanticResolution.unlocated()) {
@@ -675,6 +863,78 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
      * text ({@link CaseValuePlaces}); the vision path and the final check use the same places. Task 0147 (D16): a bank
      * number with no bank words on its page is dropped too.
      */
+    /** Task 0295: the holds the context layer may decide (the value is read; only its label was missing or unclear). */
+    private static final Set<String> CONTEXT_DECIDES = Set.of(ReasonCode.STRONG_SHAPE_NO_LABEL.name(),
+            ReasonCode.NO_OWN_LABEL.name(), ReasonCode.OTHER_LABEL_CLAIMS.name());
+
+    /**
+     * Task 0295 (design {@code docs/work/0295-design.md} step 5): a held value is covered when two separate sources agree:
+     * its context names its kind and no other ({@link ContextLayer#of}) and its own check passes ({@link
+     * ContextLayer#valueCheckPasses}). Every other finding, and a hold of any other reason, is unchanged; the layer never
+     * removes a cover.
+     */
+    static List<DetectedEntity> contextConfirmed(List<DetectedEntity> entities, Map<Integer, PageText> pages,
+            java.util.function.Function<Set<Integer>, Map<Integer, List<com.securedoc.platform.application.port.out.PageRegionsPort.TableCell>>> cellsOf) {
+        java.time.LocalDate today = java.time.LocalDate.now(java.time.ZoneOffset.UTC);
+        Map<Integer, PageWords> words = new java.util.HashMap<>();
+        Set<Integer> held = new java.util.TreeSet<>();
+        for (DetectedEntity e : entities) {
+            if (contextKind(e, pages) != null) held.add(e.pageNumber());
+        }
+        // Source A: the cells of the pages with a held value only, asked once (none: the pages' lines only).
+        Map<Integer, List<com.securedoc.platform.application.port.out.PageRegionsPort.TableCell>> cells =
+                held.isEmpty() ? Map.of() : cellsOf.apply(held);
+        List<DetectedEntity> out = new ArrayList<>(entities.size());
+        for (DetectedEntity e : entities) {
+            EntityType kind = contextKind(e, pages);
+            if (kind == null) {
+                out.add(e);
+                continue;
+            }
+            PageText page = pages.get(e.pageNumber());
+            PageWords pageWords = words.computeIfAbsent(e.pageNumber(), n -> PageWords.fromPageText(page));
+            ContextLayer.Context context = ContextLayer.of(pageWords, ValuePlace.ofText(e.startOffset(), e.endOffset()),
+                    cells.getOrDefault(e.pageNumber(), List.of()));
+            String value = page.text().substring(e.startOffset(), e.endOffset());
+            boolean confirmed = ContextLayer.confirms(kind, value, context, today);
+            if (DebugTrace.on()) {
+                DebugTrace.record(e.pageNumber(), "context", DebugTrace.data("kind", e.entityType(), "reason",
+                        e.reasonCode(), "region", context.region().name(), "kinds", context.kinds().toString(),
+                        "otherLabel", context.otherLabel(), "label", context.labelText(), "cells",
+                        cells.getOrDefault(e.pageNumber(), List.of()).size(), "confirmed", confirmed));
+            }
+            out.add(!confirmed ? e : new DetectedEntity(e.entityType(), e.pageNumber(), e.startOffset(), e.endOffset(),
+                    Math.max(e.confidence(), OcrLabelBinding.LABEL_BOUND_CONFIDENCE), e.detectorName(),
+                    e.detectorVersion(), null, context.labelText()));
+        }
+        return out;
+    }
+
+    /** The held finding's kind when the context layer decides it (its reason and a place in its page's text), else null. */
+    private static EntityType contextKind(DetectedEntity e, Map<Integer, PageText> pages) {
+        PageText page = pages.get(e.pageNumber());
+        if (e.reasonCode() == null || !CONTEXT_DECIDES.contains(e.reasonCode()) || page == null) return null;
+        if (e.startOffset() < 0 || e.endOffset() > page.text().length() || e.endOffset() <= e.startOffset()) return null;
+        return parseEntityType(e.entityType());
+    }
+
+    /**
+     * Task 0295: the table cells of {@code pages} from the layout model, or none when it is not set or fails (counts
+     * and the failure's type only are logged: the layer then reads the pages' lines).
+     */
+    private Map<Integer, List<com.securedoc.platform.application.port.out.PageRegionsPort.TableCell>> tableCells(
+            Document document, com.securedoc.platform.domain.identity.TenantId tenantId, Set<Integer> pages) {
+        if (pageRegions == null) return Map.of();
+        try (InputStream stream = storagePort.retrieve(original(document, tenantId).storageReference())) {
+            var cells = pageRegions.tableCells(stream, pages);
+            log.info("CONTEXT_REGIONS pages={} withCells={}", pages.size(), cells.size());
+            return cells;
+        } catch (Exception e) {
+            log.warn("CONTEXT_REGIONS_FAILED pages={} type={}", pages.size(), e.getClass().getSimpleName());
+            return Map.of();
+        }
+    }
+
     private List<DetectedEntity> notTheCasesOwnValues(List<DetectedEntity> entities,
                                                              Map<Integer, PageText> pages, Set<String> ownValues) {
         List<DetectedEntity> out = new ArrayList<>(entities.size());
@@ -818,6 +1078,11 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         for (Finding finding : findings) {
             // Task 0105: never without a reader.
             if (finding.placement() == null) finding.applyPlacement(FindingPlacements.fallback(finding));
+            // Task 0318: a finding with no text record (vision, an unplaced AI answer, a page for a person) gets the
+            // record of what it carries: its reader, its label, the AI; shape and proof unknown (no text to check).
+            if (evidenceRecord && finding.evidence() == null) finding.applyEvidence(EvidenceOf.placed(finding));
+            // Task 0318 fix: the label slots as the own-label rule decided, now that every reason is final.
+            if (evidenceRecord) finding.applyEvidence(EvidenceOf.verdict(finding.evidence(), finding.placement()));
             // Task 0062: the style of this moment goes with the finding, so a later change reaches new documents only.
             // Task 0064: what the page image showed has no reliable place in the text: it is always removed in full.
             finding.applyStyle(finding.origin().paths().contains(DetectionPath.VISION)
@@ -976,6 +1241,14 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                     discovery.entityType(), matchedText, trustedContext));
             SensitiveCandidatePlausibilityPolicy.Evaluation plausibility = candidatePlausibilityPolicy.evaluate(
                     type, matchedText, trustedContext, maskSsnLastFour, validation.outcome());
+            // Task 0313 (b): a date with a role label beside it (expiry, issue, validity; 4a/4b on a card) is never a
+            // date of birth or a licence number, whatever the AI named it.
+            if (dateRole && plausibility.plausible() && offsets != null && datedKind(type)
+                    && com.securedoc.platform.application.detection.ownlabel.DateRole.hasRole(
+                    com.securedoc.platform.application.detection.ownlabel.PageWords.fromPageText(page),
+                    com.securedoc.platform.application.detection.ownlabel.ValuePlace.ofText(offsets[0], offsets[1]))) {
+                plausibility = SensitiveCandidatePlausibilityPolicy.Evaluation.reject("DATE_ROLE");
+            }
             if (!plausibility.plausible()) {
                 // Do not persist impossible/contradictory classifications as low-confidence review
                 // clutter. Log only type/page/reason; never the candidate value or surrounding text.
@@ -1681,7 +1954,9 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
     private List<Finding> createFindings(DetectionOutput output, Document document,
                                          Map<Integer, PageText> pagesByNumber,
                                          Set<EntityType> enabledTypes, Set<String> aiNames,
-                                         List<AiModel> models, Set<String> matched) {
+                                         List<AiModel> models, Set<String> matched,
+                                         Set<DetectedEntity> businessHolds, Set<EntityType> aiAsked,
+                                         boolean aiNotRead) {
         List<Finding> findings = new ArrayList<>();
         // Task 0131: per OCR page, the values bound to their own label on their row (OcrLabelBinding).
         Map<Integer, List<DetectedEntity>> labelled = new HashMap<>();
@@ -1732,8 +2007,57 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
             finding.applyPlacement(FindingPlacements.ofText(page, entity.startOffset(), entity.endOffset(), byModel,
                     location.hasBoundingBox(), matched.contains(placeKey(entity.pageNumber(), entity.startOffset(),
                             entity.endOffset()))).decided(entity.reasonCode(), entity.labelWords()));
+            if (otherLabelBeatsShape && valueFingerprints != null && page != null
+                    && CaseBusinessNumbers.KINDS.contains(entityType)) {
+                finding.applyValueFingerprint(CaseBusinessNumbers.fingerprint(valueFingerprints, document.tenantId(),
+                        page.text(), entity.startOffset(), entity.endOffset(), businessHolds.contains(entity)));
+            }
+            if (evidenceRecord) {
+                finding.applyEvidence(EvidenceOf.text(evidenceKinds(), new EvidenceOf.Known(entityType.name(), page,
+                        entity.startOffset(), entity.endOffset(), finding.placement(), entity.detectorVersion(), byModel,
+                        aiAsked.contains(entityType), aiNotRead, businessHolds.contains(entity)), today));
+            }
+            repeatFingerprint(finding, document, page, entity.startOffset(), entity.endOffset());
             findings.add(finding);
             if (DebugTrace.on()) traceFinding(entity, page, location, effectiveConfidence);
+        }
+        return findings;
+    }
+
+    /**
+     * Task 0317: the values of the data-only kinds this entity has on (kinds-list switch on only), found by their shape
+     * after their own label ({@link com.securedoc.platform.application.detection.kinds.ListKindFinder}). Each is a CUSTOM
+     * finding carrying its kind's key; covered, or held for a person when its proof failed or it has no place.
+     */
+    List<Finding> listKindFindings(Document document, Map<Integer, PageText> pagesByNumber) {
+        if (listKinds == null) return List.of();
+        Set<String> on = listKindSettings.enabled(document.tenantId());
+        if (on.isEmpty()) return List.of();
+        java.time.LocalDate today = java.time.LocalDate.now(java.time.ZoneOffset.UTC);
+        List<Finding> findings = new ArrayList<>();
+        for (PageText page : pagesByNumber.values()) {
+            for (var hit : com.securedoc.platform.application.detection.kinds.ListKindFinder.find(listKinds, on,
+                    listKindLabels, page.text(), today)) {
+                FindingLocation location = FindingLocation.textOnly(page.pageNumber(), hit.start(), hit.end());
+                var box = FindingLocationMapper.resolveBoundingBox(page, hit.start(), hit.end(), LIST_KIND_DETECTOR);
+                if (box.isPresent()) {
+                    location = FindingLocation.withBounds(page.pageNumber(), hit.start(), hit.end(), box.get());
+                }
+                Finding finding = Finding.create(document.tenantId(), document.id(), EntityType.CUSTOM, location,
+                        Confidence.of(LIST_KIND_CONFIDENCE), new DetectorSource(LIST_KIND_DETECTOR, listKinds.version()),
+                        FindingOrigin.of(DetectionPath.TEXT, List.of()));
+                finding.applyKindKey(hit.kindKey());
+                if (evidenceRecord) {
+                    finding.applyEvidence(EvidenceOf.text(listKinds, new EvidenceOf.Known(hit.kindKey(), page,
+                            hit.start(), hit.end(), finding.placement(), null, false, false, false, false), today));
+                }
+                repeatFingerprint(finding, document, page, hit.start(), hit.end());
+                finding.applyPlacement(FindingPlacements.ofText(page, hit.start(), hit.end(), false,
+                        location.hasBoundingBox(), false).decided(
+                        hit.proofFailed() ? com.securedoc.platform.domain.finding.FindingPlacement.KIND_UNSURE : null,
+                        hit.labelWords()));
+                findings.add(finding);
+            }
         }
         return findings;
     }

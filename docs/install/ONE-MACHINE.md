@@ -30,6 +30,7 @@ What a customer brings to any install (`INSTALL.md`, "What you need"), ready bef
 | The licence and the sign-in file (with its role mapping) | `setup.licence`, `setup.signin` | |
 | The first entity's slot and name | `firstEntity` | a slot the licence holds |
 | The front's certificate and key | `front.certificate`, `front.certificateKey` | for `front.serverName` |
+| The senders' CA bundle, if senders prove themselves with a client certificate | `front.senderCa` | optional; see "Senders' client certificates" below |
 | procrun's zip | `procrunZip` | `INSTALL.md`, Windows service, step 1: checked against Apache's SHA-512 |
 | nginx for Windows' zip | `nginxZip` | from https://nginx.org/en/download.html; checked against the SHA-256 in `install\windows-service\downloads.json` |
 | The reading service's folder and Python 3.12 | `reader` | optional; leave `reader` out to use none |
@@ -112,6 +113,14 @@ A login system whose certificate comes from your own authority: name it in `priv
 authority (read without a password). The token check reads the login system with Java's own trust store, not with
 `privateCaFile` (finding 1 of report 0282): without `-TrustStore` setup and the sign-in test pass, but every token is
 refused. The kit gives the trust store to each service and to its own Java steps.
+
+## Senders' client certificates
+
+Optional (task 0309b). Name the CA bundle that signs the senders' certificates in `front.senderCa`. The kit then switches
+on nginx's certificate check (`ssl_client_certificate`, `ssl_verify_client optional`), lets the nginx service read the
+file, and tells each API server to take the certificate header from this machine's nginx only
+(`SECUREDOC_INTAKE_CLIENT_CERTIFICATE_TRUSTED_PROXIES=127.0.0.1`). Without `front.senderCa` nothing of this is switched on.
+A certificate is always asked in addition to the sender's sign-in token, never instead of it (`CLUSTER.md` section 3).
 
 ## A test on one machine (not for customers)
 

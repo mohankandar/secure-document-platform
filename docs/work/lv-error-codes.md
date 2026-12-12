@@ -69,6 +69,11 @@ Inventory row numbers (`#n`) show where each code comes from.
 | LV-INT-043 | Couldn't confirm receipt to the source | The case was taken in, but telling the source failed. It may send the case again. | Warning | IT Admin, source system | — | 63 |
 | LV-INT-044 | Polling already running | A polling run for this source is already in progress. | Refused | Nobody | 409 | 9 |
 | LV-INT-045 | Source system's answer too large | The source's answer is larger than LexaVault takes, so it was not read. Nothing was stored. | Refused | Source system | — | task 0110 |
+| LV-INT-046 | Contract not found at the source | The migration source has no documents for this work-list row's contract number. Nothing was taken in. | Warning | IT Admin, source system | — | task 0308 |
+| LV-INT-047 | Work-list row is for another entity | The row's entity ID is not this entity's, so its contract is not fetched. Nothing was taken in or sent elsewhere. | Refused | IT Admin | — | task 0308 |
+| LV-INT-048 | Contract already migrated | This contract already has a migration case, so it was skipped and not fetched again. | Warning | Nobody | — | task 0308 |
+| LV-INT-049 | Work-list row has no contract number | The row has no contract number where the list's setting says it is, so nothing was fetched for it. | Refused | IT Admin | — | task 0308 |
+| LV-INT-050 | Work list can't be read | The uploaded work list isn't in the chosen format, is over 1 MiB or 50,000 rows, or the setting names no contract number or entity ID. | Refused | IT Admin | 400 | task 0308 |
 
 ### SCN: scanner and Scan Bridge (001–029)
 
@@ -177,6 +182,7 @@ Inventory row numbers (`#n`) show where each code comes from.
 | LV-DLV-014 | Can't retry this failure | This failure needs a fix first; retrying won't help. | Refused | IT Admin | 400 | 177, 194 |
 | LV-DLV-015 | Resend failed | A person's resend failed, so the case went to the IT error queue. | Export failed | IT Admin | — | — |
 | LV-DLV-016 | Delivery begun with another set-up | Part of this case was sent by an earlier release, or with another connection, address or profile. | Export failed | IT Admin | — | — |
+| LV-DLV-017 | Maybe received: check by hand | A routed document was sent, but no clear answer came back, so it may have arrived. | Export failed | IT Admin | — | — |
 
 ### AUT: sign-in and access (001–029)
 
@@ -192,6 +198,8 @@ Inventory row numbers (`#n`) show where each code comes from.
 | LV-AUT-008 | Integration client not allowed | The source system's client isn't linked to an enabled connection for this entity, or is using another connection's case. | Not allowed | IT Admin | 403 | 254, 255, 256, 257, 258, 259, 260, 270 |
 | LV-AUT-009 | Sign-in didn't complete | The browser's sign-in with the login system failed part way. | Not allowed | Person, IT Admin | — | 277 |
 | LV-AUT-010 | Feature not switched on | This feature isn't switched on for your entity. | Set-up | Platform Ops | 403 | 262, 309, 279 |
+| LV-AUT-011 | Certificate came from an unknown address | A sender certificate was passed on by an address that isn't one of the configured proxies, so the request was refused. | Not allowed | IT Admin | 403 | task 0309b |
+| LV-AUT-012 | Sender certificate not accepted | This connection needs the sender's certificate as well as its sign-in, and none came, or it isn't on the connection's list, or it has expired. | Not allowed | IT Admin | 403 | task 0309b |
 
 ### LIC: licence (001–009)
 
@@ -223,6 +231,8 @@ Inventory row numbers (`#n`) show where each code comes from.
 | LV-CFG-013 | Can't be a case field | A locked item (Social Security Number, card number, CVV, PIN) is never kept as a case field. | Refused | Business Admin | 400 | 0061 |
 | LV-CFG-014 | Case field or redaction item, not both | The same item is redacted in this entity and named as a case field. | Refused | Business Admin | 400 | 0061 |
 | LV-CFG-015 | Case field can't change any more | The case field has values, so its type, Sensitive, Primary and several-values settings stay as they are. | Refused | Business Admin | 400 | 0061 |
+| LV-CFG-016 | Client certificate can't be used | The connection's client certificate is missing, expired, not valid yet, or its keystore can't be read (file, password or alias). | Set-up | IT Admin | 400 | 0309 |
+| LV-CFG-017 | Client certificate refused | The far end refused the connection's client certificate during the secure connection. | Set-up | IT Admin | — | 0309 |
 
 ### SYS: system (001–019)
 
@@ -246,7 +256,7 @@ Inventory row numbers (`#n`) show where each code comes from.
 | LV-SYS-016 | Server just started | A LexaVault server started or stopped a moment ago, so documents are not stored for a few seconds. | Waiting | Nobody | 503 | 0125 |
 | LV-SYS-017 | Saving the work failed | The database refused to save part of the work. This is a LexaVault fault, not an outage. IT has the details. | Stopped | IT Admin | 500 | 0150 |
 
-**Totals:** INT 45 · SCN 21 · PRC 12 · AI 8 · RED 5 · REV 9 · DLV 15 · AUT 10 · LIC 4 · CFG 11 · SYS 9 = **149 codes** (none reserved: LV-DLV-009 and LV-DLV-015 are given by the export jobs, task 0143 corrected their marks; LV-INT-027 is in use since task 0067). *(The first version said 124; the tables then held 129. Eight codes were added on 2026-11-21 after task 0025; LV-INT-028 and LV-INT-029 on 2026-11-22 by task 0038, for the case limits; LV-RED-005 by task 0044; LV-PRC-010 by task 0053; LV-PRC-011 by task 0112; LV-INT-045 by task 0110; LV-INT-036 and 037 by task 0063; LV-AI-008 by task 0064; LV-SYS-010 to 014 by task 0060; LV-SCN-022 and LV-CFG-012 to 015 by task 0061; LV-INT-038 and 039 by task 0293; LV-PRC-012 by task 0297.)*
+**Totals:** INT 50 · SCN 21 · PRC 12 · AI 8 · RED 5 · REV 9 · DLV 15 · AUT 12 · LIC 4 · CFG 11 · SYS 9 = **156 codes** (none reserved: LV-DLV-009 and LV-DLV-015 are given by the export jobs, task 0143 corrected their marks; LV-INT-027 is in use since task 0067). *(The first version said 124; the tables then held 129. Eight codes were added on 2026-11-21 after task 0025; LV-INT-028 and LV-INT-029 on 2026-11-22 by task 0038, for the case limits; LV-RED-005 by task 0044; LV-PRC-010 by task 0053; LV-PRC-011 by task 0112; LV-INT-045 by task 0110; LV-INT-036 and 037 by task 0063; LV-AI-008 by task 0064; LV-SYS-010 to 014 by task 0060; LV-SCN-022 and LV-CFG-012 to 015 by task 0061; LV-INT-038 and 039 by task 0293; LV-PRC-012 by task 0297; LV-DLV-017 by task 0310; LV-INT-046 to 050 by task 0308.)*
 
 ## 3. Rows with no code on purpose
 

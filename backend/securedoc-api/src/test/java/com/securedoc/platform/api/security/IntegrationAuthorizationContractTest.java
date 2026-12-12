@@ -80,9 +80,11 @@ class IntegrationAuthorizationContractTest {
             assertTrue(Arrays.asList(method.getAnnotation(RequireCapability.class).value()).contains(UserCapability.TENANT_INTEGRATION_MANAGE), methodName);
         }
 
-        Method send = Arrays.stream(DerivedDeliveryController.class.getDeclaredMethods())
-                .filter(candidate -> candidate.getName().equals("send")).findFirst().orElseThrow();
-        assertTrue(Arrays.asList(send.getAnnotation(RequireCapability.class).value()).contains(UserCapability.PACKAGE_APPROVE_DELIVERY));
+        // Task 0310 (R14): no person sends a routed document; IT closes one that may have arrived.
+        assertTrue(Arrays.stream(DerivedDeliveryController.class.getDeclaredMethods()).noneMatch(m -> m.getName().equals("send")));
+        Method reconcile = Arrays.stream(DerivedDeliveryController.class.getDeclaredMethods())
+                .filter(candidate -> candidate.getName().equals("reconcile")).findFirst().orElseThrow();
+        assertTrue(Arrays.asList(reconcile.getAnnotation(RequireCapability.class).value()).contains(UserCapability.TECHNICAL_RETRY));
         Method retry = Arrays.stream(DerivedDeliveryController.class.getDeclaredMethods())
                 .filter(candidate -> candidate.getName().equals("retry")).findFirst().orElseThrow();
         assertTrue(Arrays.asList(retry.getAnnotation(RequireCapability.class).value()).contains(UserCapability.TECHNICAL_RETRY));

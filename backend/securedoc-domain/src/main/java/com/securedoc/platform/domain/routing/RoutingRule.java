@@ -19,6 +19,8 @@ public final class RoutingRule {
     private boolean enabled;
     /** Task 0307 (R12): which cases this rule applies to; LIVE_ONLY unless set. */
     private RuleScope appliesTo;
+    /** Task 0312 (R13): the rule's splits also go to the document store, with the case's documents; off unless set. */
+    private boolean alsoToDocumentStore;
     private final Instant createdAt;
     private Instant updatedAt;
 
@@ -106,6 +108,13 @@ public final class RoutingRule {
     public IntegrationConnectionId destinationConnectionId() { return destinationConnectionId; }
     public boolean enabled() { return enabled; }
     public RuleScope scope() { return appliesTo; }
+    public boolean alsoToDocumentStore() { return alsoToDocumentStore; }
+
+    /** Task 0312: sets "Also send to the document store" (stored rules, and a create or edit that sends it). */
+    public RoutingRule alsoToDocumentStore(boolean on) {
+        this.alsoToDocumentStore = on;
+        return this;
+    }
     public Instant createdAt() { return createdAt; }
     public Instant updatedAt() { return updatedAt; }
 }

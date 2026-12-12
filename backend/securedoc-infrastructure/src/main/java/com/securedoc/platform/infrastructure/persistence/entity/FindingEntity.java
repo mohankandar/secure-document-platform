@@ -59,6 +59,13 @@ public class FindingEntity {
     /** Task 0163: the label phrase the own-label rule saw; never a value. */
     @Column(name = "label_words", length = 120)
     private String labelWords;
+    /** Task 0313: a keyed fingerprint of an SSN or ITIN finding's digits, for the case gate only; never a value. */
+    @Column(name = "value_fingerprint", length = 200)
+    private String valueFingerprint;
+
+    /** Task 0318: the evidence record's stored form (names and numbers only); null when not recorded. */
+    @Column(name = "evidence", length = 400)
+    private String evidence;
 
     /** Task 0294: who or what made the last decision (AUTO:<rule> or an actor id), when, and why it was held then. */
     @Column(name = "decided_by", length = 64)
@@ -152,6 +159,10 @@ public class FindingEntity {
     public String getPersonReason() { return personReason; }
     public String getLabelWords() { return labelWords; }
     public void setLabelWords(String labelWords) { this.labelWords = labelWords; }
+    public String getValueFingerprint() { return valueFingerprint; }
+    public String getEvidence() { return evidence; }
+    public void setEvidence(String evidence) { this.evidence = evidence; }
+    public void setValueFingerprint(String valueFingerprint) { this.valueFingerprint = valueFingerprint; }
     public String getDecidedBy() { return decidedBy; }
     public void setDecidedBy(String decidedBy) { this.decidedBy = decidedBy; }
     public java.time.Instant getDecidedAt() { return decidedAt; }

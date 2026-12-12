@@ -19,6 +19,8 @@ import java.util.Objects;
  *   <li>{@code allUnreachableWindow}: every destination failing its check within this window raises the
  *       "can't reach its destinations" alert instead of pausing (default 2 min).</li>
  *   <li>{@code maxAttempts}: claims that may run out (a server stopping mid-job) before LV-PRC-008 (default 3).</li>
+ *   <li>{@code maxWithServer}: task 0301 (F2), claims that ran out together with the rest of their server (the server
+ *       stopped), in a row, before LV-PRC-008 (default 6); such claims use no attempt.</li>
  *   <li>{@code probeInterval}: a paused destination, and the alert, are checked this often (default 5 min).</li>
  *   <li>{@code retryDelay} and {@code pauseAfterFailures}: task 0027 settings, still read but no longer used.</li>
  * </ul>
@@ -38,7 +40,20 @@ public record ExportJobSettings(
         Duration failingCasesWindow,
         Duration rateLimitDefaultWait,
         Duration rateLimitRecovery,
-        Duration allUnreachableWindow) {
+        Duration allUnreachableWindow,
+        int maxWithServer) {
+
+    /** The shape before task 0301, with the default cap for claims that ran out with their server. */
+    public ExportJobSettings(ExportMode mode, Duration retryDelay, int maxAttempts, int pauseAfterFailures,
+                             Duration probeInterval, Duration claimLease, int workersPerDestination, int workersTotal,
+                             List<Duration> retrySchedule, int rebuildBeforeRetry, int failingCasesToPause,
+                             Duration failingCasesWindow, Duration rateLimitDefaultWait, Duration rateLimitRecovery,
+                             Duration allUnreachableWindow) {
+        this(mode, retryDelay, maxAttempts, pauseAfterFailures, probeInterval, claimLease, workersPerDestination,
+                workersTotal, retrySchedule, rebuildBeforeRetry, failingCasesToPause, failingCasesWindow,
+                rateLimitDefaultWait, rateLimitRecovery, allUnreachableWindow,
+                StagedProcessingSettings.DEFAULT_MAX_WITH_SERVER);
+    }
 
     public static final List<Duration> DEFAULT_RETRY_SCHEDULE = List.of(Duration.ofMinutes(5), Duration.ofMinutes(15),
             Duration.ofHours(1), Duration.ofHours(4), Duration.ofHours(12));
@@ -57,6 +72,7 @@ public record ExportJobSettings(
         if (retryDelay.isNegative()) throw new IllegalArgumentException("retryDelay must not be negative");
         if (probeInterval.isNegative()) throw new IllegalArgumentException("probeInterval must not be negative");
         if (maxAttempts < 1) throw new IllegalArgumentException("maxAttempts must be >= 1");
+        if (maxWithServer < 1) throw new IllegalArgumentException("maxWithServer must be >= 1");
         if (pauseAfterFailures < 1) throw new IllegalArgumentException("pauseAfterFailures must be >= 1");
         if (claimLease.toMillis() < 1000) throw new IllegalArgumentException("claimLease must be >= 1 second");
         if (workersPerDestination < 1) throw new IllegalArgumentException("workersPerDestination must be >= 1");
@@ -90,6 +106,11 @@ public record ExportJobSettings(
     public static ExportJobSettings defaults(ExportMode mode) {
         return new ExportJobSettings(mode, Duration.ofMinutes(5), 3, 3, Duration.ofMinutes(5),
                 Duration.ofMinutes(2), 4, 8);
+    }
+
+    /** Task 0301: export claims of one process that ran out within the workers' renewal interval ran out together. */
+    public Duration together() {
+        return Duration.ofMillis(Math.max(500L, claimLease.toMillis() / 3));
     }
 
     /** Tries a single failing case gets before IT: the first one plus one per delay in the schedule. */

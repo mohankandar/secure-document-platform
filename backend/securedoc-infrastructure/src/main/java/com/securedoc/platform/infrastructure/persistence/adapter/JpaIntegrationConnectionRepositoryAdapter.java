@@ -94,6 +94,7 @@ public class JpaIntegrationConnectionRepositoryAdapter implements IntegrationCon
         entity.setAllowedHosts(connection.allowedHosts().isEmpty() ? null
                 : String.join(",", new java.util.TreeSet<>(connection.allowedHosts())));
         entity.setFileShareRoot(connection.fileShareRoot());
+        entity.setClientCertificateAlso(connection.clientCertificateAlso());
         entity.setSecretReference(connection.secretReference());
         entity.setTimeoutSeconds(connection.timeoutSeconds());
         entity.setRetryMaxAttempts(connection.retryMaxAttempts());
@@ -113,7 +114,9 @@ public class JpaIntegrationConnectionRepositoryAdapter implements IntegrationCon
         entity.setLastSuccessAt(connection.lastSuccessAt());
         entity.setLastFailureAt(connection.lastFailureAt());
         entity.setLastFailureCategory(connection.lastFailureCategory());
-        entity.setDestinationSettings(connection.destination() == null ? null : JSON.writeValueAsString(connection.destination()));
+        // Task 0310: a routed-document destination keeps its delivery checks in the same column, wrapped (no schema change).
+        entity.setDestinationSettings(connection.destination() != null ? JSON.writeValueAsString(connection.destination())
+                : connection.derivedChecks() != null ? JSON.writeValueAsString(new StoredDerivedChecks(connection.derivedChecks())) : null);
         entity.setCreatedAt(connection.createdAt());
         entity.setUpdatedAt(connection.updatedAt());
         repository.save(entity);
@@ -133,11 +136,21 @@ public class JpaIntegrationConnectionRepositoryAdapter implements IntegrationCon
                 entity.isEnabled(), entity.getConfigurationVersion(), IntegrationHealthStatus.valueOf(entity.getHealthStatus()),
                 entity.getLastSuccessAt(), entity.getLastFailureAt(), entity.getLastFailureCategory(),
                 entity.getCreatedAt(), entity.getUpdatedAt(),
-                entity.getDestinationSettings() == null ? null
+                entity.getDestinationSettings() == null || derived(entity) ? null
                         : JSON.readValue(entity.getDestinationSettings(), com.securedoc.platform.domain.integration.DestinationSettings.class),
                 entity.getAllowedHosts() == null ? java.util.Set.of()
-                        : java.util.Set.of(entity.getAllowedHosts().split(",")));
+                        : java.util.Set.of(entity.getAllowedHosts().split(",")),
+                entity.isClientCertificateAlso(),
+                entity.getDestinationSettings() == null || !derived(entity) ? null
+                        : JSON.readValue(entity.getDestinationSettings(), StoredDerivedChecks.class).derivedChecks());
     }
+
+    private static boolean derived(IntegrationConnectionEntity entity) {
+        return IntegrationPurpose.DERIVED_DOCUMENT_DELIVERY.name().equals(entity.getPurpose());
+    }
+
+    /** Task 0310: how a routed-document destination's checks are stored in {@code destination_settings}. */
+    record StoredDerivedChecks(com.securedoc.platform.domain.integration.DerivedDeliveryChecks derivedChecks) { }
 
     /** Task 0274: every entity's enabled watched folder source. */
     @Override

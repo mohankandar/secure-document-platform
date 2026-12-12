@@ -146,6 +146,39 @@ public interface PipelineJobRepository {
     }
 
     /**
+     * Task 0301 (F2): how a claim that ran out is counted.
+     *
+     * @param maxAttempts     claims that ran out <em>alone</em> (the job hung, or was its server's only job) before NEEDS_IT
+     *                        with {@code exhaustedLvCode}, counted as before ({@code claim_expiries})
+     * @param maxWithServer   claims that ran out <em>together with the rest of their server process</em> (the server
+     *                        stopped), in a row, before NEEDS_IT with {@code exhaustedLvCode}: the cap for a job that takes
+     *                        its server down each time it runs
+     * @param together        claims of one process that ran out within this of each other ran out together; a live
+     *                        process renews every claim each third of the lease, so this is that renewal interval
+     * @param exhaustedLvCode the code a job gets when it goes to NEEDS_IT
+     */
+    record ClaimRelease(int maxAttempts, int maxWithServer, Duration together, String exhaustedLvCode) {
+        public ClaimRelease {
+            if (maxAttempts < 1 || maxWithServer < 1) throw new IllegalArgumentException("caps must be >= 1");
+            java.util.Objects.requireNonNull(together, "together");
+            if (together.isNegative()) throw new IllegalArgumentException("together must not be negative");
+        }
+    }
+
+    /**
+     * Task 0301 (F2): as {@link #releaseExpiredClaims(Set, int, String, int)}, but a job is blamed for a claim that ran
+     * out only when it ran out alone. When other claims of the same server process (the last part of
+     * {@code claim_owner}) ran out within {@link ClaimRelease#together()} of it, the server stopped: the job goes back to
+     * READY using no attempt and no claim expiry ({@code last_detail = CLAIM_EXPIRED_WITH_SERVER:<n in a row>}), and to
+     * NEEDS_IT only at {@link ClaimRelease#maxWithServer()} in a row. A claim is held back while another claim of its
+     * process is about to run out, so a stopped server's claims are released together. This default (a store without
+     * claim owners) blames every claim, as before.
+     */
+    default List<PipelineJob> releaseExpiredClaims(Set<PipelineStage> stages, ClaimRelease rule, int limit) {
+        return releaseExpiredClaims(stages, rule.maxAttempts(), rule.exhaustedLvCode(), limit);
+    }
+
+    /**
      * Task 0048: holds the case's gate lock until the caller's transaction ends, so two servers finishing the last two
      * documents of a case at the same moment decide the case's next step one after the other. Must be called inside a
      * transaction. This default does nothing (a store used by one thread).
@@ -205,9 +238,15 @@ public interface PipelineJobRepository {
 
     /**
      * Resend all for one destination: its WAITING_FOR_YOU jobs become READY, due now, marked as a resend. Returns
-     * their ids in their original order (oldest first).
+     * their ids in their original order (oldest first). Task 0310 (R14): never a SPLIT_EXPORT job.
      */
     List<UUID> resendAll(TenantId tenantId, IntegrationConnectionId destinationId);
+
+    /**
+     * Task 0310 (R14, Q2): SPLIT_EXPORT jobs left in WAITING_FOR_YOU by an earlier release go to NEEDS_IT (nobody but
+     * IT acts on a routed document). At most {@code limit}; returns them as they are now.
+     */
+    List<PipelineJob> moveWaitingSplitsToIt(int limit);
 
     /**
      * The number of different cases whose export jobs to this destination failed since {@code within} ago (the

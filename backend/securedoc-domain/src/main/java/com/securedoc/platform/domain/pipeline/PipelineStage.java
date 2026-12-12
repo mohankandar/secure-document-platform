@@ -13,9 +13,11 @@ public enum PipelineStage {
     /** The full case to one destination. */
     EXPORT,
     /** One split (derived) document to one destination. */
-    SPLIT_EXPORT;
+    SPLIT_EXPORT,
+    /** Task 0312: a cycle's splits whose rule also sends to the document store, to the case's main destination. */
+    SPLIT_STORE_EXPORT;
 
     public boolean isExport() {
-        return this == EXPORT || this == SPLIT_EXPORT;
+        return this == EXPORT || this == SPLIT_EXPORT || this == SPLIT_STORE_EXPORT;
     }
 }

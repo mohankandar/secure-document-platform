@@ -7,6 +7,7 @@ import { lvCodeFor, lvLabel } from '../lvCodes.ts';
 import { MAX_FILES_PER_CASE, MAX_PAGES_PER_FILE } from '../intakeRules.ts';
 import type {
   DerivedDelivery,
+  DerivedDeliveryChecks,
   IntegrationAcknowledgementMode,
   IntegrationAuthenticationType,
   IntegrationConnection,
@@ -171,10 +172,13 @@ const REGION_WORDS: Record<RoutingScanRegion, string> = { TOP_RIGHT: 'top right 
  * "Title pages: barcode “TITLE-001”, top right of the page → Title team folder". A barcode or QR code must match the
  * value exactly; text is found anywhere in the region (PdfRoutingMarkerDetectionAdapter).
  */
-export function ruleSentence(rule: { destinationLabel: string; markerType: RoutingMarkerType; markerValue: string; scanRegion: RoutingScanRegion; appliesTo?: RuleScope }, destinationName: string | undefined): string {
+export function ruleSentence(rule: { destinationLabel: string; markerType: RoutingMarkerType; markerValue: string; scanRegion: RoutingScanRegion; appliesTo?: RuleScope; alsoToDocumentStore?: boolean }, destinationName: string | undefined): string {
   const marker = rule.markerType === 'TEXT_PATTERN' ? `text “${rule.markerValue}”` : `${MARKER_WORDS[rule.markerType] ?? 'marker'} “${rule.markerValue}”`;
-  return `${rule.destinationLabel}: ${marker}, ${REGION_WORDS[rule.scanRegion] ?? 'anywhere on the page'} → ${destinationName ?? 'a place that no longer exists'}${SCOPE_NOTES[rule.appliesTo ?? 'LIVE_ONLY']}`;
+  return `${rule.destinationLabel}: ${marker}, ${REGION_WORDS[rule.scanRegion] ?? 'anywhere on the page'} → ${destinationName ?? 'a place that no longer exists'}${SCOPE_NOTES[rule.appliesTo ?? 'LIVE_ONLY']}${rule.alsoToDocumentStore ? ', and to the document store' : ''}`;
 }
+
+/** Task 0312 (R13): the hint under "Also send to the document store". */
+export const ALSO_TO_STORE_HINT = 'The split documents also go to the document store, with the case’s documents, so they can be sent again from there. Off unless you switch it on.';
 
 /* ---------- Live or migration (task 0307, R12) ---------- */
 
@@ -219,7 +223,8 @@ export type AttentionItem = DerivedDelivery;
 export function attentionLine(d: AttentionItem): string {
   const parts = [d.primaryIdentifierValue?.trim() || 'Case without a main ID', pagesText(d.pageNumbers)];
   if (d.destinationLabel && d.markerType) parts[1] += ` → ${d.destinationLabel}`;
-  parts.push(failureReason(d.failureCategory, d.lvCode));
+  // Task 0310 (R14): may have arrived: never sent again; IT checks the destination and closes it.
+  parts.push(d.status === 'UNCONFIRMED' ? 'Maybe received: check the destination, then close it' : failureReason(d.failureCategory, d.lvCode));
   if (d.attemptCount > 0) parts.push(`tried ${d.attemptCount} time${d.attemptCount === 1 ? '' : 's'}`);
   return parts.join(' · ');
 }
@@ -333,4 +338,43 @@ export function entityFolderStatus(w: EntityWatchedFolderStatus, now: number): S
   const outcome = (w.lastOutcome ?? '').toUpperCase();
   const failed = outcome.includes('FAIL') || outcome.includes('ERROR') || outcome.includes('DEGRADED');
   return { tone: failed ? 'warn' : 'ok', word: failed ? 'Having problems' : 'Working', rest };
+}
+
+/** Task 0310 (R14): what the screen holds for a routed-document destination's checks. */
+export interface ChecksDraft { expectContinue: boolean; presenceMethod: 'GET' | 'HEAD'; presencePath: string; presentText: string; absentText: string }
+
+export const PRESENCE_ID = '{sourceDerivedDocumentId}';
+
+export function checksDraft(c: DerivedDeliveryChecks | null | undefined): ChecksDraft {
+  return {
+    expectContinue: Boolean(c?.expectContinue),
+    presenceMethod: c?.presence?.method ?? 'GET',
+    presencePath: c?.presence?.path ?? '',
+    presentText: (c?.presence?.present ?? [200]).join(', '),
+    absentText: (c?.presence?.absent ?? [404]).join(', '),
+  };
+}
+
+/** "200, 204" → [200, 204]; null when an entry is not a status between 200 and 499. */
+export function statusList(text: string): number[] | null {
+  const parts = text.split(/[\s,;]+/).filter(Boolean);
+  if (!parts.every((p) => /^[2-4]\d\d$/.test(p))) return null;
+  return [...new Set(parts.map(Number))].sort((a, b) => a - b);
+}
+
+/**
+ * The checks to save, or the reason they can't be. No path: no presence check. The server checks the same rules
+ * again (the path stays under the destination's address and names the document once).
+ */
+export function checksPayload(d: ChecksDraft): { checks: DerivedDeliveryChecks } | { problem: string } {
+  const path = d.presencePath.trim();
+  if (!path) return { checks: { expectContinue: d.expectContinue, presence: null } };
+  if (!path.startsWith('/') || path.includes('..') || path.includes('//') || path.split(PRESENCE_ID).length !== 2) {
+    return { problem: `The check's path starts with / and names ${PRESENCE_ID} once.` };
+  }
+  const present = statusList(d.presentText);
+  const absent = statusList(d.absentText);
+  if (!present?.length || !absent?.length) return { problem: 'Give the answers that mean "it is there" and "it is not there", for example 200 and 404.' };
+  if (present.some((s) => absent.includes(s))) return { problem: 'An answer can\'t mean both "there" and "not there".' };
+  return { checks: { expectContinue: d.expectContinue, presence: { method: d.presenceMethod, path, present, absent } } };
 }

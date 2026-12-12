@@ -63,7 +63,7 @@ public class JdbcIntakeTypes implements SourceIntakeTypes, CaseIntakeTypes {
         }
         Optional<UUID> id = connectionId(sourceKey);
         return id.isPresent() && jdbc.update("update integration_connections set intake_type=:type"
-                + " where tenant_id=:tenant and id=:id and direction='INBOUND'",
+                + " where tenant_id=:tenant and id=:id and purpose='INGESTION_SOURCE'",
                 new MapSqlParameterSource("tenant", tenantId.value()).addValue("id", id.get()).addValue("type", type.name())) == 1;
     }
 

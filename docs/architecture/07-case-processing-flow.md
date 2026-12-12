@@ -114,7 +114,7 @@ flowchart LR
 
 | # | Change | Decided |
 |---|---|---|
-| 1 | **One review stop per case.** The final check runs before the first review, and a page shown to the reviewer counts as checked by a person and is never shown again. | Owner, 2026-11-27 23:21 |
+| 1 | **One review stop per case.** The final check runs before the first review, and a page shown to the reviewer counts as checked by a person and is never shown again. Built by task 0119; the remaining gap (LV-077: unseen picture pages read again after review) closed for pages read clean and unchanged by task 0316, behind a switch. | Owner, 2026-11-27 23:21; 9 Dec 2026 15:47 |
 | 2 | No OCR or vision on pages a person already checked. Keep the whole-file value search. | Design chat, 2026-11-27 |
 | 3 | AI outage (0116): wait and resume by itself, one IT alert (15 min / 1 h / 1 day). | 2026-11-27 |
 | 4 | Undelivered case: deleted after 7 days, IT alert at 1 day plus a final warning (0115). | 2026-11-27 |

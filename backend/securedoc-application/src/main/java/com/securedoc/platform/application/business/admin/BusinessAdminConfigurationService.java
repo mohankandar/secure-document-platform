@@ -7,6 +7,7 @@ import com.securedoc.platform.application.casefields.CaseFieldSettings;
 import com.securedoc.platform.application.operations.TimeSavedRule;
 import com.securedoc.platform.application.exception.AuthoredMessages;
 import com.securedoc.platform.application.exception.ValidationException;
+import com.securedoc.platform.application.port.out.ListKindSettings;
 import com.securedoc.platform.application.port.out.TenantRedactionPolicyRepository;
 import com.securedoc.platform.application.port.out.TenantLifecyclePolicyRepository;
 import com.securedoc.platform.application.port.out.ReportingConfigurationRepository;
@@ -23,6 +24,7 @@ import com.securedoc.platform.domain.finding.EntityType;
 import com.securedoc.platform.domain.identity.ActorId;
 import com.securedoc.platform.domain.identity.CorrelationId;
 import com.securedoc.platform.domain.identity.TenantId;
+import com.securedoc.platform.domain.kinds.KindsList;
 import com.securedoc.platform.domain.lifecycle.TenantLifecyclePolicy;
 
 import java.time.Instant;
@@ -67,6 +69,64 @@ public final class BusinessAdminConfigurationService {
         this.auditService = Objects.requireNonNull(auditService);
     }
 
+    private ListKindSettings listKinds;
+    private boolean kindsListOn;
+    private KindsList kinds = KindsList.builtIn();
+
+    /**
+     * Task 0317: the switches of the kinds that exist as data only in the kinds list, saved by key. Only with the
+     * kinds-list switch on: off, such a kind is not looked for, so it may not be switched on (it would promise a cover
+     * that is not made).
+     */
+    public BusinessAdminConfigurationService withListKinds(ListKindSettings listKinds, boolean kindsListOn) {
+        return withListKinds(listKinds, kindsListOn, KindsList.builtIn());
+    }
+
+    /** Task 0317: as above, with the kinds list given (a test's). */
+    public BusinessAdminConfigurationService withListKinds(ListKindSettings listKinds, boolean kindsListOn,
+                                                           KindsList kinds) {
+        this.listKinds = listKinds;
+        this.kindsListOn = kindsListOn;
+        this.kinds = Objects.requireNonNull(kinds);
+        return this;
+    }
+
+    /** Task 0317: a key of a kind of the list with no code constant, that this server may switch. */
+    public boolean isListKind(String key) {
+        return kindsListOn && listKinds != null
+                && kinds.kind(key).map(k -> k.builtIn().isEmpty()).orElse(false);
+    }
+
+    /** Task 0317: the data-only kinds this entity has on (empty with the switch off). */
+    public Set<String> listKindsOn(TenantId tenantId) {
+        return kindsListOn && listKinds != null ? listKinds.enabled(tenantId) : Set.of();
+    }
+
+    /**
+     * Task 0317: sets the data-only kinds this entity has on (every other data-only kind off). A key that is no such
+     * kind is refused; a save that changes nothing writes nothing and no audit record; a change is audited as
+     * {@link AuditAction#SENSITIVE_DATA_POLICY_CHANGED} with the keys before and after.
+     */
+    public Set<String> updateListKinds(TenantId tenantId, ActorId actorId, CorrelationId correlationId,
+                                       Set<String> enabled) {
+        Set<String> wanted = enabled == null ? Set.of() : Set.copyOf(enabled);
+        for (String key : wanted) {
+            if (!isListKind(key)) {
+                throw new ValidationException(LvErrorCode.CFG_001, "Unsupported sensitive-data category");
+            }
+        }
+        if (!kindsListOn || listKinds == null) return Set.of();
+        Set<String> before = listKinds.enabled(tenantId);
+        if (before.equals(wanted)) return before;
+        listKinds.save(tenantId, wanted, Instant.now());
+        auditService.recordSuccess(tenantId, actorId, AuditAction.SENSITIVE_DATA_POLICY_CHANGED,
+                "SensitiveDataPolicy", tenantId.toString(), correlationId,
+                "Sensitive-data policy changed: listKinds=" + String.join(",", new java.util.TreeSet<>(wanted))
+                        + ", previous=[listKinds=" + String.join(",", new java.util.TreeSet<>(before)) + "]"
+                        + ", kindsListVersion=" + kinds.version());
+        return wanted;
+    }
+
     public BusinessAdminConfiguration getConfiguration(TenantId tenantId) {
         List<CaseFieldSettings.Field> identifiers = caseFields.list(tenantId);
         TenantRedactionPolicy policy = policyRepository.findByTenantId(tenantId)
@@ -75,6 +135,37 @@ public final class BusinessAdminConfigurationService {
                 .orElseGet(() -> TenantLifecyclePolicy.defaults(tenantId));
         ReportingConfiguration reportingConfiguration = reportingConfigurationRepository.findByTenantId(tenantId);
         return new BusinessAdminConfiguration(identifiers, policy, lifecyclePolicy, reportingConfiguration);
+    }
+
+    /** Task 0322 Q2: the audit detail's mark on the settings changelog 121 kept for an entity that never saved. */
+    public static final String KEPT_AT_UPGRADE = "reason=kept-at-upgrade";
+    private static final String SYSTEM_ACTOR = "00000000-0000-0000-0000-000000000000";
+
+    private com.securedoc.platform.application.port.out.AuditQueryPort auditQuery;
+
+    /** Task 0322 Q2: reads the policy's audit history, to tell settings kept at upgrade from a person's save. */
+    public BusinessAdminConfigurationService withAuditQuery(com.securedoc.platform.application.port.out.AuditQueryPort auditQuery) {
+        this.auditQuery = auditQuery;
+        return this;
+    }
+
+    /**
+     * Task 0322: whether a person has saved the entity's sensitive-data policy (else the screen asks for a review).
+     * Q2: settings stored at upgrade for an entity that never saved (changelog 121) don't count until a person saves.
+     */
+    public boolean policyReviewed(TenantId tenantId) {
+        if (policyRepository.findByTenantId(tenantId).isEmpty()) return false;
+        if (auditQuery == null) return true;
+        var records = auditQuery.findByFilter(new com.securedoc.platform.application.audit.query.AuditRecordFilter(tenantId,
+                AuditAction.SENSITIVE_DATA_POLICY_CHANGED.name(), null, null, null, null, null, null, null, 5000, true));
+        boolean kept = records.stream().anyMatch(r -> SYSTEM_ACTOR.equals(r.actorId())
+                && r.detail() != null && r.detail().contains(KEPT_AT_UPGRADE));
+        return !kept || records.stream().anyMatch(r -> !SYSTEM_ACTOR.equals(r.actorId()));
+    }
+
+    /** Task 0322 Q2: the audit detail changelog 121 writes, word for word (its test compares them). */
+    public static String keptAtUpgradeDetail(TenantRedactionPolicy policy) {
+        return sensitiveDataPolicyChangeDetail(policy, null) + ", " + KEPT_AT_UPGRADE;
     }
 
     /** Task 0061: the entity's case fields, in one transaction of the caller. */

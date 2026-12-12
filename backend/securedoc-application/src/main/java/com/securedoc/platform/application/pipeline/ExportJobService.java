@@ -91,7 +91,8 @@ import java.util.function.Function;
  */
 public final class ExportJobService {
     private static final Logger log = LoggerFactory.getLogger(ExportJobService.class);
-    public static final Set<PipelineStage> EXPORT_STAGES = EnumSet.of(PipelineStage.EXPORT, PipelineStage.SPLIT_EXPORT);
+    public static final Set<PipelineStage> EXPORT_STAGES = EnumSet.of(PipelineStage.EXPORT, PipelineStage.SPLIT_EXPORT,
+            PipelineStage.SPLIT_STORE_EXPORT);
     /** The codes a single failing case is retried on, by its schedule. */
     static final Set<String> SCHEDULED_CODES = Set.of(LvErrorCode.DLV_001.code(), LvErrorCode.DLV_002.code(),
             LvErrorCode.DLV_007.code(), LvErrorCode.DLV_008.code());
@@ -146,6 +147,15 @@ public final class ExportJobService {
         this.caseNumbers = Objects.requireNonNull(caseNumbers);
     }
 
+    /** Task 0312: runs SPLIT_STORE_EXPORT jobs; unset, such a job fails with a set-up code and goes to IT. */
+    private com.securedoc.platform.application.export.service.SplitStoreExportService splitStore;
+
+    public ExportJobService withSplitStoreExport(
+            com.securedoc.platform.application.export.service.SplitStoreExportService splitStore) {
+        this.splitStore = Objects.requireNonNull(splitStore);
+        return this;
+    }
+
     public ExportJobSettings settings() {
         return settings;
     }
@@ -184,16 +194,19 @@ public final class ExportJobService {
 
     /**
      * Jobs whose claim ran out (a server stopped mid-export) go back to READY; that counts as an attempt. A job whose
-     * claim has run out the maximum number of times goes to NEEDS_IT with LV-PRC-008.
+     * claim has run out the maximum number of times goes to NEEDS_IT with LV-PRC-008. Task 0301 (F2): a claim that ran
+     * out with the rest of its server (the server stopped) uses no attempt, up to {@code maxWithServer} in a row.
      */
     public int releaseExpiredClaims() {
         // Task 0048: export jobs only; Text/Find/Redact jobs are released by their own workers.
-        List<PipelineJob> released = jobs.releaseExpiredClaims(EXPORT_STAGES, settings.maxAttempts(),
-                LvErrorCode.PRC_008.code(), 100);
+        List<PipelineJob> released = jobs.releaseExpiredClaims(EXPORT_STAGES,
+                new PipelineJobRepository.ClaimRelease(settings.maxAttempts(), settings.maxWithServer(),
+                        settings.together(), LvErrorCode.PRC_008.code()), 100);
         for (PipelineJob job : released) {
             CorrelationId correlationId = CorrelationId.generate();
             auditStatus(job, PipelineJobStatus.RUNNING, job.status(), job.attempts(), job.lastLvCode(),
-                    "CLAIM_EXPIRED", ExportJobQueue.SYSTEM_ACTOR, correlationId);
+                    job.lastDetail() == null ? "CLAIM_EXPIRED" : job.lastDetail(), ExportJobQueue.SYSTEM_ACTOR,
+                    correlationId);
             if (job.status() == PipelineJobStatus.NEEDS_IT) {
                 toItQueue(job, LvErrorCode.PRC_008.code(), LvErrorCode.PRC_008, null, correlationId);
             }
@@ -201,6 +214,23 @@ public final class ExportJobService {
                     job.status(), job.attempts());
         }
         return released.size();
+    }
+
+    /**
+     * Task 0310 (R14, Q2, design chat 11:45): split jobs left in "Waiting for you" by an earlier release go to IT, with
+     * their code, audited and in IT's grouped alert. Runs with each maintenance pass, so at the first start too.
+     */
+    public int moveWaitingSplitsToIt() {
+        List<PipelineJob> moved = jobs.moveWaitingSplitsToIt(100);
+        for (PipelineJob job : moved) {
+            CorrelationId correlationId = CorrelationId.generate();
+            auditStatus(job, PipelineJobStatus.WAITING_FOR_YOU, PipelineJobStatus.NEEDS_IT, job.attempts(),
+                    job.lastLvCode(), "SPLIT_TO_IT", ExportJobQueue.SYSTEM_ACTOR, correlationId);
+            LvErrorCode code = LvErrorCode.fromCode(job.lastLvCode()).orElse(LvErrorCode.DLV_004);
+            toItQueue(job, code.code(), code, null, correlationId);
+            log.info("EXPORT_SPLIT_JOB_TO_IT job={} package={} code={}", job.id(), job.packageId(), code.code());
+        }
+        return moved.size();
     }
 
     /** Probes the PAUSED destinations that are due; a destination whose check passes is WORKING again. */
@@ -337,6 +367,11 @@ public final class ExportJobService {
     public List<JobResult> resend(TenantId tenantId, List<UUID> jobIds, ActorId actorId, CorrelationId correlationId) {
         List<JobResult> results = new ArrayList<>();
         for (UUID id : distinctIds(jobIds)) {
+            // Task 0310 (R14): a routed (split) document is never sent again by a person.
+            if (jobs.findByTenantIdAndId(tenantId, id).map(j -> j.stage() == PipelineStage.SPLIT_EXPORT).orElse(false)) {
+                results.add(JobResult.refused(id));
+                continue;
+            }
             Optional<PipelineJob> claimed = jobs.claim(tenantId, id, EnumSet.of(PipelineJobStatus.WAITING_FOR_YOU),
                     "resend/" + UUID.randomUUID(), settings.claimLease());
             if (claimed.isEmpty()) {
@@ -385,7 +420,7 @@ public final class ExportJobService {
         List<JobResult> results = new ArrayList<>();
         for (UUID id : distinctIds(jobIds)) {
             PipelineJob job = jobs.findByTenantIdAndId(tenantId, id).orElse(null);
-            if (job == null || job.status() != PipelineJobStatus.NEEDS_IT) {
+            if (job == null || job.status() != PipelineJobStatus.NEEDS_IT || !splitMaySendAgain(job)) {
                 results.add(JobResult.refused(id));
                 continue;
             }
@@ -407,6 +442,40 @@ public final class ExportJobService {
             results.add(new JobResult(id, PipelineJobStatus.READY.name(), job.lastLvCode(), true));
         }
         return results;
+    }
+
+    /**
+     * Task 0310 (R14): IT may retry a split only when the document definitely did not arrive. A job with LV-DLV-017,
+     * or whose delivery is delivered, reconciled or UNCONFIRMED, is refused (the main export is not affected).
+     */
+    private boolean splitMaySendAgain(PipelineJob job) {
+        if (job.stage() != PipelineStage.SPLIT_EXPORT) return true;
+        if (LvErrorCode.DLV_017.code().equals(job.lastLvCode())) return false;
+        if (job.itemId() == null) return false;
+        try {
+            return DerivedDeliveryService.definitelyNotReceived(derivedDeliveries.get(job.tenantId(), job.itemId()));
+        } catch (RuntimeException unreadable) {
+            return false;
+        }
+    }
+
+    /**
+     * Task 0310 (R14): IT closes a routed document that may have arrived (the destination has it, or it was sent by
+     * hand from the document store). The delivery becomes RECONCILED and its NEEDS_IT job DONE; nothing is sent.
+     */
+    public DerivedDelivery reconcileSplit(TenantId tenantId, UUID deliveryId, DerivedDeliveryService.Reconciled how,
+                                          ActorId actorId, CorrelationId correlationId) {
+        DerivedDelivery reconciled = derivedDeliveries.reconcile(tenantId, deliveryId, how, actorId, correlationId);
+        for (PipelineJob job : jobs.findByTenantIdAndPackageId(tenantId, reconciled.packageId())) {
+            if (job.stage() != PipelineStage.SPLIT_EXPORT || !deliveryId.equals(job.itemId())
+                    || job.status() != PipelineJobStatus.NEEDS_IT) continue;
+            if (jobs.changeStatus(tenantId, job.id(), PipelineJobStatus.NEEDS_IT, PipelineJobStatus.DONE, job.attempts(),
+                    job.lastLvCode(), "RECONCILED")) {
+                auditStatus(job, PipelineJobStatus.NEEDS_IT, PipelineJobStatus.DONE, job.attempts(), job.lastLvCode(),
+                        "RECONCILED", actorId, correlationId);
+            }
+        }
+        return reconciled;
     }
 
     /**
@@ -639,6 +708,7 @@ public final class ExportJobService {
             return switch (job.stage()) {
                 case EXPORT -> exportCase(job, correlationId);
                 case SPLIT_EXPORT -> exportSplit(job, correlationId);
+                case SPLIT_STORE_EXPORT -> exportSplitsToStore(job, correlationId);
                 default -> Outcome.of(Kind.OTHER, LvErrorCode.SYS_001, "STAGE_NOT_EXPORT", null);
             };
         } catch (Exception failure) {
@@ -718,10 +788,21 @@ public final class ExportJobService {
 
     private Outcome exportSplit(PipelineJob job, CorrelationId correlationId) {
         DerivedDelivery delivery = derivedDeliveries.get(job.tenantId(), job.itemId());
-        if (delivery.status() != DerivedDeliveryStatus.DELIVERED) {
+        // Task 0310 (R14): delivered or reconciled is final; an UNCONFIRMED one is refused by autoSend (LV-DLV-017).
+        if (delivery.status() != DerivedDeliveryStatus.DELIVERED && delivery.status() != DerivedDeliveryStatus.RECONCILED) {
             derivedDeliveries.autoSend(job.tenantId(), delivery.id(), correlationId);
         }
         return Outcome.done(false);
+    }
+
+    /** Task 0312 (R13): the cycle's splits also sent to the document store; the case's own export is done already. */
+    private Outcome exportSplitsToStore(PipelineJob job, CorrelationId correlationId) {
+        if (splitStore == null) return Outcome.of(Kind.OTHER, LvErrorCode.SYS_001, "SPLIT_STORE_NOT_SET_UP", null);
+        if (packages.findByIdAndTenantId(job.packageId(), job.tenantId()).isEmpty()) {
+            return Outcome.of(Kind.STOPPED, LvErrorCode.INT_025, "CASE_NOT_FOUND", null);
+        }
+        return Outcome.done(splitStore.export(job.tenantId(), job.packageId(), job.exportCycle(), correlationId)
+                .alreadyReceived());
     }
 
     /** Task 0030: what {@code last_detail} holds after the internal reason: "; destination=" and the destination's code. */
@@ -811,7 +892,9 @@ public final class ExportJobService {
                 to = scheduled(attempts);
                 delay = scheduledDelay(attempts);
             }
-            case REFUSED -> to = PipelineJobStatus.WAITING_FOR_YOU;
+            // Task 0310 (R14): nobody but IT acts on a routed document, so a refused split goes to IT.
+            case REFUSED -> to = job.stage() == PipelineStage.SPLIT_EXPORT ? PipelineJobStatus.NEEDS_IT
+                    : PipelineJobStatus.WAITING_FOR_YOU;
             case CREDENTIAL -> {
                 if (destination != null) destinationNeedsIt(job, code, correlationId);
                 to = PipelineJobStatus.NEEDS_IT;

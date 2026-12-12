@@ -387,6 +387,7 @@ public final class LvErrorCodes {
         m.put("RETRIEVAL_FAILED", INT_041);
         m.put("POLL_RESPONSE_INVALID", INT_042);
         m.put("POLL_RESPONSE_TOO_LARGE", INT_045); // task 0110
+        m.put("POLL_SOURCE_BUSY", INT_040); // task 0308: 429 or 503 from a migration source
         m.put("RETRIEVAL_INVALID_CONTENT_TYPE", INT_007);
         m.put("RETRIEVAL_STAGING_FAILED", INT_004);
         m.put("RETRIEVAL_TOO_LARGE", INT_004);
@@ -396,6 +397,12 @@ public final class LvErrorCodes {
         m.put("POLL_AUTH_CONFIGURATION_ERROR", CFG_003);
         m.put("POLL_AUTH_CONFIGURATION_UNSUPPORTED", CFG_003);
         m.put("POLL_CONFIGURATION_ERROR", CFG_003);
+        // Task 0309: OAuth 2.0 for a polling source: the token address unreachable (try again) or the sign-in refused.
+        m.put("POLL_TOKEN_UNAVAILABLE", INT_040);
+        m.put("POLL_TOKEN_REFUSED", CFG_003);
+        // Task 0309: the source's client certificate: not usable here, or refused by the source.
+        m.put("POLL_CERTIFICATE_NOT_USABLE", CFG_016);
+        m.put("POLL_CERTIFICATE_REFUSED", CFG_017);
         // Licence codes (#261, #287, #308, #325, #358).
         m.put("LICENSE_REQUIRED", LIC_001);
         m.put("LICENSE_EXPIRED", LIC_002);

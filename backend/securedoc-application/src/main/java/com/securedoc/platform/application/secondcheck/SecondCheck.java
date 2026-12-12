@@ -494,6 +494,16 @@ public final class SecondCheck {
                     if (DebugTrace.on()) DebugTrace.record(number, "vision.mrzRowTail", DebugTrace.data("kind", type.name()));
                     break placed;
                 }
+                // Task 0323 (owner's test 9 Dec, TS-530781; zone check on): an item on a confirmed machine-readable zone
+                // whose characters are the zone's own other positions (expiry, nationality, check digits, fillers) is
+                // explained by the zone: no value, no hold. One that differs from the zone, or reaches a value the zone
+                // covers, is held as today.
+                if (explainedByZone(item, targets, number)) {
+                    if (DebugTrace.on()) {
+                        DebugTrace.record(number, "vision.mrzZoneExplains", DebugTrace.data("kind", type.name()));
+                    }
+                    break placed;
+                }
                 // Task 0225 (design chat 11:05, 11:40; C's trusted-box proposal): the model's own characters (a value)
                 // stand nowhere on the finished page's words and its box is on other readable words: the box is not
                 // trusted, no rule-out at it may let the item go; the page is held.
@@ -760,6 +770,43 @@ public final class SecondCheck {
     }
 
     private enum OnCover { NONE, SAME_VALUE, OTHER }
+
+    /** Task 0323: an item's characters this many or more (fillers run together) before the zone explains it. */
+    static final int ZONE_EXPLAINS_MIN = 5;
+
+    /**
+     * Task 0323 (owner's test 9 Dec, TS-530781): the item stands on a confirmed machine-readable zone and its characters
+     * are the zone's own: its box's middle lies within the zone's covers' rows (one row's height above and below them,
+     * where the zone's other lines stand), and its characters (spaces out, "«" as "&lt;", runs of fillers as one, at least
+     * {@link #ZONE_EXPLAINS_MIN}) are a run of one of the zone's known lines that holds none of the values the zone
+     * covers ({@code MrzZone.knownLines}). Any other character, a character of a covered value, or no confirmed zone
+     * on the page (the zone check off): false, held as today.
+     */
+    static boolean explainedByZone(VisionPageResult.Item item, List<RedactionTarget> targets, int page) {
+        if (item.box() == null || item.text() == null) return false;
+        String read = item.text().replaceAll("\\s", "").replace('\u00AB', '<');
+        if (!read.matches("[A-Z0-9<]+")) return false;
+        read = read.replaceAll("<+", "<");
+        if (read.length() < ZONE_EXPLAINS_MIN) return false;
+        double top = Double.MAX_VALUE;
+        double bottom = -Double.MAX_VALUE;
+        double row = 0;
+        List<String> lines = new ArrayList<>();
+        for (RedactionTarget t : targets) {
+            if (t.pageNumber() != page || t.covered() == null || t.covered().zoneLines().isEmpty()) continue;
+            top = Math.min(top, t.top());
+            bottom = Math.max(bottom, t.top() + t.height());
+            row = Math.max(row, t.height());
+            for (String line : t.covered().zoneLines()) if (!lines.contains(line)) lines.add(line);
+        }
+        if (lines.isEmpty()) return false;
+        double middle = item.box().top() + item.box().height() / 2;
+        if (middle < top - row || middle > bottom + row) return false;
+        for (String line : lines) {
+            if (line.replaceAll("<+", "<").contains(read)) return true;
+        }
+        return false;
+    }
 
     /**
      * Task 0225 (c): the box overlaps no full cover (NONE); one of the covers it overlaps covers the model's own value,

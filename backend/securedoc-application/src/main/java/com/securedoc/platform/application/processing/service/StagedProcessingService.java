@@ -343,6 +343,8 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
             ranges = List.of(new PageBatchPlan.Range(1, document.pageCount()));
         }
         queueRanges(PipelineStage.FIND, tenantId, packageId, document.id(), ranges, cycle, correlationId);
+        // Task 0317: the kinds list that searches this case, for its redaction record (R7, R15).
+        if (kindsListVersion != null) kindsListVersion.record(tenantId, packageId, kindsListVersionValue);
         for (int page : visionPages) {
             PipelineJob job = PipelineJob.readyBatch(tenantId, PipelineStage.VISION, packageId, document.id(), page,
                     page, cycle, Instant.now());
@@ -429,7 +431,36 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
     private static final Set<PipelineStage> AI_STAGES = EnumSet.of(PipelineStage.FIND, PipelineStage.VISION,
             PipelineStage.REDACT);
 
+    /** Task 0313 (a): lets go of the case's business holds at the gate; null while the switch is off or without keys. */
+    private com.securedoc.platform.application.detection.service.CaseBusinessNumbers businessNumbers;
+
+    /** Task 0313 (a): set only when {@code securedoc.detection.other-label-beats-shape.enabled} is on and keys are set. */
+    public StagedProcessingService withCaseBusinessNumbers(
+            com.securedoc.platform.application.detection.service.CaseBusinessNumbers businessNumbers) {
+        this.businessNumbers = businessNumbers;
+        return this;
+    }
+
+    /** Task 0318 fix: fills the evidence record's 'rep' slot at the case gate; null (the default) leaves it unknown. */
+    private com.securedoc.platform.application.detection.service.CaseRepeats caseRepeats;
+
+    public StagedProcessingService withCaseRepeats(com.securedoc.platform.application.detection.service.CaseRepeats repeats) {
+        this.caseRepeats = repeats;
+        return this;
+    }
+
     /** Task 0116: an AI server outage makes the work wait (see {@link AiServerOutage}). */
+    private com.securedoc.platform.application.port.out.CaseKindsListVersion kindsListVersion;
+    private String kindsListVersionValue;
+
+    /** Task 0317: writes the kinds list's version on each case it searches (changelog 119). */
+    public StagedProcessingService withKindsListVersion(
+            com.securedoc.platform.application.port.out.CaseKindsListVersion store, String version) {
+        this.kindsListVersion = store;
+        this.kindsListVersionValue = Objects.requireNonNull(version);
+        return this;
+    }
+
     public StagedProcessingService withAiOutage(AiServerOutage outage) {
         this.aiOutage = Objects.requireNonNull(outage);
         return this;
@@ -852,8 +883,8 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
     /** UPLOADED to DETECTING: the document is read, or its read batches are gathered. */
     private void startAndRead(PipelineJob job, Document document, CorrelationId correlationId,
                               List<PageBatch> batches) {
-        if (job.attempts() > 0) {
-            // A lost run's document lock (an inline run's, or one written outside this transaction) must not refuse
+        if (job.attempts() > 0 || job.claimToken() > 1) {
+            // Task 0301: claimed before (a claim that ran out with its server uses no attempt). A lost run's document lock (an inline run's, or one written outside this transaction) must not refuse
             // the retry. While this job is claimed no other worker works on this document.
             processingLockPort.forceRelease(DOCUMENT_PROCESSING_LOCK_PREFIX + document.id().value());
         }
@@ -1067,6 +1098,17 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
                         || document.status() == DocumentStatus.DETECTING);
         if (stillReadingOrFinding) return;
         boolean anyFailed = documents.stream().anyMatch(document -> document.status() == DocumentStatus.FAILED);
+        // Task 0313 (a): before the case goes to Review or is redacted, a business hold whose digits are no other SSN or
+        // ITIN finding of the case is let go (only while the case is still processing; a person's case is never touched).
+        if (businessNumbers != null && !anyFailed && pkg.status() == PackageStatus.PROCESSING) {
+            int letGo = businessNumbers.letGo(tenantId, documents);
+            if (letGo > 0) log.info("CASE_BUSINESS_NUMBERS_LET_GO package={} findings={}", packageId, letGo);
+        }
+        // Task 0318 fix: with the evidence record on, each record's 'rep' slot, now that every document is searched
+        // (recorded only; it decides nothing).
+        if (caseRepeats != null && !anyFailed && pkg.status() == PackageStatus.PROCESSING) {
+            caseRepeats.mark(tenantId, documents);
+        }
         boolean needsReview = documents.stream().anyMatch(document ->
                 inline.hasDetectedFindings(document.id(), tenantId));
         if (!anyFailed && needsReview && pkg.status() == PackageStatus.PROCESSING
@@ -1150,18 +1192,21 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
     // ------------------------------------------------------------------------------------------- expired claims
 
     /**
-     * Stage jobs whose claim ran out (a server stopped mid-job) go back to the queue; that counts as an attempt. A job
-     * whose claim ran out {@code maxAttempts} times goes to NEEDS_IT with LV-PRC-008 and stops its case.
+     * Stage jobs whose claim ran out (a server stopped mid-job) go back to the queue. Task 0301 (F2): a claim that ran
+     * out alone counts as an attempt, and at {@code maxAttempts} the job goes to NEEDS_IT with LV-PRC-008 and stops its
+     * case; a claim that ran out with the rest of its server (the server stopped) uses no attempt, up to
+     * {@code maxWithServer} in a row.
      */
     public int releaseExpiredClaims() {
-        List<PipelineJob> released = jobs.releaseExpiredClaims(STAGES, settings.maxAttempts(),
-                LvErrorCode.PRC_008.code(), 100);
+        List<PipelineJob> released = jobs.releaseExpiredClaims(STAGES,
+                new PipelineJobRepository.ClaimRelease(settings.maxAttempts(), settings.maxWithServer(),
+                        settings.together(), LvErrorCode.PRC_008.code()), 100);
         for (PipelineJob job : released) {
             CorrelationId correlationId = CorrelationId.generate();
             auditStatus(job, PipelineJobStatus.RUNNING, job.status(), job.lastLvCode(), job.lastDetail(),
                     correlationId);
-            log.warn("PIPELINE_JOB_CLAIM_EXPIRED job={} stage={} package={} attempts={} status={}", job.id(),
-                    job.stage(), job.packageId(), job.attempts(), job.status());
+            log.warn("PIPELINE_JOB_CLAIM_EXPIRED job={} stage={} package={} attempts={} status={} detail={}", job.id(),
+                    job.stage(), job.packageId(), job.attempts(), job.status(), job.lastDetail());
             if (job.status() == PipelineJobStatus.NEEDS_IT) {
                 try {
                     transactions.inNewTransaction(() -> recoveryService.exhaustStagedCase(job.packageId(),

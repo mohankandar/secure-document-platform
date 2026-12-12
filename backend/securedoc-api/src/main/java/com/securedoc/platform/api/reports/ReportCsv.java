@@ -127,6 +127,16 @@ final class ReportCsv {
                 .row("Needs attention", "", "Stopped in processing", a.stopped()).row("Needs attention", "", "Export failed", a.exportFailed())
                 .row("Needs attention", "", "Rejected (not in the total)", a.rejected())
                 .row("Needs attention", "", "Not exported, files deleted (not in the total)", r.notDeliveredFilesDeleted());
+        // Task 0310 (R14): routed documents made in the period, by where they stand now.
+        var routed = r.routed();
+        csv.row("Routed documents", "", "Delivered", routed.delivered()).row("Routed documents", "", "Retrying", routed.retrying())
+                .row("Routed documents", "", "Maybe received (IT checks)", routed.maybeReceived())
+                .row("Routed documents", "", "Could not be sent (IT)", routed.needsIt())
+                .row("Routed documents", "", "Closed by IT", routed.reconciled())
+                // Task 0312 (R13): of these, the splits also sent to the document store.
+                .row("Routed documents", "", "Also in the document store", routed.storeSent())
+                .row("Routed documents", "", "On their way to the document store", routed.storeWaiting())
+                .row("Routed documents", "", "Not sent to the document store (IT)", routed.storeFailed());
         r.reasons().forEach(x -> csv.row("Needs attention by reason", x.code(), where(x.where()), x.cases()));
         r.destinations().forEach(d -> {
             String kind = d.split() ? "Exported by split destination" : "Exported by destination";

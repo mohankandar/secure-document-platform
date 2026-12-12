@@ -236,10 +236,28 @@ final class InMemoryPipelineJobs implements PipelineJobRepository {
     }
 
     @Override
+    public synchronized List<PipelineJob> moveWaitingSplitsToIt(int limit) {
+        Instant now = clock.instant();
+        List<PipelineJob> waiting = rows.values().stream().filter(j -> j.status() == PipelineJobStatus.WAITING_FOR_YOU
+                        && j.stage() == com.securedoc.platform.domain.pipeline.PipelineStage.SPLIT_EXPORT)
+                .sorted(Comparator.comparing(PipelineJob::createdAt).thenComparing(PipelineJob::id)).limit(limit).toList();
+        List<PipelineJob> moved = new ArrayList<>();
+        for (PipelineJob j : waiting) {
+            PipelineJob row = row(j, PipelineJobStatus.NEEDS_IT, j.attempts(), j.nextAttemptAt(), null, null, j.claimToken(),
+                    j.lastLvCode(), j.lastDetail(), now, j.resend(), j.rebuilt(), j.claimExpiries(), j.firstFailedAt(),
+                    j.lastFailedAt());
+            rows.put(j.id(), row);
+            moved.add(row);
+        }
+        return moved;
+    }
+
+    @Override
     public synchronized List<UUID> resendAll(TenantId tenantId, IntegrationConnectionId destinationId) {
         Instant now = clock.instant();
         List<PipelineJob> waiting = rows.values().stream().filter(j -> j.tenantId().equals(tenantId)
-                        && destinationId.equals(j.destinationId()) && j.status() == PipelineJobStatus.WAITING_FOR_YOU)
+                        && destinationId.equals(j.destinationId()) && j.status() == PipelineJobStatus.WAITING_FOR_YOU
+                        && j.stage() != com.securedoc.platform.domain.pipeline.PipelineStage.SPLIT_EXPORT) // task 0310, as the SQL
                 .sorted(Comparator.comparing(PipelineJob::createdAt).thenComparing(PipelineJob::id)).toList();
         for (PipelineJob j : waiting) {
             rows.put(j.id(), row(j, PipelineJobStatus.READY, j.attempts(), now, null, null, j.claimToken(),

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { counts, decidedLine, factsLine, foundByLine, idOrNull, itemTitle, words, type RecordItem } from './redactionRecordRules.ts';
+import { counts, decidedLine, factsLine, foundByLine, idOrNull, itemTitle, settingsLine, words, type RecordItem } from './redactionRecordRules.ts';
 
 const auto: RecordItem = { page: 1, kind: 'SSN', outcome: 'HIDDEN', shown: 'KEEP_LAST_FOUR', foundBy: 'TEXT',
   decidedBy: 'AUTOMATIC', rule: 'CONFIDENCE_POLICY', decidedAt: '2026-12-08T23:00:00Z' };
@@ -36,4 +36,14 @@ test('a check shows its counts only; an unknown code is shown as it is', () => {
 test('only an id is sent to the server', () => {
   assert.equal(idOrNull('  0A1B2C3D-1111-2222-3333-444455556666 '), '0a1b2c3d-1111-2222-3333-444455556666');
   assert.equal(idOrNull('case 42'), null);
+});
+
+test('0322: the settings line names the kinds and presets on and the list version; never a key, never made up', () => {
+  const body = { items: [], pagesFinished: [], checks: [] };
+  assert.equal(settingsLine(body), null);
+  assert.equal(settingsLine({ ...body, kindsListVersion: '2026.12.1' }), 'kinds list 2026.12.1');
+  assert.equal(settingsLine({ ...body, kindsListVersion: '2026.12.1',
+    settings: { kindsOn: ['SSN', 'MEDICAL_RECORD_NUMBER'], presetsOn: ['GLBA', 'PCI_DSS'] } }),
+    '2 kinds on (Social Security Number, Medical record number) · presets Financial (GLBA), Card (PCI DSS) · kinds list 2026.12.1');
+  assert.equal(settingsLine({ ...body, settings: { kindsOn: [], presetsOn: [] } }), 'no kinds on · no presets');
 });

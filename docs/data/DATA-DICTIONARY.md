@@ -6,7 +6,7 @@ Meanings ending in "(to confirm)" are drafted from the code and wait for the own
 
 The links between the main tables are drawn in [RELATIONSHIPS.md](RELATIONSHIPS.md).
 
-128 tables, 1222 columns.
+133 tables, 1285 columns.
 
 ## LexaVault tables
 
@@ -16,6 +16,7 @@ The links between the main tables are drawn in [RELATIONSHIPS.md](RELATIONSHIPS.
 | [`ai_server_limits`](#ai_server_limits) | The number of requests at once each AI server was found to handle, learned at run time and shared by the whole installation. |
 | [`artifacts`](#artifacts) | Files LexaVault produced or kept for a document (original, extracted text, findings, redacted copy and others), one row per file. |
 | [`audit_records`](#audit_records) | The audit trail: one row per action a person or machine took, with its outcome, kept for compliance and reports. |
+| [`before_review_page_readings`](#before_review_page_readings) | Pages the final check read clean before a case's first Review stop, on the trial file, with a fingerprint of the page image (task 0316, LV-077). After the review a page with no burned box and the same image is not read again. Page numbers and fingerprints only; erased with the case's files. |
 | [`branding_configurations`](#branding_configurations) | Look of the user interface: names, colours and logos, one row per entity plus one installation-wide default row. |
 | [`bulk_sources`](#bulk_sources) | Intake sources an entity has marked as Bulk, with the daily window in which their cases may run (cases from them get priority BULK). |
 | [`capacity_maximums`](#capacity_maximums) | IT's own upper limit per processing stage and for AI requests at once, for the whole installation, no row means no limit set. |
@@ -32,7 +33,7 @@ The links between the main tables are drawn in [RELATIONSHIPS.md](RELATIONSHIPS.
 | [`delivery_approval_requests`](#delivery_approval_requests) | Links an approval request sent to supervisors to the case and case version it asks to approve for delivery. Ids only. |
 | [`delivery_attempts`](#delivery_attempts) | Each attempt to deliver a case submission to the main destination, with its outcome. |
 | [`delivery_submission_documents`](#delivery_submission_documents) | Each redacted document included in a delivery submission, with its checksum and the destination's acknowledgement. |
-| [`delivery_submissions`](#delivery_submissions) | One delivery of a case's redacted documents to the main destination per export cycle, with its status and progress. |
+| [`delivery_submissions`](#delivery_submissions) | One delivery of a case's redacted documents to the main destination per export cycle and part (the case's documents, or SPLITS since task 0312), with its status and progress. |
 | [`derived_deliveries`](#derived_deliveries) | Split documents made from pages matched by a routing rule, and their delivery to the rule's destination. |
 | [`derived_delivery_attempts`](#derived_delivery_attempts) | Each attempt to deliver a split (derived) document, with its outcome. |
 | [`document_export_records`](#document_export_records) | Each document written by a successful case export, with its checksum and where it was put. |
@@ -50,10 +51,14 @@ The links between the main tables are drawn in [RELATIONSHIPS.md](RELATIONSHIPS.
 | [`findings`](#findings) | Sensitive information found in documents, one row per item with its place on the page and review state, never the value itself. |
 | [`intake_observations`](#intake_observations) | What the watched folder intake saw for each drop: waiting, accepted, refused or duplicate, and why. |
 | [`intake_refusals`](#intake_refusals) | What intake refused or had already taken in, per source system: the LV code and time only. Watched folder drops are in intake_observations. |
+| [`integration_client_certificate_changes`](#integration_client_certificate_changes) | Task 0309: every change of a connection's client certificates, numbered per connection, with who and when (platform-core's credential change history). Never changed or removed. |
+| [`integration_client_certificates`](#integration_client_certificates) | Task 0309: a connection's client certificates (mutual TLS), current, next and retired, as platform-core's credential model keeps them. Only what is shown to people and where the keystore is: never the certificate, its key or a password. |
 | [`integration_connections`](#integration_connections) | Each entity's configured connections to senders (intake sources) and destinations (delivery), without any secret value. |
 | [`label_spelling_counts`](#label_spelling_counts) | How often a label spelling the rules do not know recurs in an entity (task 0168 part 3a): the number of different documents in which a reviewer chose Redact on an AI or vision proposal with that label. No effect on detection; round 8 offers adding the label once it reaches 3 documents. Spellings and counts only, never a value. |
 | [`label_spelling_documents`](#label_spelling_documents) | Which documents have been counted for a label spelling (task 0168 part 3a), so each document counts once. Erased with its document; the count in label_spelling_counts stays. |
 | [`licence_metered_documents`](#licence_metered_documents) | One row per document whose pages were counted for the licence, so each document is counted once, it outlives the document. |
+| [`migration_list_items`](#migration_list_items) | One row of a migration work list (task 0308): a contract to fetch, with where it stands and why. Every row ends fetched, not found, skipped, refused or failed, each with a reason, so the list reconciles. |
+| [`migration_lists`](#migration_lists) | A work list an entity's IT Administrator uploaded for a migration source (task 0308): which contracts to fetch from the old system, how fast and when, and where the list stands. The rows are in migration_list_items. |
 | [`notification_mail_settings`](#notification_mail_settings) | How an entity sends its notification e-mail, one row per entity, secrets are never stored here, only where they are kept. |
 | [`notification_people`](#notification_people) | Who signed in with which roles in which entity, with the e-mail address the login system gave, used to choose notification recipients, never for access. |
 | [`notification_published`](#notification_published) | Notifications already sent once, so that several servers send each one only once, rows are removed after 3 days. |
@@ -64,7 +69,7 @@ The links between the main tables are drawn in [RELATIONSHIPS.md](RELATIONSHIPS.
 | [`package_processing_leases`](#package_processing_leases) | Which server is processing a case right now, so only one server works on a case at a time. |
 | [`package_rejections`](#package_rejections) | Why a person rejected a case, as a reason code, one row per case, never free text. |
 | [`person_last_entity`](#person_last_entity) | The entity each person worked in last, so the next sign-in lands there, a convenience that never gives access. |
-| [`pipeline_jobs`](#pipeline_jobs) | Queue of staged pipeline jobs (TEXT, FIND, VISION, REDACT, EXPORT, SPLIT_EXPORT) per case, with retries and claims, no content. |
+| [`pipeline_jobs`](#pipeline_jobs) | Queue of staged pipeline jobs (TEXT, FIND, VISION, REDACT, EXPORT, SPLIT_EXPORT, SPLIT_STORE_EXPORT) per case, with retries and claims, no content. |
 | [`polling_runs`](#polling_runs) | Each run of a polling intake source, with its counts and outcome. |
 | [`processing_incident_events`](#processing_incident_events) | History of each processing incident, one privacy-safe row per step such as a failure, retry, hold or resolution. |
 | [`processing_incidents`](#processing_incidents) | Technical failures seen while processing a case, kept privacy-safe for support, with their retry and resolution state. |
@@ -250,6 +255,22 @@ The audit trail: one row per action a person or machine took, with its outcome, 
   - `idx_audit_records_correlation_id`: `btree (correlation_id)`
   - `idx_audit_records_tenant_id`: `btree (tenant_id)`
   - `idx_audit_records_tenant_occurred`: `btree (tenant_id, occurred_at DESC)`
+
+### before_review_page_readings
+
+Pages the final check read clean before a case's first Review stop, on the trial file, with a fingerprint of the page image (task 0316, LV-077). After the review a page with no burned box and the same image is not read again. Page numbers and fingerprints only; erased with the case's files.
+
+| Column | Type | Required | Default | Meaning |
+|---|---|---|---|---|
+| `document_id` | uuid | yes |  | The document the page belongs to. |
+| `tenant_id` | uuid | yes |  | The entity (tenant) the document belongs to. |
+| `page_number` | integer | yes |  | The page, counted from 1. |
+| `image_fingerprint` | character varying(100) | yes |  | SHA-256 of the page image the final check read clean on the trial file (hex); not the page text and no value. |
+| `read_at` | timestamp with time zone | yes |  | When the page was read clean. |
+
+- Primary key: `document_id`, `page_number`
+- Foreign keys:
+  - `document_id` → `documents` (id), on delete cascade
 
 ### branding_configurations
 
@@ -566,7 +587,7 @@ Each redacted document included in a delivery submission, with its checksum and 
 | `submission_id` | uuid | yes |  | The delivery submission the document belongs to. |
 | `tenant_id` | uuid | yes |  | Entity (tenant) the document belongs to. |
 | `package_id` | uuid | yes |  | The case (document package) being delivered. |
-| `document_id` | uuid | yes |  | The LexaVault document being delivered. |
+| `document_id` | uuid |  |  | The LexaVault document being delivered; empty in a SPLITS submission (task 0312), whose rows name derived_delivery_id instead. |
 | `source_document_id` | character varying(120) | yes |  | Stable id LexaVault sends for this document (doc-<uuid>), used by the destination to recognise repeats. |
 | `file_name` | character varying(512) | yes |  | File name sent with the redacted document. |
 | `size_bytes` | bigint | yes |  | Size in bytes of the redacted file sent. |
@@ -576,18 +597,21 @@ Each redacted document included in a delivery submission, with its checksum and 
 | `destination_document_reference` | character varying(255) |  |  | The destination's own id for the received document, when it returned one. |
 | `destination_location` | character varying(1024) |  |  | Where the destination says it stored the document, when it returned one. |
 | `acknowledged_at` | timestamp with time zone |  |  | When the destination acknowledged the document. |
+| `derived_delivery_id` | uuid |  |  | In a SPLITS submission (task 0312): the split (derived delivery) this row sends; empty for a case document, which names its document_id instead. Exactly one of the two is set. |
 
 - Primary key: `id`
 - Foreign keys:
+  - `derived_delivery_id` → `derived_deliveries` (id), on delete cascade
   - `document_id` → `documents` (id), on delete cascade
   - `submission_id` → `delivery_submissions` (id), on delete cascade
 - Indexes:
+  - `uk_delivery_document_derived_delivery` (unique): `btree (submission_id, derived_delivery_id)`
   - `uk_delivery_document_internal` (unique): `btree (submission_id, document_id)`
   - `uk_delivery_document_source` (unique): `btree (submission_id, source_document_id)`
 
 ### delivery_submissions
 
-One delivery of a case's redacted documents to the main destination per export cycle, with its status and progress.
+One delivery of a case's redacted documents to the main destination per export cycle and part (the case's documents, or SPLITS since task 0312), with its status and progress.
 
 | Column | Type | Required | Default | Meaning |
 |---|---|---|---|---|
@@ -604,6 +628,7 @@ One delivery of a case's redacted documents to the main destination per export c
 | `created_at` | timestamp with time zone | yes |  | When the submission was created. |
 | `updated_at` | timestamp with time zone | yes |  | When the submission last changed. |
 | `completed_at` | timestamp with time zone |  |  | When the submission was fully delivered. |
+| `part` | character varying(16) |  |  | Which part of the case's export cycle this submission sends (task 0312): empty for the case's documents (every submission made before 0312), SPLITS for the splits of rules that also send to the document store. One submission per case, cycle and part. |
 | `destination_progress` | text |  |  | JSON record of how far the delivery got through the destination profile (calls made, the destination's ids), null for older rows. |
 
 - Primary key: `id`
@@ -611,7 +636,7 @@ One delivery of a case's redacted documents to the main destination per export c
   - `package_id` → `document_packages` (id), on delete cascade
 - Indexes:
   - `idx_delivery_submissions_tenant_status`: `btree (tenant_id, status, updated_at)`
-  - `uk_delivery_submission_package_cycle` (unique): `btree (tenant_id, package_id, export_cycle)`
+  - `uk_delivery_submission_package_cycle_part` (unique): `btree (tenant_id, package_id, export_cycle, COALESCE(part, ''::character varying))`
   - `uk_delivery_submission_source_id` (unique): `btree (tenant_id, source_submission_id)`
 - Referenced by: `delivery_attempts`, `delivery_submission_documents`
 
@@ -636,7 +661,7 @@ Split documents made from pages matched by a routing rule, and their delivery to
 | `artifact_id` | uuid |  |  | Stored artifact holding the redacted split document. |
 | `source_derived_document_id` | character varying(120) | yes |  | Stable id LexaVault sends for the split document, its idempotency key at the destination. |
 | `file_name` | character varying(255) |  |  | File name sent with the split document. |
-| `status` | character varying(40) | yes |  | Delivery state: PENDING, DELIVERING, RETRY_PENDING, DELIVERED or ATTENTION_REQUIRED. |
+| `status` | character varying(40) | yes |  | Delivery state: PENDING, DELIVERING, RETRY_PENDING, DELIVERED, ATTENTION_REQUIRED (could not be sent), UNCONFIRMED (maybe received: sent without a clear answer, never sent again; IT checks the destination, task 0310) or RECONCILED (closed by IT, never sent again). |
 | `attempt_count` | integer | yes | `0` | Number of delivery attempts made so far. |
 | `last_failure_category` | character varying(120) |  |  | Category code of the latest failure, no content. |
 | `retryable` | boolean | yes | `true` | True when a failed delivery may be tried again. |
@@ -657,7 +682,7 @@ Split documents made from pages matched by a routing rule, and their delivery to
   - `idx_derived_delivery_package`: `btree (tenant_id, package_id, status)`
   - `uk_derived_delivery_rule_document` (unique): `btree (tenant_id, package_id, export_cycle, source_document_id, routing_rule_id)`
   - `uk_derived_source_id` (unique): `btree (tenant_id, source_derived_document_id)`
-- Referenced by: `derived_delivery_attempts`
+- Referenced by: `delivery_submission_documents`, `derived_delivery_attempts`
 
 ### derived_delivery_attempts
 
@@ -750,6 +775,7 @@ Cases: one row per document package taken in, grouping its documents through pro
 | `source_reference` | character varying(1024) |  |  | Reference to where the case came from, such as a sender's package reference or folder path. |
 | `dashboard_hidden_at` | timestamp with time zone |  |  | When a person hid the case from the dashboard, empty while it is shown. |
 | `dashboard_hidden_by` | uuid |  |  | The person who hid the case from the dashboard. |
+| `kinds_list_version` | character varying(32) |  |  | The version of the kinds list that searched this case (task 0317), as written in the list's list.version (for example 2026.12.1); the latest search of the case writes it. Copied into each redaction record's body at delivery. Empty for cases searched before task 0317. |
 | `sensitivity_level` | character varying(32) | yes | `'STANDARD'::character varying` | Level sent by the source and passed on at export, never changed by LexaVault: STANDARD, CONFIDENTIAL or HIGHLY_CONFIDENTIAL. |
 | `intake_type` | character varying(20) | yes | `'LIVE'::character varying` | The intake type of the source that made the case (task 0307), written once when the case is made and never changed: LIVE (the default, every upload and every case made before 0307) or MIGRATION. Reprocessing reads it, so a migration case is never routed under a live-only rule. |
 
@@ -852,7 +878,7 @@ The documents (PDF files) of each case, with their processing state.
   - `idx_documents_lineage`: `btree (package_id, lineage_id, version_number)`
   - `idx_documents_package_id`: `btree (package_id)`
   - `idx_documents_tenant_id`: `btree (tenant_id)`
-- Referenced by: `artifacts`, `case_field_check_documents`, `delivery_submission_documents`, `derived_deliveries`, `document_export_records`, `document_page_routes`, `external_intake_documents`, `findings`, `label_spelling_documents`, `vault_entries`
+- Referenced by: `artifacts`, `before_review_page_readings`, `case_field_check_documents`, `delivery_submission_documents`, `derived_deliveries`, `document_export_records`, `document_page_routes`, `external_intake_documents`, `findings`, `label_spelling_documents`, `vault_entries`
 
 ### enterprise_identity_connection_history
 
@@ -1030,6 +1056,8 @@ Sensitive information found in documents, one row per item with its place on the
 | `decided_by` | character varying(64) |  |  | Who or what made the last decision on this finding (task 0294): AUTO:<rule> for an automatic decision (AUTO:CONFIDENCE_POLICY), else the deciding person's actor id. Empty while undecided, and for findings decided before task 0294 (the redaction record then says 'not recorded'). |
 | `decided_at` | timestamp with time zone |  |  | When the last decision on this finding was made (task 0294). Empty while undecided and for findings decided before task 0294. |
 | `held_reason` | character varying(32) |  |  | Why the finding was held for a person, as it was when the person decided it (task 0294): LOW_CONFIDENCE, LOCATION_UNCERTAIN or POLICY_REVIEW. Empty for a finding never held (decided automatically) and for findings decided before task 0294. |
+| `value_fingerprint` | character varying(200) |  |  | A keyed fingerprint (platform-core Fingerprinter, never a plain hash and never the value) of a finding's value. Task 0313: an SSN or ITIN finding's digits, prefixed B: on a business-reference hold, which the case gate lets go unless the same digits are another SSN or ITIN finding of the case. Task 0318: with the evidence record on and keys set, every other text finding's letters and digits too, which the case gate compares to fill the evidence record's rep slot (recorded only, decides nothing). Empty for findings read from the page picture, with no key, saved before these tasks, and after the retention job erased the case's files. Never logged, exported or shown. |
+| `evidence` | character varying(400) |  |  | The finding's evidence record (task 0318): names and numbers only, never a value or page text, as a versioned text such as e1;shape=MATCHED;proof=PASSED:luhn;for=OWN;... Shown as the reason in Review and the redaction record. Empty for findings saved before task 0318 or with the evidence-record switch off (not recorded). |
 | `redaction_style` | character varying(32) |  |  | Redaction style in force when the document was searched, such as KEEP_LAST_FOUR, empty means removed in full. |
 | `found_by` | character varying(64) |  |  | Which path(s) found it, names joined by +, such as TEXT, VISION or SIGNATURE, empty for older and person-drawn findings. |
 | `ai_models` | character varying(2000) |  |  | The AI model(s) that took part in finding it, names and versions only, empty when no model took part. |
@@ -1089,6 +1117,59 @@ What intake refused or had already taken in, per source system: the LV code and 
 - Indexes:
   - `idx_intake_refusals_time`: `btree (tenant_id, occurred_at)`
 
+### integration_client_certificate_changes
+
+Task 0309: every change of a connection's client certificates, numbered per connection, with who and when (platform-core's credential change history). Never changed or removed.
+
+| Column | Type | Required | Default | Meaning |
+|---|---|---|---|---|
+| `connection_id` | uuid | yes |  | The connection whose certificates changed. |
+| `version` | integer | yes |  | The change's number for this connection, from 1; two changes at once cannot take the same number. |
+| `change` | character varying(32) | yes |  | KEYSTORE_SET (added), KEYSTORE_RENEWED (the file now holds another certificate), SWITCH_SCHEDULED, SWITCHED (by hand), SWITCHED_AT_TIME (by the job) or NEXT_DISCARDED. |
+| `certificate_id` | uuid | yes |  | The certificate the change is about. |
+| `sha256` | character varying(64) | yes |  | That certificate's SHA-256 fingerprint at the change. |
+| `changed_by` | character varying(200) | yes |  | Who made the change: the user's actor id, scheduled-switch (the job) or keystore-file (a renewed file found at a call). |
+| `changed_at` | timestamp with time zone | yes |  | When. |
+
+- Primary key: `connection_id`, `version`
+- Foreign keys:
+  - `certificate_id` → `integration_client_certificates` (id)
+  - `connection_id` → `integration_connections` (id)
+
+### integration_client_certificates
+
+Task 0309: a connection's client certificates (mutual TLS), current, next and retired, as platform-core's credential model keeps them. Only what is shown to people and where the keystore is: never the certificate, its key or a password.
+
+| Column | Type | Required | Default | Meaning |
+|---|---|---|---|---|
+| `id` | uuid | yes |  | The certificate's own id. |
+| `connection_id` | uuid | yes |  | The connection that presents it. |
+| `tenant_id` | uuid | yes |  | The connection's entity. |
+| `product` | character varying(32) | yes |  | Always LEXAVAULT (the library's product code). |
+| `state` | character varying(16) | yes |  | CURRENT (presented now), NEXT (added, waiting for its switch) or RETIRED (no longer used; never changes again). |
+| `subject` | character varying(1000) | yes |  | The certificate's subject, as shown on the screen. |
+| `issuer` | character varying(1000) | yes |  | The certificate's issuer, as shown on the screen. |
+| `serial` | character varying(100) | yes |  | The certificate's serial number (hexadecimal). |
+| `sha256` | character varying(64) | yes |  | The certificate's SHA-256 fingerprint, lowercase hexadecimal (a public value). |
+| `valid_from` | timestamp with time zone | yes |  | The certificate is not valid before this time. |
+| `valid_to` | timestamp with time zone | yes |  | The certificate is not valid after this time. |
+| `keystore_path` | character varying(1000) | yes |  | Where the keystore file is: a file of this entity's secret names in the installation's secret folder (absolute path). |
+| `keystore_password_ref` | character varying(600) | yes |  | The reference of the secret holding the keystore's password, under the entity (never the password). |
+| `keystore_alias` | character varying(200) | yes |  | The alias of the key entry in the keystore. |
+| `switch_at` | timestamp with time zone |  |  | NEXT only: when the scheduled job makes it the current one; null to switch by hand. |
+| `added_by` | character varying(200) | yes |  | Who added it (the user's actor id). |
+| `added_at` | timestamp with time zone | yes |  | When it was added. |
+| `retired_at` | timestamp with time zone |  |  | RETIRED only: when it stopped being used. |
+
+- Primary key: `id`
+- Foreign keys:
+  - `connection_id` → `integration_connections` (id)
+- Indexes:
+  - `ix_client_certificates_active`: `btree (state) WHERE ((state)::text = ANY ((ARRAY['CURRENT'::character varying, 'NEXT'::character varying])::text[]))`
+  - `ux_client_certificates_one_current` (unique): `btree (connection_id) WHERE ((state)::text = 'CURRENT'::text)`
+  - `ux_client_certificates_one_next` (unique): `btree (connection_id) WHERE ((state)::text = 'NEXT'::text)`
+- Referenced by: `integration_client_certificate_changes`
+
 ### integration_connections
 
 Each entity's configured connections to senders (intake sources) and destinations (delivery), without any secret value.
@@ -1127,9 +1208,10 @@ Each entity's configured connections to senders (intake sources) and destination
 | `polling_local_time` | time without time zone |  |  | For DAILY polling: local time of day of the run. |
 | `polling_time_zone` | character varying(80) |  |  | Time zone of the daily polling time. |
 | `polling_batch_limit` | integer |  |  | Most packages taken in one polling run. |
+| `client_certificate_also` | boolean | yes | `false` | Task 0309: also present the connection's client certificate (mutual TLS) together with its other sign-in type. False for every existing connection. |
 | `allowed_hosts` | character varying(2000) |  |  | Host names the IT Administrator allows this connection to reach although internal or plain http, comma-separated, empty for none. |
 | `intake_type` | character varying(20) | yes | `'LIVE'::character varying` | For an inbound source (push API, polling, scanner, an entity's watched folder), what it brings (task 0307): LIVE (today's work, the default) or MIGRATION (documents from the old system, already delivered years ago; a case made from them is never routed under a live-only rule). Set by an admin in Admin, Integrations; audited. Ignored on an outbound connection. |
-| `destination_settings` | text |  |  | JSON settings added to the destination's published profile (profile, token address, client id, field mapping), no secret. |
+| `destination_settings` | text |  |  | JSON settings, no secret. A document store's: what is added to its published profile (profile, token address, client id, field mapping). A routed-document web destination's (task 0310): {"derivedChecks": Expect: 100-continue on or off, and the optional presence check (method, path, the statuses meaning present and absent)}. |
 
 - Primary key: `id`
 - Indexes:
@@ -1138,7 +1220,7 @@ Each entity's configured connections to senders (intake sources) and destination
   - `uk_integration_connection_enabled_document_store` (unique): `btree (tenant_id) WHERE (((purpose)::text = 'DOCUMENT_STORE_DELIVERY'::text) AND (enabled = true))`
   - `uk_integration_connection_tenant_client_principal` (unique): `btree (tenant_id, client_principal)`
   - `uk_integration_connection_tenant_name` (unique): `btree (tenant_id, name)`
-- Referenced by: `delivery_attempts`, `derived_deliveries`, `derived_delivery_attempts`, `export_retention_periods`, `external_intakes`, `polling_runs`, `routing_rules`
+- Referenced by: `delivery_attempts`, `derived_deliveries`, `derived_delivery_attempts`, `export_retention_periods`, `external_intakes`, `integration_client_certificate_changes`, `integration_client_certificates`, `migration_lists`, `polling_runs`, `routing_rules`
 
 ### label_spelling_counts
 
@@ -1192,6 +1274,63 @@ One row per document whose pages were counted for the licence, so each document 
 - Primary key: `document_id`
 - Indexes:
   - `idx_licence_metered_documents_waiting`: `btree (processed_at) WHERE (recorded_at IS NULL)`
+
+### migration_list_items
+
+One row of a migration work list (task 0308): a contract to fetch, with where it stands and why. Every row ends fetched, not found, skipped, refused or failed, each with a reason, so the list reconciles.
+
+| Column | Type | Required | Default | Meaning |
+|---|---|---|---|---|
+| `id` | uuid | yes |  | Unique id of the row; logs name a row by this id, never by its contract number. |
+| `list_id` | uuid | yes |  | The list (migration_lists.id) the row belongs to. |
+| `tenant_id` | uuid | yes |  | The entity (tenant) the list belongs to. |
+| `row_number` | integer | yes |  | The row's place in the uploaded file (1 first, the header row not counted). |
+| `contract_number` | character varying(200) |  |  | The contract number as the admin uploaded it: a business identifier, shown to the entity's IT only and never written to a log. Empty for a row without one (refused). |
+| `state` | character varying(20) | yes |  | WAITING (to be fetched, also after a failure until its next try), FETCHING (claimed by a worker until lease_until), FETCHED (its case was made or joined), NOT_FOUND (the source has no such contract), SKIPPED (already migrated), REFUSED (a row for another entity or without a contract number) or FAILED (still failing after its last try). |
+| `lv_code` | character varying(20) |  |  | The reason for the row's state as an LV code (for example LV-INT-046 not found, LV-INT-048 already migrated); empty while waiting and for a fetched row. |
+| `package_id` | uuid |  |  | The case (document_packages.id) the contract's documents went into, once fetched; also the case found when the row was skipped as already migrated. |
+| `attempts` | integer | yes | `0` | How many times the fetch failed (a busy answer from the source is not counted). Tried again after 5 minutes, 15 minutes and 1 hour, then FAILED. |
+| `next_attempt_at` | timestamp with time zone |  |  | A waiting row is not fetched before this time (after a failure or a busy answer); empty when it may be fetched now. |
+| `lease_until` | timestamp with time zone |  |  | While FETCHING: the worker's claim runs out at this time; a row still FETCHING after it (a stop) goes back to WAITING. |
+| `updated_at` | timestamp with time zone | yes |  | When the row last changed. |
+
+- Primary key: `id`
+- Foreign keys:
+  - `list_id` → `migration_lists` (id), on delete cascade
+- Indexes:
+  - `idx_migration_list_items_claim`: `btree (list_id, state, row_number)`
+  - `idx_migration_list_items_contract`: `btree (tenant_id, contract_number)`
+  - `uq_migration_list_items_contract` (unique): `btree (list_id, contract_number)`
+
+### migration_lists
+
+A work list an entity's IT Administrator uploaded for a migration source (task 0308): which contracts to fetch from the old system, how fast and when, and where the list stands. The rows are in migration_list_items.
+
+| Column | Type | Required | Default | Meaning |
+|---|---|---|---|---|
+| `id` | uuid | yes |  | Unique id of the list. |
+| `tenant_id` | uuid | yes |  | The entity (tenant) the list belongs to; only rows for this entity are fetched. |
+| `connection_id` | uuid | yes |  | The migration source (integration_connections.id, a polling source marked MIGRATION) the contracts are fetched from. |
+| `name` | character varying(200) | yes |  | The list's name as the admin gave it (by default the uploaded file's name). |
+| `state` | character varying(20) | yes |  | RUNNING (rows are fetched inside the window), PAUSED (nothing is fetched until resumed), CANCELLED (stopped for good; rows not reached stay WAITING) or DONE (every row has a final state). |
+| `at_a_time` | integer | yes | `2` | At most this many contracts fetched at once (1 to 10; 2 by default). Halved down to 1 while the source is busy or slow, and grown back by one after 20 quick answers. |
+| `window_start` | character varying(5) | yes | `'20:00'::character varying` | Start of the daily window in which contracts are fetched, HH:MM in the entity's time zone (20:00 by default). The same start and end mean all day. |
+| `window_end` | character varying(5) | yes | `'06:00'::character varying` | End of the daily window, HH:MM in the entity's time zone (06:00 by default); a window may run past midnight. |
+| `slow_seconds` | integer | yes | `10` | An answer from the source slower than this many seconds counts as slow and halves at_a_time (10 by default). |
+| `force_refetch` | boolean | yes | `false` | True when the admin ticked 'Fetch again even if migrated' on upload (audited): a contract that already has a migration case is fetched again instead of skipped. |
+| `duplicate_rows` | integer | yes | `0` | Rows of the uploaded file that repeated a contract number already in the list; kept once and counted here. |
+| `created_by` | uuid | yes |  | The person (actor id) who uploaded the list. |
+| `created_at` | timestamp with time zone | yes |  | When the list was uploaded. |
+| `updated_at` | timestamp with time zone | yes |  | When the list's state or settings last changed. |
+
+- Primary key: `id`
+- Foreign keys:
+  - `connection_id` → `integration_connections` (id), on delete cascade
+  - `tenant_id` → `tenants` (id)
+- Indexes:
+  - `idx_migration_lists_connection`: `btree (connection_id)`
+  - `idx_migration_lists_tenant`: `btree (tenant_id, created_at)`
+- Referenced by: `migration_list_items`
 
 ### notification_mail_settings
 
@@ -1412,13 +1551,13 @@ The entity each person worked in last, so the next sign-in lands there, a conven
 
 ### pipeline_jobs
 
-Queue of staged pipeline jobs (TEXT, FIND, VISION, REDACT, EXPORT, SPLIT_EXPORT) per case, with retries and claims, no content.
+Queue of staged pipeline jobs (TEXT, FIND, VISION, REDACT, EXPORT, SPLIT_EXPORT, SPLIT_STORE_EXPORT) per case, with retries and claims, no content.
 
 | Column | Type | Required | Default | Meaning |
 |---|---|---|---|---|
 | `id` | uuid | yes |  | Unique id of the job. |
 | `tenant_id` | uuid | yes |  | The entity (tenant) the job belongs to. |
-| `stage` | character varying(32) | yes |  | Pipeline stage of the job: TEXT, FIND, VISION, REDACT, EXPORT or SPLIT_EXPORT. |
+| `stage` | character varying(32) | yes |  | Pipeline stage of the job: TEXT, FIND, VISION, REDACT, EXPORT, SPLIT_EXPORT or SPLIT_STORE_EXPORT (task 0312: a cycle's splits also sent to the document store). |
 | `package_id` | uuid | yes |  | The case (document package) the job works on. |
 | `document_id` | uuid |  |  | The document the job works on (for SPLIT_EXPORT its source document), empty for a whole-case job. |
 | `destination_id` | uuid |  |  | The integration connection the export is sent to, empty for the local export folder. |
@@ -1833,6 +1972,7 @@ Rules that split pages carrying a marker (barcode, QR code or text) into separat
 | `created_at` | timestamp with time zone | yes |  | When the rule was created. |
 | `updated_at` | timestamp with time zone | yes |  | When the rule last changed. |
 | `applies_to` | character varying(20) | yes | `'LIVE_ONLY'::character varying` | Which cases the rule may route, by the case's intake type (task 0307): LIVE_ONLY (the default, and every rule made before 0307), MIGRATION_ONLY or BOTH. A migration case is never routed under a LIVE_ONLY rule; the audit then says routing skipped: migration. |
+| `also_to_document_store` | boolean | yes | `false` | Also send to the document store (task 0312): the rule's splits are sent to the document store in the same export cycle as the case's documents, as their own part (delivery_submissions.part SPLITS). Off by default, and for every rule made before 0312. |
 
 - Primary key: `id`
 - Foreign keys:
@@ -2067,7 +2207,7 @@ LexaVault's own row per entity (a customer's business unit), mirrored from its p
 - Primary key: `id`
 - Indexes:
   - `tenants_slug_key` (unique): `btree (slug)`
-- Referenced by: `access_requests`, `artifacts`, `branding_configurations`, `bulk_sources`, `case_instructions`, `case_page_settings`, `case_priorities`, `dashboard_column_settings`, `document_packages`, `document_page_routes`, `documents`, `export_destination_states`, `export_reachability_alerts`, `export_retention_periods`, `findings`, `intake_observations`, `intake_refusals`, `label_spelling_counts`, `label_spelling_documents`, `notification_mail_settings`, `notification_people`, `notification_published`, `package_export_records`, `package_lifecycles`, `package_processing_intelligence_snapshots`, `package_processing_leases`, `package_rejections`, `person_last_entity`, `pipeline_jobs`, `processing_storage_assignments`, `processing_storage_cycle_pins`, `reading_fallback_days`, `reporting_dimension_definitions`, `reporting_package_dimensions`, `reporting_package_events`, `reporting_package_facts`, `reporting_tenant_settings`, `review_tasks`, `source_priorities`, `stored_files`, `tenant_capabilities`, `tenant_document_intelligence_policies`, `tenant_license_assignments`, `tenant_license_records`, `tenant_lifecycle_policies`, `tenant_oidc_group_grants`, `tenant_redaction_catalog`, `tenant_redaction_policies`, `tenant_regulation_packs`, `user_case_view`, `vault_entries`, `watched_folder_settings`, `watched_folder_trigger_mappings`
+- Referenced by: `access_requests`, `artifacts`, `branding_configurations`, `bulk_sources`, `case_instructions`, `case_page_settings`, `case_priorities`, `dashboard_column_settings`, `document_packages`, `document_page_routes`, `documents`, `export_destination_states`, `export_reachability_alerts`, `export_retention_periods`, `findings`, `intake_observations`, `intake_refusals`, `label_spelling_counts`, `label_spelling_documents`, `migration_lists`, `notification_mail_settings`, `notification_people`, `notification_published`, `package_export_records`, `package_lifecycles`, `package_processing_intelligence_snapshots`, `package_processing_leases`, `package_rejections`, `person_last_entity`, `pipeline_jobs`, `processing_storage_assignments`, `processing_storage_cycle_pins`, `reading_fallback_days`, `reporting_dimension_definitions`, `reporting_package_dimensions`, `reporting_package_events`, `reporting_package_facts`, `reporting_tenant_settings`, `review_tasks`, `source_priorities`, `stored_files`, `tenant_capabilities`, `tenant_document_intelligence_policies`, `tenant_license_assignments`, `tenant_license_records`, `tenant_lifecycle_policies`, `tenant_oidc_group_grants`, `tenant_redaction_catalog`, `tenant_redaction_policies`, `tenant_regulation_packs`, `user_case_view`, `vault_entries`, `watched_folder_settings`, `watched_folder_trigger_mappings`
 
 ### user_case_view
 
