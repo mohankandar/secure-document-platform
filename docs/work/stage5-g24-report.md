@@ -71,6 +71,34 @@ The fixed speed set run as two parts, on `next` `227f46b2`: **digital** (63 case
 - **At the customer's ~90 % digital mix:** 1 / (0.9/32 + 0.1/10) is **about 26 pages a minute on one 16 GB GPU**, or about 37,000 pages a day. That is within G24's 22 to 30 estimate, measured directly here.
 - The digital rate is the one to watch. It is FIND-bound (3.8 s/page, the text AI) on an AI server that takes one request at a time.
 
+## CPU sample (12 Dec 02:03-02:45, quiet machine) and the same-result check (R4)
+
+The setup:
+- A second AI server on `127.0.0.1:11435` with the GPU hidden (`CUDA_VISIBLE_DEVICES`, `HIP_VISIBLE_DEVICES` and `GGML_VK_VISIBLE_DEVICES` = -1, `OLLAMA_VULKAN=0`). It reported compute `cpu` and 0 B VRAM. Both models ran with `size_vram` 0 and context 8,192, the same context as the GPU server.
+- The same model store and the same models (text `qwen3.5:9b`, vision `qwen3-vl:8b-instruct`). The shared 11434 server was not touched.
+- Reading: the 8765 service as it is (doctr, `--device` default `cpu`).
+- `next` `227f46b2`, `owner-run --sets v6d --test-pdfs C:\dev\lexavault\speed-cpu --reading python --scorer-cache --fresh-db --ai-link http://127.0.0.1:11435`.
+- **Sample:** 9 whole v6d cases (01, 02, 04, 05, 08, 12, 14, 18, 22): 35 documents, 40 pages, digital and picture.
+- The machine was quiet: A's 0329b ended 02:01 and B had finished.
+
+| | Pages | First job to last job done | Pages a minute | Work s/page | TEXT | FIND | VISION | REDACT |
+|---|---|---|---|---|---|---|---|---|
+| all | 40 | 1,263 s | **~1.9** | 132.5 | | | | |
+| digital pages (14 documents) | 15 | | (~4.9 alone) | 51.9 | 0.1 | 49.7 | 0 | 2.0 |
+| picture pages (21 documents) | 25 | | (~1.4 alone) | 180.9 | 3.4 | 48.6 | 52.0 | 76.8 |
+
+- Vision pages read: 8, 162.5 s a page on average (slowest 606.5 s).
+- On the CPU the text AI (FIND) is the cost for digital pages (about 50 s a page against 3.8 on G16), so the CPU is about 10 times slower for digital and 5 times for picture pages.
+- 0292's 0.72 pages a minute (8 Dec, 12 pages of v6d) was older settings and a picture-heavy pick; this sample is about 1.9 at v6d's own mix. At the customer's ~90 % digital mix, the CPU estimate is about **4 pages a minute**, or **about 5,800 pages a day per laptop-class machine**. That is far from 64,000, so the CPU is the R4 "same result" check, not a production setup.
+
+**Scores:** 0 leaks, 0 must-not values wrongly covered (of 142), 0 missed (69 values), 0 unread. Before review 8 of 9 cases automatic. As proposed, all 69 covered.
+
+**Same result, per value (CPU vs G16, the same 35 documents):** 33 of 35 files are identical in every value's state, every must-not's state, delivery, leaks and extra words. Two differ:
+1. **v6d-02 (`-02-ts-upgrade.pdf`): held on the CPU, delivered on G16.** This is the field-check trap, and its expected result is a **hold** (contract number different). G16 ran the set split into a digital and a picture part, so the case's documents were never together and the cross-document field check could not fire there. On the CPU the case was whole and it held, as expected. So the difference comes from how G16 split the set, not from the CPU. As proposed, the SSN is covered.
+2. **v6d-08 (`-04-voided-check.pdf`): one extra word covered on the CPU, by the vision model.** Both values are covered and the must-not check number is kept on both setups, so the scorecard's over-redaction (must-not values) stays 0. This is a small difference in the vision model's box (CPU against GPU arithmetic). It touches no value. **For the design chat:** a cover that differs by one word between CPU and GPU is a real R4 difference, listed here and not tuned away.
+
+**R4 result on this sample:** the same covers and holds, apart from one word of box width on one picture page. 0 leaks and 0 over-redaction on both setups.
+
 ## Limits
 
 - One short level each (about 8 to 10 minutes of work, 30 cases), on round 13's commit. Not the January settings or set.
@@ -81,6 +109,6 @@ The fixed speed set run as two parts, on `next` `227f46b2`: **digital** (63 case
 ## Next
 
 - B, before the box stops: the cause of `v6d-01`'s READ_IN_PART at N=4 (one grep of that level's `app.log`, codes only).
-- G16 done (section above). The CPU sample on the same two parts: when the design chat books a quiet machine.
+- G16 done, and the CPU sample (sections above).
 - G16 again on a quiet CPU, and with the AI server taking 2 requests at once, for the January numbers.
 - G24 on the held-back set: read off B's stage 5 scoring run.
