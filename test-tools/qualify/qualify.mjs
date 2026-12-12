@@ -8,7 +8,7 @@
 // 1,000 contracts, found but asked and seconds a page are stated (R3, R16). Counts only: no value reaches the sheet.
 //
 //   node test-tools/qualify/qualify.mjs --candidate <name> [--switch securedoc.x=value ...] [--machine <label>]
-//        [--ai-settings <file>] [--final "<queue line stamp>"] [--only traps|rounds]
+//        [--ai-settings <file>] [--final "<queue line stamp>"] [--only traps|rounds] [--final-check-vision on|off]
 //
 // The candidate's switches go to the app and the trap replays as environment variables (envOf). The traps need Maven and
 // platform-core's packages, so they run where those are (the laptop; 0306). The sheet: test-tools/qualify/results/.
@@ -18,6 +18,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { envOf, planSteps, setLine, sheetMarkdown, trapLine, verdict } from './qualify-sheet.mjs';
 import { loadCases, trapLists } from '../never-again/never-again.mjs';
+import { resultBlock } from '../owner-run/result-block.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = resolve(here, '..', '..');
@@ -51,7 +52,9 @@ const node = (script, scriptArgs, extraEnv = {}) => {
 const readJson = (f) => (existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : null);
 const commit = spawnSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: repo, encoding: 'utf8' }).stdout.trim();
 
-const sheet = { candidate, commit, machine: opt('--machine', 'laptop'), switches, traps: [], sets: [], missing: [] };
+const finalCheckVision = opt('--final-check-vision', 'on');
+if (!['on', 'off'].includes(finalCheckVision)) { console.error('STOPPED: --final-check-vision on|off'); process.exit(2); }
+const sheet = { candidate, commit, machine: opt('--machine', 'laptop'), switches, finalCheckVision, traps: [], sets: [], blocks: [], missing: [] };
 for (const step of steps) {
   if (step.kind === 'library' && only !== 'rounds') {
     const lists = trapLists(loadCases(join(repo, 'test-tools', 'never-again', 'cases')));
@@ -73,12 +76,15 @@ for (const step of steps) {
     const rounds = step.id === 'held-back' ? step.sets.map((s) => [s]) : [step.sets];
     for (const sets of rounds) {
       const a = [...(sets.length > 1 ? ['--sets', sets.join(',')] : ['--set', sets[0]]), '--reading', 'python', '--fresh-db',
-        ...(step.id === 'held-back' ? ['--held-back'] : [])];
+        ...(step.id === 'held-back' ? ['--held-back'] : []), '--final-check-vision', finalCheckVision];
       const r = node('test-tools/owner-run/owner-run.mjs', a);
       const run = /Run folder: (.+)$/m.exec(r.stdout ?? '')?.[1]?.trim();
       for (const s of sets) {
         const score = run && (readJson(join(run, 'sets', s, 'score-before-review.json')) ?? (sets.length === 1 ? readJson(join(run, 'score-before-review.json')) : null));
         if (score) sheet.sets.push(setLine(s, score)); else sheet.missing.push(s);
+        // The owner's standard result block (12 Dec 11:35), from the same round's two cards.
+        const proposed = run && (readJson(join(run, 'sets', s, 'score-as-proposed.json')) ?? (sets.length === 1 ? readJson(join(run, 'score-as-proposed.json')) : null));
+        if (score?.drops) sheet.blocks.push(resultBlock({ ...score, set: s }, proposed, finalCheckVision));
       }
     }
   }

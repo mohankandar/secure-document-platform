@@ -51,6 +51,7 @@ import { countReadingFallbacks, documentReadings, documentReadingsIn, documentRe
   readingFallbacksMarkdown } from './reading-fallbacks.mjs';
 import { attribute, coveredAt, pipelineWaits, placeNear, placeOfValue, setFigures, setMarkdown } from './review-cost.mjs';
 import { reviewSplit, splitLine, splitMarkdown } from './review-split.mjs';
+import { finalCheckVisionOf, resultBlock, resultBlockLines } from './result-block.mjs';
 import { askedLine, askedMarkdown, askedOnPage, foundButAsked, truthOf } from './found-but-asked.mjs';
 import { quickCheck } from './quick.mjs';
 import { contractFor } from './originals.mjs';
@@ -88,6 +89,11 @@ const readingUrl = option('--reading-url', 'http://127.0.0.1:8765');
 const readingCleanUp = option('--reading-clean-up', 'off');
 if (!['on', 'off'].includes(readingCleanUp)) throw new Error('--reading-clean-up must be on or off');
 if (readingCleanUp === 'on' && reading !== 'PYTHON') throw new Error('--reading-clean-up on needs --reading python');
+// Task 0331 (design chat 12 Dec 11:42, owner 11:25): --final-check-vision off keeps the vision model off the finished
+// file (task 0338's test-only switch; effective only under a licence for tests) to measure the first check alone. The
+// round stops unless the app's STARTUP_SETTINGS line confirms it. Never on an owner's install: this tool runs its own app.
+const finalCheckVision = option('--final-check-vision', 'on');
+if (!['on', 'off'].includes(finalCheckVision)) throw new Error('--final-check-vision must be on or off');
 // Task 0171: how the scorer reads pages. 'old' (the default, as before 0171); 'cache' (--scorer-cache: page reads and
 // OCR kept by content, one JVM per pass); 'prove' (--prove-scorer-cache: each pass scored the old way, then the new way
 // into read-new\, sharing each vision answer, and the two compared field by field). The new way is used for a gate only
@@ -490,7 +496,8 @@ function startApp(password, run) {
     `--securedoc.storage.local.root-path=${join(dbDir, 'storage')}`, `--platform.erase-log.location=${join(dbDir, 'erase-log')}`,
     `--securedoc.platform-admin.watched-folder-tenant-id=${ENTITY}`, '--securedoc.platform-admin.watched-folder-coordination-enabled=false',
     // Task 0181: --debug-trace writes the development debug trace of every test-set case to <run>\debug.
-    ...(debugTrace ? ['--lexavault.debug.trace=true', `--lexavault.debug.trace-dir=${join(run, 'debug')}`] : [])], {
+    ...(debugTrace ? ['--lexavault.debug.trace=true', `--lexavault.debug.trace-dir=${join(run, 'debug')}`] : []),
+    ...(finalCheckVision === 'off' ? ['--securedoc.test.final-check-vision.enabled=false'] : [])], {
     cwd: run, detached: mode === 'review', stdio: ['ignore', openSync(join(run, 'logs', 'app.log'), 'a'), openSync(join(run, 'logs', 'app.err'), 'a')],
     env: { ...process.env, SPRING_DATASOURCE_URL: `jdbc:postgresql://localhost:${dbPort}/securedoc`, SPRING_DATASOURCE_USERNAME: 'securedoc',
       SPRING_DATASOURCE_PASSWORD: password, SERVER_PORT: String(appPort), SECUREDOC_NODE_ID: 'node-owner-run', SECUREDOC_AI_PROVIDER: 'openai-compatible',
@@ -506,11 +513,22 @@ function startApp(password, run) {
   if (mode === 'review') app.unref();
   return app;
 }
-async function waitForApp(app) {
+async function waitForApp(app, run) {
   await until('the app to start', async () => {
     if (app && app.exitCode !== null) throw new Error('the app stopped while starting (logs\\app.log in the run folder)');
     try { return (await fetch(`${base}/actuator/health`)).ok; } catch { return false; }
   }, 240);
+  if (run) await checkFinalCheckVision(join(run, 'logs', 'app.log'));
+}
+/** Task 0331: the round's --final-check-vision must be what the app says it runs with (STARTUP_SETTINGS, logged once ready). */
+async function checkFinalCheckVision(logFile) {
+  let seen = null;
+  for (let i = 0; i < 30 && !(seen = finalCheckVisionOf(readFileSync(logFile, 'utf8'))); i++) await sleep(1000);
+  const said = seen?.finalCheckVision ?? null;
+  if (finalCheckVision === 'off' && said !== 'off-for-tests') {
+    throw new Error(`--final-check-vision off: the app's STARTUP_SETTINGS show finalCheckVision=${said ?? '(not named: a jar without task 0338)'}, not off-for-tests`);
+  }
+  if (finalCheckVision === 'on' && said && said !== 'on') throw new Error(`the app runs with finalCheckVision=${said}, but the round asked for on`);
 }
 function stopProcess(pid) {
   if (!pid) return;
@@ -1021,7 +1039,7 @@ function measuresOf(s, before) {
 function markdown(s, before) {
   const t = s.totals;
   const lines = [`# Owner test round ${s.round} · ${s.label}${s.set && s.set !== 'run2' ? ` · set ${s.set}` : ''}`, '',
-    `${s.at.replace('T', ' ').slice(0, 16)} UTC · commit \`${s.commit}\` · text model ${s.textModel ?? 'not recorded'} · vision model ${s.visionModel ?? 'not recorded'}${s.scorerVisionModel && s.scorerVisionModel !== s.visionModel ? ` · scored with vision model ${s.scorerVisionModel}` : ''} · reasoning effort ${s.reasoningEffort ?? 'not recorded'} · AI server ${s.aiServer ?? s.ollama ?? 'not recorded'}${s.reading ? ` · reading ${s.reading}` : ''}${readingFallbacksMarkdown(s.reading, s.readingFallbacks)}${documentReadingsMarkdown(s.documentReadings)}`, '',
+    `${s.at.replace('T', ' ').slice(0, 16)} UTC · commit \`${s.commit}\` · text model ${s.textModel ?? 'not recorded'} · vision model ${s.visionModel ?? 'not recorded'}${s.scorerVisionModel && s.scorerVisionModel !== s.visionModel ? ` · scored with vision model ${s.scorerVisionModel}` : ''} · reasoning effort ${s.reasoningEffort ?? 'not recorded'}${s.finalCheckVision === 'off' ? ' · **final check vision OFF (test run, task 0338)**' : ''} · AI server ${s.aiServer ?? s.ollama ?? 'not recorded'}${s.reading ? ` · reading ${s.reading}` : ''}${readingFallbacksMarkdown(s.reading, s.readingFallbacks)}${documentReadingsMarkdown(s.documentReadings)}`, '',
     `Redaction kinds on for the entity (locked ones always on): ${s.kinds.join(', ')}`, '',
     ...(s.combined ? [`One round of the sets ${s.combined.join(' + ')} on one app (speed-up 3); the time per stage counts this set's cases (the waits per stage are the whole app's).`, ''] : []),
     '## Totals', '', '| | |', '|---|---|',
@@ -1060,6 +1078,8 @@ function markdown(s, before) {
   const first = s.label === 'before-review' ? s : before;
   if (first?.drops) lines.push('', ...setMarkdown(setFigures(first, s === first ? null : s, holdTrapsOf(first)),
     'Leaks, over-redaction and Review cost (task 0183)'));
+  // Task 0331 (owner 12 Dec 11:35): the standard result block, the same in every report.
+  if (first?.drops) lines.push('', '## Result block (owner 12 Dec)', '', ...resultBlockLines(resultBlock(first, s === first ? null : s, s.finalCheckVision ?? 'on'), true));
   if (s.timing) {
     const m = s.timing;
     lines.push('', '## Time per stage (task 0153: measured, not fixed)', '',
@@ -1184,7 +1204,7 @@ async function aiServer() {
     const health = await fetch(`${readingUrl}/v1/health`).then((r) => r.json()).catch(() => null);
     if (health?.status !== 'ok') throw new Error(`--reading python: the reading service at ${readingUrl} does not answer /v1/health`);
   }
-  return { textModel: AI.model, visionModel: AI.visionModel, scorerVisionModel: scorerVisionModel(), reasoningEffort: AI.reasoningEffort,
+  return { textModel: AI.model, visionModel: AI.visionModel, scorerVisionModel: scorerVisionModel(), reasoningEffort: AI.reasoningEffort, finalCheckVision,
     reading: reading === 'PYTHON' ? `python (${readingUrl}), clean-up ${readingCleanUp}` : 'standard', aiServer: AI.visionBaseUrl === AI.baseUrl ? AI.baseUrl : `${AI.baseUrl}, vision ${AI.visionBaseUrl}` };
 }
 /**
@@ -1231,6 +1251,9 @@ function write(s, before) {
   writeFileSync(file, markdown(s, before));
   writeFileSync(join(s.run, `score-${s.label}.json`), JSON.stringify(s, null, 2));
   consoleSummary(s, file);
+  // Task 0331 (owner 12 Dec 11:35): the standard block ends every set's result (as proposed, or before review alone).
+  if (s.label === 'as-proposed' && before?.label === 'before-review') for (const l of resultBlockLines(resultBlock(before, s, s.finalCheckVision ?? 'on'))) say(l);
+  else if (s.label === 'before-review' && mode === 'review') for (const l of resultBlockLines(resultBlock(s, null, s.finalCheckVision ?? 'on'))) say(l);
   return file;
 }
 
@@ -1396,7 +1419,7 @@ async function round() {
     // Task 0223: the test database stays for the next round; one left with unfinished work is refused then.
     const end = () => { stopProcess(app.pid); rmSync(activeFile, { force: true }); process.exit(130); };
     for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGBREAK']) process.on(signal, end);
-    await waitForApp(app);
+    await waitForApp(app, run);
     await entityAsNew();
     if (SET.kindsOn) await switchKindsOn(SET.kindsOn, SET.format === 'v6' ? v6Expected().settings : null);
     const drops = makeDrops(run, roundId.replace('-', '').slice(4, 13), roundId);
@@ -1496,7 +1519,7 @@ async function combinedRound() {
     writeFileSync(activeFile, JSON.stringify({ round: roundId, run, pid: app.pid }));
     const end = () => { stopProcess(app.pid); rmSync(activeFile, { force: true }); process.exit(130); };
     for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGBREAK']) process.on(signal, end);
-    await waitForApp(app);
+    await waitForApp(app, run);
     await entityAsNew();
     if (plans[0].kindsOn.length) await switchKindsOn(plans[0].kindsOn, plans[0].settings);
     const bySet = setNames.map((name) => { useSet(name); return { name, drops: makeDrops(run, roundId.replace('-', '').slice(4, 13), roundId) }; });

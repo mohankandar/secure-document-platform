@@ -1,6 +1,7 @@
 // Task 0331 (design chat 10 Dec 09:50, OK 11 Dec 20:22): the qualification test every plug-in candidate passes before it
 // is used (master plan §7a). Pure parts: the steps to run, and the sheet from their results. Counts only, never a value.
 // Tested by qualify-sheet.test.mjs; run by qualify.mjs.
+import { resultBlockLines } from '../owner-run/result-block.mjs';
 
 /** The working sets (scored and tuned on) and the held-back sets (only scored, only with --final). */
 export const WORKING_SETS = ['v6d', 'v6', 'v6e', 'ts1w', 'fs1w'];
@@ -74,7 +75,7 @@ export function sheetMarkdown(sheet) {
   const n = (x) => (x == null ? 'n/a' : String(x));
   return [
     `# Qualification: ${sheet.candidate}`, '',
-    `Commit ${sheet.commit}; machine ${sheet.machine}; settings: ${Object.entries(sheet.switches).map(([k, x]) => `${k}=${x}`).join(', ') || 'as shipped'}.`,
+    `Commit ${sheet.commit}; machine ${sheet.machine}; settings: ${Object.entries(sheet.switches).map(([k, x]) => `${k}=${x}`).join(', ') || 'as shipped'}${sheet.finalCheckVision === 'off' ? '; **final check vision OFF (test run, task 0338)**' : ''}.`,
     '', `**${v.pass ? 'PASS' : 'FAIL'}**${v.why.length ? `: ${v.why.join('; ')}` : ''} (stops: leaks and over-redaction; the rest is stated).`, '',
     '| Never again (traps and fixed cases) | Held | Kept | Failed |', '|---|---|---|---|',
     ...sheet.traps.map((t) => `| ${t.id} | ${t.held} of ${t.traps} | ${t.kept} | ${t.failed} |`), '',
@@ -83,5 +84,6 @@ export function sheetMarkdown(sheet) {
     ...sheet.sets.map((s) => `| ${s.set} | ${s.cases} | ${s.leaks} | ${s.wronglyCovered} of ${s.mustNot} | ${s.missed} | ${n(s.systemPerThousand)} | `
       + `${n(s.truePerThousand)} | ${n(s.stoppedPerThousand)} | ${s.foundButAsked ? `${s.foundButAsked.items} / ${s.foundButAsked.cases}` : 'n/a'} | ${n(s.secondsPerPage)} |`),
     '', 'Seconds a page = the round\'s time over its pages (all sets share one app run); per page class comes with C\'s stage 5 tool.',
+    ...((sheet.blocks ?? []).length ? ['', '## Result block (owner 12 Dec)', '', ...sheet.blocks.flatMap((b) => resultBlockLines(b, true))] : []),
   ];
 }
