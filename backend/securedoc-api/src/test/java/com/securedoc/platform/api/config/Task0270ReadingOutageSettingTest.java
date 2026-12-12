@@ -1,5 +1,6 @@
 package com.securedoc.platform.api.config;
 
+import com.securedoc.platform.api.config.roles.ReadersConfig;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
@@ -22,7 +23,7 @@ class Task0270ReadingOutageSettingTest {
     @Test
     void python_casesWaitForTheService_andTheStartUpLineSaysSo() {
         List<String> lines = new ArrayList<>();
-        ReadingOutage outage = logged(lines, () -> ApplicationServiceConfig.readingOutage("PYTHON",
+        ReadingOutage outage = logged(lines, () -> ReadersConfig.readingOutage("PYTHON",
                 "http://127.0.0.1:1", new MockEnvironment()));
         assertEquals(List.of("READING_OUTAGE_SETTING probeSeconds=15 restart=off"), lines);
         assertTrue(outage.confirms(), "nothing answers at that address: the outage starts (its check is monitoring's)");
@@ -32,30 +33,30 @@ class Task0270ReadingOutageSettingTest {
     void theRemovedFallbackSetting_stopsTheStart_whateverTheReading() {
         for (String engine : new String[]{"PYTHON", "STANDARD"}) {
             IllegalStateException refused = assertThrows(IllegalStateException.class,
-                    () -> ApplicationServiceConfig.readingOutage(engine, "http://127.0.0.1:1",
+                    () -> ReadersConfig.readingOutage(engine, "http://127.0.0.1:1",
                             new MockEnvironment().withProperty("securedoc.reading.standard-fallback", "true")));
             assertTrue(refused.getMessage().contains("removed"), refused.getMessage());
         }
-        assertFalse(ApplicationServiceConfig.readingOutage("STANDARD", "", new MockEnvironment()
+        assertFalse(ReadersConfig.readingOutage("STANDARD", "", new MockEnvironment()
                 .withProperty("securedoc.reading.standard-fallback", "false")).confirms(), "false is what it always did");
     }
 
     @Test
     void standardReading_nothingWaits() {
-        assertFalse(ApplicationServiceConfig.readingOutage("STANDARD", "", new MockEnvironment()).confirms());
+        assertFalse(ReadersConfig.readingOutage("STANDARD", "", new MockEnvironment()).confirms());
     }
 
     @Test
     void pythonWithNoAddress_stopsTheStart() {
         IllegalStateException refused = assertThrows(IllegalStateException.class,
-                () -> ApplicationServiceConfig.readingOutage("PYTHON", " ", new MockEnvironment()));
+                () -> ReadersConfig.readingOutage("PYTHON", " ", new MockEnvironment()));
         assertTrue(refused.getMessage().contains("securedoc.reading.python.url"));
     }
 
     @Test
     void theRestartSettings_onThisMachine_areNamedOnTheLine() {
         List<String> lines = new ArrayList<>();
-        logged(lines, () -> ApplicationServiceConfig.readingOutage("PYTHON", "http://127.0.0.1:1", new MockEnvironment()
+        logged(lines, () -> ReadersConfig.readingOutage("PYTHON", "http://127.0.0.1:1", new MockEnvironment()
                 .withProperty("securedoc.reading.python.restart.python", "python")
                 .withProperty("securedoc.reading.python.restart.directory", ".")
                 .withProperty("securedoc.reading.outage.probe-seconds", "20")));
@@ -77,13 +78,13 @@ class Task0270ReadingOutageSettingTest {
         assertEquals("rs.pid", env.getProperty("securedoc.reading.python.restart.pid-file"));
         assertEquals("rs-started", env.getProperty("securedoc.reading.python.restart.marker-file"));
         List<String> lines = new ArrayList<>();
-        logged(lines, () -> ApplicationServiceConfig.readingOutage("PYTHON", "http://localhost:1", env));
+        logged(lines, () -> ReadersConfig.readingOutage("PYTHON", "http://localhost:1", env));
         assertEquals(List.of("READING_OUTAGE_SETTING probeSeconds=15 restart=on(tries=3,minSeconds=60)"),
                 lines);
     }
 
     private static <T> T logged(List<String> lines, java.util.function.Supplier<T> work) {
-        Logger logger = (Logger) LoggerFactory.getLogger(ApplicationServiceConfig.class);
+        Logger logger = (Logger) LoggerFactory.getLogger(ReadersConfig.class);
         ListAppender<ILoggingEvent> appender = new ListAppender<>();
         appender.start();
         logger.addAppender(appender);

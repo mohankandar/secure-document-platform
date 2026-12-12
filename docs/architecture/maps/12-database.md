@@ -181,7 +181,7 @@ How to read: "W" = classes that insert/update/delete; "R" = classes that select.
 - **Reporting facts kept by triggers** — package, document count, export, review and audit triggers fill `reporting_package_facts` / `_events`. `CL/025` L152-322; breakdowns `CL/026` L72-131, re-pointed to case fields `CL/066` L33-85. IN USE. Test: `JdbcDailyReportPostgresTest` (reads), unsure about a direct trigger test.
 - **Only one primary identifier value per entity** — triggers on old tables (`CL/019`, `CL/020`), dropped with the tables (`CL/066` L138). OUT OF DATE (history only).
 - **Stored file record decides protection** — PLAIN vs ENCRYPTED with all crypto columns set or none. `CL/065` L29-38. Task 0060. IN USE. Test: `StoredFilesPostgresTest`.
-- **Pending JPA writes flushed before JDBC reads** — `JpaPendingWrites.java:16-21` used by `CaseBatchIntake` (`ApplicationServiceConfig.java:511-514`). Task 0104. IN USE. No direct test found.
+- **Pending JPA writes flushed before JDBC reads** — `JpaPendingWrites.java:16-21` used by `CaseBatchIntake` (`ApplicationServiceConfig.java:512-515`). Task 0104. IN USE. No direct test found.
 
 ## Screens, API endpoints and jobs
 
@@ -243,7 +243,7 @@ See the big table under "Main flows". Columns of note:
 - **OUT OF DATE comments**:
   - `JdbcCaseViewStore.java:15` and the test `CaseViewStorePostgresTest` say "migration 089"; the table is made by `CL/093` (089 is allowed hosts).
   - `JpaWatchedFolderSettingsRepositoryAdapter.java:38` says "the column has no check constraint"; `CL/042` L80 adds `ck_watched_folder_settings_sensitivity_level`.
-  - `CL/043` L12 says "With securedoc.processing.export-mode=inline (the default) both tables stay empty"; `CL/049` L45 and `CL/050` L10 say "only with pipeline-mode staged". Task 0121 made staged the only mode (`ApplicationServiceConfig.java:1430-1442`; owner decision "staged pipeline only").
+  - `CL/043` L12 says "With securedoc.processing.export-mode=inline (the default) both tables stay empty"; `CL/049` L45 and `CL/050` L10 say "only with pipeline-mode staged". Task 0121 made staged the only mode (`ApplicationServiceConfig.java:1408-1420`; owner decision "staged pipeline only").
   - `OutboxDomainEventPublisher.java:37` mentions a named external messaging product; harmless but the outbox itself is unfinished.
 
 ## Suspect bugs, gaps and risks
