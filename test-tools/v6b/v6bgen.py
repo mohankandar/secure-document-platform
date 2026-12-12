@@ -903,6 +903,23 @@ def mrz_check(s):
     return str(sum(v(c) * w[i % 3] for i, c in enumerate(s)) % 10)
 
 
+# Task 0289: a TD3 line 2 ends with the personal number's check digit and the composite check digit (ICAO 9303). The
+# v6b sets were built with a fixed '<0' ending, so a zone check that needs the composite refuses most of them.
+# TD3_COMPOSITE = True (the timeshare generator sets it) writes the real digit; off by default, so a v6b rebuild is the
+# same as before. Neither way draws a random number.
+TD3_COMPOSITE = False
+
+
+def td3_composite(first43):
+    """The composite check digit of a TD3 line 2 from its first 43 characters (positions 1-10, 14-20, 22-43)."""
+    return mrz_check(first43[0:10] + first43[13:20] + first43[21:43])
+
+
+def td3_tail(first42):
+    """The last two characters of a TD3 line 2 with no personal number: its check '<', then the composite."""
+    return '<' + td3_composite(first42 + '<') if TD3_COMPOSITE else '<0'
+
+
 def passport(case, co):
     p = case.get('co') or case['b']
     im, d = page_canvas()
@@ -926,7 +943,8 @@ def passport(case, co):
     keep.append(['passport expiry', exp.strftime('%d %b %Y').upper(), 1])
     l1 = f'P<USA{p.last.upper()}<<{p.first.upper()}<{p.mi}'.ljust(44, '<')[:44]
     db, ex = p.dob.strftime('%y%m%d'), exp.strftime('%y%m%d')
-    l2 = f'{num}{mrz_check(num)}USA{db}{mrz_check(db)}{p.sex}{ex}{mrz_check(ex)}'.ljust(42, '<') + '<0'
+    l2 = f'{num}{mrz_check(num)}USA{db}{mrz_check(db)}{p.sex}{ex}{mrz_check(ex)}'.ljust(42, '<')
+    l2 += td3_tail(l2)
     d.text((x0 + 40, y0 + 590), l1, font=pil_font('mono-b', 30), fill=20)
     d.text((x0 + 40, y0 + 635), l2[:44], font=pil_font('mono-b', 30), fill=20)
     cover += [['Passport number (MRZ line)', num + mrz_check(num), 1], ['Date of birth (MRZ, YYMMDD)', db, 1]]
