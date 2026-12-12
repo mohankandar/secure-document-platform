@@ -56,6 +56,21 @@ A document is *picture* when a page needed OCR or was read by the vision model, 
 - **4,096 is the box's AI server context per request** (`ollama ps`: 4096 at every level), not the app's answer cap (4,096 tokens of output). **This laptop's AI server runs the vision model with 8,192** (`/api/ps`, 11 Dec 20:45). So the box could never give the app the answer room it asks for, and **the two setups did not run the same settings**. That is an R4 gap in our set-up, not a speed limit of the GPU. The looping answer is what made it long; it can happen at any N, and the load only made it slower.
 - **Consequence:** the kit and every AI server we run must pin the context. 8,192 (or more) for the vision model, so input plus the 4,096 answer cap fits. The setting is `OLLAMA_CONTEXT_LENGTH`, or `num_ctx` per request. A quick test: rerun N=4 on a 24 GB box with 8,192 and check the VRAM peak (it grows with N times the context). Proposed for C4 (install settings name each plug-in): the app reads the AI server's context at start, prints it on the start line, and refuses less than input room plus answer cap (fail closed).
 
+## G16: laptop 16 GB GPU, per page class (11 Dec, CPU shared with a Maven build)
+
+The fixed speed set run as two parts, on `next` `227f46b2`: **digital** (63 cases, 141 documents, 174 pages, no image in the PDF) and **picture** (76 cases, 172 documents, 194 pages). Both are made-up copies of v6d, v6 and v6e, split by whether the PDF holds an image (`C:\dev\lexavault\speed-digital`, `speed-picture`, outside the repository). `owner-run.mjs --sets v6d,v6,v6e --reading python --scorer-cache --fresh-db`, the laptop's AI server (qwen3-vl context 8,192; the app learned `requestsAtOnce=1`, `parallelism=2`) and reading service (doctr) as they were. **Both parts ran while B's round-15 build and A's 0327b tests loaded the CPU**, so the CPU stages (TEXT/OCR, REDACT) are slower than on a quiet machine.
+
+| Part | Pages | First job to last job done | Pages a minute | Work s/page | Leaks | Wrongly covered | Unread | To Review before review |
+|---|---|---|---|---|---|---|---|---|
+| digital | 174 | 326 s | **~32** | 5.9 | 0 | 0 of 663 | 0 | 0 (trap holds not counted) |
+| picture | 194 | 1,150 s | **~10** | 38.8 | 0 | 0 of 669 | 0 | 2 + 1 + 3 of 25 + 25 + 26 |
+
+- In the digital part, 26 documents (44 pages) still went through OCR (`ocrPages>0`) without an image object: 8.1 work-s/page against 5.2 for the 130 text-layer pages.
+- Picture work per page: REDACT (with the final check's vision re-read) 15.9 s, TEXT/OCR 12.1, VISION 5.5, FIND 5.3. 115 of the 194 pages had a vision read.
+- v6e's picture part sent 3 of 26 cases to Review, over the target of 2. These are picture cases only, so the rate is not the mixed set's.
+- **At the customer's ~90 % digital mix:** 1 / (0.9/32 + 0.1/10) is **about 26 pages a minute on one 16 GB GPU**, or about 37,000 pages a day. That is within G24's 22 to 30 estimate, measured directly here.
+- The digital rate is the one to watch. It is FIND-bound (3.8 s/page, the text AI) on an AI server that takes one request at a time.
+
 ## Limits
 
 - One short level each (about 8 to 10 minutes of work, 30 cases), on round 13's commit. Not the January settings or set.
@@ -66,5 +81,6 @@ A document is *picture* when a page needed OCR or was read by the vision model, 
 ## Next
 
 - B, before the box stops: the cause of `v6d-01`'s READ_IN_PART at N=4 (one grep of that level's `app.log`, codes only).
-- G16 and the CPU sample on the fixed ~300-page speed set (per page class), when the laptop GPU is free and the design chat books it.
+- G16 done (section above). The CPU sample on the same two parts: when the design chat books a quiet machine.
+- G16 again on a quiet CPU, and with the AI server taking 2 requests at once, for the January numbers.
 - G24 on the held-back set: read off B's stage 5 scoring run.
