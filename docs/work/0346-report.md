@@ -49,22 +49,22 @@ To check by hand in part 2: the reporting columns are written by database trigge
 | `reporting_package_dimensions.captured_at` | written by its trigger |
 | `reporting_package_events.event_id` | not named |
 
-### C. Columns written but never read (heuristic: 59)
+### C. Columns written but never read (heuristic: 34)
 
-Most of these are kept on purpose as a record of who changed what and when, and read by no screen:
-`updated_at`, `updated_by`, `changed_at`, `changed_by`, `decided_at`, `decided_by`, `learned_at`, `counted_at`.
-They are listed but not proposed for removal: they answer "who changed this" from the database. The ones worth a
-look:
-- `documents.possible_version_of`
-- `case_batches.export_cycle`
-- `case_batch_files.page_count`
-- `licence_metered_documents.package_id` and `slot_id`
-- `notification_people.tenant_id`
-- `notification_published.event_type` and `item_id`
-- `watched_folder_settings.trigger_mapping_version`
-- `integration_sender_certificates.added_by` and `retired_at`
+The first count, 59, missed reads written with a table prefix such as `d.possible_version_of`. With that fixed it is
+34. 19 of them are records of who changed what and when (`updated_at`, `updated_by`, `changed_at`, `changed_by`,
+`decided_at`, `decided_by`, `learned_at`, `counted_at`, `chosen_at`, `created_at`), kept on purpose and not proposed
+for removal. The other 15:
 
-Each is to be checked in the code before it is ranked. The full list is the script's output.
+| Column | First look |
+|---|---|
+| the 5 `reporting_package_facts` columns, `reporting_package_dimensions.captured_at`, `reporting_package_events.event_id` | in B above: trigger-written, read by nothing |
+| `branding_configurations.accent_color` | named by nothing: drop candidate |
+| `before_review_page_readings.read_at` | written by 0316; a record of when the page was read; keep or drop is the owner's choice |
+| `integration_sender_certificates.added_by`, `retired_at` | 0309b's record of who added a certificate and when it was retired, as platform-core's credential model keeps them: keep |
+| `label_spelling_documents.document_id` | part of the "each document counts once" key: used by the insert's conflict rule, keep |
+| `licence_metered_documents.package_id`, `slot_id` | the metering record per document: to check with the licence design whether a report should read them |
+| `package_rejections.rejected_by` | who rejected a case: a record, keep |
 
 ### D. Relations: `*_id` uuid columns with no foreign key (59)
 

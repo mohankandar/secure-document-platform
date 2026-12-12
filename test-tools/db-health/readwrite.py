@@ -27,7 +27,7 @@ for name, r in report.items():
         if v["jpaFiles"]:
             continue  # JPA: read through the entity; checked by hand
         reads, writes = 0, 0
-        rx = re.compile(r"(?<![A-Za-z0-9_.])" + re.escape(col) + r"(?![A-Za-z0-9_])")
+        rx = re.compile(r"(?<![A-Za-z0-9_])" + re.escape(col) + r"(?![A-Za-z0-9_])")
         for p in v["files"]:
             s = text(p)
             if "@Entity" in s or "@Table" in s:
