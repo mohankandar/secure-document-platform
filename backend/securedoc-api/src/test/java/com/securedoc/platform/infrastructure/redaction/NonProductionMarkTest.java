@@ -75,7 +75,9 @@ class NonProductionMarkTest {
                 BufferedImage without = new PDFRenderer(a).renderImageWithDPI(page, 100);
                 BufferedImage with = new PDFRenderer(b).renderImageWithDPI(page, 100);
                 Rectangle drawn = difference(without, with);
-                assertTrue(drawn.width > with.getWidth() * 0.5 && drawn.height > with.getHeight() * 0.5,
+                // Task 0326 (F2), changed on purpose from half: the mark now keeps off the two corner scan regions, so
+                // it spans about the middle half of the page (page 1: 53 % by 49 %).
+                assertTrue(drawn.width > with.getWidth() * 0.4 && drawn.height > with.getHeight() * 0.4,
                         "page " + (page + 1) + ": across the page, " + drawn);
                 assertTrue(drawn.x > 0 && drawn.y > 0 && drawn.x + drawn.width < with.getWidth()
                         && drawn.y + drawn.height < with.getHeight(), "page " + (page + 1) + ": whole on the page");
@@ -93,6 +95,30 @@ class NonProductionMarkTest {
             }
         }
         proof(marked);
+    }
+
+    /**
+     * Task 0326 (F2): the mark never crosses the two places a routing marker is looked for (top right and bottom left,
+     * 40 % by 25 % of the page as shown), on an ordinary, a turned and a cropped page alike.
+     */
+    @Test
+    void theMarkKeepsOffTheRoutingScanRegions() throws Exception {
+        double w = com.securedoc.platform.infrastructure.routing.PdfRoutingMarkerDetectionAdapter.REGION_WIDTH;
+        double h = com.securedoc.platform.infrastructure.routing.PdfRoutingMarkerDetectionAdapter.REGION_HEIGHT;
+        try (PDDocument a = Loader.loadPDF(redact(RedactionOptions.IMAGE_ONLY)); PDDocument b = Loader.loadPDF(redact(MARKED))) {
+            for (int page = 0; page < b.getNumberOfPages(); page++) {
+                BufferedImage without = new PDFRenderer(a).renderImageWithDPI(page, 100);
+                BufferedImage with = new PDFRenderer(b).renderImageWithDPI(page, 100);
+                int pw = with.getWidth(), ph = with.getHeight();
+                assertFalse(difference(without, with).isEmpty(), "page " + (page + 1) + " is marked");
+                int changed = 0;
+                for (int y = 0; y < Math.floor(h * ph); y++)
+                    for (int x = (int) Math.ceil((1 - w) * pw); x < pw; x++) if (without.getRGB(x, y) != with.getRGB(x, y)) changed++;
+                for (int y = (int) Math.ceil((1 - h) * ph); y < ph; y++)
+                    for (int x = 0; x < Math.floor(w * pw); x++) if (without.getRGB(x, y) != with.getRGB(x, y)) changed++;
+                assertEquals(0, changed, "page " + (page + 1) + ": pixels changed in the scan regions");
+            }
+        }
     }
 
     @Test

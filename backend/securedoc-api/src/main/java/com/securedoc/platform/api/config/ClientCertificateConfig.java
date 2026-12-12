@@ -31,6 +31,20 @@ public class ClientCertificateConfig {
                 rule, secretFolder, Clock.systemUTC());
     }
 
+    /** Task 0309b part 2: the sender certificates receiving connections accept; also the sign-in check's store. */
+    @Bean
+    com.securedoc.platform.application.port.out.SenderCertificateStore senderCertificateStore(DataSource dataSource) {
+        return new com.securedoc.platform.infrastructure.certificates.JdbcSenderCertificateStore(dataSource);
+    }
+
+    @Bean
+    com.securedoc.platform.application.integration.SenderCertificateService senderCertificateService(
+            IntegrationConnectionRepository connections,
+            com.securedoc.platform.application.port.out.SenderCertificateStore store, AuditService audit) {
+        return new com.securedoc.platform.application.integration.SenderCertificateService(connections, store, audit,
+                Clock.systemUTC());
+    }
+
     @Bean
     ClientCertificateService clientCertificateService(IntegrationConnectionRepository connections,
                                                       ConnectionCertificates certificates, AuditService audit) {

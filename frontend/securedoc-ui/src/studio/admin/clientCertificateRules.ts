@@ -18,6 +18,21 @@ export const presentsClientCertificate = (c: Shape) =>
 export const mayAlsoPresent = (c: Shape) =>
   c.direction === 'OUTBOUND' && c.providerType === 'HTTP_API' && c.authenticationType !== 'NONE' && c.authenticationType !== 'MTLS';
 
+/** Task 0309b part 2: senders sign in on a push API or scanner connection; only those accept sender certificates. */
+export const receivesFromSenders = (c: { direction: IntegrationDirection; providerType: IntegrationProviderType }) =>
+  c.direction === 'INBOUND' && (c.providerType === 'PUSH_API' || c.providerType === 'SCANNER');
+
+/** Task 0309b part 2: a pasted sender certificate looks right before it is sent (the server reads it again). */
+export function pastedCertificateProblem(text: string): string | null {
+  const t = text.trim();
+  if (!t) return null;
+  if (t.includes('PRIVATE KEY')) return 'That holds a private key. Paste only the sender\'s certificate.';
+  const n = (t.match(/-----BEGIN CERTIFICATE-----/g) ?? []).length;
+  if (n === 0) return 'Paste a certificate in PEM form: it starts with -----BEGIN CERTIFICATE-----.';
+  if (n > 1) return 'Paste one certificate at a time.';
+  return null;
+}
+
 /** The SHA-256 fingerprint as certificate tools show it: upper-case pairs joined by colons. */
 export const fingerprint = (sha256: string) => (sha256.toUpperCase().match(/../g) ?? []).join(':');
 
@@ -71,6 +86,7 @@ export function testNextText(r: ClientCertificateTestResult): { tone: 'ok' | 'da
 const CHANGE_WORDS: Record<string, string> = {
   KEYSTORE_SET: 'Keystore added', KEYSTORE_RENEWED: 'Keystore renewed', UPLOADED: 'Certificate added',
   SWITCH_SCHEDULED: 'Switch time set', SWITCHED: 'Switched to the next certificate', SWITCHED_AT_TIME: 'Switched at the set time',
-  NEXT_DISCARDED: 'Next certificate discarded',
+  NEXT_DISCARDED: 'Next certificate discarded', ADDED: 'Certificate added',
+  REQUIRED: 'Required from senders', NOT_REQUIRED: 'No longer required from senders',
 };
 export const changeWord = (kind: string) => CHANGE_WORDS[kind] ?? kind.charAt(0) + kind.slice(1).toLowerCase().replace(/_/g, ' ');

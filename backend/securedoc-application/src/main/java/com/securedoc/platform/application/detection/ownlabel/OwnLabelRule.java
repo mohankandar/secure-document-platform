@@ -1329,6 +1329,9 @@ public final class OwnLabelRule {
             seen.addAll(row);
             List<Match> labels = choose(page, hitsIn(page, row, rowIndex == 0 ? LabelPlace.LINE_ABOVE
                     : LabelPlace.COLUMN_HEADER), first, x0 - skew, x1 + skew);
+            // Task 0325 (a): a label word inside running text further up ("..., born March 9, 1985, acknowledges") heads
+            // no column, so it labels no value below it.
+            if (headerInItsOwnCell && rowIndex > 0) labels = labels.stream().filter(m -> !inRunningText(page, row, m.words())).toList();
             // Task 0189 (real-21): past a value with its own label on its row ("DL V661-160-28-721-3" on an ID card), the
             // words further up are no header of a column of values: a label of something else there ("DRIVER LICENSE",
             // the card's title) claims nothing. A label of the value's own kind still counts, so no own label is lost.
@@ -1424,6 +1427,56 @@ public final class OwnLabelRule {
             if (phraseEndingAt(left, i) != null || gluedPhrase(left.get(i)) != null) return true;
             PageWord w = left.get(i);
             if (!w.text().equals("|") && !KindLabels.filler(w)) return false;
+        }
+        return false;
+    }
+
+    /**
+     * Task 0325 (a) ({@code securedoc.detection.date-of-birth-place.enabled}, default off; set at start, tests set and
+     * reset it): a label found further up than the line above heads a column only when it is not inside running text.
+     */
+    private static volatile boolean headerInItsOwnCell;
+
+    /** Task 0325 (a): switches the header rule (the detection service's wiring at start; tests set and reset it). */
+    public static void headerInItsOwnCell(boolean on) {
+        headerInItsOwnCell = on;
+    }
+
+    /** Task 0325 (a): a run of this many words or more around a label, holding an ordinary word, is running text. */
+    static final int RUNNING_TEXT_WORDS = 6;
+
+    /**
+     * Task 0325 (a): the label stands inside running text: the words around it at a word space (up to 1.5 times the row's
+     * smallest gap, or 1.2 word heights; a typed page's spaces are a whole character wide) make a run of {@link
+     * #RUNNING_TEXT_WORDS} or more that holds an ordinary word: lower case, three letters or more, in no label of the row
+     * ("acknowledges", "receipt"). A header row's words are labels ("Account number", "Date of birth") or stand apart.
+     */
+    static boolean inRunningText(PageWords page, List<PageWord> row, List<PageWord> label) {
+        if (label.isEmpty() || !page.boxesKnown()) return false;
+        int a = row.indexOf(label.get(0));
+        int b = row.indexOf(label.get(label.size() - 1));
+        if (a < 0 || b < a) return false;
+        double smallest = Double.MAX_VALUE;
+        for (int i = 1; i < row.size(); i++) {
+            double gap = row.get(i).left() - row.get(i - 1).right();
+            if (gap > 0) smallest = Math.min(smallest, gap);
+        }
+        double height = row.stream().mapToDouble(PageWord::height).max().orElse(0);
+        double space = Math.max(smallest == Double.MAX_VALUE ? 0 : smallest * 1.5, height * 1.2);
+        int from = a;
+        while (from > 0 && row.get(from).left() - row.get(from - 1).right() <= space) from--;
+        int to = b;
+        while (to < row.size() - 1 && row.get(to + 1).left() - row.get(to).right() <= space) to++;
+        List<PageWord> run = row.subList(from, to + 1);
+        if (run.size() < RUNNING_TEXT_WORDS) return false;
+        Set<PageWord> inLabels = new HashSet<>();
+        for (Hit h : hitsIn(page, run, LabelPlace.COLUMN_HEADER)) inLabels.addAll(h.label().words());
+        for (PageWord w : run) {
+            if (inLabels.contains(w) || label.contains(w)) continue;
+            String t = w.text().replaceAll("[^\\p{L}]", "");
+            if (t.length() >= 3 && t.equals(w.text().replaceAll("[,.;:]$", "")) && t.equals(t.toLowerCase(java.util.Locale.ROOT))) {
+                return true;
+            }
         }
         return false;
     }

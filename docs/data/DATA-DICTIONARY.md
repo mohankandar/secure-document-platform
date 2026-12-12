@@ -6,7 +6,7 @@ Meanings ending in "(to confirm)" are drafted from the code and wait for the own
 
 The links between the main tables are drawn in [RELATIONSHIPS.md](RELATIONSHIPS.md).
 
-133 tables, 1285 columns.
+135 tables, 1301 columns.
 
 ## LexaVault tables
 
@@ -54,6 +54,8 @@ The links between the main tables are drawn in [RELATIONSHIPS.md](RELATIONSHIPS.
 | [`integration_client_certificate_changes`](#integration_client_certificate_changes) | Task 0309: every change of a connection's client certificates, numbered per connection, with who and when (platform-core's credential change history). Never changed or removed. |
 | [`integration_client_certificates`](#integration_client_certificates) | Task 0309: a connection's client certificates (mutual TLS), current, next and retired, as platform-core's credential model keeps them. Only what is shown to people and where the keystore is: never the certificate, its key or a password. |
 | [`integration_connections`](#integration_connections) | Each entity's configured connections to senders (intake sources) and destinations (delivery), without any secret value. |
+| [`integration_sender_certificate_changes`](#integration_sender_certificate_changes) | Task 0309b: every change of the sender certificates a connection accepts, numbered per connection, with who and when (as integration_client_certificate_changes for 0309). Never changed or removed. |
+| [`integration_sender_certificates`](#integration_sender_certificates) | Task 0309b: the sender certificates a receiving connection accepts, current, next and retired. Only the SHA-256 fingerprint and the validity dates of the sender's public certificate: never the certificate, a key or a name read from it. |
 | [`label_spelling_counts`](#label_spelling_counts) | How often a label spelling the rules do not know recurs in an entity (task 0168 part 3a): the number of different documents in which a reviewer chose Redact on an AI or vision proposal with that label. No effect on detection; round 8 offers adding the label once it reaches 3 documents. Spellings and counts only, never a value. |
 | [`label_spelling_documents`](#label_spelling_documents) | Which documents have been counted for a label spelling (task 0168 part 3a), so each document counts once. Erased with its document; the count in label_spelling_counts stays. |
 | [`licence_metered_documents`](#licence_metered_documents) | One row per document whose pages were counted for the licence, so each document is counted once, it outlives the document. |
@@ -1209,6 +1211,7 @@ Each entity's configured connections to senders (intake sources) and destination
 | `polling_time_zone` | character varying(80) |  |  | Time zone of the daily polling time. |
 | `polling_batch_limit` | integer |  |  | Most packages taken in one polling run. |
 | `client_certificate_also` | boolean | yes | `false` | Task 0309: also present the connection's client certificate (mutual TLS) together with its other sign-in type. False for every existing connection. |
+| `require_sender_certificate` | boolean | yes | `false` | Task 0309b: a sender on this receiving connection also needs a certificate it accepts (integration_sender_certificates), besides its token. False for every existing connection. |
 | `allowed_hosts` | character varying(2000) |  |  | Host names the IT Administrator allows this connection to reach although internal or plain http, comma-separated, empty for none. |
 | `intake_type` | character varying(20) | yes | `'LIVE'::character varying` | For an inbound source (push API, polling, scanner, an entity's watched folder), what it brings (task 0307): LIVE (today's work, the default) or MIGRATION (documents from the old system, already delivered years ago; a case made from them is never routed under a live-only rule). Set by an admin in Admin, Integrations; audited. Ignored on an outbound connection. |
 | `destination_settings` | text |  |  | JSON settings, no secret. A document store's: what is added to its published profile (profile, token address, client id, field mapping). A routed-document web destination's (task 0310): {"derivedChecks": Expect: 100-continue on or off, and the optional presence check (method, path, the statuses meaning present and absent)}. |
@@ -1220,7 +1223,53 @@ Each entity's configured connections to senders (intake sources) and destination
   - `uk_integration_connection_enabled_document_store` (unique): `btree (tenant_id) WHERE (((purpose)::text = 'DOCUMENT_STORE_DELIVERY'::text) AND (enabled = true))`
   - `uk_integration_connection_tenant_client_principal` (unique): `btree (tenant_id, client_principal)`
   - `uk_integration_connection_tenant_name` (unique): `btree (tenant_id, name)`
-- Referenced by: `delivery_attempts`, `derived_deliveries`, `derived_delivery_attempts`, `export_retention_periods`, `external_intakes`, `integration_client_certificate_changes`, `integration_client_certificates`, `migration_lists`, `polling_runs`, `routing_rules`
+- Referenced by: `delivery_attempts`, `derived_deliveries`, `derived_delivery_attempts`, `export_retention_periods`, `external_intakes`, `integration_client_certificate_changes`, `integration_client_certificates`, `integration_sender_certificate_changes`, `integration_sender_certificates`, `migration_lists`, `polling_runs`, `routing_rules`
+
+### integration_sender_certificate_changes
+
+Task 0309b: every change of the sender certificates a connection accepts, numbered per connection, with who and when (as integration_client_certificate_changes for 0309). Never changed or removed.
+
+| Column | Type | Required | Default | Meaning |
+|---|---|---|---|---|
+| `connection_id` | uuid | yes |  | The connection whose accepted sender certificates changed. |
+| `version` | integer | yes |  | The change's number for this connection, from 1; two changes at once cannot take the same number. |
+| `change` | character varying(32) | yes |  | ADDED, SWITCH_SCHEDULED, SWITCHED (by hand), SWITCHED_AT_TIME (by the job), NEXT_DISCARDED, REQUIRED (the switch turned on) or NOT_REQUIRED (turned off). |
+| `certificate_id` | uuid |  |  | The certificate the change is about; null for REQUIRED and NOT_REQUIRED. |
+| `sha256` | character varying(64) |  |  | That certificate's SHA-256 fingerprint at the change; null for REQUIRED and NOT_REQUIRED. |
+| `changed_by` | character varying(200) | yes |  | Who made the change: the user's actor id, or scheduled-switch (the job). |
+| `changed_at` | timestamp with time zone | yes |  | When. |
+
+- Primary key: `connection_id`, `version`
+- Foreign keys:
+  - `certificate_id` → `integration_sender_certificates` (id)
+  - `connection_id` → `integration_connections` (id)
+
+### integration_sender_certificates
+
+Task 0309b: the sender certificates a receiving connection accepts, current, next and retired. Only the SHA-256 fingerprint and the validity dates of the sender's public certificate: never the certificate, a key or a name read from it.
+
+| Column | Type | Required | Default | Meaning |
+|---|---|---|---|---|
+| `id` | uuid | yes |  | The accepted certificate's own id. |
+| `connection_id` | uuid | yes |  | The receiving connection that accepts it. |
+| `tenant_id` | uuid | yes |  | The connection's entity. |
+| `state` | character varying(16) | yes |  | CURRENT (accepted now), NEXT (added, accepted from its switch) or RETIRED (no longer accepted; never changes again). |
+| `sha256` | character varying(64) | yes |  | The sender certificate's SHA-256 fingerprint, lowercase hexadecimal (a public value), as LexaVault computed it from the certificate IT added. |
+| `valid_from` | timestamp with time zone | yes |  | The certificate is not accepted before this time. |
+| `valid_to` | timestamp with time zone | yes |  | The certificate is not accepted after this time. |
+| `switch_at` | timestamp with time zone |  |  | NEXT only: from when it is accepted in place of the current one (the scheduled job then makes it current); null to switch by hand. |
+| `added_by` | character varying(200) | yes |  | Who added it (the user's actor id). |
+| `added_at` | timestamp with time zone | yes |  | When it was added. |
+| `retired_at` | timestamp with time zone |  |  | RETIRED only: when it stopped being accepted. |
+
+- Primary key: `id`
+- Foreign keys:
+  - `connection_id` → `integration_connections` (id)
+- Indexes:
+  - `ix_sender_certificates_active`: `btree (connection_id, state) WHERE ((state)::text = ANY ((ARRAY['CURRENT'::character varying, 'NEXT'::character varying])::text[]))`
+  - `ux_sender_certificates_one_current` (unique): `btree (connection_id) WHERE ((state)::text = 'CURRENT'::text)`
+  - `ux_sender_certificates_one_next` (unique): `btree (connection_id) WHERE ((state)::text = 'NEXT'::text)`
+- Referenced by: `integration_sender_certificate_changes`
 
 ### label_spelling_counts
 

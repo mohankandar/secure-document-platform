@@ -30,7 +30,8 @@ public class SenderCertificateConfig {
                                                               RequestContextResolver contextResolver,
                                                               IntegrationConnectionService connections,
                                                               AuditService auditService) {
-        // Until the owner agrees where accepted certificates are kept, no connection asks for one (NONE).
+        // Task 0309b part 2: the store is SenderCertificateService (ClientCertificateConfig); a connection asks only when
+        // its "Require the sender's certificate" switch is on. NONE stays for a context without it (tests).
         return new SenderCertificateInterceptor(reader,
                 new SenderCertificateCheck(certificates.getIfAvailable(() -> SenderCertificates.NONE)),
                 contextResolver, connections, auditService, Clock.systemUTC());

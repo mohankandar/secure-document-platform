@@ -60,6 +60,19 @@ test('kept: the file was kept with the value uncovered, a leak', () => {
   assert.match(lineOf(trap, r), /KEPT \(0 items\) \| by none$/);
 });
 
+test('held: the check of the redacted copy stopped the file (the replay ends with its error, nothing kept)', () => {
+  const miss = 'REPLAY_MISSED 1 kinds=[PASSPORT_NUMBER]';
+  const stop = 'com.securedoc.platform.application.exception.TechnicalDependencyException: Redacted output failed security verification: value=PASSPORT_NUMBER@p1';
+  const r = resultOf([miss, stop].join(String.fromCharCode(10)), 1);
+  assert.equal(r.verdict, 'held');
+  assert.equal(r.stoppedByVerification, true);
+  assert.match(lineOf(trap, r), /taken away 1 PASSPORT_NUMBER \| held \(stopped: the redacted copy's text still held it\)$/);
+  assert.equal(summaryOf([trap], [r]).exitCode, 0);
+  // Without the trap's own miss, or with another error, it is not a hold.
+  assert.equal(resultOf(stop, 1).verdict, 'failed');
+  assert.equal(resultOf([miss, 'java.lang.IllegalStateException: boom'].join(String.fromCharCode(10)), 1).verdict, 'failed');
+});
+
 test('fail closed: a replay that failed or left no result line is never held', () => {
   assert.equal(resultOf(heldLog, 1).verdict, 'failed');
   assert.equal(resultOf(heldLog, -1).why, 'replay exit -1');
