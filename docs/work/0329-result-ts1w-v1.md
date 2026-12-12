@@ -195,3 +195,24 @@ Plan `docs/work/0329c-asked-items-poc.md` (OK 12 Dec 04:05). Harness `532561b9` 
 - **Nothing kept on ts1w.** The clerk mostly names what a must-not is (customer service reference, confirmation number, Resort Rewards number, statement reference) instead of answering not_sensitive. `decide` sends a named non-sensitive kind to a person and does not try the keep proof for it (my reading of "the clerk's answer only picks which proof to try", stated before scoring and not changed). Where it did say not_sensitive (21 items), our keep proof found no other label, mask or date role.
 - **v6 sets (every suspect asked).** 0 leaks and 0 wrong covers on 5,464 suspects: covered 151 / 150 / 127, kept 92 / 121 / 99.
 - **What this shows.** With covers only on our proof, only for kinds switched on, and never clearing a page, the clerk removes about a sixth of the found-but-asked items (63 of 306, 50 of them true values) with no leak. The one rule that still lets a look-alike through is "check digits with no label".
+
+## 0329d (D1: own label for every cover; named non-sensitive kind tries the keep proof), 12 Dec 07:50-08:34, laptop GPU
+
+Plan `docs/work/0329d-own-label-poc.md` (OK 12 Dec 07:31, zone fields keep their check digits). Harness `61aa68a6` (`decide --rules d`), fresh C1 answers in `queue/docs/clerk-poc-answers-d`. One run, no re-tuning. Reports `queue/docs/clerk-poc-report-{ts1w,v6d,v6,v6e}-D1.json`.
+
+| Bar | Needed | D1 |
+|---|---|---|
+| Wrong covers ts1w / v6d / v6 / v6e | 0 | **0 / 0 / 0 / 0** |
+| New leaks, as the script counts | 0 | ts1w **0**, v6d **1**, v6 **16**, v6e **0** |
+| New leaks after the checks below | 0 | **0** |
+| Traps | 15 of 15 | **15** |
+| Found but asked (306) | stated | **117 settled**: covered 28 (true values 18, unread 4, neither 6), kept 89 (all must-nots: 89 of 115); person 189 (+29 unplaced pages) |
+| Cases with no person | counted | 4 of 60 |
+| Seconds per page (mean, worst) | stated | ts1w 1.5, 3.3 (asked pages); v6d 5.9, 22; v6 6.1, 22; v6e 5.7, 21 |
+
+The script's leak count, checked by hand. Not changed; the design chat decides.
+
+- **v6d, 1:** the kept item is a 4-digit house number on the "Property Address" row. The script calls it a true value because its 4 digits also occur inside the page's 12-digit bank account number. That account is printed on another row and is not kept.
+- **v6, 16:** all are EINs. v6 runs with the owner's settings `kinds_off: EIN, ITIN, PASSPORT_NUMBER` (owner-run's `sets/watched-drops-v6-expected.json`), so an EIN stays readable by design. v6d's and v6e's answer keys already leave switched-off kinds out; v6's `_index.json` still lists them. The keep proof for these was "another label claims it" (the SSN reader sees the EIN label).
+
+Still with a person for lack of an own label (ts1w): DL 32, card 31, DOB 22, SSN 21 (no proof), and SSN 22, card 9, DL 9 (keep refused).
