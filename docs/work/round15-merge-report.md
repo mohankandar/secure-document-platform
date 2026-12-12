@@ -13,7 +13,7 @@ Outcome: **proof done, waiting for the owner's word.**
 | Missed | 0 |
 | Leak traps | 14/14 and 15/15 held |
 | Backend | green |
-| Frontend | 2 timing faults, both shown below; one is already on `next` |
+| Frontend | 2 faults, both shown below: one timing flake, and one fault already on `next` |
 | Review | **over the target**: 3, 5 and 3 of 30, all from the final check's vision model |
 
 ## What went in
@@ -72,7 +72,8 @@ It is based on round 14 (`next` `227f46b2`).
   - **The failure:** `e2e-a11y/shortcuts.spec.ts:41` (Review shortcuts A2). After `v` keeps a finding, the next key `r` sometimes doesn't reach the next finding: the poll waits for `f2:confirm` and times out.
   - **Rerun alone:** 2 of 6 passed. The whole file three times over (12 Dec 00:20): 98 passed, 4 failed.
   - **The same test on round 14's checkout (`next` `227f46b2`):** also 2 of 6 passed. The test file is unchanged since 0258, and no round 15 branch touches the review screen.
-  - So it is a **timing fault already on `next`**, not a round 15 regression. It shows when the CPU is loaded; round 14's proof passed it on a quieter machine.
+  - **On a quiet machine** (12 Dec 03:55, after the 0311 load test): it still fails, 3 of 4 in light and 2 of 4 in dark. So load does not explain it.
+  - It is a **fault already on `next`**, not a round 15 regression. In a full suite run it usually passes, because each worker runs it once. Round 14's proof passed it that way.
   - It should go to the 0258 review-screen owner as a separate fix. Round 15 does not change it.
 - **v6d/v6/v6e round:** run on the laptop GPU from a fresh database, round `20261212-034123`, 11 Dec 22:43 to 23:59. CPU was shared with A's 0327b and C's 0334 full verifies.
 
