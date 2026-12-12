@@ -17,6 +17,7 @@ const opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] :
 const SET = opt('--set'); const SET_DIR = resolve(opt('--set-dir')); const ANSWERS = resolve(opt('--answers'));
 const VARIANT = opt('--variant', 'V1'); const OUT = resolve(opt('--out', 'ground-out')); const DUMP = opt('--dump');
 const READ = opt('--read-url', 'http://127.0.0.1:8785'); const LIMIT = Number(opt('--limit', '0'));
+const READINGS_ONLY = args.includes('--readings-only'); // read every page (both readings, cached), nothing else
 const PY = opt('--python', 'C:/dev/lexavault/reading-venv/Scripts/python.exe');
 const TESSERACT = opt('--tesseract', 'tesseract');
 const CACHE = join(OUT, 'readings', SET);
@@ -185,6 +186,12 @@ let n = 0;
 for (const doc of index.documents) {
   for (let page = 1; page <= doc.pages; page++) {
     if (LIMIT && n >= LIMIT) break;
+    if (READINGS_ONLY) {
+      const k = `${doc.file}.p${page}`, f = join(SET_DIR, doc.folder, doc.file);
+      await doctr(f, page, k); tesseract(f, page, k);
+      if (++n % 50 === 0) console.log(`${SET}: ${n} pages read`);
+      continue;
+    }
     const answerFile = join(ANSWERS, SET, doc.folder, `${doc.file}.p${page}.${VARIANT}.json`);
     if (!existsSync(answerFile)) continue;
     n++;
@@ -233,6 +240,7 @@ for (const doc of index.documents) {
   }
 }
 
+if (READINGS_ONLY) { console.log(`${SET}: ${n} pages read`); process.exit(0); }
 // ---------------------------------------------------------------- decisions on the round's waiting items
 if (DUMP) {
   const sql = readFileSync(DUMP, 'utf8');
