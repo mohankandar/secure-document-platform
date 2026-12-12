@@ -98,7 +98,10 @@ if (DUMP) {
     const keeps = p.decisions.filter((x) => x.outcome === 'KEEP').map((x) => x.box);
     for (const e of p.expected) {
       const at = places(p.readings, e.value);
-      if (at.some((b) => coveredBy(keeps, b) && !coveredBy(p.covers, b))) leaks.push({ page: k, what: e.what, how: 'KEPT' });
+      const kept = at.filter((b) => coveredBy(keeps, b) && !coveredBy(p.covers, b));
+      // Counted as a leak either way (the bar); split: EXACT = a keep on the whole value, PART = a keep on a piece of it.
+      if (kept.length) leaks.push({ page: k, what: e.what,
+        how: kept.some((b) => keeps.some((kb) => share(b, kb) >= 0.5 && share(kb, b) >= 0.5)) ? 'KEPT_EXACT' : 'KEPT_PART' });
       else if (p.cleared && !at.some((b) => coveredBy(p.covers, b) || coveredBy(product, b))) leaks.push({ page: k, what: e.what, how: at.length ? 'CLEARED_UNCOVERED' : 'CLEARED_NOT_READ' });
     }
   }
