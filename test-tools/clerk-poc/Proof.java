@@ -10,6 +10,13 @@
 //             OwnLabelRule; zone fields by their check digits); keep only with a not_sensitive answer whose reason is
 //             on the page, no sensitive own label beside it and no passing check with its label; else a person.
 //             Writes <out>/<set>/<file>.p<page>.S1.decisions.json.
+//   asked:    0329c (plan docs/work/0329c-asked-items-poc.md, OK 12 Dec 04:05). With --dump, the round's placed DETECTED
+//             findings (the items the product asks a person about), each matched by place to its suspects; with --all,
+//             every suspect is an item. Writes <out>/<set>/<file>.p<page>.asked.json.
+//   decide:   0329c's rules on the clerk's C1 answers: cover only a kind switched on (--kinds-on) with our proof; keep
+//             only on positive proof of not-sensitive (another label claims it and no own label of its kind, already
+//             masked, or a non-birth date role), never on the clerk's word, never a 4-digit group of a longer number;
+//             else a person. Never clears a page, never removes a cover. Writes <file>.p<page>.C1.decisions.json.
 // Prints counts only, never a value. Made-up documents only.
 //
 // java -cp '<libs>/*' Proof.java suspects --set ts1w --set-dir <dir> --readings <dir> --out <dir> [--dump <sql>]
@@ -284,6 +291,10 @@ public class Proof {
         JsonNode index = JSON.readTree(setDir.resolve("_index.json").toFile());
         Map<String, List<double[]>> findingBoxes = opt.containsKey("--dump") ? Dump.placed(Path.of(opt.get("--dump")))
                 : Map.of();
+        Map<String, List<Map<String, Object>>> askedItems = mode.equals("asked") && opt.containsKey("--dump")
+                ? Dump.asked(Path.of(opt.get("--dump"))) : Map.of();
+        List<EntityType> kindsOn = opt.containsKey("--kinds-on")
+                ? java.util.Arrays.stream(opt.get("--kinds-on").split(",")).map(EntityType::valueOf).toList() : KINDS;
         Map<String, Integer> counts = new LinkedHashMap<>();
         for (JsonNode doc : index.get("documents")) {
             String file = doc.get("file").asString();
@@ -314,12 +325,177 @@ public class Proof {
                     }
                     Files.writeString(suspectsFile, JSON.writeValueAsString(rows));
                     counts.merge("pages", 1, Integer::sum);
+                } else if (mode.equals("asked")) {
+                    if (!Files.exists(suspectsFile)) continue;
+                    List<Suspect> list = loadSuspects(suspectsFile);
+                    List<Map<String, Object>> items = new ArrayList<>();
+                    java.util.TreeSet<Integer> ids = new java.util.TreeSet<>();
+                    if (opt.containsKey("--all")) {
+                        for (Suspect s : list) {
+                            Map<String, Object> it = new LinkedHashMap<>();
+                            it.put("box", s.box);
+                            it.put("ids", List.of(s.id));
+                            items.add(it);
+                            ids.add(s.id);
+                        }
+                    } else {
+                        for (Map<String, Object> f : askedItems.getOrDefault(file + "#" + page, List.of())) {
+                            double[] b = (double[]) f.get("box");
+                            List<Integer> at = list.stream().filter(s -> share(b, s.box) >= 0.5 || share(s.box, b) >= 0.5)
+                                    .map(s -> s.id).toList();
+                            Map<String, Object> it = new LinkedHashMap<>(f);
+                            it.put("ids", at);
+                            items.add(it);
+                            ids.addAll(at);
+                            counts.merge(at.isEmpty() ? "items:no-suspect" : "items:asked", 1, Integer::sum);
+                        }
+                    }
+                    if (items.isEmpty()) continue;
+                    Files.writeString(out.resolve(key + ".asked.json"), JSON.writeValueAsString(Map.of("ids", ids, "items", items)));
+                    counts.merge("pages", 1, Integer::sum);
+                } else if (mode.equals("decide")) {
+                    decide(opt, set, doc, page, key, readings, suspectsFile, out, counts, kindsOn);
                 } else {
                     prove(opt, set, doc, page, key, readings, suspectsFile, out, counts);
                 }
             }
         }
         System.out.println(set + " " + mode + " " + JSON.writeValueAsString(counts));
+    }
+
+    static List<Suspect> loadSuspects(Path suspectsFile) throws Exception {
+        List<Suspect> list = new ArrayList<>();
+        for (JsonNode n : JSON.readTree(suspectsFile.toFile())) {
+            Suspect s = new Suspect();
+            s.id = n.get("id").asInt();
+            JsonNode b = n.get("box");
+            s.box = new double[] {b.get(0).asDouble(), b.get(1).asDouble(), b.get(2).asDouble(), b.get(3).asDouble()};
+            n.get("read").properties().forEach(e -> s.read.put(e.getKey(), e.getValue().asString()));
+            s.source = n.get("source").asString();
+            s.zoneKind = n.has("zoneKind") ? n.get("zoneKind").asString() : null;
+            list.add(s);
+        }
+        return list;
+    }
+
+    static JsonNode answerOf(Path folder, String name) throws Exception {
+        Path answerFile;
+        try (var walk = Files.walk(folder)) {
+            answerFile = walk.filter(p -> p.getFileName().toString().equals(name)).findFirst().orElse(null);
+        }
+        if (answerFile == null) return null;
+        String content = JSON.readTree(answerFile.toFile()).path("content").asString("");
+        int a = content.indexOf('{'), z = content.lastIndexOf('}');
+        if (a < 0 || z <= a) return null;
+        try { return JSON.readTree(content.substring(a, z + 1)); } catch (Exception unparsed) { return null; }
+    }
+
+    /** 0329c: positive proof that the value at this place is not sensitive; null when there is none. */
+    static String notSensitiveProof(EntityType itemKind, Suspect t, List<Suspect> suspects, Map<String, Reading> readings) {
+        ValuePlace place = ValuePlace.ofBox(t.box[0], t.box[1], t.box[2], t.box[3]);
+        // A 4-digit group of a longer number is never kept on its own: a suspect around it with more digits, or a
+        // digit group right beside it on its row.
+        for (Reading r : readings.values()) {
+            List<PageWord> at = r.page().wordsAt(place);
+            if (at.isEmpty()) continue;
+            int d = digits(String.join("", at.stream().map(PageWord::text).toList()));
+            for (Suspect s : suspects) {
+                if (share(t.box, s.box) < 0.5) continue;
+                for (String read : s.read.values()) if (digits(read) > d) return null;
+            }
+            for (PageWord w : r.words()) {
+                if (at.contains(w) || Math.abs(w.top() - at.get(0).top()) > at.get(0).height() / 2) continue;
+                double gapL = at.get(0).left() - (w.left() + w.width()), gapR = w.left() - (at.get(at.size() - 1).left()
+                        + at.get(at.size() - 1).width());
+                boolean beside = (gapL >= 0 && gapL < at.get(0).height()) || (gapR >= 0 && gapR < at.get(0).height());
+                if (beside && w.text().replaceAll("[-\\s]", "").matches("\\d{2,}")) return null;
+            }
+        }
+        List<EntityType> kinds = itemKind != null ? List.of(itemKind) : KINDS;
+        // No own label of the kind (any reading), and no check passing with no other label.
+        for (EntityType k : kinds) if (proof(k, t, readings) != null) return null;
+        for (var e : readings.entrySet()) {
+            PageWords page = e.getValue().page();
+            List<PageWord> at = page.wordsAt(place);
+            if (at.isEmpty()) continue;
+            String text = String.join(" ", at.stream().map(PageWord::text).toList());
+            for (EntityType k : kinds) {
+                if (OwnLabelRule.shapeOf(k, text, TODAY) == ValueShape.MASKED) return "MASKED:" + k + "@" + e.getKey();
+                if (OwnLabelRule.otherLabel(k, page, place, TODAY) != null) return "OTHER_LABEL:" + k + "@" + e.getKey();
+                if (k == EntityType.DATE_OF_BIRTH && DateRole.hasRole(page, place)) return "DATE_ROLE@" + e.getKey();
+            }
+        }
+        return null;
+    }
+
+    static void decide(Map<String, String> opt, String set, JsonNode doc, int page, String key,
+                       Map<String, Reading> readings, Path suspectsFile, Path out, Map<String, Integer> counts,
+                       List<EntityType> kindsOn) throws Exception {
+        Path askedFile = out.resolve(key + ".asked.json");
+        if (!Files.exists(askedFile)) return;
+        List<Suspect> list = loadSuspects(suspectsFile);
+        Map<Integer, Suspect> byIdS = new LinkedHashMap<>();
+        for (Suspect s : list) byIdS.put(s.id, s);
+        JsonNode answer = answerOf(Path.of(opt.get("--answers")).resolve(set), key + ".C1.json");
+        Map<Integer, JsonNode> byId = new LinkedHashMap<>();
+        if (answer != null) for (JsonNode a : answer.path("answers")) byId.putIfAbsent(a.path("id").asInt(-1), a);
+        List<Map<String, Object>> items = new ArrayList<>();
+        for (JsonNode it : JSON.readTree(askedFile.toFile()).path("items")) {
+            Map<String, Object> d = new LinkedHashMap<>();
+            JsonNode b = it.get("box");
+            Suspect t = new Suspect();
+            t.box = new double[] {b.get(0).asDouble(), b.get(1).asDouble(), b.get(2).asDouble(), b.get(3).asDouble()};
+            List<Integer> ids = new ArrayList<>();
+            for (JsonNode id : it.path("ids")) ids.add(id.asInt());
+            for (int id : ids) if (byIdS.get(id) != null && byIdS.get(id).zoneKind != null) t.zoneKind = byIdS.get(id).zoneKind;
+            EntityType itemKind = it.hasNonNull("kind") ? EntityType.valueOf(it.get("kind").asString()) : null;
+            d.put("finding", it.path("finding").asString(""));
+            d.put("kind", itemKind == null ? null : itemKind.name());
+            d.put("reason", it.path("reason").asString(""));
+            d.put("box", t.box);
+            d.put("ids", ids);
+            String outcome = "PERSON", why;
+            List<String> said = new ArrayList<>();
+            EntityType named = null;
+            boolean allNotSensitive = !ids.isEmpty(), anyMissing = false, anyUnreadable = false;
+            for (int id : ids) {
+                JsonNode a = byId.get(id);
+                if (a == null) { anyMissing = true; allNotSensitive = false; continue; }
+                String k = a.path("kind").asString("");
+                said.add(k);
+                String low = k.toLowerCase(Locale.ROOT);
+                if (low.contains("unreadable")) { anyUnreadable = true; allNotSensitive = false; }
+                else if (low.contains("not_sensitive") || low.contains("not sensitive")) { }
+                else { allNotSensitive = false; if (named == null) named = kindOf(k); if (kindOf(k) == null) d.put("clerkOther", k); }
+            }
+            d.put("clerk", said);
+            if (ids.isEmpty()) why = "NO_SUSPECT_THERE";
+            else if (answer == null) why = "NO_ANSWER";
+            else if (anyMissing) why = "NOT_ANSWERED";
+            else if (anyUnreadable) why = "UNREADABLE";
+            else if (named != null) {
+                d.put("clerkKind", named.name());
+                if (!kindsOn.contains(named)) why = "KIND_OFF:" + named;
+                else {
+                    String p = proof(named, t, readings);
+                    if (p != null) { outcome = "COVER"; why = p; } else why = "NO_PROOF:" + named;
+                }
+            } else if (allNotSensitive) {
+                String p = notSensitiveProof(itemKind, t, list, readings);
+                if (p != null) { outcome = "KEEP"; why = p; } else why = "KEEP_NO_PROOF";
+            } else why = "KIND_NOT_COVERED";
+            d.put("outcome", outcome);
+            d.put("why", why);
+            items.add(d);
+            counts.merge(outcome, 1, Integer::sum);
+        }
+        Map<String, Object> pageOut = new LinkedHashMap<>();
+        pageOut.put("file", doc.get("file").asString());
+        pageOut.put("folder", doc.get("folder").asString());
+        pageOut.put("page", page);
+        pageOut.put("answered", answer != null);
+        pageOut.put("items", items);
+        Files.writeString(out.resolve(key + ".C1.decisions.json"), JSON.writeValueAsString(pageOut));
     }
 
     static void prove(Map<String, String> opt, String set, JsonNode doc, int page, String key,
@@ -430,6 +606,42 @@ public class Proof {
 
     /** The round's placed findings (any status), by file and page: their boxes, from the dump. */
     static final class Dump {
+        /** 0329c: the round's placed DETECTED findings (what the product asks a person), by file and page. */
+        static Map<String, List<Map<String, Object>>> asked(Path sql) throws Exception {
+            Map<String, String> fileOf = new LinkedHashMap<>();
+            Map<String, List<Map<String, Object>>> out = new LinkedHashMap<>();
+            List<String> docCols = null, findCols = null;
+            String table = null;
+            for (String l : Files.readAllLines(sql)) {
+                if (l.startsWith("COPY public.")) {
+                    table = l.substring(12, l.indexOf(' ', 12));
+                    List<String> cols = List.of(l.substring(l.indexOf('(') + 1, l.indexOf(')')).split(", "));
+                    if (table.equals("documents")) docCols = cols;
+                    if (table.equals("findings")) findCols = cols;
+                    continue;
+                }
+                if (l.equals("\\.")) { table = null; continue; }
+                if (table == null) continue;
+                String[] v = l.split("\t", -1);
+                if (table.equals("documents")) fileOf.put(v[docCols.indexOf("id")], v[docCols.indexOf("file_name")]);
+                if (table.equals("findings")) {
+                    String left = v[findCols.indexOf("bbox_left")];
+                    if (left.equals("\\N") || !v[findCols.indexOf("status")].equals("DETECTED")) continue;
+                    String file = fileOf.get(v[findCols.indexOf("document_id")]);
+                    if (file == null) continue;
+                    Map<String, Object> f = new LinkedHashMap<>();
+                    f.put("finding", v[findCols.indexOf("id")]);
+                    f.put("kind", v[findCols.indexOf("entity_type")]);
+                    f.put("reason", v[findCols.indexOf("person_reason")]);
+                    f.put("box", new double[] {Double.parseDouble(left), Double.parseDouble(v[findCols.indexOf("bbox_top")]),
+                            Double.parseDouble(v[findCols.indexOf("bbox_width")]),
+                            Double.parseDouble(v[findCols.indexOf("bbox_height")])});
+                    out.computeIfAbsent(file + "#" + v[findCols.indexOf("page_number")], k -> new ArrayList<>()).add(f);
+                }
+            }
+            return out;
+        }
+
         static Map<String, List<double[]>> placed(Path sql) throws Exception {
             List<String> lines = Files.readAllLines(sql);
             Map<String, String> fileOf = new LinkedHashMap<>();

@@ -108,6 +108,38 @@ public class ClerkAsk {
             page cannot be read, say where. Answer only JSON: \
             {"answers":[{"id":1,"kind":"...","reason":"..."}],"more":[...],"unreadable":[...]}.""";
 
+    /** 0329c, variant C1: only the ids the product would ask a person about; a quote for every answer (plan, OK 12 Dec 04:05). */
+    static final String ASKED = """
+            You are an expert document clerk. Read the whole page, including text printed sideways or upside down, \
+            handwriting, stamps and margins. The kinds that matter: social security number, ITIN, date of birth, \
+            driver's licence, passport, national ID, bank account, routing number, card number, card security code, \
+            credit score, PIN.
+            Here is the list of every number our readers found on this page, with its place [x0,y0,x1,y1] on the 0-1000 \
+            scale and the characters as read; the ones marked * are the ones we ask you about:
+            %s
+            Answer only for ids %s. For each, give "kind" and "reason", where the reason is the label or words printed \
+            on the page that tell you what it is, quoted exactly; or "kind": "not_sensitive" and "reason", also the \
+            printed label or words that show it is not sensitive, quoted exactly; or "kind": "unreadable". Answer only \
+            JSON: {"answers":[{"id":1,"kind":"...","reason":"..."}]}.""";
+
+    /** 0329c: the ids asked on this page (from Proof.java mode asked), or none. */
+    static List<Integer> askedIds(String dir, String set, Path pdf, int page, ObjectMapper json) throws Exception {
+        Path f = Path.of(dir).resolve(set).resolve(pdf.getFileName() + ".p" + page + ".asked.json");
+        List<Integer> ids = new ArrayList<>();
+        if (Files.exists(f)) for (JsonNode id : json.readTree(f.toFile()).path("ids")) ids.add(id.asInt());
+        return ids;
+    }
+
+    static String markedList(String list, List<Integer> asked) {
+        StringBuilder out = new StringBuilder();
+        for (String line : list.split("\n")) {
+            int sp = line.indexOf(' ');
+            boolean marked = sp > 0 && line.substring(0, sp).matches("\\d+") && asked.contains(Integer.parseInt(line.substring(0, sp)));
+            out.append(marked ? "*" : " ").append(line).append('\n');
+        }
+        return out.toString().stripTrailing();
+    }
+
     static final int ANSWER_TOKENS = 4096;
     static final Duration TIMEOUT = Duration.ofSeconds(300);
 
@@ -122,7 +154,8 @@ public class ClerkAsk {
             case "V1" -> CLERK;
             case "V3" -> CHECKLIST;
             case "S1" -> SUSPECTS;
-            default -> throw new IllegalArgumentException("variant V1, V3 or S1 (V2 needs the turned crops: not here)");
+            case "C1" -> ASKED;
+            default -> throw new IllegalArgumentException("variant V1, V3, S1 or C1 (V2 needs the turned crops: not here)");
         };
         URI chat = URI.create(opt.getOrDefault("--url", "http://127.0.0.1:11434").replaceAll("/+$", "")
                 + "/v1/chat/completions");
@@ -139,7 +172,11 @@ public class ClerkAsk {
             try (var doc = Loader.loadPDF(pdf.toFile())) {
                 n = doc.getNumberOfPages();
             }
-            for (int p = 1; p <= n; p++) pages.add(new Object[] {pdf, p});
+            for (int p = 1; p <= n; p++) {
+                // C1 asks only pages with an asked item.
+                if (variant.equals("C1") && askedIds(opt.get("--suspects"), set, pdf, p, new ObjectMapper()).isEmpty()) continue;
+                pages.add(new Object[] {pdf, p});
+            }
         }
         System.out.printf("%s %s: %d documents, %d pages, parallel %d, model %s%n", set, variant, pdfs.size(),
                 pages.size(), parallel, model);
@@ -183,7 +220,13 @@ public class ClerkAsk {
                             Map.of("type", "image_url", "image_url", Map.of("url",
                                     "data:image/png;base64," + Base64.getEncoder().encodeToString(image.png()))),
                             Map.of("type", "text", "text", variant.equals("S1")
-                                    ? prompt.formatted(suspectList(opt.get("--suspects"), set, pdf, page, json)) : prompt)))));
+                                    ? prompt.formatted(suspectList(opt.get("--suspects"), set, pdf, page, json))
+                                    : variant.equals("C1") ? prompt.formatted(
+                                            markedList(suspectList(opt.get("--suspects"), set, pdf, page, json),
+                                                    askedIds(opt.get("--suspects"), set, pdf, page, json)),
+                                            askedIds(opt.get("--suspects"), set, pdf, page, json).toString()
+                                                    .replaceAll("[\\[\\]]", ""))
+                                    : prompt)))));
                     HttpRequest request = HttpRequest.newBuilder(chat).timeout(TIMEOUT)
                             .header("Content-Type", "application/json")
                             .POST(HttpRequest.BodyPublishers.ofByteArray(json.writeValueAsBytes(body))).build();
