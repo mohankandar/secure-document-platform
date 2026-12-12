@@ -39,6 +39,24 @@ import java.util.stream.Stream;
 
 public class ClerkAsk {
 
+    /** 0329b: the page's suspects (Proof.java suspects) as lines "id [x0,y0,x1,y1] characters", one per suspect. */
+    static String suspectList(String dir, String set, Path pdf, int page, ObjectMapper json) throws Exception {
+        Path f = Path.of(dir).resolve(set).resolve(pdf.getFileName() + ".p" + page + ".suspects.json");
+        StringBuilder out = new StringBuilder();
+        if (!Files.exists(f)) return "(none)";
+        for (JsonNode s : json.readTree(f.toFile())) {
+            JsonNode b = s.get("box");
+            double l = b.get(0).asDouble(), t = b.get(1).asDouble(), w = b.get(2).asDouble(), h = b.get(3).asDouble();
+            JsonNode read = s.get("read");
+            String text = read.has("doctr") ? read.get("doctr").asString() : read.has("tesseract")
+                    ? read.get("tesseract").asString() : read.properties().iterator().next().getValue().asString();
+            out.append(s.get("id").asInt()).append(" [").append(Math.round(l * 1000)).append(',')
+                    .append(Math.round(t * 1000)).append(',').append(Math.round((l + w) * 1000)).append(',')
+                    .append(Math.round((t + h) * 1000)).append("] ").append(text.replace('\n', ' ')).append('\n');
+        }
+        return out.length() == 0 ? "(none)" : out.toString().strip();
+    }
+
     /** Variant A, "clerk" (the plan's wording, fixed before any run). */
     static final String CLERK = """
             You are an expert document clerk. Read the whole page, including text printed sideways or upside down, \
@@ -75,6 +93,21 @@ public class ClerkAsk {
             not a birth date), with "kind": "not_sensitive" and the reason. If part of the page cannot be read, say \
             where ("unreadable", box). Answer only JSON: {"items":[...],"unreadable":[...]}.""";
 
+    /** 0329b, variant S1: V1's clerk wording, then the suspect list to answer item by item (plan, fixed 11 Dec). */
+    static final String SUSPECTS = """
+            You are an expert document clerk. Read the whole page, including text printed sideways or upside down, \
+            handwriting, stamps and margins. The kinds that matter: social security number, ITIN, date of birth, \
+            driver's licence, passport, national ID, bank account, routing number, card number, card security code, \
+            credit score, PIN.
+            Here is the list of every number our readers found on this page, with its place [x0,y0,x1,y1] on the 0-1000 \
+            scale and the characters as read:
+            %s
+            For each id, answer: "kind" and "reason" (the label or sentence that tells you what it is, quoted); or \
+            "kind": "not_sensitive" and "reason"; or "kind": "unreadable". Then list any sensitive value you see that is \
+            not in the list, with "kind", "value" (exactly the characters printed), "reason" and "box". If part of the \
+            page cannot be read, say where. Answer only JSON: \
+            {"answers":[{"id":1,"kind":"...","reason":"..."}],"more":[...],"unreadable":[...]}.""";
+
     static final int ANSWER_TOKENS = 4096;
     static final Duration TIMEOUT = Duration.ofSeconds(300);
 
@@ -88,7 +121,8 @@ public class ClerkAsk {
         String prompt = switch (variant) {
             case "V1" -> CLERK;
             case "V3" -> CHECKLIST;
-            default -> throw new IllegalArgumentException("variant V1 or V3 (V2 needs the turned crops: not here)");
+            case "S1" -> SUSPECTS;
+            default -> throw new IllegalArgumentException("variant V1, V3 or S1 (V2 needs the turned crops: not here)");
         };
         URI chat = URI.create(opt.getOrDefault("--url", "http://127.0.0.1:11434").replaceAll("/+$", "")
                 + "/v1/chat/completions");
@@ -148,7 +182,8 @@ public class ClerkAsk {
                     body.put("messages", List.of(Map.of("role", "user", "content", List.of(
                             Map.of("type", "image_url", "image_url", Map.of("url",
                                     "data:image/png;base64," + Base64.getEncoder().encodeToString(image.png()))),
-                            Map.of("type", "text", "text", prompt)))));
+                            Map.of("type", "text", "text", variant.equals("S1")
+                                    ? prompt.formatted(suspectList(opt.get("--suspects"), set, pdf, page, json)) : prompt)))));
                     HttpRequest request = HttpRequest.newBuilder(chat).timeout(TIMEOUT)
                             .header("Content-Type", "application/json")
                             .POST(HttpRequest.BodyPublishers.ofByteArray(json.writeValueAsBytes(body))).build();
