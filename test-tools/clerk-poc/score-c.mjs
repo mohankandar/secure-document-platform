@@ -6,20 +6,17 @@
 // v6*:  node score-c.mjs --set v6d --set-dir <dir> --decisions <clerk-poc-c> --readings <readings/v6d> --answers <answers>
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { comparable, isTrue, kindOfWhat, kindsOff, over, share, trueValues } from './score-rules.mjs';
 
 const args = process.argv.slice(2);
 const opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
 const SET = opt('--set'); const SET_DIR = resolve(opt('--set-dir')); const DEC = join(resolve(opt('--decisions')), SET);
 const READINGS = resolve(opt('--readings')); const ANSWERS = opt('--answers'); const DUMP = opt('--dump');
 const TRAPS = opt('--traps'); const OUT = opt('--out'); const RULES = opt('--rules', 'C1').toUpperCase() === 'D' ? 'D1' : 'C1';
-const comparable = (s) => String(s ?? '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
-const share = (a, b) => {
-  const ix = Math.max(0, Math.min(a[0] + a[2], b[0] + b[2]) - Math.max(a[0], b[0]));
-  const iy = Math.max(0, Math.min(a[1] + a[3], b[1] + b[3]) - Math.max(a[1], b[1]));
-  return a[2] * a[3] > 0 ? (ix * iy) / (a[2] * a[3]) : 0;
-};
-const over = (a, b) => share(a, b) >= 0.5 || share(b, a) >= 0.5;
 const index = JSON.parse(readFileSync(join(SET_DIR, '_index.json'), 'utf8'));
+// Design chat 12 Dec 09:10: a kind switched off for the set is no true value (its own settings, or owner-run's
+// expected file given as --kinds-off); covering one still counts as a wrong cover.
+const OFF = kindsOff(index, opt('--kinds-off'));
 const keyByFile = new Map(index.documents.map((d) => [d.file, d]));
 const readingsOf = (file, page) => ['doctr', 'tess'].map((r) => join(READINGS, `${file}.p${page}.${r}.json`))
   .filter(existsSync).map((f) => JSON.parse(readFileSync(f, 'utf8')));
@@ -48,11 +45,14 @@ for (const d of index.documents) for (let p = 1; p <= d.pages; p++) {
   if (!existsSync(f)) continue;
   pageKeys.add(`${d.file}#${p}`);
   const page = JSON.parse(readFileSync(f, 'utf8')); const rd = readingsOf(d.file, p);
-  const expected = d.expected.filter(([, , pp]) => pp === p); const mustNot = d.must_not.filter(([, , pp]) => pp === p);
+  const keyed = d.expected.filter(([, , pp]) => pp === p); const expected = trueValues(keyed, OFF);
+  const mustNot = [...d.must_not.filter(([, , pp]) => pp === p), ...keyed.filter(([w]) => OFF.has(kindOfWhat(w)))];
   for (const it of page.items) {
     const under = comparable((rd[0] ?? []).filter((w) => share(w.box, it.box) >= 0.5).map((w) => w.text).join(''));
     const hit = (v) => { const c = comparable(v); return c === under || (under.length >= 4 && c.includes(under)); };
-    const truth = !under ? 'UNREAD' : expected.some(([, v]) => hit(v)) ? 'TRUE_VALUE' : mustNot.some(([, v]) => hit(v)) ? 'MUST_NOT' : 'NEITHER';
+    // A piece of a longer true value counts only at that value's own place (design chat 09:10); must-nots unchanged.
+    const truth = !under ? 'UNREAD' : isTrue(under, it.box, expected, (v) => places(rd, v)) ? 'TRUE_VALUE'
+      : mustNot.some(([, v]) => hit(v)) ? 'MUST_NOT' : 'NEITHER';
     const onTrue = expected.filter(([, v]) => places(rd, v).some((b) => over(b, it.box))).map(([w]) => w);
     const onMustNot = mustNot.filter(([, v]) => !expected.some(([, e]) => comparable(e) === comparable(v))
       && places(rd, v).some((b) => over(b, it.box))).map(([w]) => w);

@@ -216,3 +216,16 @@ The script's leak count, checked by hand. Not changed; the design chat decides.
 - **v6, 16:** all are EINs. v6 runs with the owner's settings `kinds_off: EIN, ITIN, PASSPORT_NUMBER` (owner-run's `sets/watched-drops-v6-expected.json`), so an EIN stays readable by design. v6d's and v6e's answer keys already leave switched-off kinds out; v6's `_index.json` still lists them. The keep proof for these was "another label claims it" (the SSN reader sees the EIN label).
 
 Still with a person for lack of an own label (ts1w): DL 32, card 31, DOB 22, SSN 21 (no proof), and SSN 22, card 9, DL 9 (keep refused).
+
+### 0329d rescored with the fixed scorer (design chat 12 Dec 09:10: fix the scorer, not the rule)
+
+`score-rules.mjs` (tested: `node --test test-tools/clerk-poc/score-rules.test.mjs`, 7 of 7): a kind switched off for the set is no true value (its `settings.kinds_off`, or `--kinds-off` from owner-run's expected file; v6: EIN, ITIN, PASSPORT_NUMBER), and covering one counts as a wrong cover; a 4-digit piece of a longer true value counts only at that value's own place. Decisions unchanged.
+
+| Set | Leaks | Wrong covers |
+|---|---|---|
+| ts1w | 0 | 0 |
+| v6d | 0 | 0 |
+| v6 | 0 | **1** |
+| v6e | 0 | 0 |
+
+The v6 one, seen only now because switched-off kinds now count as must-nots: an ITIN on a loan application (`467370806426-01-urla.pdf` p1), ITIN switched off in v6. The clerk said SSN, and our own-label proof holds in the Tesseract reading (the form's caption is the SSN field's own label). Before the fix the scorer counted it as a true value (the key lists ITIN). For the design chat: either a wrong cover (an ITIN covered while ITIN is off) or correct (the form labels the field as the SSN's).
