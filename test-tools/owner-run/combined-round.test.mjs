@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { linesOfCases, setsDisagree } from './combined-round.mjs';
+import { groupSets, linesOfCases, setsDisagree } from './combined-round.mjs';
 
 const KINDS = ['BANK_ROUTING_NUMBER', 'BANK_ACCOUNT_NUMBER', 'DRIVERS_LICENSE_NUMBER', 'CREDIT_SCORE'];
 const SETTINGS = { mask_ssn_last_four: true, kinds_off: ['EIN', 'ITIN', 'PASSPORT_NUMBER'] };
@@ -31,4 +31,10 @@ test("a set's app-log lines are its own cases' and the app's own", () => {
   assert.equal(kept.length, 3);
   assert.ok(kept.every((l) => !l.includes('"packageId":"b"')));
   assert.ok(kept.some((l) => l.includes('PIPELINE_STATUS')));
+});
+
+test('sets are grouped: each joins the first group it agrees with, in order', () => {
+  const a = set('v6d'); const b = set('v6'); const t = set('ts1w', { kindsOn: [...KINDS, 'EIN'] }); const c = set('v6e');
+  assert.deepEqual(groupSets([a, t, b, c]), [['v6d', 'v6', 'v6e'], ['ts1w']]);
+  assert.deepEqual(groupSets([a]), [['v6d']]);
 });

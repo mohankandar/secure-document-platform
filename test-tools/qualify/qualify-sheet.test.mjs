@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { envOf, planSteps, setLine, sheetMarkdown, trapLine, verdict, WORKING_SETS } from './qualify-sheet.mjs';
+import { envOf, parseSetGroups, planSteps, setLine, sheetMarkdown, trapLine, verdict, WORKING_SETS } from './qualify-sheet.mjs';
 import { resultBlock } from '../owner-run/result-block.mjs';
 
 test('the steps: the never-again library (the traps), then the working sets; held-back only with --final and a named run', () => {
@@ -62,4 +62,12 @@ test('the sheet ends with the owner\'s result block per set, and names a vision-
   assert.match(md, /## Result block \(owner 12 Dec\)/);
   assert.match(md, /\| First check alone \| Review 1 · misses 1 /);
   assert.doesNotMatch(sheetMarkdown({ ...sheet, blocks: [] }).join('\n'), /Result block/);
+});
+
+test('the working sets run in the groups owner-run names, every set once', () => {
+  const sets = ['v6d', 'v6', 'v6e', 'ts1w', 'fs1w'];
+  const out = 'x\nSET GROUPS: [["v6d","v6","v6e"],["ts1w"],["fs1w"]]\n';
+  assert.deepEqual(parseSetGroups(out, sets), [['v6d', 'v6', 'v6e'], ['ts1w'], ['fs1w']]);
+  assert.throws(() => parseSetGroups('STOPPED: unknown', sets), /no SET GROUPS/);
+  assert.throws(() => parseSetGroups('SET GROUPS: [["v6d","v6"],["ts1w"]]', sets), /grouped/);
 });

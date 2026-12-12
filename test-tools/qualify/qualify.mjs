@@ -16,7 +16,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { envOf, planSteps, setLine, sheetMarkdown, trapLine, verdict } from './qualify-sheet.mjs';
+import { envOf, parseSetGroups, planSteps, setLine, sheetMarkdown, trapLine, verdict } from './qualify-sheet.mjs';
 import { loadCases, trapLists } from '../never-again/never-again.mjs';
 import { resultBlock } from '../owner-run/result-block.mjs';
 
@@ -49,6 +49,14 @@ const node = (script, scriptArgs, extraEnv = {}) => {
   process.stdout.write(r.stdout ?? '');
   return r;
 };
+/** owner-run --group-sets: the sets in groups that can share one round; stops when owner-run cannot say. */
+const setGroups = (sets) => {
+  const r = spawnSync(process.execPath, [join(repo, 'test-tools/owner-run/owner-run.mjs'), '--sets', sets.join(','), '--group-sets'],
+    { cwd: repo, env, encoding: 'utf8' });
+  const groups = parseSetGroups(r.stdout, sets);
+  console.log(`\nSet groups: ${groups.map((g) => g.join(' + ')).join(' | ')}`);
+  return groups;
+};
 const readJson = (f) => (existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : null);
 const commit = spawnSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: repo, encoding: 'utf8' }).stdout.trim();
 
@@ -73,7 +81,8 @@ for (const step of steps) {
   }
   if (step.kind === 'round' && only !== 'traps') {
     // Held-back sets run alone (0289); the working sets together in one round.
-    const rounds = step.id === 'held-back' ? step.sets.map((s) => [s]) : [step.sets];
+    // The working sets in kind-groups (design chat 12 Dec 15:36): owner-run says which sets can share one round.
+    const rounds = step.id === 'held-back' ? step.sets.map((s) => [s]) : setGroups(step.sets);
     for (const sets of rounds) {
       const a = [...(sets.length > 1 ? ['--sets', sets.join(',')] : ['--set', sets[0]]), '--reading', 'python', '--fresh-db',
         ...(step.id === 'held-back' ? ['--held-back'] : []), '--final-check-vision', finalCheckVision];

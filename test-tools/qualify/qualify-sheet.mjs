@@ -26,6 +26,20 @@ export function planSteps(o) {
   return steps;
 }
 
+/**
+ * owner-run --group-sets' line to groups. Fails closed: every set named exactly once, nothing else.
+ */
+export function parseSetGroups(stdout, sets) {
+  const m = /^SET GROUPS: (.+)$/m.exec(String(stdout ?? ''));
+  if (!m) throw new Error('STOPPED: owner-run --group-sets gave no SET GROUPS line');
+  const groups = JSON.parse(m[1]);
+  const named = groups.flat();
+  if (named.length !== sets.length || sets.some((x) => !named.includes(x))) {
+    throw new Error(`STOPPED: owner-run grouped ${named.join(',')} for ${sets.join(',')}`);
+  }
+  return groups;
+}
+
 /** A setting name to the environment variable Spring reads (securedoc.a-b.c -> SECUREDOC_AB_C). */
 export function envOf(key) {
   if (!/^securedoc\.[a-z0-9.-]+$/.test(key)) throw new Error(`STOPPED: --switch ${key}: only securedoc.* settings`);

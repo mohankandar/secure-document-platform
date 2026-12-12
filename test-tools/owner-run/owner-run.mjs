@@ -57,7 +57,7 @@ import { quickCheck } from './quick.mjs';
 import { contractFor } from './originals.mjs';
 import { mustNotState, placeOfOccurrence, readableFolded } from './must-not.mjs';
 import { findingsKey, reusableResult } from './reuse-score.mjs';
-import { linesOfCases, setsDisagree } from './combined-round.mjs';
+import { groupSets, linesOfCases, setsDisagree } from './combined-round.mjs';
 import { heldBackRefusal } from './held-back.mjs';
 import { ScorerCache, keyOf } from './scorer-cache.mjs';
 import { MAY_DIFFER, compareReads, diffScores, proofMarkdown } from './scorer-proof.mjs';
@@ -1482,16 +1482,18 @@ function setDocumentReadings(run, drops) {
   try { log = readFileSync(join(run, 'logs', 'app.log'), 'utf8'); } catch { return null; }
   return documentReadings(linesOfCases(log, drops.map((d) => d.packageId)));
 }
+/** A set's plan for a round of several sets: the kinds it switches on, its settings and its folder names. */
+function setPlan(name) {
+  useSet(name);
+  for (const f of [join(testPdfs, SET.folder), resolve(testPdfs, SET.expected ?? 'long')]) if (!existsSync(f)) throw new Error(`not found: ${f}`);
+  const source = join(testPdfs, SET.folder);
+  return { name, kindsOn: SET.kindsOn ?? [], settings: SET.format === 'v6' ? v6Expected().settings : null,
+    folders: readdirSync(source).filter((d) => statSync(join(source, d)).isDirectory()).map((d) => d.replace(SET.prefix, '')) };
+}
 async function combinedRound() {
   if (mode !== 'round') throw new Error('--sets runs a plain round only (no --review)');
   if (only.length) throw new Error('--sets runs whole sets (no --only)');
-  const plans = setNames.map((name) => {
-    useSet(name);
-    for (const f of [join(testPdfs, SET.folder), resolve(testPdfs, SET.expected ?? 'long')]) if (!existsSync(f)) throw new Error(`not found: ${f}`);
-    const source = join(testPdfs, SET.folder);
-    return { name, kindsOn: SET.kindsOn ?? [], settings: SET.format === 'v6' ? v6Expected().settings : null,
-      folders: readdirSync(source).filter((d) => statSync(join(source, d)).isDirectory()).map((d) => d.replace(SET.prefix, '')) };
-  });
+  const plans = setNames.map(setPlan);
   const disagree = setsDisagree(plans);
   if (disagree) throw new Error(`the sets cannot share one round: ${disagree}`);
   if (!existsSync(jar)) throw new Error(`not found: ${jar}`);
@@ -1644,6 +1646,8 @@ try {
     removeDatabase();
     say('The test database and its folder are removed.');
   }
+  // --group-sets with --sets: print which sets can share a round (qualify.mjs reads the line), start nothing.
+  else if (args.includes('--group-sets')) console.log(`SET GROUPS: ${JSON.stringify(groupSets(setNames.map(setPlan)))}`);
   else if (setNames.length > 1) await combinedRound();
   else if (mode === 'round' || mode === 'review') await round();
   else await after(mode === 'after');
