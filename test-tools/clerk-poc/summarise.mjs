@@ -53,6 +53,23 @@ for (const d of stoppedDocs) {
     job.before.push({ page: Number(f.page_number), box: [f.bbox_left, f.bbox_top, f.bbox_width, f.bbox_height].map(Number) });
   }
   const seen = new Set();
+  // The product's covered values, as P1 passed them to the final check: the words read (docTR) under each product cover,
+  // and answer-key values with a copy under one. Without them the "before" check would know nothing to look for.
+  for (const b of job.before) {
+    const wf = READINGS && join(READINGS, `${key.file}.p${b.page}.doctr.json`);
+    const words = wf && existsSync(wf) ? JSON.parse(readFileSync(wf, 'utf8')) : [];
+    const under = comparable(words.filter((w) => overlapShare(w.box, b.box) >= 0.5).map((w) => w.text).join(' '));
+    if (under.length >= 4 && !seen.has(under)) { seen.add(under); job.values.push({ value: under, label: `product@p${b.page}:read` }); }
+    for (const [what, value, p] of key.expected ?? []) {
+      const v = comparable(value);
+      if (p !== b.page || v.length < 4 || seen.has(v) || !words.length) continue;
+      let hit = false;
+      for (let a = 0; a < words.length && !hit; a++) { let j = '', bx = [];
+        for (let k = a; k < Math.min(words.length, a + 8); k++) { j += comparable(words[k].text); bx.push(words[k].box);
+          if (j === v) { hit = bx.some((w) => overlapShare(w, b.box) >= 0.3); break; } if (!v.startsWith(j)) break; } }
+      if (hit) { seen.add(v); job.values.push({ value: v, label: `${what}@p${b.page}:key` }); }
+    }
+  }
   for (let page = 1; page <= job.pages; page++) {
     for (const c of trusted(pageOf.get(`${key.file}#${page}`))) {
       job.p1.push({ page, box: c.at });
