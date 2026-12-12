@@ -11,6 +11,6 @@ import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 @Configuration
 @EnableJpaRepositories(basePackages = "com.securedoc.platform.infrastructure.persistence.repository")
 @EnableConfigurationProperties({LocalStorageProperties.class, LocalDeliveryProperties.class, TesseractOcrProperties.class, WatchedFolderProperties.class,
-        com.securedoc.platform.infrastructure.ocr.ReadingServiceProperties.class})
+        com.securedoc.platform.infrastructure.ocr.readingservice.ReadingServiceProperties.class})
 public class InfrastructureConfig {
 }

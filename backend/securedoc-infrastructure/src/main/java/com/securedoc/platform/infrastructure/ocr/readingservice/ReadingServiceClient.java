@@ -1,4 +1,4 @@
-package com.securedoc.platform.infrastructure.ocr;
+package com.securedoc.platform.infrastructure.ocr.readingservice;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -40,7 +40,7 @@ import org.slf4j.LoggerFactory;
 public class ReadingServiceClient {
 
     public static final String CONTRACT = "1";
-    static final String TSV_HEADER = "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext";
+    public static final String TSV_HEADER = "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext";
     private static final Pattern ERROR_CODE = Pattern.compile("[A-Z_]{1,40}");
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final Logger log = LoggerFactory.getLogger(ReadingServiceClient.class);
@@ -120,8 +120,9 @@ public class ReadingServiceClient {
         this(url, connectTimeout, answerTimeout, clock, recheck, false);
     }
 
-    ReadingServiceClient(String url, Duration connectTimeout, Duration answerTimeout, Clock clock, Duration recheck,
-                         boolean cleanUp) {
+    /** Task C2: public since the OCR adapter, in the package above, builds the client with its recheck and clean-up. */
+    public ReadingServiceClient(String url, Duration connectTimeout, Duration answerTimeout, Clock clock, Duration recheck,
+                                boolean cleanUp) {
         this.base = url == null || url.isBlank() ? null : URI.create(url.strip().replaceAll("/+$", "") + "/");
         this.http = HttpClient.newBuilder().connectTimeout(connectTimeout).version(HttpClient.Version.HTTP_1_1).build();
         this.answerTimeout = answerTimeout;

@@ -1,5 +1,6 @@
 package com.securedoc.platform.infrastructure.ocr;
 
+import com.securedoc.platform.infrastructure.ocr.readingservice.ReadingServiceProperties;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;

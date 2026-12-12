@@ -1,5 +1,7 @@
 package com.securedoc.platform.infrastructure.ocr;
 
+import com.securedoc.platform.infrastructure.ocr.readingservice.ReadingServiceClient;
+import com.securedoc.platform.infrastructure.ocr.readingservice.ReadingServiceProperties;
 import com.securedoc.platform.application.debug.DebugTrace;
 import com.securedoc.platform.application.exception.TechnicalFailureCode;
 import com.securedoc.platform.application.port.out.OcrPort;
@@ -816,7 +818,7 @@ public class TesseractOcrAdapter implements OcrPort {
      * outage's own check finds the service (the outage proof round, 7 Dec 03:20: with 0263's 30 s, pages read in the
      * seconds after the outage ended were refused while the check said it worked).
      */
-    static final java.time.Duration RECHECK_WHILE_DOWN = java.time.Duration.ZERO;
+    public static final java.time.Duration RECHECK_WHILE_DOWN = java.time.Duration.ZERO;
 
     /** Task 0270: the Python reading did not read the page, and nothing reads it instead. */
     private static OcrProcessingException notRead(OcrPageInput input) {

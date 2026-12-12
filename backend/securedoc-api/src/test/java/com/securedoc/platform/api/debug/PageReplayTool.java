@@ -59,7 +59,7 @@ import com.securedoc.platform.infrastructure.extraction.PdfBoxTextExtractionAdap
 import com.securedoc.platform.infrastructure.extraction.PdfPageImageAdapter;
 import com.securedoc.platform.application.reading.ReadingEngine;
 import com.securedoc.platform.application.reading.ReadingScope;
-import com.securedoc.platform.infrastructure.ocr.ReadingServiceProperties;
+import com.securedoc.platform.infrastructure.ocr.readingservice.ReadingServiceProperties;
 import com.securedoc.platform.infrastructure.ocr.TesseractOcrAdapter;
 import com.securedoc.platform.infrastructure.ocr.TesseractOcrProperties;
 import com.securedoc.platform.infrastructure.redaction.PdfBoxBurnFlatRedactionAdapter;

@@ -2214,7 +2214,7 @@ public class ApplicationServiceConfig {
      * reading, a page it does not read is never read the standard way: the work waits while the service is down
      * ({@link com.securedoc.platform.application.processing.service.ReadingOutage}; its check is the one IT monitoring
      * uses), and the app starts the service again where it can
-     * ({@link com.securedoc.platform.infrastructure.ocr.ReadingServiceRestart}). PYTHON with no address stops the start
+     * ({@link com.securedoc.platform.infrastructure.ocr.readingservice.ReadingServiceRestart}). PYTHON with no address stops the start
      * (fail closed), and so does the removed {@code securedoc.reading.standard-fallback=true}: a setting that no longer
      * does anything is never taken silently. Logged once: {@code READING_OUTAGE_SETTING probeSeconds= restart=}.
      */
@@ -2238,8 +2238,8 @@ public class ApplicationServiceConfig {
             return com.securedoc.platform.application.processing.service.ReadingOutage.never();
         }
         String prefix = "securedoc.reading.python.restart.";
-        var restart = com.securedoc.platform.infrastructure.ocr.ReadingServiceRestart.of(
-                new com.securedoc.platform.infrastructure.ocr.ReadingServiceRestart.Settings(
+        var restart = com.securedoc.platform.infrastructure.ocr.readingservice.ReadingServiceRestart.of(
+                new com.securedoc.platform.infrastructure.ocr.readingservice.ReadingServiceRestart.Settings(
                         settings.getProperty(prefix + "python", ""), settings.getProperty(prefix + "directory", ""),
                         settings.getProperty(prefix + "args", ""), settings.getProperty(prefix + "log-file", ""),
                         settings.getProperty(prefix + "pid-file", ""), settings.getProperty(prefix + "marker-file", ""),
@@ -2270,7 +2270,7 @@ public class ApplicationServiceConfig {
                     + "reading service must run (doctr)");
         }
         String engine = expected.strip();
-        if (answered != null && !com.securedoc.platform.infrastructure.ocr.ReadingServiceClient.sameEngine(engine, answered)) {
+        if (answered != null && !com.securedoc.platform.infrastructure.ocr.readingservice.ReadingServiceClient.sameEngine(engine, answered)) {
             throw new IllegalStateException("the reading service at " + serviceUrl + " runs the engine '" + answered
                     + "', not '" + engine + "' (securedoc.reading.python.engine): start it with --engine " + engine
                     + " (docs/install/READING-SERVICE.md)");

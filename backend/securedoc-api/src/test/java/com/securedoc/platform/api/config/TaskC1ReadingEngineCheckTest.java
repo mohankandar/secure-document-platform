@@ -2,8 +2,8 @@ package com.securedoc.platform.api.config;
 
 import com.documentplatform.monitoring.MonitoringCode;
 import com.securedoc.platform.api.monitoring.ReadingServiceCheck;
-import com.securedoc.platform.infrastructure.ocr.ReadingServiceClient;
-import com.securedoc.platform.infrastructure.ocr.ReadingServiceProperties;
+import com.securedoc.platform.infrastructure.ocr.readingservice.ReadingServiceClient;
+import com.securedoc.platform.infrastructure.ocr.readingservice.ReadingServiceProperties;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;

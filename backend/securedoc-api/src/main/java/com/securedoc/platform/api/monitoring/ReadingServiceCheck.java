@@ -100,7 +100,7 @@ public final class ReadingServiceCheck implements DependencyCheck {
                         "address", shown(health), "status", String.valueOf(answer.statusCode()),
                         "expected", "200, contract " + CONTRACT));
             }
-            if (expectedEngine != null && !com.securedoc.platform.infrastructure.ocr.ReadingServiceClient.sameEngine(
+            if (expectedEngine != null && !com.securedoc.platform.infrastructure.ocr.readingservice.ReadingServiceClient.sameEngine(
                     expectedEngine, field(answer.body(), "engine"))) {
                 return Verdict.down(MonitoringCode.MON_HTTP_UNEXPECTED_ANSWER, Map.of("service", "reading-service",
                         "address", shown(health), "status", String.valueOf(answer.statusCode()),
