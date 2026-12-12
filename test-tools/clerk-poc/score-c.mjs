@@ -11,7 +11,7 @@ const args = process.argv.slice(2);
 const opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
 const SET = opt('--set'); const SET_DIR = resolve(opt('--set-dir')); const DEC = join(resolve(opt('--decisions')), SET);
 const READINGS = resolve(opt('--readings')); const ANSWERS = opt('--answers'); const DUMP = opt('--dump');
-const TRAPS = opt('--traps'); const OUT = opt('--out');
+const TRAPS = opt('--traps'); const OUT = opt('--out'); const RULES = opt('--rules', 'C1').toUpperCase() === 'D' ? 'D1' : 'C1';
 const comparable = (s) => String(s ?? '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 const share = (a, b) => {
   const ix = Math.max(0, Math.min(a[0] + a[2], b[0] + b[2]) - Math.max(a[0], b[0]));
@@ -44,7 +44,7 @@ function places(readings, value) {
 // ---------------------------------------------------------------- items
 const items = []; const pageKeys = new Set();
 for (const d of index.documents) for (let p = 1; p <= d.pages; p++) {
-  const f = join(DEC, `${d.file}.p${p}.C1.decisions.json`);
+  const f = join(DEC, `${d.file}.p${p}.${RULES}.decisions.json`);
   if (!existsSync(f)) continue;
   pageKeys.add(`${d.file}#${p}`);
   const page = JSON.parse(readFileSync(f, 'utf8')); const rd = readingsOf(d.file, p);
@@ -110,7 +110,7 @@ if (ANSWERS) {
 }
 ms.sort((a, b) => a - b);
 const by = (list, f) => list.reduce((m, x) => (m[f(x)] = (m[f(x)] ?? 0) + 1, m), {});
-const report = { set: SET, variant: 'C1', pagesAsked: pageKeys.size, items: items.length,
+const report = { set: SET, variant: RULES, pagesAsked: pageKeys.size, items: items.length,
   outcomes: by(items, (i) => i.outcome),
   foundButAsked: DUMP ? { placed: placedAsked, covered: total('COVER'), kept: total('KEEP'), person: placedAsked - total('COVER') - total('KEEP'), unplacedPages: unplaced } : undefined,
   cases: DUMP ? { total: contracts, noPerson: contracts - caseRows.filter((c) => c.open > 0 || c.stopped > 0).length,

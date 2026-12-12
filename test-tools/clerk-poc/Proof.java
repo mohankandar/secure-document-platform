@@ -215,6 +215,9 @@ public class Proof {
         return null;
     }
 
+    /** 0329d (--rules d): a cover needs the kind's own label; a passing check alone never proves. */
+    static boolean RULES_D = false;
+
     /** Our proof that the value at this place is of this kind, in one reading; null when there is none. */
     static String proof(EntityType kind, Suspect s, Map<String, Reading> readings) {
         if (s.zoneKind != null) {
@@ -230,7 +233,7 @@ public class Proof {
             String text = String.join(" ", page.wordsAt(place).stream().map(PageWord::text).toList());
             if (kind == EntityType.DATE_OF_BIRTH && DateRole.hasRole(page, place)) continue;
             if (OwnLabelRule.evaluate(kind, page, place, TODAY).covers()) return "OWN_LABEL@" + e.getKey();
-            if (CHECKED.contains(kind) && OwnLabelRule.shapeOf(kind, text, TODAY) == ValueShape.STRONG
+            if (!RULES_D && CHECKED.contains(kind) && OwnLabelRule.shapeOf(kind, text, TODAY) == ValueShape.STRONG
                     && OwnLabelRule.otherLabel(kind, page, place, TODAY) == null) {
                 return "CHECK_NO_OTHER_LABEL@" + e.getKey();
             }
@@ -293,6 +296,7 @@ public class Proof {
                 : Map.of();
         Map<String, List<Map<String, Object>>> askedItems = mode.equals("asked") && opt.containsKey("--dump")
                 ? Dump.asked(Path.of(opt.get("--dump"))) : Map.of();
+        RULES_D = "d".equals(opt.get("--rules"));
         List<EntityType> kindsOn = opt.containsKey("--kinds-on")
                 ? java.util.Arrays.stream(opt.get("--kinds-on").split(",")).map(EntityType::valueOf).toList() : KINDS;
         Map<String, Integer> counts = new LinkedHashMap<>();
@@ -412,8 +416,9 @@ public class Proof {
             }
         }
         List<EntityType> kinds = itemKind != null ? List.of(itemKind) : KINDS;
-        // No own label of the kind (any reading), and no check passing with no other label.
-        for (EntityType k : kinds) if (proof(k, t, readings) != null) return null;
+        // No own label of the kind (any reading), and no check passing with no other label. 0329d: no own label of
+        // any sensitive kind.
+        for (EntityType k : RULES_D ? KINDS : kinds) if (proof(k, t, readings) != null) return null;
         for (var e : readings.entrySet()) {
             PageWords page = e.getValue().page();
             List<PageWord> at = page.wordsAt(place);
@@ -466,6 +471,7 @@ public class Proof {
                 String low = k.toLowerCase(Locale.ROOT);
                 if (low.contains("unreadable")) { anyUnreadable = true; allNotSensitive = false; }
                 else if (low.contains("not_sensitive") || low.contains("not sensitive")) { }
+                else if (RULES_D && kindOf(k) == null) { d.put("clerkOther", k); } // 0329d: a named non-sensitive kind tries the keep proof
                 else { allNotSensitive = false; if (named == null) named = kindOf(k); if (kindOf(k) == null) d.put("clerkOther", k); }
             }
             d.put("clerk", said);
@@ -495,7 +501,7 @@ public class Proof {
         pageOut.put("page", page);
         pageOut.put("answered", answer != null);
         pageOut.put("items", items);
-        Files.writeString(out.resolve(key + ".C1.decisions.json"), JSON.writeValueAsString(pageOut));
+        Files.writeString(out.resolve(key + (RULES_D ? ".D1" : ".C1") + ".decisions.json"), JSON.writeValueAsString(pageOut));
     }
 
     static void prove(Map<String, String> opt, String set, JsonNode doc, int page, String key,
