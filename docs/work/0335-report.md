@@ -26,4 +26,6 @@ Other suites use `toContainText('••••0193')` only to wait for Review to 
 - **After:** `npx playwright test --config playwright.a11y.config.ts e2e-a11y/shortcuts.spec.ts --repeat-each 4`: **136 passed, 0 failed**.
 - `LV_E2E_PORT_BASE=15375 npm run test:standalone` (12 Dec, about 04:05 to 04:50): auth 19, vocabulary 366, ui-framework 8, oidc-signin 278, tablet 110, **a11y 532 passed, 0 failed**. Round 15's run had a11y 531 passed and 1 failed, the test fixed here.
 
+- **Reproved on `next` `30a6178a`** (round 15 merged; merge `dd49bfcf`, clean): `test:standalone` auth 19, vocabulary 368, ui-framework 8, oidc-signin 279, tablet 110, **a11y 532 passed, 0 failed**. Maps 0 broken, names clean.
+
 No other product's name or behaviour in code.
