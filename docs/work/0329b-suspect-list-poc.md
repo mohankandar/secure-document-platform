@@ -44,6 +44,7 @@ For each suspect, take its kind from the clerk, and **our proof**:
 | Date of birth (outside a zone) | its own birth label (`OwnLabelRule.evaluate`), and the date role says birth (`DateRole`) | the same |
 
 - **Cover** when the clerk names a sensitive kind and our proof for that kind holds.
+- **Amendment (11 Dec, after V1 on v6d/v6/v6e):** V1 covered 4 SSN-shaped look-alikes that pass the SSN rules. A check digit or shape therefore proves the kind only when **no other label claims the value**: our label reader's `OwnLabelRule.otherLabel` must be empty. If another label claims it, the value needs its own label as well. This holds for every kind, the check-digit kinds included.
 - **Keep** when:
   - the clerk says `not_sensitive` with a reason quoted from the page's words;
   - **and** our label reader finds no own label of any sensitive kind beside it;

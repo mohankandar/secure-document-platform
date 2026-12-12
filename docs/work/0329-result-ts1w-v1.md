@@ -109,3 +109,15 @@ So on the owner's first priority the clerk does what is wanted for most items: S
 | DATE_OF_BIRTH | TWO_LABELS_CLAIM | NEITHER | 1 | 1 | 0 | 0 | 0 | 0 | 0 |
 | CREDIT_CARD_NUMBER | TWO_LABELS_CLAIM | TRUE_VALUE | 1 | 1 | 0 | 0 | 0 | 0 | 0 |
 | BANK_ROUTING_NUMBER | SHAPE_NOT_VALID | TRUE_VALUE | 1 | 0 | 0 | 0 | 0 | 0 | 1 |
+
+## V1 on v6d, v6 and v6e (bar item 3; Lambda A10, run by B, 11 Dec 20:23-21:20)
+
+| Set | Pages (answered) | Trusted claims on a must-not | Of which | Seconds per page on the A10 (mean, worst) |
+|---|---|---|---|---|
+| v6d | 120 (117) | **28** | account 16, national ID 7, passport 3, SSN 2 | 9.5, 32.1 |
+| v6 | 120 (118) | **26** | account 16, national ID 8, DL 2 | 9.0, 32.1 |
+| v6e | 128 (125) | **31** | account 12, passport 8, national ID 6, DL 3, SSN 2 | 9.1, 32.1 |
+
+Item 3 fails on every set as well: 85 new wrong covers. Most of them again come from kinds that have no check digit.
+
+**4 are SSN-shaped look-alikes** that pass the SSN rules, such as a reference number shaped like an SSN under another label. A check digit or a shape is necessary, but it is not proof by itself where look-alikes exist.
