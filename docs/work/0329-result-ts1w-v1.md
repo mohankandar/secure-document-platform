@@ -175,3 +175,23 @@ Plan `docs/work/0329b-suspect-list-poc.md` (OK 11 Dec 21:55). Harness `ClerkAsk.
 - **Found but asked (306, round 13).** True values 81: covered 23 (V1 71), kept 3, person 55. Must-nots 115: kept 22 (V1 78), person 93, covered 0. Neither 87, unread 23.
 - **Stopped documents.** 2 of 13 pass the burn and the final check with the clerk's covers (V1 3).
 - 995 of 996 pages answered, all usable JSON (V1: 11 of 628 not usable).
+
+## 0329c (C1: only what the product would ask a person), 12 Dec 04:02-04:47, laptop GPU
+
+Plan `docs/work/0329c-asked-items-poc.md` (OK 12 Dec 04:05). Harness `532561b9` (`ClerkAsk` C1, `Proof.java` asked/decide, `score-c.mjs`). One run, no re-tuning. Reports `queue/docs/clerk-poc-report-{ts1w,v6d,v6,v6e}-C1.json`. Kinds on: ts1w = round 13's entity list; v6d/v6/v6e = defaults + owner-run's kindsOn (passport, national ID off).
+
+| Bar | Needed | C1 |
+|---|---|---|
+| New leaks | 0 | **0** (all four sets) |
+| Wrong covers ts1w / v6d / v6 / v6e | 0 | **1** / 0 / 0 / 0 |
+| Traps | 15 of 15 | 15 |
+| Found but asked (306) | stated | covered **63** (true values 50 of 81), kept 0, person 243 (+29 unplaced pages) |
+| Cases with no person | counted | 3 of 60 (every case keeps an item or a stop) |
+| Seconds per page (mean, worst) | stated | ts1w 1.8, 71 (asked pages only); v6d 5.9, 28; v6 6.2, 22; v6e 5.7, 21 |
+
+**Result: FAILS** (bar item 2, one wrong cover on ts1w).
+
+- **The wrong cover.** An SSN-shaped reservation confirmation with no label at all: the clerk said SSN, the shape passes the SSN rules and no other label claims it, so "check with no other label" covered it. Same gap as 0329b's look-alikes: a missing label is not a proof.
+- **Nothing kept on ts1w.** The clerk mostly names what a must-not is (customer service reference, confirmation number, Resort Rewards number, statement reference) instead of answering not_sensitive. `decide` sends a named non-sensitive kind to a person and does not try the keep proof for it (my reading of "the clerk's answer only picks which proof to try", stated before scoring and not changed). Where it did say not_sensitive (21 items), our keep proof found no other label, mask or date role.
+- **v6 sets (every suspect asked).** 0 leaks and 0 wrong covers on 5,464 suspects: covered 151 / 150 / 127, kept 92 / 121 / 99.
+- **What this shows.** With covers only on our proof, only for kinds switched on, and never clearing a page, the clerk removes about a sixth of the found-but-asked items (63 of 306, 50 of them true values) with no leak. The one rule that still lets a look-alike through is "check digits with no label".
