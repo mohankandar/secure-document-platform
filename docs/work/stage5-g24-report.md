@@ -1,0 +1,49 @@
+# Stage 5: first 24 GB GPU speed run (G24), 11 Dec 2026
+
+Queue C. Plan: `docs/work/stage5-speed-plan.md` (design chat OK 11 Dec 17:12; G24 ordered 17:24, run by B on the owner's Lambda box). Nothing in the product changed.
+
+## How it ran
+
+- **Box:** Lambda 1x **A10 24 GB** (us-east-1), launched by the owner 17:38. Run by B with `queue\docs\g24-speed.sh`, 00:13Z to 01:23Z (19:13 to 20:23 ET).
+- **App:** `next` `89987d03` (round 13) with zone check on, python reading, fresh database each level, `owner-run.mjs --set v6d --reading python --scorer-cache --fresh-db`. Models: text `qwen3.5:9b`, vision `qwen3-vl:8b-instruct`, reasoning effort none.
+- **Set:** v6d, 30 cases, 104 PDFs, **120 pages**, of which the vision model read **33** (picture, scan and handwriting pages).
+- **Levels:** AI requests at once N = 2 (today's default), 4, then 1: the AI server's `OLLAMA_NUM_PARALLEL=N` and the app's `SECUREDOC_AI_PARALLELISM=N`, `SECUREDOC_AI_REQUESTS_AT_ONCE=N`. Warm-up call per model before each level.
+- Results: `C:\dev\lexavault\lambda-results\g24-speed` (each level's scorecards carry its round id: p2 `001345`, p4 `003853`, p1 `010015`).
+
+## Results
+
+| | N=1 | N=2 (default) | N=4 |
+|---|---|---|---|
+| First job queued to last job done | 579 s | 560 s | **471 s** |
+| **Pages a minute** (120 pages) | 12.4 | 12.9 | **15.3** |
+| Vision read, seconds a page (mean / median / slowest) | 8.0 / 7.7 / 15.6 | 16.0 / 14.4 / 48.2 | 20.0 / 13.8 / 77.3 |
+| Working time FIND / VISION / REDACT (s, all jobs) | 348 / 263 / 1018 | 798 / 529 / 1223 | 717 / 661 / 991 |
+| VRAM peak (whole level, scoring included) | 14.7 GB | 15.9 GB | **17.4 GB** |
+| GPU use, mean over the level (scoring included) | 77 % | 72 % | 82 % |
+| Both models on the GPU (`ollama ps`) | 100 % | 100 % | 100 % (7.8 + 6.3 GB) |
+| Leaks / must-not wrongly covered (440) | **0 / 0** | **0 / 0** | **0 / 0** |
+| Cases to Review (of 30) | 1 | 1 | **2** |
+| Extra redaction (words covered that are not sensitive) | 55 | 52 | 56 |
+| Unread pages | 0 | 0 | **1** (`v6d-01`, READ_IN_PART) |
+
+"Working" is the sum of each job's own time; jobs run side by side, so it can exceed the elapsed time. Almost all of FIND's queued-to-done time is waiting in line (N=2: 30,326 of 31,124 s), so the AI's requests at once are what limit the speed.
+
+## What it means
+
+1. **One 24 GB GPU does about 12 to 15 pages a minute on v6d**: about 18,000 to 22,000 pages a day if run round the clock. v6d is picture-heavy (33 of 120 pages go to the vision model, and the final check reads picture pages again). The first customer's pages are mostly digital (about 90 % DocuSign), so their rate should be higher. The per-class split (digital vs picture page) is the next measurement, on the laptop with the fixed speed set (plan, G16).
+2. **At v6d's mix**, a normal day (~64,000 pages) needs **about 3** such GPUs, and a peak day (~112,000) **about 5 to 6**. That matches the earlier estimate (R4). It is an upper bound for a mostly digital customer.
+3. **4 at once is 19 % faster than 2**, and fits easily in 24 GB (17.4 GB peak). On the laptop's 16 GB card it would not: N=2 already peaks at 15.9 GB there.
+4. **Same result (R4): not quite.** All three levels have 0 leaks and 0 wrong covers. But **at N=4 one page of `v6d-01` was read only in part** (an unread page, READ_IN_PART), which sent the case to Review. That counts as a system review on a readable page (principle 0 (3)). Extra redaction also varies by a few words (52 to 56). One case in one run is too little to blame the load, but under the plan's rule it is a finding, not something to tune away. **Recommendation:** keep N=2 as the default until the N=4 page is explained. The app's own log of that level is still on the box (`/tmp/lexavault-0106/20261212-003853/logs/app.log`).
+
+## Limits
+
+- One short level each (about 8 to 10 minutes of work, 30 cases), on round 13's commit. Not the January settings or set.
+- GPU use and VRAM include the scorer's own vision reads after each level.
+- The app's telemetry file was empty on the box. Per-stage times come from owner-run's "Time per stage" (the app's own `durationMs` lines).
+- An A10, not the RTX 6000 named in the plan (both 24 GB).
+
+## Next
+
+- B, before the box stops: the cause of `v6d-01`'s READ_IN_PART at N=4 (one grep of that level's `app.log`, codes only).
+- G16 and the CPU sample on the fixed ~300-page speed set (per page class), when the laptop GPU is free and the design chat books it.
+- G24 on the held-back set: read off B's stage 5 scoring run.
