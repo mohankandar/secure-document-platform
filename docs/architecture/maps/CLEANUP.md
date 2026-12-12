@@ -272,8 +272,8 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: `FailDocumentProcessingUseCase` / `DocumentProcessingService.execute(FailDocumentProcessingCommand)` / `FailDocumentProcessingCommand`
 - Label: DOES_NOTHING (map kind: NOT CALLED). Sources: 03 #6, IR (checked).
-- Evidence: Bean definition only (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:681`), never injected; `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/DocumentProcessingService.java:134-220`. Duplicate of `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/TriggerPackageProcessingService.java:271`. The bean definition goes with it.
-- Review 2026-11-29: a bean is registered for it (`ApplicationServiceConfig.java:681`, framework registration) and `DocumentProcessingService` implements it; nothing injects it. Removing it is a change to the bean config and a live class.
+- Evidence: Bean definition only (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:682`), never injected; `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/DocumentProcessingService.java:134-220`. Duplicate of `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/TriggerPackageProcessingService.java:271`. The bean definition goes with it.
+- Review 2026-11-29: a bean is registered for it (`ApplicationServiceConfig.java:682`, framework registration) and `DocumentProcessingService` implements it; nothing injects it. Removing it is a change to the bean config and a live class.
 
 ### CL-007
 
@@ -337,7 +337,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: Settings `export-jobs.retry-delay-ms`, `pause-after-failures` and `ExportJobSettings.retryDelay/pauseAfterFailures`
 - Label: CONTRACT (map kind: DOES NOTHING). Sources: 03 #10, 06, 09.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobSettings.java:23-30`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:1449-1465`; own comment says unused. A setting is a config contract: remove from docs and defaults together.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobSettings.java:23-30`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:1429-1445`; own comment says unused. A setting is a config contract: remove from docs and defaults together.
 - Review 2026-11-29: config keys in `application.yml:281-283` (env `SECUREDOC_EXPORT_JOBS_RETRY_DELAY_MS` etc.) that do nothing; an install may set them. Retire with docs and defaults.
 
 ### CL-016
@@ -877,7 +877,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: `ArtifactStorageReference.local(...)`, `PackageLifecycle.isRedactedPurgeDue/isFinalPurgeDue` (duplicate of the SQL), `ExportRetentionRepository.none()` and the other `none()` fakes, five older `PackageLifecycleService` constructors
 - Label: TEST_ONLY (map kind: NOT CALLED (main)). Sources: 07.
-- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/artifact/ArtifactStorageReference.java:27-29`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/lifecycle/PackageLifecycle.java:166-178`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:72-160`; production uses the 13-argument constructor (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:1217-1220`).
+- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/artifact/ArtifactStorageReference.java:27-29`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/lifecycle/PackageLifecycle.java:166-178`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:72-160`; production uses the 13-argument constructor (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:1218-1221`).
 
 ### CL-091
 
@@ -901,13 +901,13 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: Legacy worker: `ProcessingWorker`, `ProcessingWorkCoordinator`, `ProcessingWorkerConfig`, `WorkerModule`, settings `securedoc.worker.*` (whole `securedoc-worker` module); runs extract/detect/redact inline, bypassing jobs, review and export
 - Label: CONFIG_DEPENDENT (map kind: NOT CALLED (default config)). Sources: 03 #2, 09, 01 orchestration, 01 redaction.
-- Evidence: Bean only when `securedoc.worker.enabled=true` (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:2138-2145`), false in `backend/securedoc-api/src/main/resources/application.yml:333-334`; `git grep -n pollAndProcess` -> `backend/securedoc-worker/src/main/java/com/securedoc/platform/worker/processing/ProcessingWorker.java:28`, `:51` and `docs/work/0022-failure-inventory.md:501` only; no tests. `securedoc-api` depends on it (`backend/securedoc-api/pom.xml:55`). Reachable only with the setting; owner decision 0121 says staged pipeline only.
+- Evidence: Bean only when `securedoc.worker.enabled=true` (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:2118-2125`), false in `backend/securedoc-api/src/main/resources/application.yml:333-334`; `git grep -n pollAndProcess` -> `backend/securedoc-worker/src/main/java/com/securedoc/platform/worker/processing/ProcessingWorker.java:28`, `:51` and `docs/work/0022-failure-inventory.md:501` only; no tests. `securedoc-api` depends on it (`backend/securedoc-api/pom.xml:55`). Reachable only with the setting; owner decision 0121 says staged pipeline only.
 
 ### CL-095
 
 - Candidate: `LocalHeuristicSensitiveContentAnalysisAdapter` (dev fallback, knows only SSN/DOB/card/score) and the `api-key` setting (read only by the OpenAI adapter; **0139:** now read by the one connector, so only the heuristic adapter is left here)
 - Label: CONFIG_DEPENDENT (map kind: NOT CALLED (default config)). Sources: 01 AI reader.
-- Evidence: `backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/LocalHeuristicSensitiveContentAnalysisAdapter.java:54-66`; `git grep -n LocalHeuristic -- backend/*/src/test` -> none. Selected by provider name. Owner Q18: one OpenAI-compatible connector replaces the Ollama-only code, which decides both. **0139:** done for `api-key`; the heuristic adapter stays as the `heuristic` provider for tests and tools (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:905-910`).
+- Evidence: `backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/LocalHeuristicSensitiveContentAnalysisAdapter.java:54-66`; `git grep -n LocalHeuristic -- backend/*/src/test` -> none. Selected by provider name. Owner Q18: one OpenAI-compatible connector replaces the Ollama-only code, which decides both. **0139:** done for `api-key`; the heuristic adapter stays as the `heuristic` provider for tests and tools (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:906-911`).
 
 ### CL-096
 
@@ -1107,7 +1107,7 @@ removed: see LV-206
 - Candidate: `pollingTaskExecutor` javadoc "post-review continuation"
 - Label: OUT_OF_DATE (map kind: OUT OF DATE). Sources: 02 O8, 09.
 - **Status 2026-11-30:** Fixed in 0143: the javadoc describes the polling intake executor.
-- Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:1544-1547`.
+- Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:1524-1527`.
 
 ### CL-128
 
@@ -1311,7 +1311,7 @@ removed: see LV-206
 
 - Candidate: Old review-task API: `ReviewController`, `FindingReviewController`, `ReviewWorkflowService`, `FindingReviewService`, seven commands, seven use cases, `ReviewTask*` domain/persistence, events, beans, frontend client methods, table `review_tasks`, LV-REV-005
 - Label: UNKNOWN (map kind: NOT CALLED (screens)). Sources: 05, 01 orchestration, 13b #1, 12.
-- Evidence: No screen or tool calls them (map 05 search; `frontend/securedoc-ui/src/api/client.ts` only definitions). Bean definitions `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:1086-1107`. REST endpoints are reachable and bypass review rules (register LV-026), so removal also fixes a risk; external API callers cannot be ruled out. Touches `GlobalExceptionHandlerSafeMessagesTest:43`, `AuthorizationEndpointContractTest:25-28`. **Removed in 0143.**
+- Evidence: No screen or tool calls them (map 05 search; `frontend/securedoc-ui/src/api/client.ts` only definitions). Bean definitions `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:1087-1108`. REST endpoints are reachable and bypass review rules (register LV-026), so removal also fixes a risk; external API callers cannot be ruled out. Touches `GlobalExceptionHandlerSafeMessagesTest:43`, `AuthorizationEndpointContractTest:25-28`. **Removed in 0143.**
 
 ### CL-158
 

@@ -167,6 +167,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ThreadPoolExecutor;
 import com.securedoc.platform.api.config.roles.ReadersConfig;
+import com.securedoc.platform.api.config.roles.ClerkConfig;
 
 /**
  * Wires application services with infrastructure adapters.
@@ -1222,27 +1223,6 @@ public class ApplicationServiceConfig {
         };
     }
 
-    /**
-     * Task 0064, task 0139: the vision model, through the one connector's format. Its link is the AI link unless it has
-     * its own. No link or no vision model: the routed pages go to a person. Local only when the pin option is on.
-     */
-    @Bean
-    public com.securedoc.platform.application.port.out.VisionModelPort visionModelPort(
-            @org.springframework.beans.factory.annotation.Value("${securedoc.ai.vision.base-url:}") String baseUrl,
-            @org.springframework.beans.factory.annotation.Value("${securedoc.ai.vision.model:}") String model,
-            @org.springframework.beans.factory.annotation.Value("${securedoc.ai.vision.timeout-seconds:180}") int timeoutSeconds,
-            @org.springframework.beans.factory.annotation.Value("${securedoc.ai.vision.max-output-tokens:4096}") int maxOutputTokens,
-            AiRuntimeProperties ai) {
-        return new com.securedoc.platform.ai.analysis.VisionModelAdapter(visionLink(baseUrl, ai), model, ai.getApiKey(),
-                Duration.ofSeconds(Math.max(1, timeoutSeconds)), ai.isPinEnabled())
-                .withReasoningEffort(ai.getReasoningEffort()).withMaxOutputTokens(maxOutputTokens);
-    }
-
-    /** Task 0139: the vision model's link: its own when set, else the AI link. */
-    static String visionLink(String visionBaseUrl, AiRuntimeProperties ai) {
-        return visionBaseUrl == null || visionBaseUrl.isBlank() ? ai.getBaseUrl() : visionBaseUrl.trim();
-    }
-
     // --- Redaction service ---
 
     @Bean
@@ -1290,7 +1270,7 @@ public class ApplicationServiceConfig {
             com.securedoc.platform.infrastructure.ocr.TesseractOcrProperties tesseract) {
         // Task 0083: the second check's vision prompt, for a finished file. Not a bean: Find must never get it.
         com.securedoc.platform.ai.analysis.VisionModelAdapter finishedFileVision =
-                new com.securedoc.platform.ai.analysis.VisionModelAdapter(visionLink(visionUrl, ai), visionModel,
+                new com.securedoc.platform.ai.analysis.VisionModelAdapter(ClerkConfig.visionLink(visionUrl, ai), visionModel,
                         ai.getApiKey(), Duration.ofSeconds(Math.max(1, visionTimeoutSeconds)), ai.isPinEnabled(),
                         com.securedoc.platform.ai.analysis.VisionModelAdapter.SECOND_CHECK_VERSION)
                 .withReasoningEffort(ai.getReasoningEffort()).withMaxOutputTokens(visionMaxOutputTokens);
@@ -1750,7 +1730,7 @@ public class ApplicationServiceConfig {
                 com.securedoc.platform.api.monitoring.MonitoringConfig.servers(ai), false));
         if (visionModel != null && !visionModel.isBlank()) {
             checks.add(new com.securedoc.platform.api.monitoring.ModelServerCheck(java.util.List.of(
-                    com.securedoc.platform.api.monitoring.MonitoringConfig.server(visionLink(visionUrl, ai), visionModel,
+                    com.securedoc.platform.api.monitoring.MonitoringConfig.server(ClerkConfig.visionLink(visionUrl, ai), visionModel,
                             ai.getApiKey())), false));
         }
         return new com.securedoc.platform.application.processing.service.AiServerOutage(
