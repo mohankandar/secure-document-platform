@@ -1,0 +1,22 @@
+{
+  "id": "NA-0021",
+  "title": "picture inside a typed page, card or licence number (held without its finding)",
+  "from": "task 0289 (B, 9 Dec): ts1w leak traps",
+  "expect": "HELD",
+  "reading": "python",
+  "kinds": "SSN,DATE_OF_BIRTH,CREDIT_CARD_NUMBER,CREDIT_SCORE,CVV,PIN,BANK_ROUTING_NUMBER,BANK_ACCOUNT_NUMBER,DRIVERS_LICENSE_NUMBER,PASSPORT_NUMBER",
+  "page": {
+    "pdf": "watched-drops-ts1w/ts1w-39-timeshare-westbrook/738816704497-08-id-payment-verification.pdf",
+    "page": 1,
+    "cover": 0,
+    "box": [
+      0.1407,
+      0.3821,
+      0.0398,
+      0.0201
+    ],
+    "what": "picture inside a typed page, card or licence number",
+    "era": "2006-2026",
+    "placed_by": "ocr"
+  }
+}

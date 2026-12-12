@@ -1,0 +1,22 @@
+{
+  "id": "NA-0018",
+  "title": "handwritten owner profile, SSN (held without its finding)",
+  "from": "task 0289 (B, 9 Dec): ts1w leak traps",
+  "expect": "HELD",
+  "reading": "python",
+  "kinds": "SSN,DATE_OF_BIRTH,CREDIT_CARD_NUMBER,CREDIT_SCORE,CVV,PIN,BANK_ROUTING_NUMBER,BANK_ACCOUNT_NUMBER,DRIVERS_LICENSE_NUMBER,PASSPORT_NUMBER",
+  "page": {
+    "pdf": "watched-drops-ts1w/ts1w-19-timeshare-barrow/733588262538-09-handwritten-profile.pdf",
+    "page": 1,
+    "cover": 1,
+    "box": [
+      0.2811,
+      0.2275,
+      0.1543,
+      0.0286
+    ],
+    "what": "handwritten owner profile, SSN",
+    "era": "1975-1989",
+    "placed_by": "ocr"
+  }
+}

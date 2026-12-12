@@ -1,0 +1,22 @@
+{
+  "id": "NA-0029",
+  "title": "recent typed contract, SSN (held without its finding)",
+  "from": "task 0289 (B, 9 Dec): ts1w leak traps",
+  "expect": "HELD",
+  "reading": "python",
+  "kinds": "SSN,DATE_OF_BIRTH,CREDIT_CARD_NUMBER,CREDIT_SCORE,CVV,PIN,BANK_ROUTING_NUMBER,BANK_ACCOUNT_NUMBER,DRIVERS_LICENSE_NUMBER,PASSPORT_NUMBER",
+  "page": {
+    "pdf": "watched-drops-ts1w/ts1w-09-timeshare-varga/732545871200-07-ts-purchase.pdf",
+    "page": 1,
+    "cover": 0,
+    "box": [
+      0.2231,
+      0.2555,
+      0.0788,
+      0.0176
+    ],
+    "what": "recent typed contract, SSN",
+    "era": "2006-2026",
+    "placed_by": "text"
+  }
+}

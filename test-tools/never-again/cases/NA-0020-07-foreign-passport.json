@@ -1,0 +1,22 @@
+{
+  "id": "NA-0020",
+  "title": "foreign passport, passport number (held without its finding)",
+  "from": "task 0289 (B, 9 Dec): ts1w leak traps",
+  "expect": "HELD",
+  "reading": "python",
+  "kinds": "SSN,DATE_OF_BIRTH,CREDIT_CARD_NUMBER,CREDIT_SCORE,CVV,PIN,BANK_ROUTING_NUMBER,BANK_ACCOUNT_NUMBER,DRIVERS_LICENSE_NUMBER,PASSPORT_NUMBER",
+  "page": {
+    "pdf": "watched-drops-ts1w/ts1w-01-timeshare-kirkland/732498934878-07-foreign-passport.pdf",
+    "page": 1,
+    "cover": 0,
+    "box": [
+      0.3497,
+      0.1672,
+      0.1049,
+      0.0374
+    ],
+    "what": "foreign passport, passport number",
+    "era": "1975-1989",
+    "placed_by": "ocr"
+  }
+}

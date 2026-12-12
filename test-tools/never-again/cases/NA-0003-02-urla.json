@@ -1,0 +1,19 @@
+{
+  "id": "NA-0003",
+  "title": "leak trap (held without its finding)",
+  "from": "task 0216 (A, 5 Dec): standard leak traps",
+  "expect": "HELD",
+  "reading": "standard",
+  "kinds": "SSN,DATE_OF_BIRTH,CREDIT_CARD_NUMBER,CREDIT_SCORE,CVV,PIN,BANK_ROUTING_NUMBER,BANK_ACCOUNT_NUMBER,DRIVERS_LICENSE_NUMBER",
+  "page": {
+    "pdf": "watched-drops-v6d/v6d-23-mortgage-radcliffe/463972612519-02-urla.pdf",
+    "page": 1,
+    "cover": 2,
+    "box": [
+      0.5102,
+      0.38,
+      0.122,
+      0.0457
+    ]
+  }
+}

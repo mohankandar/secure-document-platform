@@ -1,0 +1,19 @@
+{
+  "id": "NA-0004",
+  "title": "leak trap (held without its finding)",
+  "from": "task 0216 (A, 5 Dec): standard leak traps",
+  "expect": "HELD",
+  "reading": "standard",
+  "kinds": "SSN,DATE_OF_BIRTH,CREDIT_CARD_NUMBER,CREDIT_SCORE,CVV,PIN,BANK_ROUTING_NUMBER,BANK_ACCOUNT_NUMBER,DRIVERS_LICENSE_NUMBER",
+  "page": {
+    "pdf": "watched-drops-v6d/v6d-24-mortgage-westbrook/464715447455-03-passport.pdf",
+    "page": 1,
+    "cover": 0,
+    "box": [
+      0.3549,
+      0.3114,
+      0.1109,
+      0.0114
+    ]
+  }
+}

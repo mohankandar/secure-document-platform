@@ -1,0 +1,22 @@
+{
+  "id": "NA-0016",
+  "title": "card imprint slip, card number (held without its finding)",
+  "from": "task 0289 (B, 9 Dec): ts1w leak traps",
+  "expect": "HELD",
+  "reading": "python",
+  "kinds": "SSN,DATE_OF_BIRTH,CREDIT_CARD_NUMBER,CREDIT_SCORE,CVV,PIN,BANK_ROUTING_NUMBER,BANK_ACCOUNT_NUMBER,DRIVERS_LICENSE_NUMBER,PASSPORT_NUMBER",
+  "page": {
+    "pdf": "watched-drops-ts1w/ts1w-05-timeshare-cordova/734822312032-03-card-imprint-slip.pdf",
+    "page": 1,
+    "cover": 0,
+    "box": [
+      0.1089,
+      0.1215,
+      0.546,
+      0.0807
+    ],
+    "what": "card imprint slip, card number",
+    "era": "1990-2005",
+    "placed_by": "ocr"
+  }
+}

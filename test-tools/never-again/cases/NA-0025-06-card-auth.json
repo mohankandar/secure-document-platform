@@ -1,0 +1,22 @@
+{
+  "id": "NA-0025",
+  "title": "card authorisation, CVV (held without its finding)",
+  "from": "task 0289 (B, 9 Dec): ts1w leak traps",
+  "expect": "HELD",
+  "reading": "python",
+  "kinds": "SSN,DATE_OF_BIRTH,CREDIT_CARD_NUMBER,CREDIT_SCORE,CVV,PIN,BANK_ROUTING_NUMBER,BANK_ACCOUNT_NUMBER,DRIVERS_LICENSE_NUMBER,PASSPORT_NUMBER",
+  "page": {
+    "pdf": "watched-drops-ts1w/ts1w-03-timeshare-radcliffe/735499727947-06-card-auth.pdf",
+    "page": 1,
+    "cover": 1,
+    "box": [
+      0.2705,
+      0.2212,
+      0.03,
+      0.0162
+    ],
+    "what": "card authorisation, CVV",
+    "era": "2006-2026",
+    "placed_by": "ocr"
+  }
+}

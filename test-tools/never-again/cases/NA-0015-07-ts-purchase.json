@@ -1,0 +1,22 @@
+{
+  "id": "NA-0015",
+  "title": "typewriter-era scan, SSN (held without its finding)",
+  "from": "task 0289 (B, 9 Dec): ts1w leak traps",
+  "expect": "HELD",
+  "reading": "python",
+  "kinds": "SSN,DATE_OF_BIRTH,CREDIT_CARD_NUMBER,CREDIT_SCORE,CVV,PIN,BANK_ROUTING_NUMBER,BANK_ACCOUNT_NUMBER,DRIVERS_LICENSE_NUMBER,PASSPORT_NUMBER",
+  "page": {
+    "pdf": "watched-drops-ts1w/ts1w-04-timeshare-westbrook/739011652010-07-ts-purchase.pdf",
+    "page": 1,
+    "cover": 0,
+    "box": [
+      0.6776,
+      0.2399,
+      0.1217,
+      0.0165
+    ],
+    "what": "typewriter-era scan, SSN",
+    "era": "1975-1989",
+    "placed_by": "ocr"
+  }
+}

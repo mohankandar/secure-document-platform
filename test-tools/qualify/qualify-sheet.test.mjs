@@ -2,11 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { envOf, planSteps, setLine, sheetMarkdown, trapLine, verdict, WORKING_SETS } from './qualify-sheet.mjs';
 
-test('the steps: both trap lists, then the working sets; held-back sets only with --final and a named run', () => {
+test('the steps: the never-again library (the traps), then the working sets; held-back only with --final and a named run', () => {
   const s = planSteps({ candidate: 'clerk-v1', switches: {}, final: false, finalNamed: null });
-  assert.deepEqual(s.map((x) => x.id), ['traps14', 'traps15', 'working']);
-  assert.deepEqual(s[2].sets, WORKING_SETS);
-  assert.equal(s[1].python, true);
+  assert.deepEqual(s.map((x) => x.id), ['never-again', 'working']);
+  assert.deepEqual(s[1].sets, WORKING_SETS);
   assert.throws(() => planSteps({ candidate: 'x', switches: {}, final: true, finalNamed: null }), /names the run/);
   assert.deepEqual(planSteps({ candidate: 'x', switches: {}, final: true, finalNamed: '2026-12-20 09:15' }).at(-1).sets, ['ts1h', 'fs1h']);
   assert.throws(() => planSteps({ candidate: 'a b', switches: {} }), /candidate/);

@@ -1,0 +1,22 @@
+{
+  "id": "NA-0026",
+  "title": "credit application, credit score (held without its finding)",
+  "from": "task 0289 (B, 9 Dec): ts1w leak traps",
+  "expect": "HELD",
+  "reading": "python",
+  "kinds": "SSN,DATE_OF_BIRTH,CREDIT_CARD_NUMBER,CREDIT_SCORE,CVV,PIN,BANK_ROUTING_NUMBER,BANK_ACCOUNT_NUMBER,DRIVERS_LICENSE_NUMBER,PASSPORT_NUMBER",
+  "page": {
+    "pdf": "watched-drops-ts1w/ts1w-08-timeshare-oyelaran/737705171435-09-ts-credit-app.pdf",
+    "page": 1,
+    "cover": 8,
+    "box": [
+      0.0842,
+      0.8247,
+      0.0312,
+      0.0181
+    ],
+    "what": "credit application, credit score",
+    "era": "1990-2005",
+    "placed_by": "text"
+  }
+}

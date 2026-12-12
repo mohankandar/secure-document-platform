@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Task 0331 (design chat 10 Dec 09:50, OK 11 Dec 20:22): one qualification command. Every plug-in candidate (a reader,
 // a vision or text AI, a labeller, a check) runs the same steps on one code version and one setting, and gets one sheet:
-//   1. the 14 standard leak traps and the 15 ts1w traps (python reading)   run-leak-traps.mjs
+//   1. the never-again library: the 14 + 15 leak traps and every fixed case since   run-leak-traps.mjs per list
 //   2. the working sets v6d, v6, v6e, ts1w, fs1w in one round, fresh db   owner-run.mjs --sets ...
 //   3. only with --final "<queue stamp>": the held-back sets, each alone   owner-run.mjs --set ... --held-back
 // PASS needs every trap held and 0 leaks and 0 must-not values wrongly covered in every set (R1, R2). System review per
@@ -17,6 +17,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { envOf, planSteps, setLine, sheetMarkdown, trapLine, verdict } from './qualify-sheet.mjs';
+import { loadCases, trapLists } from '../never-again/never-again.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = resolve(here, '..', '..');
@@ -52,12 +53,20 @@ const commit = spawnSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: repo, e
 
 const sheet = { candidate, commit, machine: opt('--machine', 'laptop'), switches, traps: [], sets: [], missing: [] };
 for (const step of steps) {
-  if (step.kind === 'traps' && only !== 'rounds') {
-    const a = ['--run', step.run, ...(aiSettings ? ['--ai-settings', aiSettings] : []),
-      ...(step.traps ? ['--traps', join(repo, 'test-tools', 'leak-traps', step.traps)] : [])];
-    node('test-tools/leak-traps/run-leak-traps.mjs', a, step.python ? { REPLAY_READING: 'python' } : {});
-    const summary = readJson(join(repo, '.run', 'debug', `leak-traps-${step.run}`, 'summary.json'));
-    if (summary) sheet.traps.push(trapLine(step.id, summary)); else sheet.missing.push(step.id);
+  if (step.kind === 'library' && only !== 'rounds') {
+    const lists = trapLists(loadCases(join(repo, 'test-tools', 'never-again', 'cases')));
+    const listDir = join(here, 'results', 'lists');
+    mkdirSync(listDir, { recursive: true });
+    lists.forEach(({ reading, list }, i) => {
+      const id = `${step.id} ${reading}${lists.filter((l) => l.reading === reading).length > 1 ? ` ${i + 1}` : ''}`;
+      const run = `${step.run}-${i + 1}`;
+      const file = join(listDir, `${run}.json`);
+      writeFileSync(file, JSON.stringify(list, null, 2));
+      node('test-tools/leak-traps/run-leak-traps.mjs', ['--run', run, '--traps', file, ...(aiSettings ? ['--ai-settings', aiSettings] : [])],
+        reading === 'python' ? { REPLAY_READING: 'python' } : {});
+      const summary = readJson(join(repo, '.run', 'debug', `leak-traps-${run}`, 'summary.json'));
+      if (summary) sheet.traps.push(trapLine(id, summary)); else sheet.missing.push(id);
+    });
   }
   if (step.kind === 'round' && only !== 'traps') {
     // Held-back sets run alone (0289); the working sets together in one round.
