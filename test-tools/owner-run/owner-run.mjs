@@ -887,7 +887,7 @@ function v6Totals(scored, cases, contracts, unreadable = []) {
     exported: cases.filter((c) => c.status === 'COMPLETED' && c.delivered > 0).length,
     review: cases.filter(inReview).length,
     // Owner 9 Dec 01:19/01:22: Review two ways; the R3 target is the system review share.
-    reviewSplit: reviewSplit(cases.map((c) => ({ name: c.name, inReview: inReview(c), fieldHeld: c.fieldCheck?.state === 'HELD',
+    reviewSplit: reviewSplit(cases.map((c) => ({ name: c.name, inReview: inReview(c), stopped: c.status === 'FAILED' || Boolean(c.stuck), fieldHeld: c.fieldCheck?.state === 'HELD',
       findings: c.findings.list })), unreadable, (name) => contractFor(contracts, name)?.era ?? null),
     stopped: cases.filter((c) => c.status === 'FAILED' || c.stuck).length,
     traps,

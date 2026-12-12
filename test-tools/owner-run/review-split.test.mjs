@@ -37,11 +37,31 @@ test('cases not in Review count only in the total; the percent is system review 
   assert.deepEqual([s.cases, s.review, s.trueReview, s.systemReview, s.systemPercent], [4, 2, 1, 1, 25]);
   assert.deepEqual(s.byEra['1975-1989'], { cases: 2, review: 1, trueReview: 1, systemReview: 0, systemPercent: 0 });
   assert.deepEqual(s.byEra['2006-2026'], { cases: 2, review: 1, trueReview: 0, systemReview: 1, systemPercent: 50 });
-  assert.match(splitLine(s), /true review 1, system review 1 = 25 %/);
+  assert.match(splitLine(s), /system review 1 of 4 = 250 per 1,000 \(target at most 30\)/i);
+  assert.match(splitLine(s), /true review 1 = 250 per 1,000 \(not counted\)/);
 });
 
 test('no unreadable places (an older set): every Review case is system review', () => {
   const s = reviewSplit([c('x', [held('a.pdf', 1, [0.31, 0.4, 0.1, 0.02])])], []);
   assert.equal(s.systemReview, 1);
   assert.equal(s.trueReview, 0);
+});
+
+test('0331: per 1,000 contracts, rounded to whole contracts; the target is 30 (3 %)', () => {
+  const cases = [c('x', []), ...Array.from({ length: 59 }, (_, i) => ({ name: `n${i}`, inReview: false, findings: [] }))];
+  const s = reviewSplit(cases, []);
+  assert.deepEqual([s.systemPerThousand, s.truePerThousand, s.stoppedPerThousand], [17, 0, 0]);
+  assert.equal(s.withinTarget, true);
+  const s2 = reviewSplit([c('a', []), c('b', []), ...Array.from({ length: 58 }, (_, i) => ({ name: `n${i}`, inReview: false, findings: [] }))], []);
+  assert.equal(s2.systemPerThousand, 33);
+  assert.equal(s2.withinTarget, false);
+});
+
+test('0331 (design chat 11 Dec 20:22): a case stopped for a person is counted apart, never as system review', () => {
+  const cases = [{ name: 's', inReview: false, stopped: true, findings: [] }, { name: 'r', inReview: true, stopped: true, findings: [] },
+    c('x', []), { name: 'ok', inReview: false, findings: [] }];
+  const s = reviewSplit(cases, []);
+  assert.deepEqual([s.cases, s.stopped, s.review, s.systemReview], [4, 2, 1, 1]);
+  assert.equal(s.stoppedPerThousand, 500);
+  assert.match(splitLine(s), /stopped: IT 2 = 500 per 1,000/);
 });
