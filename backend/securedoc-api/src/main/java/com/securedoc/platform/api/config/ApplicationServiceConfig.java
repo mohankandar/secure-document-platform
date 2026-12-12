@@ -168,6 +168,7 @@ import java.util.Map;
 import java.util.concurrent.ThreadPoolExecutor;
 import com.securedoc.platform.api.config.roles.ReadersConfig;
 import com.securedoc.platform.api.config.roles.ClerkConfig;
+import com.securedoc.platform.api.config.roles.CaseMemoryConfig;
 
 /**
  * Wires application services with infrastructure adapters.
@@ -1191,10 +1192,10 @@ public class ApplicationServiceConfig {
                 // Task 0313: a business's own number is no SSN (a); a date's role decides its kind (b). Both default off.
                 .withOtherLabelBeatsShape(otherLabelBeatsShape)
                 // Task 0313 (a): with keys, SSN and ITIN findings carry a keyed fingerprint for the case gate.
-                .withValueFingerprints(otherLabelBeatsShape ? valueFingerprints(caseFieldParts.getIfAvailable()) : null)
+                .withValueFingerprints(otherLabelBeatsShape ? CaseMemoryConfig.valueFingerprints(caseFieldParts.getIfAvailable()) : null)
                 // Task 0318 fix: with the evidence record on and keys set, every text finding's value fingerprint, for
                 // the case gate's 'rep' slot (recorded only).
-                .withRepeatFingerprints(evidenceRecord ? valueFingerprints(caseFieldParts.getIfAvailable()) : null)
+                .withRepeatFingerprints(evidenceRecord ? CaseMemoryConfig.valueFingerprints(caseFieldParts.getIfAvailable()) : null)
                 .withDateRole(dateRole)
                 .withDateOfBirthPlace(dateOfBirthPlace)
                 // Task 0317: with the kinds-list switch on, the data-only kinds an entity has on are looked for.
@@ -1202,25 +1203,6 @@ public class ApplicationServiceConfig {
                         listKindSettings.getIfAvailable())
                 // Task 0318: every finding of the text path carries its evidence record (recorded only). Default off.
                 .withEvidenceRecord(evidenceRecord);
-    }
-
-    /**
-     * Task 0313 (a): a keyed fingerprint of an SSN's or ITIN's digits, for the case gate only; null without keys (a local
-     * development start), and then the business holds are let go within their document. A fingerprint that cannot be
-     * made is null, which keeps the hold.
-     */
-    static com.securedoc.platform.application.detection.service.CaseBusinessNumbers.Fingerprints valueFingerprints(
-            CaseFieldConfig.Parts parts) {
-        if (parts == null || parts.fingerprinter() == null || parts.customer() == null) return null;
-        var fingerprinter = parts.fingerprinter();
-        var customer = parts.customer();
-        return (tenant, digits) -> {
-            try {
-                return fingerprinter.fingerprint(customer, "lexavault-finding-ssn:" + tenant.value(), digits).text();
-            } catch (com.documentplatform.crypto.CryptoException refused) {
-                return null;
-            }
-        };
     }
 
     // --- Redaction service ---
@@ -1703,11 +1685,11 @@ public class ApplicationServiceConfig {
                 .withStorageOutage(new com.securedoc.platform.application.processing.service.StorageOutage(
                         storagePort::ready, java.time.Clock.systemUTC(), Duration.ofSeconds(Math.max(5, outageProbeSeconds))))
                 // Task 0313 (a): the case gate lets go of business holds; only with the switch on and keys set.
-                .withCaseBusinessNumbers(otherLabelBeatsShape && valueFingerprints(caseFieldParts.getIfAvailable()) != null
+                .withCaseBusinessNumbers(otherLabelBeatsShape && CaseMemoryConfig.valueFingerprints(caseFieldParts.getIfAvailable()) != null
                         ? new com.securedoc.platform.application.detection.service.CaseBusinessNumbers(findingRepository)
                         : null)
                 // Task 0318 fix: the case gate fills the evidence record's 'rep' slot; only with the record on and keys set.
-                .withCaseRepeats(evidenceRecord && valueFingerprints(caseFieldParts.getIfAvailable()) != null
+                .withCaseRepeats(evidenceRecord && CaseMemoryConfig.valueFingerprints(caseFieldParts.getIfAvailable()) != null
                         ? new com.securedoc.platform.application.detection.service.CaseRepeats(findingRepository)
                         : null)
                 // Task 0317: the kinds list version that searched each case (changelog 119), in both switch positions.
