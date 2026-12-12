@@ -9,7 +9,7 @@
 // node ground.mjs --set ts1w --set-dir <watched-drops-ts1w> --answers <answers dir> --variant V1 --out <dir>
 //      [--dump <round data.sql>] [--read-url http://127.0.0.1:8785] [--limit N]
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 const args = process.argv.slice(2);
@@ -177,6 +177,13 @@ function table(sql, name) {
 
 // ---------------------------------------------------------------- run
 const index = JSON.parse(readFileSync(join(SET_DIR, '_index.json'), 'utf8'));
+/** A case folder on disk: the key's name, or the key's name with a suffix (v6e's folders carry one). */
+function folderIn(root, folder) {
+  if (existsSync(join(root, folder))) return folder;
+  if (!existsSync(root)) return folder;
+  const hits = readdirSync(root).filter((n) => n.startsWith(`${folder}-`));
+  return hits.length === 1 ? hits[0] : folder;
+}
 const keyByFile = new Map(index.documents.map((d) => [d.file, d]));
 const result = { set: SET, variant: VARIANT, pages: [], cases: {} };
 const counts = { pages: 0, answered: 0, unparsed: 0, claims: 0, sensitiveClaims: 0, grounded: 0, inBox: 0, onceElsewhere: 0,
@@ -187,12 +194,12 @@ for (const doc of index.documents) {
   for (let page = 1; page <= doc.pages; page++) {
     if (LIMIT && n >= LIMIT) break;
     if (READINGS_ONLY) {
-      const k = `${doc.file}.p${page}`, f = join(SET_DIR, doc.folder, doc.file);
+      const k = `${doc.file}.p${page}`, f = join(SET_DIR, folderIn(SET_DIR, doc.folder), doc.file);
       await doctr(f, page, k); tesseract(f, page, k);
       if (++n % 50 === 0) console.log(`${SET}: ${n} pages read`);
       continue;
     }
-    const answerFile = join(ANSWERS, SET, doc.folder, `${doc.file}.p${page}.${VARIANT}.json`);
+    const answerFile = join(ANSWERS, SET, folderIn(join(ANSWERS, SET), doc.folder), `${doc.file}.p${page}.${VARIANT}.json`);
     if (!existsSync(answerFile)) continue;
     n++;
     counts.pages++;
@@ -201,7 +208,7 @@ for (const doc of index.documents) {
     const answer = parseAnswer(asked.content);
     if (!answer) { counts.unparsed++; result.pages.push({ file: doc.file, folder: doc.folder, page, unparsed: true, finish: asked.finish }); continue; }
     counts.answered++;
-    const pdf = join(SET_DIR, doc.folder, doc.file);
+    const pdf = join(SET_DIR, folderIn(SET_DIR, doc.folder), doc.file);
     const key = `${doc.file}.p${page}`;
     const readings = { doctr: await doctr(pdf, page, key), tesseract: tesseract(pdf, page, key) };
     const pageText = [...readings.doctr, ...readings.tesseract].map((w) => w.text).join(' ');
