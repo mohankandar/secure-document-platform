@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  pastedCertificateProblem, receivesFromSenders,
   changeWord, defaultSwitchAt, fingerprint, fromLocalInput, mayAlsoPresent, presentsClientCertificate, slots, testNextText, toLocalInput, validity,
 } from './clientCertificateRules.ts';
 import type { ClientCertificate } from '../../types/index.ts';
@@ -76,4 +77,18 @@ test('history kinds in words', () => {
   assert.equal(changeWord('SWITCHED_AT_TIME'), 'Switched at the set time');
   assert.equal(changeWord('NEXT_DISCARDED'), 'Next certificate discarded');
   assert.equal(changeWord('SOMETHING_NEW'), 'Something new');
+});
+
+test('0309b part 2: only push API and scanner connections take sender certificates; a paste is checked before sending', () => {
+  assert.equal(receivesFromSenders({ direction: 'INBOUND', providerType: 'PUSH_API' }), true);
+  assert.equal(receivesFromSenders({ direction: 'INBOUND', providerType: 'SCANNER' }), true);
+  assert.equal(receivesFromSenders({ direction: 'INBOUND', providerType: 'WATCHED_FOLDER' }), false);
+  assert.equal(receivesFromSenders({ direction: 'OUTBOUND', providerType: 'HTTP_API' }), false);
+  const cert = '-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----';
+  assert.equal(pastedCertificateProblem(''), null);
+  assert.equal(pastedCertificateProblem(cert), null);
+  assert.match(pastedCertificateProblem('hello')!, /PEM form/);
+  assert.match(pastedCertificateProblem(cert + '\n' + cert)!, /one certificate at a time/);
+  assert.match(pastedCertificateProblem('-----BEGIN PRIVATE KEY-----\n' + cert)!, /private key/);
+  assert.equal(changeWord('REQUIRED'), 'Required from senders');
 });

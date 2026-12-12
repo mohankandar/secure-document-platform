@@ -768,6 +768,18 @@ public class ApplicationServiceConfig {
                 .withBackupRetention(backupRetentionDays);
     }
 
+    /** Task 0303 (R7): the trial report PDF (reads only; audited TRIAL_REPORT_CREATED). */
+    @Bean
+    public com.securedoc.platform.application.trial.TrialReportService trialReportService(
+            com.securedoc.platform.application.port.out.TrialReportReadPort trialReportReadPort,
+            com.securedoc.platform.application.port.out.TrialReportPdfPort trialReportPdfPort,
+            TenantRepository tenantRepository,
+            AuditService auditService,
+            com.securedoc.platform.application.port.out.EntityTimeZonePort entityTimeZones) {
+        return new com.securedoc.platform.application.trial.TrialReportService(trialReportReadPort, trialReportPdfPort,
+                tenantRepository, auditService, entityTimeZones, java.time.Clock.systemUTC());
+    }
+
     /** Task 0019: the policy estimate (counts only, read-only). */
     @Bean
     public com.securedoc.platform.application.business.admin.PolicyEstimateService policyEstimateService(
@@ -1147,6 +1159,8 @@ public class ApplicationServiceConfig {
                     "${securedoc.detection.other-label-beats-shape.enabled:false}") boolean otherLabelBeatsShape,
             @org.springframework.beans.factory.annotation.Value(
                     "${securedoc.detection.date-role.enabled:false}") boolean dateRole,
+            @org.springframework.beans.factory.annotation.Value(
+                    "${securedoc.detection.date-of-birth-place.enabled:false}") boolean dateOfBirthPlace,
             org.springframework.beans.factory.ObjectProvider<CaseFieldConfig.Parts> caseFieldParts,
             @org.springframework.beans.factory.annotation.Value(
                     "${" + com.securedoc.platform.domain.kinds.KindsList.SWITCH + ":"
@@ -1203,6 +1217,7 @@ public class ApplicationServiceConfig {
                 // the case gate's 'rep' slot (recorded only).
                 .withRepeatFingerprints(evidenceRecord ? valueFingerprints(caseFieldParts.getIfAvailable()) : null)
                 .withDateRole(dateRole)
+                .withDateOfBirthPlace(dateOfBirthPlace)
                 // Task 0317: with the kinds-list switch on, the data-only kinds an entity has on are looked for.
                 .withListKindsWhen(kindsListEnabled, com.securedoc.platform.domain.kinds.KindsList.builtIn(),
                         listKindSettings.getIfAvailable())
@@ -1287,7 +1302,10 @@ public class ApplicationServiceConfig {
             org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.port.out.BeforeReviewReadings>
                     beforeReviewReadings,
             @org.springframework.beans.factory.annotation.Value("${securedoc.detection.mrz-check.enabled:false}") boolean mrzCheck,
-            @org.springframework.beans.factory.annotation.Value("${securedoc.detection.mrz-check.ocr-tolerant.enabled:false}") boolean mrzOcrTolerant) {
+            @org.springframework.beans.factory.annotation.Value("${securedoc.detection.mrz-check.ocr-tolerant.enabled:false}") boolean mrzOcrTolerant,
+            @org.springframework.beans.factory.annotation.Value(
+                    "${securedoc.redaction.turned-line-copies.enabled:false}") boolean turnedLineCopies,
+            com.securedoc.platform.infrastructure.ocr.TesseractOcrProperties tesseract) {
         // Task 0083: the second check's vision prompt, for a finished file. Not a bean: Find must never get it.
         com.securedoc.platform.ai.analysis.VisionModelAdapter finishedFileVision =
                 new com.securedoc.platform.ai.analysis.VisionModelAdapter(visionLink(visionUrl, ai), visionModel,
@@ -1340,7 +1358,10 @@ public class ApplicationServiceConfig {
                 // Task 0316 (LV-077): one Review stop; pages read clean before review and unchanged are not read again.
                 .withBeforeReviewReadings(beforeReviewReading ? beforeReviewReadings.getIfAvailable() : null)
                 // Task 0323: a cover in a confirmed machine-readable zone carries the zone's known lines (zone check on).
-                .withMrzZone(mrzCheck, mrzOcrTolerant);
+                .withMrzZone(mrzCheck, mrzOcrTolerant)
+                // Task 0328 (R1/R3): a turned copy of a covered value, read as the final check reads, is covered too.
+                .withTurnedLines(turnedLineCopies
+                        ? new com.securedoc.platform.infrastructure.redaction.TesseractTurnedLines(tesseract) : null);
     }
 
     @Bean

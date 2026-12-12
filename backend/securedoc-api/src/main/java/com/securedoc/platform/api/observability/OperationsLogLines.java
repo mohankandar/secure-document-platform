@@ -107,6 +107,9 @@ public class OperationsLogLines {
                 + " otherLabelBeatsShape=" + onOff(environment.getProperty(
                         "securedoc.detection.other-label-beats-shape.enabled", "false"))
                 + " dateRole=" + onOff(environment.getProperty("securedoc.detection.date-role.enabled", "false"))
+                // Task 0325: a date of birth takes its label only from its own place (default off).
+                + " dateOfBirthPlace=" + onOff(environment.getProperty(
+                        "securedoc.detection.date-of-birth-place.enabled", "false"))
                 // Task 0317: the rules read their kind facts from the kinds list; the list's version. Task 0334: on by default.
                 + " kindsList=" + onOff(environment.getProperty(com.securedoc.platform.domain.kinds.KindsList.SWITCH,
                         com.securedoc.platform.domain.kinds.KindsList.ON_UNLESS_SET))
@@ -115,6 +118,9 @@ public class OperationsLogLines {
                 // Task 0316 (LV-077): pages read clean before review and unchanged are not read again (default off).
                 + " beforeReviewReading=" + onOff(environment.getProperty(
                         "securedoc.redaction.before-review-reading.enabled", "false"))
+                // Task 0328: a turned copy of a covered value is covered too (default off).
+                + " turnedLineCopies=" + onOff(environment.getProperty(
+                        "securedoc.redaction.turned-line-copies.enabled", "false"))
                 // Task 0295: the context layer's confirm step (default off).
                 + " contextLayer=" + (Boolean.parseBoolean(environment.getProperty(
                         "securedoc.detection.context-layer.enabled", "false").strip()) ? "on" : "off")

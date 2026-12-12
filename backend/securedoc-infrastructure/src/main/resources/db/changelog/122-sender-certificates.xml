@@ -1,0 +1,120 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.27.xsd">
+
+    <!--
+        Task 0309b part 2 (owner 10 Dec 2026 08:28, option (a); design chat 08:30): the sender certificates a receiving
+        connection accepts, in current, next and retired slots with a switch time and a change history like 0309's
+        client certificates. Only the fingerprint and the dates of a sender's (public) certificate are kept: never the
+        certificate itself, a key or a name read from it. The connection's switch "Require the sender's certificate" is
+        off for every connection, so nothing changes until IT switches it on.
+
+        Expand only. Included right after 117 in the master changelog, not at its end, so the roll-back tests that count
+        change sets from the end need no new count.
+    -->
+    <changeSet id="122-01-connection-require-sender-certificate" author="lexavault" labels="expand">
+        <addColumn tableName="integration_connections">
+            <column name="require_sender_certificate" type="BOOLEAN" defaultValueBoolean="false"
+                    remarks="Task 0309b: a sender on this receiving connection also needs a certificate it accepts (integration_sender_certificates), besides its token. False for every existing connection.">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="integration_connections" columnName="require_sender_certificate"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="122-02-sender-certificates" author="lexavault" labels="expand">
+        <createTable tableName="integration_sender_certificates"
+                     remarks="Task 0309b: the sender certificates a receiving connection accepts, current, next and retired. Only the SHA-256 fingerprint and the validity dates of the sender's public certificate: never the certificate, a key or a name read from it.">
+            <column name="id" type="UUID" remarks="The accepted certificate's own id.">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="connection_id" type="UUID" remarks="The receiving connection that accepts it.">
+                <constraints nullable="false" foreignKeyName="fk_sender_certificates_connection"
+                             references="integration_connections(id)"/>
+            </column>
+            <column name="tenant_id" type="UUID" remarks="The connection's entity.">
+                <constraints nullable="false"/>
+            </column>
+            <column name="state" type="VARCHAR(16)" remarks="CURRENT (accepted now), NEXT (added, accepted from its switch) or RETIRED (no longer accepted; never changes again).">
+                <constraints nullable="false"/>
+            </column>
+            <column name="sha256" type="VARCHAR(64)" remarks="The sender certificate's SHA-256 fingerprint, lowercase hexadecimal (a public value), as LexaVault computed it from the certificate IT added.">
+                <constraints nullable="false"/>
+            </column>
+            <column name="valid_from" type="TIMESTAMP WITH TIME ZONE" remarks="The certificate is not accepted before this time.">
+                <constraints nullable="false"/>
+            </column>
+            <column name="valid_to" type="TIMESTAMP WITH TIME ZONE" remarks="The certificate is not accepted after this time.">
+                <constraints nullable="false"/>
+            </column>
+            <column name="switch_at" type="TIMESTAMP WITH TIME ZONE" remarks="NEXT only: from when it is accepted in place of the current one (the scheduled job then makes it current); null to switch by hand.">
+                <constraints nullable="true"/>
+            </column>
+            <column name="added_by" type="VARCHAR(200)" remarks="Who added it (the user's actor id).">
+                <constraints nullable="false"/>
+            </column>
+            <column name="added_at" type="TIMESTAMP WITH TIME ZONE" remarks="When it was added.">
+                <constraints nullable="false"/>
+            </column>
+            <column name="retired_at" type="TIMESTAMP WITH TIME ZONE" remarks="RETIRED only: when it stopped being accepted.">
+                <constraints nullable="true"/>
+            </column>
+        </createTable>
+        <sql>
+            alter table integration_sender_certificates add constraint ck_sender_certificates_state
+                check (state in ('CURRENT', 'NEXT', 'RETIRED'));
+            alter table integration_sender_certificates add constraint ck_sender_certificates_sha256
+                check (sha256 ~ '^[0-9a-f]{64}$');
+            alter table integration_sender_certificates add constraint ck_sender_certificates_switch
+                check (switch_at is null or state = 'NEXT');
+            alter table integration_sender_certificates add constraint ck_sender_certificates_retired
+                check ((state = 'RETIRED') = (retired_at is not null));
+            create unique index ux_sender_certificates_one_current on integration_sender_certificates (connection_id)
+                where state = 'CURRENT';
+            create unique index ux_sender_certificates_one_next on integration_sender_certificates (connection_id)
+                where state = 'NEXT';
+            create index ix_sender_certificates_active on integration_sender_certificates (connection_id, state)
+                where state in ('CURRENT', 'NEXT');
+        </sql>
+        <rollback>
+            <dropTable tableName="integration_sender_certificates"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="122-03-sender-certificate-changes" author="lexavault" labels="expand">
+        <createTable tableName="integration_sender_certificate_changes"
+                     remarks="Task 0309b: every change of the sender certificates a connection accepts, numbered per connection, with who and when (as integration_client_certificate_changes for 0309). Never changed or removed.">
+            <column name="connection_id" type="UUID" remarks="The connection whose accepted sender certificates changed.">
+                <constraints nullable="false" foreignKeyName="fk_sender_certificate_changes_connection"
+                             references="integration_connections(id)"/>
+            </column>
+            <column name="version" type="INTEGER" remarks="The change's number for this connection, from 1; two changes at once cannot take the same number.">
+                <constraints nullable="false"/>
+            </column>
+            <column name="change" type="VARCHAR(32)" remarks="ADDED, SWITCH_SCHEDULED, SWITCHED (by hand), SWITCHED_AT_TIME (by the job), NEXT_DISCARDED, REQUIRED (the switch turned on) or NOT_REQUIRED (turned off).">
+                <constraints nullable="false"/>
+            </column>
+            <column name="certificate_id" type="UUID" remarks="The certificate the change is about; null for REQUIRED and NOT_REQUIRED.">
+                <constraints nullable="true" foreignKeyName="fk_sender_certificate_changes_certificate"
+                             references="integration_sender_certificates(id)"/>
+            </column>
+            <column name="sha256" type="VARCHAR(64)" remarks="That certificate's SHA-256 fingerprint at the change; null for REQUIRED and NOT_REQUIRED.">
+                <constraints nullable="true"/>
+            </column>
+            <column name="changed_by" type="VARCHAR(200)" remarks="Who made the change: the user's actor id, or scheduled-switch (the job).">
+                <constraints nullable="false"/>
+            </column>
+            <column name="changed_at" type="TIMESTAMP WITH TIME ZONE" remarks="When.">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addPrimaryKey tableName="integration_sender_certificate_changes" columnNames="connection_id, version"
+                       constraintName="pk_sender_certificate_changes"/>
+        <rollback>
+            <dropTable tableName="integration_sender_certificate_changes"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

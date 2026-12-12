@@ -155,6 +155,8 @@ public enum AuditAction {
     COMPLIANCE_REPORT_CREATED,
     /** Task 0294 (R7): a person viewed or downloaded a document's redaction record (detail: document id, view or PDF). */
     REDACTION_RECORD_VIEWED,
+    /** Task 0303 (R7): a trial report was made (period, counts and the file's SHA-256; never a value). */
+    TRIAL_REPORT_CREATED,
 
     // IT / Platform administration
     PLATFORM_HEALTH_CHECKED,

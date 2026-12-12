@@ -1,15 +1,12 @@
 package com.securedoc.platform.application.processing.service;
 
 import com.securedoc.platform.domain.document.PackageStatus;
-import com.securedoc.platform.domain.finding.EntityType;
 import com.securedoc.platform.domain.finding.Finding;
-import com.securedoc.platform.domain.finding.FindingPlacement;
 import com.securedoc.platform.domain.identity.PackageId;
 import com.securedoc.platform.domain.pipeline.PipelineStage;
 
 import java.util.List;
 import java.util.Map;
-import java.util.TreeSet;
 import java.util.regex.Pattern;
 
 /**
@@ -57,34 +54,9 @@ final class CaseFinishedLine {
 
     static List<String> reviewReasons(List<Finding> waitingForAPerson, boolean everyDocumentDone,
                                       List<String> fieldCheckReasons) {
-        TreeSet<String> reasons = new TreeSet<>();
-        for (String code : fieldCheckReasons == null ? List.<String>of() : fieldCheckReasons) {
-            if (CODE.matcher(code).matches()) reasons.add("FIELD_CHECK:" + code);
-        }
-        for (Finding finding : waitingForAPerson) {
-            String detector = finding.detectorSource().detectorName();
-            String version = finding.detectorSource().version();
-            if ("final-check".equals(detector) || "second-check".equals(detector)) {
-                String prefix = "final-check".equals(detector) ? "FINAL_CHECK:" : "SECOND_CHECK:";
-                for (String kind : (version == null ? "" : version).split(",")) {
-                    if (CODE.matcher(kind).matches()) reasons.add(prefix + kind);
-                }
-                continue;
-            }
-            FindingPlacement placement = finding.placement();
-            String reason = placement == null ? null : placement.reason();
-            if (finding.entityType() == EntityType.UNREAD_PAGE) {
-                reasons.add("PAGE_CHECK:" + code(reason != null ? reason : version, "UNREAD"));
-            } else if (reason != null) {
-                reasons.add(code(reason, "PERSON") + ":" + finding.entityType().name());
-            } else if (placement != null && placement.reader() == FindingPlacement.Reader.VISION) {
-                reasons.add("VISION_SCORE:" + finding.entityType().name());
-            } else {
-                reasons.add("LOW_CONFIDENCE:" + finding.entityType().name());
-            }
-        }
-        if (reasons.isEmpty() && everyDocumentDone) reasons.add("FIELD_CHECK");
-        return List.copyOf(reasons);
+        // Task 0303: the rule lives in ReviewReasons, shared with the trial report.
+        return com.securedoc.platform.application.review.ReviewReasons.ofCase(waitingForAPerson, everyDocumentDone,
+                fieldCheckReasons);
     }
 
     static String line(PackageId packageId, String outcome, int documents, int pages,
