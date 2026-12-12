@@ -57,6 +57,7 @@ Commands and results (11 Dec, from `backend/`):
 - `mvn -o -B -q -Pdev-build surefire:test -pl securedoc-api -Dtest=WindowsServiceTest,Task0334KindsListOnByDefaultTest`, 3 times: **7/7 and 4/4 green each time.** So the failure was timing, not this change.
 - Earlier, targeted with `-am`: `Task0334KindsListOnByDefaultTest` 4, `OperationsLogLinesTest` 21, every `Task0317*` class (domain, application, API; the Postgres one skipped without a db there), all green.
 - `python docs/architecture/maps/check-refs.py .`: 0 broken. `bash scripts/ci/check-product-names.sh`: clean.
+- **Reproved on `next` `30a6178a` (round 15 merged; 12 Dec):** merge `21929d6b`, one conflict in `OperationsLogLines`: round 15's `dateOfBirthPlace` and 0334's `kindsList` default are both kept. Full verify -T2: domain 238, scan bridge 149, application 1343, infrastructure 566 (6 skipped), API 1643 (11 skipped), **BUILD SUCCESS, 0 failures**. Maps 0 broken, names clean.
 - Maps updated: `01-detection/01-rules.md` (kinds list, the switch's default) and `08-casefields-admin.md` (locked items, the owner's list).
 
 No other product's name or behaviour in code.
