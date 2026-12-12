@@ -113,7 +113,7 @@ public class StageJobWorkers {
     private void submitFixed(PipelineStage stage, int count, String instance) {
         String name = stage.name().toLowerCase(java.util.Locale.ROOT);
         ElasticWorkers pool = new ElasticWorkers("stage-" + name, nodeId + "/" + name, instance,
-                service.settings().pollInterval().toMillis(), (owner, started) -> turn(stage, owner, started));
+                service.settings().pollInterval().toMillis(), (owner, started) -> turn(stage, owner, started, false));
         workers.add(pool);
         pool.set(count);
     }
@@ -130,9 +130,21 @@ public class StageJobWorkers {
     }
 
     private boolean turn(PipelineStage stage, String owner, Runnable started) {
+        return turn(stage, owner, started, true);
+    }
+
+    /**
+     * One look for a job. {@code driven}: the stage's pool follows the capacity (Bulk turns included). Task 0336 fix: a
+     * fixed pool (the clerk's) never asks the capacity, which has no number for it, and claims as without a capacity
+     * (its jobs are never Bulk). The Bulk turn is asked inside the try, so a failure there is logged and the worker
+     * looks again, never dies (it killed both clerk workers in proof round 20261212-203101).
+     */
+    private boolean turn(PipelineStage stage, String owner, Runnable started, boolean driven) {
         if (!workGate.mayTakeWork()) return false;
-        java.util.Set<String> bulk = capacity == null ? java.util.Set.of() : capacity.bulkTurn(stage);
+        ProcessingCapacity capacity = driven ? this.capacity : null;
+        java.util.Set<String> bulk = java.util.Set.of();
         try {
+            if (capacity != null) bulk = capacity.bulkTurn(stage);
             Optional<PipelineJob> job = capacity == null ? service.claimNext(stage, owner) : service.claimNext(stage, owner, bulk);
             if (job.isEmpty()) return false;
             if (job.get().priority() != PipelinePriority.BULK) {
