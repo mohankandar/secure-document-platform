@@ -49,3 +49,7 @@ No other product's name or behaviour in code.
 - `ReadingServiceClient`, `ReadingServiceProperties` and `ReadingServiceRestart` moved from `infrastructure/ocr` to `infrastructure/ocr/readingservice` (0332 section 3.1), with their own tests: `ReadingRetry0245Test`, `Task0236SafeMessageTest`, `Task0263ReadingServiceDownTest`, `Task0270ReadingServiceRestartTest`.
 - Behaviour unchanged. Made public because the OCR adapter and its tests sit in the package above: the client's full constructor, `ReadingServiceClient.TSV_HEADER` and `TesseractOcrAdapter.RECHECK_WHILE_DOWN`. Imports updated in 10 files; map 01-detection/04-ocr-vision (C2) and the map paths (04-ocr-vision, 03-pipeline) updated.
 - Full verify `mvn -o -B -fae -T2 -Pdev-build verify` (throwaway `lexavault-0307-pg`): **BUILD SUCCESS**, the same counts as C1 (domain 238, scan bridge 149, application 1297, infrastructure 554 (5 skipped), API 1615 (10 skipped), 0 failures). The four moved tests run in the new package (3, 3, 7, 4). Maps 0 broken; product names clean.
+
+## Reproved on `next` `30a6178a` (12 Dec, round 15 merged)
+
+Merge `44973277`, clean. Full verify -T2 (`lexavault-0307-pg`): domain 238, scan bridge 149, application 1343, infrastructure 566 (6 skipped), API 1646 (11 skipped), **BUILD SUCCESS, 0 failures**. Maps 0 broken, names clean.
