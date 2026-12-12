@@ -1,7 +1,7 @@
 package com.securedoc.platform.api.policy;
 
 import com.securedoc.platform.api.config.AiRuntimeProperties;
-import com.securedoc.platform.api.config.ApplicationServiceConfig;
+import com.securedoc.platform.api.config.roles.AssistantConfig;
 import com.securedoc.platform.application.port.out.SensitiveContentAnalysisPort;
 import com.securedoc.platform.application.resilience.SelectiveRetryExecutor;
 import com.securedoc.platform.domain.identity.TenantId;
@@ -114,7 +114,7 @@ class AiPagesPerRequestResolutionTest {
         properties.setBaseUrl("http://127.0.0.1:1");
         properties.setModel("test-model");
         settings.accept(properties);
-        return new ApplicationServiceConfig().sensitiveContentAnalysisPort(properties,
+        return new AssistantConfig().sensitiveContentAnalysisPort(properties,
                 new SelectiveRetryExecutor(1, Duration.ZERO));
     }
 

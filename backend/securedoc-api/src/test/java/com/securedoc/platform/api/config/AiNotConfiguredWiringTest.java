@@ -1,5 +1,6 @@
 package com.securedoc.platform.api.config;
 
+import com.securedoc.platform.api.config.roles.AssistantConfig;
 import com.securedoc.platform.api.config.roles.ClerkConfig;
 import com.securedoc.platform.application.exception.TechnicalDependencyException;
 import com.securedoc.platform.application.exception.TechnicalFailureCode;
@@ -101,7 +102,7 @@ class AiNotConfiguredWiringTest {
     }
 
     private static SensitiveContentAnalysisPort port(AiRuntimeProperties properties) {
-        return new ApplicationServiceConfig().sensitiveContentAnalysisPort(properties,
+        return new AssistantConfig().sensitiveContentAnalysisPort(properties,
                 new SelectiveRetryExecutor(1, Duration.ZERO));
     }
 }
