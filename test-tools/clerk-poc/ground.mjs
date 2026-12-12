@@ -273,10 +273,13 @@ if (DUMP) {
       const sens = page?.claims?.filter((cl) => cl.trusted && on(cl)) ?? [];
       const same = sens.filter((cl) => sameFamily(cl.family, f.entity_type));
       const keep = page?.claims?.filter((cl) => cl.family === 'NOT_SENSITIVE' && on(cl) && cl.reasonOnPage) ?? [];
+      // The plan: kept only when no *grounded* sensitive claim lies on P (a grounded claim that fails its kind's check
+      // still blocks the keep; it only cannot cover).
+      const groundedSens = page?.claims?.filter((cl) => cl.family && cl.family !== 'NOT_SENSITIVE' && on(cl)) ?? [];
       item.outcome = !page || page.unparsed ? 'PERSON:NO_ANSWER'
         : same.length ? 'COVERED'
-        : keep.length && !sens.length ? 'KEPT'
-        : sens.length ? 'PERSON:OTHER_KIND_CLAIMED' : 'PERSON:NOT_PROVEN';
+        : keep.length && !groundedSens.length ? 'KEPT'
+        : sens.length ? 'PERSON:OTHER_KIND_CLAIMED' : groundedSens.length ? 'PERSON:CLAIM_FAILED_CHECK' : 'PERSON:NOT_PROVEN';
       // Truth (answer key) of the value under the finding.
       const k2 = page ?? { expected: [], mustNot: [] };
       const v = comparable(under);
