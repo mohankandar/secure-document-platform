@@ -289,6 +289,22 @@ public final class Finding {
         decided(actorId, UNNAMED_RULE, evidence.timestamp());
     }
 
+    /**
+     * Task 0336: dismissed by a named automatic rule (the clerk's keep proofs, e.g. CLERK_OTHER_LABEL); recorded as
+     * {@code AUTO:<rule>}, as {@link #confirmAutomatically} records a cover.
+     */
+    public void dismissAutomatically(String rule, String reason) {
+        Objects.requireNonNull(rule, "rule must not be null");
+        if (status != FindingStatus.DETECTED) {
+            throw new com.securedoc.platform.domain.error.CodedStateException(LvErrorCode.REV_001, "Cannot dismiss finding in status: " + status);
+        }
+        EvidenceRecord evidence = EvidenceRecord.create(SYSTEM, status, FindingStatus.DISMISSED, reason);
+        evidenceHistory.add(evidence);
+        status = FindingStatus.DISMISSED;
+        updatedAt = Instant.now();
+        decided(SYSTEM, rule, evidence.timestamp());
+    }
+
     public void markRedacted(ActorId actorId) {
         Objects.requireNonNull(actorId, "ActorId must not be null");
         if (status != FindingStatus.CONFIRMED) {

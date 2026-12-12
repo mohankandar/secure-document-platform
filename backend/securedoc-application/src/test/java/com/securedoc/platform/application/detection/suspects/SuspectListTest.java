@@ -79,6 +79,17 @@ class SuspectListTest {
     }
 
     @Test
+    @DisplayName("A placed finding joins its run by the page text's offsets, whatever its box says")
+    void findingJoinsItsRunByOffsets() {
+        String text = "SSN 123-45-6789";
+        PageWords page = PageWords.fromText(text);
+        ValuePlace finding = new ValuePlace(4, 15, 0.9, 0.9, 0.05, 0.01, false);
+        List<Suspect> list = SuspectList.of(page, true, List.of(finding));
+        assertEquals(1, list.size());
+        assertEquals(Source.RUN, list.get(0).source());
+    }
+
+    @Test
     @DisplayName("Every field of a confirmed zone is a suspect with the zone's kind")
     void zoneFields() {
         String text = "PASSPORT\n" + td3("ZX1234567", "850315", "310101");

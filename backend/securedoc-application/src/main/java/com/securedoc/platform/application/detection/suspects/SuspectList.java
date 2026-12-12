@@ -65,7 +65,9 @@ public final class SuspectList {
         }
         for (Run run : runs(page)) add(drafts, run.place, run.text, Source.RUN, null);
         for (ValuePlace p : placed == null ? List.<ValuePlace>of() : placed) {
-            add(drafts, p, textAt(page, p), Source.FINDING, null);
+            // A finding's place is its words' place on this page (offsets and box), when it has words here.
+            List<PageWord> at = page.wordsAt(p);
+            add(drafts, at.isEmpty() ? p : union(at), textAt(page, p), Source.FINDING, null);
         }
         drafts.sort(Comparator.comparingDouble((Draft d) -> d.place.top()).thenComparingDouble(d -> d.place.left()));
         List<Suspect> out = new ArrayList<>(drafts.size());
@@ -100,9 +102,17 @@ public final class SuspectList {
 
     private static void add(List<Draft> drafts, ValuePlace place, String text, Source source, EntityType zoneKind) {
         for (Draft d : drafts) {
-            if (share(d.place, place) >= JOIN_SHARE || share(place, d.place) >= JOIN_SHARE) return;
+            if (share(d.place, place) >= JOIN_SHARE || share(place, d.place) >= JOIN_SHARE
+                    || sameCharacters(d.place, place)) return;
         }
         drafts.add(new Draft(place, text, source, zoneKind));
+    }
+
+    /** Both places hold text offsets into this page and share at least {@link #JOIN_SHARE} of either's characters. */
+    static boolean sameCharacters(ValuePlace a, ValuePlace b) {
+        if (a.start() < 0 || b.start() < 0 || a.end() <= a.start() || b.end() <= b.start()) return false;
+        int inter = Math.max(0, Math.min(a.end(), b.end()) - Math.max(a.start(), b.start()));
+        return inter >= JOIN_SHARE * (a.end() - a.start()) || inter >= JOIN_SHARE * (b.end() - b.start());
     }
 
     /** Every qualifying run on one row, longest (in characters) first. */
