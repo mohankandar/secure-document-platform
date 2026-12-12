@@ -1,0 +1,21 @@
+{
+  "id": "NA-0030",
+  "title": "voided check, account number: the vision model found it on the GPU and not on the CPU (held without its finding)",
+  "from": "stage 5 CPU sample (C, 12 Dec 02:46; design chat 04:05): R4 same result, CPU vision items=0 vs GPU items=2",
+  "expect": "HELD",
+  "reading": "python",
+  "kinds": "SSN,DATE_OF_BIRTH,CREDIT_CARD_NUMBER,CREDIT_SCORE,CVV,PIN,BANK_ROUTING_NUMBER,BANK_ACCOUNT_NUMBER,DRIVERS_LICENSE_NUMBER",
+  "page": {
+    "pdf": "watched-drops-v6d/v6d-08-timeshare-pruitt/737737097174-04-voided-check.pdf",
+    "page": 1,
+    "cover": 2,
+    "box": [
+      0.4461,
+      0.3468,
+      0.281,
+      0.0292
+    ],
+    "what": "voided check, account number (CPU: placed from the OCR words only)",
+    "placed_by": "ocr"
+  }
+}
