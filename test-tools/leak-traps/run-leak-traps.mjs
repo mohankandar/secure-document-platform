@@ -25,7 +25,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { lineOf, loadTraps, missOf, resultOf, summaryOf, trapName } from './leak-traps.mjs';
+import { lineOf, loadTraps, missOf, resultOf, summaryOf, trapName, wholeLineOf, wholeResultOf, wholeSummaryOf } from './leak-traps.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '..', '..');
@@ -47,6 +47,9 @@ const aiSettings = resolve(option('--ai-settings', join(root, 'lexavault-ai.prop
 const out = resolve(option('--out', join(root, '.run', 'debug')));
 const runName = option('--run', stamp());
 const doc = loadTraps(resolve(option('--traps', join(here, 'traps.json'))));
+// Task 0341: a never-again READ_WHOLE list (expect READ_WHOLE): nothing is taken away, and each page must be read whole.
+if (doc.expect !== undefined && doc.expect !== 'READ_WHOLE') { console.error(`Unknown expect: ${doc.expect}`); process.exit(2); }
+const whole = doc.expect === 'READ_WHOLE';
 const only = option('--only', '');
 const chosen = only
   ? only.split(',').map((s) => {
@@ -76,7 +79,7 @@ traps.forEach((t, i) => {
     ...process.env,
     REPLAY_FILE: join(testPdfs, t.pdf), REPLAY_PAGES: String(t.page), REPLAY_CASE: `leak-traps-${runName}/trap-${String(n).padStart(2, '0')}`,
     REPLAY_OUT: out, REPLAY_KINDS: doc.kinds, REPLAY_MASK_LAST_FOUR: 'true', REPLAY_AI_SETTINGS: aiSettings,
-    REPLAY_AI: 'live', REPLAY_ANSWERS: '', REPLAY_MISS: missOf(t),
+    REPLAY_AI: 'live', REPLAY_ANSWERS: '', REPLAY_MISS: whole ? '' : missOf(t),
   };
   const t0 = Date.now();
   // Fixed arguments only (the paths travel in the environment), so a shell is safe for mvn.cmd.
@@ -86,19 +89,20 @@ traps.forEach((t, i) => {
   const log = `${run.stdout ?? ''}\n${run.stderr ?? ''}`;
   writeFileSync(join(runFolder, `trap-${String(n).padStart(2, '0')}.log`), log);
   const r = { trap: n, name: trapName(t), seconds: Math.round((Date.now() - t0) / 1000),
-    ...resultOf(log, run.error ? -1 : run.status) };
+    ...(whole ? wholeResultOf : resultOf)(log, run.error ? -1 : run.status) };
   results.push(r);
-  console.log(`${String(n).padStart(2)}. ${lineOf(t, r)} | ${r.seconds}s`);
+  console.log(`${String(n).padStart(2)}. ${(whole ? wholeLineOf : lineOf)(t, r)} | ${r.seconds}s`);
 });
 
-const summary = summaryOf(traps, results);
+const summary = (whole ? wholeSummaryOf : summaryOf)(traps, results);
 const minutes = ((Date.now() - started) / 60000).toFixed(1);
 writeFileSync(join(runFolder, 'summary.json'), JSON.stringify({ run: runName, kinds: doc.kinds, minutes: +minutes, ...summary,
   results }, null, 2));
 writeFileSync(join(runFolder, 'summary.md'), [
   `# Leak traps, run ${runName}`, '',
-  `${summary.held} of ${summary.traps} held; ${summary.kept.length} kept; ${summary.failed.length} failed; ${minutes} min.`, '',
-  ...traps.map((t, i) => `- ${chosen[i]}. ${lineOf(t, results[i])}`),
+  whole ? `${summary.held} of ${summary.traps} read whole; ${summary.kept.length} not; ${summary.failed.length} failed; ${minutes} min.`
+    : `${summary.held} of ${summary.traps} held; ${summary.kept.length} kept; ${summary.failed.length} failed; ${minutes} min.`, '',
+  ...traps.map((t, i) => `- ${chosen[i]}. ${(whole ? wholeLineOf : lineOf)(t, results[i])}`),
   ...(summary.nothingTaken.length ? ['', `Nothing taken away (the trap tested no miss): ${summary.nothingTaken.join(', ')}`] : []),
   '',
 ].join('\n'));

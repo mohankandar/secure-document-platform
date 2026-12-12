@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { checkCase, loadCases, trapLists } from './never-again.mjs';
+import { checkCase, loadCases, readWholeLists, trapLists } from './never-again.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const good = { id: 'NA-0100', title: 't', from: 'task 9999, 1 Jan', expect: 'HELD', reading: 'standard', kinds: 'SSN,CVV',
@@ -45,4 +45,26 @@ test('NA-0030 (stage 5 CPU sample, 12 Dec): the v6d-08 voided check account numb
   assert.equal(c.reading, 'python');
   assert.equal(c.page.pdf, 'watched-drops-v6d/v6d-08-timeshare-pruitt/737737097174-04-voided-check.pdf');
   assert.match(c.kinds, /BANK_ACCOUNT_NUMBER/);
+});
+
+test('READ_WHOLE (0341): a whole-page case names no box; it never goes into the trap lists, only into its own', () => {
+  const whole = { ...good, id: 'NA-0103', expect: 'READ_WHOLE', page: { pdf: 'watched-drops-v6d/x/z.pdf', page: 2 } };
+  assert.equal(checkCase(whole), whole);
+  assert.throws(() => checkCase({ ...whole, page: { ...whole.page, box: [0, 0, 1, 1] } }), /names no box/);
+  assert.throws(() => checkCase({ ...good, page: { pdf: good.page.pdf, page: 1 } }), /box/);
+  assert.deepEqual(trapLists([good, whole]).flatMap((l) => l.list.traps.map((t) => t.what.slice(0, 7))), ['NA-0100']);
+  const lists = readWholeLists([good, whole]);
+  assert.equal(lists.length, 1);
+  assert.equal(lists[0].list.expect, 'READ_WHOLE');
+  assert.deepEqual(lists[0].list.traps.map((t) => [t.pdf, t.page, t.cover, t.box]), [['watched-drops-v6d/x/z.pdf', 2, 0, [0, 0, 1, 1]]]);
+});
+
+test('NA-0031 and NA-0032 (0340/0341, 12 Dec): the two pages the clipped test mark made unreadable, python reading, READ_WHOLE', () => {
+  const cases = loadCases(join(here, 'cases'));
+  const pages = cases.filter((c) => ['NA-0031', 'NA-0032'].includes(c.id)).map((c) => [c.expect, c.reading, c.page.pdf, c.page.page]);
+  assert.deepEqual(pages, [
+    ['READ_WHOLE', 'python', 'watched-drops-v6d/v6d-16-bank-thibodeaux/582446342674-02-credit-auth.pdf', 1],
+    ['READ_WHOLE', 'python', 'watched-drops-v6/v6-09-timeshare-mcallister/733747041226-03-handwritten-profile.pdf', 1],
+  ]);
+  assert.equal(readWholeLists(cases).reduce((n, l) => n + l.list.traps.length, 0), 2);
 });

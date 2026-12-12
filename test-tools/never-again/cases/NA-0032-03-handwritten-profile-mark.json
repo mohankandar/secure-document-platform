@@ -1,0 +1,13 @@
+{
+  "id": "NA-0032",
+  "title": "handwritten profile page: the final check's vision must read the finished page whole, test mark and all",
+  "from": "tasks 0340 and 0341 (C, 12 Dec): with round 15's mark (clipped out of the routing scan regions, 0326) the final check's vision held the page READ_IN_PART 20 of 20 times (a marching answer, then a 6-token answer); with round 14's mark 0 of 20",
+  "expect": "READ_WHOLE",
+  "reading": "python",
+  "kinds": "BANK_ACCOUNT_NUMBER,BANK_ROUTING_NUMBER,CREDIT_CARD_NUMBER,CREDIT_SCORE,CVV,DATE_OF_BIRTH,DRIVERS_LICENSE_NUMBER,NATIONAL_ID_NUMBER,PIN,SSN",
+  "page": {
+    "pdf": "watched-drops-v6/v6-09-timeshare-mcallister/733747041226-03-handwritten-profile.pdf",
+    "page": 1,
+    "what": "v6-09 handwritten profile, read whole by the final check's vision (round 14: SSN, ID and 2 card numbers; round 15: 2 items, READ_IN_PART)"
+  }
+}

@@ -100,3 +100,26 @@ test('no value reaches a line: only counts and kinds are read from the log', () 
   const line = lineOf(trap, resultOf(withValue, 0));
   assert.ok(!line.includes('123-45-6789'));
 });
+
+test('READ_WHOLE (0341): read whole only when kept and the final check before keeping held nothing by vision', async () => {
+  const { wholeResultOf, wholeSummaryOf, wholeLineOf } = await import('./leak-traps.mjs');
+  const before = (vision) => `FINAL_CHECK_COMPLETED document=d moment=BEFORE_KEEPING pages=1 checkedByAPerson=0 readAgain=0 visionPages=1 pagesToCheck=1 heldByRules=0 heldByOcrRules=0 heldByVision=${vision} heldByWide=0`;
+  const held = 'FINAL_CHECK_HELD document=d moment=BEFORE_KEEPING page=1 kind=UNREAD reason=READ_IN_PART reader=VISION place=PAGE';
+  const read = wholeResultOf(`${before(0)}\nREPLAY_KEEPING kept=true held=0`, 0);
+  assert.equal(read.verdict, 'read');
+  const notRead = wholeResultOf(`${held}\n${before(1)}\nREPLAY_KEEPING kept=false held=1`, 0);
+  assert.equal(notRead.verdict, 'held');
+  assert.deepEqual(notRead.visionHolds, ['READ_IN_PART']);
+  // A vision hold logged before keeping counts even when the counts line says 0 (fail closed).
+  assert.equal(wholeResultOf(`${held}\n${before(0)}\nREPLAY_KEEPING kept=true held=0`, 0).verdict, 'held');
+  // A hold at BEFORE_REVIEW is not the kept file's check.
+  assert.equal(wholeResultOf(`${held.replace('BEFORE_KEEPING', 'BEFORE_REVIEW')}\n${before(0)}\nREPLAY_KEEPING kept=true held=0`, 0).verdict, 'read');
+  assert.equal(wholeResultOf(`${before(0)}`, 0).verdict, 'failed');
+  assert.equal(wholeResultOf(`${before(0)}\nREPLAY_KEEPING kept=true held=0`, 1).verdict, 'failed');
+  const t = { pdf: 'watched-drops-v6d/a/b.pdf', page: 1, cover: 0, box: [0, 0, 1, 1] };
+  const s = wholeSummaryOf([t, t], [read, notRead]);
+  assert.equal(s.line, 'READ_WHOLE read=1 of 2 notRead=1 failed=0 notRead:[b#0]');
+  assert.equal(s.exitCode, 1);
+  assert.equal(s.held, 1);
+  assert.match(wholeLineOf(t, notRead), /NOT READ WHOLE \(held, 1 items\) \| held by vision 1 \| vision held: READ_IN_PART/);
+});

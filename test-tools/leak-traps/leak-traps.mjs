@@ -84,3 +84,47 @@ export function summaryOf(traps, results) {
     exitCode: failed.length ? 2 : kept.length ? 1 : 0,
   };
 }
+
+/**
+ * Task 0341 (never-again READ_WHOLE): a page replayed with nothing taken away, its finished copy marked as the build
+ * marks it. As expected ('read') when the file was kept, the final check before keeping held nothing by vision, and no
+ * vision hold was logged before keeping (UNREAD or READ_IN_PART: the answer lost items). Else 'held' (not as expected),
+ * or 'failed' when the replay did not run to the end. The reasons are codes only.
+ */
+export function wholeResultOf(log, exitCode) {
+  const keeping = log.match(/REPLAY_KEEPING kept=(true|false) held=(\d+)/);
+  const before = log.match(/moment=BEFORE_KEEPING pages=\d+ .*?heldByRules=(\d+) heldByOcrRules=(\d+) heldByVision=(\d+) heldByWide=(\d+)/);
+  const heldBy = before ? { rules: +before[1], ocrRules: +before[2], vision: +before[3], wide: +before[4] } : null;
+  const visionHolds = [...log.matchAll(/FINAL_CHECK_HELD [^\n"]*moment=BEFORE_KEEPING [^\n"]*reason=(\w+) reader=VISION/g)].map((m) => m[1]);
+  if (exitCode !== 0 || !keeping || !before) {
+    const why = exitCode !== 0 ? `replay exit ${exitCode}` : !keeping ? 'no REPLAY_KEEPING line' : 'no BEFORE_KEEPING final check line';
+    return { verdict: 'failed', why, heldBy, visionHolds, items: null };
+  }
+  const kept = keeping[1] === 'true';
+  const read = kept && heldBy.vision === 0 && visionHolds.length === 0;
+  return { verdict: read ? 'read' : 'held', kept, heldBy, visionHolds, items: +keeping[2] };
+}
+
+/** One line per READ_WHOLE page. */
+export function wholeLineOf(t, r) {
+  if (r.verdict === 'failed') return `${trapName(t)} | FAILED (${r.why})`;
+  const holds = r.visionHolds.length ? ` | vision held: ${[...new Set(r.visionHolds)].join(', ')}` : '';
+  return `${trapName(t)} | ${r.verdict === 'read' ? 'read whole, kept' : `NOT READ WHOLE (${r.kept ? 'kept' : `held, ${r.items} items`})`}`
+    + ` | held by ${byText(r.heldBy)}${holds}`;
+}
+
+/**
+ * The READ_WHOLE totals, in the trap summary's shape for the qualify sheet: 'held' counts the pages as expected (read
+ * whole), 'kept' names the pages not as expected. Exit 0: all read whole; 1: one was not; 2: one failed to run.
+ */
+export function wholeSummaryOf(traps, results) {
+  const read = results.filter((r) => r.verdict === 'read').length;
+  const notRead = traps.filter((_, i) => results[i].verdict === 'held').map(trapName);
+  const failed = traps.filter((_, i) => results[i].verdict === 'failed').map(trapName);
+  return {
+    traps: traps.length, held: read, kept: notRead, failed, nothingTaken: [], expect: 'READ_WHOLE',
+    line: `READ_WHOLE read=${read} of ${traps.length} notRead=${notRead.length} failed=${failed.length}`
+      + (notRead.length ? ` notRead:[${notRead.join(', ')}]` : '') + (failed.length ? ` failed:[${failed.join(', ')}]` : ''),
+    exitCode: failed.length ? 2 : notRead.length ? 1 : 0,
+  };
+}

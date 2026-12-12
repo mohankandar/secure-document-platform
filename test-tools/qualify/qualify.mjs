@@ -17,7 +17,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { envOf, planSteps, setLine, sheetMarkdown, trapLine, verdict } from './qualify-sheet.mjs';
-import { loadCases, trapLists } from '../never-again/never-again.mjs';
+import { loadCases, readWholeLists, trapLists } from '../never-again/never-again.mjs';
 import { resultBlock } from '../owner-run/result-block.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -57,11 +57,13 @@ if (!['on', 'off'].includes(finalCheckVision)) { console.error('STOPPED: --final
 const sheet = { candidate, commit, machine: opt('--machine', 'laptop'), switches, finalCheckVision, traps: [], sets: [], blocks: [], missing: [] };
 for (const step of steps) {
   if (step.kind === 'library' && only !== 'rounds') {
-    const lists = trapLists(loadCases(join(repo, 'test-tools', 'never-again', 'cases')));
+    const cases = loadCases(join(repo, 'test-tools', 'never-again', 'cases'));
+    // Task 0341: the READ_WHOLE lists run like the trap lists, after them; a page not read whole fails the sheet.
+    const lists = [...trapLists(cases), ...readWholeLists(cases)];
     const listDir = join(here, 'results', 'lists');
     mkdirSync(listDir, { recursive: true });
     lists.forEach(({ reading, list }, i) => {
-      const id = `${step.id} ${reading}${lists.filter((l) => l.reading === reading).length > 1 ? ` ${i + 1}` : ''}`;
+      const id = `${step.id} ${reading}${lists.filter((l) => l.reading === reading).length > 1 ? ` ${i + 1}` : ''}${lists[i].list.expect ? ` ${lists[i].list.expect}` : ''}`;
       const run = `${step.run}-${i + 1}`;
       const file = join(listDir, `${run}.json`);
       writeFileSync(file, JSON.stringify(list, null, 2));
