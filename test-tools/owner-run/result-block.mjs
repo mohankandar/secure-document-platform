@@ -57,7 +57,8 @@ export function resultBlock(before, proposed = null, finalCheckVision = 'on') {
     coveredBefore: v?.covered ?? null, coveredProposed: p?.covered ?? null, values: v?.values ?? null,
     systemReview: split ? split.systemReview : null, trueReview: split ? split.trueReview : null,
     cases: cases.length,
-    stopped: split ? split.stopped : cases.filter(stoppedOf).length,
+    // Cards from before 0331's split have no stopped count: count the failed or stuck cases.
+    stopped: split?.stopped ?? cases.filter(stoppedOf).length,
     firstReview, finalOnlyReview, finalItems,
     reviewAll: firstReview + finalOnlyReview,
     // With the vision re-read off, what the first check misses is what is left readable, as scored.

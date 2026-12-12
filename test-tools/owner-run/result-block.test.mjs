@@ -55,3 +55,9 @@ test('the STARTUP_SETTINGS line names the final check vision setting, or not yet
   assert.deepEqual(finalCheckVisionOf('{"message":"STARTUP_SETTINGS aiProvider=x finalCheckVision=off-for-tests mrzCheck=on"}'), { finalCheckVision: 'off-for-tests' });
   assert.deepEqual(finalCheckVisionOf('{"message":"STARTUP_SETTINGS aiProvider=x mrzCheck=on"}'), { finalCheckVision: null });
 });
+
+test('a card from before the 0331 split still shows its stopped cases', () => {
+  const b = resultBlock({ set: 'v6e', totals: { leaks: 0 }, v6: { reviewSplit: { systemReview: 1, trueReview: 0 } },
+    drops: [{ packageId: 'a', status: 'FAILED' }, { packageId: 'b', status: 'EXPORTED' }] });
+  assert.equal(b.stopped, 1);
+});
