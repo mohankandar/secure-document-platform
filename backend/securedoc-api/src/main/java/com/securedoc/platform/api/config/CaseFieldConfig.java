@@ -71,8 +71,9 @@ public class CaseFieldConfig {
     }
 
     @Bean
-    CaseFieldErasure caseFieldErasure(JdbcTemplate jdbc) {
-        return new CaseFieldErasure(jdbc);
+    CaseFieldErasure caseFieldErasure(JdbcTemplate jdbc,
+                                      com.securedoc.platform.application.port.out.CaseFootprint caseFootprint) {
+        return new CaseFieldErasure(jdbc, caseFootprint); // task 0311: CASE_FIELDS_ERASED rows
     }
 
     /** Erases on connections of its own, so an erasure is never undone by a transaction of the app. No key is needed. */

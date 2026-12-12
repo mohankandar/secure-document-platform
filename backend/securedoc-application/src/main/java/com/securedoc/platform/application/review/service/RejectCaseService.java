@@ -55,6 +55,17 @@ public final class RejectCaseService {
         this.audit = Objects.requireNonNull(audit);
     }
 
+    private ReviewDecidedFootprint footprint = ReviewDecidedFootprint.NONE;
+
+    /**
+     * Task 0311: the rejection's REVIEW_DECIDED footprint row, written in the rejection's own transaction (the caller
+     * runs {@link #reject} in one), so neither stands without the other.
+     */
+    public RejectCaseService withFootprint(ReviewDecidedFootprint footprint) {
+        this.footprint = Objects.requireNonNull(footprint);
+        return this;
+    }
+
     public RejectionReason reject(PackageId packageId, TenantId tenantId, ActorId actorId, CorrelationId correlationId,
                                   Step step, String reasonCode) {
         RejectionReason reason = RejectionReason.fromCode(reasonCode == null ? "" : reasonCode.trim())
@@ -71,6 +82,8 @@ public final class RejectCaseService {
         rejections.save(tenantId, packageId, reason, actorId, Instant.now());
         // Task 0141: never delivered: deleted 7 days after the rejection. Delivered before: its own dates stand.
         lifecycle.recordRejection(packageId, tenantId, correlationId);
+        footprint.record(pkg, actorId, step == Step.REVIEW ? ReviewDecidedFootprint.Outcome.REJECTED
+                : ReviewDecidedFootprint.Outcome.REJECTED_AT_APPROVAL);
         audit.recordSuccess(tenantId, actorId, AuditAction.PACKAGE_REJECTED, "DocumentPackage", packageId.toString(),
                 packageId, correlationId, "Case rejected: code=" + reason.code().code() + ", step=" + step);
         return reason;

@@ -6,14 +6,22 @@ import com.documentplatform.eraselog.EraseRequest;
 import com.documentplatform.eraselog.ErasedBy;
 import com.documentplatform.eraselog.fields.CaseFieldsEraseHandler;
 import com.securedoc.platform.application.casefields.CaseFieldService;
+import com.securedoc.platform.application.footprint.FootprintEvent;
+import com.securedoc.platform.application.port.out.CaseFootprint;
 import com.securedoc.platform.domain.audit.AuditAction;
 import com.securedoc.platform.domain.identity.TenantId;
 import org.springframework.jdbc.core.JdbcTemplate;
 
+import com.securedoc.platform.infrastructure.footprint.JdbcCaseFootprint;
+
+import java.sql.Connection;
+import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -45,9 +53,16 @@ public class CaseFieldErasure {
             """.formatted(CaseFieldService.PRODUCT, CaseFieldService.RECORD_TYPE);
 
     private final JdbcTemplate jdbc;
+    private final CaseFootprint footprint;
 
     public CaseFieldErasure(JdbcTemplate jdbc) {
+        this(jdbc, CaseFootprint.NONE);
+    }
+
+    /** Task 0311: with each erasure, a CASE_FIELDS_ERASED footprint row for every case of the record. */
+    public CaseFieldErasure(JdbcTemplate jdbc, CaseFootprint footprint) {
         this.jdbc = Objects.requireNonNull(jdbc);
+        this.footprint = Objects.requireNonNull(footprint);
     }
 
     public record Unused(TenantId tenantId, UUID recordId) {
@@ -80,6 +95,7 @@ public class CaseFieldErasure {
             public Applied apply(EraseEntry entry, Context context) {
                 Applied applied = platform.apply(entry, context);
                 audit(entry);
+                if (applied == Applied.ERASED) footprints(entry.request(), context);
                 return applied;
             }
 
@@ -88,6 +104,31 @@ public class CaseFieldErasure {
                 return platform.verify(entry);
             }
         };
+    }
+
+    /**
+     * Task 0311: one CASE_FIELDS_ERASED row per case of the record, beside the audit record. The values are gone, so the
+     * row carries no identifier of its own: the case is found by the identifier its earlier rows keep. No field name or
+     * value: the erase log does not say which fields held values, and a guess is not written. Written on the erasure's
+     * own connection when the erase log gives one, so the rows and the erasure stand or fall together.
+     */
+    private void footprints(EraseRequest request, EraseHandler.Context context) {
+        List<UUID> cases = jdbc.queryForList("select id from document_packages where tenant_id = ? and business_record_id = ?",
+                UUID.class, request.entity(), UUID.fromString(request.recordId()));
+        for (UUID packageId : cases) {
+            FootprintEvent row = new FootprintEvent(UUID.randomUUID(), request.entity(), request.erasedAt(), packageId,
+                    FootprintEvent.Kind.CASE_FIELDS_ERASED, null, null, Map.of());
+            Optional<Connection> own = context.connection();
+            if (own.isEmpty()) {
+                footprint.record(row);
+                continue;
+            }
+            try {
+                JdbcCaseFootprint.insert(own.get(), row);
+            } catch (SQLException e) {
+                throw new IllegalStateException("CASE_FOOTPRINT_NOT_WRITTEN", e);
+            }
+        }
     }
 
     private void audit(EraseEntry entry) {

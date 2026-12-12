@@ -88,6 +88,20 @@ public final class FocusedReviewService implements ListReviewItemsQuery, Resolve
         return this;
     }
 
+    private ReviewDecidedFootprint footprint = ReviewDecidedFootprint.NONE;
+    private java.util.function.Consumer<Runnable> together = Runnable::run;
+
+    /**
+     * Task 0311: when the last open item is decided, the case leaving Review and its REVIEW_DECIDED footprint row are
+     * stored in one transaction ({@code together} joins the caller's or opens one), so neither stands without the other.
+     */
+    public FocusedReviewService withFootprint(ReviewDecidedFootprint footprint,
+                                              java.util.function.Consumer<Runnable> together) {
+        this.footprint = Objects.requireNonNull(footprint);
+        this.together = Objects.requireNonNull(together);
+        return this;
+    }
+
     private com.securedoc.platform.application.port.out.LabelSpellingStore labelSpellings;
 
     /** Task 0168 part 3a: counts the label spellings of Redact decisions. Without it nothing is counted. */
@@ -472,10 +486,13 @@ public final class FocusedReviewService implements ListReviewItemsQuery, Resolve
             // and dispatch the potentially slow redaction/verification/export continuation separately so
             // the review HTTP response is not held open while background document work runs.
             pkg.resumeProcessingAfterReview();
-            if (!packageRepository.changeStatus(pkg, java.util.Set.of(PackageStatus.PENDING_REVIEW, PackageStatus.IN_REVIEW))) {
-                // Task 0071: rejected meanwhile. The rejection stands.
-                throw new ValidationException(LvErrorCode.REV_002, "Package is not awaiting manual review");
-            }
+            together.accept(() -> {
+                if (!packageRepository.changeStatus(pkg, java.util.Set.of(PackageStatus.PENDING_REVIEW, PackageStatus.IN_REVIEW))) {
+                    // Task 0071: rejected meanwhile. The rejection stands.
+                    throw new ValidationException(LvErrorCode.REV_002, "Package is not awaiting manual review");
+                }
+                footprint.record(pkg, actorId, ReviewDecidedFootprint.Outcome.APPROVED);
+            });
             auditService.recordSuccess(tenantId, actorId,
                     AuditAction.PACKAGE_PROCESSING_STARTED, "DocumentPackage", pkg.id().toString(),
                     correlationId, "Package processing resumed after final manual-review decision");
@@ -512,7 +529,7 @@ public final class FocusedReviewService implements ListReviewItemsQuery, Resolve
     }
 
     /** Task 0131: the reason of a vision page check (its detector version); null for every other item. */
-    private static String pageCheckReason(Finding finding) {
+    static String pageCheckReason(Finding finding) {
         if (finding.entityType() != com.securedoc.platform.domain.finding.EntityType.UNREAD_PAGE
                 || finding.detectorSource() == null
                 || !"vision-page-check".equals(finding.detectorSource().detectorName())) return null;

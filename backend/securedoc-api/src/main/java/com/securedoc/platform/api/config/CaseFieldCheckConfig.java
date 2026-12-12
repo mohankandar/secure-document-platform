@@ -59,9 +59,11 @@ public class CaseFieldCheckConfig {
                                                            FindingRepository findings, ArtifactRepository artifacts,
                                                            StoragePort storage, ErasurePort erasure,
                                                            @Lazy PackageProcessingDispatcher dispatcher, AuditService audit,
-                                                           com.securedoc.platform.application.lifecycle.service.PackageLifecycleService lifecycle) {
+                                                           com.securedoc.platform.application.lifecycle.service.PackageLifecycleService lifecycle,
+                                                           com.securedoc.platform.application.review.service.ReviewDecidedFootprint footprint) {
         return new CaseFieldCheckDecisions(checks, store, fields, batchStore, batches, packages, findings, artifacts,
-                storage, erasure, dispatcher, audit, Clock.systemUTC()).withCancelledCases(lifecycle::recordCancelled);
+                storage, erasure, dispatcher, audit, Clock.systemUTC()).withCancelledCases(lifecycle::recordCancelled)
+                .withFootprint(footprint); // task 0311, in the decision's transaction
     }
 
     @Bean

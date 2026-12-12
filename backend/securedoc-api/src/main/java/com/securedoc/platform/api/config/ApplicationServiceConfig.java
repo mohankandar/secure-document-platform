@@ -711,6 +711,18 @@ public class ApplicationServiceConfig {
                 java.time.Clock.systemUTC());
     }
 
+    /** Task 0311: the case's REVIEW_DECIDED row, with its true and system review counts worked out at the decision. */
+    @Bean
+    public com.securedoc.platform.application.review.service.ReviewDecidedFootprint reviewDecidedFootprint(
+            com.securedoc.platform.application.footprint.CaseFootprintRecorder caseFootprintRecorder,
+            DocumentRepository documentRepository, FindingRepository findingRepository,
+            ArtifactRepository artifactRepository, StoragePort storagePort,
+            com.securedoc.platform.application.casefields.check.CaseFieldCheckService caseFieldCheckService) {
+        return new com.securedoc.platform.application.review.service.ReviewDecidedFootprint(caseFootprintRecorder,
+                documentRepository, findingRepository, new ReviewFoundTextReader(artifactRepository, storagePort),
+                caseFieldCheckService::decidedByPerson);
+    }
+
     @Bean
     public GetPackageQuery getPackageQuery(PackageRepository packageRepository,
                                            com.securedoc.platform.application.casefields.CaseFieldService caseFields,
@@ -1389,11 +1401,16 @@ public class ApplicationServiceConfig {
             ArtifactRepository artifactRepository,
             StoragePort storagePort,
             com.securedoc.platform.application.intake.CasePriorityService casePriorityService,
-            com.securedoc.platform.application.port.out.LabelSpellingStore labelSpellingStore) {
+            com.securedoc.platform.application.port.out.LabelSpellingStore labelSpellingStore,
+            com.securedoc.platform.application.review.service.ReviewDecidedFootprint reviewDecidedFootprint,
+            org.springframework.transaction.PlatformTransactionManager transactionManager) {
+        var together = new org.springframework.transaction.support.TransactionTemplate(transactionManager);
         return new FocusedReviewService(packageRepository, documentRepository, findingRepository,
                 tenantRedactionPolicyRepository, packageProcessingDispatcher, auditService,
                 new ReviewFoundTextReader(artifactRepository, storagePort)).withPriorities(casePriorityService)
-                .withLabelSpellings(labelSpellingStore); // task 0168 part 3a
+                .withLabelSpellings(labelSpellingStore) // task 0168 part 3a
+                // Task 0311: the case leaving Review and its REVIEW_DECIDED row are stored together or not at all.
+                .withFootprint(reviewDecidedFootprint, work -> together.executeWithoutResult(status -> work.run()));
     }
 
     /** Task 0186 (with 0158, LV-025): the cases in Review, 50 a page, counted and paged in SQL. */
@@ -1496,11 +1513,16 @@ public class ApplicationServiceConfig {
             ProcessingIncidentService processingIncidentService,
             ProductTelemetryService productTelemetryService,
             com.securedoc.platform.application.lifecycle.service.ExportRetentionService exportRetentionService,
-            com.securedoc.platform.application.port.out.CaseBatchScope caseBatchScope) {
+            com.securedoc.platform.application.port.out.CaseBatchScope caseBatchScope,
+            com.securedoc.platform.application.footprint.CaseFootprintRecorder caseFootprintRecorder,
+            org.springframework.transaction.PlatformTransactionManager transactionManager) {
+        var together = new org.springframework.transaction.support.TransactionTemplate(transactionManager);
         return new PackageLifecycleService(tenantLifecyclePolicyRepository, packageLifecycleRepository,
                 packageExportRecordRepository, packageRepository, packageDashboardVisibilityPort,
                 documentRepository, artifactRepository, erasure, auditService, processingIncidentService,
-                productTelemetryService, exportRetentionService, caseBatchScope);
+                productTelemetryService, exportRetentionService, caseBatchScope)
+                // Task 0311: the purge's record and its FILES_ERASED row together or not at all.
+                .withFootprint(caseFootprintRecorder, work -> together.executeWithoutResult(status -> work.run()));
     }
 
     /** Task 0028: retention per export destination (master and each split destination), set by the Business Admin. */
@@ -1874,14 +1896,23 @@ public class ApplicationServiceConfig {
             com.securedoc.platform.application.port.out.ExportReachabilityAlertRepository exportReachabilityAlertRepository,
             com.securedoc.platform.application.port.in.RebuildPackageExportUseCase rebuildPackageExportUseCase,
             com.securedoc.platform.application.pipeline.ExportJobQueue exportJobQueue,
-            CasePrimaryIdentifierLookup casePrimaryIdentifierLookup) {
+            CasePrimaryIdentifierLookup casePrimaryIdentifierLookup,
+            com.securedoc.platform.application.footprint.CaseFootprintRecorder caseFootprintRecorder,
+            com.securedoc.platform.application.port.out.DeliverySubmissionRepository deliverySubmissionRepository,
+            org.springframework.transaction.PlatformTransactionManager transactionManager) {
+        var together = new org.springframework.transaction.support.TransactionTemplate(transactionManager);
         return new com.securedoc.platform.application.pipeline.ExportJobService(pipelineJobRepository,
                 exportDestinationStateRepository, exportReachabilityAlertRepository, exportPackageDocumentsUseCase,
                 rebuildPackageExportUseCase, derivedDeliveryService, packageRepository, packageLifecycleService,
                 new com.securedoc.platform.application.pipeline.MasterExportCompletion(packageRepository,
-                        processDerivedRoutingUseCase, processingIncidentService, auditService),
+                        processDerivedRoutingUseCase, processingIncidentService, auditService)
+                        // Task 0311: the case's completion and its DELIVERED row together or not at all.
+                        .withFootprint(caseFootprintRecorder, deliverySubmissionRepository,
+                                work -> together.executeWithoutResult(status -> work.run())),
                 processingIncidentService, auditService, exportDestinationProbePort, integrationConnectionRepository,
-                exportJobQueue, exportJobSettings, java.time.Clock.systemUTC(), casePrimaryIdentifierLookup);
+                exportJobQueue, exportJobSettings, java.time.Clock.systemUTC(), casePrimaryIdentifierLookup)
+                // Task 0311: a delivery job stopping for good and its DELIVERY_FAILED row together or not at all.
+                .withFootprint(caseFootprintRecorder, work -> together.executeWithoutResult(status -> work.run()));
     }
 
 
@@ -1999,9 +2030,14 @@ public class ApplicationServiceConfig {
                                                          StoragePort storagePort,
                                                          DerivedDestinationDeliveryPort derivedDestinationDeliveryPort,
                                                          AuditService auditService,
-                                                         PackageRepository packageRepository) {
+                                                         PackageRepository packageRepository,
+                                                         com.securedoc.platform.application.footprint.CaseFootprintRecorder caseFootprintRecorder,
+                                                         org.springframework.transaction.PlatformTransactionManager transactionManager) {
+        var together = new org.springframework.transaction.support.TransactionTemplate(transactionManager);
         return new DerivedDeliveryService(derivedDeliveryRepository, integrationConnectionRepository,
-                artifactRepository, storagePort, derivedDestinationDeliveryPort, auditService, packageRepository);
+                artifactRepository, storagePort, derivedDestinationDeliveryPort, auditService, packageRepository)
+                // Task 0311: a split's state change and its footprint row together or not at all.
+                .withFootprint(caseFootprintRecorder, work -> together.executeWithoutResult(status -> work.run()));
     }
 
     @Bean
@@ -2111,9 +2147,11 @@ public class ApplicationServiceConfig {
             com.securedoc.platform.application.port.out.PackageRejectionRepository packageRejectionRepository,
             PackageLifecycleService packageLifecycleService,
             com.securedoc.platform.application.port.out.PipelineJobRepository pipelineJobRepository,
-            AuditService auditService) {
+            AuditService auditService,
+            com.securedoc.platform.application.review.service.ReviewDecidedFootprint reviewDecidedFootprint) {
         return new com.securedoc.platform.application.review.service.RejectCaseService(packageRepository,
-                packageRejectionRepository, packageLifecycleService, pipelineJobRepository, auditService);
+                packageRejectionRepository, packageLifecycleService, pipelineJobRepository, auditService)
+                .withFootprint(reviewDecidedFootprint); // task 0311, in the rejection's transaction
     }
 
     @Bean

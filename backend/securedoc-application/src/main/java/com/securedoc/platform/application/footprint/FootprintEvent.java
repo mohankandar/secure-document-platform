@@ -52,6 +52,14 @@ public record FootprintEvent(UUID id, UUID tenantId, Instant occurredAt, UUID pa
      */
     static final Pattern FINGERPRINT = Pattern.compile("f[1-9][0-9]{0,8}\\.[A-Za-z0-9_-]{43}");
 
+    /**
+     * Whether a text may be kept as a code, a name or a receipt number. A writer drops a fact that is not (a receipt
+     * in an unexpected form), so the row is still written and the change it records never fails because of it.
+     */
+    public static boolean isToken(String text) {
+        return text != null && TOKEN.matcher(text).matches();
+    }
+
     public FootprintEvent {
         Objects.requireNonNull(id, "id");
         Objects.requireNonNull(tenantId, "tenantId");

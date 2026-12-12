@@ -311,6 +311,15 @@ public final class CaseFieldCheckService implements CaseFieldGate {
         };
     }
 
+    /**
+     * Task 0311: whether a person decided the case's field check for its latest batch (kept or corrected): a Review
+     * stop of its own, counted as system review in the case's REVIEW_DECIDED footprint row.
+     */
+    public boolean decidedByPerson(TenantId tenantId, PackageId packageId) {
+        return store.find(tenantId, packageId, batchNumber(tenantId, packageId))
+                .map(s -> s.state() == State.KEPT || s.state() == State.CORRECTED).orElse(false);
+    }
+
     int batchNumber(TenantId tenantId, PackageId packageId) {
         return batches.latestBatch(tenantId, packageId).map(CaseBatchStore.BatchState::number).orElse(0);
     }

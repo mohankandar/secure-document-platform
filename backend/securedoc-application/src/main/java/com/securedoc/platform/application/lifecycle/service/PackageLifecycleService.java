@@ -358,6 +358,41 @@ public final class PackageLifecycleService implements GetPackageLifecycleQuery,
         return new RetentionPurgeResult(redactedPurged, fullyPurged);
     }
 
+    private com.securedoc.platform.application.footprint.CaseFootprintRecorder footprint =
+            com.securedoc.platform.application.footprint.CaseFootprintRecorder.NONE;
+    private java.util.function.Consumer<Runnable> together = Runnable::run;
+
+    /**
+     * Task 0311: the case's FILES_ERASED footprint row, stored with the purge's own record in one transaction
+     * ({@code together} joins the caller's or opens one): which files went (the redacted copies; or the originals and
+     * the rest), the hours kept by the rule, and whether they went on time (not held past the rule).
+     */
+    public PackageLifecycleService withFootprint(com.securedoc.platform.application.footprint.CaseFootprintRecorder footprint,
+                                                 java.util.function.Consumer<Runnable> together) {
+        this.footprint = Objects.requireNonNull(footprint);
+        this.together = Objects.requireNonNull(together);
+        return this;
+    }
+
+    private void savePurged(PackageLifecycle lifecycle, boolean originals, java.util.Optional<Instant> deleteAt) {
+        together.accept(() -> {
+            lifecycleRepository.save(lifecycle);
+            DocumentPackage pkg = packageRepository.findByIdAndTenantId(lifecycle.packageId(), lifecycle.tenantId())
+                    .orElse(null);
+            if (pkg == null) return; // the case is gone: nothing to name the row by
+            java.util.Map<String, Object> about = new java.util.LinkedHashMap<>();
+            about.put("originals", originals);
+            about.put("redactedCopies", true);
+            if (deleteAt.isPresent() && lifecycle.lastExportedAt().isPresent()) {
+                long hours = java.time.Duration.between(lifecycle.lastExportedAt().get(), deleteAt.get()).toHours();
+                if (hours >= 0) about.put("keptHours", hours);
+            }
+            about.put("onTime", deleteAt.isEmpty() || lifecycle.technicalHoldUntil().map(hold -> !hold.isAfter(deleteAt.get()))
+                    .orElse(true));
+            footprint.record(pkg, com.securedoc.platform.application.footprint.FootprintEvent.Kind.FILES_ERASED, about);
+        });
+    }
+
     /** Task 0137: the redacted-copy purge of one case (was the body of the loop). True when purged; false when it failed (its failure audited). */
     private boolean purgeRedactedCopies(PackageLifecycle lifecycle, PurgeDueRetentionCommand command) {
         try {
@@ -366,7 +401,7 @@ public final class PackageLifecycleService implements GetPackageLifecycleQuery,
             purgeArtifactType(lifecycle, ArtifactType.DERIVED_REDACTED,
                     exportRetention.splitCopiesToKeep(lifecycle.tenantId(), lifecycle.packageId(), command.now()));
             lifecycle.markRedactedPurged(command.now());
-            lifecycleRepository.save(lifecycle);
+            savePurged(lifecycle, false, lifecycle.redactedDeleteAt());
             auditService.recordSuccess(lifecycle.tenantId(), command.actorId(), AuditAction.REDACTED_ARTIFACT_PURGED,
                     "DocumentPackage", lifecycle.packageId().toString(), command.correlationId(),
                     "Temporary internal redacted artifacts purged");
@@ -391,7 +426,7 @@ public final class PackageLifecycleService implements GetPackageLifecycleQuery,
                     exportRetention.splitCopiesToKeep(lifecycle.tenantId(), lifecycle.packageId(), command.now()));
             hidePackageFromDashboardAfterFinalRetention(lifecycle, command.actorId(), command.now());
             lifecycle.markFinalPurged(command.now());
-            lifecycleRepository.save(lifecycle);
+            savePurged(lifecycle, true, lifecycle.originalDeleteAt());
             try {
                 productTelemetryService.retentionPurged(lifecycle.tenantId(), lifecycle.packageId(),
                         technicalAttention ? "TECHNICAL_ATTENTION" : "EXPORTED_PACKAGE",

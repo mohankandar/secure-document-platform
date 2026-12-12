@@ -45,6 +45,36 @@ public final class DerivedDeliveryService {
         this.destination=Objects.requireNonNull(destination); this.audit=Objects.requireNonNull(audit);
         this.packages=Objects.requireNonNull(packages);
     }
+    private com.securedoc.platform.application.footprint.CaseFootprintRecorder footprint =
+            com.securedoc.platform.application.footprint.CaseFootprintRecorder.NONE;
+    private java.util.function.Consumer<Runnable> together = Runnable::run;
+
+    /**
+     * Task 0311: the split's SPLIT_DELIVERED and DELIVERY_UNCONFIRMED footprint rows, each stored with the delivery's
+     * own state change in one transaction ({@code together} opens one), so neither stands without the other.
+     */
+    public DerivedDeliveryService withFootprint(com.securedoc.platform.application.footprint.CaseFootprintRecorder footprint,
+                                                java.util.function.Consumer<Runnable> together){
+        this.footprint=Objects.requireNonNull(footprint); this.together=Objects.requireNonNull(together);
+        return this;
+    }
+
+    /** Saves the delivery's new state and its footprint row together. */
+    private void saveWithFootprint(DerivedDelivery d, com.securedoc.platform.application.footprint.FootprintEvent.Kind kind, String receipt){
+        together.accept(()->{
+            deliveries.save(d);
+            var pkg=packages.findByIdAndTenantId(d.packageId(),d.tenantId()).orElse(null);
+            if(pkg==null) return; // the case is gone: nothing to name the row by (its own erasure is on record)
+            Map<String,Object> about=new LinkedHashMap<>();
+            // A label or receipt in an unexpected form is left out, never the row.
+            if(com.securedoc.platform.application.footprint.FootprintEvent.isToken(d.destinationLabel())) about.put("destination",d.destinationLabel());
+            about.put("pages",d.pageNumbers().size());
+            if(receipt!=null&&com.securedoc.platform.application.footprint.FootprintEvent.isToken(receipt)) about.put("receipt",receipt);
+            about.put("cycle",d.exportCycle());
+            footprint.record(pkg,kind,about);
+        });
+    }
+
     public List<DerivedDelivery> list(TenantId tenantId, PackageId packageId){return deliveries.findByTenantIdAndPackageId(tenantId,packageId);}
     public DerivedDelivery get(TenantId tenantId, UUID id){return deliveries.findByTenantIdAndId(tenantId,id).orElseThrow(()->new NotFoundException("DerivedDelivery",id.toString()));}
     /**
@@ -75,7 +105,9 @@ public final class DerivedDeliveryService {
         Objects.requireNonNull(how,"how");
         DerivedDelivery d=get(tenantId,id);
         if(d.status()!=DerivedDeliveryStatus.UNCONFIRMED) throw new ValidationException(LvErrorCode.DLV_014, "Only a routed document that may have arrived is reconciled");
-        d.reconcile(Instant.now()); deliveries.save(d);
+        d.reconcile(Instant.now());
+        // Task 0311: closed by a person: on record as delivered, the receipt saying how.
+        saveWithFootprint(d,com.securedoc.platform.application.footprint.FootprintEvent.Kind.SPLIT_DELIVERED,"RECONCILED_"+how.name());
         audit.recordSuccess(tenantId,actorId,AuditAction.DERIVED_DOCUMENT_RECONCILED,"DerivedDelivery",d.id().toString(),correlationId,
                 "Routed document reconciled: "+(how==Reconciled.DESTINATION_HAS_IT?"the destination has it":"sent by hand from the document store")
                         +", destination="+d.destinationLabel());
@@ -147,7 +179,9 @@ public final class DerivedDeliveryService {
                     Map.of("packageId",d.packageId().toString(),"sourceDocumentId",d.sourceDocumentId().toString(),"destinationLabel",d.destinationLabel(),"pages",joinPages(d.pageNumbers()),
                             DerivedDestinationDeliveryPort.SENSITIVITY_LEVEL,documentLevel,DerivedDestinationDeliveryPort.CASE_SENSITIVITY_LEVEL,caseLevel),
                     ()->source.open(artifact.storageReference())));
-            d.markDelivered(receipt.destinationReference(),Instant.now()); deliveries.save(d); deliveries.saveAttempt(attempt.success(Instant.now()));
+            d.markDelivered(receipt.destinationReference(),Instant.now());
+            saveWithFootprint(d,com.securedoc.platform.application.footprint.FootprintEvent.Kind.SPLIT_DELIVERED,d.destinationReference());
+            deliveries.saveAttempt(attempt.success(Instant.now()));
             connections.save(c.recordOperationalSuccess(Instant.now()));
             audit.recordSuccess(tenantId,actorId,AuditAction.DERIVED_DOCUMENT_DELIVERED,"DerivedDelivery",d.id().toString(),correlationId,
                     "Derived redacted document delivered to approved destination="+d.destinationLabel()+", pages="+joinPages(d.pageNumbers())
@@ -167,7 +201,9 @@ public final class DerivedDeliveryService {
                     "Derived delivery failed: "+com.securedoc.platform.application.error.LvErrorCodes.auditDetail(com.securedoc.platform.application.error.LvErrorCodes.of(e),e.failureCode().name(),"retryable="+e.retryable()+", received=no")); throw e;
         }catch(RuntimeException e){
             // Task 0310 (R14): an unexpected failure says nothing about whether the document went out: fail closed.
-            d.markUnconfirmed("DERIVED_DELIVERY_RUNTIME",Instant.now()); deliveries.save(d); deliveries.saveAttempt(attempt.failure("DERIVED_DELIVERY_RUNTIME",Instant.now()));
+            d.markUnconfirmed("DERIVED_DELIVERY_RUNTIME",Instant.now());
+            saveWithFootprint(d,com.securedoc.platform.application.footprint.FootprintEvent.Kind.DELIVERY_UNCONFIRMED,null);
+            deliveries.saveAttempt(attempt.failure("DERIVED_DELIVERY_RUNTIME",Instant.now()));
             connections.save(c.recordOperationalFailure("DERIVED_DELIVERY_RUNTIME",Instant.now()));
             audit.recordFailure(tenantId,actorId,AuditAction.DERIVED_DOCUMENT_DELIVERY_FAILED,"DerivedDelivery",d.id().toString(),correlationId,"Derived delivery failed: "+com.securedoc.platform.application.error.LvErrorCodes.auditDetail(com.securedoc.platform.domain.error.LvErrorCode.SYS_001,"DERIVED_DELIVERY_RUNTIME","exceptionType="+e.getClass().getSimpleName()+", received=maybe"));
             unconfirmed(d,tenantId,actorId,correlationId,"DERIVED_DELIVERY_RUNTIME");
@@ -190,7 +226,8 @@ public final class DerivedDeliveryService {
         }
         Instant now=Instant.now();
         if(answer==DerivedDeliveryChecks.Presence.PRESENT){
-            d.markDelivered(FOUND_ON_CHECK,now); deliveries.save(d);
+            d.markDelivered(FOUND_ON_CHECK,now);
+            saveWithFootprint(d,com.securedoc.platform.application.footprint.FootprintEvent.Kind.SPLIT_DELIVERED,FOUND_ON_CHECK);
             if(attempt!=null) deliveries.saveAttempt(attempt.success(now));
             audit.recordSuccess(tenantId,actorId,AuditAction.DERIVED_DOCUMENT_DELIVERED,"DerivedDelivery",d.id().toString(),correlationId,
                     "Derived redacted document found on check at approved destination="+d.destinationLabel()+", pages="+joinPages(d.pageNumbers()));
@@ -205,7 +242,8 @@ public final class DerivedDeliveryService {
                     com.securedoc.platform.application.exception.TechnicalFailureCode.DELIVERY_IO,true,
                     "Routed document is not at its destination (presence check); it is sent again",null).withLvCode(LvErrorCode.DLV_002);
         }
-        d.markUnconfirmed(category,now); deliveries.save(d);
+        d.markUnconfirmed(category,now);
+        saveWithFootprint(d,com.securedoc.platform.application.footprint.FootprintEvent.Kind.DELIVERY_UNCONFIRMED,null);
         if(attempt!=null) deliveries.saveAttempt(attempt.failure("DERIVED_DELIVERY_UNCONFIRMED",now));
         unconfirmed(d,tenantId,actorId,correlationId,category);
         throw maybe;

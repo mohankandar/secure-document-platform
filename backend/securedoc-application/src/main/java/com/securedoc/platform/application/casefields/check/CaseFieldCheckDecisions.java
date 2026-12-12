@@ -346,6 +346,18 @@ public final class CaseFieldCheckDecisions {
         }
     }
 
+    private com.securedoc.platform.application.review.service.ReviewDecidedFootprint footprint =
+            com.securedoc.platform.application.review.service.ReviewDecidedFootprint.NONE;
+
+    /**
+     * Task 0311: when the field check was the last open item, the case's REVIEW_DECIDED footprint row is written with
+     * the case leaving Review, in the decision's own transaction (the caller runs {@link #decide} in one).
+     */
+    public CaseFieldCheckDecisions withFootprint(com.securedoc.platform.application.review.service.ReviewDecidedFootprint footprint) {
+        this.footprint = Objects.requireNonNull(footprint);
+        return this;
+    }
+
     /** After the decision the case goes on, unless findings still wait for a person. */
     private boolean resume(DocumentPackage pkg, AuthenticatedPrincipal principal, CorrelationId correlationId) {
         TenantId tenant = principal.tenantId();
@@ -356,6 +368,8 @@ public final class CaseFieldCheckDecisions {
         if (!packages.changeStatus(pkg, Set.of(PackageStatus.PENDING_REVIEW, PackageStatus.IN_REVIEW))) {
             throw new ValidationException(LvErrorCode.REV_002, "Package is not awaiting manual review");
         }
+        footprint.record(pkg, principal.actorId(),
+                com.securedoc.platform.application.review.service.ReviewDecidedFootprint.Outcome.APPROVED);
         audit.recordSuccess(tenant, principal.actorId(), AuditAction.PACKAGE_PROCESSING_STARTED, "DocumentPackage",
                 pkg.id().toString(), correlationId, "Package processing resumed after the case field check");
         dispatcher.dispatch(TriggerPackageProcessingCommand.of(pkg.id(), tenant, principal.actorId(), correlationId));

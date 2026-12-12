@@ -270,6 +270,17 @@ class EraseReplayDrillPostgresTest {
         assertPageReadings(finalDue, live, false);
         assertEquals("7", one("select count(*) from audit_records where action = 'FILES_ERASED'"));
         assertEquals("1", one("select count(*) from audit_records where action = 'CASE_FIELDS_ERASED' and resource_id = '" + ownRecord + "'"));
+        // Task 0311: each purge leaves its FILES_ERASED footprint row (redacted copies only, or the originals too), and
+        // the case whose record was erased its CASE_FIELDS_ERASED row; no value in any of them.
+        assertEquals("false", one("select about->>'originals' from case_footprint_events where kind = 'FILES_ERASED'"
+                + " and package_id = '" + redactedDue + "'"));
+        assertEquals("true", one("select about->>'originals' from case_footprint_events where kind = 'FILES_ERASED'"
+                + " and package_id = '" + finalDue + "'"));
+        assertEquals("true", one("select about->>'originals' from case_footprint_events where kind = 'FILES_ERASED'"
+                + " and package_id = '" + rejected + "'"));
+        assertEquals("1", one("select count(*) from case_footprint_events where kind = 'CASE_FIELDS_ERASED'"
+                + " and package_id = '" + finalDue + "'"));
+        assertEquals("4", one("select count(*) from case_footprint_events"));
         assertEquals("8", one("select applied_seq from erl_position"));
         String log = Files.readString(work.resolve("erase-log/erase-log.jsonl"));
         for (String kind : List.of("case-files", "redacted-copy", "document", "working-file", "export-copy", "unrecorded-file", "case-fields")) {

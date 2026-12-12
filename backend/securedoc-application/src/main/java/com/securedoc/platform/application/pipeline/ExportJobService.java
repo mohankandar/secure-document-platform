@@ -887,8 +887,9 @@ public final class ExportJobService {
             delay = null;
         }
         if (to != PipelineJobStatus.WAITING_RETRY) delay = null;
-        if (!jobs.finish(job.id(), job.claimToken(), new PipelineJobRepository.Finish(to, attempts, delay, code, detail,
-                waitsAsResend, rebuiltNow, failed))) {
+        PipelineJobRepository.Finish finish = new PipelineJobRepository.Finish(to, attempts, delay, code, detail,
+                waitsAsResend, rebuiltNow, failed);
+        if (!(to == PipelineJobStatus.STOPPED ? finishStopped(job, finish) : jobs.finish(job.id(), job.claimToken(), finish))) {
             return discarded(job);
         }
         auditStatus(job, PipelineJobStatus.RUNNING, to, attempts, code, detail, actorId, correlationId);
@@ -897,6 +898,47 @@ public final class ExportJobService {
         log.info("EXPORT_JOB_FINISHED job={} package={} stage={} status={} attempts={} code={}", job.id(),
                 job.packageId(), job.stage(), to, attempts, code);
         return new JobResult(job.id(), to.name(), code, true);
+    }
+
+    private com.securedoc.platform.application.footprint.CaseFootprintRecorder footprint =
+            com.securedoc.platform.application.footprint.CaseFootprintRecorder.NONE;
+    private java.util.function.Consumer<Runnable> together = Runnable::run;
+
+    /**
+     * Task 0311: a delivery job that stops for good (STOPPED: nothing retries it) writes the case's DELIVERY_FAILED
+     * footprint row with the job's own state change, in one transaction ({@code together} opens one). A job sent to
+     * IT is not "for good": IT may retry it, and a later delivery writes its own row.
+     */
+    public ExportJobService withFootprint(com.securedoc.platform.application.footprint.CaseFootprintRecorder footprint,
+                                          java.util.function.Consumer<Runnable> together) {
+        this.footprint = Objects.requireNonNull(footprint);
+        this.together = Objects.requireNonNull(together);
+        return this;
+    }
+
+    private boolean finishStopped(PipelineJob job, PipelineJobRepository.Finish finish) {
+        boolean[] finished = {false};
+        together.accept(() -> {
+            finished[0] = jobs.finish(job.id(), job.claimToken(), finish);
+            if (!finished[0]) return;
+            DocumentPackage pkg = packages.findByIdAndTenantId(job.packageId(), job.tenantId()).orElse(null);
+            if (pkg == null) return; // the case is gone: nothing to name the row by
+            Map<String, Object> about = new java.util.LinkedHashMap<>();
+            String destination = job.destinationId() == null ? null
+                    : ExportDestinations.isLocalFolder(job.tenantId(), job.destinationId()) ? LOCAL_FOLDER_NAME
+                    : connections.findByTenantIdAndId(job.tenantId(), job.destinationId()).map(IntegrationConnection::name)
+                            .orElse(null);
+            // A name or code in an unexpected form is left out, never the row.
+            if (com.securedoc.platform.application.footprint.FootprintEvent.isToken(destination)) {
+                about.put("destination", destination);
+            }
+            if (com.securedoc.platform.application.footprint.FootprintEvent.isToken(finish.lastLvCode())) {
+                about.put("code", finish.lastLvCode());
+            }
+            about.put("cycle", job.exportCycle());
+            footprint.record(pkg, com.securedoc.platform.application.footprint.FootprintEvent.Kind.DELIVERY_FAILED, about);
+        });
+        return finished[0];
     }
 
     /** After {@code attempts} failed tries: the next delay of the schedule, or IT when the schedule is used up. */
