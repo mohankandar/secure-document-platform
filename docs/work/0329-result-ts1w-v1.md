@@ -154,3 +154,24 @@ Of the 13 stopped documents, 0 pass the burn and final check with V3's covers (V
 | Not read | 23 | 3 | – | 20 |
 
 V2 (turned crops) runs on the laptop tomorrow. Then the record of the planned variants is complete.
+
+## 0329b (S1: suspect list + proof), 12 Dec 00:20-02:00, laptop GPU
+
+Plan `docs/work/0329b-suspect-list-poc.md` (OK 11 Dec 21:55). Harness `ClerkAsk.java` (variant S1), `Proof.java`, `score-b.mjs`; product code from `next` `227f46b2`. One run, no re-tuning. Reports: `queue/docs/clerk-poc-report-{ts1w,v6d,v6,v6e}-S1.json`; burn `queue/docs/clerk-poc-burn-ts1w-S1.tsv`.
+
+| Bar | Needed | S1 | V1 |
+|---|---|---|---|
+| ts1w cases with no person | ≥ 45 of 60 | **3** | 7 |
+| New leaks | 0 | **22** (EXACT 10, PART 12) | 5 possible |
+| Wrong covers ts1w / v6d / v6 / v6e | 0 | **1 / 3 / 0 / 10** | 31 / 28 / 26 / 31 |
+| Traps | 15 of 15 | 15 | 14 |
+| Seconds per page (mean, worst) | stated | ts1w 5.7, 14; v6d 6.4, 40; v6 6.2, 26; v6e 5.8, 21 | 6.1, 24 |
+
+**Result: FAILS** (items 1, 2 and 3).
+
+- **Leaks.** EXACT: the clerk said not_sensitive for a true value (7 labelled SSN last fours, 3 DL numbers), our label reader found no own label for it, so the plan's keep rule kept it. PART: one 4-digit group of a card number kept while the whole number went to a person (counted as a leak all the same).
+- **Wrong covers.** v6d/v6e: passport numbers in sets where the passport kind is off (2 proved by zone check digits). The proof does not ask whether a kind is switched on: a harness gap, stated. ts1w: one ZIP.
+- **Why most items stay with a person.** 5,270 suspects were answered not_sensitive with a reason not printed on the page. The plan keeps only on a quoted reason; **the S1 prompt asked for a quote only for sensitive kinds, not for not_sensitive**. My harness gap against the plan. It raises the person count; it does not cause the leaks (those passed the quote check). Next largest: card 349, DOB 148, DL 53 and routing 49 with no proof (no own label beside them).
+- **Found but asked (306, round 13).** True values 81: covered 23 (V1 71), kept 3, person 55. Must-nots 115: kept 22 (V1 78), person 93, covered 0. Neither 87, unread 23.
+- **Stopped documents.** 2 of 13 pass the burn and the final check with the clerk's covers (V1 3).
+- 995 of 996 pages answered, all usable JSON (V1: 11 of 628 not usable).
