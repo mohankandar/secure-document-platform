@@ -35,6 +35,20 @@ Queue C. Plan: `docs/work/stage5-speed-plan.md` (design chat OK 11 Dec 17:12; G2
 3. **4 at once is 19 % faster than 2**, and fits easily in 24 GB (17.4 GB peak). On the laptop's 16 GB card it would not: N=2 already peaks at 15.9 GB there.
 4. **Same result (R4): not quite.** All three levels have 0 leaks and 0 wrong covers. But **at N=4 one page of `v6d-01` was read only in part** (an unread page, READ_IN_PART), which sent the case to Review. That counts as a system review on a readable page (principle 0 (3)). Extra redaction also varies by a few words (52 to 56). One case in one run is too little to blame the load, but under the plan's rule it is a finding, not something to tune away. **Recommendation:** keep N=2 as the default until the N=4 page is explained (explained below: a context limit of the box's AI server). The app's own log of that level is still on the box (`/tmp/lexavault-0106/20261212-003853/logs/app.log`).
 
+## Per page class (from the same logs, `test-tools/speed/per_class.py`)
+
+A document is *picture* when a page needed OCR or was read by the vision model, otherwise *digital* (its text is in the PDF). v6d has 41 digital documents (46 pages) and 63 picture documents (74 pages, 33 of them read by the vision model). "Work" is the sum of each document's own job times; the run's overlap (work divided by elapsed time) turns it into pages a minute.
+
+| | Digital: work s a page | Digital: pages a minute | Picture: work s a page | Picture: pages a minute |
+|---|---|---|---|---|
+| N=1 | 4.4 (FIND 2.9, REDACT 1.4) | 41.8 | 21.0 (REDACT 12.9, VISION 3.6, FIND 2.9) | 8.7 |
+| N=2 | 11.1 (FIND 9.7) | 25.6 | 29.0 (REDACT 15.7, VISION 7.1) | 9.8 |
+| N=4 | 10.7 (FIND 9.3) | 29.8 | 27.1 (REDACT 12.6, VISION 8.9) | 11.7 |
+
+- A picture page costs **3 to 5 times** a digital one. Most of it is the final check's vision re-read (in REDACT), more than detection's vision read.
+- With more calls at once, each call takes longer (digital FIND 2.9 s at N=1, about 9.5 s at N=2 and N=4), so the per-class rates are **estimates**, not separate measurements.
+- **At the first customer's mix (about 90 % digital pages):** about 22 to 30 pages a minute on one 24 GB GPU, or **about 32,000 to 43,000 pages a day**. So **about 2 GPUs for a normal day (64,000 pages) and 3 to 4 at peak (112,000)**, against 3 and 5 to 6 at v6d's mix. Caveat: v6d's digital documents are short (1 to 2 pages); DocuSign contracts of about 40 pages send more pages per AI call, which may change the digital rate either way. The fixed speed set on G16, run as a digital-only and a picture-only part, measures this directly.
+
 ## The N=4 page explained (B 20:41, codes only; `lambda-results\g24-speed\p4-read-in-part.txt`)
 
 - The page was held by the **final check's own vision read** (BEFORE_KEEPING, page 1), not by detection.
