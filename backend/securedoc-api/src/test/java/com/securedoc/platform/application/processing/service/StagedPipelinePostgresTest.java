@@ -461,6 +461,106 @@ class StagedPipelinePostgresTest {
         verify(exports, times(1)).queueCaseExport(eq(pkg.tenantId()), eq(pkg.id()), eq(1), any());
     }
 
+    // ------------------------------------------------------------------------------------------------ task 0336
+
+    /** A finding the product would ask a person about: placed, with a reason for a person. */
+    private void findingForAPerson0336() {
+        onFind = document -> {
+            Finding f = Finding.create(document.tenantId(), document.id(), EntityType.SSN,
+                    FindingLocation.withBounds(1, 0, 11, FindingLocation.BoundingBox.of(0.1, 0.1, 0.2, 0.02)),
+                    Confidence.of(0.5), DetectorSource.of("test"));
+            f.applyPlacement(com.securedoc.platform.domain.finding.FindingPlacement.forPerson(
+                    com.securedoc.platform.domain.finding.FindingPlacement.Reader.PDF_TEXT,
+                    com.securedoc.platform.domain.finding.FindingPlacement.Method.PATTERN,
+                    com.securedoc.platform.domain.finding.FindingPlacement.How.READER_WORDS, "NO_LABEL"));
+            tx.executeWithoutResult(st -> findings.save(f));
+        };
+    }
+
+    /** A stand-in clerk: asks nothing of a model, covers every asked finding (as our rules would with a proof). */
+    private com.securedoc.platform.application.detection.clerk.ClerkJob clerk0336(List<String> calls,
+                                                                                    List<Boolean> askedInTransaction) {
+        return new com.securedoc.platform.application.detection.clerk.ClerkJob() {
+            @Override
+            public boolean hasAskedItems(com.securedoc.platform.domain.identity.TenantId tenantId,
+                                         com.securedoc.platform.domain.identity.DocumentId documentId) {
+                return findings.findByDocumentIdAndTenantId(documentId, tenantId).stream()
+                        .anyMatch(com.securedoc.platform.application.detection.clerk.ClerkService::asked);
+            }
+
+            @Override
+            public com.securedoc.platform.application.detection.clerk.ClerkStep.Prepared ask(
+                    com.securedoc.platform.domain.identity.TenantId tenantId,
+                    com.securedoc.platform.domain.identity.DocumentId documentId) {
+                calls.add("ask");
+                askedInTransaction.add(org.springframework.transaction.support.TransactionSynchronizationManager
+                        .isActualTransactionActive());
+                return com.securedoc.platform.application.detection.clerk.ClerkStep.Prepared.nothing();
+            }
+
+            @Override
+            public com.securedoc.platform.application.detection.clerk.ClerkService.Counts apply(
+                    com.securedoc.platform.domain.identity.TenantId tenantId,
+                    com.securedoc.platform.domain.identity.DocumentId documentId,
+                    com.securedoc.platform.application.detection.clerk.ClerkStep.Prepared prepared) {
+                calls.add("apply");
+                int n = 0;
+                for (Finding f : findings.findByDocumentIdAndTenantId(documentId, tenantId)) {
+                    if (!com.securedoc.platform.application.detection.clerk.ClerkService.asked(f)) continue;
+                    f.confirmAutomatically("CLERK_OWN_LABEL", "test");
+                    findings.saveDecisionIfPending(f);
+                    n++;
+                }
+                return new com.securedoc.platform.application.detection.clerk.ClerkService.Counts(n, n, 0, 0);
+            }
+        };
+    }
+
+    @Test
+    void theClerkAsksAfterTheSearchOutsideATransactionAndTheGateWaitsForIt() {
+        findingForAPerson0336();
+        List<String> calls = new CopyOnWriteArrayList<>();
+        List<Boolean> inTransaction = new CopyOnWriteArrayList<>();
+        service.withClerk(clerk0336(calls, inTransaction));
+        DocumentPackage pkg = submittedCase(1);
+        service.plan(trigger(pkg));
+        runAll(PipelineStage.TEXT);
+        runAll(PipelineStage.FIND);
+        assertEquals(1, count(pkg, PipelineStage.CLERK), "one CLERK job for the document with an item for a person");
+        assertEquals(0, count(pkg, PipelineStage.REDACT), "the gate waits for the clerk");
+        assertEquals(PackageStatus.PROCESSING, status(pkg));
+        runAll(PipelineStage.CLERK);
+        assertEquals(List.of("ask", "apply"), calls);
+        assertEquals(List.of(false), inTransaction, "no database connection is held while the clerk is asked");
+        assertEquals(1, count(pkg, PipelineStage.REDACT), "covered by the clerk: nothing left for a person");
+        runAll(PipelineStage.REDACT);
+        assertEquals(DocumentStatus.PROCESSED, document(pkg).status());
+        Finding covered = findings.findByDocumentIdAndTenantId(document(pkg).id(), pkg.tenantId()).get(0);
+        assertEquals("AUTO:CLERK_OWN_LABEL", covered.decision().decidedBy());
+    }
+
+    @Test
+    void withTheClerkOffOrNothingAskedThereIsNoClerkJob() {
+        findingForAPerson0336();
+        DocumentPackage off = submittedCase(1);
+        service.plan(trigger(off));
+        runAll(PipelineStage.TEXT);
+        runAll(PipelineStage.FIND);
+        assertEquals(0, count(off, PipelineStage.CLERK), "switch off (no clerk): as before");
+        assertEquals(1, count(off, PipelineStage.REDACT), "the checks before review, as before");
+
+        onFind = document -> { };
+        List<String> calls = new CopyOnWriteArrayList<>();
+        service.withClerk(clerk0336(calls, new CopyOnWriteArrayList<>()));
+        DocumentPackage nothing = submittedCase(1);
+        service.plan(trigger(nothing));
+        runAll(PipelineStage.TEXT);
+        runAll(PipelineStage.FIND);
+        assertEquals(0, count(nothing, PipelineStage.CLERK), "nothing for a person: no CLERK job");
+        assertEquals(1, count(nothing, PipelineStage.REDACT));
+        assertTrue(calls.isEmpty());
+    }
+
     // Task 0313 (a): the case gate and the business holds. Keyed fingerprints from platform-core's own test keys.
     private static final com.documentplatform.crypto.testkit.InMemoryKeyService KEYS_0313 =
             new com.documentplatform.crypto.testkit.InMemoryKeyService().createKeysOnDemand();

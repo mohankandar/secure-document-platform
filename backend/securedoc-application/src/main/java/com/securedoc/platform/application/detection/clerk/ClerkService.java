@@ -51,10 +51,12 @@ public final class ClerkService {
 
     /**
      * The findings the product would send to a person: DETECTED, with a box, a reason for a person on their placement,
-     * and not a page to check.
+     * not a page to check, and never one of the final check's or the second check's (the net is never the clerk's).
      */
     public static boolean asked(Finding f) {
+        String detector = f.detectorSource() == null ? "" : f.detectorSource().detectorName();
         return f.status() == FindingStatus.DETECTED && f.entityType() != EntityType.UNREAD_PAGE
+                && !detector.startsWith("final-check") && !detector.startsWith("second-check")
                 && f.location() != null && f.location().hasBoundingBox()
                 && f.placement() != null && f.placement().reason() != null && !f.placement().reason().isBlank();
     }

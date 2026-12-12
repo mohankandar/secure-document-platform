@@ -1708,7 +1708,15 @@ public class ApplicationServiceConfig {
             org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.port.out.CaseKindsListVersion>
                     caseKindsListVersion,
             @org.springframework.beans.factory.annotation.Value(
-                    "${securedoc.detection.evidence-record.enabled:false}") boolean evidenceRecord) {
+                    "${securedoc.detection.evidence-record.enabled:false}") boolean evidenceRecord,
+            @org.springframework.beans.factory.annotation.Value(
+                    "${securedoc.detection.clerk.enabled:false}") boolean clerkOn,
+            @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.detection.ownlabel.MrzCheckSetting.OCR_TOLERANT_VALUE)
+            boolean mrzOcrTolerant,
+            @org.springframework.beans.factory.annotation.Value("${securedoc.ai.vision.timeout-seconds:180}") int visionTimeoutSeconds,
+            TextExtractionPort textExtractionPort,
+            com.securedoc.platform.application.port.out.PageImagePort pageImagePort) {
         // Task 0049: page batches. A page count that cannot be told means one job, whose step reports the problem.
         var batching = new com.securedoc.platform.application.processing.service.StagedProcessingService.PageBatching(
                 tenant -> tenantRedactionPolicyRepository.findByTenantId(tenant)
@@ -1754,7 +1762,26 @@ public class ApplicationServiceConfig {
                         : null)
                 // Task 0317: the kinds list version that searched each case (changelog 119), in both switch positions.
                 .withKindsListVersion(caseKindsListVersion.getIfAvailable(),
-                        com.securedoc.platform.domain.kinds.KindsList.builtIn().version());
+                        com.securedoc.platform.domain.kinds.KindsList.builtIn().version())
+                // Task 0336: the clerk, only with its switch on (internal, off by default).
+                .withClerk(clerkOn ? clerkStep(findingRepository, artifactRepository, storagePort, textExtractionPort,
+                        pageImagePort, tenantRedactionPolicyRepository, ai, visionUrl, visionModel, visionTimeoutSeconds,
+                        mrzOcrTolerant) : null);
+    }
+
+    /**
+     * Task 0336: the clerk on the vision server (its link and model, as the vision model's), asked with profile
+     * {@code clerk-profile-1}; local only when the pin option is on.
+     */
+    static com.securedoc.platform.application.detection.clerk.ClerkStep clerkStep(FindingRepository findings,
+            ArtifactRepository artifacts, StoragePort storage, TextExtractionPort text,
+            com.securedoc.platform.application.port.out.PageImagePort images, TenantRedactionPolicyRepository policies,
+            AiRuntimeProperties ai, String visionUrl, String visionModel, int timeoutSeconds, boolean mrzOcrTolerant) {
+        var adapter = new com.securedoc.platform.ai.analysis.ClerkModelAdapter(visionLink(visionUrl, ai), visionModel,
+                ai.getApiKey(), Duration.ofSeconds(Math.max(1, timeoutSeconds)), ai.isPinEnabled())
+                .withReasoningEffort(ai.getReasoningEffort());
+        return new com.securedoc.platform.application.detection.clerk.ClerkStep(findings, artifacts, storage, text,
+                images, adapter, policies, mrzOcrTolerant, java.time.Clock.systemDefaultZone());
     }
 
     /**

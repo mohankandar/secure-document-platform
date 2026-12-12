@@ -70,6 +70,14 @@ class ClerkServiceTest {
         noBox.applyPlacement(FindingPlacement.forPerson(FindingPlacement.Reader.PDF_TEXT, FindingPlacement.Method.PATTERN,
                 FindingPlacement.How.READER_WORDS, "NO_LABEL"));
         assertFalse(ClerkService.asked(noBox), "an unplaced item stays with a person");
+        for (String net : List.of("final-check", "final-check-wide", "second-check")) {
+            Finding f = Finding.create(TenantId.generate(), DocumentId.generate(), EntityType.SSN,
+                    FindingLocation.withBounds(1, 20, 31, FindingLocation.BoundingBox.of(0.1, 0.1, 0.2, 0.02)),
+                    Confidence.of(0.7), DetectorSource.of(net, "1"));
+            f.applyPlacement(FindingPlacement.forPerson(FindingPlacement.Reader.PDF_TEXT, FindingPlacement.Method.CHECK,
+                    FindingPlacement.How.READER_WORDS, "SHAPE_NEAR_KIND_WORD"));
+            assertFalse(ClerkService.asked(f), "the net's finding is never the clerk's: " + net);
+        }
     }
 
     @Test

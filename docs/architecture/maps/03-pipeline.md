@@ -13,7 +13,8 @@ Paths are relative to `/tmp/sdp`. Short prefixes used below:
 
 - A case (package) is not worked on in one go. It is cut into small **jobs** kept in one database table, `pipeline_jobs`.
 - Each document gets a **TEXT** job (read the text, OCR if needed), then a **FIND** job (find sensitive data), sometimes
-  **VISION** jobs (one per page the vision model must read), then a **REDACT** job (black out and check).
+  **VISION** jobs (one per page the vision model must read), with the clerk on (task 0336) one **CLERK** job (ask the
+  clerk about the items for a person), then a **REDACT** job (black out and check).
 - When every document of a case is redacted, the case gets one **EXPORT** job (send the case to its master
   destination). Split documents get **SPLIT_EXPORT** jobs (one per split delivery). Since task 0312, when a rule with
   "Also send to the document store" cut splits in a cycle, routing queues one **SPLIT_STORE_EXPORT** job for the case
@@ -82,6 +83,15 @@ Paths are relative to `/tmp/sdp`. Short prefixes used below:
    - REDACT → `RedactDocumentUseCase.checkBeforeReview` `:740` (task 0119) or `execute` `:745`.
 8. On a lost claim the files the step stored are deleted (`deleteStored` `:796`), nothing counts (`ClaimLost` `:1038`).
 9. After a saved step: `gateSafely` → `gate` `:808`, `:822` (Flow C).
+
+### Flow B2: the CLERK stage (task 0336, switch `securedoc.detection.clerk.enabled`, default off)
+- `ApplicationServiceConfig.stagedProcessingService` (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java`) builds a `ClerkStep` with a `ClerkModelAdapter` on the vision server only when the switch is on (`withClerk`); STARTUP_SETTINGS says `clerk=on|off clerkProfile=clerk-profile-1`.
+- Queued by `StagedProcessingService.queueClerkIfAsked` (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/StagedProcessingService.java`) when a document's search is gathered (`completeFromBatches`, or the whole-document `find`) and it has asked items; one per document.
+- Runs as VISION: an AI stage (claims refused during an AI outage), the model asked by `askClerk` outside the transaction (a failure logs `CLERK_NOT_ASKED` and leaves every item with a person), then `clerk` applies in the step's transaction (`CLERK_OFF`, `ALREADY_FAILED`, `NOT_ASKED`, `ASKED_n`).
+- Workers: `StageJobWorkers` starts a fixed pool of `CLERK_WORKERS` (2) only when the clerk is on (`submitFixed`, not driven by the capacity settings).
+- The case gate waits while any CLERK job of the case is open (`decide`, after the reading/finding check). Processing stage shown: SENSITIVE_DETECTION.
+- Not shown in the queue view's stage order, PIPELINE_STATUS's stage counts or the capacity settings; the lease adapter's and trial report's stage lists also leave it out (as VISION: a case with a CLERK job always has TEXT and FIND jobs).
+- Changelog 124 adds 'CLERK' to `ck_pipeline_jobs_stage` (database map).
 
 ### Flow C: the case gate (Review / approval / export)
 1. `gate` `APP/.../StagedProcessingService.java:872`: new transaction, `lockCaseGate` (`pg_advisory_xact_lock` `INF/pipeline/JdbcPipelineJobRepository.java:546-551`), `decide` `StagedProcessingService.java:922`.

@@ -60,6 +60,15 @@ public class StageJobWorkers {
     public StageJobWorkers(StagedProcessingService service,
                            @Value("${securedoc.logging.node-id:unknown}") String nodeId,
                            ProcessingCapacity capacity) {
+        this(service, nodeId, capacity, CLERK_WORKERS);
+    }
+
+    /** Task 0336: the clerk's workers (only while the clerk is on); the AI request limit bounds what they ask at once. */
+    static final int CLERK_WORKERS = 2;
+    private final int clerkWorkers;
+
+    StageJobWorkers(StagedProcessingService service, String nodeId, ProcessingCapacity capacity, int clerkWorkers) {
+        this.clerkWorkers = Math.max(1, clerkWorkers);
         this.capacity = capacity;
         this.service = service;
         this.nodeId = nodeId == null || nodeId.isBlank() ? "unknown" : nodeId.trim();
@@ -82,6 +91,7 @@ public class StageJobWorkers {
         submit(PipelineStage.TEXT, settings.textWorkers(), instance);
         submit(PipelineStage.FIND, settings.findWorkers(), instance);
         submit(PipelineStage.VISION, settings.visionWorkers(), instance);
+        if (service.clerkOn()) submitFixed(PipelineStage.CLERK, clerkWorkers, instance);
         submit(PipelineStage.REDACT, settings.redactWorkers(), instance);
         long every = settings.pollInterval().toMillis();
         timers.scheduleWithFixedDelay(this::sweep, every, every, TimeUnit.MILLISECONDS);
@@ -97,6 +107,15 @@ public class StageJobWorkers {
         workers.add(pool);
         if (capacity == null) pool.set(count);
         else capacity.drive(stage, pool);
+    }
+
+    /** Task 0336: a pool of a fixed size, not driven by the capacity (the clerk is off by default and internal). */
+    private void submitFixed(PipelineStage stage, int count, String instance) {
+        String name = stage.name().toLowerCase(java.util.Locale.ROOT);
+        ElasticWorkers pool = new ElasticWorkers("stage-" + name, nodeId + "/" + name, instance,
+                service.settings().pollInterval().toMillis(), (owner, started) -> turn(stage, owner, started));
+        workers.add(pool);
+        pool.set(count);
     }
 
     @PreDestroy

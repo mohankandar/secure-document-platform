@@ -108,7 +108,7 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
 
     /** The stages this service runs. */
     public static final Set<PipelineStage> STAGES = EnumSet.of(PipelineStage.TEXT, PipelineStage.FIND,
-            PipelineStage.VISION, PipelineStage.REDACT);
+            PipelineStage.VISION, PipelineStage.CLERK, PipelineStage.REDACT);
     private static final Set<PipelineStage> SEARCH = EnumSet.of(PipelineStage.FIND, PipelineStage.VISION);
     private static final Set<PackageStatus> OPEN = EnumSet.of(PackageStatus.PROCESSING, PackageStatus.PENDING_REVIEW,
             PackageStatus.IN_REVIEW);
@@ -429,7 +429,23 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
     private AiServerOutage aiOutage = AiServerOutage.never();
     /** Task 0116: the stages that use the AI servers (REDACT: the final and second checks). */
     private static final Set<PipelineStage> AI_STAGES = EnumSet.of(PipelineStage.FIND, PipelineStage.VISION,
-            PipelineStage.REDACT);
+            PipelineStage.CLERK, PipelineStage.REDACT);
+
+    /**
+     * Task 0336: the clerk (switch {@code securedoc.detection.clerk.enabled}); null while it is off, and then no CLERK
+     * job is ever queued.
+     */
+    private com.securedoc.platform.application.detection.clerk.ClerkJob clerk;
+
+    public StagedProcessingService withClerk(com.securedoc.platform.application.detection.clerk.ClerkJob step) {
+        this.clerk = step;
+        return this;
+    }
+
+    /** Whether the clerk is on (its workers start only then). */
+    public boolean clerkOn() {
+        return clerk != null;
+    }
 
     /** Task 0313 (a): lets go of the case's business holds at the gate; null while the switch is off or without keys. */
     private com.securedoc.platform.application.detection.service.CaseBusinessNumbers businessNumbers;
@@ -651,11 +667,13 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
         List<ArtifactStorageReference> discarded = new ArrayList<>();
         if (job.stage() == PipelineStage.FIND && job.isPageBatch()) prepareFind(job, correlationId);
         VisionPageResult visionPage = job.stage() == PipelineStage.VISION ? readVisionPage(job, correlationId) : null;
+        com.securedoc.platform.application.detection.clerk.ClerkStep.Prepared clerkAnswers =
+                job.stage() == PipelineStage.CLERK ? askClerk(job) : null;
         // Task 0116: the page was not read because the AI servers are down: the job waits, it is not this page's.
         if (AiServerOutage.outageKind(visionPage) && aiOutage.confirms()) return waitForAiServers(job, correlationId);
         try {
             transactions.inNewTransaction(() -> StagedStepScope.tracking(stored, discarded, () -> {
-                runStep(job, correlationId, visionPage);
+                runStep(job, correlationId, visionPage, clerkAnswers);
                 return null;
             }));
             // Saved: the batch results this step gathered are no longer needed.
@@ -750,7 +768,26 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
         return DetectSensitiveDataCommand.of(job.documentId(), job.packageId(), job.tenantId(), correlationId);
     }
 
-    private void runStep(PipelineJob job, CorrelationId correlationId, VisionPageResult visionPage) {
+    /**
+     * Task 0336: the clerk asked outside any transaction (as a vision page is read); null when there is nothing to ask
+     * or it failed (the items then stay with a person).
+     */
+    private com.securedoc.platform.application.detection.clerk.ClerkStep.Prepared askClerk(PipelineJob job) {
+        try {
+            if (clerk == null || !jobs.claimIsCurrent(job.id(), job.claimToken())) return null;
+            boolean open = packageRepository.findByIdAndTenantId(job.packageId(), job.tenantId())
+                    .map(pkg -> OPEN.contains(pkg.status())).orElse(false);
+            return open ? clerk.ask(job.tenantId(), job.documentId()) : null;
+        } catch (RuntimeException failure) {
+            if (Thread.currentThread().isInterrupted()) throw failure;
+            log.warn("CLERK_NOT_ASKED job={} package={} type={}", job.id(), job.packageId(),
+                    failure.getClass().getSimpleName());
+            return null;
+        }
+    }
+
+    private void runStep(PipelineJob job, CorrelationId correlationId, VisionPageResult visionPage,
+                         com.securedoc.platform.application.detection.clerk.ClerkStep.Prepared clerkAnswers) {
         if (!jobs.claimIsCurrent(job.id(), job.claimToken())) throw new ClaimLost();
         DocumentPackage pkg = packageRepository.findByIdAndTenantId(job.packageId(), job.tenantId()).orElse(null);
         if (pkg == null || !OPEN.contains(pkg.status())) {
@@ -770,6 +807,7 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
                 case TEXT -> text(job, document, correlationId);
                 case FIND -> find(job, document, correlationId);
                 case VISION -> vision(job, document, correlationId, visionPage);
+                case CLERK -> clerk(job, document, clerkAnswers);
                 case REDACT -> redact(job, document, correlationId);
                 default -> throw new IllegalStateException("Not a staged processing stage: " + job.stage());
             };
@@ -908,6 +946,7 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
         try {
             if (!job.isPageBatch()) {
                 detectSensitiveData.execute(wholeDocument(job, correlationId));
+                queueClerkIfAsked(job, correlationId);
             } else {
                 detectSensitiveData.detectBatch(command(job, correlationId));
                 completeIfLast(job, correlationId);
@@ -936,6 +975,32 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
         if (search.isEmpty()) return;
         detectSensitiveData.completeFromBatches(wholeDocument(job, correlationId),
                 batchesOf(search, PipelineStage.FIND), batchesOf(search, PipelineStage.VISION));
+        queueClerkIfAsked(job, correlationId);
+    }
+
+    /**
+     * Task 0336: with the clerk on, a document whose search is gathered and that has items for a person gets one CLERK
+     * job (in the gathering's transaction, so it is saved with the result). The case's gate waits for it.
+     */
+    private void queueClerkIfAsked(PipelineJob job, CorrelationId correlationId) {
+        if (clerk == null || !clerk.hasAskedItems(job.tenantId(), job.documentId())) return;
+        if (hasJob(jobs.findByTenantIdAndPackageId(job.tenantId(), job.packageId()), PipelineStage.CLERK,
+                job.documentId(), job.exportCycle())) return;
+        queue(PipelineStage.CLERK, job.tenantId(), job.packageId(), job.documentId(), job.exportCycle(), correlationId,
+                false);
+    }
+
+    /**
+     * CLERK (task 0336): the clerk's answers decided by our rules, in this transaction. Never clears a page, never
+     * removes a cover, never touches the final check's findings; without answers nothing changes.
+     */
+    private String clerk(PipelineJob job, Document document,
+                         com.securedoc.platform.application.detection.clerk.ClerkStep.Prepared answers) {
+        if (clerk == null) return "CLERK_OFF";
+        if (document.status() == DocumentStatus.FAILED) return "ALREADY_" + document.status();
+        if (answers == null) return "NOT_ASKED";
+        var counts = clerk.apply(job.tenantId(), job.documentId(), answers);
+        return "ASKED_" + counts.asked();
     }
 
     /** REDACT: the document is redacted with its safety check and the final check (task 0044), as inline. */
@@ -1097,6 +1162,8 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
                         || document.status() == DocumentStatus.EXTRACTING
                         || document.status() == DocumentStatus.DETECTING);
         if (stillReadingOrFinding) return;
+        // Task 0336: a document's clerk is part of its search: the gate waits for its open CLERK job.
+        if (caseJobs.stream().anyMatch(job -> job.stage() == PipelineStage.CLERK && job.status().open())) return;
         boolean anyFailed = documents.stream().anyMatch(document -> document.status() == DocumentStatus.FAILED);
         // Task 0313 (a): before the case goes to Review or is redacted, a business hold whose digits are no other SSN or
         // ITIN finding of the case is let go (only while the case is still processing; a person's case is never touched).
@@ -1252,7 +1319,7 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
     private static ProcessingStage processingStage(PipelineStage stage) {
         return switch (stage) {
             case TEXT -> ProcessingStage.TEXT_EXTRACTION;
-            case FIND, VISION -> ProcessingStage.SENSITIVE_DETECTION;
+            case FIND, VISION, CLERK -> ProcessingStage.SENSITIVE_DETECTION;
             case REDACT -> ProcessingStage.REDACTION;
             default -> ProcessingStage.DOCUMENT_PROCESSING;
         };
