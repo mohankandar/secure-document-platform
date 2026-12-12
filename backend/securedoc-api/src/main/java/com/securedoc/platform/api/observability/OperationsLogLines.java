@@ -110,8 +110,9 @@ public class OperationsLogLines {
                 // Task 0325: a date of birth takes its label only from its own place (default off).
                 + " dateOfBirthPlace=" + onOff(environment.getProperty(
                         "securedoc.detection.date-of-birth-place.enabled", "false"))
-                // Task 0317: the rules read their kind facts from the kinds list (default off); the list's version.
-                + " kindsList=" + onOff(environment.getProperty("securedoc.detection.kinds-list.enabled", "false"))
+                // Task 0317: the rules read their kind facts from the kinds list; the list's version. Task 0334: on by default.
+                + " kindsList=" + onOff(environment.getProperty(com.securedoc.platform.domain.kinds.KindsList.SWITCH,
+                        com.securedoc.platform.domain.kinds.KindsList.ON_UNLESS_SET))
                 + "/" + kindsListVersion()
                 + " evidenceRecord=" + onOff(environment.getProperty("securedoc.detection.evidence-record.enabled", "false"))
                 // Task 0316 (LV-077): pages read clean before review and unchanged are not read again (default off).

@@ -37,6 +37,16 @@ public final class KindsList {
 
     public static final String RESOURCE = "detection/kinds/kinds.properties";
 
+    /** The kinds-list switch (task 0317). */
+    public static final String SWITCH = "securedoc.detection.kinds-list.enabled";
+
+    /**
+     * Task 0334 (design chat 11 Dec 23:35, owner 9 Dec 16:14): the switch is on unless an install sets it off, so a new
+     * entity starts from the list's suggested settings (the owner's list). The one place this default is written: every
+     * reader of the switch uses {@code "${" + SWITCH + ":" + ON_UNLESS_SET + "}"} or this value.
+     */
+    public static final String ON_UNLESS_SET = "true";
+
     /** Whose a value is, where that matters (design §8: the case's people slot fills it later). */
     public enum Whose { PERSON, COMPANY, EITHER }
 
