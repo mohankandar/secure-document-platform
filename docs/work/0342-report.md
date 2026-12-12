@@ -78,6 +78,12 @@ R18 needs fields read **from the pages as the source**, set **per watched folder
 6. **Order in the pipeline.** Field values would be read after the pages are read (text and OCR), but detection and its own-case-values cover use them **during** detection. A case reading its fields from its pages needs them either before detection or without them there.
 7. **Tests and the answer key.** The 58/58 key holds expected **outcomes of a check**, not expected **read values with places**. A key for R18 needs, per case, each field's value and its page and place, including cases with no value or two values. Per the owner's rule (proof of concept before integration), a scripted proof on named cases with a pass bar should come before anything is built in.
 
+## The owner's decision (13:58, through the design chat 13:59)
+
+- **Build after January.** Nothing is built now. This gap list is the starting design.
+- **Once proven, a field read from the pages may be used without a person**, for example when two pages agree and the label and shape match. Otherwise a person is asked. This answers point 5's open question.
+- Until then, nothing is added at intake that makes R18 harder: fields stay data per folder.
+
 ## What is already reusable
 
 - `OwnPlace` (label → value after or under it) and `LooseValues` (separators, look-alikes) for numbers and ids.
