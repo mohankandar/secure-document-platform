@@ -102,7 +102,7 @@ export default function TriggerFileSettings({ connectionId }: { connectionId: st
     try {
       const found = await apiClient.discoverTriggerMapping(connectionId, base64);
       setDiscovery(found);
-      setDraft(applyDiscovery(current, found, fields.data ?? []));
+      setDraft(applyDiscovery(current, found, fields.data ?? [], file?.name));
       setPriorityText(null); setLevelText(null); setResult(null);
       toast(discoveryLine(found));
     } catch (e) {

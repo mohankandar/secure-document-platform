@@ -1,6 +1,7 @@
 package com.securedoc.platform.infrastructure.redaction;
 
 import com.securedoc.platform.application.port.out.PdfRedactionPort.RedactionTarget;
+import com.securedoc.platform.infrastructure.routing.PdfRoutingMarkerDetectionAdapter;
 import org.apache.pdfbox.contentstream.operator.Operator;
 import org.apache.pdfbox.cos.COSName;
 import org.apache.pdfbox.pdmodel.PDDocument;
@@ -26,6 +27,9 @@ import java.util.Map;
  * <p>It is a drawing, not text: strokes of a small alphabet of its own, so nothing is added to what can be searched, copied
  * or read, and every server draws the same. It is clipped out of every redaction box (a little wider than the box), so it
  * never covers one, whatever the boxes overlap. It is half see-through, so the page under it stays readable.
+ *
+ * <p>Task 0326 (F2): it also keeps off the two places a routing marker is looked for (top right and bottom left of the
+ * page as shown), so a barcode or QR code there is never crossed by the mark.
  */
 public final class NonProductionMark {
 
@@ -74,6 +78,7 @@ public final class NonProductionMark {
                 true, false)) {
             content.saveGraphicsState();
             for (RedactionTarget target : targets) keepOff(content, shown, target);
+            keepOffScanRegions(content, shown, rotation);
             PDExtendedGraphicsState seeThrough = new PDExtendedGraphicsState();
             seeThrough.setStrokingAlphaConstant(0.3f);
             content.setGraphicsStateParameters(seeThrough);
@@ -110,6 +115,41 @@ public final class NonProductionMark {
                 shown.getHeight() + 2000);
         content.addRect(left, bottom, (float) (target.width() * shown.getWidth()) + 2 * KEEP_OFF_BOX_POINTS,
                 (float) (target.height() * shown.getHeight()) + 2 * KEEP_OFF_BOX_POINTS);
+        content.clipEvenOdd();
+    }
+
+    /** Task 0326: the routing scan regions, as the routing scan sees the page (turned by its rotation). */
+    private static void keepOffScanRegions(PDPageContentStream content, PDRectangle shown, int rotation) throws IOException {
+        double w = PdfRoutingMarkerDetectionAdapter.REGION_WIDTH;
+        double h = PdfRoutingMarkerDetectionAdapter.REGION_HEIGHT;
+        keepOffShown(content, shown, rotation, 1 - w, 0, w, h);
+        keepOffShown(content, shown, rotation, 0, 1 - h, w, h);
+    }
+
+    /**
+     * Nothing is drawn inside an area given as shares of the page as shown, from its top left ({@code left}, {@code top},
+     * {@code width}, {@code height}), mapped back to the page's own space for its rotation.
+     */
+    static float[] shownToPage(PDRectangle shown, int rotation, double left, double top, double width, double height) {
+        float pw = shown.getWidth();
+        float ph = shown.getHeight();
+        float x0 = shown.getLowerLeftX();
+        float y0 = shown.getLowerLeftY();
+        return switch (rotation) {
+            case 90 -> new float[] {(float) (x0 + top * pw), (float) (y0 + left * ph), (float) (height * pw), (float) (width * ph)};
+            case 180 -> new float[] {(float) (x0 + (1 - left - width) * pw), (float) (y0 + top * ph), (float) (width * pw), (float) (height * ph)};
+            case 270 -> new float[] {(float) (x0 + (1 - top - height) * pw), (float) (y0 + (1 - left - width) * ph), (float) (height * pw), (float) (width * ph)};
+            default -> new float[] {(float) (x0 + left * pw), (float) (y0 + (1 - top - height) * ph), (float) (width * pw), (float) (height * ph)};
+        };
+    }
+
+    private static void keepOffShown(PDPageContentStream content, PDRectangle shown, int rotation, double left, double top,
+            double width, double height) throws IOException {
+        float[] r = shownToPage(shown, rotation, left, top, width, height);
+        content.addRect(shown.getLowerLeftX() - 1000, shown.getLowerLeftY() - 1000, shown.getWidth() + 2000,
+                shown.getHeight() + 2000);
+        content.addRect(r[0] - KEEP_OFF_BOX_POINTS, r[1] - KEEP_OFF_BOX_POINTS, r[2] + 2 * KEEP_OFF_BOX_POINTS,
+                r[3] + 2 * KEEP_OFF_BOX_POINTS);
         content.clipEvenOdd();
     }
 

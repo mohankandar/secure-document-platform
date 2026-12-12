@@ -2,22 +2,25 @@
 # kinds sorted, comma-separated; empty = the label of something else), in its order. Task0317LabelTablesTest checks
 # that the tables read from the language pack give the same phrases, kinds and order.
 # Round 13 (merge with next): the four captions task 0302 added in code after this file was written are added to it.
+# Task 0325 (c): the 40 transaction-date phrases (signing, sale, purchase, payment, transaction, contract dates) added as other labels in the en, es, pt, de and nl packs.
 social security number or itin	ITIN,SSN
+fecha de entrada en vigor	
+social security account number	ITIN,SSN
 numero de seguro social	ITIN,SSN
 número de seguro social	ITIN,SSN
-social security account number	ITIN,SSN
 individual taxpayer identification number	ITIN
 numero de identificacion patronal	EIN
 número de identificación patronal	EIN
 documento nacional de identidad	NATIONAL_ID_NUMBER
+fecha de la firma	
 social security number	ITIN,SSN
 social security no	ITIN,SSN
 ssn or itin	ITIN,SSN
 itin or ssn	ITIN,SSN
 social security account	ITIN,SSN
 date of birth	DATE_OF_BIRTH
-fecha de nacimiento	DATE_OF_BIRTH
 dt of birth	DATE_OF_BIRTH
+fecha de nacimiento	DATE_OF_BIRTH
 credit card number	CREDIT_CARD_NUMBER
 debit card number	CREDIT_CARD_NUMBER
 numero de tarjeta	CREDIT_CARD_NUMBER
@@ -28,10 +31,10 @@ puntaje de crédito	CREDIT_SCORE
 puntuacion de credito	CREDIT_SCORE
 puntuación de crédito	CREDIT_SCORE
 numero de ruta	BANK_ROUTING_NUMBER
-numero de cuenta	BANK_ACCOUNT_NUMBER
-número de cuenta	BANK_ACCOUNT_NUMBER
 demand deposit account	BANK_ACCOUNT_NUMBER
 account to draft	BANK_ACCOUNT_NUMBER
+numero de cuenta	BANK_ACCOUNT_NUMBER
+número de cuenta	BANK_ACCOUNT_NUMBER
 individual taxpayer identification	ITIN
 individual taxpayer id	ITIN
 indiv taxpayer id	ITIN
@@ -45,9 +48,9 @@ passport card no	PASSPORT_NUMBER
 passport card number	PASSPORT_NUMBER
 card security code	CVV
 card verification code	CVV
+card verification value	CVV
 codigo de seguridad	CVV
 código de seguridad	CVV
-card verification value	CVV
 personal identification number	PIN
 national id number	NATIONAL_ID_NUMBER
 national id no	NATIONAL_ID_NUMBER
@@ -67,10 +70,31 @@ professional license number
 contractor license number	
 business licence number	
 employer state id	
+date of sale	
+date of purchase	
+fecha de venta	
+fecha de firma	
+fecha de compra	
+fecha de pago	
+fecha de transaccion	
+fecha del contrato	
+data da venda	
+data de venda	
+data de assinatura	
+data da assinatura	
+data da compra	
+data do pagamento	
+data de pagamento	
+data da transacao	
+data do contrato	
+datum der unterschrift	
+datum des vertrags	
+datum van verkoop	
+datum van ondertekening	
 social security	ITIN,SSN
 soc sec	ITIN,SSN
-seguro social	ITIN,SSN
 social sec	ITIN,SSN
+seguro social	ITIN,SSN
 dateof birth	DATE_OF_BIRTH
 date ofbirth	DATE_OF_BIRTH
 birth date	DATE_OF_BIRTH
@@ -170,6 +194,11 @@ business license
 license plate	
 date signed	
 signature date	
+signing date	
+sale date	
+purchase date	
+transaction date	
+contract date	
 effective date	
 statement date	
 payment date	
@@ -199,11 +228,11 @@ birthday	DATE_OF_BIRTH
 b-date	DATE_OF_BIRTH
 b'date	DATE_OF_BIRTH
 bdate	DATE_OF_BIRTH
+d/o/b	DATE_OF_BIRTH
+d-o-b	DATE_OF_BIRTH
 f.nac	DATE_OF_BIRTH
 nacido	DATE_OF_BIRTH
 nacida	DATE_OF_BIRTH
-d/o/b	DATE_OF_BIRTH
-d-o-b	DATE_OF_BIRTH
 card	CREDIT_CARD_NUMBER
 cc	CREDIT_CARD_NUMBER
 pan	CREDIT_CARD_NUMBER
@@ -211,10 +240,10 @@ visa	CREDIT_CARD_NUMBER
 mastercard	CREDIT_CARD_NUMBER
 amex	CREDIT_CARD_NUMBER
 discover	CREDIT_CARD_NUMBER
-tarjeta	CREDIT_CARD_NUMBER
 visa/mc	CREDIT_CARD_NUMBER
 visa/mastercard	CREDIT_CARD_NUMBER
 mc	CREDIT_CARD_NUMBER
+tarjeta	CREDIT_CARD_NUMBER
 fico	CREDIT_SCORE
 vantagescore	CREDIT_SCORE
 beacon	CREDIT_SCORE
@@ -224,19 +253,19 @@ aba	BANK_ROUTING_NUMBER
 rtn	BANK_ROUTING_NUMBER
 r/t	BANK_ROUTING_NUMBER
 routing/transit	BANK_ROUTING_NUMBER
-ruta	BANK_ROUTING_NUMBER
 aba/routing	BANK_ROUTING_NUMBER
 routing/aba	BANK_ROUTING_NUMBER
 transit/routing	BANK_ROUTING_NUMBER
 transit	BANK_ROUTING_NUMBER
+ruta	BANK_ROUTING_NUMBER
 account	BANK_ACCOUNT_NUMBER
 acct	BANK_ACCOUNT_NUMBER
 acc	BANK_ACCOUNT_NUMBER
 a/c	BANK_ACCOUNT_NUMBER
 checking	BANK_ACCOUNT_NUMBER
 savings	BANK_ACCOUNT_NUMBER
-cuenta	BANK_ACCOUNT_NUMBER
 dda	BANK_ACCOUNT_NUMBER
+cuenta	BANK_ACCOUNT_NUMBER
 itin	ITIN
 ein	EIN
 fein	EIN
@@ -256,9 +285,9 @@ licence-number	DRIVERS_LICENSE_NUMBER
 4dlic	DRIVERS_LICENSE_NUMBER
 dli	DRIVERS_LICENSE_NUMBER
 passport	PASSPORT_NUMBER
-pasaporte	PASSPORT_NUMBER
 pp	PASSPORT_NUMBER
 ppt	PASSPORT_NUMBER
+pasaporte	PASSPORT_NUMBER
 cvv	CVV
 cwv	CVV
 cvv2	CVV
@@ -275,14 +304,14 @@ nip	PIN
 dni	NATIONAL_ID_NUMBER
 nie	NATIONAL_ID_NUMBER
 curp	NATIONAL_ID_NUMBER
-bsn	NATIONAL_ID_NUMBER
-personalausweis	NATIONAL_ID_NUMBER
-personalausweisnummer	NATIONAL_ID_NUMBER
 cedula	NATIONAL_ID_NUMBER
 cédula	NATIONAL_ID_NUMBER
-ausweisnummer	NATIONAL_ID_NUMBER
-documentnummer	NATIONAL_ID_NUMBER
 cic	NATIONAL_ID_NUMBER
+personalausweis	NATIONAL_ID_NUMBER
+personalausweisnummer	NATIONAL_ID_NUMBER
+ausweisnummer	NATIONAL_ID_NUMBER
+bsn	NATIONAL_ID_NUMBER
+documentnummer	NATIONAL_ID_NUMBER
 ref	
 reference	
 trans	
@@ -360,3 +389,15 @@ sex
 eyes	
 hgt	
 wgt	
+verkaufsdatum	
+unterschriftsdatum	
+kaufdatum	
+zahlungsdatum	
+transaktionsdatum	
+vertragsdatum	
+verkoopdatum	
+ondertekeningsdatum	
+aankoopdatum	
+betaaldatum	
+transactiedatum	
+contractdatum	

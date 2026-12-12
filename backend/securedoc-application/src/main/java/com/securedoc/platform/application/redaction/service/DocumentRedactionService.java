@@ -227,6 +227,49 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
         return this;
     }
 
+    private com.securedoc.platform.application.port.out.TurnedLinesPort turnedLines;
+
+    /**
+     * Task 0328 (R1/R3; design chat 10 Dec 09:40): the turned lines of the original's covered pages, read as the final
+     * check reads a burned page; a turned run equal to a value covered on its page is covered too. Null (the switch
+     * {@code securedoc.redaction.turned-line-copies.enabled} off, the default): nothing is read or added, as before.
+     */
+    public DocumentRedactionService withTurnedLines(com.securedoc.platform.application.port.out.TurnedLinesPort port) {
+        this.turnedLines = port;
+        return this;
+    }
+
+    /**
+     * Task 0328: {@code targets} and a cover over each turned run equal to a value covered on its page. Only pages with
+     * a covered value are read. A reading that fails adds nothing (the final check still reads the finished page).
+     */
+    private List<RedactionTarget> withTurnedLineCopies(Artifact original, List<RedactionTarget> targets,
+                                                       java.util.Map<Finding, FoundValue> values,
+                                                       RedactDocumentCommand command, String moment) {
+        if (turnedLines == null || targets.isEmpty() || values.isEmpty()) return targets;
+        java.util.Map<Integer, java.util.Set<String>> byPage = new java.util.TreeMap<>();
+        values.forEach((finding, value) -> byPage.computeIfAbsent(finding.location().pageNumber(),
+                k -> new java.util.HashSet<>()).add(value.raw()));
+        long started = System.nanoTime();
+        java.util.Map<Integer, List<List<com.securedoc.platform.application.port.out.TurnedLinesPort.Word>>> lines;
+        try (InputStream in = storagePort.retrieve(original.storageReference())) {
+            lines = turnedLines.turnedLines(in, byPage.keySet());
+        } catch (Exception failure) {
+            if (Thread.currentThread().isInterrupted()) throw new IllegalStateException("Interrupted", failure);
+            log.warn("TURNED_LINE_COPIES_NOT_READ document={} package={} moment={} type={}", command.documentId(),
+                    command.packageId(), moment, failure.getClass().getSimpleName());
+            return targets;
+        }
+        List<RedactionTarget> added = TurnedLineCopies.covers(lines, byPage, targets);
+        log.info("TURNED_LINE_COPIES document={} package={} moment={} pagesRead={} pagesWithTurnedLines={} added={} durationMs={}",
+                command.documentId(), command.packageId(), moment, byPage.size(), lines.size(), added.size(),
+                (System.nanoTime() - started) / 1_000_000);
+        if (added.isEmpty()) return targets;
+        List<RedactionTarget> all = new ArrayList<>(targets);
+        all.addAll(added);
+        return List.copyOf(all);
+    }
+
     private com.securedoc.platform.application.port.out.AuditQueryPort personDecisions;
 
     /** Task 0119: where the decisions a person made in Review are read from (the audit trail). */
@@ -299,8 +342,10 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
                         != com.securedoc.platform.domain.finding.EntityType.UNREAD_PAGE)).toList();
         List<Finding> placed = proposed.stream().filter(f -> f.location().hasBoundingBox()).toList();
         java.util.Map<Finding, FoundValue> placedValues = readFoundValues(original, placed);
-        List<RedactionTarget> targets = withCoveredCharacters(placed,
-                keepLastFour(placed, buildRedactionTargets(placed), placedValues), placedValues);
+        // Task 0328: and the turned copies of the values as proposed.
+        List<RedactionTarget> targets = withTurnedLineCopies(original, withCoveredCharacters(placed,
+                keepLastFour(placed, buildRedactionTargets(placed), placedValues), placedValues), placedValues, command,
+                "BEFORE_REVIEW");
         List<Finding> dismissed = findings.stream().filter(f -> f.status() == FindingStatus.DISMISSED).toList();
         List<String> keptByAPerson = readFoundValues(original, dismissed.stream()
                 .filter(f -> f.location().endOffset() > f.location().startOffset()).toList())
@@ -505,8 +550,10 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
         RedactedValues redactedValues = RedactedValues.labelled(labelled);
 
         // 8. Build targets only from policy-confirmed findings (task 0062: with the last four digits where they stay).
-        List<RedactionTarget> targets = withCoveredCharacters(confirmedFindings,
-                keepLastFour(confirmedFindings, buildRedactionTargets(confirmedFindings), foundValues), foundValues);
+        // Task 0328: and a cover over each turned copy of a covered value.
+        List<RedactionTarget> targets = withTurnedLineCopies(originalArtifact, withCoveredCharacters(confirmedFindings,
+                keepLastFour(confirmedFindings, buildRedactionTargets(confirmedFindings), foundValues), foundValues),
+                foundValues, command, "FINAL");
         long keptLastFour = targets.stream().filter(t -> t.kept() != null).count();
 
         // Task 0057: under a licence for tests the output is marked. Asked before anything is made; a licence that was
