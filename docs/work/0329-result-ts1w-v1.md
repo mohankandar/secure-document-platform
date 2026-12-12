@@ -121,3 +121,36 @@ So on the owner's first priority the clerk does what is wanted for most items: S
 Item 3 fails on every set as well: 85 new wrong covers. Most of them again come from kinds that have no check digit.
 
 **4 are SSN-shaped look-alikes** that pass the SSN rules, such as a reference number shaped like an SSN under another label. A check digit or a shape is necessary, but it is not proof by itself where look-alikes exist.
+
+## V3 ("checklist" wording) on ts1w (laptop GPU, 11 Dec 20:30-21:27)
+
+| Bar item | Needed | V1 | V3 | Met (V3) |
+|---|---|---|---|---|
+| 1. Cases with no person | at least 45 of 60 | 7 | **5** | no |
+| 2. New leaks | 0 | 5 possible | **12 possible** | no |
+| 3. New wrong covers (ts1w) | 0 | 31 | **9** | no |
+| 4. Traps held | 15 of 15 | 14 | **15** (the clerk covers 10 by itself) | yes |
+| 5. Seconds per page (mean, worst) | stated | 6.1, 24.2 | 5.0, 15.4 | stated |
+
+Of the 13 stopped documents, 0 pass the burn and final check with V3's covers (V1: 3). 6 of 628 answers were not usable JSON (V1: 11).
+
+**What the checklist changes:**
+- **Fewer wrong covers:** 9 against 31. They are still accounts (7) and licences (2), so kinds without a check digit remain the cause.
+- **More caution:** the model lists fewer values as `not_sensitive`, so fewer must-nots are kept (40 of 115, against 78) and more stay with a person.
+- **All 12 possible leaks are machine-readable zone values** on pages the clerk cleared:
+  - 6 dates of birth (YYMMDD);
+  - 3 passport numbers;
+  - 3 national ID numbers.
+
+  The model does not list values inside a zone line. 0329b's suspect list takes each zone field from our zone reader. A page is then not cleared until each field is explained.
+
+**Found but asked (306):**
+
+| Truth | Total | Covered | Kept | With a person |
+|---|---|---|---|---|
+| True values | 81 | 66 | – | 15 |
+| Must-nots | 115 | 1 (wrong) | 40 | 74 |
+| Neither | 87 | 22 | – | 65 |
+| Not read | 23 | 3 | – | 20 |
+
+V2 (turned crops) runs on the laptop tomorrow. Then the record of the planned variants is complete.
