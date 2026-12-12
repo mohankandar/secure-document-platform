@@ -281,7 +281,9 @@ if (DUMP) {
         : keep.length && !groundedSens.length ? 'KEPT'
         : sens.length ? 'PERSON:OTHER_KIND_CLAIMED' : groundedSens.length ? 'PERSON:CLAIM_FAILED_CHECK' : 'PERSON:NOT_PROVEN';
       // Truth (answer key) of the value under the finding.
-      const k2 = page ?? { expected: [], mustNot: [] };
+      const pg = Number(f.page_number);
+      const k2 = { expected: (k.expected ?? []).filter(([, , p]) => p === pg).map(([what, value]) => ({ what, value })),
+        mustNot: (k.must_not ?? []).filter(([, , p]) => p === pg).map(([what, value]) => ({ what, value })) };
       const v = comparable(under);
       item.truth = !v ? 'UNREAD'
         : k2.expected.some((e) => comparable(e.value) === v || (v.length >= 4 && comparable(e.value).includes(v))) ? 'TRUE_VALUE'

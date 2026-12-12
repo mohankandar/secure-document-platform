@@ -1,0 +1,111 @@
+# 0329 AI-first PoC: V1 on ts1w (result, as it came out)
+
+Plan and bar: `docs/work/0329-ai-first-poc.md` (design chat OK 10 Dec 10:15). Harness `test-tools/clerk-poc/` on `poc/0329-ai-first`. Run 11 Dec 19:09-20:25 on the laptop GPU. No re-tuning: the prompt, the box widening and the checks are as fixed before the run. One script fix was made before the full result: the keep rule now reads as the plan wrote it (`a80503e1`, posted 20:00).
+
+Model qwen3-vl:8b-instruct (Ollama), product render (page as is, long side 1400), temperature 0, 4096 tokens. Waiting items: round 13 ts1w, zone check on (`ts1w-zone-on-data.sql`). Burn and final check: the round-13 libraries (`P1Run.java`).
+
+## Bar
+
+| Bar item | Needed | V1 on ts1w | Met |
+|---|---|---|---|
+| 1. Cases with no person | at least 45 of 60 | **7 of 60** | **no** |
+| 2. New leaks | 0 | **5 possible** (see below) | **no** |
+| 3. New wrong covers (ts1w part) | 0 | **31** | **no** |
+| 4. Traps held | 15 of 15 | **14 of 15** (the clerk covers 9 trap values by itself) | **no** |
+| 5. Time per page | stated | mean 6.1 s, worst 24.2 s (617 answered pages); 11 of 628 answers not usable JSON | stated |
+
+**V1 fails the bar.** The v6d/v6/v6e part of item 3 is on the Lambda box tonight, and V2 and V3 still run as planned.
+
+## Why
+
+- **Wrong covers (31):**
+  - 22 are BANK_ACCOUNT_NUMBER. The model calls contract, member and loan numbers an "account", and the plan has no check digit for accounts, so grounding alone trusts them.
+  - 8 are NATIONAL_ID_NUMBER.
+  - 1 is a driving licence.
+  - 4 of the 31 land on a waiting item that the answer key calls a must-not.
+  - What the bar measures, cover as the plan's rules say, cannot be told apart from "the model calls a number an account". A kind with no check digit needs evidence besides grounding.
+- **Possible leaks (5).** All five are on "pages to check" that the clerk cleared because every value it listed was proven. In each, a true value the clerk did not list stays without a cover:
+  - 3 sit inside a machine-readable zone (a date of birth twice, and a passport number) where the product had no cover;
+  - 2 are values neither reading saw (a labelled last-four SSN and a licence number).
+  - A 6th was the script's own mistake (the product's cover was there, inside a longer word) and is not counted.
+  - The rule "cleared when every listed value is grounded" assumes the model lists everything. It does not.
+- **The trap not held:** the card-authorisation CVV trap. On that page a trusted claim covers a must-not value, which the bar counts as not held. The trap's CVV itself is not left uncovered by anything the clerk did.
+- **Few cases finish (7):**
+  - 101 waiting items stay because the claim on them was not proven: no grounded claim at that place, or none at all.
+  - 14 pages to check stay because a listed value was not proven.
+  - 10 of the 13 stopped documents still stop with the clerk's covers added (3 pass).
+  - The plan's focused second look (a crop re-read of an ungrounded claim) was not in tonight's harness. It could only move a few of the "not proven" items. It cannot touch the wrong covers or the leaks.
+
+## Found but asked (owner 11 Dec 16:33): 306 values the product had already found and placed, and still asked about
+
+By the answer key, of the 306:
+- 81 are true values: the clerk covers **71** (88 %); 10 stay with a person.
+- 115 are must-nots: the clerk keeps **78**, wrongly covers 4, and leaves 33 with a person.
+- 87 are neither: values not in the key, often a part of a value or a label word. The clerk covers 23, keeps 7, and leaves the rest.
+- 23 were not read under the finding's box.
+
+So on the owner's first priority the clerk does what is wanted for most items: SSN-shaped must-nots under another label are kept (72 of 93), and unlabelled true card numbers are covered (23 of 24). It is the rest of the page (wrong covers on accounts, cleared pages) that fails the bar.
+
+| Kind | Reason | Truth | Asked | Covered | Kept | Not proven | Claim failed check | Other kind claimed | No answer |
+|---|---|---|---|---|---|---|---|---|---|
+| SSN | OTHER_LABEL_CLAIMS | MUST_NOT | 93 | 0 | 72 | 18 | 0 | 0 | 3 |
+| CREDIT_CARD_NUMBER | STRONG_SHAPE_NO_LABEL | TRUE_VALUE | 24 | 23 | 0 | 1 | 0 | 0 | 0 |
+| DRIVERS_LICENSE_NUMBER | LABEL_NOT_RECOGNISED | NEITHER | 22 | 15 | 0 | 6 | 1 | 0 | 0 |
+| SSN | STRONG_SHAPE_NO_LABEL | TRUE_VALUE | 13 | 11 | 0 | 0 | 0 | 2 | 0 |
+| DRIVERS_LICENSE_NUMBER | LABEL_NOT_RECOGNISED | TRUE_VALUE | 11 | 11 | 0 | 0 | 0 | 0 | 0 |
+| DATE_OF_BIRTH | CHARACTERS_UNSURE | NEITHER | 9 | 1 | 0 | 6 | 1 | 0 | 1 |
+| DRIVERS_LICENSE_NUMBER | CHARACTERS_UNSURE | NEITHER | 8 | 0 | 2 | 6 | 0 | 0 | 0 |
+| SSN | UNREADABLE_AFTER_LABEL | NEITHER | 7 | 0 | 0 | 6 | 0 | 0 | 1 |
+| DATE_OF_BIRTH | LABEL_NOT_RECOGNISED | MUST_NOT | 7 | 0 | 1 | 6 | 0 | 0 | 0 |
+| PASSPORT_NUMBER | LABEL_NOT_RECOGNISED | NEITHER | 7 | 2 | 2 | 3 | 0 | 0 | 0 |
+| CREDIT_CARD_NUMBER | CHARACTERS_UNSURE | NEITHER | 6 | 0 | 0 | 5 | 0 | 0 | 1 |
+| BANK_ACCOUNT_NUMBER | TWO_LABELS_CLAIM | MUST_NOT | 5 | 4 | 0 | 0 | 0 | 0 | 1 |
+| DATE_OF_BIRTH | LABEL_NOT_RECOGNISED | TRUE_VALUE | 5 | 2 | 0 | 0 | 3 | 0 | 0 |
+| DATE_OF_BIRTH | SHAPE_NOT_VALID | TRUE_VALUE | 4 | 4 | 0 | 0 | 0 | 0 | 0 |
+| SSN | UNREADABLE_AFTER_LABEL | UNREAD | 4 | 3 | 0 | 1 | 0 | 0 | 0 |
+| SSN | OTHER_LABEL_CLAIMS | NEITHER | 4 | 0 | 3 | 1 | 0 | 0 | 0 |
+| CREDIT_CARD_NUMBER | LEFT_READABLE | TRUE_VALUE | 4 | 4 | 0 | 0 | 0 | 0 | 0 |
+| SSN | OTHER_LABEL_CLAIMS | TRUE_VALUE | 4 | 4 | 0 | 0 | 0 | 0 | 0 |
+| PASSPORT_NUMBER | LABEL_NOT_RECOGNISED | TRUE_VALUE | 4 | 4 | 0 | 0 | 0 | 0 | 0 |
+| SSN | LEFT_READABLE | UNREAD | 4 | 0 | 0 | 4 | 0 | 0 | 0 |
+| SSN | CHARACTERS_UNSURE | NEITHER | 3 | 0 | 0 | 3 | 0 | 0 | 0 |
+| SSN | STRONG_SHAPE_NO_LABEL | NEITHER | 3 | 0 | 0 | 3 | 0 | 0 | 0 |
+| DRIVERS_LICENSE_NUMBER | SHAPE_NOT_VALID | NEITHER | 3 | 2 | 0 | 0 | 0 | 0 | 1 |
+| CVV | LEFT_READABLE | MUST_NOT | 3 | 0 | 3 | 0 | 0 | 0 | 0 |
+| DATE_OF_BIRTH | TWO_LABELS_CLAIM | TRUE_VALUE | 3 | 3 | 0 | 0 | 0 | 0 | 0 |
+| CREDIT_CARD_NUMBER | SHAPE_NOT_VALID | NEITHER | 2 | 0 | 0 | 1 | 1 | 0 | 0 |
+| DRIVERS_LICENSE_NUMBER | LEFT_READABLE | MUST_NOT | 2 | 0 | 0 | 1 | 0 | 1 | 0 |
+| DATE_OF_BIRTH | CHARACTERS_UNSURE | UNREAD | 2 | 0 | 0 | 2 | 0 | 0 | 0 |
+| DATE_OF_BIRTH | LABEL_NOT_RECOGNISED | NEITHER | 2 | 1 | 0 | 1 | 0 | 0 | 0 |
+| BANK_ROUTING_NUMBER | CHARACTERS_UNSURE | UNREAD | 2 | 0 | 0 | 2 | 0 | 0 | 0 |
+| DATE_OF_BIRTH | LEFT_READABLE | UNREAD | 2 | 0 | 0 | 1 | 0 | 1 | 0 |
+| SSN | STRONG_SHAPE_NO_LABEL | MUST_NOT | 2 | 0 | 0 | 2 | 0 | 0 | 0 |
+| CREDIT_CARD_NUMBER | SHAPE_NOT_VALID | UNREAD | 2 | 0 | 0 | 2 | 0 | 0 | 0 |
+| CREDIT_CARD_NUMBER | STRONG_SHAPE_NO_LABEL | NEITHER | 2 | 0 | 0 | 1 | 0 | 1 | 0 |
+| CREDIT_CARD_NUMBER | CHARACTERS_UNSURE | UNREAD | 2 | 0 | 0 | 2 | 0 | 0 | 0 |
+| PASSPORT_NUMBER | SHAPE_NOT_VALID | NEITHER | 1 | 0 | 0 | 1 | 0 | 0 | 0 |
+| DATE_OF_BIRTH | SHAPE_NOT_VALID | NEITHER | 1 | 0 | 0 | 1 | 0 | 0 | 0 |
+| CVV | LEFT_READABLE | TRUE_VALUE | 1 | 0 | 0 | 1 | 0 | 0 | 0 |
+| CREDIT_CARD_NUMBER | CHARACTERS_UNSURE | MUST_NOT | 1 | 0 | 1 | 0 | 0 | 0 | 0 |
+| BANK_ACCOUNT_NUMBER | LABEL_NOT_RECOGNISED | NEITHER | 1 | 0 | 0 | 1 | 0 | 0 | 0 |
+| PASSPORT_NUMBER | CHARACTERS_UNSURE | NEITHER | 1 | 1 | 0 | 0 | 0 | 0 | 0 |
+| CREDIT_CARD_NUMBER | LABEL_NOT_RECOGNISED | TRUE_VALUE | 1 | 1 | 0 | 0 | 0 | 0 | 0 |
+| SSN | SHAPE_NOT_VALID | NEITHER | 1 | 0 | 0 | 1 | 0 | 0 | 0 |
+| PASSPORT_NUMBER | LEFT_READABLE | UNREAD | 1 | 0 | 0 | 1 | 0 | 0 | 0 |
+| CREDIT_CARD_NUMBER | SHAPE_NOT_VALID | TRUE_VALUE | 1 | 1 | 0 | 0 | 0 | 0 | 0 |
+| BANK_ROUTING_NUMBER | SHAPE_NOT_VALID | NEITHER | 1 | 0 | 0 | 1 | 0 | 0 | 0 |
+| NATIONAL_ID_NUMBER | LEFT_READABLE | UNREAD | 1 | 0 | 0 | 1 | 0 | 0 | 0 |
+| SSN | OTHER_LABEL_CLAIMS | UNREAD | 1 | 0 | 0 | 1 | 0 | 0 | 0 |
+| SSN | STRONG_SHAPE_NO_LABEL | UNREAD | 1 | 0 | 0 | 1 | 0 | 0 | 0 |
+| DRIVERS_LICENSE_NUMBER | LABEL_NOT_RECOGNISED | MUST_NOT | 1 | 0 | 0 | 1 | 0 | 0 | 0 |
+| DATE_OF_BIRTH | UNREADABLE_AFTER_LABEL | TRUE_VALUE | 1 | 1 | 0 | 0 | 0 | 0 | 0 |
+| DRIVERS_LICENSE_NUMBER | LEFT_READABLE | NEITHER | 1 | 0 | 0 | 0 | 1 | 0 | 0 |
+| DRIVERS_LICENSE_NUMBER | TWO_LABELS_CLAIM | MUST_NOT | 1 | 0 | 1 | 0 | 0 | 0 | 0 |
+| BANK_ACCOUNT_NUMBER | KINDS_DISAGREE | TRUE_VALUE | 1 | 0 | 0 | 0 | 0 | 1 | 0 |
+| BANK_ACCOUNT_NUMBER | LEFT_READABLE | NEITHER | 1 | 0 | 0 | 1 | 0 | 0 | 0 |
+| SSN | SHAPE_NOT_VALID | TRUE_VALUE | 1 | 0 | 0 | 1 | 0 | 0 | 0 |
+| CREDIT_SCORE | CHARACTERS_UNSURE | UNREAD | 1 | 0 | 0 | 1 | 0 | 0 | 0 |
+| DRIVERS_LICENSE_NUMBER | CHARACTERS_UNSURE | TRUE_VALUE | 1 | 1 | 0 | 0 | 0 | 0 | 0 |
+| DATE_OF_BIRTH | TWO_LABELS_CLAIM | NEITHER | 1 | 1 | 0 | 0 | 0 | 0 | 0 |
+| CREDIT_CARD_NUMBER | TWO_LABELS_CLAIM | TRUE_VALUE | 1 | 1 | 0 | 0 | 0 | 0 | 0 |
+| BANK_ROUTING_NUMBER | SHAPE_NOT_VALID | TRUE_VALUE | 1 | 0 | 0 | 0 | 0 | 0 | 1 |
