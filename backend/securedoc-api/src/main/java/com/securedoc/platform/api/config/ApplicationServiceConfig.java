@@ -766,6 +766,18 @@ public class ApplicationServiceConfig {
                 .withBackupRetention(backupRetentionDays);
     }
 
+    /** Task 0303 (R7): the trial report PDF (reads only; audited TRIAL_REPORT_CREATED). */
+    @Bean
+    public com.securedoc.platform.application.trial.TrialReportService trialReportService(
+            com.securedoc.platform.application.port.out.TrialReportReadPort trialReportReadPort,
+            com.securedoc.platform.application.port.out.TrialReportPdfPort trialReportPdfPort,
+            TenantRepository tenantRepository,
+            AuditService auditService,
+            com.securedoc.platform.application.port.out.EntityTimeZonePort entityTimeZones) {
+        return new com.securedoc.platform.application.trial.TrialReportService(trialReportReadPort, trialReportPdfPort,
+                tenantRepository, auditService, entityTimeZones, java.time.Clock.systemUTC());
+    }
+
     /** Task 0019: the policy estimate (counts only, read-only). */
     @Bean
     public com.securedoc.platform.application.business.admin.PolicyEstimateService policyEstimateService(
