@@ -20,7 +20,7 @@ async function openReview(page: Page) {
     decisions.push(`${id}:${action}`);
     return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ findingId: id, status: action === 'confirm' ? 'CONFIRMED' : 'DISMISSED', processingResumed: false }) });
   });
-  await expect(page.getByRole('complementary', { name: 'Decision' })).toContainText('••••0193');
+  await nowIs(page, '0193');
   return decisions;
 }
 
@@ -30,6 +30,12 @@ const activeId = (page: Page) => page.evaluate(() => document.activeElement?.id 
 /** Task 0258 (U2): the left list has one row per page; the current page's row holds the focus. */
 const pageRow = (page: Page) => page.locator('.cf-queue-page-title[aria-current="true"]');
 const decisionPanel = (page: Page) => page.getByRole('complementary', { name: 'Decision' });
+/**
+ * Task 0335: the current finding, by its row in the panel's "On this page" list ("... ••••7741 now"). The panel lists
+ * every finding of the page (0258 U2), so its text holds every value and cannot tell which one is current.
+ */
+const nowIs = (page: Page, lastFour: string) =>
+  expect(decisionPanel(page).getByRole('button', { name: new RegExp(`••••${lastFour} now$`) })).toBeVisible();
 
 test.describe('Review shortcuts (A2)', () => {
   test('Review opens with focus on the current page in the queue', async ({ page }) => {
@@ -41,15 +47,15 @@ test.describe('Review shortcuts (A2)', () => {
   test('the keys work straight away from the queue, and focus follows the current finding', async ({ page }) => {
     const decisions = await openReview(page);
     await page.keyboard.press('j');
-    await expect(decisionPanel(page)).toContainText('••••7741');
+    await nowIs(page, '7741');
     await expect(pageRow(page)).toBeFocused();
     await page.keyboard.press('k');
-    await expect(decisionPanel(page)).toContainText('••••0193');
+    await nowIs(page, '0193');
     await expect(pageRow(page)).toBeFocused();
     await page.keyboard.press('v');
     await expect.poll(() => decisions).toEqual(['f1:dismiss']);
     // The decided finding is marked kept; focus stays on the page's row, so the next key still works.
-    await expect(decisionPanel(page)).toContainText('••••7741');
+    await nowIs(page, '7741');
     await expect(pageRow(page)).toBeFocused();
     await page.keyboard.press('r');
     await expect.poll(() => decisions).toEqual(['f1:dismiss', 'f2:confirm']);
@@ -59,23 +65,22 @@ test.describe('Review shortcuts (A2)', () => {
     const decisions = await openReview(page);
     await page.getByRole('group', { name: /scroll with the arrow keys/ }).focus();
     await page.keyboard.press('j');
-    await expect(page.getByRole('complementary', { name: 'Decision' })).toContainText('••••7741');
+    await nowIs(page, '7741');
     await page.getByRole('button', { name: /^Keep visible/ }).focus();
     await page.keyboard.press('k');
-    await expect(page.getByRole('complementary', { name: 'Decision' })).toContainText('••••0193');
+    await nowIs(page, '0193');
     await page.keyboard.press('v');
     await expect.poll(() => decisions).toEqual(['f1:dismiss']);
   });
 
   test('the keys do nothing outside the zone: page body, top bar, account menu, Find dialog', async ({ page }) => {
     const decisions = await openReview(page);
-    const panel = page.getByRole('complementary', { name: 'Decision' });
     await toBody(page);
     for (const key of ['r', 'v', 'j', 'f', 'Shift+R']) await page.keyboard.press(key);
     await page.getByRole('link', { name: 'Review' }).first().focus();
     for (const key of ['r', 'v', 'j']) await page.keyboard.press(key);
     await expect(page.getByRole('dialog')).toHaveCount(0);
-    await expect(panel).toContainText('••••0193');
+    await nowIs(page, '0193');
 
     const account = page.getByRole('button', { name: /account menu/i });
     await account.focus();
@@ -100,7 +105,7 @@ test.describe('Review shortcuts (A2)', () => {
 
     await page.waitForTimeout(300);
     expect(decisions).toEqual([]);
-    await expect(panel).toContainText('••••0193');
+    await nowIs(page, '0193');
   });
 
   test('F and Shift R do nothing, even inside the zone (0186; 0258: no Finish key, nothing defaults to Keep)', async ({ page }) => {
