@@ -122,6 +122,10 @@ public class OperationsLogLines {
                 // Task 0328: a turned copy of a covered value is covered too (default off).
                 + " turnedLineCopies=" + onOff(environment.getProperty(
                         "securedoc.redaction.turned-line-copies.enabled", "false"))
+                // Task 0338: test runs only: the vision model kept off the finished file (only under a licence for tests).
+                + " finalCheckVision=" + (Boolean.parseBoolean(environment.getProperty(
+                        com.securedoc.platform.api.config.ApplicationServiceConfig.FINAL_CHECK_VISION, "true"))
+                        ? "on" : "off-for-tests")
                 // Task 0295: the context layer's confirm step (default off).
                 + " contextLayer=" + (Boolean.parseBoolean(environment.getProperty(
                         "securedoc.detection.context-layer.enabled", "false").strip()) ? "on" : "off")
