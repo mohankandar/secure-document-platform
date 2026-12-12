@@ -230,10 +230,10 @@
         <setColumnRemarks tableName="package_rejections" columnName="rejected_at" remarks="When the case was rejected."/>
 
         <!-- pipeline_jobs -->
-        <setTableRemarks tableName="pipeline_jobs" remarks="Queue of staged pipeline jobs (TEXT, FIND, VISION, REDACT, EXPORT, SPLIT_EXPORT, SPLIT_STORE_EXPORT) per case, with retries and claims, no content."/>
+        <setTableRemarks tableName="pipeline_jobs" remarks="Queue of staged pipeline jobs (TEXT, FIND, VISION, CLERK, REDACT, EXPORT, SPLIT_EXPORT, SPLIT_STORE_EXPORT) per case, with retries and claims, no content."/>
         <setColumnRemarks tableName="pipeline_jobs" columnName="id" remarks="Unique id of the job."/>
         <setColumnRemarks tableName="pipeline_jobs" columnName="tenant_id" remarks="The entity (tenant) the job belongs to."/>
-        <setColumnRemarks tableName="pipeline_jobs" columnName="stage" remarks="Pipeline stage of the job: TEXT, FIND, VISION, REDACT, EXPORT, SPLIT_EXPORT or SPLIT_STORE_EXPORT (task 0312: a cycle's splits also sent to the document store)."/>
+        <setColumnRemarks tableName="pipeline_jobs" columnName="stage" remarks="Pipeline stage of the job: TEXT, FIND, VISION, CLERK, REDACT, EXPORT, SPLIT_EXPORT or SPLIT_STORE_EXPORT (task 0312: a cycle's splits also sent to the document store; task 0336: CLERK asks the clerk about a document's items for a person, only with securedoc.detection.clerk.enabled on)."/>
         <setColumnRemarks tableName="pipeline_jobs" columnName="package_id" remarks="The case (document package) the job works on."/>
         <setColumnRemarks tableName="pipeline_jobs" columnName="document_id" remarks="The document the job works on (for SPLIT_EXPORT its source document), empty for a whole-case job."/>
         <setColumnRemarks tableName="pipeline_jobs" columnName="destination_id" remarks="The integration connection the export is sent to, empty for the local export folder."/>

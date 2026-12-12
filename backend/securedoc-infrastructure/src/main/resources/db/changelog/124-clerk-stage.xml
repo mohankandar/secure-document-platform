@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.27.xsd">
+
+    <!--
+        Task 0336 (owner 12 Dec 2026 11:10, schema change approved): the CLERK pipeline stage. After a document's search
+        is gathered, one CLERK job asks the clerk (the vision model) about the items the product would send to a person;
+        our own rules decide (switch securedoc.detection.clerk.enabled, off by default). Expand only: the stage check gains
+        one value. Included right after 118 (which last set the stage check), not at the end: the roll-back tests count
+        change sets from the end of the master list.
+    -->
+    <changeSet id="124-01-clerk-stage" author="lexavault" labels="expand">
+        <sql>
+            ALTER TABLE pipeline_jobs DROP CONSTRAINT ck_pipeline_jobs_stage;
+            ALTER TABLE pipeline_jobs
+                ADD CONSTRAINT ck_pipeline_jobs_stage
+                CHECK (stage IN ('TEXT', 'FIND', 'VISION', 'CLERK', 'REDACT', 'EXPORT', 'SPLIT_EXPORT', 'SPLIT_STORE_EXPORT'));
+        </sql>
+        <rollback>
+            <sql>
+                DELETE FROM pipeline_jobs WHERE stage = 'CLERK';
+                ALTER TABLE pipeline_jobs DROP CONSTRAINT ck_pipeline_jobs_stage;
+                ALTER TABLE pipeline_jobs
+                    ADD CONSTRAINT ck_pipeline_jobs_stage
+                    CHECK (stage IN ('TEXT', 'FIND', 'VISION', 'REDACT', 'EXPORT', 'SPLIT_EXPORT', 'SPLIT_STORE_EXPORT'));
+            </sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>
