@@ -1,0 +1,136 @@
+package com.securedoc.platform.api.config.roles;
+
+import com.securedoc.platform.api.config.AiRuntimeProperties;
+import com.securedoc.platform.api.config.roles.ClerkConfig;
+import com.securedoc.platform.application.port.in.RedactDocumentUseCase;
+import com.securedoc.platform.application.port.out.ArtifactRepository;
+import com.securedoc.platform.application.port.out.AuditQueryPort;
+import com.securedoc.platform.application.port.out.ChecksumPort;
+import com.securedoc.platform.application.port.out.DocumentRepository;
+import com.securedoc.platform.application.port.out.DomainEventPublisher;
+import com.securedoc.platform.application.port.out.FindingRepository;
+import com.securedoc.platform.application.port.out.PackageRepository;
+import com.securedoc.platform.application.port.out.PdfRedactionPort;
+import com.securedoc.platform.application.port.out.RedactionVerificationPort;
+import com.securedoc.platform.application.port.out.SensitiveContentAnalysisPort;
+import com.securedoc.platform.application.port.out.SensitiveDataDetectionPort;
+import com.securedoc.platform.application.port.out.StoragePort;
+import com.securedoc.platform.application.port.out.TenantRedactionPolicyRepository;
+import com.securedoc.platform.application.port.out.TextExtractionPort;
+import com.securedoc.platform.application.redaction.service.DocumentRedactionService;
+import com.securedoc.platform.application.service.AuditService;
+import com.securedoc.platform.domain.identity.TenantId;
+import java.time.Duration;
+import org.springframework.context.annotation.Bean;
+
+/**
+ * Task C3 (design chat 11 Dec 19:48): the manager's wiring, moved from ApplicationServiceConfig unchanged: the redaction
+ * service and its final checks (the final pattern check with the vision model, the before-review readings 0316, the
+ * machine-readable zone 0323 and 0327b, the turned-line copies 0328).
+ */
+@org.springframework.context.annotation.Configuration
+public class ManagerConfig {
+
+    // --- Redaction service ---
+
+    @Bean
+    public RedactDocumentUseCase redactDocumentUseCase(
+            DocumentRepository documentRepository,
+            PackageRepository packageRepository,
+            ArtifactRepository artifactRepository,
+            FindingRepository findingRepository,
+            StoragePort storagePort,
+            PdfRedactionPort pdfRedactionPort,
+            RedactionVerificationPort redactionVerificationPort,
+            ChecksumPort checksumPort,
+            DomainEventPublisher eventPublisher,
+            AuditService auditService,
+            TenantRedactionPolicyRepository tenantRedactionPolicyRepository,
+            TextExtractionPort textExtractionPort,
+            com.securedoc.platform.application.licensing.UsageMeter usageMeter,
+            com.securedoc.platform.api.licensing.PlatformLicence licence,
+            SensitiveContentAnalysisPort semanticAnalysisPort,
+            com.securedoc.platform.application.port.out.PageImagePort pageImagePort,
+            SensitiveDataDetectionPort detectionPort,
+            @org.springframework.beans.factory.annotation.Value("${securedoc.ai.vision.base-url:}") String visionUrl,
+            @org.springframework.beans.factory.annotation.Value("${securedoc.ai.vision.model:}") String visionModel,
+            @org.springframework.beans.factory.annotation.Value("${securedoc.ai.vision.timeout-seconds:180}") int visionTimeoutSeconds,
+            @org.springframework.beans.factory.annotation.Value("${securedoc.ai.vision.max-output-tokens:4096}") int visionMaxOutputTokens,
+            AiRuntimeProperties ai,
+            com.securedoc.platform.application.port.out.PageRouteRepository pageRouteRepository,
+            com.securedoc.platform.application.port.out.AuditQueryPort auditQueryPort,
+            @org.springframework.beans.factory.annotation.Value(com.securedoc.platform.application.settings.DetectionSettings.READING_ENGINE_VALUE) String readingEngine,
+            com.securedoc.platform.application.casefields.CaseFieldService caseFields,
+            @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.settings.DetectionSettings.EVIDENCE_RECORD_VALUE) boolean evidenceRecord,
+            @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.settings.DetectionSettings.BEFORE_REVIEW_READING_VALUE) boolean beforeReviewReading,
+            org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.port.out.BeforeReviewReadings>
+                    beforeReviewReadings,
+            // Task 0327b: the same setting and default as detection's (MrzCheckSetting); was its own copy, default off.
+            @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.detection.ownlabel.MrzCheckSetting.VALUE) boolean mrzCheck,
+            @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.detection.ownlabel.MrzCheckSetting.OCR_TOLERANT_VALUE)
+            boolean mrzOcrTolerant,
+            @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.settings.DetectionSettings.TURNED_LINE_COPIES_VALUE) boolean turnedLineCopies,
+            com.securedoc.platform.infrastructure.ocr.TesseractOcrProperties tesseract) {
+        // Task 0083: the second check's vision prompt, for a finished file. Not a bean: Find must never get it.
+        com.securedoc.platform.ai.analysis.VisionModelAdapter finishedFileVision =
+                new com.securedoc.platform.ai.analysis.VisionModelAdapter(ClerkConfig.visionLink(visionUrl, ai), visionModel,
+                        ai.getApiKey(), Duration.ofSeconds(Math.max(1, visionTimeoutSeconds)), ai.isPinEnabled(),
+                        com.securedoc.platform.ai.analysis.VisionModelAdapter.SECOND_CHECK_VERSION)
+                .withReasoningEffort(ai.getReasoningEffort()).withMaxOutputTokens(visionMaxOutputTokens);
+        // Task 0147 (D14, D15): the case's own field values (a Sensitive field's value is never opened here, as in
+        // detection); task 0165: for the final check and the second check alike.
+        java.util.function.BiFunction<com.securedoc.platform.domain.identity.TenantId,
+                com.securedoc.platform.domain.identity.DocumentId, java.util.Set<String>> caseOwnValues =
+                (tenantId, documentId) -> documentRepository
+                        .findByIdAndTenantId(documentId, tenantId)
+                        .flatMap(document -> packageRepository.findByIdAndTenantId(document.packageId(), tenantId))
+                        .flatMap(com.securedoc.platform.domain.document.DocumentPackage::businessRecordId)
+                        .map(record -> caseFields.get(record, tenantId).values().stream()
+                                .filter(value -> !value.sensitive())
+                                .map(com.securedoc.platform.application.casefields.CaseFieldSnapshot.Value::value)
+                                .filter(java.util.Objects::nonNull)
+                                .map(com.securedoc.platform.application.detection.service.CaseOwnValues::normalized)
+                                .filter(value -> value.length() >= 4)
+                                .collect(java.util.stream.Collectors.toSet()))
+                        .orElse(java.util.Set.of());
+        // Task 0044: the entity policy (searchable redacted pages) and the same text extraction as the detection.
+        return new DocumentRedactionService(
+                documentRepository, packageRepository, artifactRepository,
+                findingRepository, storagePort, pdfRedactionPort, redactionVerificationPort, checksumPort,
+                eventPublisher, auditService, tenantRedactionPolicyRepository, textExtractionPort)
+                .withUsageMeter(usageMeter).withNonProductionMark(licence::testEnvironment)
+                // Task 0099: the pattern rules search the finished file again, for every entity. Task 0103: and the
+                // vision model reads the pages that were pictures in the original.
+                .withFinalCheck(new com.securedoc.platform.application.secondcheck.FinalPatternCheck(
+                        textExtractionPort, detectionPort).withVision(pageRouteRepository, pageImagePort,
+                        finishedFileVision)
+                        // Task 0147 (D14, D15): the case's own field values are never a value left behind.
+                        .withOwnCaseValues(caseOwnValues)
+                        // Task 0228 (2): a vision item the standard reading has nowhere is placed on the platform's
+                        // other reading of the finished page; its holds and rules stay the standard reading's.
+                        .withPlatformReading(com.securedoc.platform.application.reading.ReadingEngine.of(readingEngine)))
+                // Task 0083: the same models, each with the second check's own prompt.
+                .withSecondCheck(new com.securedoc.platform.application.secondcheck.SecondCheck(textExtractionPort,
+                        semanticAnalysisPort, pageImagePort, finishedFileVision)
+                        // Task 0165 (0160 F46): on its text path too.
+                        .withOwnCaseValues(caseOwnValues))
+                // Task 0119: the pages a person finished in Review are read from the audit trail.
+                .withPersonDecisions(auditQueryPort)
+                // Task 0228: the covered values are read with the reading Find used (logged once by the staged worker).
+                .withFindReading(com.securedoc.platform.application.reading.ReadingEngine.of(readingEngine))
+                // Task 0318: the page checks and values left behind carry their evidence record.
+                .withEvidenceRecord(evidenceRecord)
+                // Task 0316 (LV-077): one Review stop; pages read clean before review and unchanged are not read again.
+                .withBeforeReviewReadings(beforeReviewReading ? beforeReviewReadings.getIfAvailable() : null)
+                // Task 0323: a cover in a confirmed machine-readable zone carries the zone's known lines (zone check on).
+                .withMrzZone(mrzCheck, mrzOcrTolerant)
+                // Task 0328 (R1/R3): a turned copy of a covered value, read as the final check reads, is covered too.
+                .withTurnedLines(turnedLineCopies
+                        ? new com.securedoc.platform.infrastructure.redaction.TesseractTurnedLines(tesseract) : null);
+    }
+}

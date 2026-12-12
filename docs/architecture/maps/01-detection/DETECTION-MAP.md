@@ -72,10 +72,21 @@ Short names used below: `SDDS` = `SensitiveDataDetectionService`, `SPS` = `Stage
 | Enabled kinds (catalog) | `SDDS:618-637`, `RedactionCatalog` | What the AI is asked for and what is kept |
 | Mask SSN last four | `SCPP`, policy stamp | Last-4-only SSN handling |
 | Vision on/off | `SDDS:353-358` | No vision jobs when off |
-| Second check (off by default, owner 0083) | `DRS`, `ApplicationServiceConfig:1064` | Extra AI re-read of the output |
+| Second check (off by default, owner 0083) | `DRS`, `ManagerConfig.java:83` | Extra AI re-read of the output |
 | `min-native-characters` | `HybridPdfTextExtractionAdapter:264` | **Not** followed by `PageRouter` (uses its own 32) |
 | `lockedItemsOn` | — | Does nothing (see delete list). AI `api-key`: **0139:** used by the one connector when set |
 | `lexavault.debug.trace` (off), `lexavault.debug.trace-other-cases` (off), `lexavault.debug.trace-dir` (`.run/debug`) | `DebugTraceSetup.java:51`, `application.yml:346` | **0181:** the development debug trace (section 8). Local profile only: on with any other profile, the start is refused (LV-CFG-001) |
+
+**Where the wiring is (task C3, 12 Dec).** The detection wiring is in one Spring configuration per role, under `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/roles/`. It was moved from `ApplicationServiceConfig` unchanged: same beans, same settings.
+- `ReadersConfig.java`: text extraction, the reading engine, the reading service's busy wait and outage.
+- `ClerkConfig.java`: the vision model and its link.
+- `AssistantConfig.java`: the kinds list, the text AI and its connectors, and detection.
+- `ManagerConfig.java`: redaction and its final checks.
+- `CaseMemoryConfig.java`: the keyed value fingerprints.
+
+The staged processing service stays in `ApplicationServiceConfig` and uses their helpers.
+
+**One default per switch (C3).** Each detection or redaction switch's key and default are written once, in `backend/securedoc-application/src/main/java/com/securedoc/platform/application/settings/DetectionSettings.java`, which also holds `${key:default}`. The wiring, the adapters and STARTUP_SETTINGS (`OperationsLogLines`) all read it. The MRZ switches keep `MrzCheckSetting` and the kinds list keeps `KindsList`. Test `TaskC3DetectionSettingsTest` fails when any main source writes its own default for one of these keys.
 
 ## 5. Delete / clean-up candidates (owner decides; deleted only in a cleanup pass)
 Verified by the design chat: ✔ (whole-repo search re-run). Others: evidence in the area file.

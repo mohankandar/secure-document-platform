@@ -1,5 +1,6 @@
 package com.securedoc.platform.api.config;
 
+import com.securedoc.platform.api.config.roles.ManagerConfig;
 import com.securedoc.platform.application.detection.ownlabel.MrzCheckSetting;
 import com.securedoc.platform.infrastructure.detection.LocalRuleBasedDetectionAdapter;
 import org.junit.jupiter.api.Test;
@@ -43,7 +44,7 @@ class Task0327bOneZoneDefaultTest {
     @Test
     void detectionAndTheRedactionBeanReadTheSameSettingsWithTheSameDefault() {
         List<String> detection = zoneSettings(LocalRuleBasedDetectionAdapter.class);
-        List<String> redaction = zoneSettings(ApplicationServiceConfig.class);
+        List<String> redaction = zoneSettings(ManagerConfig.class); // Task C3: the redaction bean moved here
         List<String> both = List.of(MrzCheckSetting.VALUE, MrzCheckSetting.OCR_TOLERANT_VALUE);
         assertEquals(both.stream().sorted().toList(), detection.stream().sorted().toList(), "detection's zone settings");
         assertEquals(both.stream().sorted().toList(), redaction.stream().sorted().toList(), "the redaction bean's zone settings");
