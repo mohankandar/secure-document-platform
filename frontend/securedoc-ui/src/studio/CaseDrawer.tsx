@@ -28,7 +28,7 @@ import { TechnicalDetails } from './failure';
 import CasePriority from './CasePriority';
 import CaseInstructions from './CaseInstructions';
 import { CASE_TAGS, PRIORITY_FIELD, priorityName, CASE_SECTIONS, PROCESSING_STEP_LINE, SIGNATURE_REMOVED_LINE, STAGE_NAMES, caseSensitivityLine, destinationName, documentSensitivityNote, fieldNameInSentence, runsLeft } from './words';
-import { closedDeletionNote, deliveryLabel, deliveryStateWords, filesDeletedLine, itToldLine, manualActionShown, processingStepOf } from './caseRules';
+import { closedDeletionNote, deliveryLabel, deliveryStateWords, documentStoreWords, filesDeletedLine, itToldLine, manualActionShown, processingStepOf } from './caseRules';
 import { lvCodeFor, lvLabel } from './lvCodes';
 import { technicalProblemText, technicalReasonCode } from './support/supportRules';
 import { LvText } from './help/LvCodeLink';
@@ -526,6 +526,7 @@ function DeliveriesSection({ packageId, documents }: { packageId: string; docume
                 <span className="cf-doc-meta">
                   {deliveryStateWords(d.status)} · run {d.exportCycle}
                   {d.deliveredAt && <> · <time dateTime={d.deliveredAt}>{relativeTime(d.deliveredAt)}</time></>}
+                  {documentStoreWords(d.documentStore, d.documentStoreReceipt) && <> · {documentStoreWords(d.documentStore, d.documentStoreReceipt)}</>}
                   {d.failureCategory && <> · <LvText>{lvLabel(lvCodeFor(d.failureCategory, d.lvCode))}</LvText></>}
                 </span>
               </span>

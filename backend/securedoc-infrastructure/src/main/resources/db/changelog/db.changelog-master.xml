@@ -58,6 +58,10 @@
     <!-- Task 0317: document_packages.kinds_list_version (which kinds list searched the case); after 113, not at the end. -->
     <include file="db/changelog/119-case-kinds-list-version.xml"/>
     <include file="db/changelog/120-finding-evidence.xml"/>
+    <!-- Task 0318 fix: findings.value_fingerprint's comment reworded (every text finding with the record on); after 120, not at the end. -->
+    <include file="db/changelog/123-finding-value-fingerprint-comment.xml"/>
+    <!-- Task 0322 Q2: data only, each entity without a stored policy keeps today's settings; after 119, not at the end (marked run on a new database). -->
+    <include file="db/changelog/121-policy-kept-at-upgrade.xml"/>
     <include file="db/changelog/014-integration-connection-foundation.xml"/>
     <include file="db/changelog/015-external-machine-intake.xml"/>
     <include file="db/changelog/016-polling-ingestion.xml"/>
@@ -118,6 +122,8 @@
     <include file="db/changelog/066-case-fields.xml"/>
     <include file="db/changelog/070-redaction-catalog.xml"/>
     <include file="db/changelog/080-vision-routing.xml"/>
+    <!-- Task 0312: routing_rules.also_to_document_store, delivery_submissions.part, the SPLIT_STORE_EXPORT stage; right after 080, which sets the stage check, not at the end (see the file). -->
+    <include file="db/changelog/118-splits-to-document-store.xml"/>
     <include file="db/changelog/071-package-rejections.xml"/>
     <include file="db/changelog/081-processing-capacity.xml"/>
     <include file="db/changelog/082-case-priority.xml"/>

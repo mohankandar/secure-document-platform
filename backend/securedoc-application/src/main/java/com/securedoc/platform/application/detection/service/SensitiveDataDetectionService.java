@@ -250,6 +250,21 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return this;
     }
 
+    /** Task 0318 fix: with the evidence record on and keys set, every text finding's value fingerprint for {@code rep}. */
+    private CaseBusinessNumbers.Fingerprints repeatFingerprints;
+
+    public SensitiveDataDetectionService withRepeatFingerprints(CaseBusinessNumbers.Fingerprints fingerprints) {
+        this.repeatFingerprints = fingerprints;
+        return this;
+    }
+
+    /** Task 0318 fix: the keyed fingerprint the case gate compares for {@code rep}; 0313's own one is kept when set. */
+    private void repeatFingerprint(Finding finding, Document document, PageText page, int start, int end) {
+        if (!evidenceRecord || repeatFingerprints == null || page == null || finding.valueFingerprint() != null) return;
+        finding.applyValueFingerprint(CaseRepeats.fingerprint(repeatFingerprints, document.tenantId(), page.text(),
+                start, end));
+    }
+
     public SensitiveDataDetectionService withOtherLabelBeatsShape(boolean on) {
         this.otherLabelBeatsShape = on;
         return this;
@@ -1066,6 +1081,8 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
             // Task 0318: a finding with no text record (vision, an unplaced AI answer, a page for a person) gets the
             // record of what it carries: its reader, its label, the AI; shape and proof unknown (no text to check).
             if (evidenceRecord && finding.evidence() == null) finding.applyEvidence(EvidenceOf.placed(finding));
+            // Task 0318 fix: the label slots as the own-label rule decided, now that every reason is final.
+            if (evidenceRecord) finding.applyEvidence(EvidenceOf.verdict(finding.evidence(), finding.placement()));
             // Task 0062: the style of this moment goes with the finding, so a later change reaches new documents only.
             // Task 0064: what the page image showed has no reliable place in the text: it is always removed in full.
             finding.applyStyle(finding.origin().paths().contains(DetectionPath.VISION)
@@ -2000,6 +2017,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                         entity.startOffset(), entity.endOffset(), finding.placement(), entity.detectorVersion(), byModel,
                         aiAsked.contains(entityType), aiNotRead, businessHolds.contains(entity)), today));
             }
+            repeatFingerprint(finding, document, page, entity.startOffset(), entity.endOffset());
             findings.add(finding);
             if (DebugTrace.on()) traceFinding(entity, page, location, effectiveConfidence);
         }
@@ -2033,6 +2051,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                     finding.applyEvidence(EvidenceOf.text(listKinds, new EvidenceOf.Known(hit.kindKey(), page,
                             hit.start(), hit.end(), finding.placement(), null, false, false, false, false), today));
                 }
+                repeatFingerprint(finding, document, page, hit.start(), hit.end());
                 finding.applyPlacement(FindingPlacements.ofText(page, hit.start(), hit.end(), false,
                         location.hasBoundingBox(), false).decided(
                         hit.proofFailed() ? com.securedoc.platform.domain.finding.FindingPlacement.KIND_UNSURE : null,

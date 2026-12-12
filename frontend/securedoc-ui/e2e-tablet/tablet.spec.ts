@@ -4,6 +4,7 @@ import { capabilitiesFor } from '../e2e-oidc/policyCapabilities';
 import { VAULT, chipProblems, exportApi, exportCases, panelLineProblems } from '../e2e-oidc/exportFixtures';
 import { reportTabsAnswer } from '../e2e-oidc/dailyReportFixture';
 import { reviewCasesOf, reviewItemsFor } from '../e2eReview';
+import { KINDS_LIST } from '../e2eKinds';
 
 /**
  * UI task U021: the tablet-friendly screens work by touch in WebKit (Safari's engine) with iPad settings, at the five
@@ -503,6 +504,7 @@ test('Admin › Redaction & retention (Business Administrator): the Sensitive da
       lifecyclePolicy: { originalRetentionHours: 72, redactedCacheHours: 168, neverExportedHoldHours: 336, finalApprovalRequired: false, maximumSuccessfulExportCycles: 3, maximumRedactedCacheHours: 720 },
       reportingConfiguration: { dimensions: [], deliveryTargetMinutes: 240, deliveryTargetPercent: 95, straightThroughTargetPercent: 70, reviewWaitTargetMinutes: 60, reviewWaitTargetPercent: 80, minutesPerPage: 1 },
     })));
+    await page.route('**/api/v1/business-admin/kinds', (route) => route.fulfill(json(KINDS_LIST)));
     await page.route('**/api/v1/business-admin/sensitive-data-policy/estimate**', (route) => route.fulfill(json({
       windowDays: 30, cases: 512, enoughData: true,
       current: { reviewMode: 'UNCERTAIN_ONLY', threshold: 0.8, preset: 'BALANCED', casesToPerson: 148, findingsToPerson: 340 },

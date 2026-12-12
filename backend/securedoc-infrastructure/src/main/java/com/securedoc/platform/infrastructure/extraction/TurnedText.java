@@ -87,13 +87,22 @@ public final class TurnedText {
             if (unicode == null || unicode.isEmpty()) return;
             Matrix m = text.getTextMatrix();
             double angle = Math.toDegrees(Math.atan2(m.getShearY(), m.getScaleX()));
-            double shown = normalize(angle - pageTurn);
-            if (Math.abs(shown) < TURNED_DEGREES || Math.abs(shown) > 360 - TURNED_DEGREES) return;
+            if (!turned(text, pageTurn)) return;
             double size = Math.hypot(m.getScaleX(), m.getShearY());
             double advance = text.getWidthDirAdj();
             if (!(size > 0) || !(advance >= 0)) return;
             glyphs.add(new Glyph(unicode, m.getTranslateX(), m.getTranslateY(), angle, advance, size));
         }
+    }
+
+    /**
+     * The glyph is turned: the direction of its baseline, as the page is shown (its /Rotate taken away), is at least
+     * {@value #TURNED_DEGREES}° from upright. Task 0324 part 2: the ordinary reading leaves such glyphs to this one.
+     */
+    static boolean turned(TextPosition text, int pageTurn) {
+        Matrix m = text.getTextMatrix();
+        double shown = normalize(Math.toDegrees(Math.atan2(m.getShearY(), m.getScaleX())) - pageTurn);
+        return !(shown < TURNED_DEGREES || shown > 360 - TURNED_DEGREES);
     }
 
     /** Degrees in [0, 360). */

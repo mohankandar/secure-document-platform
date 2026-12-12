@@ -98,6 +98,7 @@ import type {
   NotificationEventChange,
   NotificationItOverview,
   IntakeSettings,
+  KindsList,
 } from '../types';
 
 /** Task 0101: the longest a page preview may take before it is shown as failed. */
@@ -498,6 +499,11 @@ class ApiClient {
 
   async deleteRoutingRule(ruleId: string): Promise<void> {
     await this.request(`/business-admin/routing-rules/${ruleId}`, { method: 'DELETE' });
+  }
+
+  /** Task 0322: the kinds list (task 0317): every kind, its group, our suggestion and the presets. */
+  async getKindsList(): Promise<KindsList> {
+    return this.request('/business-admin/kinds');
   }
 
   /** Task 0108: the entity's Cases-page settings (Business Admin): waiting-time colours and empty-case expiry. */

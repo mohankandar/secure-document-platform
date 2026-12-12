@@ -234,6 +234,10 @@ test('task 0307: a Live-only rule reads as before; other scopes say which cases;
   assert.equal(ruleSentence({ ...rule, appliesTo: 'LIVE_ONLY' }, 'Title team folder'), before);
   assert.equal(ruleSentence({ ...rule, appliesTo: 'MIGRATION_ONLY' }, 'Title team folder'), `${before} (migration cases only)`);
   assert.equal(ruleSentence({ ...rule, appliesTo: 'BOTH' }, 'Title team folder'), `${before} (live and migration cases)`);
+  // Task 0312 (R13): the switch is named in the sentence only when it is on.
+  assert.equal(ruleSentence({ ...rule, appliesTo: 'LIVE_ONLY', alsoToDocumentStore: false }, 'Title team folder'), before);
+  assert.equal(ruleSentence({ ...rule, appliesTo: 'LIVE_ONLY', alsoToDocumentStore: true }, 'Title team folder'), `${before}, and to the document store`);
+  assert.equal(ruleSentence({ ...rule, appliesTo: 'BOTH', alsoToDocumentStore: true }, 'Title team folder'), `${before} (live and migration cases), and to the document store`);
   assert.deepEqual(RULE_SCOPES.map(([v]) => v), ['LIVE_ONLY', 'MIGRATION_ONLY', 'BOTH'], 'Live only first: the default');
   assert.deepEqual(INTAKE_TYPES.map(([v]) => v), ['LIVE', 'MIGRATION']);
   const types = [{ sourceKey: 'folder:installed', name: 'Installed folder', kind: 'WATCHED_FOLDER', intakeType: 'MIGRATION' as const }];

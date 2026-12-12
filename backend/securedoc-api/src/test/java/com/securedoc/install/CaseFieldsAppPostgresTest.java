@@ -195,6 +195,12 @@ class CaseFieldsAppPostgresTest {
                 "{\"enabledEntityTypes\":[\"SSN\",\"PERSON_NAME\"],\"autoRedactThreshold\":0.8,\"reviewMode\":\"UNCERTAIN_ONLY\"}");
         assertRefused(policy, "LV-CFG-014");
         assertEquals("0", one("select count(*) from audit_records where detail like '%PERSON_NAME%'"));
+        // Task 0322: 'reviewed' is whether the entity's policy is stored (the demo install stores one); a refused
+        // save changes nothing.
+        HttpResponse<String> configuration = call("BUSINESS_ADMIN", "GET", "/api/v1/business-admin/configuration", null);
+        assertEquals(200, configuration.statusCode(), configuration.body());
+        boolean stored = !"0".equals(one("select count(*) from tenant_redaction_policies"));
+        assertTrue(configuration.body().contains("\"policyReviewed\":" + stored), configuration.body());
         // A save that fails half-way leaves the list as it was.
         long before = Long.parseLong(one("select sum(version) from fld_field_definition"));
         assertRefused(call("BUSINESS_ADMIN", "PUT", "/api/v1/business-admin/identifiers", "{\"identifiers\":[" + demoFields()

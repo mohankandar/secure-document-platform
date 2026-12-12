@@ -106,6 +106,13 @@ export function deliveryLabel(delivery: { destinationLabel?: string | null; sour
  * Task 0310 (R14): a routed (split) document is never sent again from LexaVault, so the case panel only says where
  * each delivery is. Resends are done by hand from the document store; IT reconciles a "maybe received" in Support.
  */
+/** Task 0312 (R13): a split that also goes to the document store says where it stands there; null when it doesn't. */
+export function documentStoreWords(state: string | null | undefined, receipt?: string | null): string | null {
+  if (state === 'IN_STORE') return receipt ? `also in the document store (${receipt})` : 'also in the document store';
+  if (state === 'ON_ITS_WAY') return 'on its way to the document store';
+  return null;
+}
+
 export function deliveryStateWords(status: string): string {
   switch (status) {
     case 'DELIVERED': return 'Delivered';

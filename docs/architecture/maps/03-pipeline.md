@@ -15,7 +15,10 @@ Paths are relative to `/tmp/sdp`. Short prefixes used below:
 - Each document gets a **TEXT** job (read the text, OCR if needed), then a **FIND** job (find sensitive data), sometimes
   **VISION** jobs (one per page the vision model must read), then a **REDACT** job (black out and check).
 - When every document of a case is redacted, the case gets one **EXPORT** job (send the case to its master
-  destination). Split documents get **SPLIT_EXPORT** jobs (one per split delivery).
+  destination). Split documents get **SPLIT_EXPORT** jobs (one per split delivery). Since task 0312, when a rule with
+  "Also send to the document store" cut splits in a cycle, routing queues one **SPLIT_STORE_EXPORT** job for the case
+  and cycle, to the case's main destination (`APP/pipeline/ExportJobQueue.queueSplitStoreExport`); the export workers
+  claim it with the others (`ExportJobService.EXPORT_STAGES`).
 - Workers on each server take ("claim") the next job, work on it, and save the result. A claim has a number (the
   claim token): only the worker holding the current number may save. A server that dies loses its claims after 2
   minutes and the job goes back in the queue; after 3 lost claims the case stops (LV-PRC-008).
@@ -85,6 +88,7 @@ Paths are relative to `/tmp/sdp`. Short prefixes used below:
 2. `decide` reads jobs first, then case, then documents (task 0119 ordering, `:845-852`).
 3. Any document UPLOADED/EXTRACTING/DETECTING → nothing yet (`:854-858`).
    3b. Task 0313 (a), switch `securedoc.detection.other-label-beats-shape.enabled` and keys only: while the case is PROCESSING and nothing failed, `CaseBusinessNumbers.letGo` lets go of business holds whose digits are no other SSN or ITIN of the case (`SPS:1080-1085`; detail in 01-detection/03-orchestration 7b).
+   3c. Task 0318 fix, switch `securedoc.detection.evidence-record.enabled` and keys only (`CFG` `withCaseRepeats`): same moment, `CaseRepeats.mark` (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/CaseRepeats.java`) fills each evidence record's `rep` by keyed value fingerprint: PROVEN_ELSEWHERE (same value, same kind, covered without a person elsewhere in the case), CONFLICTS (same value as another kind), NONE; UNKNOWN without a fingerprint; nothing when key versions differ. Recorded only; decides nothing. Test `Task0318CaseRepeatsTest`.
 4. Findings for a person, case PROCESSING, nothing failed → `checkEveryDocumentBeforeReview` `:909`: every REDACTING document gets
    its REDACT run in this cycle before Review (task 0119, "one review stop per case"); returns while one is open.
 5. Failed document or findings for a person → `TriggerPackageProcessingService.completeStagedPackageIfReady`
@@ -115,6 +119,7 @@ Paths are relative to `/tmp/sdp`. Short prefixes used below:
    else `ExportPackageDocumentsUseCase.execute` `:686` (export area) then `MasterExportCompletion.complete`
    `APP/pipeline/MasterExportCompletion.java:40` (derived routing, then case COMPLETED, audit `PACKAGE_PROCESSING_COMPLETED`).
 5. SPLIT_EXPORT → `exportSplit` `:702` → `DerivedDeliveryService.autoSend` (routing area).
+   SPLIT_STORE_EXPORT (task 0312) → `exportSplitsToStore` → `APP/export/service/SplitStoreExportService.export` (export area); retried, paused and sent to IT like the case's own export.
 6. Failure → `classify` `:727` (by LV code) → `apply` `:748` (Flow F).
 7. Maintenance every poll `ExportJobWorkers.maintenance` `:143`: release expired claims `ExportJobService.releaseExpiredClaims` `:194`, probe paused destinations `:212`, re-check the network alert `:232`, give back 429 workers `:256`.
 
@@ -135,8 +140,8 @@ Paths are relative to `/tmp/sdp`. Short prefixes used below:
 - Resume: `resume` `:999` → `makeDueNow` (`MAKE_DUE_SQL` `INF/...:269-274`) and clears the network alert `:1013`.
 
 ### Flow G: restart / lost server
-1. Stage claims that ran out: `StageJobWorkers.sweep` `API/processing/StageJobWorkers.java:163` → `StagedProcessingService.releaseExpiredClaims` `StagedProcessingService.java:1024` → `RELEASE_EXPIRED_OF_STAGES_SQL` `INF/...:528-534` (READY again, `attempts+1`, `claim_expiries+1`; at max → NEEDS_IT LV-PRC-008) → `PackageProcessingRecoveryService.exhaustStagedCase` `APP/processing/service/PackageProcessingRecoveryService.java:65` (case FAILED).
-2. Export claims: `ExportJobService.releaseExpiredClaims` `APP/pipeline/ExportJobService.java:189`.
+1. Stage claims that ran out: `StageJobWorkers.sweep` `API/processing/StageJobWorkers.java:163` → `StagedProcessingService.releaseExpiredClaims` `StagedProcessingService.java:1014` → task 0301 (F2): `RELEASE_EXPIRED_BLAMING_ALONE_SQL` `INF/pipeline/JdbcPipelineJobRepository.java:554` with `ClaimRelease` `APP/port/out/PipelineJobRepository.java` (a claim that ran out **alone**: READY again, `attempts+1`, `claim_expiries+1`, at `max-attempts` → NEEDS_IT LV-PRC-008, as before; claims of one server process (last part of `claim_owner`) that ran out **together**, within a third of the lease: the server stopped, READY with no attempt and `last_detail = CLAIM_EXPIRED_WITH_SERVER:<n in a row>`, NEEDS_IT LV-PRC-008 only at `max-claim-expiries` (6) in a row; a claim waits while another of its process is about to run out; a retry frees the lost run's document lock when the job was claimed before, `StagedProcessingService.startAndRead`) → `PackageProcessingRecoveryService.exhaustStagedCase` `APP/processing/service/PackageProcessingRecoveryService.java:65` (case FAILED).
+2. Export claims: `ExportJobService.releaseExpiredClaims` `APP/pipeline/ExportJobService.java:190`, the same rule (0301) with the export settings.
 3. Case leases: `PackageProcessingRecoveryScheduler.recoverOrphanedWork` every 5 s `API/processing/PackageProcessingRecoveryScheduler.java:73`: SUBMITTED cases without a live lease `:91`; PROCESSING cases without a lease `:123`; expired leases `:154` (budget 3, exhaustion fenced `:173`). Cases with stage jobs or an open EXPORT job are excluded (`WAITING_FOR_EXPORT_JOB_EXCLUSION` `INF/processing/JdbcPackageProcessingLeaseAdapter.java:112-124`).
 4. Task 0125 (storage area, touches us): after a hard stop the old server's storage row still counts up to 30 s; local-folder storage then refuses stores with `STORAGE_NODES_SETTLING` = LV-SYS-016 (`INF/storage/LocalFileStorageAdapter.java:185-198`). Dispatch waits for storage readiness (`CFG:1610`), but stage workers do not (see Suspect S2).
 
@@ -144,9 +149,9 @@ Paths are relative to `/tmp/sdp`. Short prefixes used below:
 
 - **Staged pipeline only** — the inline pipeline and inline export are gone; any other value of the switches stops start-up. `APP/pipeline/PipelineMode.java:13-22`, `APP/pipeline/ExportMode.java:13-22`, parsed `CFG:1365-1366`, `CFG:1486`. Task 0121. IN USE. Test: no unit test of the parsers found (search `PipelineMode.parse` in tests: none).
 - **One job per stage, case run, document, page range, destination and item** — queuing twice adds nothing. Unique index `CL/080-vision-routing.xml:55-62` (first `CL/043-pipeline-jobs.xml:91-94`, `CL/049-pipeline-stage-jobs.xml:33-40`); `ON CONFLICT DO NOTHING` `INF/pipeline/JdbcPipelineJobRepository.java:56`. Tasks 0027/0048/0064. IN USE. Test: JdbcPipelineJobRepositoryPostgresTest.queuingTheSameCaseRunTwiceAddsNothing; ExportJobServiceTest.queuingTheSameCaseRunTwiceAddsNothing.
-- **Fenced save (claim token)** — every claim raises `claim_token`; a result is saved only with the current token and a live claim; else the step's transaction rolls back and its stored files are deleted. `INF/pipeline/JdbcPipelineJobRepository.java:184`, `:218-234`; `APP/.../StagedProcessingService.java:838-844`, `:530-534`; `APP/pipeline/StagedStepScope.java:20-57`; files recorded by `INF/storage/LocalFileStorageAdapter.java:119`. Task 0048 (#342). IN USE. Test: StagedPipelinePostgresTest.aLateSaveFromAWorkerThatLostItsClaimIsRefusedAndNothingOfTheStepCounts; ExportJobServiceTest.aWorkerWhoseClaimRanOutCanNotSaveItsResult.
-- **Claim lease and renewal** — stage claim 120 s (`securedoc.processing.stage-jobs.claim-lease-ms`, `CFG:1362`), export claim 120 s (`CFG:1474`); renewed every third (`API/processing/StageJobWorkers.java:144`, `API/processing/ExportJobWorkers.java:125`). Task 0048/0027. IN USE. Test: ExportJobServiceTest.aRenewedClaimDoesNotRunOut.
-- **Lost claims → back to queue, LV-PRC-008 after 3** — `INF/pipeline/JdbcPipelineJobRepository.java:236-253`; stage follow-up `APP/.../StagedProcessingService.java:996-1016`; export follow-up `APP/pipeline/ExportJobService.java:189-204`. Owner rule "our defect → Stopped". IN USE. Test: StagedPipelinePostgresTest.claimsThatRunOutRequeueTheJobAndAfterThreeTheCaseStopsWithPrc008; ExportJobServiceTest.aJobWhoseClaimRunsOutOnItsLastAttemptGoesToItWithPrc008.
+- **Fenced save (claim token)** — every claim raises `claim_token`; a result is saved only with the current token and a live claim; else the step's transaction rolls back and its stored files are deleted. `INF/pipeline/JdbcPipelineJobRepository.java:184`, `:218-234`; `APP/.../StagedProcessingService.java:828-834`, `:520-524`; `APP/pipeline/StagedStepScope.java:20-57`; files recorded by `INF/storage/LocalFileStorageAdapter.java:119`. Task 0048 (#342). IN USE. Test: StagedPipelinePostgresTest.aLateSaveFromAWorkerThatLostItsClaimIsRefusedAndNothingOfTheStepCounts; ExportJobServiceTest.aWorkerWhoseClaimRanOutCanNotSaveItsResult.
+- **Claim lease and renewal** — stage claim 120 s (`securedoc.processing.stage-jobs.claim-lease-ms`, `CFG:1356`), export claim 120 s (`CFG:1468`); renewed every third (`API/processing/StageJobWorkers.java:144`, `API/processing/ExportJobWorkers.java:125`). Task 0048/0027. IN USE. Test: ExportJobServiceTest.aRenewedClaimDoesNotRunOut.
+- **Lost claims → back to queue, LV-PRC-008 after 3 alone or 6 in a row with their server (task 0301)** — `INF/pipeline/JdbcPipelineJobRepository.java:554-614`; stage follow-up `APP/.../StagedProcessingService.java:986-1006`; export follow-up `APP/pipeline/ExportJobService.java:189-204`. Owner rule "our defect → Stopped". IN USE. Test: StagedPipelinePostgresTest.claimsThatRunOutRequeueTheJobAndAfterThreeTheCaseStopsWithPrc008, .claimsThatRanOutWithTheirServerUseNoAttemptAndTheRetryFreesTheDocumentLock; JdbcPipelineJobRepositoryPostgresTest (0301: together, alone, two processes, waiting, the cap, a result between); ExportJobServiceTest.aJobWhoseClaimRunsOutOnItsLastAttemptGoesToItWithPrc008.
 - **READY is always due** — the database clock can step back; only WAITING_RETRY waits for `next_attempt_at`. `INF/pipeline/JdbcPipelineJobRepository.java:59-65`. Task 0038. IN USE. Test: JdbcClaimLockAndQueueOrderPostgresTest.aReadyJobIsTakenEvenWhenTheDatabaseClockIsBehindItsTime.
 - **Queue order by `queue_seq`, never by clock** — `CL/045-pipeline-job-queue-seq.xml:13-33`; order clauses `INF/...:97-107`. Task 0036. IN USE. Test: JdbcClaimLockAndQueueOrderPostgresTest.pickUpFollowsTheQueueNumberEvenWhenCreatedAtIsOutOfOrder.
 - **Priorities URGENT/NORMAL/LOW/BULK** — `DOM/pipeline/PipelinePriority.java:4-15`; job priority copied from `case_priorities` at insert `INF/...:54`; a change moves waiting jobs at once `INF/pipeline/JdbcCasePriorityRepository.java:52-69`. Task 0073. IN USE. Test: JdbcCasePriorityPostgresTest (aCasesJobsHaveItsPriority..., aRunningJobFinishesAndItsNextJobsHaveTheNewPriority, aJobQueuedWhileThePriorityChangesIsNotLeftBehind, aChangeDoesNotWaitForAJobBeingSaved).
@@ -202,7 +207,7 @@ Paths are relative to `/tmp/sdp`. Short prefixes used below:
 | `POST /api/v1/support/export-jobs/retry-group` | `:111` | IT retry of one group | `studio/support/SupportExport.tsx` (`retryExportGroup`) | IN USE |
 | `POST /api/v1/support/export-destinations/{id}/working` | `:129` | IT sets destination working | `SupportExport.tsx` | IN USE |
 | `POST /api/v1/support/export-destinations/{id}/check` | `:147` | Check now | `SupportExport.tsx` | IN USE |
-| `GET/PUT /api/v1/business-admin/export-retention` | `API/pipeline/ExportRetentionController.java:37/44` | Retention per export destination (1-168 h since 0141; DB check widened by migration 099) | `studio/admin/PolicyArea.tsx:401` | IN USE (retention area owns the rule) |
+| `GET/PUT /api/v1/business-admin/export-retention` | `API/pipeline/ExportRetentionController.java:37/44` | Retention per export destination (1-168 h since 0141; DB check widened by migration 099) | `studio/admin/PolicyArea.tsx:350` | IN USE (retention area owns the rule) |
 | `GET /api/v1/platform-admin/queue` | `API/platform/PipelineQueueController.java:50` | Stage queues and ETA | `studio/admin/QueueSection.tsx` | IN USE |
 | `GET/PUT /api/v1/platform-admin/capacity` | `API/platform/ProcessingCapacityController.java:57/70` | Workers and IT maximums | admin screen (`client.ts:530-534`) | IN USE |
 | `GET /api/v1/operations/processing-pause` | `API/controller/ProcessingPauseController.java:39` | AI or storage outage banner (task 0142: reason and code) | `studio/data.ts:336` | IN USE |
@@ -218,18 +223,20 @@ Paths are relative to `/tmp/sdp`. Short prefixes used below:
 
 | Setting | Read at | Effect | Label |
 |---|---|---|---|
-| `securedoc.processing.pipeline-mode` (empty/staged) | `CFG:1360`, `APP/pipeline/PipelineMode.java:13` | Anything else stops start-up | IN USE (guard only) |
-| `securedoc.processing.export-mode` (empty/job) | `CFG:1361`, `CFG:1470`, `APP/pipeline/ExportMode.java:13` | Anything else stops start-up | IN USE (guard only) |
-| `stage-jobs.claim-lease-ms` (120000) | `CFG:1362` | Stage claim length | IN USE |
-| `stage-jobs.max-attempts` (3) | `CFG:1363` | Lost claims before LV-PRC-008 | IN USE |
-| `stage-jobs.poll-interval-ms` (1000) | `CFG:1364` | Idle wait, sweep period | IN USE |
+| `securedoc.processing.pipeline-mode` (empty/staged) | `CFG:1354`, `APP/pipeline/PipelineMode.java:13` | Anything else stops start-up | IN USE (guard only) |
+| `securedoc.processing.export-mode` (empty/job) | `CFG:1355`, `CFG:1464`, `APP/pipeline/ExportMode.java:13` | Anything else stops start-up | IN USE (guard only) |
+| `stage-jobs.claim-lease-ms` (120000) | `CFG:1356` | Stage claim length | IN USE |
+| `stage-jobs.max-attempts` (3) | `CFG:1357` | Lost claims before LV-PRC-008 | IN USE |
+| `stage-jobs.max-claim-expiries` (6) | `CFG:1457` | Task 0301: claims that ran out with their server, in a row, before LV-PRC-008 | IN USE |
+| `stage-jobs.poll-interval-ms` (1000) | `CFG:1358` | Idle wait, sweep period | IN USE |
 | `stage-jobs.text/find/vision/redact-workers` | `API/processing/ProcessingCapacity.java:97-100` | This server's maximum for the stage (1-64) | IN USE |
-| `StagedProcessingSettings.textWorkers/findWorkers/redactWorkers/visionWorkers` | `APP/pipeline/StagedProcessingSettings.java:18-20`; read only when `capacity == null` `API/processing/StageJobWorkers.java:98` | Always defaults in production (`CFG:1368-1371`) | DOES NOTHING in production (test-only path) |
-| `export-jobs.retry-delay-ms`, `export-jobs.pause-after-failures` | `CFG:1471-1473` | Validated, never used (own comment `CFG:1484`, `APP/pipeline/ExportJobSettings.java:23`) | DOES NOTHING |
-| `export-jobs.max-attempts` (3) | `CFG:1472` | Lost export claims before LV-PRC-008 | IN USE |
-| `export-jobs.probe-interval-ms` (300000) | `CFG:1474` | Paused destination / alert check period; network waiter delay | IN USE |
-| `export-jobs.claim-lease-ms` (120000) | `CFG:1475` | Export claim length | IN USE |
-| `export-jobs.workers-per-destination` (4) | `CFG:1476`, `ProcessingCapacity.java:111` | Per-destination limit; export maximum = ×4 | IN USE |
+| `StagedProcessingSettings.textWorkers/findWorkers/redactWorkers/visionWorkers` | `APP/pipeline/StagedProcessingSettings.java:18-20`; read only when `capacity == null` `API/processing/StageJobWorkers.java:98` | Always defaults in production (`CFG:1362-1365`) | DOES NOTHING in production (test-only path) |
+| `export-jobs.retry-delay-ms`, `export-jobs.pause-after-failures` | `CFG:1465-1467` | Validated, never used (own comment `CFG:1478`, `APP/pipeline/ExportJobSettings.java:23`) | DOES NOTHING |
+| `export-jobs.max-attempts` (3) | `CFG:1466` | Lost export claims before LV-PRC-008 | IN USE |
+| `export-jobs.max-claim-expiries` (6) | `CFG:1628` | Task 0301: export claims that ran out with their server, in a row, before LV-PRC-008 | IN USE |
+| `export-jobs.probe-interval-ms` (300000) | `CFG:1468` | Paused destination / alert check period; network waiter delay | IN USE |
+| `export-jobs.claim-lease-ms` (120000) | `CFG:1469` | Export claim length | IN USE |
+| `export-jobs.workers-per-destination` (4) | `CFG:1470`, `ProcessingCapacity.java:111` | Per-destination limit; export maximum = ×4 | IN USE |
 | `export-jobs.workers-total` | `ProcessingCapacity.java:101`; `ExportJobSettings.workersTotal` only when `capacity == null` (`ExportJobWorkers.java:79`) | Export maximum | IN USE (setting) / settings field test-only |
 | `export-jobs.retry-schedule`, `rebuild-before-retry`, `failing-cases-to-pause`, `failing-cases-window-ms`, `rate-limit-default-wait-ms`, `rate-limit-recovery-ms`, `all-unreachable-window-ms` | `CFG:1477-1483` | See Flow F | IN USE |
 | `export-jobs.poll-interval-ms` (2000) | `API/processing/ExportJobWorkers.java:56` | Export idle wait, maintenance period | IN USE |

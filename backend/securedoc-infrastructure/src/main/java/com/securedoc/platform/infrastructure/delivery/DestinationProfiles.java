@@ -53,6 +53,10 @@ public final class DestinationProfiles implements DestinationProfilePort {
     public static final String PRODUCT = "LEXAVAULT";
     /** The per-document value and the app values a profile may declare; LexaVault fills them. */
     public static final String LEVEL_ATTRIBUTE = "sensitivityLevel";
+    /** Task 0312 (Q6 a): MAIN for a case's document, SPLIT for a split also sent to the document store. */
+    public static final String KIND_ATTRIBUTE = "documentKind";
+    public static final String KIND_MAIN = "MAIN";
+    public static final String KIND_SPLIT = "SPLIT";
     public static final String CASE_LEVEL_VALUE = "caseSensitivityLevel";
     public static final String REVISION_VALUE = "sourceRevision";
     /** The header of an API key when the profile names none. */
@@ -161,6 +165,12 @@ public final class DestinationProfiles implements DestinationProfilePort {
 
     public static boolean carriesLevel(IntegrationProfile p) {
         return p.documentAttributes().stream().anyMatch(a -> a.name().equals(LEVEL_ATTRIBUTE));
+    }
+
+    /** Task 0312: the profile lists {@code documentKind} with both MAIN and SPLIT; otherwise no kind is sent. */
+    public static boolean carriesKind(IntegrationProfile p) {
+        return p.documentAttributes().stream().anyMatch(a -> a.name().equals(KIND_ATTRIBUTE)
+                && a.values() != null && a.values().contains(KIND_MAIN) && a.values().contains(KIND_SPLIT));
     }
 
     public static boolean carriesCaseLevel(IntegrationProfile p) {

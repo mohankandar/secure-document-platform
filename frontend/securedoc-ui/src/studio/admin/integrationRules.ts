@@ -172,10 +172,13 @@ const REGION_WORDS: Record<RoutingScanRegion, string> = { TOP_RIGHT: 'top right 
  * "Title pages: barcode “TITLE-001”, top right of the page → Title team folder". A barcode or QR code must match the
  * value exactly; text is found anywhere in the region (PdfRoutingMarkerDetectionAdapter).
  */
-export function ruleSentence(rule: { destinationLabel: string; markerType: RoutingMarkerType; markerValue: string; scanRegion: RoutingScanRegion; appliesTo?: RuleScope }, destinationName: string | undefined): string {
+export function ruleSentence(rule: { destinationLabel: string; markerType: RoutingMarkerType; markerValue: string; scanRegion: RoutingScanRegion; appliesTo?: RuleScope; alsoToDocumentStore?: boolean }, destinationName: string | undefined): string {
   const marker = rule.markerType === 'TEXT_PATTERN' ? `text “${rule.markerValue}”` : `${MARKER_WORDS[rule.markerType] ?? 'marker'} “${rule.markerValue}”`;
-  return `${rule.destinationLabel}: ${marker}, ${REGION_WORDS[rule.scanRegion] ?? 'anywhere on the page'} → ${destinationName ?? 'a place that no longer exists'}${SCOPE_NOTES[rule.appliesTo ?? 'LIVE_ONLY']}`;
+  return `${rule.destinationLabel}: ${marker}, ${REGION_WORDS[rule.scanRegion] ?? 'anywhere on the page'} → ${destinationName ?? 'a place that no longer exists'}${SCOPE_NOTES[rule.appliesTo ?? 'LIVE_ONLY']}${rule.alsoToDocumentStore ? ', and to the document store' : ''}`;
 }
+
+/** Task 0312 (R13): the hint under "Also send to the document store". */
+export const ALSO_TO_STORE_HINT = 'The split documents also go to the document store, with the case’s documents, so they can be sent again from there. Off unless you switch it on.';
 
 /* ---------- Live or migration (task 0307, R12) ---------- */
 
