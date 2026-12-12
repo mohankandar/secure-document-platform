@@ -41,3 +41,7 @@ Behaviour changes only where the setting is left out. The final check and the se
 Round 15 or 16 reproves it as B sets the round. With the settings left out, the final check and the second check now read zones as detection already did.
 
 No other product's name or behaviour in code.
+
+## Re-proof on `next` `30a6178a` (round 16, 12 Dec)
+
+Merged `origin/next` (`0c121e54`). Two conflicts, both sides kept: `ApplicationServiceConfig.redactDocumentUseCase` (0328's `turnedLineCopies` and `tesseract` parameters beside 0327b's two zone settings) and map `01-detection/01-rules.md` (0325's date-of-birth bullet beside 0327b's zone bullet). No other `mrz-check` default came in with round 15 (searched: only comments). `cd backend; mvn -o -Pdev-build clean install` with a throwaway Postgres (removed afterwards): BUILD SUCCESS, 0 failures, 0 errors: domain 238, application 1,343, scan bridge 149, infrastructure 566 (6 skipped), API 1,641 (11 skipped). 20 min.
