@@ -171,6 +171,17 @@ const SETS = {
     format: 'v6', heldBack: true,
     kindsOn: ['BANK_ROUTING_NUMBER', 'BANK_ACCOUNT_NUMBER', 'DRIVERS_LICENSE_NUMBER', 'PASSPORT_NUMBER', 'EIN', 'CREDIT_SCORE',
       'NATIONAL_ID_NUMBER'] },
+  // Task 0331 (owner 11 Dec 16:35, design chat 20:22): the final held-back proof set grows to about 1,000 contracts, two
+  // thirds timeshare (ts2h, 667 cases) and one third financial (fs2h, 333), built by test-tools\heldback\build-hb1k.sh with
+  // their own seeds. Held back as ts1h and fs1h. Trap prefixes end with '-' (ts2h-02- is not ts2h-020-...).
+  ts2h: { folder: 'watched-drops-ts2h', prefix: /^$/, expected: '../queue/test-sets/held-back/watched-drops-ts2h-expected.json',
+    format: 'v6', heldBack: true,
+    kindsOn: ['BANK_ROUTING_NUMBER', 'BANK_ACCOUNT_NUMBER', 'DRIVERS_LICENSE_NUMBER', 'PASSPORT_NUMBER', 'CREDIT_SCORE'],
+    traps: ['ts2h-02-', 'ts2h-15-', 'ts2h-28-'] },
+  fs2h: { folder: 'watched-drops-fs2h', prefix: /^$/, expected: '../queue/test-sets/held-back/watched-drops-fs2h-expected.json',
+    format: 'v6', heldBack: true,
+    kindsOn: ['BANK_ROUTING_NUMBER', 'BANK_ACCOUNT_NUMBER', 'DRIVERS_LICENSE_NUMBER', 'PASSPORT_NUMBER', 'EIN', 'CREDIT_SCORE',
+      'NATIONAL_ID_NUMBER'] },
 };
 // Speed-up 3 (owner 5 Dec 08:01): --sets a,b runs several sets in one round: one app start, every set's folders dropped
 // together, each set scored against its own expected file into <run>\sets\<set> (combinedRound). Used by --quick.

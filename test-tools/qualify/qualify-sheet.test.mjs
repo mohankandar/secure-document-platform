@@ -7,7 +7,7 @@ test('the steps: the never-again library (the traps), then the working sets; hel
   assert.deepEqual(s.map((x) => x.id), ['never-again', 'working']);
   assert.deepEqual(s[1].sets, WORKING_SETS);
   assert.throws(() => planSteps({ candidate: 'x', switches: {}, final: true, finalNamed: null }), /names the run/);
-  assert.deepEqual(planSteps({ candidate: 'x', switches: {}, final: true, finalNamed: '2026-12-20 09:15' }).at(-1).sets, ['ts1h', 'fs1h']);
+  assert.deepEqual(planSteps({ candidate: 'x', switches: {}, final: true, finalNamed: '2026-12-20 09:15' }).at(-1).sets, ['ts1h', 'fs1h', 'ts2h', 'fs2h']);
   assert.throws(() => planSteps({ candidate: 'a b', switches: {} }), /candidate/);
 });
 

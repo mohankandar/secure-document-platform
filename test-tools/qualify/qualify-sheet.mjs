@@ -4,7 +4,7 @@
 
 /** The working sets (scored and tuned on) and the held-back sets (only scored, only with --final). */
 export const WORKING_SETS = ['v6d', 'v6', 'v6e', 'ts1w', 'fs1w'];
-export const HELD_BACK_SETS = ['ts1h', 'fs1h'];
+export const HELD_BACK_SETS = ['ts1h', 'fs1h', 'ts2h', 'fs2h'];
 
 /**
  * The steps, in order.
