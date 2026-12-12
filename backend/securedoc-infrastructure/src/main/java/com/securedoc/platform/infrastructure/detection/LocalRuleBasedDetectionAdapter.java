@@ -125,7 +125,7 @@ public class LocalRuleBasedDetectionAdapter implements SensitiveDataDetectionPor
      */
     @org.springframework.beans.factory.annotation.Autowired
     public void spacedLicence(
-            @org.springframework.beans.factory.annotation.Value("${securedoc.detection.own-label.spaced-licence:true}")
+            @org.springframework.beans.factory.annotation.Value(com.securedoc.platform.application.settings.DetectionSettings.SPACED_LICENCE_VALUE)
             boolean on) {
         ownLabelRule.withSpacedLicence(on);
     }
@@ -151,7 +151,7 @@ public class LocalRuleBasedDetectionAdapter implements SensitiveDataDetectionPor
      */
     @org.springframework.beans.factory.annotation.Autowired
     public void dateRole(
-            @org.springframework.beans.factory.annotation.Value("${securedoc.detection.date-role.enabled:false}")
+            @org.springframework.beans.factory.annotation.Value(com.securedoc.platform.application.settings.DetectionSettings.DATE_ROLE_VALUE)
             boolean on) {
         ownLabelRule.withDateRole(on);
     }
@@ -163,7 +163,7 @@ public class LocalRuleBasedDetectionAdapter implements SensitiveDataDetectionPor
      */
     @org.springframework.beans.factory.annotation.Autowired
     public void contextLayer(
-            @org.springframework.beans.factory.annotation.Value("${securedoc.detection.context-layer.enabled:false}")
+            @org.springframework.beans.factory.annotation.Value(com.securedoc.platform.application.settings.DetectionSettings.CONTEXT_LAYER_VALUE)
             boolean on) {
         ownLabelRule.withContextLayer(on);
     }

@@ -97,36 +97,30 @@ public class OperationsLogLines {
                 + " contractPending=" + (Boolean.parseBoolean(environment.getProperty(
                         "securedoc.schema.contract-pending", "true").strip()) ? "on" : "off")
                 // Task 0279: the own-label rule's spaced licence candidates (internal switch, default on).
-                + " spacedLicence=" + (Boolean.parseBoolean(environment.getProperty(
-                        "securedoc.detection.own-label.spaced-licence", "true")) ? "on" : "off")
+                + " spacedLicence=" + (Boolean.parseBoolean(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.SPACED_LICENCE, com.securedoc.platform.application.settings.DetectionSettings.SPACED_LICENCE_DEFAULT)) ? "on" : "off")
                 // Task 0298: every other copy of a found value is covered with it (default off).
-                + " sameValue=" + onOff(environment.getProperty("securedoc.detection.same-value.enabled", "false"))
+                + " sameValue=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.SAME_VALUE, com.securedoc.platform.application.settings.DetectionSettings.SAME_VALUE_DEFAULT))
                 // Task 0291: the machine-readable zone check (default on since task 0327).
                 + " mrzCheck=" + onOff(environment.getProperty(com.securedoc.platform.application.detection.ownlabel.MrzCheckSetting.KEY,
                         com.securedoc.platform.application.detection.ownlabel.MrzCheckSetting.DEFAULT))
                 // Task 0313: a business's own number beats the SSN shape (a); a date's role decides its kind (b). Default off.
-                + " otherLabelBeatsShape=" + onOff(environment.getProperty(
-                        "securedoc.detection.other-label-beats-shape.enabled", "false"))
-                + " dateRole=" + onOff(environment.getProperty("securedoc.detection.date-role.enabled", "false"))
+                + " otherLabelBeatsShape=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.OTHER_LABEL_BEATS_SHAPE, com.securedoc.platform.application.settings.DetectionSettings.OTHER_LABEL_BEATS_SHAPE_DEFAULT))
+                + " dateRole=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.DATE_ROLE, com.securedoc.platform.application.settings.DetectionSettings.DATE_ROLE_DEFAULT))
                 // Task 0325: a date of birth takes its label only from its own place (default off).
-                + " dateOfBirthPlace=" + onOff(environment.getProperty(
-                        "securedoc.detection.date-of-birth-place.enabled", "false"))
+                + " dateOfBirthPlace=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.DATE_OF_BIRTH_PLACE, com.securedoc.platform.application.settings.DetectionSettings.DATE_OF_BIRTH_PLACE_DEFAULT))
                 // Task 0317: the rules read their kind facts from the kinds list; the list's version. Task 0334: on by default.
                 + " kindsList=" + onOff(environment.getProperty(com.securedoc.platform.domain.kinds.KindsList.SWITCH,
                         com.securedoc.platform.domain.kinds.KindsList.ON_UNLESS_SET))
                 + "/" + kindsListVersion()
-                + " evidenceRecord=" + onOff(environment.getProperty("securedoc.detection.evidence-record.enabled", "false"))
+                + " evidenceRecord=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.EVIDENCE_RECORD, com.securedoc.platform.application.settings.DetectionSettings.EVIDENCE_RECORD_DEFAULT))
                 // Task 0316 (LV-077): pages read clean before review and unchanged are not read again (default off).
-                + " beforeReviewReading=" + onOff(environment.getProperty(
-                        "securedoc.redaction.before-review-reading.enabled", "false"))
+                + " beforeReviewReading=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.BEFORE_REVIEW_READING, com.securedoc.platform.application.settings.DetectionSettings.BEFORE_REVIEW_READING_DEFAULT))
                 // Task 0328: a turned copy of a covered value is covered too (default off).
-                + " turnedLineCopies=" + onOff(environment.getProperty(
-                        "securedoc.redaction.turned-line-copies.enabled", "false"))
+                + " turnedLineCopies=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.TURNED_LINE_COPIES, com.securedoc.platform.application.settings.DetectionSettings.TURNED_LINE_COPIES_DEFAULT))
                 // Task 0295: the context layer's confirm step (default off).
-                + " contextLayer=" + (Boolean.parseBoolean(environment.getProperty(
-                        "securedoc.detection.context-layer.enabled", "false").strip()) ? "on" : "off")
+                + " contextLayer=" + (Boolean.parseBoolean(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.CONTEXT_LAYER, com.securedoc.platform.application.settings.DetectionSettings.CONTEXT_LAYER_DEFAULT).strip()) ? "on" : "off")
                 // Task 0295 (Source A): where its table cells come from (reader-lines by default, or docling).
-                + " contextRegions=" + environment.getProperty("securedoc.detection.context-layer.regions", "reader-lines")
+                + " contextRegions=" + environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.CONTEXT_REGIONS, com.securedoc.platform.application.settings.DetectionSettings.CONTEXT_REGIONS_DEFAULT)
                         .strip().toUpperCase(java.util.Locale.ROOT).replace('-', '_')
                 // Task 0302: the zone check reads OCR's filler misreadings back as fillers (default on since task 0327).
                 + " mrzOcrTolerant=" + onOff(environment.getProperty(
@@ -232,13 +226,13 @@ public class OperationsLogLines {
      * {@code securedoc.casefields.either-reader} (task 0269a; on unless set to false).
      */
     String switches() {
-        return " reading=" + word(environment.getProperty("securedoc.reading.engine", "").strip()
+        return " reading=" + word(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.READING_ENGINE, com.securedoc.platform.application.settings.DetectionSettings.READING_ENGINE_DEFAULT).strip()
                 .toUpperCase(java.util.Locale.ROOT), "STANDARD")
                 + " labeller=" + word(environment.getProperty("securedoc.labeller.engine", "").strip()
                 .toUpperCase(java.util.Locale.ROOT), "OFF")
                 + " eitherReader=" + !"false".equalsIgnoreCase(environment.getProperty("securedoc.casefields.either-reader",
                 "true").strip())
                 // Task 0300: turned text read as words, in detection and in the verification of the redacted copy.
-                + " turnedText=" + onOff(environment.getProperty("securedoc.reading.turned-text.enabled", "true"));
+                + " turnedText=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.TURNED_TEXT, com.securedoc.platform.application.settings.DetectionSettings.TURNED_TEXT_DEFAULT));
     }
 }

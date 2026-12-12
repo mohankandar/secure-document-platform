@@ -75,7 +75,7 @@ public class MonitoringConfig {
         @Override
         public boolean matches(ConditionContext context, AnnotatedTypeMetadata metadata) {
             var env = context.getEnvironment();
-            return "PYTHON".equalsIgnoreCase(env.getProperty("securedoc.reading.engine", "").trim())
+            return "PYTHON".equalsIgnoreCase(env.getProperty(com.securedoc.platform.application.settings.DetectionSettings.READING_ENGINE, com.securedoc.platform.application.settings.DetectionSettings.READING_ENGINE_DEFAULT).trim())
                     && !env.getProperty("securedoc.reading.python.url", "").isBlank();
         }
     }

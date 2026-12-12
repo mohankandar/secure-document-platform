@@ -1,0 +1,111 @@
+package com.securedoc.platform.api.observability;
+
+import com.securedoc.platform.application.port.out.PipelineJobRepository;
+import com.securedoc.platform.application.settings.DetectionSettings;
+import org.junit.jupiter.api.Test;
+import org.springframework.mock.env.MockEnvironment;
+
+import java.io.IOException;
+import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Stream;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+
+/**
+ * Task C3 (design chat 11 Dec 19:48; principle 0 (6)): each detection and redaction setting has one default
+ * ({@link DetectionSettings}). The wiring, the adapters and STARTUP_SETTINGS read it from there, so a default can no
+ * longer differ between them (the zone-check gap of round 14, 0332 Q1).
+ */
+class TaskC3DetectionSettingsTest {
+
+    /** Name → default, from the class's constants. */
+    private static Map<String, String> settings() throws ReflectiveOperationException {
+        Map<String, String> out = new LinkedHashMap<>();
+        for (Field f : DetectionSettings.class.getFields()) {
+            // Start from the _DEFAULT fields: a setting's own name may end in _VALUE (SAME_VALUE).
+            if (!Modifier.isStatic(f.getModifiers()) || !f.getName().endsWith("_DEFAULT")) {
+                continue;
+            }
+            String name = f.getName().substring(0, f.getName().length() - "_DEFAULT".length());
+            String key = (String) DetectionSettings.class.getField(name).get(null);
+            String def = (String) f.get(null);
+            String value = (String) DetectionSettings.class.getField(name + "_VALUE").get(null);
+            assertEquals("${" + key + ":" + def + "}", value, name);
+            out.put(key, def);
+        }
+        return out;
+    }
+
+    @Test
+    void noSourceWritesItsOwnDefaultForTheseSettings() throws Exception {
+        Map<String, String> settings = settings();
+        assertEquals(12, settings.size(), settings.keySet().toString());
+        Path backend = Path.of("").toAbsolutePath().getParent();
+        List<String> found = new ArrayList<>();
+        try (Stream<Path> files = Files.walk(backend)) {
+            for (Path file : files.filter(p -> p.toString().endsWith(".java"))
+                    .filter(p -> p.toString().replace('\\', '/').contains("/src/main/java/")).toList()) {
+                String text = read(file);
+                for (String key : settings.keySet()) {
+                    if (text.contains("\"${" + key + ":") || text.contains("getProperty(\"" + key + "\"")) {
+                        found.add(backend.relativize(file) + " writes its own default for " + key);
+                    }
+                }
+            }
+        }
+        assertEquals(List.of(), found);
+    }
+
+    @Test
+    void theStartLineShowsEachDefaultAndReadsTheSameName() throws Exception {
+        String line = new OperationsLogLines(new MockEnvironment(), mock(PipelineJobRepository.class)).startupSettingsLine();
+        assertTrue(line.contains(" sameValue=off"), line);
+        assertTrue(line.contains(" otherLabelBeatsShape=off"), line);
+        assertTrue(line.contains(" dateRole=off"), line);
+        assertTrue(line.contains(" dateOfBirthPlace=off"), line);
+        assertTrue(line.contains(" evidenceRecord=off"), line);
+        assertTrue(line.contains(" contextLayer=off"), line);
+        assertTrue(line.contains(" contextRegions=READER_LINES"), line);
+        assertTrue(line.contains(" spacedLicence=on"), line);
+        assertTrue(line.contains(" beforeReviewReading=off"), line);
+        assertTrue(line.contains(" turnedLineCopies=off"), line);
+        assertTrue(line.contains(" turnedText=on"), line);
+        assertTrue(line.contains(" reading=STANDARD"), line);
+
+        MockEnvironment flipped = new MockEnvironment();
+        for (var e : settings().entrySet()) {
+            String opposite = switch (e.getValue()) {
+                case "true" -> "false";
+                case "false" -> "true";
+                case "reader-lines" -> "docling";
+                case "STANDARD" -> "PYTHON";
+                default -> throw new AssertionError(e.getKey());
+            };
+            flipped.setProperty(e.getKey(), opposite);
+        }
+        String other = new OperationsLogLines(flipped, mock(PipelineJobRepository.class)).startupSettingsLine();
+        for (String part : List.of(" sameValue=on", " otherLabelBeatsShape=on", " dateRole=on", " dateOfBirthPlace=on",
+                " evidenceRecord=on", " contextLayer=on", " contextRegions=DOCLING", " spacedLicence=off",
+                " beforeReviewReading=on", " turnedLineCopies=on", " turnedText=off", " reading=PYTHON")) {
+            assertTrue(other.contains(part), part + " in " + other);
+        }
+    }
+
+    private static String read(Path file) {
+        try {
+            return Files.readString(file, StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            throw new IllegalStateException(file.toString(), e);
+        }
+    }
+}

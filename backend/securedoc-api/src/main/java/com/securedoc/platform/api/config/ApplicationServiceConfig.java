@@ -1156,11 +1156,11 @@ public class ApplicationServiceConfig {
             @org.springframework.beans.factory.annotation.Value(
                     "${securedoc.ai.empty-answer.long-page-characters:8000}") int emptyAnswerLongPage,
             @org.springframework.beans.factory.annotation.Value(
-                    "${securedoc.detection.other-label-beats-shape.enabled:false}") boolean otherLabelBeatsShape,
+                    com.securedoc.platform.application.settings.DetectionSettings.OTHER_LABEL_BEATS_SHAPE_VALUE) boolean otherLabelBeatsShape,
             @org.springframework.beans.factory.annotation.Value(
-                    "${securedoc.detection.date-role.enabled:false}") boolean dateRole,
+                    com.securedoc.platform.application.settings.DetectionSettings.DATE_ROLE_VALUE) boolean dateRole,
             @org.springframework.beans.factory.annotation.Value(
-                    "${securedoc.detection.date-of-birth-place.enabled:false}") boolean dateOfBirthPlace,
+                    com.securedoc.platform.application.settings.DetectionSettings.DATE_OF_BIRTH_PLACE_VALUE) boolean dateOfBirthPlace,
             org.springframework.beans.factory.ObjectProvider<CaseFieldConfig.Parts> caseFieldParts,
             @org.springframework.beans.factory.annotation.Value(
                     "${" + com.securedoc.platform.domain.kinds.KindsList.SWITCH + ":"
@@ -1168,15 +1168,15 @@ public class ApplicationServiceConfig {
             org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.port.out.ListKindSettings>
                     listKindSettings,
             @org.springframework.beans.factory.annotation.Value(
-                    "${securedoc.detection.evidence-record.enabled:false}") boolean evidenceRecord,
+                    com.securedoc.platform.application.settings.DetectionSettings.EVIDENCE_RECORD_VALUE) boolean evidenceRecord,
             @org.springframework.beans.factory.annotation.Value(
-                    "${securedoc.detection.same-value.enabled:false}") boolean sameValueCopies,
+                    com.securedoc.platform.application.settings.DetectionSettings.SAME_VALUE_VALUE) boolean sameValueCopies,
             // Task 0295 (R3): the context layer's confirm step (default off; named on STARTUP_SETTINGS).
             @org.springframework.beans.factory.annotation.Value(
-                    "${securedoc.detection.context-layer.enabled:false}") boolean contextLayer,
+                    com.securedoc.platform.application.settings.DetectionSettings.CONTEXT_LAYER_VALUE) boolean contextLayer,
             // Task 0295 (Source A; owner 9 Dec 08:50): where the layer's table cells come from (default reader-lines).
             @org.springframework.beans.factory.annotation.Value(
-                    "${securedoc.detection.context-layer.regions:reader-lines}") String contextRegions,
+                    com.securedoc.platform.application.settings.DetectionSettings.CONTEXT_REGIONS_VALUE) String contextRegions,
             // Its address: a service started with --regions docling (by default the reading service's own address).
             @org.springframework.beans.factory.annotation.Value(
                     "${securedoc.detection.context-layer.regions-url:${securedoc.reading.python.url:}}") String regionsUrl) {
@@ -1293,12 +1293,12 @@ public class ApplicationServiceConfig {
             AiRuntimeProperties ai,
             com.securedoc.platform.application.port.out.PageRouteRepository pageRouteRepository,
             com.securedoc.platform.application.port.out.AuditQueryPort auditQueryPort,
-            @org.springframework.beans.factory.annotation.Value("${securedoc.reading.engine:STANDARD}") String readingEngine,
+            @org.springframework.beans.factory.annotation.Value(com.securedoc.platform.application.settings.DetectionSettings.READING_ENGINE_VALUE) String readingEngine,
             com.securedoc.platform.application.casefields.CaseFieldService caseFields,
             @org.springframework.beans.factory.annotation.Value(
-                    "${securedoc.detection.evidence-record.enabled:false}") boolean evidenceRecord,
+                    com.securedoc.platform.application.settings.DetectionSettings.EVIDENCE_RECORD_VALUE) boolean evidenceRecord,
             @org.springframework.beans.factory.annotation.Value(
-                    "${securedoc.redaction.before-review-reading.enabled:false}") boolean beforeReviewReading,
+                    com.securedoc.platform.application.settings.DetectionSettings.BEFORE_REVIEW_READING_VALUE) boolean beforeReviewReading,
             org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.port.out.BeforeReviewReadings>
                     beforeReviewReadings,
             // Task 0327b: the same setting and default as detection's (MrzCheckSetting); was its own copy, default off.
@@ -1308,7 +1308,7 @@ public class ApplicationServiceConfig {
                     com.securedoc.platform.application.detection.ownlabel.MrzCheckSetting.OCR_TOLERANT_VALUE)
             boolean mrzOcrTolerant,
             @org.springframework.beans.factory.annotation.Value(
-                    "${securedoc.redaction.turned-line-copies.enabled:false}") boolean turnedLineCopies,
+                    com.securedoc.platform.application.settings.DetectionSettings.TURNED_LINE_COPIES_VALUE) boolean turnedLineCopies,
             com.securedoc.platform.infrastructure.ocr.TesseractOcrProperties tesseract) {
         // Task 0083: the second check's vision prompt, for a finished file. Not a bean: Find must never get it.
         com.securedoc.platform.ai.analysis.VisionModelAdapter finishedFileVision =
@@ -1697,18 +1697,18 @@ public class ApplicationServiceConfig {
             @org.springframework.beans.factory.annotation.Value("${securedoc.ai.vision.base-url:}") String visionUrl,
             @org.springframework.beans.factory.annotation.Value("${securedoc.ai.vision.model:}") String visionModel,
             @org.springframework.beans.factory.annotation.Value("${securedoc.ai.outage.probe-seconds:60}") long outageProbeSeconds,
-            @org.springframework.beans.factory.annotation.Value("${securedoc.reading.engine:STANDARD}") String readingEngine,
+            @org.springframework.beans.factory.annotation.Value(com.securedoc.platform.application.settings.DetectionSettings.READING_ENGINE_VALUE) String readingEngine,
             @org.springframework.beans.factory.annotation.Value("${securedoc.reading.python.url:}") String readingServiceUrl, org.springframework.core.env.Environment readingSettings,
             FindingRepository findingRepository,
             @org.springframework.beans.factory.annotation.Value(
-                    "${securedoc.detection.other-label-beats-shape.enabled:false}") boolean otherLabelBeatsShape,
+                    com.securedoc.platform.application.settings.DetectionSettings.OTHER_LABEL_BEATS_SHAPE_VALUE) boolean otherLabelBeatsShape,
             org.springframework.beans.factory.ObjectProvider<CaseFieldConfig.Parts> caseFieldParts,
             org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.port.out.DocumentReadingStore>
                     documentReadingStore,
             org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.port.out.CaseKindsListVersion>
                     caseKindsListVersion,
             @org.springframework.beans.factory.annotation.Value(
-                    "${securedoc.detection.evidence-record.enabled:false}") boolean evidenceRecord) {
+                    com.securedoc.platform.application.settings.DetectionSettings.EVIDENCE_RECORD_VALUE) boolean evidenceRecord) {
         // Task 0049: page batches. A page count that cannot be told means one job, whose step reports the problem.
         var batching = new com.securedoc.platform.application.processing.service.StagedProcessingService.PageBatching(
                 tenant -> tenantRedactionPolicyRepository.findByTenantId(tenant)
