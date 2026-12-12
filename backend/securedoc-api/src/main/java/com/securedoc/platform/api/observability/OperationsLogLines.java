@@ -102,7 +102,8 @@ public class OperationsLogLines {
                 // Task 0298: every other copy of a found value is covered with it (default off).
                 + " sameValue=" + onOff(environment.getProperty("securedoc.detection.same-value.enabled", "false"))
                 // Task 0291: the machine-readable zone check (default on since task 0327).
-                + " mrzCheck=" + onOff(environment.getProperty("securedoc.detection.mrz-check.enabled", "true"))
+                + " mrzCheck=" + onOff(environment.getProperty(com.securedoc.platform.application.detection.ownlabel.MrzCheckSetting.KEY,
+                        com.securedoc.platform.application.detection.ownlabel.MrzCheckSetting.DEFAULT))
                 // Task 0313: a business's own number beats the SSN shape (a); a date's role decides its kind (b). Default off.
                 + " otherLabelBeatsShape=" + onOff(environment.getProperty(
                         "securedoc.detection.other-label-beats-shape.enabled", "false"))
@@ -128,7 +129,8 @@ public class OperationsLogLines {
                 + " contextRegions=" + environment.getProperty("securedoc.detection.context-layer.regions", "reader-lines")
                         .strip().toUpperCase(java.util.Locale.ROOT).replace('-', '_')
                 // Task 0302: the zone check reads OCR's filler misreadings back as fillers (default on since task 0327).
-                + " mrzOcrTolerant=" + onOff(environment.getProperty("securedoc.detection.mrz-check.ocr-tolerant.enabled", "true"))
+                + " mrzOcrTolerant=" + onOff(environment.getProperty(
+                        com.securedoc.platform.application.detection.ownlabel.MrzCheckSetting.OCR_TOLERANT_KEY, com.securedoc.platform.application.detection.ownlabel.MrzCheckSetting.DEFAULT))
                 + switches(); // 0269a and the reading switches, last
     }
 

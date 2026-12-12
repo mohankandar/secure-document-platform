@@ -1301,8 +1301,12 @@ public class ApplicationServiceConfig {
                     "${securedoc.redaction.before-review-reading.enabled:false}") boolean beforeReviewReading,
             org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.port.out.BeforeReviewReadings>
                     beforeReviewReadings,
-            @org.springframework.beans.factory.annotation.Value("${securedoc.detection.mrz-check.enabled:false}") boolean mrzCheck,
-            @org.springframework.beans.factory.annotation.Value("${securedoc.detection.mrz-check.ocr-tolerant.enabled:false}") boolean mrzOcrTolerant,
+            // Task 0327b: the same setting and default as detection's (MrzCheckSetting); was its own copy, default off.
+            @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.detection.ownlabel.MrzCheckSetting.VALUE) boolean mrzCheck,
+            @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.detection.ownlabel.MrzCheckSetting.OCR_TOLERANT_VALUE)
+            boolean mrzOcrTolerant,
             @org.springframework.beans.factory.annotation.Value(
                     "${securedoc.redaction.turned-line-copies.enabled:false}") boolean turnedLineCopies,
             com.securedoc.platform.infrastructure.ocr.TesseractOcrProperties tesseract) {
