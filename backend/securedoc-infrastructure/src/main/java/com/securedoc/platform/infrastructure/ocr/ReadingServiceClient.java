@@ -104,6 +104,8 @@ public class ReadingServiceClient {
     /** Task 0263: since when the service is down (null while it is used), and when its health was last asked. */
     private Instant downSince;
     private Instant lastHealth;
+    /** Task C1: the engine a page's answer must name ({@link #sameEngine}); null only where a test sets none. */
+    private String expectedEngine;
 
     public ReadingServiceClient(String url, Duration connectTimeout, Duration answerTimeout) {
         this(url, connectTimeout, answerTimeout, false);
@@ -127,6 +129,31 @@ public class ReadingServiceClient {
         this.clock = clock;
         this.recheck = recheck;
         this.cleanUp = cleanUp;
+    }
+
+    /**
+     * Task C1 (design chat 11 Dec 19:48): every page's answer must name this engine, else the page is not read
+     * ({@code OTHER_ENGINE}). Blank is refused: the setting {@code securedoc.reading.python.engine} must say which.
+     */
+    public ReadingServiceClient expectEngine(String engine) {
+        if (engine == null || engine.isBlank()) {
+            throw new IllegalStateException("securedoc.reading.python.engine is empty: say which reading engine the "
+                    + "reading service must run (doctr)");
+        }
+        this.expectedEngine = engine.strip();
+        return this;
+    }
+
+    /**
+     * Task C1: whether the engine a service names in its answer is the {@code expected} one, as its {@code --engine}
+     * option names it: the same name, or that name followed by "+" and its helpers ({@code doctr+tesseract-sparse} is
+     * {@code doctr}). Case counts; blank never matches.
+     */
+    public static boolean sameEngine(String expected, String answered) {
+        if (expected == null || answered == null || expected.isBlank() || answered.isBlank()) return false;
+        String e = expected.strip();
+        String a = answered.strip();
+        return a.equals(e) || a.startsWith(e + "+");
     }
 
     /** Task 0263: whether the service is taken as down now (its pages are read the standard way at once). */
@@ -249,6 +276,9 @@ public class ReadingServiceClient {
         }
         if (body == null || !body.isObject()) throw new Unavailable("BAD_ANSWER");
         if (!CONTRACT.equals(body.path("contract").asString())) throw new Unavailable("OTHER_CONTRACT");
+        if (expectedEngine != null && !sameEngine(expectedEngine, body.path("engine").asString(""))) {
+            throw new Unavailable("OTHER_ENGINE");
+        }
         if ((body.has("width") && body.path("width").asInt(-1) != width)
                 || (body.has("height") && body.path("height").asInt(-1) != height)) {
             throw new Unavailable("OTHER_IMAGE_SIZE");

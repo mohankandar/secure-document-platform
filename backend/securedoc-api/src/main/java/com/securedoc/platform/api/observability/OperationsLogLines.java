@@ -219,12 +219,16 @@ public class OperationsLogLines {
     /**
      * Owner's standing rule (6 Dec 19:17): every internal technique switch is named in this line, in both positions. Ours,
      * never a customer setting: {@code reading} is {@code securedoc.reading.engine} (task 0218; blank is STANDARD),
+     * {@code readingServiceEngine} is {@code securedoc.reading.python.engine} (task C1; doctr unless set),
      * {@code labeller} is {@code securedoc.labeller.engine} (task 0259; OFF unless set) and {@code eitherReader} is
      * {@code securedoc.casefields.either-reader} (task 0269a; on unless set to false).
      */
     String switches() {
         return " reading=" + word(environment.getProperty("securedoc.reading.engine", "").strip()
                 .toUpperCase(java.util.Locale.ROOT), "STANDARD")
+                // Task C1: the engine the reading service must run (securedoc.reading.python.engine; doctr unless set).
+                + " readingServiceEngine=" + word(environment.getProperty("securedoc.reading.python.engine", "").strip(),
+                "doctr")
                 + " labeller=" + word(environment.getProperty("securedoc.labeller.engine", "").strip()
                 .toUpperCase(java.util.Locale.ROOT), "OFF")
                 + " eitherReader=" + !"false".equalsIgnoreCase(environment.getProperty("securedoc.casefields.either-reader",

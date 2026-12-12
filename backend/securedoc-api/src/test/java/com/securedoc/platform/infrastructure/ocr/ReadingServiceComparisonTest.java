@@ -49,6 +49,7 @@ class ReadingServiceComparisonTest {
         ReadingServiceProperties reading = new ReadingServiceProperties();
         String url = System.getenv("LEXAVAULT_READING_URL");
         reading.setUrl(url == null || url.isBlank() ? "http://127.0.0.1:8765" : url);
+        reading.setEngine("tesseract-passthrough"); // task C1: this comparison needs the pass-through engine
         TesseractOcrAdapter adapter = new TesseractOcrAdapter(properties, reading);
 
         List<Path> pdfs = new ArrayList<>(pdfsUnder(repositoryRoot().resolve("test-data")));

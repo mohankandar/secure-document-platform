@@ -43,7 +43,7 @@
     "folder": "C:\\LexaVaultCluster\\package\\reading-service",
     "python": "C:\\Program Files\\Python312\\python.exe",
     "port": 18765,
-    "arguments": "--max-reads 2"
+    "arguments": "--engine doctr --max-reads 2"
   },
   "settings": {
     "SECUREDOC_AI_SETTINGS": "C:\\LexaVaultCluster\\config\\lexavault-ai.properties"

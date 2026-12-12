@@ -82,8 +82,9 @@ public class MonitoringConfig {
 
     @Bean
     @Conditional(UsesReadingService.class)
-    DependencyCheck readingServiceCheck(@Value("${securedoc.reading.python.url}") String url) {
-        return new ReadingServiceCheck(url);
+    DependencyCheck readingServiceCheck(@Value("${securedoc.reading.python.url}") String url,
+                                        @Value("${securedoc.reading.python.engine:doctr}") String engine) {
+        return new ReadingServiceCheck(url, engine); // task C1: another engine is down too
     }
 
     @Bean

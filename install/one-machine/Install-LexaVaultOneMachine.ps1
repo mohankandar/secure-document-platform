@@ -103,6 +103,8 @@ if ($s.reader) {
     if (-not (Test-File (Join-Path ([string]$s.reader.folder) 'reading_service.py'))) { Need 'no reading_service.py in reader.folder' }
     if (-not (Test-File ([string]$s.reader.python))) { Need 'no python.exe at reader.python' }
     elseif ([string]$s.reader.python -match '\\WindowsApps\\') { Refuse 'reader.python is the Microsoft Store stub (READING-SERVICE.md)' }
+    # Task C1 (R4/R6): the engine every proof ran with; LexaVault refuses pages read by another one.
+    if ([string]$s.reader.arguments -notmatch '(^|\s)--engine\s+doctr(\s|$)') { Refuse 'reader.arguments must say --engine doctr (READING-SERVICE.md section 5)' }
 }
 
 # This machine: the root is new (or the kit's own from a run that stopped), the ports are free, the services are not there.

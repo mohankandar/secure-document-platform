@@ -327,6 +327,7 @@ class Task0218ReadingServiceTest {
     private static TesseractOcrAdapter adapter(String url) {
         ReadingServiceProperties reading = new ReadingServiceProperties();
         reading.setUrl(url);
+        reading.setEngine("stub"); // task C1: the stub service names its engine "stub"
         return new TesseractOcrAdapter(properties(), reading);
     }
 

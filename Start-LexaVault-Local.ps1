@@ -163,6 +163,8 @@ function Get-ReadingRestart {
     if ($address.Host -notin @("127.0.0.1", "localhost", "::1")) { return $none }
     $python = if ($env:LEXAVAULT_READING_PYTHON) { $env:LEXAVAULT_READING_PYTHON } elseif ($Settings["reading-service.python"]) { $Settings["reading-service.python"] } else { "python" }
     $extra = if ($env:LEXAVAULT_READING_ARGS) { $env:LEXAVAULT_READING_ARGS } elseif ($Settings["reading-service.args"]) { $Settings["reading-service.args"] } else { "" }
+    # Task C1: the reading service runs the engine every proof ran with (the app refuses pages from another one).
+    if ($extra -notmatch '(^|\s)--engine(\s|=)') { $extra = ("--engine doctr " + $extra).Trim() }
     return @{
         Python = $python
         Directory = (Join-Path $ProjectRoot "reading-service")
@@ -188,6 +190,8 @@ function Start-ReadingServiceIfNeeded {
     $serviceDir = Join-Path $ProjectRoot "reading-service"
     $python = if ($env:LEXAVAULT_READING_PYTHON) { $env:LEXAVAULT_READING_PYTHON } elseif ($Settings["reading-service.python"]) { $Settings["reading-service.python"] } else { "python" }
     $extra = if ($env:LEXAVAULT_READING_ARGS) { $env:LEXAVAULT_READING_ARGS } elseif ($Settings["reading-service.args"]) { $Settings["reading-service.args"] } else { "" }
+    # Task C1: the reading service runs the engine every proof ran with (the app refuses pages from another one).
+    if ($extra -notmatch '(^|\s)--engine(\s|=)') { $extra = ("--engine doctr " + $extra).Trim() }
     $arguments = @("reading_service.py", "--port", [string]$address.Port) + @($extra -split '\s+' | Where-Object { $_ })
     New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
     $log = Join-Path $LogDir "reading-service.log"

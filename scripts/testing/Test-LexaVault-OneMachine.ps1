@@ -158,6 +158,12 @@ try {
     $run = Run (Join-Path $kit 'Install-LexaVaultOneMachine.ps1') @('-SettingsFile', $settingsPath)
     Check ($run.Code -eq 2 -and $run.Text -match 'the package has no lexavault-setup.jar') 'a package without the setup jar is refused' $run.Text
     Set-Content -LiteralPath (Join-Path $pkg 'lexavault-setup.jar') -Value 'made-up' -Encoding ASCII
+    # Task C1 (R4/R6): a reading service without the proven engine is refused.
+    $s.reader = [pscustomobject]@{ folder = $pkg; python = (Join-Path $work 'python.exe'); port = 30765; arguments = '--max-reads 2' }
+    $readerPath = Write-Json $s (Join-Path $work 'one-machine-reader.json')
+    $run = Run (Join-Path $kit 'Install-LexaVaultOneMachine.ps1') @('-SettingsFile', $readerPath)
+    Check ($run.Code -eq 2 -and $run.Text -match 'reader.arguments must say --engine doctr') 'a reading service without --engine doctr is refused (task C1)' $run.Text
+    $s.reader = $null
     $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 30182); $listener.Start()
     try {
         $run = Run (Join-Path $kit 'Install-LexaVaultOneMachine.ps1') @('-SettingsFile', $settingsPath)

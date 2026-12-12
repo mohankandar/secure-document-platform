@@ -18,6 +18,13 @@ public class ReadingServiceProperties {
      * until the measurements choose; named in STARTUP_SETTINGS as readingCleanUp.
      */
     private boolean cleanUp = false;
+    /**
+     * Task C1 (design chat 11 Dec 19:48, R4/R6): the reading engine every proof ran with, as the service's own
+     * {@code --engine} names it ({@code doctr} or {@code tesseract-passthrough}). A page answered by another engine is not
+     * read, the service counts as down for IT and the outage wait, and a service that already answers with another
+     * engine stops the start (fail closed). Ours, never a customer setting; named on the start line as readingServiceEngine.
+     */
+    private String engine = "doctr";
 
     public String getUrl() {
         return url;
@@ -33,6 +40,14 @@ public class ReadingServiceProperties {
 
     public void setConnectTimeoutMs(int connectTimeoutMs) {
         this.connectTimeoutMs = connectTimeoutMs;
+    }
+
+    public String getEngine() {
+        return engine;
+    }
+
+    public void setEngine(String engine) {
+        this.engine = engine == null ? "" : engine.strip();
     }
 
     public boolean isCleanUp() {

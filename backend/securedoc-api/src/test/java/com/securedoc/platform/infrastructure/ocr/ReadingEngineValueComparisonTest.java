@@ -38,7 +38,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *   python reading-service\reading_service.py --engine doctr      (in another window)
  *   set RUN_READING_SERVICE_TESTS=true
  *   set LEXAVAULT_READING_SETS=&lt;pdf folder&gt;=&lt;expected json&gt;;&lt;pdf folder&gt;=&lt;expected json&gt;
- *   rem optional: LEXAVAULT_READING_URL (default http://127.0.0.1:8765)
+ *   rem optional: LEXAVAULT_READING_URL (default http://127.0.0.1:8765), LEXAVAULT_READING_ENGINE (default doctr, task C1)
  *   mvn -o -Pdev-build test -pl securedoc-api -am -Dtest=ReadingEngineValueComparisonTest -Dsurefire.failIfNoSpecifiedTests=false
  * </pre>
  * It prints counts only ({@code READING_VALUES ...}), never a value or page text. It fails only where a page fell back
@@ -54,6 +54,8 @@ class ReadingEngineValueComparisonTest {
         ReadingServiceProperties reading = new ReadingServiceProperties();
         String url = System.getenv("LEXAVAULT_READING_URL");
         reading.setUrl(url == null || url.isBlank() ? "http://127.0.0.1:8765" : url);
+        String engine = System.getenv("LEXAVAULT_READING_ENGINE"); // task C1: the engine the running service has
+        reading.setEngine(engine == null || engine.isBlank() ? "doctr" : engine);
         TesseractOcrAdapter adapter = new TesseractOcrAdapter(properties, reading);
         ObjectMapper json = JsonMapper.builderWithJackson2Defaults().build();
 

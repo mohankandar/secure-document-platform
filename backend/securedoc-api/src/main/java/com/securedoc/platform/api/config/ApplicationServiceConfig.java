@@ -2248,9 +2248,34 @@ public class ApplicationServiceConfig {
         log.info("READING_OUTAGE_SETTING probeSeconds={} restart={}", probeSeconds,
                 restart.describe());
         String url = serviceUrl.strip();
+        String expectedEngine = readingServiceEngine(url, settings.getProperty("securedoc.reading.python.engine", "doctr"),
+                new com.securedoc.platform.api.monitoring.ReadingServiceCheck(url).answeredEngine());
         return new com.securedoc.platform.application.processing.service.ReadingOutage(
-                () -> new com.securedoc.platform.api.monitoring.ReadingServiceCheck(url).check().code()
+                () -> new com.securedoc.platform.api.monitoring.ReadingServiceCheck(url, expectedEngine).check().code()
                         != com.documentplatform.monitoring.MonitoringCode.MON_WORKING,
                 java.time.Clock.systemUTC(), Duration.ofSeconds(probeSeconds)).withRestart(restart);
+    }
+
+    /**
+     * Task C1 (design chat 11 Dec 19:48, R4/R6): the reading engine the service must run
+     * ({@code securedoc.reading.python.engine}, doctr by default), checked once at start against what the service
+     * answers now ({@code answered}; null when it does not answer yet: the app starts it, and every page's answer is
+     * checked anyway). Blank, or a service already up with another engine, stops the start (fail closed): a customer's
+     * install never reads with an engine no proof ran. Logged once: {@code READING_SERVICE_ENGINE expected= answered=}.
+     */
+    static String readingServiceEngine(String serviceUrl, String expected, String answered) {
+        var log = org.slf4j.LoggerFactory.getLogger(ApplicationServiceConfig.class);
+        if (expected == null || expected.isBlank()) {
+            throw new IllegalStateException("securedoc.reading.python.engine is empty: say which reading engine the "
+                    + "reading service must run (doctr)");
+        }
+        String engine = expected.strip();
+        if (answered != null && !com.securedoc.platform.infrastructure.ocr.ReadingServiceClient.sameEngine(engine, answered)) {
+            throw new IllegalStateException("the reading service at " + serviceUrl + " runs the engine '" + answered
+                    + "', not '" + engine + "' (securedoc.reading.python.engine): start it with --engine " + engine
+                    + " (docs/install/READING-SERVICE.md)");
+        }
+        log.info("READING_SERVICE_ENGINE expected={} answered={}", engine, answered == null ? "none-yet" : answered);
+        return engine;
     }
 }
