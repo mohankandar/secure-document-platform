@@ -31,23 +31,23 @@ test('first check and final check split the Review cases; stopped cases are apar
   assert.match(lines, /Wrong covers \(over-redaction\): +0 before review · 1 as proposed \(of 440 must-not\)/);
   assert.match(lines, /Covered: +183 of 207 before review · 205 as proposed/);
   assert.match(lines, /Review: system \/ true: +3 \/ 0 of 5/);
-  assert.match(lines, /First check alone: +Review 2 · misses: measured only with --final-check-vision off/);
-  assert.match(lines, /With final check: +Review 3 · it caught 2 item\(s\), sending 1 case\(s\) to Review alone/);
+  assert.match(lines, /Clerk and assistants alone \(first check\): +Review 2 · misses: measured only with the manager's vision off/);
+  assert.match(lines, /With the manager \(second check\): +Review 3 · it caught 2 item\(s\), sending 1 case\(s\) to Review alone/);
 });
 
 test('with the vision re-read off, the misses are the leaks as scored (as proposed when there is a second pass)', () => {
   const b = resultBlock(before, proposed, 'off');
   assert.equal(b.misses, 2);
   const lines = resultBlockLines(b).join('\n');
-  assert.match(lines, /final check vision OFF \(test run\)/);
-  assert.match(lines, /First check alone: +Review 3 · misses 2/);
+  assert.match(lines, /manager's vision OFF \(test run\)/);
+  assert.match(lines, /Clerk and assistants alone \(first check\): +Review 3 · misses 2/);
   assert.equal(resultBlock(before, null, 'off').misses, 0);
 });
 
 test('the Markdown form has one row per measure, in the owner\'s order', () => {
   const rows = resultBlockLines(resultBlock(before, proposed), true).filter((l) => l.startsWith('| ') && !l.startsWith('| Measure'));
   assert.deepEqual(rows.map((r) => r.split(' | ')[0].slice(2)),
-    ['Leaks', 'Wrong covers (over-redaction)', 'Covered', 'Review: system / true', 'Stopped (IT)', 'First check alone', 'With final check']);
+    ['Leaks', 'Wrong covers (over-redaction)', 'Covered', 'Review: system / true', 'Stopped (IT)', 'Clerk and assistants alone (first check)', 'With the manager (second check)']);
 });
 
 test('the STARTUP_SETTINGS line names the final check vision setting, or not yet written', () => {

@@ -58,9 +58,9 @@ test('the sheet ends with the owner\'s result block per set, and names a vision-
     findings: { list: [{ toPerson: true, detector: 'final-check' }] } }] }, { totals: { leaks: 1 } }, 'off');
   const sheet = { candidate: 'c', commit: 'abc', machine: 'laptop', switches: {}, finalCheckVision: 'off', traps: [], sets: [], blocks: [block] };
   const md = sheetMarkdown(sheet).join('\n');
-  assert.match(md, /final check vision OFF \(test run, task 0338\)/);
+  assert.match(md, /manager's vision OFF \(test run, task 0338\)/);
   assert.match(md, /## Result block \(owner 12 Dec\)/);
-  assert.match(md, /\| First check alone \| Review 1 · misses 1 /);
+  assert.match(md, /\| Clerk and assistants alone \(first check\) \| Review 1 · misses 1 /);
   assert.doesNotMatch(sheetMarkdown({ ...sheet, blocks: [] }).join('\n'), /Result block/);
 });
 

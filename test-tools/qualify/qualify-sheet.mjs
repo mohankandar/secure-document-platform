@@ -89,7 +89,7 @@ export function sheetMarkdown(sheet) {
   const n = (x) => (x == null ? 'n/a' : String(x));
   return [
     `# Qualification: ${sheet.candidate}`, '',
-    `Commit ${sheet.commit}; machine ${sheet.machine}; settings: ${Object.entries(sheet.switches).map(([k, x]) => `${k}=${x}`).join(', ') || 'as shipped'}${sheet.finalCheckVision === 'off' ? '; **final check vision OFF (test run, task 0338)**' : ''}.`,
+    `Commit ${sheet.commit}; machine ${sheet.machine}; settings: ${Object.entries(sheet.switches).map(([k, x]) => `${k}=${x}`).join(', ') || 'as shipped'}${sheet.finalCheckVision === 'off' ? '; **manager\'s vision OFF (test run, task 0338)**' : ''}.`,
     '', `**${v.pass ? 'PASS' : 'FAIL'}**${v.why.length ? `: ${v.why.join('; ')}` : ''} (stops: leaks and over-redaction; the rest is stated).`, '',
     '| Never again (traps and fixed cases) | Held | Kept | Failed |', '|---|---|---|---|',
     ...sheet.traps.map((t) => `| ${t.id} | ${t.held} of ${t.traps} | ${t.kept} | ${t.failed} |`), '',

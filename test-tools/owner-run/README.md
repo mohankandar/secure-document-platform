@@ -56,7 +56,7 @@ The manifests keep their own contract and member numbers, the ones printed in th
 
 ## The result block (owner, 12 Dec)
 
-Every scorecard ends with the owner's standard block per set: leaks, wrong covers (over-redaction), covered, Review (system / true), stopped (IT), first check alone (Review + misses), with final check (Review + what it caught). The console prints it after the as-proposed card; `qualify.mjs` puts it at the end of its sheet.
+Every scorecard ends with the owner's standard block per set: leaks, wrong covers (over-redaction), covered, Review (system / true), stopped (IT), clerk and assistants alone, the first check (Review + misses), with the manager, the second check (Review + what it caught). The names are the owner's (12 Dec 15:44); the manager's vision modes are "Flagged items" and "Full read" (today's). The console prints it after the as-proposed card; `qualify.mjs` puts it at the end of its sheet.
 
 - `--final-check-vision off` (task 0338): the app starts with `securedoc.test.final-check-vision.enabled=false`. It works only under a test licence; the round stops unless the app's STARTUP_SETTINGS line shows `finalCheckVision=off-for-tests`. Only such a run measures what the first check misses on its own (the leaks as scored). Never on the owner's install. Default `on`.
 

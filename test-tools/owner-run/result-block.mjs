@@ -1,3 +1,5 @@
+// Names (owner 12 Dec 15:44): first check = the clerk and assistants, second check = the manager; the manager's vision
+// modes are "Flagged items" and "Full read" (today's), and its checklist (burn check, re-read, patterns) is always on.
 // Owner 12 Dec 11:35 (design chat 11:38): one standard result block for every test run reported to him, per set:
 //   Leaks · Wrong covers (over-redaction) · Covered · Review: system / true · Stopped (IT) ·
 //   First check alone: Review + misses · With final check: Review + what it caught.
@@ -75,14 +77,14 @@ export function resultBlockLines(b, markdown = false) {
     ['Covered', b.values != null ? `${b.coveredBefore} of ${b.values} before review${b.coveredProposed != null ? ` · ${b.coveredProposed} as proposed` : ''}` : '-'],
     ['Review: system / true', b.systemReview != null ? `${b.systemReview} / ${b.trueReview} of ${b.cases}` : `${b.reviewAll} of ${b.cases} (no answer key split)`],
     ['Stopped (IT)', String(b.stopped)],
-    ['First check alone', b.finalCheckVision === 'off'
+    ['Clerk and assistants alone (first check)', b.finalCheckVision === 'off'
       ? `Review ${b.reviewAll} · misses ${b.misses} (the leaks as scored, vision re-read off)`
-      : `Review ${b.firstReview} · misses: measured only with --final-check-vision off`],
-    ['With final check', b.finalCheckVision === 'off'
-      ? `vision re-read off in this test run · its other reads held ${b.finalItems} item(s), ${b.finalOnlyReview} case(s) alone`
+      : `Review ${b.firstReview} · misses: measured only with the manager's vision off`],
+    ['With the manager (second check)', b.finalCheckVision === 'off'
+      ? `manager's vision off in this test run · its checklist held ${b.finalItems} item(s), ${b.finalOnlyReview} case(s) alone`
       : `Review ${b.reviewAll} · it caught ${b.finalItems} item(s), sending ${b.finalOnlyReview} case(s) to Review alone`],
   ];
-  const title = `Result block · set ${b.set} · final check vision ${b.finalCheckVision === 'off' ? 'OFF (test run)' : 'on'}`;
+  const title = `Result block · set ${b.set} · manager's vision ${b.finalCheckVision === 'off' ? 'OFF (test run)' : 'Full read'}`;
   if (markdown) return [`**${title}**`, '', '| Measure | Result |', '|---|---|', ...rows.map(([k, x]) => `| ${k} | ${x} |`), ''];
-  return [title, ...rows.map(([k, x]) => `  ${(k + ':').padEnd(31)}${x}`)];
+  return [title, ...rows.map(([k, x]) => `  ${(k + ':').padEnd(42)}${x}`)];
 }
