@@ -178,11 +178,12 @@ class OperationsLogLinesTest {
         String version = com.securedoc.platform.domain.kinds.KindsList.builtIn().version();
         String byDefault = new OperationsLogLines(new MockEnvironment(), mock(PipelineJobRepository.class))
                 .startupSettingsLine();
-        assertTrue(byDefault.contains(" kindsList=off/" + version), byDefault);
-        String on = new OperationsLogLines(new MockEnvironment()
-                .withProperty("securedoc.detection.kinds-list.enabled", "true"), mock(PipelineJobRepository.class))
+        // Task 0334: on unless an install sets it off.
+        assertTrue(byDefault.contains(" kindsList=on/" + version), byDefault);
+        String off = new OperationsLogLines(new MockEnvironment()
+                .withProperty("securedoc.detection.kinds-list.enabled", "false"), mock(PipelineJobRepository.class))
                 .startupSettingsLine();
-        assertTrue(on.contains(" kindsList=on/" + version), on);
+        assertTrue(off.contains(" kindsList=off/" + version), off);
     }
 
     @Test
