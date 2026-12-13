@@ -56,6 +56,11 @@ public enum TechnicalFailureCode {
     /** Task 0044, verification: a value that was redacted appears in the text of an output page (fail closed). */
     REDACTION_VALUE_IN_OUTPUT_TEXT,
     /**
+     * Task 0343a: under a licence for tests, the test mark stamped on the finished copy changed something besides adding
+     * the mark (fail closed: not stored, not delivered).
+     */
+    REDACTION_TEST_MARK_NOT_VERIFIED,
+    /**
      * Task 0119: the final check still found a value on a page a person finished (a box that did not cover it). Our
      * defect: the document stops and is not delivered, and the page is not sent back to the reviewer.
      */

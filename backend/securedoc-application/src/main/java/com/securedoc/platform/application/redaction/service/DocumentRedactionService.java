@@ -152,6 +152,15 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
         return this;
     }
 
+    /** Task 0343a: stamps the test mark last, under a licence for tests, and checks it added only the mark. */
+    private com.securedoc.platform.application.port.out.TestMarkPort testMark;
+
+    /** Task 0343a: see {@link #stampTestMark}. Required while the licence is one for tests (fail closed without it). */
+    public DocumentRedactionService withTestMark(com.securedoc.platform.application.port.out.TestMarkPort port) {
+        this.testMark = Objects.requireNonNull(port);
+        return this;
+    }
+
     /** Task 0057: the same service counting each document's pages for the licence. */
     public DocumentRedactionService withUsageMeter(com.securedoc.platform.application.licensing.UsageMeter meter) {
         this.usageMeter = Objects.requireNonNull(meter);
@@ -355,13 +364,12 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
         waiting.forEach(f -> seen.add(f.location().pageNumber()));
 
         RedactionOutput trial;
-        // Task 0316: with the readings kept, the trial file is marked as the finished file will be, so an unchanged page
-        // has the same image in both. The trial is never kept.
-        boolean marked = beforeReviewReadings != null && nonProductionOutput.getAsBoolean();
+        // Task 0316: the trial file is made as the finished file is, so an unchanged page has the same image in both. The
+        // trial is never kept. Task 0343a: neither carries the test mark, so no check ever reads it.
         InputStream pdfContent = storagePort.retrieve(original.storageReference());
         try {
             trial = pdfRedactionPort.redact(pdfContent, targets,
-                    new PdfRedactionPort.RedactionOptions(policy.searchableRedactedPages(), marked));
+                    new PdfRedactionPort.RedactionOptions(policy.searchableRedactedPages(), false));
         } finally {
             closeQuietly(pdfContent);
         }
@@ -557,7 +565,8 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
         long keptLastFour = targets.stream().filter(t -> t.kept() != null).count();
 
         // Task 0057: under a licence for tests the output is marked. Asked before anything is made; a licence that was
-        // never readable stops the document here.
+        // never readable stops the document here. Task 0343a (owner 12 Dec 14:00): the mark is stamped last, after every
+        // check has read the copy without it, so a test result is the production result.
         boolean marked = nonProductionOutput.getAsBoolean();
 
         // 9. Read original PDF content
@@ -567,8 +576,8 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
         //     safe untouched pages may retain native PDF content.
         RedactionOutput redactionOutput;
         try {
-            redactionOutput = searchable || marked
-                    ? pdfRedactionPort.redact(pdfContent, targets, new PdfRedactionPort.RedactionOptions(searchable, marked))
+            redactionOutput = searchable
+                    ? pdfRedactionPort.redact(pdfContent, targets, new PdfRedactionPort.RedactionOptions(true, false))
                     : pdfRedactionPort.redact(pdfContent, targets);
         } finally {
             closeQuietly(pdfContent);
@@ -655,88 +664,134 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
                                 + command.documentId());
             }
 
-            Checksum redactedChecksum;
-            InputStream checksumStream = redactedContent.openStream();
+            // Task 0343a: every check has passed on the copy without the mark; the delivered copy carries it.
+            com.securedoc.platform.application.port.out.ReplayableContent delivered = marked
+                    ? stampTestMark(command, redactedContent, targets) : redactedContent;
             try {
-                redactedChecksum = checksumPort.compute(checksumStream);
+                if (delivered != redactedContent) redactedSize = delivered.contentLength();
+                Checksum redactedChecksum;
+                InputStream checksumStream = delivered.openStream();
+                try {
+                    redactedChecksum = checksumPort.compute(checksumStream);
+                } finally {
+                    closeQuietly(checksumStream);
+                }
+
+                Artifact redactedArtifact = Artifact.create(
+                        command.tenantId(),
+                        document.id(),
+                        ArtifactType.REDACTED,
+                        MimeType.of(REDACTED_MIME_TYPE),
+                        redactedSize,
+                        redactedChecksum
+                );
+
+                String storagePath = buildStoragePath(
+                        command.tenantId().toString(),
+                        command.packageId().toString(),
+                        document.id().toString(),
+                        ArtifactType.REDACTED.name(),
+                        redactedArtifact.id().toString()
+                );
+
+                ArtifactStorageReference storageRef;
+                InputStream storageStream = delivered.openStream();
+                try {
+                    storageRef = storagePort.storeForPackage(
+                            command.tenantId(), command.packageId(), storagePath, storageStream, redactedSize, REDACTED_MIME_TYPE);
+                } finally {
+                    closeQuietly(storageStream);
+                }
+
+                redactedArtifact.markAvailable(storageRef);
+                document.completeProcessing();
+
+                // Task 0057: the meter point, once per document; before the document is saved as processed, so a stop in
+                // between can only leave it counted and processed again, never processed and not counted.
+                usageMeter.documentProcessed(command.tenantId(), command.packageId(), command.documentId(),
+                        expectedSourcePageCount);
+
+                for (Finding finding : confirmedFindings) {
+                    finding.markRedacted(SYSTEM_ACTOR);
+                }
+                if (!confirmedFindings.isEmpty()) {
+                    findingRepository.saveAll(confirmedFindings);
+                }
+
+                documentRepository.save(document);
+                artifactRepository.save(redactedArtifact);
+
+                RedactionCompletedEvent event = RedactionCompletedEvent.of(
+                        command.documentId(), command.packageId(), command.tenantId(),
+                        redactedArtifact.id(), redactionOutput.redactionsApplied(), correlationId);
+                eventPublisher.publish(event);
+
+                auditService.recordSuccess(
+                        command.tenantId(),
+                        SYSTEM_ACTOR,
+                        AuditAction.DOCUMENT_REDACTION_COMPLETED,
+                        "Document",
+                        command.documentId().toString(), command.packageId(),
+                        correlationId,
+                        "Redaction completed: redactions=" + redactionOutput.redactionsApplied()
+                                + ", pages=" + redactionOutput.pagesRendered()
+                                + ", artifactSize=" + redactedSize
+                                + (keptLastFour == 0 ? "" : ", keptLastFour=" + keptLastFour)
+                );
+
+                long rasterizedTargetPages = targets.stream()
+                        .map(RedactionTarget::pageNumber)
+                        .distinct()
+                        .count();
+                log.info("DOCUMENT_REDACTION_COMPLETED document={} package={} targets={} verifiedTargets={} pages={} targetPagesRasterized={} redactedPagesExtractableText=false status={} durationMs={}",
+                        command.documentId(), command.packageId(), targets.size(), verification.coveredRedactionCount(),
+                        verification.pageCount(), rasterizedTargetPages, document.status(), elapsedMillis(startedNanos));
+
+                return RedactDocumentResult.of(
+                        command.documentId(), redactedArtifact.id(),
+                        document.status(), redactionOutput.redactionsApplied());
             } finally {
-                closeQuietly(checksumStream);
+                if (delivered != redactedContent) delivered.close();
             }
-
-            Artifact redactedArtifact = Artifact.create(
-                    command.tenantId(),
-                    document.id(),
-                    ArtifactType.REDACTED,
-                    MimeType.of(REDACTED_MIME_TYPE),
-                    redactedSize,
-                    redactedChecksum
-            );
-
-            String storagePath = buildStoragePath(
-                    command.tenantId().toString(),
-                    command.packageId().toString(),
-                    document.id().toString(),
-                    ArtifactType.REDACTED.name(),
-                    redactedArtifact.id().toString()
-            );
-
-            ArtifactStorageReference storageRef;
-            InputStream storageStream = redactedContent.openStream();
-            try {
-                storageRef = storagePort.storeForPackage(
-                        command.tenantId(), command.packageId(), storagePath, storageStream, redactedSize, REDACTED_MIME_TYPE);
-            } finally {
-                closeQuietly(storageStream);
-            }
-
-            redactedArtifact.markAvailable(storageRef);
-            document.completeProcessing();
-
-            // Task 0057: the meter point, once per document; before the document is saved as processed, so a stop in
-            // between can only leave it counted and processed again, never processed and not counted.
-            usageMeter.documentProcessed(command.tenantId(), command.packageId(), command.documentId(),
-                    expectedSourcePageCount);
-
-            for (Finding finding : confirmedFindings) {
-                finding.markRedacted(SYSTEM_ACTOR);
-            }
-            if (!confirmedFindings.isEmpty()) {
-                findingRepository.saveAll(confirmedFindings);
-            }
-
-            documentRepository.save(document);
-            artifactRepository.save(redactedArtifact);
-
-            RedactionCompletedEvent event = RedactionCompletedEvent.of(
-                    command.documentId(), command.packageId(), command.tenantId(),
-                    redactedArtifact.id(), redactionOutput.redactionsApplied(), correlationId);
-            eventPublisher.publish(event);
-
-            auditService.recordSuccess(
-                    command.tenantId(),
-                    SYSTEM_ACTOR,
-                    AuditAction.DOCUMENT_REDACTION_COMPLETED,
-                    "Document",
-                    command.documentId().toString(), command.packageId(),
-                    correlationId,
-                    "Redaction completed: redactions=" + redactionOutput.redactionsApplied()
-                            + ", pages=" + redactionOutput.pagesRendered()
-                            + ", artifactSize=" + redactedSize
-                            + (keptLastFour == 0 ? "" : ", keptLastFour=" + keptLastFour)
-            );
-
-            long rasterizedTargetPages = targets.stream()
-                    .map(RedactionTarget::pageNumber)
-                    .distinct()
-                    .count();
-            log.info("DOCUMENT_REDACTION_COMPLETED document={} package={} targets={} verifiedTargets={} pages={} targetPagesRasterized={} redactedPagesExtractableText=false status={} durationMs={}",
-                    command.documentId(), command.packageId(), targets.size(), verification.coveredRedactionCount(),
-                    verification.pageCount(), rasterizedTargetPages, document.status(), elapsedMillis(startedNanos));
-
-            return RedactDocumentResult.of(
-                    command.documentId(), redactedArtifact.id(),
-                    document.status(), redactionOutput.redactionsApplied());
         }
+    }
+
+    /**
+     * Task 0343a: the finished copy with the test mark stamped (licence for tests only), checked to have gained only the
+     * mark: anything else, or no stamp at all, stops the document (LV-RED-006) and nothing is stored or delivered.
+     */
+    private com.securedoc.platform.application.port.out.ReplayableContent stampTestMark(
+            RedactDocumentCommand command, com.securedoc.platform.application.port.out.ReplayableContent finished,
+            List<RedactionTarget> targets) {
+        if (testMark == null) {
+            throw redactionSafetyFailure(TechnicalFailureCode.REDACTION_TEST_MARK_NOT_VERIFIED,
+                    "The test mark is not set up, so the copy can't be marked");
+        }
+        com.securedoc.platform.application.port.out.ReplayableContent stamped;
+        try {
+            stamped = testMark.stamp(finished, targets);
+        } catch (RuntimeException failure) {
+            if (Thread.currentThread().isInterrupted()) throw failure;
+            log.warn("TEST_MARK_NOT_VERIFIED document={} package={} page=0 why=NOT_STAMPED type={}", command.documentId(),
+                    command.packageId(), failure.getClass().getSimpleName());
+            throw redactionSafetyFailure(TechnicalFailureCode.REDACTION_TEST_MARK_NOT_VERIFIED,
+                    "The test mark could not be stamped");
+        }
+        com.securedoc.platform.application.port.out.TestMarkPort.Check check;
+        try {
+            check = testMark.onlyTheMark(finished, stamped);
+        } catch (RuntimeException failure) {
+            check = com.securedoc.platform.application.port.out.TestMarkPort.Check.failed(0, "NOT_CHECKED");
+        }
+        if (check == null || !check.onlyTheMark()) {
+            stamped.close();
+            log.warn("TEST_MARK_NOT_VERIFIED document={} package={} page={} why={}", command.documentId(),
+                    command.packageId(), check == null ? 0 : check.page(), check == null ? "NOT_CHECKED" : check.why());
+            throw redactionSafetyFailure(TechnicalFailureCode.REDACTION_TEST_MARK_NOT_VERIFIED,
+                    "The test mark changed more than the mark itself");
+        }
+        log.info("TEST_MARK_STAMPED document={} package={}", command.documentId(), command.packageId());
+        return stamped;
     }
 
     /**
