@@ -172,6 +172,10 @@ const SETS = {
     format: 'v6', heldBack: true,
     kindsOn: ['BANK_ROUTING_NUMBER', 'BANK_ACCOUNT_NUMBER', 'DRIVERS_LICENSE_NUMBER', 'PASSPORT_NUMBER', 'CREDIT_SCORE'],
     traps: ['ts1h-02', 'ts1h-15', 'ts1h-28'] },
+  // Design chat 13 Dec 13:38 (NOW 15:27, B item 3): the made-up ID set (test-tools\idset\idgen.py): front and back, two IDs
+  // on a page, pages turned 90 and 180 degrees, a mobile licence screenshot, a turned passport, a typed page with pasted IDs.
+  id1w: { folder: 'watched-drops-id1w', prefix: /^$/, expected: '../queue/test-sets/watched-drops-id1w-expected.json', format: 'v6',
+    kindsOn: ['BANK_ROUTING_NUMBER', 'BANK_ACCOUNT_NUMBER', 'DRIVERS_LICENSE_NUMBER', 'PASSPORT_NUMBER', 'CREDIT_SCORE'] },
   // Task 0321: the made-up general-business financial set (test-tools\finset\fsgen.py, page types as plug-ins). fs1w is the
   // working part; fs1h is held back as ts1h is (--held-back, alone, scores only; never tuned or calibrated on). Every
   // kind the set covers is on, so a miss is the product's, not a switch's.
