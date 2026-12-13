@@ -1,5 +1,7 @@
 package com.securedoc.platform.api.config;
 
+import com.securedoc.platform.api.config.roles.AssistantConfig;
+import com.securedoc.platform.api.config.roles.ClerkConfig;
 import com.securedoc.platform.application.exception.TechnicalDependencyException;
 import com.securedoc.platform.application.exception.TechnicalFailureCode;
 import com.securedoc.platform.application.port.out.SensitiveContentAnalysisPort;
@@ -84,9 +86,9 @@ class AiNotConfiguredWiringTest {
     void theVisionModelUsesTheAiLinkUnlessItHasItsOwn() {
         AiRuntimeProperties ai = new AiRuntimeProperties();
         ai.setBaseUrl("http://ai:8000");
-        assertEquals("http://ai:8000", ApplicationServiceConfig.visionLink("", ai));
-        assertEquals("http://ai:8000", ApplicationServiceConfig.visionLink(null, ai));
-        assertEquals("http://vision:8001", ApplicationServiceConfig.visionLink(" http://vision:8001 ", ai));
+        assertEquals("http://ai:8000", ClerkConfig.visionLink("", ai));
+        assertEquals("http://ai:8000", ClerkConfig.visionLink(null, ai));
+        assertEquals("http://vision:8001", ClerkConfig.visionLink(" http://vision:8001 ", ai));
     }
 
     @Test
@@ -100,7 +102,7 @@ class AiNotConfiguredWiringTest {
     }
 
     private static SensitiveContentAnalysisPort port(AiRuntimeProperties properties) {
-        return new ApplicationServiceConfig().sensitiveContentAnalysisPort(properties,
+        return new AssistantConfig().sensitiveContentAnalysisPort(properties,
                 new SelectiveRetryExecutor(1, Duration.ZERO));
     }
 }

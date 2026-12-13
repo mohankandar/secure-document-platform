@@ -81,7 +81,7 @@ class TaskC1ReadingEngineCheckTest {
                 Duration.ofSeconds(1));
         assertThrows(IllegalStateException.class, () -> client.expectEngine(" "));
         assertThrows(IllegalStateException.class,
-                () -> ApplicationServiceConfig.readingServiceEngine("http://127.0.0.1:1", " ", null));
+                () -> com.securedoc.platform.api.config.roles.ReadersConfig.readingServiceEngine("http://127.0.0.1:1", " ", null));
     }
 
     @Test
@@ -95,12 +95,12 @@ class TaskC1ReadingEngineCheckTest {
 
     @Test
     void theStartStopsOnlyWhenTheServiceIsUpWithAnotherEngine() throws Exception {
-        assertEquals("doctr", ApplicationServiceConfig.readingServiceEngine("http://127.0.0.1:1", "doctr", null),
+        assertEquals("doctr", com.securedoc.platform.api.config.roles.ReadersConfig.readingServiceEngine("http://127.0.0.1:1", "doctr", null),
                 "not answering yet: the app starts it, and every page is checked");
-        assertEquals("doctr", ApplicationServiceConfig.readingServiceEngine("http://127.0.0.1:1", " doctr ",
+        assertEquals("doctr", com.securedoc.platform.api.config.roles.ReadersConfig.readingServiceEngine("http://127.0.0.1:1", " doctr ",
                 "doctr+tesseract-sparse"));
         IllegalStateException refused = assertThrows(IllegalStateException.class,
-                () -> ApplicationServiceConfig.readingServiceEngine("http://127.0.0.1:1", "doctr", "tesseract-passthrough"));
+                () -> com.securedoc.platform.api.config.roles.ReadersConfig.readingServiceEngine("http://127.0.0.1:1", "doctr", "tesseract-passthrough"));
         assertTrue(refused.getMessage().contains("--engine doctr"), refused.getMessage());
         assertNull(new ReadingServiceCheck("http://127.0.0.1:1").answeredEngine(), "nothing listening: none yet");
     }

@@ -1,5 +1,6 @@
 package com.securedoc.platform.api.config;
 
+import com.securedoc.platform.api.config.roles.AssistantConfig;
 import com.securedoc.platform.domain.business.RedactionCatalog;
 import com.securedoc.platform.domain.business.TenantRedactionPolicy;
 import com.securedoc.platform.domain.finding.EntityType;
@@ -57,7 +58,7 @@ class Task0334KindsListOnByDefaultTest {
     @Test
     void aNewEntityOfAFreshInstallGetsExactlyTheOwnersList() {
         boolean fresh = Boolean.parseBoolean(new MockEnvironment().resolvePlaceholders(EXPECTED));
-        new ApplicationServiceConfig().kindsList(fresh);
+        new AssistantConfig().kindsList(fresh);
         EnumSet<EntityType> kinds = EnumSet.copyOf(TenantRedactionPolicy.defaults(TenantId.generate()).enabledEntityTypes());
         assertEquals(OWNERS_LIST, kinds);
         for (EntityType off : List.of(EntityType.BANK_ROUTING_NUMBER, EntityType.EIN, EntityType.CREDIT_SCORE,
@@ -71,7 +72,7 @@ class Task0334KindsListOnByDefaultTest {
 
     @Test
     void anInstallThatSetsTheSwitchOffKeepsTheOldDefaults() {
-        new ApplicationServiceConfig().kindsList(false);
+        new AssistantConfig().kindsList(false);
         EnumSet<EntityType> kinds = EnumSet.copyOf(TenantRedactionPolicy.defaults(TenantId.generate()).enabledEntityTypes());
         assertFalse(kinds.contains(EntityType.BANK_ACCOUNT_NUMBER));
         assertTrue(kinds.contains(EntityType.CREDIT_SCORE));
@@ -81,11 +82,14 @@ class Task0334KindsListOnByDefaultTest {
 
     private static List<String> switchReaders() {
         List<String> found = new ArrayList<>();
-        for (Method method : ApplicationServiceConfig.class.getDeclaredMethods()) {
-            for (Parameter parameter : method.getParameters()) {
-                Value value = parameter.getAnnotation(Value.class);
-                if (value != null && value.value().contains("kinds-list.enabled")) {
-                    found.add(value.value());
+        // Task C3: the wiring is split by role; the business admin service stays in ApplicationServiceConfig.
+        for (Class<?> config : List.of(ApplicationServiceConfig.class, AssistantConfig.class)) {
+            for (Method method : config.getDeclaredMethods()) {
+                for (Parameter parameter : method.getParameters()) {
+                    Value value = parameter.getAnnotation(Value.class);
+                    if (value != null && value.value().contains("kinds-list.enabled")) {
+                        found.add(value.value());
+                    }
                 }
             }
         }

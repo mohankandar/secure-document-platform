@@ -1,5 +1,6 @@
 package com.securedoc.platform.api.config;
 
+import com.securedoc.platform.api.config.roles.ReadersConfig;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
@@ -18,25 +19,25 @@ class Task0218ReadingSettingTest {
     @Test
     void standardByDefault_pythonWithItsService_andTheStartUpLogSaysWhich() {
         assertEquals(List.of("READING_ENGINE engine=STANDARD service=none"), logged(() ->
-                assertEquals(ReadingEngine.STANDARD, ApplicationServiceConfig.readingEngine("STANDARD", ""))));
+                assertEquals(ReadingEngine.STANDARD, ReadersConfig.readingEngine("STANDARD", ""))));
         assertEquals(List.of("READING_ENGINE engine=PYTHON service=http://127.0.0.1:8765"), logged(() ->
-                assertEquals(ReadingEngine.PYTHON, ApplicationServiceConfig.readingEngine("PYTHON", " http://127.0.0.1:8765 "))));
+                assertEquals(ReadingEngine.PYTHON, ReadersConfig.readingEngine("PYTHON", " http://127.0.0.1:8765 "))));
     }
 
     @Test
     void pythonWithNoServiceStartsButWarns() {
-        List<String> lines = logged(() -> assertEquals(ReadingEngine.PYTHON, ApplicationServiceConfig.readingEngine("python", " ")));
+        List<String> lines = logged(() -> assertEquals(ReadingEngine.PYTHON, ReadersConfig.readingEngine("python", " ")));
         assertEquals(1, lines.size());
         assertEquals(true, lines.get(0).startsWith("READING_ENGINE engine=PYTHON service=NOT_CONFIGURED"), lines.toString());
     }
 
     @Test
     void anyOtherNameStopsTheStart() {
-        assertThrows(IllegalArgumentException.class, () -> ApplicationServiceConfig.readingEngine("TESSERACT", ""));
+        assertThrows(IllegalArgumentException.class, () -> ReadersConfig.readingEngine("TESSERACT", ""));
     }
 
     static List<String> logged(Runnable work) {
-        Logger logger = (Logger) LoggerFactory.getLogger(ApplicationServiceConfig.class);
+        Logger logger = (Logger) LoggerFactory.getLogger(ReadersConfig.class);
         ListAppender<ILoggingEvent> appender = new ListAppender<>();
         appender.start();
         logger.addAppender(appender);

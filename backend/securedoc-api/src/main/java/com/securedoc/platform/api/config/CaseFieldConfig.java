@@ -34,7 +34,7 @@ import java.time.Clock;
 public class CaseFieldConfig {
 
     /** What every case field object is built on; made only when the tables are this release's. */
-    record Parts(FieldDefinitions definitions, PostgresFieldStore fields, PostgresValueStore values, CustomerId customer,
+    public record Parts(FieldDefinitions definitions, PostgresFieldStore fields, PostgresValueStore values, CustomerId customer,
                  KeyService keys, Fingerprinter fingerprinter) {
     }
 

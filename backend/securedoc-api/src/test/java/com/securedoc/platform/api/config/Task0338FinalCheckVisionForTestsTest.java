@@ -16,22 +16,22 @@ class Task0338FinalCheckVisionForTestsTest {
 
     @Test
     void thePropertysName() {
-        assertEquals("securedoc.test.final-check-vision.enabled", ApplicationServiceConfig.FINAL_CHECK_VISION);
+        assertEquals("securedoc.test.final-check-vision.enabled", com.securedoc.platform.application.settings.DetectionSettings.FINAL_CHECK_VISION);
     }
 
     @Test
     void offOnlyWithThePropertyFalseUnderALicenceForTests() {
-        assertTrue(ApplicationServiceConfig.finalCheckVisionOff(false, () -> true).getAsBoolean());
-        assertFalse(ApplicationServiceConfig.finalCheckVisionOff(false, () -> false).getAsBoolean(),
+        assertTrue(com.securedoc.platform.api.config.roles.ManagerConfig.finalCheckVisionOff(false, () -> true).getAsBoolean());
+        assertFalse(com.securedoc.platform.api.config.roles.ManagerConfig.finalCheckVisionOff(false, () -> false).getAsBoolean(),
                 "a production licence: the property is ignored");
-        assertFalse(ApplicationServiceConfig.finalCheckVisionOff(true, () -> true).getAsBoolean(), "the default");
-        assertFalse(ApplicationServiceConfig.finalCheckVisionOff(true, () -> false).getAsBoolean());
+        assertFalse(com.securedoc.platform.api.config.roles.ManagerConfig.finalCheckVisionOff(true, () -> true).getAsBoolean(), "the default");
+        assertFalse(com.securedoc.platform.api.config.roles.ManagerConfig.finalCheckVisionOff(true, () -> false).getAsBoolean());
     }
 
     @Test
     void theLicenceIsAskedAtEachCheck() {
         AtomicBoolean forTests = new AtomicBoolean(true);
-        var off = ApplicationServiceConfig.finalCheckVisionOff(false, forTests::get);
+        var off = com.securedoc.platform.api.config.roles.ManagerConfig.finalCheckVisionOff(false, forTests::get);
         assertTrue(off.getAsBoolean());
         forTests.set(false);
         assertFalse(off.getAsBoolean(), "a production licence installed while running: read as always");

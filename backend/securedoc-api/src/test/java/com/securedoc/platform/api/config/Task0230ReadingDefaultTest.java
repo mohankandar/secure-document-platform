@@ -1,5 +1,6 @@
 package com.securedoc.platform.api.config;
 
+import com.securedoc.platform.api.config.roles.ReadersConfig;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -43,13 +44,13 @@ class Task0230ReadingDefaultTest {
     @Test
     void theDefaultStartsAndTheStartUpLineNamesTheEngineAndTheService() {
         assertEquals(List.of("READING_ENGINE engine=PYTHON service=http://127.0.0.1:8765"),
-                Task0218ReadingSettingTest.logged(() -> ApplicationServiceConfig.readingEngine("PYTHON",
+                Task0218ReadingSettingTest.logged(() -> ReadersConfig.readingEngine("PYTHON",
                         "http://127.0.0.1:8765")));
     }
 
     @Test
     void standardStillTurnsItOff() {
         assertEquals(List.of("READING_ENGINE engine=STANDARD service=none"),
-                Task0218ReadingSettingTest.logged(() -> ApplicationServiceConfig.readingEngine("STANDARD", "")));
+                Task0218ReadingSettingTest.logged(() -> ReadersConfig.readingEngine("STANDARD", "")));
     }
 }

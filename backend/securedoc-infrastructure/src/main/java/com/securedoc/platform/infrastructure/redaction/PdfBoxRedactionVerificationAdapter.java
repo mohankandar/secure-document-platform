@@ -40,7 +40,7 @@ public class PdfBoxRedactionVerificationAdapter implements RedactionVerification
     /** Task 0300: turned text in the output is read as words too (switch securedoc.reading.turned-text.enabled). */
     private boolean turnedText = true;
 
-    @org.springframework.beans.factory.annotation.Value("${securedoc.reading.turned-text.enabled:true}")
+    @org.springframework.beans.factory.annotation.Value(com.securedoc.platform.application.settings.DetectionSettings.TURNED_TEXT_VALUE)
     void setTurnedText(boolean enabled) {
         this.turnedText = enabled;
     }

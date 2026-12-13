@@ -166,6 +166,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ThreadPoolExecutor;
+import com.securedoc.platform.api.config.roles.ReadersConfig;
+import com.securedoc.platform.api.config.roles.ClerkConfig;
+import com.securedoc.platform.api.config.roles.CaseMemoryConfig;
+import com.securedoc.platform.api.config.roles.AssistantConfig;
+import com.securedoc.platform.api.config.roles.ManagerConfig;
 
 /**
  * Wires application services with infrastructure adapters.
@@ -173,35 +178,6 @@ import java.util.concurrent.ThreadPoolExecutor;
  */
 @Configuration
 public class ApplicationServiceConfig {
-
-    /** Task 0338: test runs only; false (with a licence for tests) keeps the vision model off the finished file. */
-    public static final String FINAL_CHECK_VISION = "securedoc.test.final-check-vision.enabled";
-
-    /** Task 0338: off only while the property is false and the licence is one for tests, asked at each check. */
-    static java.util.function.BooleanSupplier finalCheckVisionOff(boolean property,
-                                                                  java.util.function.BooleanSupplier licenceForTests) {
-        return () -> !property && licenceForTests.getAsBoolean();
-    }
-
-    /**
-     * Task 0317: the kinds list, checked at startup against the finders and proof checks this release holds, with the
-     * switch on and off (a broken list refuses startup either way). With the switch on the rules read their kind facts
-     * from it; off, they keep their built-in facts.
-     */
-    @Bean
-    public com.securedoc.platform.domain.kinds.KindsList kindsList(
-            @org.springframework.beans.factory.annotation.Value(
-                    "${" + com.securedoc.platform.domain.kinds.KindsList.SWITCH + ":"
-                            + com.securedoc.platform.domain.kinds.KindsList.ON_UNLESS_SET + "}") boolean kindsListEnabled) {
-        var list = com.securedoc.platform.application.detection.kinds.KindsListCheck.verify(
-                com.securedoc.platform.domain.kinds.KindsList.builtIn());
-        // Owner 9 Dec 16:14: with the switch on nothing is locked and a new entity starts from the suggested settings.
-        com.securedoc.platform.domain.business.RedactionCatalog.useKindsList(kindsListEnabled);
-        org.slf4j.LoggerFactory.getLogger(ApplicationServiceConfig.class).info(
-                "KINDS_LIST version={} kinds={} presets={} switch={}", list.version(), list.kinds().size(),
-                list.presets().size(), kindsListEnabled ? "on" : "off");
-        return list;
-    }
 
     @Bean
     public BrandingService brandingService(BrandingConfigurationRepository brandingConfigurationRepository,
@@ -843,552 +819,6 @@ public class ApplicationServiceConfig {
         return documentProcessingService;
     }
 
-    // --- Text extraction service ---
-
-    @Bean
-    public ExtractDocumentTextUseCase extractDocumentTextUseCase(
-            DocumentRepository documentRepository,
-            PackageRepository packageRepository,
-            ArtifactRepository artifactRepository,
-            StoragePort storagePort,
-            TextExtractionPort textExtractionPort,
-            ChecksumPort checksumPort,
-            ProcessingLockPort processingLockPort,
-            DomainEventPublisher eventPublisher,
-            AuditService auditService,
-            com.securedoc.platform.application.port.out.PageRouteRepository pageRouteRepository,
-            TenantRedactionPolicyRepository tenantRedactionPolicyRepository) {
-        // Task 0064: the pages are routed while their text is read.
-        return new TextExtractionService(
-                documentRepository, packageRepository, artifactRepository,
-                storagePort, textExtractionPort, checksumPort,
-                processingLockPort, eventPublisher, auditService,
-                new TextExtractionService.PageRouting(pageRouteRepository, tenantRedactionPolicyRepository));
-    }
-
-    @Bean
-    @ConfigurationProperties(prefix = "securedoc.ai")
-    public AiRuntimeProperties aiRuntimeProperties() {
-        return new AiRuntimeProperties();
-    }
-
-    @Bean
-    public SelectiveRetryExecutor selectiveRetryExecutor(TechnicalResilienceProperties properties) {
-        return new SelectiveRetryExecutor(
-                Math.max(1, properties.getMaxAttempts()),
-                Duration.ofMillis(Math.max(0L, properties.getInitialBackoffMs())));
-    }
-
-    /** Task 0149: {@code securedoc.ai.reasoning-effort}, applied to every text connector built below; empty: not sent. */
-    private String aiReasoningEffort = "";
-
-    @Bean
-    public SensitiveContentAnalysisPort sensitiveContentAnalysisPort(
-            AiRuntimeProperties properties,
-            SelectiveRetryExecutor selectiveRetryExecutor) {
-        aiReasoningEffort = properties.getReasoningEffort();
-        SensitiveContentAnalysisPort defaultProfile = buildResilientAnalysisProfile(
-                properties.getProvider(), properties.getBaseUrl(), properties.getModel(), properties.getApiKey(),
-                properties.getTimeoutSeconds(), properties.getParallelism(), properties.getPageMaxAttempts(),
-                properties.getPageRetryBackoffMs(),
-                properties.isStructuredOutput(), properties.getMaxOutputTokens(),
-                properties.getPageBatchSize(), properties.getPageBatchMaxCharacters(),
-                properties.isPoolEnabled(), properties.getPoolNodeUrls(), properties.getPoolMaxConcurrentPerNode(),
-                properties.getPoolMaxNodeAttempts(), properties.getPoolHealthProbeTimeoutMs(),
-                properties.getPoolHealthCheckIntervalMs(), properties.getPoolCircuitOpenMs(), properties.getPoolQueueWaitMs(),
-                properties.isSecondaryEnabled(), properties.getSecondaryProvider(),
-                properties.getSecondaryBaseUrl(), properties.getSecondaryModel(), properties.getSecondaryApiKey(),
-                properties.getSecondaryTimeoutSeconds(),
-                selectiveRetryExecutor, true);
-
-        Map<TenantId, SensitiveContentAnalysisPort> tenantProfiles = new LinkedHashMap<>();
-        for (Map.Entry<String, AiRuntimeProperties.TenantProfile> entry : properties.getTenantProfiles().entrySet()) {
-            final TenantId tenantId;
-            try {
-                tenantId = TenantId.fromString(entry.getKey());
-            } catch (RuntimeException e) {
-                throw new IllegalArgumentException("Invalid tenant UUID in securedoc.ai.tenant-profiles: " + entry.getKey(), e);
-            }
-            AiRuntimeProperties.TenantProfile profile = entry.getValue();
-            if (profile == null) {
-                throw new IllegalArgumentException("AI tenant profile must not be null for tenant " + tenantId);
-            }
-
-            int timeoutSeconds = positiveOrDefault(profile.getTimeoutSeconds(), properties.getTimeoutSeconds());
-            int parallelism = positiveOrDefault(profile.getParallelism(), properties.getParallelism());
-            int pageMaxAttempts = positiveOrDefault(profile.getPageMaxAttempts(), properties.getPageMaxAttempts());
-            long pageBackoffMs = profile.getPageRetryBackoffMs() >= 0
-                    ? profile.getPageRetryBackoffMs()
-                    : properties.getPageRetryBackoffMs();
-            int secondaryTimeout = positiveOrDefault(profile.getSecondaryTimeoutSeconds(), timeoutSeconds);
-            boolean structuredOutput = booleanOrDefault(profile.getStructuredOutput(), properties.isStructuredOutput());
-            int maxOutputTokens = nonNegativeOrDefault(profile.getMaxOutputTokens(), properties.getMaxOutputTokens());
-            int pageBatchSize = positiveOrDefault(profile.getPageBatchSize(), properties.getPageBatchSize());
-            int pageBatchMaxCharacters = positiveOrDefault(profile.getPageBatchMaxCharacters(), properties.getPageBatchMaxCharacters());
-            boolean poolEnabled = booleanOrDefault(profile.getPoolEnabled(), properties.isPoolEnabled());
-            String poolNodeUrls = stringOrDefault(profile.getPoolNodeUrls(), properties.getPoolNodeUrls());
-            int poolMaxConcurrentPerNode = positiveOrDefault(profile.getPoolMaxConcurrentPerNode(), properties.getPoolMaxConcurrentPerNode());
-            int poolMaxNodeAttempts = positiveOrDefault(profile.getPoolMaxNodeAttempts(), properties.getPoolMaxNodeAttempts());
-            long poolHealthProbeTimeoutMs = nonNegativeOrDefault(profile.getPoolHealthProbeTimeoutMs(), properties.getPoolHealthProbeTimeoutMs());
-            long poolHealthCheckIntervalMs = nonNegativeOrDefault(profile.getPoolHealthCheckIntervalMs(), properties.getPoolHealthCheckIntervalMs());
-            long poolCircuitOpenMs = nonNegativeOrDefault(profile.getPoolCircuitOpenMs(), properties.getPoolCircuitOpenMs());
-            long poolQueueWaitMs = nonNegativeOrDefault(profile.getPoolQueueWaitMs(), properties.getPoolQueueWaitMs());
-
-            SensitiveContentAnalysisPort tenantProfile = buildResilientAnalysisProfile(
-                    stringOrDefault(profile.getProvider(), AiRuntimeProperties.CONNECTOR), profile.getBaseUrl(),
-                    profile.getModel(), profile.getApiKey(),
-                    timeoutSeconds, parallelism, pageMaxAttempts, pageBackoffMs,
-                    structuredOutput, maxOutputTokens, pageBatchSize, pageBatchMaxCharacters,
-                    poolEnabled, poolNodeUrls, poolMaxConcurrentPerNode, poolMaxNodeAttempts,
-                    poolHealthProbeTimeoutMs, poolHealthCheckIntervalMs, poolCircuitOpenMs, poolQueueWaitMs,
-                    profile.isSecondaryEnabled(), profile.getSecondaryProvider(), profile.getSecondaryBaseUrl(),
-                    profile.getSecondaryModel(), profile.getSecondaryApiKey(), secondaryTimeout,
-                    selectiveRetryExecutor, false);
-            tenantProfiles.put(tenantId, tenantProfile);
-        }
-
-        return new TenantRoutingSensitiveContentAnalysisPort(
-                defaultProfile, tenantProfiles, properties.isRequireTenantProfile());
-    }
-
-    private SensitiveContentAnalysisPort buildResilientAnalysisProfile(
-            String provider,
-            String baseUrl,
-            String model,
-            String apiKey,
-            int timeoutSeconds,
-            int parallelism,
-            int pageMaxAttempts,
-            long pageRetryBackoffMs,
-            boolean structuredOutput,
-            int maxOutputTokens,
-            int pageBatchSize,
-            int pageBatchMaxCharacters,
-            boolean poolEnabled,
-            String poolNodeUrls,
-            int poolMaxConcurrentPerNode,
-            int poolMaxNodeAttempts,
-            long poolHealthProbeTimeoutMs,
-            long poolHealthCheckIntervalMs,
-            long poolCircuitOpenMs,
-            long poolQueueWaitMs,
-            boolean secondaryEnabled,
-            String secondaryProvider,
-            String secondaryBaseUrl,
-            String secondaryModel,
-            String secondaryApiKey,
-            int secondaryTimeoutSeconds,
-            SelectiveRetryExecutor selectiveRetryExecutor,
-            boolean allowHeuristic) {
-        SensitiveContentAnalysisPort primary = buildPrimaryAnalysisProvider(
-                provider, baseUrl, model, apiKey, timeoutSeconds, parallelism,
-                pageMaxAttempts, pageRetryBackoffMs, structuredOutput, maxOutputTokens,
-                pageBatchSize, pageBatchMaxCharacters,
-                poolEnabled, poolNodeUrls, poolMaxConcurrentPerNode, poolMaxNodeAttempts,
-                poolHealthProbeTimeoutMs, poolHealthCheckIntervalMs, poolCircuitOpenMs, poolQueueWaitMs,
-                allowHeuristic);
-        SensitiveContentAnalysisPort secondary = null;
-        if (secondaryEnabled) {
-            secondary = buildAnalysisProvider(
-                    secondaryProvider, secondaryBaseUrl, secondaryModel, secondaryApiKey,
-                    secondaryTimeoutSeconds, parallelism, pageMaxAttempts, pageRetryBackoffMs,
-                    structuredOutput, maxOutputTokens, pageBatchSize, pageBatchMaxCharacters, false);
-        }
-        return new ResilientSensitiveContentAnalysisPort(primary, secondary, selectiveRetryExecutor);
-    }
-
-    private SensitiveContentAnalysisPort buildPrimaryAnalysisProvider(
-            String providerValue,
-            String baseUrl,
-            String model,
-            String apiKey,
-            int timeoutSeconds,
-            int parallelism,
-            int pageMaxAttempts,
-            long pageRetryBackoffMs,
-            boolean structuredOutput,
-            int maxOutputTokens,
-            int pageBatchSize,
-            int pageBatchMaxCharacters,
-            boolean poolEnabled,
-            String poolNodeUrls,
-            int poolMaxConcurrentPerNode,
-            int poolMaxNodeAttempts,
-            long poolHealthProbeTimeoutMs,
-            long poolHealthCheckIntervalMs,
-            long poolCircuitOpenMs,
-            long poolQueueWaitMs,
-            boolean allowHeuristic) {
-        String provider = providerValue == null ? "" : providerValue.trim().toLowerCase();
-        if (!poolEnabled || AiRuntimeProperties.HEURISTIC.equals(provider)) {
-            return buildAnalysisProvider(providerValue, baseUrl, model, apiKey, timeoutSeconds, parallelism,
-                    pageMaxAttempts, pageRetryBackoffMs, structuredOutput, maxOutputTokens,
-                    pageBatchSize, pageBatchMaxCharacters, allowHeuristic);
-        }
-        if (model == null || model.isBlank() || poolNodeUrls == null || poolNodeUrls.isBlank()) {
-            return new AiNotConfiguredAnalysisAdapter();
-        }
-
-        Duration timeout = Duration.ofSeconds(Math.max(1, timeoutSeconds));
-        int boundedParallelism = Math.max(1, Math.min(16, parallelism));
-        int boundedPageAttempts = Math.max(1, Math.min(5, pageMaxAttempts));
-        Duration pageBackoff = Duration.ofMillis(Math.max(0L, pageRetryBackoffMs));
-        int boundedMaxConcurrent = Math.max(1, Math.min(64, poolMaxConcurrentPerNode));
-        List<AiServerPoolSensitiveContentAnalysisAdapter.NodeDefinition> nodes =
-                AiServerPoolConfiguration.parse(poolNodeUrls).stream()
-                        .map(node -> new AiServerPoolSensitiveContentAnalysisAdapter.NodeDefinition(
-                                node.id(), node.baseUrl(), boundedMaxConcurrent))
-                        .toList();
-
-        return new AiServerPoolSensitiveContentAnalysisAdapter(
-                nodes, model, timeout, boundedParallelism, boundedPageAttempts, pageBackoff,
-                apiKey, structuredOutput, Math.max(0, maxOutputTokens),
-                Math.max(1, Math.min(8, pageBatchSize)),
-                Math.max(1_000, Math.min(200_000, pageBatchMaxCharacters)),
-                Duration.ofMillis(Math.max(100L, poolHealthProbeTimeoutMs)),
-                Duration.ofMillis(Math.max(0L, poolHealthCheckIntervalMs)),
-                Duration.ofMillis(Math.max(0L, poolCircuitOpenMs)),
-                Duration.ofMillis(Math.max(0L, poolQueueWaitMs)),
-                Math.max(1, Math.min(nodes.size(), poolMaxNodeAttempts))).withReasoningEffort(aiReasoningEffort);
-    }
-
-    /**
-     * Task 0139: the one connector (the OpenAI-compatible chat format), or the rules alone ({@code heuristic}, tests and
-     * tools). No link or no model: the AI is not configured and the pages that need it go to a person.
-     */
-    private SensitiveContentAnalysisPort buildAnalysisProvider(String providerValue,
-                                                               String baseUrl,
-                                                               String model,
-                                                               String apiKey,
-                                                               int timeoutSeconds,
-                                                               int parallelism,
-                                                               int pageMaxAttempts,
-                                                               long pageRetryBackoffMs,
-                                                               boolean structuredOutput,
-                                                               int maxOutputTokens,
-                                                               int pageBatchSize,
-                                                               int pageBatchMaxCharacters,
-                                                               boolean allowHeuristic) {
-        String provider = providerValue == null || providerValue.isBlank()
-                ? AiRuntimeProperties.CONNECTOR : providerValue.trim().toLowerCase();
-        Duration timeout = Duration.ofSeconds(Math.max(1, timeoutSeconds));
-        int boundedParallelism = Math.max(1, Math.min(16, parallelism));
-        int boundedPageAttempts = Math.max(1, Math.min(5, pageMaxAttempts));
-        Duration pageBackoff = Duration.ofMillis(Math.max(0L, pageRetryBackoffMs));
-
-        return switch (provider) {
-            case AiRuntimeProperties.CONNECTOR -> baseUrl == null || baseUrl.isBlank() || model == null || model.isBlank()
-                    ? new AiNotConfiguredAnalysisAdapter()
-                    : new OpenAiCompatibleSensitiveContentAnalysisAdapter(
-                            baseUrl, model, apiKey, timeout, boundedParallelism, boundedPageAttempts, pageBackoff,
-                            structuredOutput, Math.max(0, maxOutputTokens),
-                            Math.max(1, Math.min(8, pageBatchSize)),
-                            Math.max(1_000, Math.min(200_000, pageBatchMaxCharacters)))
-                            .withReasoningEffort(aiReasoningEffort);
-            case AiRuntimeProperties.HEURISTIC -> {
-                if (!allowHeuristic) {
-                    throw new IllegalArgumentException("Heuristic adapter cannot be configured for a tenant or AI failover");
-                }
-                yield new LocalHeuristicSensitiveContentAnalysisAdapter();
-            }
-            default -> throw new IllegalArgumentException("Unsupported securedoc.ai provider: " + providerValue
-                    + " (use " + AiRuntimeProperties.CONNECTOR + ")");
-        };
-    }
-
-    private int positiveOrDefault(int value, int fallback) {
-        return value > 0 ? value : fallback;
-    }
-
-    private int nonNegativeOrDefault(int value, int fallback) {
-        return value >= 0 ? value : fallback;
-    }
-
-    private long nonNegativeOrDefault(long value, long fallback) {
-        return value >= 0L ? value : fallback;
-    }
-
-    private String stringOrDefault(String value, String fallback) {
-        return value == null || value.isBlank() ? fallback : value.trim();
-    }
-
-    private boolean booleanOrDefault(Boolean value, boolean fallback) {
-        return value == null ? fallback : value;
-    }
-
-    // --- Detection service ---
-
-    /**
-     * Task 0295 (Source A): the context layer's table-cell source from {@code securedoc.detection.context-layer.regions}:
-     * {@code reader-lines} (default) none, the pages' lines only; {@code docling} the reading service's
-     * {@code /v1/regions} at {@code securedoc.detection.context-layer.regions-url} (by default
-     * {@code securedoc.reading.python.url}). Any other value, or docling without an address,
-     * stops the start (refused, never guessed).
-     */
-    static com.securedoc.platform.application.port.out.PageRegionsPort pageRegions(String setting, String url) {
-        String value = setting == null ? "" : setting.strip().toLowerCase(java.util.Locale.ROOT);
-        if (value.isEmpty() || value.equals("reader-lines")) return null;
-        if (!value.equals("docling")) {
-            throw new IllegalStateException("securedoc.detection.context-layer.regions must be reader-lines or docling");
-        }
-        if (url == null || url.isBlank()) {
-            throw new IllegalStateException("securedoc.detection.context-layer.regions=docling needs "
-                    + "securedoc.detection.context-layer.regions-url or securedoc.reading.python.url "
-                    + "(a reading service started with --regions docling)");
-        }
-        return new com.securedoc.platform.infrastructure.regions.ReadingServicePageRegions(url, Duration.ofSeconds(5),
-                Duration.ofSeconds(60));
-    }
-
-    @Bean
-    public DetectSensitiveDataUseCase detectSensitiveDataUseCase(
-            DocumentRepository documentRepository,
-            PackageRepository packageRepository,
-            ArtifactRepository artifactRepository,
-            StoragePort storagePort,
-            SensitiveContentAnalysisPort semanticAnalysisPort,
-            SensitiveDataDetectionPort detectionPort,
-            SensitiveDataValidationPort validationPort,
-            TenantRedactionPolicyRepository tenantRedactionPolicyRepository,
-            TextExtractionPort textExtractionPort,
-            FindingRepository findingRepository,
-            DomainEventPublisher eventPublisher,
-            AuditService auditService,
-            ChecksumPort checksumPort,
-            com.securedoc.platform.application.port.out.PageRouteRepository pageRouteRepository,
-            com.securedoc.platform.application.port.out.PageImagePort pageImagePort,
-            com.securedoc.platform.application.port.out.VisionModelPort visionModelPort,
-            com.securedoc.platform.application.intake.CaseInstructionsService caseInstructionsService,
-            ProcessingLockPort processingLockPort,
-            com.securedoc.platform.application.port.out.TransactionPort transactionPort,
-            com.securedoc.platform.application.casefields.CaseFieldService caseFields,
-            @org.springframework.beans.factory.annotation.Value(
-                    "${securedoc.ai.empty-answer.long-page-characters:8000}") int emptyAnswerLongPage,
-            @org.springframework.beans.factory.annotation.Value(
-                    "${securedoc.detection.other-label-beats-shape.enabled:false}") boolean otherLabelBeatsShape,
-            @org.springframework.beans.factory.annotation.Value(
-                    "${securedoc.detection.date-role.enabled:false}") boolean dateRole,
-            @org.springframework.beans.factory.annotation.Value(
-                    "${securedoc.detection.date-of-birth-place.enabled:false}") boolean dateOfBirthPlace,
-            org.springframework.beans.factory.ObjectProvider<CaseFieldConfig.Parts> caseFieldParts,
-            @org.springframework.beans.factory.annotation.Value(
-                    "${" + com.securedoc.platform.domain.kinds.KindsList.SWITCH + ":"
-                            + com.securedoc.platform.domain.kinds.KindsList.ON_UNLESS_SET + "}") boolean kindsListEnabled,
-            org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.port.out.ListKindSettings>
-                    listKindSettings,
-            @org.springframework.beans.factory.annotation.Value(
-                    "${securedoc.detection.evidence-record.enabled:false}") boolean evidenceRecord,
-            @org.springframework.beans.factory.annotation.Value(
-                    "${securedoc.detection.same-value.enabled:false}") boolean sameValueCopies,
-            // Task 0295 (R3): the context layer's confirm step (default off; named on STARTUP_SETTINGS).
-            @org.springframework.beans.factory.annotation.Value(
-                    "${securedoc.detection.context-layer.enabled:false}") boolean contextLayer,
-            // Task 0295 (Source A; owner 9 Dec 08:50): where the layer's table cells come from (default reader-lines).
-            @org.springframework.beans.factory.annotation.Value(
-                    "${securedoc.detection.context-layer.regions:reader-lines}") String contextRegions,
-            // Its address: a service started with --regions docling (by default the reading service's own address).
-            @org.springframework.beans.factory.annotation.Value(
-                    "${securedoc.detection.context-layer.regions-url:${securedoc.reading.python.url:}}") String regionsUrl) {
-        // Task 0049: the checksum port is the page batch results'. Task 0064: routed pages are read by vision.
-        return new SensitiveDataDetectionService(
-                documentRepository, packageRepository, artifactRepository,
-                storagePort, semanticAnalysisPort, detectionPort, validationPort, tenantRedactionPolicyRepository, textExtractionPort, findingRepository,
-                eventPublisher, auditService, checksumPort,
-                new SensitiveDataDetectionService.Vision(pageRouteRepository,
-                        new com.securedoc.platform.application.vision.VisionPageReader(artifactRepository, storagePort,
-                                pageImagePort, visionModelPort)))
-                // Task 0065.
-                .withContext(new com.securedoc.platform.application.detection.service.DocumentContext(semanticAnalysisPort,
-                        artifactRepository, storagePort, checksumPort, caseInstructionsService, processingLockPort,
-                        transactionPort))
-                // Task 0295 (R3): a held value whose context names its kind and whose own check passes is covered.
-                .withContextLayer(contextLayer)
-                .withPageRegions(contextLayer ? pageRegions(contextRegions, regionsUrl) : null)
-                // Task 0140 (LV-009): "nothing found" on a long page or one with words written to a model: a person.
-                .withEmptyAnswerCheck(new com.securedoc.platform.application.detection.service.EmptyAnswerCheck(
-                        Math.max(0, emptyAnswerLongPage)))
-                // Task 0298: every other copy of a found value (same letters and digits) is covered with it.
-                .withSameValueCopies(sameValueCopies)
-                // Task 0130 (owner decision 6): the case's own field values; a Sensitive one is never opened here.
-                .withOwnCaseValues((tenantId, packageId) -> packageRepository.findByIdAndTenantId(packageId, tenantId)
-                        .flatMap(com.securedoc.platform.domain.document.DocumentPackage::businessRecordId)
-                        .map(record -> caseFields.get(record, tenantId).values().stream()
-                                .filter(value -> !value.sensitive())
-                                .map(com.securedoc.platform.application.casefields.CaseFieldSnapshot.Value::value)
-                                .filter(java.util.Objects::nonNull)
-                                .toList())
-                        .orElse(java.util.List.of()))
-                // Task 0313: a business's own number is no SSN (a); a date's role decides its kind (b). Both default off.
-                .withOtherLabelBeatsShape(otherLabelBeatsShape)
-                // Task 0313 (a): with keys, SSN and ITIN findings carry a keyed fingerprint for the case gate.
-                .withValueFingerprints(otherLabelBeatsShape ? valueFingerprints(caseFieldParts.getIfAvailable()) : null)
-                // Task 0318 fix: with the evidence record on and keys set, every text finding's value fingerprint, for
-                // the case gate's 'rep' slot (recorded only).
-                .withRepeatFingerprints(evidenceRecord ? valueFingerprints(caseFieldParts.getIfAvailable()) : null)
-                .withDateRole(dateRole)
-                .withDateOfBirthPlace(dateOfBirthPlace)
-                // Task 0317: with the kinds-list switch on, the data-only kinds an entity has on are looked for.
-                .withListKindsWhen(kindsListEnabled, com.securedoc.platform.domain.kinds.KindsList.builtIn(),
-                        listKindSettings.getIfAvailable())
-                // Task 0318: every finding of the text path carries its evidence record (recorded only). Default off.
-                .withEvidenceRecord(evidenceRecord);
-    }
-
-    /**
-     * Task 0313 (a): a keyed fingerprint of an SSN's or ITIN's digits, for the case gate only; null without keys (a local
-     * development start), and then the business holds are let go within their document. A fingerprint that cannot be
-     * made is null, which keeps the hold.
-     */
-    static com.securedoc.platform.application.detection.service.CaseBusinessNumbers.Fingerprints valueFingerprints(
-            CaseFieldConfig.Parts parts) {
-        if (parts == null || parts.fingerprinter() == null || parts.customer() == null) return null;
-        var fingerprinter = parts.fingerprinter();
-        var customer = parts.customer();
-        return (tenant, digits) -> {
-            try {
-                return fingerprinter.fingerprint(customer, "lexavault-finding-ssn:" + tenant.value(), digits).text();
-            } catch (com.documentplatform.crypto.CryptoException refused) {
-                return null;
-            }
-        };
-    }
-
-    /**
-     * Task 0064, task 0139: the vision model, through the one connector's format. Its link is the AI link unless it has
-     * its own. No link or no vision model: the routed pages go to a person. Local only when the pin option is on.
-     */
-    @Bean
-    public com.securedoc.platform.application.port.out.VisionModelPort visionModelPort(
-            @org.springframework.beans.factory.annotation.Value("${securedoc.ai.vision.base-url:}") String baseUrl,
-            @org.springframework.beans.factory.annotation.Value("${securedoc.ai.vision.model:}") String model,
-            @org.springframework.beans.factory.annotation.Value("${securedoc.ai.vision.timeout-seconds:180}") int timeoutSeconds,
-            @org.springframework.beans.factory.annotation.Value("${securedoc.ai.vision.max-output-tokens:4096}") int maxOutputTokens,
-            AiRuntimeProperties ai) {
-        return new com.securedoc.platform.ai.analysis.VisionModelAdapter(visionLink(baseUrl, ai), model, ai.getApiKey(),
-                Duration.ofSeconds(Math.max(1, timeoutSeconds)), ai.isPinEnabled())
-                .withReasoningEffort(ai.getReasoningEffort()).withMaxOutputTokens(maxOutputTokens);
-    }
-
-    /** Task 0139: the vision model's link: its own when set, else the AI link. */
-    static String visionLink(String visionBaseUrl, AiRuntimeProperties ai) {
-        return visionBaseUrl == null || visionBaseUrl.isBlank() ? ai.getBaseUrl() : visionBaseUrl.trim();
-    }
-
-    // --- Redaction service ---
-
-    @Bean
-    public RedactDocumentUseCase redactDocumentUseCase(
-            DocumentRepository documentRepository,
-            PackageRepository packageRepository,
-            ArtifactRepository artifactRepository,
-            FindingRepository findingRepository,
-            StoragePort storagePort,
-            PdfRedactionPort pdfRedactionPort,
-            RedactionVerificationPort redactionVerificationPort,
-            ChecksumPort checksumPort,
-            DomainEventPublisher eventPublisher,
-            AuditService auditService,
-            TenantRedactionPolicyRepository tenantRedactionPolicyRepository,
-            TextExtractionPort textExtractionPort,
-            com.securedoc.platform.application.licensing.UsageMeter usageMeter,
-            com.securedoc.platform.api.licensing.PlatformLicence licence,
-            SensitiveContentAnalysisPort semanticAnalysisPort,
-            com.securedoc.platform.application.port.out.PageImagePort pageImagePort,
-            SensitiveDataDetectionPort detectionPort,
-            @org.springframework.beans.factory.annotation.Value("${securedoc.ai.vision.base-url:}") String visionUrl,
-            @org.springframework.beans.factory.annotation.Value("${securedoc.ai.vision.model:}") String visionModel,
-            @org.springframework.beans.factory.annotation.Value("${securedoc.ai.vision.timeout-seconds:180}") int visionTimeoutSeconds,
-            @org.springframework.beans.factory.annotation.Value("${securedoc.ai.vision.max-output-tokens:4096}") int visionMaxOutputTokens,
-            AiRuntimeProperties ai,
-            com.securedoc.platform.application.port.out.PageRouteRepository pageRouteRepository,
-            com.securedoc.platform.application.port.out.AuditQueryPort auditQueryPort,
-            @org.springframework.beans.factory.annotation.Value("${securedoc.reading.engine:STANDARD}") String readingEngine,
-            com.securedoc.platform.application.casefields.CaseFieldService caseFields,
-            @org.springframework.beans.factory.annotation.Value(
-                    "${securedoc.detection.evidence-record.enabled:false}") boolean evidenceRecord,
-            @org.springframework.beans.factory.annotation.Value(
-                    "${securedoc.redaction.before-review-reading.enabled:false}") boolean beforeReviewReading,
-            org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.port.out.BeforeReviewReadings>
-                    beforeReviewReadings,
-            // Task 0327b: the same setting and default as detection's (MrzCheckSetting); was its own copy, default off.
-            @org.springframework.beans.factory.annotation.Value(
-                    com.securedoc.platform.application.detection.ownlabel.MrzCheckSetting.VALUE) boolean mrzCheck,
-            @org.springframework.beans.factory.annotation.Value(
-                    com.securedoc.platform.application.detection.ownlabel.MrzCheckSetting.OCR_TOLERANT_VALUE)
-            boolean mrzOcrTolerant,
-            @org.springframework.beans.factory.annotation.Value(
-                    "${securedoc.redaction.turned-line-copies.enabled:false}") boolean turnedLineCopies,
-            com.securedoc.platform.infrastructure.ocr.TesseractOcrProperties tesseract,
-            // Task 0338 (owner 12 Dec 11:25): test runs only; honoured only under a licence for tests.
-            @org.springframework.beans.factory.annotation.Value(
-                    "${" + FINAL_CHECK_VISION + ":true}") boolean finalCheckVision) {
-        // Task 0338: with the property false and a licence for tests, the finished file is not read by the vision model
-        // (asked at each check, so a licence changed while running counts). Any other licence: read as always.
-        java.util.function.BooleanSupplier finalCheckVisionOff = finalCheckVisionOff(finalCheckVision, licence::testEnvironment);
-        if (!finalCheckVision) {
-            org.slf4j.LoggerFactory.getLogger(ApplicationServiceConfig.class).warn(
-                    "FINAL_CHECK_VISION_OFF_FOR_TESTS property={} honouredOnlyUnderALicenceForTests=true", FINAL_CHECK_VISION);
-        }
-        // Task 0083: the second check's vision prompt, for a finished file. Not a bean: Find must never get it.
-        com.securedoc.platform.ai.analysis.VisionModelAdapter finishedFileVision =
-                new com.securedoc.platform.ai.analysis.VisionModelAdapter(visionLink(visionUrl, ai), visionModel,
-                        ai.getApiKey(), Duration.ofSeconds(Math.max(1, visionTimeoutSeconds)), ai.isPinEnabled(),
-                        com.securedoc.platform.ai.analysis.VisionModelAdapter.SECOND_CHECK_VERSION)
-                .withReasoningEffort(ai.getReasoningEffort()).withMaxOutputTokens(visionMaxOutputTokens);
-        // Task 0147 (D14, D15): the case's own field values (a Sensitive field's value is never opened here, as in
-        // detection); task 0165: for the final check and the second check alike.
-        java.util.function.BiFunction<com.securedoc.platform.domain.identity.TenantId,
-                com.securedoc.platform.domain.identity.DocumentId, java.util.Set<String>> caseOwnValues =
-                (tenantId, documentId) -> documentRepository
-                        .findByIdAndTenantId(documentId, tenantId)
-                        .flatMap(document -> packageRepository.findByIdAndTenantId(document.packageId(), tenantId))
-                        .flatMap(com.securedoc.platform.domain.document.DocumentPackage::businessRecordId)
-                        .map(record -> caseFields.get(record, tenantId).values().stream()
-                                .filter(value -> !value.sensitive())
-                                .map(com.securedoc.platform.application.casefields.CaseFieldSnapshot.Value::value)
-                                .filter(java.util.Objects::nonNull)
-                                .map(com.securedoc.platform.application.detection.service.CaseOwnValues::normalized)
-                                .filter(value -> value.length() >= 4)
-                                .collect(java.util.stream.Collectors.toSet()))
-                        .orElse(java.util.Set.of());
-        // Task 0044: the entity policy (searchable redacted pages) and the same text extraction as the detection.
-        return new DocumentRedactionService(
-                documentRepository, packageRepository, artifactRepository,
-                findingRepository, storagePort, pdfRedactionPort, redactionVerificationPort, checksumPort,
-                eventPublisher, auditService, tenantRedactionPolicyRepository, textExtractionPort)
-                .withUsageMeter(usageMeter).withNonProductionMark(licence::testEnvironment)
-                // Task 0099: the pattern rules search the finished file again, for every entity. Task 0103: and the
-                // vision model reads the pages that were pictures in the original.
-                .withFinalCheck(new com.securedoc.platform.application.secondcheck.FinalPatternCheck(
-                        textExtractionPort, detectionPort).withVision(pageRouteRepository, pageImagePort,
-                        finishedFileVision)
-                        // Task 0147 (D14, D15): the case's own field values are never a value left behind.
-                        .withOwnCaseValues(caseOwnValues)
-                        .withVisionOffForTests(finalCheckVisionOff)
-                        // Task 0228 (2): a vision item the standard reading has nowhere is placed on the platform's
-                        // other reading of the finished page; its holds and rules stay the standard reading's.
-                        .withPlatformReading(com.securedoc.platform.application.reading.ReadingEngine.of(readingEngine)))
-                // Task 0083: the same models, each with the second check's own prompt.
-                .withSecondCheck(new com.securedoc.platform.application.secondcheck.SecondCheck(textExtractionPort,
-                        semanticAnalysisPort, pageImagePort, finishedFileVision)
-                        // Task 0165 (0160 F46): on its text path too.
-                        .withOwnCaseValues(caseOwnValues)
-                        .withVisionOffForTests(finalCheckVisionOff))
-                // Task 0119: the pages a person finished in Review are read from the audit trail.
-                .withPersonDecisions(auditQueryPort)
-                // Task 0228: the covered values are read with the reading Find used (logged once by the staged worker).
-                .withFindReading(com.securedoc.platform.application.reading.ReadingEngine.of(readingEngine))
-                // Task 0318: the page checks and values left behind carry their evidence record.
-                .withEvidenceRecord(evidenceRecord)
-                // Task 0316 (LV-077): one Review stop; pages read clean before review and unchanged are not read again.
-                .withBeforeReviewReadings(beforeReviewReading ? beforeReviewReadings.getIfAvailable() : null)
-                // Task 0323: a cover in a confirmed machine-readable zone carries the zone's known lines (zone check on).
-                .withMrzZone(mrzCheck, mrzOcrTolerant)
-                // Task 0328 (R1/R3): a turned copy of a covered value, read as the final check reads, is covered too.
-                .withTurnedLines(turnedLineCopies
-                        ? new com.securedoc.platform.infrastructure.redaction.TesseractTurnedLines(tesseract) : null);
-    }
-
     @Bean
     public HidePackageFromDashboardUseCase hidePackageFromDashboardUseCase(
             PackageRepository packageRepository,
@@ -1718,18 +1148,18 @@ public class ApplicationServiceConfig {
             @org.springframework.beans.factory.annotation.Value("${securedoc.ai.vision.base-url:}") String visionUrl,
             @org.springframework.beans.factory.annotation.Value("${securedoc.ai.vision.model:}") String visionModel,
             @org.springframework.beans.factory.annotation.Value("${securedoc.ai.outage.probe-seconds:60}") long outageProbeSeconds,
-            @org.springframework.beans.factory.annotation.Value("${securedoc.reading.engine:STANDARD}") String readingEngine,
+            @org.springframework.beans.factory.annotation.Value(com.securedoc.platform.application.settings.DetectionSettings.READING_ENGINE_VALUE) String readingEngine,
             @org.springframework.beans.factory.annotation.Value("${securedoc.reading.python.url:}") String readingServiceUrl, org.springframework.core.env.Environment readingSettings,
             FindingRepository findingRepository,
             @org.springframework.beans.factory.annotation.Value(
-                    "${securedoc.detection.other-label-beats-shape.enabled:false}") boolean otherLabelBeatsShape,
+                    com.securedoc.platform.application.settings.DetectionSettings.OTHER_LABEL_BEATS_SHAPE_VALUE) boolean otherLabelBeatsShape,
             org.springframework.beans.factory.ObjectProvider<CaseFieldConfig.Parts> caseFieldParts,
             org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.port.out.DocumentReadingStore>
                     documentReadingStore,
             org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.port.out.CaseKindsListVersion>
                     caseKindsListVersion,
             @org.springframework.beans.factory.annotation.Value(
-                    "${securedoc.detection.evidence-record.enabled:false}") boolean evidenceRecord) {
+                    com.securedoc.platform.application.settings.DetectionSettings.EVIDENCE_RECORD_VALUE) boolean evidenceRecord) {
         // Task 0049: page batches. A page count that cannot be told means one job, whose step reports the problem.
         var batching = new com.securedoc.platform.application.processing.service.StagedProcessingService.PageBatching(
                 tenant -> tenantRedactionPolicyRepository.findByTenantId(tenant)
@@ -1757,8 +1187,8 @@ public class ApplicationServiceConfig {
                 productTelemetryService, triggerPackageProcessingService, transactionPort, storagePort, batching)
                 .withAiOutage(aiOutage(ai, visionUrl, visionModel, outageProbeSeconds))
                 // Task 0218: the platform's reading, read and logged at start-up.
-                .withReading(readingEngine(readingEngine, readingServiceUrl)).withReadingOutage(readingOutage(readingEngine, readingServiceUrl, readingSettings)) // 0270
-                .withReadingBusyWait(readingBusyWait(readingSettings)) // 0297
+                .withReading(ReadersConfig.readingEngine(readingEngine, readingServiceUrl)).withReadingOutage(ReadersConfig.readingOutage(readingEngine, readingServiceUrl, readingSettings)) // 0270
+                .withReadingBusyWait(ReadersConfig.readingBusyWait(readingSettings)) // 0297
                 // Task 0263 part 2: which reading read each document's pages (internal only).
                 .withReadingRecord(documentReadingStore.getIfAvailable(
                         () -> com.securedoc.platform.application.port.out.DocumentReadingStore.NONE))
@@ -1766,53 +1196,16 @@ public class ApplicationServiceConfig {
                 .withStorageOutage(new com.securedoc.platform.application.processing.service.StorageOutage(
                         storagePort::ready, java.time.Clock.systemUTC(), Duration.ofSeconds(Math.max(5, outageProbeSeconds))))
                 // Task 0313 (a): the case gate lets go of business holds; only with the switch on and keys set.
-                .withCaseBusinessNumbers(otherLabelBeatsShape && valueFingerprints(caseFieldParts.getIfAvailable()) != null
+                .withCaseBusinessNumbers(otherLabelBeatsShape && CaseMemoryConfig.valueFingerprints(caseFieldParts.getIfAvailable()) != null
                         ? new com.securedoc.platform.application.detection.service.CaseBusinessNumbers(findingRepository)
                         : null)
                 // Task 0318 fix: the case gate fills the evidence record's 'rep' slot; only with the record on and keys set.
-                .withCaseRepeats(evidenceRecord && valueFingerprints(caseFieldParts.getIfAvailable()) != null
+                .withCaseRepeats(evidenceRecord && CaseMemoryConfig.valueFingerprints(caseFieldParts.getIfAvailable()) != null
                         ? new com.securedoc.platform.application.detection.service.CaseRepeats(findingRepository)
                         : null)
                 // Task 0317: the kinds list version that searched each case (changelog 119), in both switch positions.
                 .withKindsListVersion(caseKindsListVersion.getIfAvailable(),
                         com.securedoc.platform.domain.kinds.KindsList.builtIn().version());
-    }
-
-    /**
-     * Task 0218 (owner 4 Dec 20:40): the platform's reading, {@code securedoc.reading.engine} (STANDARD by default), and
-     * the reading service's address. Logged once at start-up; a name other than the two stops the start (fail closed).
-     * PYTHON with no address still starts: every page is then read the standard way and logs READING_FALLBACK.
-     */
-    static com.securedoc.platform.application.reading.ReadingEngine readingEngine(String name, String serviceUrl) {
-        var engine = com.securedoc.platform.application.reading.ReadingEngine.of(name);
-        boolean service = serviceUrl != null && !serviceUrl.isBlank();
-        var log = org.slf4j.LoggerFactory.getLogger(ApplicationServiceConfig.class);
-        if (engine == com.securedoc.platform.application.reading.ReadingEngine.PYTHON && !service) {
-            log.warn("READING_ENGINE engine=PYTHON service=NOT_CONFIGURED: every page is read the standard way "
-                    + "(securedoc.reading.python.url)");
-        } else {
-            log.info("READING_ENGINE engine={} service={}", engine, service ? serviceUrl.strip() : "none");
-            // Task 0263 (owner 6 Dec 18:13): whether the service answers now, UP or DOWN; DOWN is a loud warning. The
-            // app starts either way: every page is then read the standard way until the service answers.
-            if (engine == com.securedoc.platform.application.reading.ReadingEngine.PYTHON && service) {
-                boolean up = new com.securedoc.platform.api.monitoring.ReadingServiceCheck(serviceUrl).check().code()
-                        == com.documentplatform.monitoring.MonitoringCode.MON_WORKING;
-                if (up) {
-                    log.info("READING_SERVICE state=UP service={}", serviceUrl.strip());
-                } else {
-                    log.warn("""
-
-                            ************************************************************************
-                            READING_SERVICE state=DOWN service={}
-                            The Python reading service does not answer. Cases wait until it does
-                            (task 0270; the app starts it again where it can, and goes on by itself).
-                            Start it (Start-LexaVault-Local.ps1 does) or see docs/install/READING-SERVICE.md.
-                            ************************************************************************""",
-                            serviceUrl.strip());
-                }
-            }
-        }
-        return engine;
     }
 
     /**
@@ -1830,7 +1223,7 @@ public class ApplicationServiceConfig {
                 com.securedoc.platform.api.monitoring.MonitoringConfig.servers(ai), false));
         if (visionModel != null && !visionModel.isBlank()) {
             checks.add(new com.securedoc.platform.api.monitoring.ModelServerCheck(java.util.List.of(
-                    com.securedoc.platform.api.monitoring.MonitoringConfig.server(visionLink(visionUrl, ai), visionModel,
+                    com.securedoc.platform.api.monitoring.MonitoringConfig.server(ClerkConfig.visionLink(visionUrl, ai), visionModel,
                             ai.getApiKey())), false));
         }
         return new com.securedoc.platform.application.processing.service.AiServerOutage(
@@ -2237,94 +1630,4 @@ public class ApplicationServiceConfig {
         return new com.securedoc.platform.infrastructure.intake.WatchedFolderPaths(properties, integrationConnectionRepository);
     }
 
-    static com.securedoc.platform.application.processing.service.ReadingBusyWait readingBusyWait(
-            org.springframework.core.env.Environment settings) {
-        // Task 0297 (design chat 9 Dec 01:10): a busy reading service makes the job wait, then fail closed (LV-PRC-012).
-        // Internal switch, on by default; off = a page not read while the service answers fails at once, as before.
-        // A wrong value stops the start (fail closed); logged once: READING_BUSY_WAIT_SETTING.
-        String enabled = settings.getProperty("securedoc.reading.busy-wait.enabled", "true").strip();
-        if (!enabled.equals("true") && !enabled.equals("false")) {
-            throw new IllegalStateException("securedoc.reading.busy-wait.enabled must be true or false");
-        }
-        com.securedoc.platform.application.processing.service.ReadingBusyWait busyWait;
-        try {
-            busyWait = com.securedoc.platform.application.processing.service.ReadingBusyWait.of(Boolean.parseBoolean(enabled),
-                    settings.getProperty("securedoc.reading.busy-wait.delays",
-                            com.securedoc.platform.application.processing.service.ReadingBusyWait.DEFAULT_DELAYS));
-        } catch (IllegalArgumentException wrong) {
-            throw new IllegalStateException("securedoc.reading.busy-wait.delays: " + wrong.getMessage());
-        }
-        org.slf4j.LoggerFactory.getLogger(ApplicationServiceConfig.class).info("READING_BUSY_WAIT_SETTING {}", busyWait.describe());
-        return busyWait;
-    }
-
-    /**
-     * Task 0270 (owner 6 Dec 23:43, "Python reader only"; 7 Dec 07:13, the standard fallback removed): with the Python
-     * reading, a page it does not read is never read the standard way: the work waits while the service is down
-     * ({@link com.securedoc.platform.application.processing.service.ReadingOutage}; its check is the one IT monitoring
-     * uses), and the app starts the service again where it can
-     * ({@link com.securedoc.platform.infrastructure.ocr.readingservice.ReadingServiceRestart}). PYTHON with no address stops the start
-     * (fail closed), and so does the removed {@code securedoc.reading.standard-fallback=true}: a setting that no longer
-     * does anything is never taken silently. Logged once: {@code READING_OUTAGE_SETTING probeSeconds= restart=}.
-     */
-    static com.securedoc.platform.application.processing.service.ReadingOutage readingOutage(String engineName,
-            String serviceUrl, org.springframework.core.env.Environment settings) {
-        var log = org.slf4j.LoggerFactory.getLogger(ApplicationServiceConfig.class);
-        if (Boolean.parseBoolean(settings.getProperty("securedoc.reading.standard-fallback", "false").strip())) {
-            throw new IllegalStateException("securedoc.reading.standard-fallback was removed (task 0270, owner 7 Dec): "
-                    + "a page the reading service does not read is never read the standard way; remove the setting");
-        }
-        var engine = com.securedoc.platform.application.reading.ReadingEngine.of(engineName);
-        boolean python = engine == com.securedoc.platform.application.reading.ReadingEngine.PYTHON;
-        boolean service = serviceUrl != null && !serviceUrl.isBlank();
-        if (python && !service) {
-            throw new IllegalStateException("securedoc.reading.engine=PYTHON needs securedoc.reading.python.url "
-                    + "(task 0270: no page is read the standard way instead)");
-        }
-        long probeSeconds = Math.max(5, settings.getProperty("securedoc.reading.outage.probe-seconds", Long.class, 15L));
-        if (!python) {
-            log.info("READING_OUTAGE_SETTING probeSeconds={} restart=off", probeSeconds);
-            return com.securedoc.platform.application.processing.service.ReadingOutage.never();
-        }
-        String prefix = "securedoc.reading.python.restart.";
-        var restart = com.securedoc.platform.infrastructure.ocr.readingservice.ReadingServiceRestart.of(
-                new com.securedoc.platform.infrastructure.ocr.readingservice.ReadingServiceRestart.Settings(
-                        settings.getProperty(prefix + "python", ""), settings.getProperty(prefix + "directory", ""),
-                        settings.getProperty(prefix + "args", ""), settings.getProperty(prefix + "log-file", ""),
-                        settings.getProperty(prefix + "pid-file", ""), settings.getProperty(prefix + "marker-file", ""),
-                        settings.getProperty(prefix + "max-tries", Integer.class, 3),
-                        settings.getProperty(prefix + "min-seconds", Integer.class, 60)), serviceUrl);
-        log.info("READING_OUTAGE_SETTING probeSeconds={} restart={}", probeSeconds,
-                restart.describe());
-        String url = serviceUrl.strip();
-        String expectedEngine = readingServiceEngine(url, settings.getProperty("securedoc.reading.python.engine", "doctr"),
-                new com.securedoc.platform.api.monitoring.ReadingServiceCheck(url).answeredEngine());
-        return new com.securedoc.platform.application.processing.service.ReadingOutage(
-                () -> new com.securedoc.platform.api.monitoring.ReadingServiceCheck(url, expectedEngine).check().code()
-                        != com.documentplatform.monitoring.MonitoringCode.MON_WORKING,
-                java.time.Clock.systemUTC(), Duration.ofSeconds(probeSeconds)).withRestart(restart);
-    }
-
-    /**
-     * Task C1 (design chat 11 Dec 19:48, R4/R6): the reading engine the service must run
-     * ({@code securedoc.reading.python.engine}, doctr by default), checked once at start against what the service
-     * answers now ({@code answered}; null when it does not answer yet: the app starts it, and every page's answer is
-     * checked anyway). Blank, or a service already up with another engine, stops the start (fail closed): a customer's
-     * install never reads with an engine no proof ran. Logged once: {@code READING_SERVICE_ENGINE expected= answered=}.
-     */
-    static String readingServiceEngine(String serviceUrl, String expected, String answered) {
-        var log = org.slf4j.LoggerFactory.getLogger(ApplicationServiceConfig.class);
-        if (expected == null || expected.isBlank()) {
-            throw new IllegalStateException("securedoc.reading.python.engine is empty: say which reading engine the "
-                    + "reading service must run (doctr)");
-        }
-        String engine = expected.strip();
-        if (answered != null && !com.securedoc.platform.infrastructure.ocr.readingservice.ReadingServiceClient.sameEngine(engine, answered)) {
-            throw new IllegalStateException("the reading service at " + serviceUrl + " runs the engine '" + answered
-                    + "', not '" + engine + "' (securedoc.reading.python.engine): start it with --engine " + engine
-                    + " (docs/install/READING-SERVICE.md)");
-        }
-        log.info("READING_SERVICE_ENGINE expected={} answered={}", engine, answered == null ? "none-yet" : answered);
-        return engine;
-    }
 }

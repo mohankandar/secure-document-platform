@@ -1,5 +1,6 @@
 package com.securedoc.platform.api.config;
 
+import com.securedoc.platform.api.config.roles.CaseMemoryConfig;
 import com.documentplatform.crypto.CustomerId;
 import com.documentplatform.crypto.fingerprint.Fingerprinter;
 import com.documentplatform.crypto.testkit.InMemoryKeyService;
@@ -26,14 +27,14 @@ class Task0313ValueFingerprintsSettingTest {
 
     @Test
     void withoutKeysThereAreNoFingerprints() {
-        assertNull(ApplicationServiceConfig.valueFingerprints(null));
-        assertNull(ApplicationServiceConfig.valueFingerprints(parts(null)));
+        assertNull(CaseMemoryConfig.valueFingerprints(null));
+        assertNull(CaseMemoryConfig.valueFingerprints(parts(null)));
     }
 
     @Test
     void withKeysTheSameDigitsGiveTheSameKeyedFingerprintPerEntity() {
         keys.createKeys(customer);
-        var fingerprints = ApplicationServiceConfig.valueFingerprints(parts(new Fingerprinter(keys)));
+        var fingerprints = CaseMemoryConfig.valueFingerprints(parts(new Fingerprinter(keys)));
         assertNotNull(fingerprints);
         String one = fingerprints.of(tenant, "900112222");
         assertNotNull(one);
@@ -46,7 +47,7 @@ class Task0313ValueFingerprintsSettingTest {
     @Test
     void aRefusingKeyServiceGivesNoFingerprint() {
         keys.createKeys(customer);
-        var fingerprints = ApplicationServiceConfig.valueFingerprints(parts(new Fingerprinter(keys)));
+        var fingerprints = CaseMemoryConfig.valueFingerprints(parts(new Fingerprinter(keys)));
         keys.down(true);
         assertNull(fingerprints.of(tenant, "900112222"), "the hold is then kept");
     }
