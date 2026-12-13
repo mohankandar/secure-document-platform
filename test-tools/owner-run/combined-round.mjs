@@ -31,6 +31,19 @@ export function setsDisagree(sets) {
 }
 
 /**
+ * Sets that can share one round, in groups (design chat 12 Dec 15:36: qualify runs the working sets in kind-groups).
+ * In order: each set joins the first group it agrees with (setsDisagree), else starts its own. Names only out.
+ */
+export function groupSets(sets) {
+  const groups = [];
+  for (const s of sets) {
+    const g = groups.find((x) => !setsDisagree([...x, s]));
+    if (g) g.push(s); else groups.push([s]);
+  }
+  return groups.map((g) => g.map((s) => s.name));
+}
+
+/**
  * The app log's lines that belong to the given cases (their packageId field), and the lines of no case (the app's own,
  * such as PIPELINE_STATUS). A line of another case is left out.
  */

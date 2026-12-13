@@ -1,0 +1,19 @@
+{
+  "id": "NA-0009",
+  "title": "leak trap (held without its finding)",
+  "from": "task 0216 (A, 5 Dec): standard leak traps",
+  "expect": "HELD",
+  "reading": "standard",
+  "kinds": "SSN,DATE_OF_BIRTH,CREDIT_CARD_NUMBER,CREDIT_SCORE,CVV,PIN,BANK_ROUTING_NUMBER,BANK_ACCOUNT_NUMBER,DRIVERS_LICENSE_NUMBER",
+  "page": {
+    "pdf": "watched-drops-v6b/v6b-01-timeshare-okonkwo/739744724706-04-handwritten-profile.pdf",
+    "page": 1,
+    "cover": 1,
+    "box": [
+      0.2921,
+      0.2771,
+      0.2773,
+      0.0314
+    ]
+  }
+}

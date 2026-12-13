@@ -1,0 +1,22 @@
+{
+  "id": "NA-0027",
+  "title": "fax scan, SSN (held without its finding)",
+  "from": "task 0289 (B, 9 Dec): ts1w leak traps",
+  "expect": "HELD",
+  "reading": "python",
+  "kinds": "SSN,DATE_OF_BIRTH,CREDIT_CARD_NUMBER,CREDIT_SCORE,CVV,PIN,BANK_ROUTING_NUMBER,BANK_ACCOUNT_NUMBER,DRIVERS_LICENSE_NUMBER,PASSPORT_NUMBER",
+  "page": {
+    "pdf": "watched-drops-ts1w/ts1w-13-timeshare-sorensen/738956048532-04-state-disclosure-nv-signed.pdf",
+    "page": 1,
+    "cover": 0,
+    "box": [
+      0.4203,
+      0.7478,
+      0.1151,
+      0.0186
+    ],
+    "what": "fax scan, SSN",
+    "era": "1975-1989",
+    "placed_by": "ocr"
+  }
+}
