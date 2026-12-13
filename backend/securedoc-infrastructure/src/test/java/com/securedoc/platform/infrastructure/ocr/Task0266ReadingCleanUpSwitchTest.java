@@ -1,5 +1,7 @@
 package com.securedoc.platform.infrastructure.ocr;
 
+import com.securedoc.platform.infrastructure.ocr.readingservice.ReadingServiceClient;
+import com.securedoc.platform.infrastructure.ocr.readingservice.ReadingServiceProperties;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 

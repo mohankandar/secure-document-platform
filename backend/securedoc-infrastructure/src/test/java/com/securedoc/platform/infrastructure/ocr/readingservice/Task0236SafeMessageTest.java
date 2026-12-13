@@ -1,4 +1,4 @@
-package com.securedoc.platform.infrastructure.ocr;
+package com.securedoc.platform.infrastructure.ocr.readingservice;
 
 import org.junit.jupiter.api.Test;
 

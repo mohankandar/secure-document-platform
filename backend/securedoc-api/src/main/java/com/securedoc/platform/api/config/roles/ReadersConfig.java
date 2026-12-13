@@ -110,7 +110,7 @@ public class ReadersConfig {
      * reading, a page it does not read is never read the standard way: the work waits while the service is down
      * ({@link com.securedoc.platform.application.processing.service.ReadingOutage}; its check is the one IT monitoring
      * uses), and the app starts the service again where it can
-     * ({@link com.securedoc.platform.infrastructure.ocr.ReadingServiceRestart}). PYTHON with no address stops the start
+     * ({@link com.securedoc.platform.infrastructure.ocr.readingservice.ReadingServiceRestart}). PYTHON with no address stops the start
      * (fail closed), and so does the removed {@code securedoc.reading.standard-fallback=true}: a setting that no longer
      * does anything is never taken silently. Logged once: {@code READING_OUTAGE_SETTING probeSeconds= restart=}.
      */
@@ -134,8 +134,8 @@ public class ReadersConfig {
             return com.securedoc.platform.application.processing.service.ReadingOutage.never();
         }
         String prefix = "securedoc.reading.python.restart.";
-        var restart = com.securedoc.platform.infrastructure.ocr.ReadingServiceRestart.of(
-                new com.securedoc.platform.infrastructure.ocr.ReadingServiceRestart.Settings(
+        var restart = com.securedoc.platform.infrastructure.ocr.readingservice.ReadingServiceRestart.of(
+                new com.securedoc.platform.infrastructure.ocr.readingservice.ReadingServiceRestart.Settings(
                         settings.getProperty(prefix + "python", ""), settings.getProperty(prefix + "directory", ""),
                         settings.getProperty(prefix + "args", ""), settings.getProperty(prefix + "log-file", ""),
                         settings.getProperty(prefix + "pid-file", ""), settings.getProperty(prefix + "marker-file", ""),
@@ -144,9 +144,34 @@ public class ReadersConfig {
         log.info("READING_OUTAGE_SETTING probeSeconds={} restart={}", probeSeconds,
                 restart.describe());
         String url = serviceUrl.strip();
+        String expectedEngine = readingServiceEngine(url, settings.getProperty("securedoc.reading.python.engine", "doctr"),
+                new com.securedoc.platform.api.monitoring.ReadingServiceCheck(url).answeredEngine());
         return new com.securedoc.platform.application.processing.service.ReadingOutage(
-                () -> new com.securedoc.platform.api.monitoring.ReadingServiceCheck(url).check().code()
+                () -> new com.securedoc.platform.api.monitoring.ReadingServiceCheck(url, expectedEngine).check().code()
                         != com.documentplatform.monitoring.MonitoringCode.MON_WORKING,
                 java.time.Clock.systemUTC(), Duration.ofSeconds(probeSeconds)).withRestart(restart);
+    }
+
+    /**
+     * Task C1 (design chat 11 Dec 19:48, R4/R6): the reading engine the service must run
+     * ({@code securedoc.reading.python.engine}, doctr by default), checked once at start against what the service
+     * answers now ({@code answered}; null when it does not answer yet: the app starts it, and every page's answer is
+     * checked anyway). Blank, or a service already up with another engine, stops the start (fail closed): a customer's
+     * install never reads with an engine no proof ran. Logged once: {@code READING_SERVICE_ENGINE expected= answered=}.
+     */
+    public static String readingServiceEngine(String serviceUrl, String expected, String answered) {
+        var log = org.slf4j.LoggerFactory.getLogger(ReadersConfig.class);
+        if (expected == null || expected.isBlank()) {
+            throw new IllegalStateException("securedoc.reading.python.engine is empty: say which reading engine the "
+                    + "reading service must run (doctr)");
+        }
+        String engine = expected.strip();
+        if (answered != null && !com.securedoc.platform.infrastructure.ocr.readingservice.ReadingServiceClient.sameEngine(engine, answered)) {
+            throw new IllegalStateException("the reading service at " + serviceUrl + " runs the engine '" + answered
+                    + "', not '" + engine + "' (securedoc.reading.python.engine): start it with --engine " + engine
+                    + " (docs/install/READING-SERVICE.md)");
+        }
+        log.info("READING_SERVICE_ENGINE expected={} answered={}", engine, answered == null ? "none-yet" : answered);
+        return engine;
     }
 }
