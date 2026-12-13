@@ -249,6 +249,16 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return this;
     }
 
+    /**
+     * Task 0344 ({@code securedoc.detection.checksum-run.enabled}, default off): a card or routing number vision proposes
+     * where the page's words show no valid shape is kept when the model's own characters pass the checksum and share a
+     * run with the page's words; covered with an own label, a person's without ({@link VisionFindings#byChecksum}).
+     */
+    public SensitiveDataDetectionService withChecksumRun(boolean on) {
+        VisionFindings.checksumRun(on);
+        return this;
+    }
+
     /** Task 0313 (b): the kinds a dated value is never. */
     static boolean datedKind(EntityType type) {
         return type == EntityType.DATE_OF_BIRTH || type == EntityType.DRIVERS_LICENSE_NUMBER;

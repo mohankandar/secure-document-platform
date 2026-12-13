@@ -130,6 +130,8 @@ public class ManagerConfig {
                 findingRepository, storagePort, pdfRedactionPort, redactionVerificationPort, checksumPort,
                 eventPublisher, auditService, tenantRedactionPolicyRepository, textExtractionPort)
                 .withUsageMeter(usageMeter).withNonProductionMark(licence::testEnvironment)
+                // Task 0343a: under a licence for tests the mark is stamped last, after every check, and checked.
+                .withTestMark(new com.securedoc.platform.infrastructure.redaction.PdfBoxTestMark())
                 // Task 0099: the pattern rules search the finished file again, for every entity. Task 0103: and the
                 // vision model reads the pages that were pictures in the original.
                 .withFinalCheck(new com.securedoc.platform.application.secondcheck.FinalPatternCheck(

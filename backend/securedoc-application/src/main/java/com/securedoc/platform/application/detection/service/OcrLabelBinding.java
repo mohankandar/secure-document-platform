@@ -570,6 +570,25 @@ public final class OcrLabelBinding {
     }
 
     /**
+     * Task 0344: the first of {@code type}'s own label phrases that stands in {@code text} as whole words in order
+     * ("6011 ... (Credit Card #)" holds "credit card"); null when none does. Brackets, colons and commas split words.
+     */
+    public static String ownLabelIn(EntityType type, String text) {
+        if (text == null || text.isBlank()) return null;
+        List<String> words = new java.util.ArrayList<>();
+        for (String raw : text.trim().split("[\\s()\\[\\]:,]+")) {
+            String n = norm(raw);
+            if (!n.isEmpty()) words.add(n);
+        }
+        for (List<String> phrase : LABELS.getOrDefault(type, List.of())) {
+            for (int i = 0; i + phrase.size() <= words.size(); i++) {
+                if (words.subList(i, i + phrase.size()).equals(phrase)) return String.join(" ", phrase);
+            }
+        }
+        return null;
+    }
+
+    /**
      * Task 0212, shared by 0242: the model's label words name {@code type}'s own label: each word is one of its label
      * words (or glued to one) or an ID card's field code, and at least one is a label word ("3 DOB", "D.O.B.").
      */

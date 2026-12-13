@@ -565,6 +565,14 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
         return storageOutage.code();
     }
 
+    /**
+     * Task 0345: whether this server takes no job of the stage now because of an outage (AI servers, storage, the
+     * reading service), which says so itself; a stage waiting for that is not "nobody taking it".
+     */
+    public boolean pausedByOutage(PipelineStage stage) {
+        return waitsForAiServers(stage);
+    }
+
     /** Task 0116: during an outage no AI job is taken, for any case. */
     private boolean waitsForAiServers(PipelineStage stage) {
         // Task 0142: during a storage outage no staged job is taken at all (every stage stores or reads files).

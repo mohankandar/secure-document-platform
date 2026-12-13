@@ -12,6 +12,7 @@ test('the three words, and anything else is not known', () => {
 test('plain names, the worst first, and the title', () => {
   assert.equal(checkName('service-model-server'), 'AI model server');
   assert.equal(checkName('folder-intake'), 'Folder: intake');
+  assert.equal(checkName('stage-work'), 'Processing stages'); // task 0345
   const list = [check('database', 'WORKING'), check('licence', 'HAVING_PROBLEMS'), check('storage', 'DOWN')];
   assert.deepEqual(sortedChecks(list).map((c) => c.name), ['storage', 'licence', 'database']);
   assert.equal(statusTitle({ overall: 'DOWN', checks: list, failures: [] }), '2 of 3 need attention');
