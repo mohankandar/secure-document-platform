@@ -108,6 +108,10 @@ public class OperationsLogLines {
                 + " dateRole=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.DATE_ROLE, com.securedoc.platform.application.settings.DetectionSettings.DATE_ROLE_DEFAULT))
                 // Task 0325: a date of birth takes its label only from its own place (default off).
                 + " dateOfBirthPlace=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.DATE_OF_BIRTH_PLACE, com.securedoc.platform.application.settings.DetectionSettings.DATE_OF_BIRTH_PLACE_DEFAULT))
+                // Task 0344: card and routing numbers proven by their checksum in vision's reading (default off).
+                + " checksumRun=" + onOff(environment.getProperty(
+                        com.securedoc.platform.application.settings.DetectionSettings.CHECKSUM_RUN,
+                        com.securedoc.platform.application.settings.DetectionSettings.CHECKSUM_RUN_DEFAULT))
                 // Task 0317: the rules read their kind facts from the kinds list; the list's version. Task 0334: on by default.
                 + " kindsList=" + onOff(environment.getProperty(com.securedoc.platform.domain.kinds.KindsList.SWITCH,
                         com.securedoc.platform.domain.kinds.KindsList.ON_UNLESS_SET))

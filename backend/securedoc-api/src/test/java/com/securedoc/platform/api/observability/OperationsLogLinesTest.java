@@ -142,6 +142,17 @@ class OperationsLogLinesTest {
     }
 
     @Test
+    void task0344_theSettingsLineNamesTheChecksumRunSwitch() {
+        String byDefault = new OperationsLogLines(new MockEnvironment(), mock(PipelineJobRepository.class))
+                .startupSettingsLine();
+        assertTrue(byDefault.contains(" dateOfBirthPlace=off checksumRun=off"), byDefault);
+        String on = new OperationsLogLines(new MockEnvironment()
+                .withProperty("securedoc.detection.checksum-run.enabled", "true"), mock(PipelineJobRepository.class))
+                .startupSettingsLine();
+        assertTrue(on.contains(" checksumRun=on"), on);
+    }
+
+    @Test
     void task0316_theSettingsLineNamesTheBeforeReviewReadingSwitch() {
         String byDefault = new OperationsLogLines(new MockEnvironment(), mock(PipelineJobRepository.class))
                 .startupSettingsLine();
