@@ -1261,7 +1261,7 @@ const basenameOf = (p) => p.split(/[\\/]/).pop();
 function traceDirOf(run) {
   return workerTrace ? join(traceRoot(), basenameOf(run)) : join(run, 'debug');
 }
-/** Task 0350: before a traced run, the older unmarked trace runs beyond the last 3 are deleted (logged). */
+/** Task 0350: before a traced run, the older unmarked trace runs beyond the last 5 are deleted (logged). */
 function prepareTrace(run) {
   if (!workerTrace) return;
   const { deleted, freed } = makeRoomForRun(traceRoot(), basenameOf(run));

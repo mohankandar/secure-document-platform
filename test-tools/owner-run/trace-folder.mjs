@@ -1,5 +1,5 @@
 // Task 0350 (owner 13 Dec 10:27-10:50): the worker trace's folders. Each traced run writes to
-// <trace root>\<run id>\ (C:\dev\lexavault\trace by default; LV_TRACE_ROOT changes it). Only the last 3 traced runs are
+// <trace root>\<run id>\ (C:\dev\lexavault\trace by default; LV_TRACE_ROOT changes it). Only the last 5 traced runs are
 // kept, plus any folder marked with a file named "keep"; nothing outside the trace root is ever deleted, and inside it
 // only folders named like a run id (20261213-144533, optionally with a suffix). index.html lists every case (Review
 // first) and opens each page's picture beside its trace text; no server needed.
@@ -7,7 +7,7 @@ import { existsSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:f
 import { join, resolve, sep } from 'node:path';
 
 export const DEFAULT_TRACE_ROOT = 'C:\\dev\\lexavault\\trace';
-export const KEEP_RUNS = 3;
+export const KEEP_RUNS = 5; // owner 13 Dec 14:56 (was 3)
 const RUN_NAME = /^\d{8}-\d{6}([-_][A-Za-z0-9-]+)?$/;
 
 export function traceRoot(env = process.env) {

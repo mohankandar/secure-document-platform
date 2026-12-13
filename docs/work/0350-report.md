@@ -92,3 +92,7 @@ The first traced run (fs1w, round `20261213-175145`) wrote about 760 MB within t
 - `python docs/architecture/maps/check-refs.py .`: 0 broken.
 
 Maps: DETECTION-MAP §8 and the settings row, 14-build-ci-tools, REGISTER LV-270 (line number). No other product's name or behaviour in code.
+
+## Keep 5 traced runs (owner 13 Dec 14:56)
+
+`KEEP_RUNS` is 5 (was 3); folders marked `keep` still stay. `trace-folder.test.mjs` now starts from six runs and expects the oldest unmarked one deleted (and 5 for Clear-Traces). `node --test trace-folder.test.mjs`: 4 of 4. Maps 14 and DETECTION-MAP say 5. No other product's name or behaviour in code.

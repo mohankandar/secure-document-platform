@@ -8,7 +8,7 @@ import { clearTraces, folderSize, makeRoomForRun, runFolders, traceRoot, writeIn
 
 function root() {
   const r = mkdtempSync(join(tmpdir(), 'lv-trace-'));
-  for (const name of ['20261210-090000', '20261211-090000', '20261212-090000', '20261213-090000']) {
+  for (const name of ['20261208-090000', '20261209-090000', '20261210-090000', '20261211-090000', '20261212-090000', '20261213-090000']) {
     mkdirSync(join(r, name, 'case'), { recursive: true });
     writeFileSync(join(r, name, 'case', 'a-p1.txt'), 'x'.repeat(100));
   }
@@ -22,13 +22,13 @@ test('the trace root is C:\\dev\\lexavault\\trace unless LV_TRACE_ROOT says othe
   assert.match(traceRoot({ LV_TRACE_ROOT: 'D:\\t' }), /D:\\t$/);
 });
 
-test('a new run leaves the last 3 runs (itself included); marked and other folders stay', () => {
+test('a new run leaves the last 5 runs (itself included); marked and other folders stay', () => {
   const r = root();
-  writeFileSync(join(r, '20261210-090000', 'keep'), '');
+  writeFileSync(join(r, '20261208-090000', 'keep'), '');
   const { deleted, freed } = makeRoomForRun(r, '20261214-090000');
-  assert.deepEqual(deleted.map((d) => d.name), ['20261211-090000']);
+  assert.deepEqual(deleted.map((d) => d.name), ['20261209-090000']);
   assert.equal(freed, 100);
-  assert.deepEqual(runFolders(r).map((f) => f.name), ['20261210-090000', '20261212-090000', '20261213-090000']);
+  assert.deepEqual(runFolders(r).map((f) => f.name), ['20261208-090000', '20261210-090000', '20261211-090000', '20261212-090000', '20261213-090000']);
   assert.ok(existsSync(join(r, 'not-a-run')), 'a folder not named like a run is never touched');
   assert.ok(existsSync(join(r, 'notes.txt')));
 });
@@ -37,7 +37,7 @@ test('Clear-Traces deletes every unmarked run and nothing else', () => {
   const r = root();
   writeFileSync(join(r, '20261212-090000', 'keep'), '');
   const { deleted } = clearTraces(r);
-  assert.equal(deleted.length, 3);
+  assert.equal(deleted.length, 5);
   assert.deepEqual(runFolders(r).map((f) => f.name), ['20261212-090000']);
   assert.ok(existsSync(join(r, 'not-a-run')));
 });
