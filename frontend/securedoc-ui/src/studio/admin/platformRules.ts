@@ -21,6 +21,7 @@ export const SECTION_LABELS = {
   overview: 'Overview',
   storage: 'Processing storage',
   capacity: 'Workers',
+  engine: 'Engine settings',
   branding: 'Branding',
   telemetry: 'Usage data',
 } as const;

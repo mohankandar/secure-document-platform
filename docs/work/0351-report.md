@@ -68,11 +68,22 @@ Built in steps, each pushed with its tests. This report grows with each step.
 - Full verify (`mvn -o -B -fae -T2 -Pdev-build verify`): domain 238, scan bridge 149, application 1,357,
   infrastructure 571 (6 skipped), API 1,665 (11 skipped); 0 failures, BUILD SUCCESS.
 
+## Step 5: the screen
+
+- Admin › Platform operations › **Engine settings** (`studio/admin/EngineSettingsSection.tsx`, after Workers; owner
+  11:42: a new section only, nothing else in the frozen screens). One row per part: name, one plain sentence, now,
+  default; a read-only part says why. "Change engine settings" offers only the values the server lists (a model only
+  from its AI server's list), sends only what changed with the profile it was based on, and says it reaches new cases
+  only. The safety checks are named as always on. Words in `engineRules.ts` (tested without a browser).
+- "Date last proven" comes with step 6 (`engine-choices.json`).
+- `cd frontend/securedoc-ui; npm ci` (from the lock file, nothing added), `tsc --noEmit` clean, `LV_E2E_PORT_BASE=15375
+  npm run test:standalone`: vocabulary 372 (with `engineRules.test.ts` 4), ui-framework 8, oidc-signin 279, tablet
+  110, a11y 532; 0 failures.
+
 ## Still to do
 
 3. The clerk reads the case's profile (after 0336 is in `next`).
 4. One AI adapter per model, so a model change reaches new cases without a restart.
-5. The screen: `studio/admin` new section beside Capacity (frontend tests, tablet).
 6. The redaction record carries the profile's values; `engine-choices.json` (date last proven).
 
 No other product's name or behaviour in code.

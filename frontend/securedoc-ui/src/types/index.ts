@@ -1143,6 +1143,14 @@ export interface ProcessingCapacity {
   intakeStopped: boolean;
 }
 
+/** Task 0351: the engine settings (Platform Operations): one row per choice, in the page's order. */
+export interface EngineSettings {
+  profileId: string;
+  savedAt: string;
+  savedBy: string;
+  choices: { name: string; value: string; defaultValue: string; offered: string[]; changeable: boolean; whyNot?: string | null }[];
+}
+
 export interface ProductTelemetryStatus {
   mode: 'OFF' | 'BASIC' | 'ENHANCED' | string;
   enabled: boolean;
