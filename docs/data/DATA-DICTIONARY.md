@@ -71,7 +71,7 @@ The links between the main tables are drawn in [RELATIONSHIPS.md](RELATIONSHIPS.
 | [`package_processing_leases`](#package_processing_leases) | Which server is processing a case right now, so only one server works on a case at a time. |
 | [`package_rejections`](#package_rejections) | Why a person rejected a case, as a reason code, one row per case, never free text. |
 | [`person_last_entity`](#person_last_entity) | The entity each person worked in last, so the next sign-in lands there, a convenience that never gives access. |
-| [`pipeline_jobs`](#pipeline_jobs) | Queue of staged pipeline jobs (TEXT, FIND, VISION, REDACT, EXPORT, SPLIT_EXPORT, SPLIT_STORE_EXPORT) per case, with retries and claims, no content. |
+| [`pipeline_jobs`](#pipeline_jobs) | Queue of staged pipeline jobs (TEXT, FIND, VISION, CLERK, REDACT, EXPORT, SPLIT_EXPORT, SPLIT_STORE_EXPORT) per case, with retries and claims, no content. |
 | [`polling_runs`](#polling_runs) | Each run of a polling intake source, with its counts and outcome. |
 | [`processing_incident_events`](#processing_incident_events) | History of each processing incident, one privacy-safe row per step such as a failure, retry, hold or resolution. |
 | [`processing_incidents`](#processing_incidents) | Technical failures seen while processing a case, kept privacy-safe for support, with their retry and resolution state. |
@@ -1601,13 +1601,13 @@ The entity each person worked in last, so the next sign-in lands there, a conven
 
 ### pipeline_jobs
 
-Queue of staged pipeline jobs (TEXT, FIND, VISION, REDACT, EXPORT, SPLIT_EXPORT, SPLIT_STORE_EXPORT) per case, with retries and claims, no content.
+Queue of staged pipeline jobs (TEXT, FIND, VISION, CLERK, REDACT, EXPORT, SPLIT_EXPORT, SPLIT_STORE_EXPORT) per case, with retries and claims, no content.
 
 | Column | Type | Required | Default | Meaning |
 |---|---|---|---|---|
 | `id` | uuid | yes |  | Unique id of the job. |
 | `tenant_id` | uuid | yes |  | The entity (tenant) the job belongs to. |
-| `stage` | character varying(32) | yes |  | Pipeline stage of the job: TEXT, FIND, VISION, REDACT, EXPORT, SPLIT_EXPORT or SPLIT_STORE_EXPORT (task 0312: a cycle's splits also sent to the document store). |
+| `stage` | character varying(32) | yes |  | Pipeline stage of the job: TEXT, FIND, VISION, CLERK, REDACT, EXPORT, SPLIT_EXPORT or SPLIT_STORE_EXPORT (task 0312: a cycle's splits also sent to the document store; task 0336: CLERK asks the clerk about a document's items for a person, only with securedoc.detection.clerk.enabled on). |
 | `package_id` | uuid | yes |  | The case (document package) the job works on. |
 | `document_id` | uuid |  |  | The document the job works on (for SPLIT_EXPORT its source document), empty for a whole-case job. |
 | `destination_id` | uuid |  |  | The integration connection the export is sent to, empty for the local export folder. |
@@ -1644,9 +1644,9 @@ Queue of staged pipeline jobs (TEXT, FIND, VISION, REDACT, EXPORT, SPLIT_EXPORT,
   - `idx_pipeline_jobs_recent_failures`: `btree (tenant_id, destination_id, last_failed_at) WHERE (last_failed_at IS NOT NULL)`
   - `idx_pipeline_jobs_running`: `btree (destination_id, claim_until) WHERE ((status)::text = 'RUNNING'::text)`
   - `idx_pipeline_jobs_running_tenant`: `btree (tenant_id, destination_id) WHERE ((status)::text = 'RUNNING'::text)`
-  - `idx_pipeline_jobs_stage_package`: `btree (package_id) WHERE ((stage)::text = ANY ((ARRAY['TEXT'::character varying, 'FIND'::character varying, 'VISION'::character varying, 'REDACT'::character varying])::text[]))`
+  - `idx_pipeline_jobs_stage_package`: `btree (package_id) WHERE ((stage)::text = ANY ((ARRAY['TEXT'::character varying, 'FIND'::character varying, 'VISION'::character varying, 'CLERK'::character varying, 'REDACT'::character varying])::text[]))`
   - `idx_pipeline_jobs_tenant_status`: `btree (tenant_id, status, updated_at)`
-  - `ux_pipeline_jobs_identity` (unique): `btree (tenant_id, stage, package_id, export_cycle, COALESCE( CASE     WHEN ((stage)::text = ANY ((ARRAY['TEXT'::character varying, 'FIND'::character varying, 'VISION'::character varying, 'REDACT'::character varying])::text[])) THEN document_id     ELSE NULL::uuid END, '00000000-0000-0000-0000-000000000000'::uuid), COALESCE(page_from, 0), COALESCE(destination_id, '00000000-0000-0000-0000-000000000000'::uuid), COALESCE(item_id, '00000000-0000-0000-0000-000000000000'::uuid))`
+  - `ux_pipeline_jobs_identity` (unique): `btree (tenant_id, stage, package_id, export_cycle, COALESCE( CASE     WHEN ((stage)::text = ANY ((ARRAY['TEXT'::character varying, 'FIND'::character varying, 'VISION'::character varying, 'CLERK'::character varying, 'REDACT'::character varying])::text[])) THEN document_id     ELSE NULL::uuid END, '00000000-0000-0000-0000-000000000000'::uuid), COALESCE(page_from, 0), COALESCE(destination_id, '00000000-0000-0000-0000-000000000000'::uuid), COALESCE(item_id, '00000000-0000-0000-0000-000000000000'::uuid))`
   - `ux_pipeline_jobs_queue_seq` (unique): `btree (queue_seq)`
 
 ### polling_runs

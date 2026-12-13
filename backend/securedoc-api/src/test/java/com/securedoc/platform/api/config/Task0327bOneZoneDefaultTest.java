@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Task 0327b (design chat 11 Dec 17:12): detection and the redaction bean read the zone check's two settings with one
@@ -47,6 +48,8 @@ class Task0327bOneZoneDefaultTest {
         List<String> redaction = zoneSettings(ManagerConfig.class); // Task C3: the redaction bean moved here
         List<String> both = List.of(MrzCheckSetting.VALUE, MrzCheckSetting.OCR_TOLERANT_VALUE);
         assertEquals(both.stream().sorted().toList(), detection.stream().sorted().toList(), "detection's zone settings");
-        assertEquals(both.stream().sorted().toList(), redaction.stream().sorted().toList(), "the redaction bean's zone settings");
+        // Task 0336: the clerk's wiring reads the OCR-tolerant setting too; every reader in the class uses the one default.
+        assertTrue(redaction.containsAll(both), "the redaction bean's zone settings: " + redaction);
+        assertTrue(both.containsAll(redaction), "every zone setting in the class reads the one default: " + redaction);
     }
 }

@@ -461,6 +461,264 @@ class StagedPipelinePostgresTest {
         verify(exports, times(1)).queueCaseExport(eq(pkg.tenantId()), eq(pkg.id()), eq(1), any());
     }
 
+    // ------------------------------------------------------------------------------------------------ task 0336
+
+    /** A finding the product would ask a person about: placed, with a reason for a person. */
+    private void findingForAPerson0336() {
+        onFind = document -> {
+            Finding f = Finding.create(document.tenantId(), document.id(), EntityType.SSN,
+                    FindingLocation.withBounds(1, 0, 11, FindingLocation.BoundingBox.of(0.1, 0.1, 0.2, 0.02)),
+                    Confidence.of(0.5), DetectorSource.of("test"));
+            f.applyPlacement(com.securedoc.platform.domain.finding.FindingPlacement.forPerson(
+                    com.securedoc.platform.domain.finding.FindingPlacement.Reader.PDF_TEXT,
+                    com.securedoc.platform.domain.finding.FindingPlacement.Method.PATTERN,
+                    com.securedoc.platform.domain.finding.FindingPlacement.How.READER_WORDS, "NO_LABEL"));
+            tx.executeWithoutResult(st -> findings.save(f));
+        };
+    }
+
+    /** A stand-in clerk: asks nothing of a model, covers every asked finding (as our rules would with a proof). */
+    private com.securedoc.platform.application.detection.clerk.ClerkJob clerk0336(List<String> calls,
+                                                                                    List<Boolean> askedInTransaction) {
+        return new com.securedoc.platform.application.detection.clerk.ClerkJob() {
+            @Override
+            public boolean hasAskedItems(com.securedoc.platform.domain.identity.TenantId tenantId,
+                                         com.securedoc.platform.domain.identity.DocumentId documentId) {
+                return findings.findByDocumentIdAndTenantId(documentId, tenantId).stream()
+                        .anyMatch(com.securedoc.platform.application.detection.clerk.ClerkService::asked);
+            }
+
+            @Override
+            public com.securedoc.platform.application.detection.clerk.ClerkStep.Prepared ask(
+                    com.securedoc.platform.domain.identity.TenantId tenantId,
+                    com.securedoc.platform.domain.identity.DocumentId documentId) {
+                calls.add("ask");
+                askedInTransaction.add(org.springframework.transaction.support.TransactionSynchronizationManager
+                        .isActualTransactionActive());
+                return com.securedoc.platform.application.detection.clerk.ClerkStep.Prepared.nothing();
+            }
+
+            @Override
+            public com.securedoc.platform.application.detection.clerk.ClerkService.Counts apply(
+                    com.securedoc.platform.domain.identity.TenantId tenantId,
+                    com.securedoc.platform.domain.identity.DocumentId documentId,
+                    com.securedoc.platform.application.detection.clerk.ClerkStep.Prepared prepared) {
+                calls.add("apply");
+                int n = 0;
+                for (Finding f : findings.findByDocumentIdAndTenantId(documentId, tenantId)) {
+                    if (!com.securedoc.platform.application.detection.clerk.ClerkService.asked(f)) continue;
+                    f.confirmAutomatically("CLERK_OWN_LABEL", "test");
+                    findings.saveDecisionIfPending(f);
+                    n++;
+                }
+                return new com.securedoc.platform.application.detection.clerk.ClerkService.Counts(n, n, 0, 0);
+            }
+        };
+    }
+
+    @Test
+    void theClerkAsksAfterTheSearchOutsideATransactionAndTheGateWaitsForIt() {
+        findingForAPerson0336();
+        List<String> calls = new CopyOnWriteArrayList<>();
+        List<Boolean> inTransaction = new CopyOnWriteArrayList<>();
+        service.withClerk(clerk0336(calls, inTransaction));
+        DocumentPackage pkg = submittedCase(1);
+        service.plan(trigger(pkg));
+        runAll(PipelineStage.TEXT);
+        runAll(PipelineStage.FIND);
+        assertEquals(1, count(pkg, PipelineStage.CLERK), "one CLERK job for the document with an item for a person");
+        assertEquals(0, count(pkg, PipelineStage.REDACT), "the gate waits for the clerk");
+        assertEquals(PackageStatus.PROCESSING, status(pkg));
+        runAll(PipelineStage.CLERK);
+        assertEquals(List.of("ask", "apply"), calls);
+        assertEquals(List.of(false), inTransaction, "no database connection is held while the clerk is asked");
+        assertEquals(1, count(pkg, PipelineStage.REDACT), "covered by the clerk: nothing left for a person");
+        runAll(PipelineStage.REDACT);
+        assertEquals(DocumentStatus.PROCESSED, document(pkg).status());
+        Finding covered = findings.findByDocumentIdAndTenantId(document(pkg).id(), pkg.tenantId()).get(0);
+        assertEquals("AUTO:CLERK_OWN_LABEL", covered.decision().decidedBy());
+    }
+
+    /**
+     * Proof round 20261212-231457 (ts1w): a CLERK job belongs to one document. Before changelog 124-02 the job identity
+     * index counted CLERK once per case, so a case's second CLERK job was dropped and that document's items never
+     * reached the clerk.
+     */
+    @Test
+    void everyDocumentWithAnItemForAPersonGetsItsOwnClerkJobAndTheGateWaitsForAll() {
+        findingForAPerson0336();
+        List<String> calls = new CopyOnWriteArrayList<>();
+        service.withClerk(clerk0336(calls, new CopyOnWriteArrayList<>()));
+        DocumentPackage pkg = submittedCase(3);
+        service.plan(trigger(pkg));
+        runAll(PipelineStage.TEXT);
+        runAll(PipelineStage.FIND);
+        assertEquals(3, count(pkg, PipelineStage.CLERK), "one CLERK job per document with an item for a person");
+        assertEquals(0, count(pkg, PipelineStage.REDACT), "the gate waits for every clerk job");
+        runAll(PipelineStage.CLERK);
+        assertEquals(6, calls.size(), "each document asked and applied once");
+        assertEquals(3, count(pkg, PipelineStage.REDACT), "all three covered by the clerk");
+        for (Document d : documents.findByPackageIdAndTenantId(pkg.id(), pkg.tenantId())) {
+            assertTrue(findings.findByDocumentIdAndTenantId(d.id(), pkg.tenantId()).stream()
+                    .allMatch(fd -> "AUTO:CLERK_OWN_LABEL".equals(fd.decision().decidedBy())), "decided by the clerk");
+        }
+    }
+
+    /** A stand-in clerk with the given ask and apply (C's review 13 Dec). */
+    private com.securedoc.platform.application.detection.clerk.ClerkJob clerkThat(
+            java.util.function.Supplier<com.securedoc.platform.application.detection.clerk.ClerkStep.Prepared> ask,
+            Runnable apply) {
+        return new com.securedoc.platform.application.detection.clerk.ClerkJob() {
+            @Override
+            public boolean hasAskedItems(com.securedoc.platform.domain.identity.TenantId tenantId,
+                                         com.securedoc.platform.domain.identity.DocumentId documentId) {
+                return findings.findByDocumentIdAndTenantId(documentId, tenantId).stream()
+                        .anyMatch(com.securedoc.platform.application.detection.clerk.ClerkService::asked);
+            }
+
+            @Override
+            public com.securedoc.platform.application.detection.clerk.ClerkStep.Prepared ask(
+                    com.securedoc.platform.domain.identity.TenantId tenantId,
+                    com.securedoc.platform.domain.identity.DocumentId documentId) {
+                return ask.get();
+            }
+
+            @Override
+            public com.securedoc.platform.application.detection.clerk.ClerkService.Counts apply(
+                    com.securedoc.platform.domain.identity.TenantId tenantId,
+                    com.securedoc.platform.domain.identity.DocumentId documentId,
+                    com.securedoc.platform.application.detection.clerk.ClerkStep.Prepared prepared) {
+                apply.run();
+                return new com.securedoc.platform.application.detection.clerk.ClerkService.Counts(1, 0, 0, 1);
+            }
+        };
+    }
+
+    /** The case's CLERK jobs, run; then its checks; the case's one finding must still be with a person. */
+    private void clerkThenReview0336(DocumentPackage pkg, String clerkDetail) {
+        runAll(PipelineStage.CLERK);
+        PipelineJob clerkJob = jobsOf(pkg).stream().filter(j -> j.stage() == PipelineStage.CLERK).findFirst()
+                .orElseThrow();
+        assertEquals(PipelineJobStatus.DONE, clerkJob.status());
+        assertEquals(clerkDetail, clerkJob.lastDetail());
+        assertEquals(1, count(pkg, PipelineStage.REDACT), "the gate goes on");
+        runAll(PipelineStage.REDACT);
+        assertEquals(PackageStatus.PENDING_REVIEW, status(pkg), "to a person, never stopped");
+        assertTrue(findings.findByDocumentIdAndTenantId(document(pkg).id(), pkg.tenantId()).stream()
+                .allMatch(f -> f.status() == com.securedoc.platform.domain.finding.FindingStatus.DETECTED),
+                "the items stay with a person");
+    }
+
+    private DocumentPackage caseAtTheClerk0336(com.securedoc.platform.application.detection.clerk.ClerkJob clerk) {
+        findingForAPerson0336();
+        service.withClerk(clerk);
+        DocumentPackage pkg = submittedCase(1);
+        service.plan(trigger(pkg));
+        runAll(PipelineStage.TEXT);
+        runAll(PipelineStage.FIND);
+        assertEquals(1, count(pkg, PipelineStage.CLERK));
+        return pkg;
+    }
+
+    @Test
+    void aClerkJobLeftOpenWhenTheClerkIsSwitchedOffIsFinishedAndTheCaseGoesOn() {
+        // C's review 13 Dec, item 1: queued while on, run by a service with the clerk off.
+        DocumentPackage pkg = caseAtTheClerk0336(clerk0336(new CopyOnWriteArrayList<>(), new CopyOnWriteArrayList<>()));
+        service.withClerk(null);
+        clerkThenReview0336(pkg, "CLERK_OFF");
+    }
+
+    @Test
+    void aFailingAskLeavesTheItemsWithAPersonAndTheCaseGoesToReview() {
+        // C's review 13 Dec, item 4: the model down, a page not rendered, ask throws: NOT_ASKED, never stopped.
+        DocumentPackage pkg = caseAtTheClerk0336(clerkThat(() -> {
+            throw new IllegalStateException("page not rendered");
+        }, () -> { }));
+        clerkThenReview0336(pkg, "NOT_ASKED");
+    }
+
+    @Test
+    void aFailureWhileTheClerkDecidesLeavesTheItemsWithAPersonAndTheCaseGoesToReview() {
+        // C's review 13 Dec, item 2: anything but a database failure in apply: NOT_DECIDED, never stopped.
+        DocumentPackage pkg = caseAtTheClerk0336(clerkThat(
+                com.securedoc.platform.application.detection.clerk.ClerkStep.Prepared::nothing, () -> {
+                    throw new IllegalArgumentException("unexpected while deciding");
+                }));
+        clerkThenReview0336(pkg, "NOT_DECIDED");
+        verify(incidents, never()).recordFailure(any(), any(), any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void duringAnAiServerOutageTheClerkWaitsLikeTheOtherAiStages() {
+        // C's review 13 Dec, item 5: a page not answered as an outage is, servers confirmed down: the job waits, nothing
+        // goes to a person yet; back up, the clerk is asked again.
+        java.util.concurrent.atomic.AtomicBoolean down = new java.util.concurrent.atomic.AtomicBoolean(true);
+        service.withAiOutage(new AiServerOutage(down::get, java.time.Clock.systemUTC(), Duration.ofMillis(1)));
+        java.util.concurrent.atomic.AtomicInteger asked = new java.util.concurrent.atomic.AtomicInteger();
+        try {
+            DocumentPackage pkg = caseAtTheClerk0336(clerkThat(() -> {
+                asked.incrementAndGet();
+                return down.get()
+                        ? new com.securedoc.platform.application.detection.clerk.ClerkStep.Prepared(List.of(), Map.of(),
+                        Map.of(), Map.of(1, com.securedoc.platform.application.port.out.ClerkPort.Reply
+                        .notAnswered("NOT_AVAILABLE")), java.util.Set.of(), 0)
+                        : com.securedoc.platform.application.detection.clerk.ClerkStep.Prepared.nothing();
+            }, () -> { }));
+            PipelineJob first = service.claimNext(PipelineStage.CLERK, "server-a/CLERK-worker-1").orElseThrow();
+            assertEquals(StagedProcessingService.Outcome.DONE, service.run(first));
+            PipelineJob waiting = jobsOf(pkg).stream().filter(j -> j.id().equals(first.id())).findFirst().orElseThrow();
+            assertEquals(PipelineJobStatus.WAITING_RETRY, waiting.status(), "it waits");
+            assertEquals(AiServerOutage.WAITING_FOR_AI_SERVER, waiting.lastDetail());
+            assertEquals(0, count(pkg, PipelineStage.REDACT), "no review during the outage");
+            assertEquals(PackageStatus.PROCESSING, status(pkg));
+
+            down.set(false);
+            service.probeAiServers();
+            runAll(PipelineStage.CLERK);
+            assertEquals(2, asked.get(), "asked again once the servers are back");
+            assertEquals(1, count(pkg, PipelineStage.REDACT), "then the gate goes on");
+        } finally {
+            service.withAiOutage(AiServerOutage.never());
+        }
+    }
+
+    @Test
+    void aPageNotAnsweredWhileTheServersWorkGoesToAPersonAsBefore() {
+        // Item 5's other side: the probe finds the servers up (one page's time-out): no wait, the items to a person.
+        service.withAiOutage(new AiServerOutage(() -> false, java.time.Clock.systemUTC(), Duration.ofMillis(1)));
+        try {
+            DocumentPackage pkg = caseAtTheClerk0336(clerkThat(() ->
+                    new com.securedoc.platform.application.detection.clerk.ClerkStep.Prepared(List.of(), Map.of(),
+                            Map.of(), Map.of(1, com.securedoc.platform.application.port.out.ClerkPort.Reply
+                            .notAnswered("TIMEOUT")), java.util.Set.of(), 0), () -> { }));
+            clerkThenReview0336(pkg, "ASKED_1");
+        } finally {
+            service.withAiOutage(AiServerOutage.never());
+        }
+    }
+
+    @Test
+    void withTheClerkOffOrNothingAskedThereIsNoClerkJob() {
+        findingForAPerson0336();
+        DocumentPackage off = submittedCase(1);
+        service.plan(trigger(off));
+        runAll(PipelineStage.TEXT);
+        runAll(PipelineStage.FIND);
+        assertEquals(0, count(off, PipelineStage.CLERK), "switch off (no clerk): as before");
+        assertEquals(1, count(off, PipelineStage.REDACT), "the checks before review, as before");
+
+        onFind = document -> { };
+        List<String> calls = new CopyOnWriteArrayList<>();
+        service.withClerk(clerk0336(calls, new CopyOnWriteArrayList<>()));
+        DocumentPackage nothing = submittedCase(1);
+        service.plan(trigger(nothing));
+        runAll(PipelineStage.TEXT);
+        runAll(PipelineStage.FIND);
+        assertEquals(0, count(nothing, PipelineStage.CLERK), "nothing for a person: no CLERK job");
+        assertEquals(1, count(nothing, PipelineStage.REDACT));
+        assertTrue(calls.isEmpty());
+    }
+
     // Task 0313 (a): the case gate and the business holds. Keyed fingerprints from platform-core's own test keys.
     private static final com.documentplatform.crypto.testkit.InMemoryKeyService KEYS_0313 =
             new com.documentplatform.crypto.testkit.InMemoryKeyService().createKeysOnDemand();

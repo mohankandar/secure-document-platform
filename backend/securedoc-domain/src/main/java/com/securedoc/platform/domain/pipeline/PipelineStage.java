@@ -9,6 +9,8 @@ public enum PipelineStage {
     FIND,
     /** Task 0064: one routed page read by the vision model, alongside FIND. */
     VISION,
+    /** Task 0336: one document's items for a person asked of the clerk, after its search is gathered (switch, off by default). */
+    CLERK,
     REDACT,
     /** The full case to one destination. */
     EXPORT,

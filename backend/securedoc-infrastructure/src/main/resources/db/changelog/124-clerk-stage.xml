@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.27.xsd">
+
+    <!--
+        Task 0336 (owner 12 Dec 2026 11:10, schema change approved): the CLERK pipeline stage. After a document's search
+        is gathered, one CLERK job asks the clerk (the vision model) about the items the product would send to a person;
+        our own rules decide (switch securedoc.detection.clerk.enabled, off by default). Expand only: the stage check gains
+        one value. Included right after 118 (which last set the stage check), not at the end: the roll-back tests count
+        change sets from the end of the master list.
+    -->
+    <changeSet id="124-01-clerk-stage" author="lexavault" labels="expand">
+        <sql>
+            ALTER TABLE pipeline_jobs DROP CONSTRAINT ck_pipeline_jobs_stage;
+            ALTER TABLE pipeline_jobs
+                ADD CONSTRAINT ck_pipeline_jobs_stage
+                CHECK (stage IN ('TEXT', 'FIND', 'VISION', 'CLERK', 'REDACT', 'EXPORT', 'SPLIT_EXPORT', 'SPLIT_STORE_EXPORT'));
+        </sql>
+        <rollback>
+            <sql>
+                DELETE FROM pipeline_jobs WHERE stage = 'CLERK';
+                ALTER TABLE pipeline_jobs DROP CONSTRAINT ck_pipeline_jobs_stage;
+                ALTER TABLE pipeline_jobs
+                    ADD CONSTRAINT ck_pipeline_jobs_stage
+                    CHECK (stage IN ('TEXT', 'FIND', 'VISION', 'REDACT', 'EXPORT', 'SPLIT_EXPORT', 'SPLIT_STORE_EXPORT'));
+            </sql>
+        </rollback>
+    </changeSet>
+    <!--
+        Task 0336, found in proof round 20261212-231457 (ts1w): a CLERK job belongs to one document, but the job identity
+        index (080) keyed the document only for TEXT, FIND, VISION and REDACT. A package's second CLERK job therefore met
+        the index and was dropped (ON CONFLICT DO NOTHING), and that document's items never reached the clerk (they stayed
+        with a person). This change set makes CLERK a per-document stage in the identity index, in the stage/package index
+        (C's note 18:47, design chat 19:12) and in the check that such a job names its document. Same tables, no new column.
+    -->
+    <changeSet id="124-02-clerk-per-document" author="lexavault" labels="expand">
+        <sql>
+            DROP INDEX IF EXISTS idx_pipeline_jobs_stage_package;
+            CREATE INDEX idx_pipeline_jobs_stage_package ON pipeline_jobs (package_id)
+                WHERE stage IN ('TEXT', 'FIND', 'VISION', 'CLERK', 'REDACT');
+            DROP INDEX IF EXISTS ux_pipeline_jobs_identity;
+            CREATE UNIQUE INDEX ux_pipeline_jobs_identity ON pipeline_jobs (
+                tenant_id, stage, package_id, export_cycle,
+                coalesce(CASE WHEN stage IN ('TEXT', 'FIND', 'VISION', 'CLERK', 'REDACT') THEN document_id END,
+                         '00000000-0000-0000-0000-000000000000'::uuid),
+                coalesce(page_from, 0),
+                coalesce(destination_id, '00000000-0000-0000-0000-000000000000'::uuid),
+                coalesce(item_id, '00000000-0000-0000-0000-000000000000'::uuid));
+            ALTER TABLE pipeline_jobs DROP CONSTRAINT ck_pipeline_jobs_stage_document;
+            ALTER TABLE pipeline_jobs
+                ADD CONSTRAINT ck_pipeline_jobs_stage_document
+                CHECK (stage NOT IN ('TEXT', 'FIND', 'VISION', 'CLERK', 'REDACT') OR document_id IS NOT NULL);
+        </sql>
+        <rollback>
+            <sql>
+                DELETE FROM pipeline_jobs WHERE stage = 'CLERK';
+                DROP INDEX IF EXISTS idx_pipeline_jobs_stage_package;
+                CREATE INDEX idx_pipeline_jobs_stage_package ON pipeline_jobs (package_id)
+                    WHERE stage IN ('TEXT', 'FIND', 'VISION', 'REDACT');
+                DROP INDEX IF EXISTS ux_pipeline_jobs_identity;
+                CREATE UNIQUE INDEX ux_pipeline_jobs_identity ON pipeline_jobs (
+                    tenant_id, stage, package_id, export_cycle,
+                    coalesce(CASE WHEN stage IN ('TEXT', 'FIND', 'VISION', 'REDACT') THEN document_id END,
+                             '00000000-0000-0000-0000-000000000000'::uuid),
+                    coalesce(page_from, 0),
+                    coalesce(destination_id, '00000000-0000-0000-0000-000000000000'::uuid),
+                    coalesce(item_id, '00000000-0000-0000-0000-000000000000'::uuid));
+                ALTER TABLE pipeline_jobs DROP CONSTRAINT ck_pipeline_jobs_stage_document;
+                ALTER TABLE pipeline_jobs
+                    ADD CONSTRAINT ck_pipeline_jobs_stage_document
+                    CHECK (stage NOT IN ('TEXT', 'FIND', 'VISION', 'REDACT') OR document_id IS NOT NULL);
+            </sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

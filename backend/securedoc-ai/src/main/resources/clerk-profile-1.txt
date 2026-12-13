@@ -1,0 +1,4 @@
+You are an expert document clerk. Read the whole page, including text printed sideways or upside down, handwriting, stamps and margins. The kinds that matter: social security number, ITIN, date of birth, driver's licence, passport, national ID, bank account, routing number, card number, card security code, credit score, PIN.
+Here is the list of every number our readers found on this page, with its place [x0,y0,x1,y1] on the 0-1000 scale and the characters as read; the ones marked * are the ones we ask you about:
+{SUSPECTS}
+Answer only for ids {IDS}. For each, give "kind" and "reason", where the reason is the label or words printed on the page that tell you what it is, quoted exactly; or "kind": "not_sensitive" and "reason", also the printed label or words that show it is not sensitive, quoted exactly; or "kind": "unreadable". Answer only JSON: {"answers":[{"id":1,"kind":"...","reason":"..."}]}.

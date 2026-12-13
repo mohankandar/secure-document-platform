@@ -37,6 +37,11 @@ public final class DetectionSettings {
     public static final String CHECKSUM_RUN_DEFAULT = "false";
     public static final String CHECKSUM_RUN_VALUE = "${" + CHECKSUM_RUN + ":" + CHECKSUM_RUN_DEFAULT + "}";
 
+    /** Task 0336: the clerk on the items for a person (a real choice until proven; internal, off by default). */
+    public static final String CLERK = "securedoc.detection.clerk.enabled";
+    public static final String CLERK_DEFAULT = "false";
+    public static final String CLERK_VALUE = "${" + CLERK + ":" + CLERK_DEFAULT + "}";
+
     /** Task 0318: every finding carries its evidence record. */
     public static final String EVIDENCE_RECORD = "securedoc.detection.evidence-record.enabled";
     public static final String EVIDENCE_RECORD_DEFAULT = "false";
