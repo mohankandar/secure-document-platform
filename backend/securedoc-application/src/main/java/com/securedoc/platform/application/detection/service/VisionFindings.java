@@ -381,7 +381,7 @@ public final class VisionFindings {
         if (stateIdOnFormW2(type, box, page, checkLine, item)) return null;
         Decision onPage = noNumberEither(type, box, page, checkLine, item) || noScoreEither(type, box, page, checkLine, item)
                 || otherLabelEither(type, box, page, checkLine, today, lastFour, item) ? null
-                : decided(type, box, page, checkLine, today, lastFour);
+                : decided(type, box, page, checkLine, today, lastFour, item);
         Decision lifted = lifted(type, onPage, box, page, checkLine, today, lastFour, item);
         Decision decision = lifted != null ? lifted : onPage;
         if (lifted == null && ruledOutByOwnWords(type, onPage, box, page, checkLine, today, lastFour, item)) {
@@ -1311,7 +1311,7 @@ public final class VisionFindings {
     }
 
     private static Decision decided(EntityType type, BoundingBox box, PageText page, boolean checkLine, LocalDate today,
-                                    OwnLabelRule.LastFour lastFour) {
+                                    OwnLabelRule.LastFour lastFour, VisionPageResult.Item item) {
         if (PICTURES.contains(type)) return new Decision(ReasonCode.NO_OWN_LABEL.name(), null);
         if (page == null) return new Decision(ReasonCode.CHARACTERS_UNSURE.name(), null);
         OcrLabelBinding.BoxText inside = OcrLabelBinding.textIn(page, box);
@@ -1379,9 +1379,73 @@ public final class VisionFindings {
         if (checkLine && OwnLabelRule.shapeOf(type, inside.text(), today) != ValueShape.MASKED) {
             return new Decision(ReasonCode.NO_OWN_LABEL.name(), null);
         }
-        dropped(type, page, OwnLabelRule.proposalDropReason(type, PageWords.fromPageText(page),
-                ValuePlace.ofBox(box.left(), box.top(), box.width(), box.height()), today));
+        String dropReason = OwnLabelRule.proposalDropReason(type, PageWords.fromPageText(page),
+                ValuePlace.ofBox(box.left(), box.top(), box.width(), box.height()), today);
+        if (ReasonCode.SHAPE_NOT_VALID.name().equals(dropReason)) {
+            Decision byChecksum = byChecksum(type, inside.text(), item);
+            if (byChecksum != null) return byChecksum;
+        }
+        dropped(type, page, dropReason);
         return null;
+    }
+
+    /** Task 0344: card and routing numbers proven by their checksum in the model's reading ({@link #byChecksum}). */
+    private static volatile boolean checksumRun;
+
+    /** Task 0344: switches it ({@code securedoc.detection.checksum-run.enabled}, set at start; tests set and reset it). */
+    static void checksumRun(boolean on) {
+        checksumRun = on;
+    }
+
+    /** Task 0344: the shortest run of characters the page's words and the model's reading must share. */
+    static final int SHARED_RUN = 4;
+
+    /**
+     * Task 0344 (design chat 12 Dec 15:02, PoC 16:54 passed its bar; v6e-16, OCR read a card's "6011" as "GON"): a card or
+     * routing number the page's words would drop for an invalid shape is kept when the model's own characters pass the
+     * kind's checksum (Luhn, 13 to 19 digits; ABA, 9 digits) and share a run of at least {@value #SHARED_RUN} characters
+     * with the page's words in the box (the model read this value, not another). With an own label (in the model's label
+     * words or among the box's words, "(Credit Card #)" after the value counts) it is covered; without one a person
+     * decides ({@code STRONG_SHAPE_NO_LABEL}, which the clerk may settle). Anything else stays dropped. A value another
+     * reader covers at that place stays covered by it ({@link #merge}: the covered placement wins). Null: dropped.
+     */
+    static Decision byChecksum(EntityType type, String inBox, VisionPageResult.Item item) {
+        if (!checksumRun || item == null || item.text() == null || inBox == null) return null;
+        if (type != EntityType.CREDIT_CARD_NUMBER && type != EntityType.BANK_ROUTING_NUMBER) return null;
+        String digits = item.text().replaceAll("\\D", "");
+        boolean valid = type == EntityType.CREDIT_CARD_NUMBER
+                ? digits.length() >= 13 && digits.length() <= 19 && OwnLabelRule.luhn(digits)
+                : digits.length() == 9 && OwnLabelRule.aba(digits);
+        if (!valid || sharedRun(inBox, item.text()) < SHARED_RUN) return null;
+        String label = OcrLabelBinding.ownLabelIn(type, item.labelWords());
+        if (label == null) label = OcrLabelBinding.ownLabelIn(type, inBox);
+        log.info("CHECKSUM_RUN kind={} label={}", type, label != null);
+        return label != null ? new Decision(null, label)
+                : new Decision(ReasonCode.STRONG_SHAPE_NO_LABEL.name(), null);
+    }
+
+    /** Task 0344: the longest run of characters two readings share, letters OCR takes for digits read as those digits. */
+    static int sharedRun(String a, String b) {
+        String x = runCharacters(a);
+        String y = runCharacters(b);
+        int best = 0;
+        int[] prev = new int[y.length() + 1];
+        for (int i = 1; i <= x.length(); i++) {
+            int[] cur = new int[y.length() + 1];
+            for (int j = 1; j <= y.length(); j++) {
+                if (x.charAt(i - 1) == y.charAt(j - 1)) {
+                    cur[j] = prev[j - 1] + 1;
+                    best = Math.max(best, cur[j]);
+                }
+            }
+            prev = cur;
+        }
+        return best;
+    }
+
+    private static String runCharacters(String text) {
+        return text.toUpperCase(java.util.Locale.ROOT).replace('O', '0').replace('I', '1').replace('L', '1')
+                .replaceAll("[^A-Z0-9]", "");
     }
 
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(VisionFindings.class);
