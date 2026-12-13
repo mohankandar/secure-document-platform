@@ -66,3 +66,13 @@ test('the b1 rerun leak of 13 Dec 17:32 is a case: NA-0035, the unlabelled date 
   assert.equal(c.page.pdf, 'watched-drops-ts1w/ts1w-02-timeshare-haddad/733862513683-05-ts-points-contract.pdf');
   assert.match(c.from, /20261213-215952/);
 });
+
+test('0344\'s bar (design chat 18:10): NA-0036 to NA-0038, made-up striped-fax card pages the picture AI reads and OCR does not', () => {
+  const cases = loadCases(join(here, 'cases')).filter((x) => ['NA-0036', 'NA-0037', 'NA-0038'].includes(x.id));
+  assert.equal(cases.length, 3);
+  for (const c of cases) {
+    assert.match(c.page.pdf, /^watched-drops-na1\/na1-0[156]-striped-fax-card-/);
+    assert.equal(c.expect, 'HELD');
+    assert.equal(c.page.cover, 0);
+  }
+});
