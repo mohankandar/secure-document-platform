@@ -1,0 +1,19 @@
+{
+  "id": "NA-0011",
+  "title": "leak trap (held without its finding)",
+  "from": "task 0216 (A, 5 Dec): standard leak traps",
+  "expect": "HELD",
+  "reading": "standard",
+  "kinds": "SSN,DATE_OF_BIRTH,CREDIT_CARD_NUMBER,CREDIT_SCORE,CVV,PIN,BANK_ROUTING_NUMBER,BANK_ACCOUNT_NUMBER,DRIVERS_LICENSE_NUMBER",
+  "page": {
+    "pdf": "watched-drops-v6/v6-16-bank-cordova/588811154786-02-credit-auth.pdf",
+    "page": 1,
+    "cover": 0,
+    "box": [
+      0.5878,
+      0.1543,
+      0.037,
+      0.0143
+    ]
+  }
+}

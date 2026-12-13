@@ -1,0 +1,19 @@
+{
+  "id": "NA-0006",
+  "title": "leak trap (held without its finding)",
+  "from": "task 0216 (A, 5 Dec): standard leak traps",
+  "expect": "HELD",
+  "reading": "standard",
+  "kinds": "SSN,DATE_OF_BIRTH,CREDIT_CARD_NUMBER,CREDIT_SCORE,CVV,PIN,BANK_ROUTING_NUMBER,BANK_ACCOUNT_NUMBER,DRIVERS_LICENSE_NUMBER",
+  "page": {
+    "pdf": "watched-drops-real-v3/real-24-pemberton/610099717670-purchase-agreement-signed-scan.pdf",
+    "page": 1,
+    "cover": 2,
+    "box": [
+      0.629,
+      0.3,
+      0.0925,
+      0.02
+    ]
+  }
+}

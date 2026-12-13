@@ -1,0 +1,22 @@
+{
+  "id": "NA-0023",
+  "title": "microfilm scan, date of birth (held without its finding)",
+  "from": "task 0289 (B, 9 Dec): ts1w leak traps",
+  "expect": "HELD",
+  "reading": "python",
+  "kinds": "SSN,DATE_OF_BIRTH,CREDIT_CARD_NUMBER,CREDIT_SCORE,CVV,PIN,BANK_ROUTING_NUMBER,BANK_ACCOUNT_NUMBER,DRIVERS_LICENSE_NUMBER,PASSPORT_NUMBER",
+  "page": {
+    "pdf": "watched-drops-ts1w/ts1w-14-timeshare-westbrook/737956747005-01-ts-points-contract.pdf",
+    "page": 1,
+    "cover": 1,
+    "box": [
+      0.2427,
+      0.2905,
+      0.0927,
+      0.0165
+    ],
+    "what": "microfilm scan, date of birth",
+    "era": "1990-2005",
+    "placed_by": "ocr"
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "id": "NA-0017",
+  "title": "handwritten credit form, licence number (held without its finding)",
+  "from": "task 0289 (B, 9 Dec): ts1w leak traps",
+  "expect": "HELD",
+  "reading": "python",
+  "kinds": "SSN,DATE_OF_BIRTH,CREDIT_CARD_NUMBER,CREDIT_SCORE,CVV,PIN,BANK_ROUTING_NUMBER,BANK_ACCOUNT_NUMBER,DRIVERS_LICENSE_NUMBER,PASSPORT_NUMBER",
+  "page": {
+    "pdf": "watched-drops-ts1w/ts1w-18-timeshare-thibodeaux/738899028471-10-handwritten-credit-app.pdf",
+    "page": 1,
+    "cover": 2,
+    "box": [
+      0.0976,
+      0.2796,
+      0.3986,
+      0.0256
+    ],
+    "what": "handwritten credit form, licence number",
+    "era": "2006-2026",
+    "placed_by": "ocr"
+  }
+}
