@@ -1365,6 +1365,19 @@ The codes are listed by area: INT intake, SCN scanner and Scan Bridge, PRC proce
 2. Look at the redacted pages: a box may not fully cover the value, or the value may also be printed elsewhere on an untouched page. Add or enlarge the redaction in review and process again.
 3. If the searchable text layer is the cause, turn off "Searchable redacted pages" for the entity (Admin › Policy) and retry: redacted pages are then images only.
 
+### LV-RED-006 The test mark couldn't be checked
+
+- **Means:** Under a licence for tests, the mark stamped on the finished copy changed more than the mark itself. It was not exported.
+- **Kind:** Stopped
+- **Who acts:** IT Admin
+- **HTTP status:** —
+- **Support tells the customer:** Under your licence for tests, the test mark on the finished copy could not be confirmed as only a mark, so the copy was not exported. Please retry; if it stops again, give us the reference number.
+
+**What to do:**
+
+1. Retry processing from Support: the mark is stamped again on the same finished copy.
+2. If it stops again, give Support the reference number (correlation id). Nothing about the document's content is recorded.
+
 ## REV: review and approval
 
 ### LV-REV-001 Someone else already decided this

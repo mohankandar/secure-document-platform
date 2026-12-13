@@ -13,7 +13,11 @@ import com.securedoc.platform.application.port.out.DomainEventPublisher;
 import com.securedoc.platform.application.port.out.FindingRepository;
 import com.securedoc.platform.application.port.out.PackageRepository;
 import com.securedoc.platform.application.port.out.PdfRedactionPort;
+import com.securedoc.platform.application.port.out.PdfRedactionPort.RedactionOptions;
+import com.securedoc.platform.application.port.out.PdfRedactionPort.RedactionOutput;
+import com.securedoc.platform.application.port.out.PdfRedactionPort.RedactionTarget;
 import com.securedoc.platform.application.port.out.ReplayableContent;
+import com.securedoc.platform.application.port.out.TestMarkPort;
 import com.securedoc.platform.application.port.out.StoragePort;
 import com.securedoc.platform.application.port.out.TenantRedactionPolicyRepository;
 import com.securedoc.platform.application.port.out.TextExtractionPort;
@@ -183,12 +187,13 @@ class SearchableRedactionServiceTest {
         assertTrue(verified.detail().endsWith("redactedPagesExtractableText=false, valuesChecked=3"), verified.detail());
     }
 
-    /** Task 0057: only under a licence for tests, with the final check on the marked file; counted once with its pages. */
+    /** Task 0057: only under a licence for tests (task 0343a: stamped after the checks); counted once with its pages. */
     @Test
     void aTestLicenceMarksTheStoredCopyAndAnyOtherDoesNot() throws Exception {
         policy = policy(true);
         List<Integer> counted = new ArrayList<>();
         service(new PdfBoxBurnFlatRedactionAdapter(ocr())).withNonProductionMark(() -> true)
+                .withTestMark(new com.securedoc.platform.infrastructure.redaction.PdfBoxTestMark())
                 .withUsageMeter((t, p, d, pages) -> counted.add(pages)).execute(command());
         assertEquals(DocumentStatus.PROCESSED, document.status());
         try (PDDocument out = Loader.loadPDF(stored.get(0))) {
@@ -197,6 +202,135 @@ class SearchableRedactionServiceTest {
         }
         assertNoValueAnywhere();
         assertEquals(List.of(document.pageCount()), counted);
+    }
+
+    /**
+     * Task 0343a (owner 12 Dec 14:00): under a licence for tests the burn is asked for no mark, so the burn check, the final
+     * check and the second check all read the copy production reads; the stamp gets that unmarked copy, and only the stored
+     * copy carries the mark.
+     */
+    @Test
+    void underATestLicenceEveryCheckReadsTheUnmarkedCopyAndOnlyTheStoredCopyIsMarked() throws Exception {
+        policy = policy(true);
+        List<RedactionOptions> asked = new ArrayList<>();
+        List<Boolean> stampedFlagged = new ArrayList<>();
+        com.securedoc.platform.infrastructure.redaction.PdfBoxTestMark real =
+                new com.securedoc.platform.infrastructure.redaction.PdfBoxTestMark();
+        TestMarkPort watching = new TestMarkPort() {
+            @Override public ReplayableContent stamp(ReplayableContent finished, List<RedactionTarget> targets) {
+                stampedFlagged.add(flagged(finished));
+                return real.stamp(finished, targets);
+            }
+
+            @Override public Check onlyTheMark(ReplayableContent finished, ReplayableContent stamped) {
+                return real.onlyTheMark(finished, stamped);
+            }
+        };
+        PdfRedactionPort burn = new PdfBoxBurnFlatRedactionAdapter(ocr());
+        PdfRedactionPort recording = new PdfRedactionPort() {
+            @Override public RedactionOutput redact(InputStream in, List<RedactionTarget> targets) {
+                return redact(in, targets, RedactionOptions.IMAGE_ONLY);
+            }
+
+            @Override public RedactionOutput redact(InputStream in, List<RedactionTarget> targets, RedactionOptions o) {
+                asked.add(o);
+                return burn.redact(in, targets, o);
+            }
+        };
+
+        service(recording).withNonProductionMark(() -> true).withTestMark(watching).execute(command());
+
+        assertEquals(DocumentStatus.PROCESSED, document.status());
+        assertTrue(asked.stream().noneMatch(RedactionOptions::nonProductionMark), "the burn is never asked for the mark");
+        assertEquals(List.of(false), stampedFlagged, "stamped once, on the unmarked finished copy");
+        try (PDDocument out = Loader.loadPDF(stored.get(0))) {
+            assertTrue(out.getDocumentInformation().getCOSObject().getBoolean("NonProduction", false));
+        }
+        assertNoValueAnywhere();
+    }
+
+    /** Task 0343a: a stamp that changed more than the mark stops the document with its own code; nothing is stored. */
+    @Test
+    void aStampThatChangedMoreThanTheMarkStopsTheDocumentAndStoresNothing() {
+        policy = policy(true);
+        TestMarkPort changing = new TestMarkPort() {
+            @Override public ReplayableContent stamp(ReplayableContent finished, List<RedactionTarget> targets) {
+                try (InputStream in = finished.openStream()) {
+                    return new Bytes(in.readAllBytes());
+                } catch (java.io.IOException e) {
+                    throw new IllegalStateException(e);
+                }
+            }
+
+            @Override public Check onlyTheMark(ReplayableContent finished, ReplayableContent stamped) {
+                return Check.failed(1, "TEXT_CHANGED");
+            }
+        };
+        assertTestMarkStops(service(new PdfBoxBurnFlatRedactionAdapter(ocr())).withNonProductionMark(() -> true)
+                .withTestMark(changing));
+    }
+
+    /** Task 0343a: fail closed when the stamp is missing under a licence for tests, or when stamping fails. */
+    @Test
+    void underATestLicenceNoStampStopsTheDocument() {
+        policy = policy(true);
+        assertTestMarkStops(service(new PdfBoxBurnFlatRedactionAdapter(ocr())).withNonProductionMark(() -> true));
+    }
+
+    /** Task 0343a: as above, a stamp that fails stops the document (each test on a fresh document). */
+    @Test
+    void underATestLicenceAFailedStampStopsTheDocument() {
+        policy = policy(true);
+        TestMarkPort broken = new TestMarkPort() {
+            @Override public ReplayableContent stamp(ReplayableContent finished, List<RedactionTarget> targets) {
+                throw new IllegalStateException("disk full");
+            }
+
+            @Override public Check onlyTheMark(ReplayableContent finished, ReplayableContent stamped) {
+                return Check.passed();
+            }
+        };
+        assertTestMarkStops(service(new PdfBoxBurnFlatRedactionAdapter(ocr())).withNonProductionMark(() -> true)
+                .withTestMark(broken));
+    }
+
+    /** Task 0343a (5): a production licence has no stamp step at all, even with the port wired. */
+    @Test
+    void aProductionLicenceNeverReachesTheStamp() throws Exception {
+        policy = policy(true);
+        TestMarkPort never = new TestMarkPort() {
+            @Override public ReplayableContent stamp(ReplayableContent finished, List<RedactionTarget> targets) {
+                throw new AssertionError("stamped under a production licence");
+            }
+
+            @Override public Check onlyTheMark(ReplayableContent finished, ReplayableContent stamped) {
+                throw new AssertionError("checked under a production licence");
+            }
+        };
+        service(new PdfBoxBurnFlatRedactionAdapter(ocr())).withNonProductionMark(() -> false).withTestMark(never)
+                .execute(command());
+        assertEquals(DocumentStatus.PROCESSED, document.status());
+        try (PDDocument out = Loader.loadPDF(stored.get(0))) {
+            assertFalse(out.getDocumentInformation().getCOSObject().containsKey("NonProduction"));
+        }
+    }
+
+    private void assertTestMarkStops(DocumentRedactionService service) {
+        TechnicalDependencyException failure = assertThrows(TechnicalDependencyException.class,
+                () -> service.execute(command()));
+        assertEquals(TechnicalFailureCode.REDACTION_TEST_MARK_NOT_VERIFIED, failure.failureCode());
+        assertFalse(failure.retryable());
+        assertEquals(0, stored.size(), "nothing stored or delivered");
+        assertEquals(DocumentStatus.FAILED, document.status());
+        assertNoValueAnywhere();
+    }
+
+    private static boolean flagged(ReplayableContent content) {
+        try (InputStream in = content.openStream(); PDDocument doc = Loader.loadPDF(in.readAllBytes())) {
+            return doc.getDocumentInformation().getCOSObject().getBoolean("NonProduction", false);
+        } catch (java.io.IOException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     @Test

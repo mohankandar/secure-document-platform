@@ -111,6 +111,8 @@ class Task0316OneReviewStopTest {
     private final java.util.Map<Integer, String> kept = new java.util.TreeMap<>();
     private boolean keepReadings = true;
     private boolean testLicence;
+    /** Task 0343a: the copies the test mark was stamped on. */
+    private int stamps;
     private boolean readsClean = true;
     private byte[] source;
     private boolean secondCheck;
@@ -179,12 +181,31 @@ class Task0316OneReviewStopTest {
     }
 
     @Test
-    void underATestLicenceTheMarkedFileStillMatchesItsMarkedTrial() {
+    void underATestLicenceTheFinishedFileStillMatchesItsTrial() {
         testLicence = true;
         reviewWithACleanPicturePage();
         service().execute(command());
         assertEquals(1, outputs.size(), "kept after one review");
-        assertEquals(List.of(), visionAsked, "the trial is marked as the finished file, so the page is the same");
+        assertEquals(List.of(), visionAsked, "task 0343a: neither the trial nor the checked file carries the mark, so the page is the same");
+        assertEquals(1, stamps, "the delivered copy is stamped once, after the checks");
+        try (var out = org.apache.pdfbox.Loader.loadPDF(outputs.get(0))) {
+            assertTrue(out.getDocumentInformation().getCOSObject().getBoolean("NonProduction", false));
+        } catch (java.io.IOException e) {
+            throw new AssertionError(e);
+        }
+    }
+
+    /** Task 0343a: a document a check holds for a person is not stamped; it is stamped only when it finishes. */
+    @Test
+    void underATestLicenceAHeldDocumentIsNotStamped() {
+        testLicence = true;
+        keepReadings = false;
+        reviewWithACleanPicturePage();
+
+        service().execute(command());
+
+        assertEquals(List.of(), outputs, "held for a person: nothing stored");
+        assertEquals(0, stamps, "nothing stamped while held");
     }
 
     @Test
@@ -383,7 +404,23 @@ class Task0316OneReviewStopTest {
                 .withSecondCheck(new SecondCheck(reading, text, new PdfPageImageAdapter(), vision))
                 .withPersonDecisions(decisions)
                 .withBeforeReviewReadings(keepReadings ? readings : null)
-                .withNonProductionMark(() -> testLicence);
+                .withNonProductionMark(() -> testLicence)
+                .withTestMark(new com.securedoc.platform.application.port.out.TestMarkPort() {
+                    private final com.securedoc.platform.infrastructure.redaction.PdfBoxTestMark real =
+                            new com.securedoc.platform.infrastructure.redaction.PdfBoxTestMark();
+
+                    @Override public com.securedoc.platform.application.port.out.ReplayableContent stamp(
+                            com.securedoc.platform.application.port.out.ReplayableContent finished,
+                            List<com.securedoc.platform.application.port.out.PdfRedactionPort.RedactionTarget> targets) {
+                        stamps++;
+                        return real.stamp(finished, targets);
+                    }
+
+                    @Override public Check onlyTheMark(com.securedoc.platform.application.port.out.ReplayableContent finished,
+                                                       com.securedoc.platform.application.port.out.ReplayableContent stamped) {
+                        return real.onlyTheMark(finished, stamped);
+                    }
+                });
     }
 
     private Finding finding(int number, String value, EntityType kind, FindingStatus status) {
