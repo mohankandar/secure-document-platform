@@ -129,6 +129,8 @@ class ClerkRulesTest {
                 "confirmation number", medicalOn).outcome(), "other keep words unchanged");
         assertEquals(EntityType.MEDICAL_RECORD, ClerkRules.kindOf("medical record number"));
         assertEquals(EntityType.MEDICAL_RECORD, ClerkRules.kindOf("MRN"));
+        // C's second look (16:30): the entity's kinds unknown, a keep-while-off word keeps nothing (to a person).
+        org.junit.jupiter.api.Assertions.assertFalse(ClerkRules.notSensitiveThing("phone number", null));
     }
 
     @Test

@@ -243,3 +243,10 @@ No other product's name or behaviour in code.
 - **What stays the same:** entities without those kinds keep exactly as before, so the keep trial's numbers on the v6 and ts1w sets do not change.
 - **Test:** `ClerkRulesTest.aKeepWordThatNamesAKindTheEntityHasOnIsNoKeep`.
 - **Command:** `mvn -o -q -Pdev-build -pl securedoc-api -am test "-Dtest=Clerk*Test" -Dsurefire.failIfNoSpecifiedTests=false`. Exit 0: 38 tests in 6 classes. ClerkRulesTest has 18 tests.
+
+### C's second look (13 Dec 16:30): unknown settings go to a person
+- **The point:** `notSensitiveThing(word, kindsOn)` counted a keep-only-while-off word ("phone") as a keep when the entity's kinds were unknown (`kindsOn == null`). That is the leak direction. It was unreachable today, because the caller fails first, but it was wrong.
+- **The fix:** with the kinds unknown, such a word keeps nothing, and the item goes to a person. Other keep words are unchanged.
+- **Test:** the same test now also asserts `notSensitiveThing("phone number", null)` is false. That assertion fails without the fix.
+- **Command:** `mvn -o -q -Pdev-build -pl securedoc-api -am test "-Dtest=ClerkRulesTest,Clerk*Test,Task0336*Test,TaskC3DetectionSettingsTest" -Dsurefire.failIfNoSpecifiedTests=false`. Exit 0: 40 tests in 7 classes, 0 failures (ClerkRulesTest 18).
+- No other product's name or behaviour in code.

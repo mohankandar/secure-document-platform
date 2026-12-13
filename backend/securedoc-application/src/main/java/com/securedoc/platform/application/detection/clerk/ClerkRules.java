@@ -201,10 +201,15 @@ public final class ClerkRules {
             java.util.Map.entry("group", EntityType.MEDICAL_RECORD), java.util.Map.entry("claim", EntityType.MEDICAL_RECORD),
             java.util.Map.entry("policy", EntityType.MEDICAL_RECORD));
 
-    /** 13 Dec: the clerk's kind word names a known non-sensitive thing (and no sensitive kind, which is asked first). */
+    /**
+     * 13 Dec: the clerk's kind word names a known non-sensitive thing (and no sensitive kind, which is asked first). A word
+     * that keeps only while its kind is off keeps nothing when the entity's kinds are unknown (C's second look 16:30:
+     * unknown settings go to a person).
+     */
     static boolean notSensitiveThing(String word, Set<EntityType> kindsOn) {
         return words(word).stream().anyMatch(w -> NOT_SENSITIVE_THINGS.contains(w)
-                && (!KEEP_ONLY_WHILE_OFF.containsKey(w) || kindsOn == null || !kindsOn.contains(KEEP_ONLY_WHILE_OFF.get(w))));
+                && (!KEEP_ONLY_WHILE_OFF.containsKey(w)
+                    || (kindsOn != null && !kindsOn.contains(KEEP_ONLY_WHILE_OFF.get(w)))));
     }
 
     /** Text offsets when both places have them, else boxes: half of either inside the other. */
