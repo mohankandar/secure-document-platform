@@ -104,6 +104,8 @@ public final class ExportJobService {
      * can't be judged by it (the platform-wide hold, leak playbook GAP 1b).
      */
     public static final String HELD_FOR_FINAL_APPROVAL = "HELD_FOR_FINAL_APPROVAL";
+    /** Task 0361: a split export not sent because a Platform Operations delivery hold covers its case (at IT). */
+    public static final String HELD_BY_OPERATIONS = "HELD_BY_OPERATIONS";
     /** Task 0357: a job that was sending when the hold came on; it went out. */
     public static final String SENT_DURING_HOLD = "SENT_DURING_HOLD";
     /** Task 0137: the most jobs one group lists; its count and totals are counted by the database, never capped. */
@@ -801,6 +803,21 @@ public final class ExportJobService {
     }
 
     /**
+     * Task 0361: a split export (routed document, or splits to the document store) is held only by a Platform Operations
+     * delivery hold, never by the case's own approval (cleared when the case went out, task 0357). It goes to IT with
+     * LV-DLV-018; IT's retry sends it once no hold covers the case. A hold that can't be read holds (fail closed).
+     */
+    private boolean splitHeld(PipelineJob job) {
+        try {
+            return lifecycle.heldByOperations(job.packageId(), job.tenantId());
+        } catch (RuntimeException unreadable) {
+            log.warn("EXPORT_JOB_HOLD_NOT_READ job={} package={} reason={}", job.id(), job.packageId(),
+                    unreadable.getClass().getSimpleName());
+            return true;
+        }
+    }
+
+    /**
      * Task 0357: a send that had passed the check when the hold came on finishes (it can't be called back); the job is
      * marked {@link #SENT_DURING_HOLD}, so one query lists what went out.
      */
@@ -829,7 +846,9 @@ public final class ExportJobService {
         DerivedDelivery delivery = derivedDeliveries.get(job.tenantId(), job.itemId());
         // Task 0310 (R14): delivered or reconciled is final; an UNCONFIRMED one is refused by autoSend (LV-DLV-017).
         if (delivery.status() != DerivedDeliveryStatus.DELIVERED && delivery.status() != DerivedDeliveryStatus.RECONCILED) {
+            if (splitHeld(job)) return Outcome.of(Kind.OTHER, LvErrorCode.DLV_018, HELD_BY_OPERATIONS, null);
             derivedDeliveries.autoSend(job.tenantId(), delivery.id(), correlationId);
+            if (splitHeld(job)) return Outcome.doneDuringHold(false);
         }
         return Outcome.done(false);
     }
@@ -840,8 +859,10 @@ public final class ExportJobService {
         if (packages.findByIdAndTenantId(job.packageId(), job.tenantId()).isEmpty()) {
             return Outcome.of(Kind.STOPPED, LvErrorCode.INT_025, "CASE_NOT_FOUND", null);
         }
-        return Outcome.done(splitStore.export(job.tenantId(), job.packageId(), job.exportCycle(), correlationId)
-                .alreadyReceived());
+        if (splitHeld(job)) return Outcome.of(Kind.OTHER, LvErrorCode.DLV_018, HELD_BY_OPERATIONS, null);
+        boolean received = splitStore.export(job.tenantId(), job.packageId(), job.exportCycle(), correlationId)
+                .alreadyReceived();
+        return splitHeld(job) ? Outcome.doneDuringHold(received) : Outcome.done(received);
     }
 
     /** Task 0030: what {@code last_detail} holds after the internal reason: "; destination=" and the destination's code. */

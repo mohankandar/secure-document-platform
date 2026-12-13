@@ -1801,6 +1801,20 @@ The codes are listed by area: INT intake, SCN scanner and Scan Bridge, PRC proce
 2. If it is there, choose Reconciled and "The destination has it". Nothing is sent again.
 3. If it is not there, send it by hand from the document store, then choose Reconciled and "Sent by hand".
 
+### LV-DLV-018 Held: deliveries on hold
+
+- **Means:** A split document was not sent because LexaVault Operations hold deliveries.
+- **Kind:** Waiting
+- **Who acts:** IT Admin
+- **HTTP status:** —
+- **Support tells the customer:** LexaVault Operations have put deliveries on hold, for example while a problem is checked, so a split document of this case was not sent. It goes out when the hold is lifted and your IT Admin retries it.
+
+**What to do:**
+
+1. Nothing to fix here: LexaVault Operations hold deliveries for now (for example while a problem is checked).
+2. Once LexaVault Operations say the hold is lifted, retry the job from the IT error queue. It is sent then, once.
+3. If it is still held after the hold was lifted, ask support, with the code and the reference number.
+
 ## AUT: sign-in and access
 
 ### LV-AUT-001 Please sign in again

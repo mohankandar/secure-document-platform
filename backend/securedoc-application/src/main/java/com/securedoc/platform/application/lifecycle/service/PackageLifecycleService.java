@@ -189,8 +189,30 @@ public final class PackageLifecycleService implements GetPackageLifecycleQuery,
         return caseBatches.currentBatchVersions(tenantId, packageId);
     }
 
-    /** True only when policy requires approval and this export cycle has not already been approved. */
+    /**
+     * Task 0361: Platform Operations' delivery holds (leak playbook GAP 1a/1b); none unless set at start. A covered
+     * case needs final approval whatever its entity's policy and approval say, and its approver can't give it.
+     */
+    private volatile com.securedoc.platform.application.lifecycle.hold.DeliveryHoldService deliveryHolds;
+
+    public PackageLifecycleService withDeliveryHolds(
+            com.securedoc.platform.application.lifecycle.hold.DeliveryHoldService holds) {
+        this.deliveryHolds = Objects.requireNonNull(holds);
+        return this;
+    }
+
+    /** Task 0361: true when a Platform Operations delivery hold covers this case. */
+    public boolean heldByOperations(PackageId packageId, TenantId tenantId) {
+        var holds = deliveryHolds;
+        return holds != null && holds.covers(tenantId, packageId);
+    }
+
+    /**
+     * True when policy requires approval and this export cycle has not already been approved, or (task 0361) when a
+     * Platform Operations delivery hold covers the case.
+     */
     public boolean requiresFinalApproval(PackageId packageId, TenantId tenantId) {
+        if (heldByOperations(packageId, tenantId)) return true;
         TenantLifecyclePolicy policy = policyFor(tenantId);
         if (!policy.finalApprovalRequired()) return false;
         return !lifecycleFor(packageId, tenantId).finalApprovalGranted();
