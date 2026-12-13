@@ -61,9 +61,25 @@ class Task0358SidewaysTextTest {
     }
 
     @Test
-    void aTurnedLineTheUprightReadingAlreadyReadIsNotAddedTwice() {
+    void theSameValuePrintedUprightElsewhereStillAddsTheMarginCopy() {
+        // C's second look (15:47): the skip looks at the line's own place, not the whole page's text.
         String text = UPRIGHT + "\nCard: 4111 1111 1111 1111";
-        PageText page = new PageText(1, 612, 792, text, List.of());
+        PageText page = new PageText(1, 612, 792, text, List.of(
+                new TextSpan(UPRIGHT.length() + 1, text.length(), 0.2, 0.5, 0.5, 0.02, 0.9)));
+        List<List<Word>> lines = List.of(List.of(new Word("Card", 0.03, 0.6, 0.02, 0.05),
+                new Word("4111-1111-1111-1111", 0.03, 0.3, 0.02, 0.25)));
+
+        PageText with = SidewaysText.with(page, lines);
+
+        assertEquals(text + "\nCard 4111-1111-1111-1111\n", with.text(), "the margin copy is added");
+    }
+
+    @Test
+    void aTurnedLineTheUprightReadingAlreadyReadIsNotAddedTwice() {
+        // The upright reading read the turned note at its own place (its span lies over the margin).
+        String text = UPRIGHT + "\nCard: 4111 1111 1111 1111";
+        PageText page = new PageText(1, 612, 792, text, List.of(
+                new TextSpan(UPRIGHT.length() + 1, text.length(), 0.03, 0.3, 0.02, 0.35, 0.9)));
         List<List<Word>> lines = List.of(List.of(new Word("Card", 0.03, 0.6, 0.02, 0.05),
                 new Word("4111-1111-1111-1111", 0.03, 0.3, 0.02, 0.25)));
 

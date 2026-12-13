@@ -67,3 +67,10 @@ Map: `01-detection/04-ocr-vision.md` item 2a''. `check-refs.py`: 0 broken.
 - **Find's re-reading of page places reads the turned lines a second time** (deterministic, same text). That doubles the added time on pages with findings.
 - **Merge order:** the settings count in TaskC3 is 15 here. 0356 (spaced dates) and the 0336 port also take it to 15, so each one merged after the first adds one more.
 - No other product's name or behaviour in code.
+
+## C's second look (13 Dec 15:47)
+
+- **(1) The skip now checks place.** A turned line is not added only when the page's text holds its letters and digits **at the line's own place** (spans over the line's box). The same value printed upright elsewhere no longer stops the margin copy from being added, so Find covers both copies. New test: `theSameValuePrintedUprightElsewhereStillAddsTheMarginCopy`.
+- **(2) Confidence.** Turned words still get confidence 1.0. `TurnedLinesPort.Word` has no confidence field, and adding one changes 0328's port, so it waits for the design chat's word. Nothing in Find uses span confidence to cover or keep a value.
+- **(3) The final check.** It reads our finished file with this switch off, exactly as before, so it never sees a sideways value left uncovered. Covering margin copies of covered values is 0328's job (`securedoc.redaction.turned-line-copies.enabled`).
+- **Command:** `mvn -o -q -Pdev-build -pl securedoc-api -am test "-Dtest=Task0358SidewaysTextTest,HybridPdfExtractPagesTest,TesseractTurnedLinesTest,TaskC3DetectionSettingsTest" -Dsurefire.failIfNoSpecifiedTests=false`. Exit 0: 13 tests in 4 classes, 0 failed.

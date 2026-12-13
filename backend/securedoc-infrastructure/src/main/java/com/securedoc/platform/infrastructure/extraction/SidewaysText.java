@@ -15,7 +15,9 @@ import java.util.Locale;
  * upright in reading order, each word at its own place, so the rule finders and the AI read them as any other line. A
  * turned value is still covered only with its own label, as any value.
  *
- * <p>A line whose letters and digits the page's text already holds (the upright reading read it) is not added twice.
+ * <p>A line whose letters and digits the page's text already holds at the line's own place (the upright reading read
+ * it there) is not added twice. The same value printed upright elsewhere does not count (C's second look, 13 Dec 15:47):
+ * the margin copy is then added, so Find covers it too.
  * Off by default ({@code securedoc.detection.sideways-text.enabled}). In memory only; nothing is kept or logged.
  */
 public final class SidewaysText {
@@ -37,14 +39,13 @@ public final class SidewaysText {
     /** {@code page} with each of {@code lines} its text does not already hold added after its text. */
     static PageText with(PageText page, List<List<Word>> lines) {
         if (lines == null || lines.isEmpty()) return page;
-        String have = letters(page.text());
         StringBuilder all = null;
         List<TextSpan> spans = null;
         for (List<Word> line : lines) {
             StringBuilder joined = new StringBuilder();
             for (Word word : line) joined.append(word.text()).append(' ');
             String key = letters(joined.toString());
-            if (key.isEmpty() || have.contains(key)) continue;
+            if (key.isEmpty() || letters(textAt(page, line)).contains(key)) continue;
             if (all == null) {
                 all = new StringBuilder(page.text());
                 spans = new ArrayList<>(page.spans());
@@ -61,10 +62,31 @@ public final class SidewaysText {
                 spans.add(new TextSpan(start, all.length(), word.left(), word.top(), word.width(), word.height(), 1.0));
             }
             all.append('\n');
-            have = have + key;
         }
         return all == null ? page : new PageText(page.pageNumber(), page.width(), page.height(), all.toString(), spans,
                 page.visualRegions(), page.source(), page.sourceConfidence());
+    }
+
+    /** The page's text whose spans lie over the line's box (in reading order of the page's text). */
+    static String textAt(PageText page, List<Word> line) {
+        double l = Double.MAX_VALUE, t = Double.MAX_VALUE, r = -Double.MAX_VALUE, b = -Double.MAX_VALUE;
+        for (Word w : line) {
+            l = Math.min(l, w.left());
+            t = Math.min(t, w.top());
+            r = Math.max(r, w.left() + w.width());
+            b = Math.max(b, w.top() + w.height());
+        }
+        StringBuilder out = new StringBuilder();
+        String text = page.text();
+        for (TextSpan span : page.spans()) {
+            if (span.left() >= r || span.left() + span.width() <= l || span.top() >= b || span.top() + span.height() <= t) {
+                continue;
+            }
+            if (span.startOffset() >= 0 && span.endOffset() <= text.length() && span.startOffset() < span.endOffset()) {
+                out.append(text, span.startOffset(), span.endOffset());
+            }
+        }
+        return out.toString();
     }
 
     /** Lower-case letters and digits only. */
