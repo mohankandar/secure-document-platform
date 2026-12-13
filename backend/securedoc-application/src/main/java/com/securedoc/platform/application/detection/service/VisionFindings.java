@@ -1512,7 +1512,6 @@ public final class VisionFindings {
 
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(VisionFindings.class);
 
-    /** Task 0172: a vision proposal the rule dropped, with why (codes only, never a value). */
     /** Task 0359: the last page's proposals, decided, dropped, held and unaccounted, as {@link #of} counted them. */
     private static final ThreadLocal<int[]> LAST_ACCOUNT = ThreadLocal.withInitial(() -> new int[5]);
 
@@ -1525,6 +1524,7 @@ public final class VisionFindings {
     /** Task 0359: the step that last ended a proposal in {@link #decide}, for a drop no step named. */
     private static final ThreadLocal<String> DROP_REASON = new ThreadLocal<>();
 
+    /** Task 0172: a vision proposal the rule dropped, with why (codes only, never a value). */
     private static void dropped(EntityType type, PageText page, String reason) {
         DROPS.get()[0]++;
         log.info("PROPOSAL_DROPPED path=VISION kind={} page={} reason={}", type, page.pageNumber(), reason);
