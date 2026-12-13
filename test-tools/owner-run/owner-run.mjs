@@ -46,7 +46,7 @@ import { aiSettings, listModels, requireSetting } from '../lib/ai-settings.mjs';
 import { condense, occurrences, readable } from './matching.mjs';
 import { measures, measuresMarkdown, reasonSourceOf } from './measures.mjs';
 import { REAL_KINDS, V6_KINDS, v6Value } from './labels.mjs';
-import { PDFBOX, TESSERACT_ARGS, ocr, ocrWords, readMany as readManyPdfs, readPdf, readingWay, visionReader } from './readings.mjs';
+import { PDFBOX, TESSERACT_ARGS, ocr as ocrRaw, ocrWords as ocrWordsRaw, readMany as readManyPdfs, readPdf as readPdfRaw, readingWay, visionReader } from './readings.mjs';
 import { countReadingFallbacks, documentReadings, documentReadingsIn, documentReadingsMarkdown, readingFallbacksIn,
   readingFallbacksMarkdown } from './reading-fallbacks.mjs';
 import { attribute, coveredAt, pipelineWaits, placeNear, placeOfValue, setFigures, setMarkdown } from './review-cost.mjs';
@@ -57,7 +57,7 @@ import { quickCheck } from './quick.mjs';
 import { contractFor } from './originals.mjs';
 import { mustNotState, placeOfOccurrence, readableFolded } from './must-not.mjs';
 import { findingsKey, reusableResult } from './reuse-score.mjs';
-import { ocrAhead, pagesToRead, serialQueue } from './fast-score.mjs';
+import { ocrAhead, pagesToRead, serialQueue, stepClock, stepLine } from './fast-score.mjs';
 import { batchSets, inSet } from './set-batches.mjs';
 import { groupSets, linesOfCases, setsDisagree } from './combined-round.mjs';
 import { heldBackRefusal } from './held-back.mjs';
@@ -439,7 +439,13 @@ const scorerVisionUrl = () => option('--scorer-vision-url', '') || AI.visionBase
 /** Task 0166: the scorer's vision reads (readings.mjs), retried after a server error; counted for the scorecard. */
 const pageVision = visionReader(() => ({ ...AI, visionBaseUrl: scorerVisionUrl(), visionModel: scorerVisionModel() }));
 // The fast way sends every vision read through one queue (one at a time, as before), so reads asked ahead are not asked twice.
-const vision = (png) => (fastNow ? visionQueue.run(png, () => pageVision.read(png)) : pageVision.read(png));
+const visionNow = (png) => (fastNow ? visionQueue.run(png, () => pageVision.read(png)) : pageVision.read(png));
+// B's 15:33 proposal: every read the scoring loop waits on is timed by step (counts and seconds only, never a value).
+const steps = stepClock();
+const vision = (png) => steps.wait('vision', () => visionNow(png));
+const ocr = (png) => steps.sync('OCR', () => ocrRaw(png));
+const ocrWords = (png) => steps.sync('OCR words', () => ocrWordsRaw(png));
+const readPdf = (pdf, folder) => steps.sync('render', () => readPdfRaw(pdf, folder));
 
 /* ---------- matching ---------- */
 // Task 0183 follow-up: condense, occurrences and readable are in matching.mjs (tested there).
@@ -709,18 +715,20 @@ async function readAhead(run, drops, label) {
   }
   const t0 = Date.now();
   const todo = pairs.filter((p) => !existsSync(join(p.folder, 'pages.json')));
-  if (todo.length) readMany(todo);
+  if (todo.length) steps.sync('render ahead', () => readMany(todo));
   const t1 = Date.now();
   const read = pagesToRead(Array.from({ length: pairs.length / 2 }, (_, i) => ({ original: pairs[2 * i].folder, redacted: pairs[2 * i + 1].folder })));
-  for (const png of read.vision) vision(png);
+  for (const png of read.vision) visionNow(png);
   const n = Math.max(1, Math.floor(cpus().length / 2));
-  const made = await ocrAhead(read.ocr, TESSERACT_ARGS, n);
+  const made = await steps.wait('OCR ahead', () => ocrAhead(read.ocr, TESSERACT_ARGS, n));
   say(`Fast scoring (${label}): ${todo.length} PDFs rendered in one JVM in ${Math.round((t1 - t0) / 1000)} s; ${made} pages' OCR made`
     + ` ${n} at a time in ${Math.round((Date.now() - t1) / 1000)} s; ${read.vision.length} vision reads queued.`);
 }
 
 /** Everything the scorecard shows, for every drop, case and file. Values never leave this function. */
 async function score(run, drops, label, previous) {
+  steps.reset();
+  const started = performance.now();
   const { list: expected, documents, mustNot, contracts, person, pageChecks, unreadable } = expectedValues();
   const kinds = enabledKinds();
   const scored = { label, set: setName, at: new Date().toISOString(), kinds, drops: [], files: [], totals: {},
@@ -737,7 +745,7 @@ async function score(run, drops, label, previous) {
         pairs.push({ pdf: out.path, folder: join(run, readRoot, label, out.cycle, d.name, out.file) });
       }
     }
-    scorerCache().readPdfs(pairs, readMany);
+    steps.sync('render ahead', () => scorerCache().readPdfs(pairs, readMany));
   }
   if (fastNow) await readAhead(run, drops, label);
   for (const d of drops) {
@@ -860,6 +868,10 @@ async function score(run, drops, label, previous) {
   if (SET.format === 'v6') scored.v6 = v6Totals(scored, cases, contracts, unreadable ?? []);
   scored.timing = timing(run, cases);
   scored.scoringVisionRetries = pageVision.retries();
+  const timing = steps.summary(performance.now() - started);
+  writeFileSync(join(run, `score-${label}${setNames.length > 1 ? `-${setName}` : ''}${readRoot === 'read' ? '' : '.new-way'}.steps.json`),
+    JSON.stringify({ way: scorerWay, ...timing }, null, 2));
+  say(`Scoring time (${label}${readRoot === 'read' ? '' : ', new way'}): ${stepLine(timing)}`);
   return scored;
 }
 

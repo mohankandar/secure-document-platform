@@ -86,3 +86,36 @@ export async function ocrAhead(pngs, tessArgs, n, run = tesseractAsync) {
   });
   return todo.length;
 }
+
+/**
+ * Where a scoring pass's time goes (B's 15:33 proposal): each step's calls and the milliseconds the scoring loop waited
+ * on it. The rest of the pass (matching, the database, writing) is the total less the steps. Counts and times only.
+ */
+export function stepClock(now = () => performance.now()) {
+  const steps = new Map();
+  const add = (name, ms) => {
+    const s = steps.get(name) ?? { calls: 0, ms: 0 };
+    s.calls += 1;
+    s.ms += ms;
+    steps.set(name, s);
+  };
+  return {
+    add,
+    reset() { steps.clear(); },
+    sync(name, fn) { const t = now(); try { return fn(); } finally { add(name, now() - t); } },
+    async wait(name, fn) { const t = now(); try { return await fn(); } finally { add(name, now() - t); } },
+    /** { steps: [{ name, calls, seconds }], otherSeconds, totalSeconds }, one decimal. */
+    summary(totalMs) {
+      const r = (ms) => Math.round(ms / 100) / 10;
+      const list = [...steps].map(([name, s]) => ({ name, calls: s.calls, seconds: r(s.ms) }));
+      const used = [...steps.values()].reduce((n, s) => n + s.ms, 0);
+      return { steps: list, otherSeconds: r(Math.max(0, totalMs - used)), totalSeconds: r(totalMs) };
+    },
+  };
+}
+
+/** One line for the console: "render 40 x 36.0 s; OCR 120 x 11.7 s; ...; other 3.1 s (of 61.0 s)". */
+export function stepLine(summary) {
+  const parts = summary.steps.map((s) => `${s.name} ${s.calls} x ${s.seconds.toFixed(1)} s`);
+  return `${[...parts, `other ${summary.otherSeconds.toFixed(1)} s`].join('; ')} (of ${summary.totalSeconds.toFixed(1)} s)`;
+}

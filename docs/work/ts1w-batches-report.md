@@ -54,3 +54,13 @@ No other product's name or behaviour in code.
   - OCR of 21 pages took 11.7 s one at a time and 2.4 s six at a time, all 21 texts identical.
 
 **Not yet measured.** The whole pass on a live round: the bar is the same counts and at least 2x faster on ts1w-b1. The vision overlap needs the GPU, so the first b1 rerun with `--prove-fast-score` measures it.
+
+### 15:55: where a scoring pass's time goes
+
+**What changed.** Every scoring pass now records the time each read step takes, as my 15:33 proposal asked:
+- it writes `score-<pass>.steps.json` to the run folder and prints a "Scoring time" line;
+- for each step (render, OCR, OCR words, vision, render ahead, OCR ahead) the record shows the number of calls and the seconds the scoring loop waited on it;
+- the rest of the pass (matching, the database, writing) is shown as "other";
+- it records counts and seconds only, never a value. It goes in its own file so that the scorecard and `--prove-fast-score` compare nothing that changes from run to run.
+
+**Run.** `node --test` in `test-tools/owner-run`: 119 of 119 pass (new test: the step clock).

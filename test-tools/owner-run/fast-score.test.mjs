@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'no
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { ocrAhead, pagesToRead, pool, serialQueue } from './fast-score.mjs';
+import { ocrAhead, pagesToRead, pool, serialQueue, stepClock, stepLine } from './fast-score.mjs';
 
 test('the vision queue runs one job at a time, in the order asked, and a page asked again is not read twice', async () => {
   const q = serialQueue();
@@ -56,4 +56,19 @@ test('OCR ahead writes the cache file the old way writes, leaves an existing one
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('the step clock counts each step\'s calls and waiting time, and the rest is "other"', async () => {
+  let t = 0;
+  const clock = stepClock(() => t);
+  clock.sync('render', () => { t += 1500; });
+  clock.sync('render', () => { t += 500; });
+  assert.equal(await clock.wait('vision', async () => { t += 3000; return 'read'; }), 'read');
+  assert.throws(() => clock.sync('OCR', () => { t += 250; throw new Error('x'); }));
+  const s = clock.summary(10000);
+  assert.deepEqual(s.steps, [{ name: 'render', calls: 2, seconds: 2 }, { name: 'vision', calls: 1, seconds: 3 }, { name: 'OCR', calls: 1, seconds: 0.3 }]);
+  assert.equal(s.otherSeconds, 4.8);
+  assert.equal(stepLine(s), 'render 2 x 2.0 s; vision 1 x 3.0 s; OCR 1 x 0.3 s; other 4.8 s (of 10.0 s)');
+  clock.reset();
+  assert.deepEqual(clock.summary(0).steps, []);
 });
