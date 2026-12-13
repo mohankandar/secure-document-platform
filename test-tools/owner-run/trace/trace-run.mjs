@@ -30,6 +30,21 @@ export function unkeyedPages(traceDir) {
     .map((p) => `${p.case}/${p.document}-p${p.page}`);
 }
 
+/**
+ * BACKLOG B 8: every page of a keyed trace carries its KEY block. Writes key-check.txt in the trace folder (PASS, or
+ * FAIL with each page without its block) and returns { ok, pages, unkeyed }. Page names only, never a value.
+ */
+export function keyCheck(traceDir) {
+  const pages = pageFiles(traceDir).length;
+  const unkeyed = unkeyedPages(traceDir);
+  const ok = pages > 0 && unkeyed.length === 0;
+  const text = ok ? `PASS: all ${pages} trace pages carry their KEY block.\n`
+    : pages === 0 ? 'FAIL: no trace pages found.\n'
+      : `FAIL: ${unkeyed.length} of ${pages} trace pages without their KEY block:\n${unkeyed.map((u) => `  ${u}\n`).join('')}`;
+  writeFileSync(join(traceDir, 'key-check.txt'), text);
+  return { ok, pages, unkeyed };
+}
+
 /** The time (ms) of the newest page-file write in a trace folder; 0 with none. */
 export function newestPageWrite(traceDir) {
   return pageFiles(traceDir).reduce((t, p) => Math.max(t, statSync(p.file).mtimeMs), 0);

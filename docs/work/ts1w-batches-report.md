@@ -78,3 +78,16 @@ It reads only the score files and writes `C:\dev\lexavault\overnight\morning-<da
 **Run.**
 - `node --test` in `test-tools/owner-run`: all pass (3 new tests).
 - I compared round 20261213-093146 with 20261213-035923, both ts1w 60 with the manager ON. Every measure matches the scorecards. Since the earlier night there is 1 new leak (as proposed) and 5 wrong covers are gone.
+
+## Follow-up 13 Dec 16:40: the trace key check (BACKLOG B 8)
+
+**What changed.**
+- **The run checks its own trace.** After its final keying, every traced owner-run writes `key-check.txt` in the trace folder and prints `KEY CHECK PASS` or `KEY CHECK FAIL`. On FAIL it names every page that has no KEY block.
+- **A command for any trace folder.** `node test-tools/owner-run/trace/check-keys.mjs <trace folder>` does the same check and exits 1 on FAIL.
+- **CI.** It cannot see local runs, so it now runs the trace tests in a new job, `trace-key`. `ci-passed` requires that job, so a change that breaks the keying fails CI. The map's line references to `ci.yml` are updated in maps 10 and 14.
+
+**Run.**
+- `node --test` in `test-tools/owner-run`: 123 of 123 pass. The new test covers PASS, FAIL, an empty folder, and the command's exit codes.
+- The CI command, `node --test test-tools/owner-run/trace/trace.test.mjs`: 12 of 12 pass.
+- `check-keys.mjs` on today's real ts1w-b1 trace (`20261213-192415`): PASS, 106 of 106 pages keyed.
+- `scripts/ci/check-product-names.sh` and check-refs: clean. I could not parse the CI file with a YAML library on this machine (none installed), so I checked its indentation by eye against the neighbouring jobs.

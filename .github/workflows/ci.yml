@@ -179,6 +179,18 @@ jobs:
           PLATFORM_CORE_READ_TOKEN: ${{ secrets.PLATFORM_CORE_READ_TOKEN }}
         run: bash Build-LexaVault-All.sh --skip-tests
 
+  # BACKLOG B 8 (13 Dec): the worker trace's KEY block (keying, the key check, the scorer). Node built-ins only.
+  trace-key:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+      - name: Trace key tests
+        run: node --test test-tools/owner-run/trace/trace.test.mjs
+
   product-names:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -357,10 +369,10 @@ jobs:
 
   ci-passed:
     if: always()
-    needs: [backend, frontend, build-script, product-names, security-scans, web-scan]
+    needs: [backend, frontend, build-script, trace-key, product-names, security-scans, web-scan]
     runs-on: ubuntu-24.04
     steps:
       - name: All jobs passed
         run: |
-          echo "backend=${{ needs.backend.result }} frontend=${{ needs.frontend.result }} build-script=${{ needs.build-script.result }} product-names=${{ needs.product-names.result }} security-scans=${{ needs.security-scans.result }} web-scan=${{ needs.web-scan.result }}"
-          [ "${{ needs.backend.result }}" = success ] && [ "${{ needs.frontend.result }}" = success ] && [ "${{ needs.build-script.result }}" = success ] && [ "${{ needs.product-names.result }}" = success ] && [ "${{ needs.security-scans.result }}" = success ] && [ "${{ needs.web-scan.result }}" = success ]
+          echo "backend=${{ needs.backend.result }} frontend=${{ needs.frontend.result }} build-script=${{ needs.build-script.result }} trace-key=${{ needs.trace-key.result }} product-names=${{ needs.product-names.result }} security-scans=${{ needs.security-scans.result }} web-scan=${{ needs.web-scan.result }}"
+          [ "${{ needs.backend.result }}" = success ] && [ "${{ needs.frontend.result }}" = success ] && [ "${{ needs.build-script.result }}" = success ] && [ "${{ needs.trace-key.result }}" = success ] && [ "${{ needs.product-names.result }}" = success ] && [ "${{ needs.security-scans.result }}" = success ] && [ "${{ needs.web-scan.result }}" = success ]

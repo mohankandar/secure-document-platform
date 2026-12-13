@@ -63,7 +63,7 @@ import { groupSets, linesOfCases, setsDisagree } from './combined-round.mjs';
 import { heldBackRefusal } from './held-back.mjs';
 import { ScorerCache, keyOf } from './scorer-cache.mjs';
 import { clearTraces, folderSize, makeRoomForRun, megabytes, traceRoot, writeIndex } from './trace-folder.mjs';
-import { keyAndScore, unkeyedPages, waitQuiet } from './trace/trace-run.mjs';
+import { keyAndScore, keyCheck, waitQuiet } from './trace/trace-run.mjs';
 import { MAY_DIFFER, compareReads, diffScores, proofMarkdown } from './scorer-proof.mjs';
 /** Task 0157: the PDFBox jars the backend builds with (backend/pom.xml pdfbox.version). */
 
@@ -1341,9 +1341,12 @@ async function traceKeyAndScore(before, dir) {
   // Design chat 13 Dec 14:20: the app writes some pages again for a few seconds after the cases end, which drops their key.
   const waited = await waitQuiet(dir);
   const r = keyAndScore(dir, key, before.set ?? setName, review);
-  const unkeyed = unkeyedPages(dir);
+  const check = keyCheck(dir);
   say(`Worker score: ${r.keyed} of ${r.pages} trace pages keyed${r.notInKey.length ? ` (${r.notInKey.length} not in the key)` : ''}`
-    + ` after ${Math.round(waited / 1000)} s of quiet; ${unkeyed.length ? `**${unkeyed.length} pages lost their key since**` : 'every page keyed'}; ${r.scoreFile}`);
+    + ` after ${Math.round(waited / 1000)} s of quiet; ${r.scoreFile}`);
+  // BACKLOG B 8: the key check, in key-check.txt beside the pages.
+  say(check.ok ? `KEY CHECK PASS: all ${check.pages} trace pages carry their KEY block.`
+    : `KEY CHECK FAIL: ${check.unkeyed.length} of ${check.pages} trace pages without their KEY block (${join(dir, 'key-check.txt')}).`);
 }
 
 function write(s, before) {

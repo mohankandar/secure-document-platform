@@ -159,3 +159,31 @@ test('a page the app writes again after the keying is found unkeyed; keying wait
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('the key check: PASS when every page has its KEY block, FAIL naming each page without; the command exits 1 on FAIL', async () => {
+  const { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { spawnSync } = await import('node:child_process');
+  const { fileURLToPath } = await import('node:url');
+  const { keyAndScore, keyCheck } = await import('./trace-run.mjs');
+  const dir = mkdtempSync(join(tmpdir(), 'trace-'));
+  try {
+    assert.equal(keyCheck(dir).ok, false); // no pages is not a pass
+    mkdirSync(join(dir, 'ts1w-01-x'));
+    const page = join(dir, 'ts1w-01-x', `${doc.file.replace('.pdf', '')}-p1.txt`);
+    writeFileSync(page, 'HEADER run\n');
+    keyAndScore(dir, { documents: [doc] }, 'ts1w');
+    assert.deepEqual(keyCheck(dir), { ok: true, pages: 1, unkeyed: [] });
+    assert.match(readFileSync(join(dir, 'key-check.txt'), 'utf8'), /^PASS: all 1 trace pages/);
+    const cmd = fileURLToPath(new URL('./check-keys.mjs', import.meta.url));
+    assert.equal(spawnSync(process.execPath, [cmd, dir]).status, 0);
+    writeFileSync(page, 'HEADER run, written again by the app\n');
+    const r = keyCheck(dir);
+    assert.equal(r.ok, false);
+    assert.match(readFileSync(join(dir, 'key-check.txt'), 'utf8'), /^FAIL: 1 of 1 trace pages without their KEY block:\n {2}ts1w-01-x\//);
+    const run = spawnSync(process.execPath, [cmd, dir], { encoding: 'utf8' });
+    assert.equal(run.status, 1);
+    assert.match(run.stdout, /^FAIL .*: 0 of 1 pages keyed/);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});

@@ -92,10 +92,10 @@ This area decides **who is calling** and **what they may do**.
 4. Guard: `DevelopmentBuildOnly.refuseLocalModeOutsideDevelopment` runs after all beans and refuses a production build asking for LOCAL in any spelling (`DevelopmentBuildOnly.java:33-49`, bean `SecurityConfig.java:65-70`, LV-SYS-005).
 
 ### Flow I: CI security self-test (task 0051) and public-repository guard
-1. Job `security-scans` (`.github/workflows/ci.yml:192-280`): gitleaks over the whole history with `.gitleaksignore` (`:206-219`), Semgrep `p/java p/typescript p/react p/secrets`, fails on any result (`:220-229`), Trivy on three jars and the UI lock file + `npm audit --omit=dev`, fails on High/Critical (`:258-280`). Counts only are printed (public repository).
-2. Job `web-scan` (`ci.yml:284-346`): builds jars, writes an OpenAPI description from the controllers (`ApiDescriptionForScanTest`), runs `test-tools/web-scan/web-scan.mjs`: schema step, setup with demo files, demo step, starts the app in **LOCAL** mode with all five entity roles in headers (`web-scan.mjs:26-28,45-62`), ZAP baseline + API scan, fails on any High (`:86-98`).
-3. Job `product-names` (`ci.yml:186-188`) runs `scripts/ci/check-product-names.sh` (names in `scripts/ci/product-names.txt`, `docs/` excluded).
-4. `ci-passed` needs all of them (`ci.yml:349-356`).
+1. Job `security-scans` (`.github/workflows/ci.yml:202-304`): gitleaks over the whole history with `.gitleaksignore` (`:206-219`), Semgrep `p/java p/typescript p/react p/secrets`, fails on any result (`:220-229`), Trivy on three jars and the UI lock file + `npm audit --omit=dev`, fails on High/Critical (`:258-280`). Counts only are printed (public repository).
+2. Job `web-scan` (`ci.yml:306-368`): builds jars, writes an OpenAPI description from the controllers (`ApiDescriptionForScanTest`), runs `test-tools/web-scan/web-scan.mjs`: schema step, setup with demo files, demo step, starts the app in **LOCAL** mode with all five entity roles in headers (`web-scan.mjs:26-28,45-62`), ZAP baseline + API scan, fails on any High (`:86-98`).
+3. Job `product-names` (`ci.yml:194-200`) runs `scripts/ci/check-product-names.sh` (names in `scripts/ci/product-names.txt`, `docs/` excluded).
+4. `ci-passed` needs all of them (`ci.yml:370-378`).
 
 ## Features and rules (one entry each)
 - **Secure default mode is OIDC** — without a setting the app uses token sign-in. `SecurityProperties.java:11,16`; `application.yml:114`; `SecurityConfig.java:83,103` (`matchIfMissing=true`). IN USE. Test: `RequestContextResolverSecurityTest.securityModeDefaultsToOidcFailClosedDirection`.
