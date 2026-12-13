@@ -76,3 +76,15 @@ No other product's name or behaviour in code.
 
 - `TaskC3DetectionSettingsTest` counted 13 settings; the port adds `CHECKSUM_RUN`, so 14. **Test expectation changed on purpose:** the count goes to 14 (with the task in its comment), and the start-line test also checks ` checksumRun=off`.
 - `mvn -o -q -Pdev-build -pl securedoc-api -am test -Dtest=TaskC3DetectionSettingsTest`: 2 tests, 0 failures. The rest of the module was green in B's round 18 verify.
+
+## C's review (13 Dec 10:26), items 7 and 8 (design chat 11:56)
+
+- **Item 7, repeated groups:** a shared run that is only a repeated group of up to 4 characters ("1111", "0000", "1212", "12341234") no longer counts (`VisionFindings.repeatedGroup`). On a page row of "1111"s, a Luhn-valid 4111 card from the model stays dropped.
+- **The length stays 4, not 6.** The design chat asked for at least 6 with the bar unchanged, and the two cannot both hold. I re-scored the PoC's recorded items (no model call):
+  - **At least 6:** v6e-16's two cards (would cover), one true value (would ask) and one already-covered ts1w card all stay dropped. The real v6e-16 page shares only 4 characters with the model's reading, so the bar fails.
+  - **4 with the repeated-group rule:** every PoC outcome is the same as before (cover 2, ask 1, already covered 41, the 2 must-nots dropped), so the bar is still met.
+  - The design chat decides (QUEUE-A).
+- **The tests move to a made-up non-repeating card** (4539 1488 0343 6467, Luhn-valid). 4111 1111 1111 1111 is kept only for the repeated-group test. **Test expectations changed on purpose:** the card in the existing tests; and in `sharedRunReadsLettersOcrTakesForDigits` "1234 1234" against "4123 4123 4123" counts 4, because one group still counts and only its repeats add nothing.
+- **Item 8:** the test `aValueAlreadyCoveredAtItsPlaceStaysCoveredAndIsNotAsked` is renamed to what it proves: `aCoveredAndAnAskedReadingOfOneCardAtOnePlaceMakeOneFindingAndTheCoverWins`.
+- **New tests:** `aRunThatIsOnlyARepeatedGroupStaysDropped`, `aSharedRunOfThreeStaysDropped`, and repeated-group checks in `sharedRunReadsLettersOcrTakesForDigits`.
+- **Results:** `mvn -o -q -Pdev-build -pl securedoc-application -am test -Dtest=Task0344ChecksumRunTest`: 12 tests, 0 failures. The first run had 1 failure: my own new line wrongly expected 0 for "1234 1234", corrected as above. `check-refs`: see the commit.

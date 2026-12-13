@@ -1397,8 +1397,15 @@ public final class VisionFindings {
         checksumRun = on;
     }
 
-    /** Task 0344: the shortest run of characters the page's words and the model's reading must share. */
+    /**
+     * Task 0344: the shortest run of characters the page's words and the model's reading must share, never counting a
+     * run that is only a repeated group ({@link #repeatedGroup}; C's review 13 Dec, item 7). Still 4: v6e-16's real page
+     * shares 4 with the model, so 6 would miss the bar the PoC passed (A, QUEUE-A 13 Dec).
+     */
     static final int SHARED_RUN = 4;
+
+    /** Task 0344: the longest group whose repeats alone never count as a shared run ("1111", "0000", "1212", "12341234"). */
+    static final int REPEATED_GROUP = 4;
 
     /**
      * Task 0344 (design chat 12 Dec 15:02, PoC 16:54 passed its bar; v6e-16, OCR read a card's "6011" as "GON"): a card or
@@ -1424,23 +1431,34 @@ public final class VisionFindings {
                 : new Decision(ReasonCode.STRONG_SHAPE_NO_LABEL.name(), null);
     }
 
-    /** Task 0344: the longest run of characters two readings share, letters OCR takes for digits read as those digits. */
+    /**
+     * Task 0344: the longest run of characters two readings share, letters OCR takes for digits read as those digits. A
+     * run that is only a repeated group of up to {@value #REPEATED_GROUP} characters ("1111 1111", "0000") says nothing
+     * about which value the model read, so it counts 0 (C's review 13 Dec, item 7). Every maximal shared run is looked
+     * at from each start; a run's prefix of a repeated group is a repeated group too, so the full run decides.
+     */
     static int sharedRun(String a, String b) {
         String x = runCharacters(a);
         String y = runCharacters(b);
         int best = 0;
-        int[] prev = new int[y.length() + 1];
-        for (int i = 1; i <= x.length(); i++) {
-            int[] cur = new int[y.length() + 1];
-            for (int j = 1; j <= y.length(); j++) {
-                if (x.charAt(i - 1) == y.charAt(j - 1)) {
-                    cur[j] = prev[j - 1] + 1;
-                    best = Math.max(best, cur[j]);
-                }
+        for (int i = 0; i < x.length(); i++) {
+            for (int j = 0; j < y.length(); j++) {
+                int n = 0;
+                while (i + n < x.length() && j + n < y.length() && x.charAt(i + n) == y.charAt(j + n)) n++;
+                if (n > best && !repeatedGroup(x.substring(i, i + n))) best = n;
             }
-            prev = cur;
         }
         return best;
+    }
+
+    /** Task 0344: the run is one group of up to {@value #REPEATED_GROUP} characters repeated ("1111", "121212"). */
+    static boolean repeatedGroup(String run) {
+        for (int g = 1; g <= REPEATED_GROUP && g < run.length(); g++) {
+            boolean repeats = true;
+            for (int k = g; k < run.length() && repeats; k++) repeats = run.charAt(k) == run.charAt(k - g);
+            if (repeats) return true;
+        }
+        return run.length() <= 1;
     }
 
     private static String runCharacters(String text) {

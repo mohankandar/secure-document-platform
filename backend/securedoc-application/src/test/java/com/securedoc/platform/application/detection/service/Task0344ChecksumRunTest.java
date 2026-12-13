@@ -56,20 +56,25 @@ class Task0344ChecksumRunTest {
      * the proposal (D1, SHAPE_NOT_VALID). A label the page does give sends the item to a person instead (0190's path).
      */
     private static PageText cardRow() {
+        return new Page().row(0.200, "GON", 0.200, "1488", 0.240, "0343", 0.280, "6467", 0.320).build();
+    }
+
+    /** C's review 13 Dec, item 7: the page's words share only a repeated group with the model's card. */
+    private static PageText repeatedRow() {
         return new Page().row(0.200, "GON", 0.200, "1111", 0.240, "1111", 0.280, "1111", 0.320).build();
     }
 
     @Test
     void switchedOffTheItemIsDroppedAsBefore() {
         VisionFindings.checksumRun(false);
-        assertTrue(vision(cardRow(), item(Kind.CREDIT_CARD_NUMBER, CARD_BOX, "4111 1111 1111 1111", "Credit Card #"))
+        assertTrue(vision(cardRow(), item(Kind.CREDIT_CARD_NUMBER, CARD_BOX, "4539 1488 0343 6467", "Credit Card #"))
                 .isEmpty());
     }
 
     @Test
     void aValidChecksumASharedRunAndItsOwnLabelCoverIt() {
         List<Candidate> card = vision(cardRow(),
-                item(Kind.CREDIT_CARD_NUMBER, CARD_BOX, "4111 1111 1111 1111", "(Credit Card #)"));
+                item(Kind.CREDIT_CARD_NUMBER, CARD_BOX, "4539 1488 0343 6467", "(Credit Card #)"));
         assertEquals(1, card.size());
         assertEquals(EntityType.CREDIT_CARD_NUMBER, card.get(0).type());
         assertNull(card.get(0).placement().reason(), "covered");
@@ -78,18 +83,19 @@ class Task0344ChecksumRunTest {
 
     @Test
     void withoutAnOwnLabelAPersonDecides() {
-        List<Candidate> card = vision(cardRow(), item(Kind.CREDIT_CARD_NUMBER, CARD_BOX, "4111 1111 1111 1111", null));
+        List<Candidate> card = vision(cardRow(), item(Kind.CREDIT_CARD_NUMBER, CARD_BOX, "4539 1488 0343 6467", null));
         assertEquals(1, card.size());
         assertEquals("STRONG_SHAPE_NO_LABEL", card.get(0).placement().reason());
     }
 
     @Test
-    void aValueAlreadyCoveredAtItsPlaceStaysCoveredAndIsNotAsked() {
-        // Design chat 20:55: 'already covered' through merge. Another reader's cover (first, as text findings are) and
-        // this rule's person item at the same place make one finding, covered.
+    void aCoveredAndAnAskedReadingOfOneCardAtOnePlaceMakeOneFindingAndTheCoverWins() {
+        // Design chat 20:55: 'already covered' through merge. Two outputs of this rule at the same place (one with its
+        // own label, covered; one without, asked) make one finding, covered (C's review 13 Dec, item 8: named for what
+        // it proves; merge keeps the covered placement whichever reader it came from).
         List<Candidate> covered = vision(cardRow(),
-                item(Kind.CREDIT_CARD_NUMBER, CARD_BOX, "4111 1111 1111 1111", "Credit Card #"));
-        List<Candidate> asked = vision(cardRow(), item(Kind.CREDIT_CARD_NUMBER, CARD_BOX, "4111 1111 1111 1111", null));
+                item(Kind.CREDIT_CARD_NUMBER, CARD_BOX, "4539 1488 0343 6467", "Credit Card #"));
+        List<Candidate> asked = vision(cardRow(), item(Kind.CREDIT_CARD_NUMBER, CARD_BOX, "4539 1488 0343 6467", null));
         assertEquals("STRONG_SHAPE_NO_LABEL", asked.get(0).placement().reason());
         List<Candidate> merged = VisionFindings.merge(covered, asked);
         assertEquals(1, merged.size());
@@ -98,7 +104,7 @@ class Task0344ChecksumRunTest {
 
     @Test
     void aFailedChecksumStaysDropped() {
-        assertTrue(vision(cardRow(), item(Kind.CREDIT_CARD_NUMBER, CARD_BOX, "4111 1111 1111 1112", "Credit Card #"))
+        assertTrue(vision(cardRow(), item(Kind.CREDIT_CARD_NUMBER, CARD_BOX, "4539 1488 0343 6468", "Credit Card #"))
                 .isEmpty(), "a must-not the model reads as a card but that fails Luhn is never covered");
     }
 
@@ -110,6 +116,22 @@ class Task0344ChecksumRunTest {
         List<String> on = reasons(vision(cardRow(), other));
         VisionFindings.checksumRun(false);
         assertEquals(reasons(vision(cardRow(), other)), on);
+    }
+
+    @Test
+    void aRunThatIsOnlyARepeatedGroupStaysDropped() {
+        // C's review 13 Dec, item 7: "1111 1111 1111" on the page and a Luhn-valid 4111 card from the model share only
+        // repeats of "1": no evidence the model read this value. Dropped, as with the switch off.
+        VisionPageResult.Item card = item(Kind.CREDIT_CARD_NUMBER, CARD_BOX, "4111 1111 1111 1111", "Credit Card #");
+        assertTrue(vision(repeatedRow(), card).isEmpty());
+    }
+
+    @Test
+    void aSharedRunOfThreeStaysDropped() {
+        PageText three = new Page().row(0.200, "ZZZZ", 0.200, "ZZZZ", 0.240, "ZZZZ", 0.280, "Z467", 0.320).build();
+        assertEquals(3, VisionFindings.sharedRun("ZZZZ ZZZZ ZZZZ Z467", "4539 1488 0343 6467"));
+        assertTrue(vision(three, item(Kind.CREDIT_CARD_NUMBER, CARD_BOX, "4539 1488 0343 6467", "Credit Card #"))
+                .isEmpty(), "a run of 3 is under the 4 asked for");
     }
 
     @Test
@@ -149,6 +171,10 @@ class Task0344ChecksumRunTest {
     void sharedRunReadsLettersOcrTakesForDigits() {
         assertEquals(11, VisionFindings.sharedRun("GON 8877 7474 7224", "6011 5877 7474 7224"), "v6e-16's card");
         assertEquals(8, VisionFindings.sharedRun("O1100001S", "011000015"), "O read as 0");
+        assertEquals(0, VisionFindings.sharedRun("GON 1111 1111 1111", "4111 1111 1111 1111"), "only repeats of 1");
+        assertEquals(4, VisionFindings.sharedRun("1234 1234", "4123 4123 4123"), "its repeats add nothing to one group");
+        assertTrue(VisionFindings.repeatedGroup("0000") && VisionFindings.repeatedGroup("121212"));
+        assertTrue(!VisionFindings.repeatedGroup("01100001") && !VisionFindings.repeatedGroup("87774747224"));
     }
 
     private static VisionPageResult.Item item(Kind kind, BoundingBox box, String text, String label) {
