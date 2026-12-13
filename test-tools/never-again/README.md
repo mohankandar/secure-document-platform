@@ -13,3 +13,11 @@ qualification run must pass. `qualify.mjs` runs the whole library as its first s
 
 Seeded on 11 Dec with the 29 leak traps (NA-0001 to NA-0014 from `traps.json`, NA-0015 to NA-0029 from
 `traps-ts1w.json`). `node --test` in this folder checks every case and that the seed matches the trap lists.
+
+Added 13 Dec (B, NOW item 2): **NA-0030 to NA-0033**, the four leaks of ts1w-b1 round 20261213-192415. They are:
+- NA-0030: a card number written sideways in a disclosure's margin;
+- NA-0031: a card number on a striped dot-matrix scan;
+- NA-0032: a foreign passport's date of birth written spaced ("dd mm yyyy");
+- NA-0033: a co-applicant's licence number written before its label.
+
+They go in ahead of their fixes, on purpose: they are the fixes' bar. The library fails on them until A's fixes hold them. The NA-0030 and NA-0031 boxes were drawn by eye from the page pictures (the key has no place for those two). The NA-0032 and NA-0033 boxes come from the key.

@@ -22,3 +22,18 @@ No other product's name or behaviour in code.
 - PowerShell parser on the 9 changed .ps1 files: no errors. `bash -n` on the 2 .sh files: OK.
 - Live check on a throwaway `postgres:16-alpine` container (`lv-b-vtest-pg`): `docker rm -f -v` removed its anonymous volume.
 - The scripts themselves were not run end to end: they need a built backend jar.
+
+## Follow-up 13 Dec 15:40: never-again cases for the four ts1w-b1 leaks (NOW 15:27, B item 2)
+
+**What changed.** `test-tools/never-again/cases/NA-0030` to `NA-0033` (expect HELD, python reading, the ts1w kinds) hold the four leaks of round 20261213-192415, as found in A's as-proposed scorecard:
+- the WV disclosure's sideways margin card (ts1w-48);
+- the SC disclosure's card on a striped dot-matrix scan (ts1w-05);
+- the foreign passport's spaced date of birth (ts1w-01);
+- the co-applicant's licence number before its label on the typed credit application (ts1w-33). A's first read said ts1w-09; the scorecard names ts1w-33.
+
+**Where the boxes come from.** The NA-0032 and NA-0033 boxes come from the key. The NA-0030 and NA-0031 boxes were drawn from the page pictures and checked on crops, because the key has no place for a sideways line or a card wrapped on a striped scan. `never-again.test.mjs` now checks the 29 seeded cases against the trap lists and the 4 new cases on their own. `README.md` and map 14 say so.
+
+**Run.**
+- `node --test` in `test-tools/never-again`: 4 of 4 pass.
+- Each case's page exists in `test-pdfs`.
+- The cases were not replayed yet: the GPU is in use. They are expected to fail until the fixes land; they are those fixes' bar.

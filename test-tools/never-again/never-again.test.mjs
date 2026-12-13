@@ -27,7 +27,9 @@ test('the lists: one per reading and kinds, each trap named by its case id', () 
 });
 
 test('the seeded library: the 29 leak traps, unique ids, made-up pages, no values, same places as the trap lists', () => {
-  const cases = loadCases(join(here, 'cases'));
+  const all = loadCases(join(here, 'cases'));
+  // NA-0001 to NA-0029 are the seed (the two trap lists); every case after them is a fixed leak added since.
+  const cases = all.filter((c) => Number(c.id.slice(3)) <= 29);
   assert.equal(cases.length, 29);
   const traps = ['traps.json', 'traps-ts1w.json'].flatMap((f) =>
     JSON.parse(readFileSync(join(here, '..', 'leak-traps', f), 'utf8')).traps);
@@ -35,4 +37,14 @@ test('the seeded library: the 29 leak traps, unique ids, made-up pages, no value
     traps.map((t) => `${t.pdf}#${t.page}#${t.box}`).sort());
   const lists = trapLists(cases);
   assert.deepEqual(lists.map((l) => [l.reading, l.list.traps.length]), [['python', 15], ['standard', 14]]);
+});
+
+test('the ts1w-b1 leaks of 13 Dec (round 20261213-192415) are cases: NA-0030 to NA-0033, python reading, working-set pages', () => {
+  const later = loadCases(join(here, 'cases')).filter((c) => Number(c.id.slice(3)) >= 30 && Number(c.id.slice(3)) <= 33);
+  assert.deepEqual(later.map((c) => c.id), ['NA-0030', 'NA-0031', 'NA-0032', 'NA-0033']);
+  for (const c of later) {
+    assert.equal(c.reading, 'python');
+    assert.match(c.page.pdf, /^watched-drops-ts1w\/ts1w-(01|05|33|48)-/);
+    assert.match(c.from, /20261213-192415/);
+  }
 });
