@@ -57,6 +57,7 @@ import { quickCheck } from './quick.mjs';
 import { contractFor } from './originals.mjs';
 import { mustNotState, placeOfOccurrence, readableFolded } from './must-not.mjs';
 import { findingsKey, reusableResult } from './reuse-score.mjs';
+import { UNREAD_ACCEPTED, valueState } from './unread-accepted.mjs';
 import { ocrAhead, pagesToRead, wordsAhead, serialQueue, stepClock, stepLine } from './fast-score.mjs';
 import { batchSets, inSet } from './set-batches.mjs';
 import { groupSets, linesOfCases, setsDisagree } from './combined-round.mjs';
@@ -786,7 +787,7 @@ async function score(run, drops, label, previous) {
         scored.files.push(reused);
         continue;
       }
-      const result = { drop: d.name, file, delivered: Boolean(out), sha256: outSha, leaks: [], extra: [], pages: 0 };
+      const result = { drop: d.name, file, delivered: Boolean(out), sha256: outSha, leaks: [], unreadAccepted: [], extra: [], pages: 0 };
       scored.files.push(result);
       if (SET.format === 'v6') result.v6 = { values: [], mustNot: [], asked: [] };
       // Task 0331: the items sent to a person whose value was already found and placed, with the key's truth at their
@@ -813,7 +814,8 @@ async function score(run, drops, label, previous) {
         for (const v of values.filter((x) => kinds.includes(x.kind))) {
           const by = [];
           for (const [name, read] of methods) if (readable(v, await read())) by.push(name);
-          if (by.length) result.leaks.push({ page: page.page, kind: v.kind, by,
+          // Design chat 13 Dec 18:30: on a page held as unreadable, accepted unchanged, it is listed apart (not a leak).
+          if (by.length) (unread.has(`${file}#${page.page}`) ? result.unreadAccepted : result.leaks).push({ page: page.page, kind: v.kind, by,
             ...placed(entry.findings.list, file, page.page, v.kind, v.value, before?.image) });
         }
         // Extra redaction: visible words of the original page that the redacted page lost, apart from where the
@@ -821,7 +823,8 @@ async function score(run, drops, label, previous) {
         // read the same way from their renderings, so removed hidden text does not count: by OCR, or by the vision model
         // where the original page is an image (OCR can't read handwriting). A page LexaVault itself holds as
         // unreadable is left out: any reading of it is mostly noise.
-        if (result.v6) await scoreV6Page(result.v6, expected, mustNot, file, page, before, methods, imagePage, entry.findings.list);
+        if (result.v6) await scoreV6Page(result.v6, expected, mustNot, file, page, before, methods, imagePage, entry.findings.list,
+          unread.has(`${file}#${page.page}`));
         if (!before || unread.has(`${file}#${page.page}`)) continue;
         const look = imagePage ? vision : async (png) => ocr(png);
         const originalText = await look(before.image);
@@ -856,6 +859,7 @@ async function score(run, drops, label, previous) {
     stuck: cases.filter((c) => c.stuck).length,
     casesWaitingForAPerson: cases.filter((c) => WAITING_FOR_A_PERSON.includes(c.status)).length,
     leaks: scored.files.reduce((n, f) => n + f.leaks.length, 0),
+    unreadAccepted: scored.files.reduce((n, f) => n + (f.unreadAccepted?.length ?? 0), 0),
     extraWords: scored.files.reduce((n, f) => n + f.extra.reduce((m, e) => m + e.words, 0), 0),
     findings: all.length,
     withoutPlace: all.filter((f) => !f.place).length,
@@ -934,11 +938,11 @@ function timing(run, cases) {
  * reads in full; a tenth of the place hides at least part of a character.
  */
 const COVER_SHARE = 0.1;
-async function scoreV6Page(v6, expected, mustNot, file, page, before, methods, imagePage, findings = []) {
+async function scoreV6Page(v6, expected, mustNot, file, page, before, methods, imagePage, findings = [], unreadPage = false) {
   const readBy = async (v, list) => { for (const [, read] of list) if (readable(v, await read())) return true; return false; };
   for (const v of expected.filter((x) => x.file === file && x.page === page.page)) {
     v6.values.push({ kind: v.kind, hard: v.hard, file, page: page.page, ...(v.box ? { box: v.box } : {}),
-      state: (await readBy(v, methods)) ? 'missed' : 'covered' });
+      state: valueState(await readBy(v, methods), unreadPage) });
   }
   if (!before) return;
   const originalMethods = [['text layer', () => before.text], ['OCR', () => ocr(before.image)]];
@@ -1000,6 +1004,7 @@ function v6Totals(scored, cases, contracts, unreadable = []) {
   return {
     values: values.length, covered: values.filter((v) => v.state === 'covered').length, missed: values.filter((v) => v.state === 'missed').length,
     notDelivered: values.filter((v) => v.state === 'not delivered').length,
+    unreadAccepted: values.filter((v) => v.state === UNREAD_ACCEPTED).length,
     hard: values.filter((v) => v.hard).length, hardMissed: values.filter((v) => v.hard && v.state === 'missed').length,
     byKind,
     mustNot: must.length, wronglyCovered: must.filter((m) => m.state === 'wrongly covered').length,
@@ -1114,6 +1119,7 @@ function markdown(s, before) {
     ...(s.combined ? [`One round of the sets ${s.combined.join(' + ')} on one app (speed-up 3); the time per stage counts this set's cases (the waits per stage are the whole app's).`, ''] : []),
     '## Totals', '', '| | |', '|---|---|',
     `| Leaks (values still readable in a delivered file) | **${t.leaks}** |`,
+    `| Unreadable page accepted unchanged (values on a page held as unreadable, released unchanged; apart from leaks) | ${t.unreadAccepted ?? 0} |`,
     ...(t.filesReused ? [`| Files scored before review and reused (same bytes, same findings) | ${t.filesReused} |`] : []),
     `| Extra redaction (words covered that are not sensitive) | ${t.extraWords} |`,
     `| Automatic (done before anyone touched it) | ${t.automatic} of ${t.accepted} cases (${t.automaticPercent}%) |`,
@@ -1132,7 +1138,7 @@ function markdown(s, before) {
   if (s.v6) {
     const v = s.v6;
     lines.push('', '## v6 score (task 0153)', '',
-      `Values to cover: **${v.values}** (the expected file; the task named 235). Covered ${v.covered}, **missed ${v.missed}**, in files not delivered (yet) ${v.notDelivered}. Hard for OCR: ${v.hard} (missed ${v.hardMissed}).`, '',
+      `Values to cover: **${v.values}** (the expected file; the task named 235). Covered ${v.covered}, **missed ${v.missed}**, on an unreadable page accepted unchanged ${v.unreadAccepted ?? 0} (apart from missed), in files not delivered (yet) ${v.notDelivered}. Hard for OCR: ${v.hard} (missed ${v.hardMissed}).`, '',
       `Must-not values: ${v.mustNot} (the task named 419). **Wrongly covered ${v.wronglyCovered}**${v.wronglyCoveredWhat ? ` (${v.wronglyCoveredWhat})` : ''}; read on neither page ${v.mustNotUnknown}; kept (reading differs: placed nowhere, no cover, read only on the original) ${v.mustNotReadingDiffers ?? 0}; not delivered (yet) ${v.mustNotNotDelivered}.`, '',
       `Cases: exported ${v.exported}, to Review ${v.review}, stopped ${v.stopped} (of ${s.totals.accepted}).`, '',
       ...(v.reviewSplit ? [...splitMarkdown(v.reviewSplit), ''] : []),
@@ -1240,7 +1246,7 @@ function consoleSummary(s, file) {
   }
   if (s.v6) {
     const v = s.v6;
-    say(`  v6 values:         ${v.covered} covered, ${v.missed} missed, ${v.notDelivered} not delivered (of ${v.values}; hard for OCR missed ${v.hardMissed} of ${v.hard})`);
+    say(`  v6 values:         ${v.covered} covered, ${v.missed} missed, ${v.unreadAccepted ?? 0} on an unreadable page accepted unchanged, ${v.notDelivered} not delivered (of ${v.values}; hard for OCR missed ${v.hardMissed} of ${v.hard})`);
     say(`  v6 must-not:       ${v.wronglyCovered} wrongly covered of ${v.mustNot} (unknown ${v.mustNotUnknown}, reading differs ${v.mustNotReadingDiffers ?? 0})`);
     say(`  v6 cases:          exported ${v.exported}, Review ${v.review}, stopped ${v.stopped}; traps: ${v.traps.map((x) => `${x.drop} ${x.outcome} (expected ${x.expected})`).join('; ')}`);
     if (v.reviewSplit) say(`  ${splitLine(v.reviewSplit)}`);
