@@ -304,4 +304,20 @@ class OperationsLogLinesTest {
                 mock(PipelineJobRepository.class)).startupSettingsLine();
         assertTrue(on.contains(" watchedFolderPerEntity=on "), on);
     }
+
+    /** Task 0345: the minutes a stage's work may wait with nobody taking it, processing/export, or each stage's. */
+    @Test
+    void task0345_theSettingsLineNamesTheStageGateMinutes() {
+        String byDefault = new OperationsLogLines(new MockEnvironment(), mock(PipelineJobRepository.class))
+                .startupSettingsLine();
+        assertTrue(byDefault.contains(" stageGateMinutes=10/15"), byDefault);
+        String set = new OperationsLogLines(new MockEnvironment()
+                .withProperty("securedoc.processing.stage-gate.not-taken-minutes.find", "5"), mock(PipelineJobRepository.class))
+                .startupSettingsLine();
+        assertTrue(set.contains(" stageGateMinutes=TEXT:10,"), set);
+        String wrong = new OperationsLogLines(new MockEnvironment()
+                .withProperty("securedoc.processing.stage-gate.not-taken-minutes", "0"), mock(PipelineJobRepository.class))
+                .startupSettingsLine();
+        assertTrue(wrong.contains(" stageGateMinutes=refused"), wrong);
+    }
 }
