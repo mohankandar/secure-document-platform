@@ -125,18 +125,25 @@ so 0336's CLERK jobs are not in it. A was told (QUEUE-C 18:47).
 
 ## Part 2 (to run)
 
-1. Build a throwaway database from `next`'s migrations, in C's own `lexavault-0307-pg` as a new database (never the
-   owner's containers). The 0311 5-million-case database no longer exists. Its tool,
+1. Build a throwaway database from `next`'s migrations, in a new throwaway container `lv-0346-pg` (Postgres 16 started
+   with `shared_preload_libraries=pg_stat_statements`, removed at the end; never the owner's containers). The 0311 5-million-case database no longer exists. Its tool,
    `test-tools/footprint-load/run.sh` on B's `feature/0311-case-footprint`, fills only the case footprint, so the
    core tables need their own filler: entities, cases, documents, jobs, findings and audit rows at a realistic ratio.
-2. EXPLAIN (ANALYZE, BUFFERS) on the hot paths, using the code's own SQL:
+2. Capture the real SQL. Several hot paths are JPA (the Cases list in `SpringDataDocumentPackageRepository`, review
+   tasks, column settings), so their SQL is not in the code as text. The throwaway server starts with
+   `pg_stat_statements`. The app (next's jar) runs against it, and its hot screens and calls are driven by API: the
+   Cases list and its filters, the Review queue (`JdbcReviewCaseQueue`), the case search by loan number
+   (`JdbcCasePrimaryIdentifierLookup`, `fld_value_search`), Support incidents (`JdbcSupportIncidentSearchRepository`),
+   Reports (`JpaOperationsReadAdapter`, `JdbcDailyReport`) and one intake. The statements with the highest total and
+   mean time are then EXPLAINed.
+3. EXPLAIN (ANALYZE, BUFFERS) on the hot paths, using the code's own SQL as well:
    - intake (the fingerprint and duplicate checks);
    - the staged-job claim (`CANDIDATE_SQL`);
    - case lookup by case field;
    - the Cases and Review lists;
    - the audit and footprint queries;
    - the daily report.
-3. Index use (`pg_stat_user_indexes`) after a run of those queries; the cost of the reporting triggers on an audit
+4. Index use (`pg_stat_user_indexes`) after a run of those queries; the cost of the reporting triggers on an audit
    insert; orphans for every relation in D.
-4. Constraints against the code's rules: status check lists against the enums; not-null against required fields.
-5. Retention and partitions: what is deleted by age, and whether its index fits.
+5. Constraints against the code's rules: status check lists against the enums; not-null against required fields.
+6. Retention and partitions: what is deleted by age, and whether its index fits.
