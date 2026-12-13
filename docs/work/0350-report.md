@@ -96,3 +96,32 @@ Maps: DETECTION-MAP §8 and the settings row, 14-build-ci-tools, REGISTER LV-270
 ## Keep 5 traced runs (owner 13 Dec 14:56)
 
 `KEEP_RUNS` is 5 (was 3); folders marked `keep` still stay. `trace-folder.test.mjs` now starts from six runs and expects the oldest unmarked one deleted (and 5 for Clear-Traces). `node --test trace-folder.test.mjs`: 4 of 4. Maps 14 and DETECTION-MAP say 5. No other product's name or behaviour in code.
+
+## 0356, the trace half: every proposal ends in a decision or a drop (design chat 13 Dec 15:00, batch 1 item 1)
+
+**What looked like a silent loss was not one.** ts1w-01's foreign passport, picture AI's DOB: the code dropped it with a record (`vision.dropped kind=DATE_OF_BIRTH dropReason=OTHER_LABEL`). The trace numbered the drop apart from its proposal, because PROPOSE took the model's characters while DECIDE took the page words in the box, and a GOVERNMENT_ID decided as a licence number changed kind. Its DROP line also carried no number. (Why it was dropped is the other half of 0356: a date written "DD MM YYYY" with spaces is no date to the own-label rule.)
+
+- `VisionFindings` records `vision.item` (index, the model's kind, characters, label, box) as it walks the answer. It is debug trace only; no decision changes.
+- `WorkerTraceText`:
+  - prints PROPOSE from it and keeps that number for the item's DECIDE and DROP;
+  - aliases the decided kind with the model's characters and the box words, so the merge's finding keeps the number too;
+  - counts a DROP as an outcome;
+  - writes **`LOST item=<n> worker=<w>`** for every proposal that ends with no decision and no drop.
+- Item numbers come from a counter (aliases leave no clash).
+
+**Test:** `eachAnsweredPictureItemKeepsOneNumberToItsDecisionOrDropAndALostOneIsNamed`, new.
+
+**Commands:** `mvn -o -q -Pdev-build -pl securedoc-api -am test "-Dtest=WorkerTraceTextTest,DebugTrace*Test,Task0350TraceCaseFolderTest,*Vision*Test,Task0344ChecksumRunTest"`: 65 tests, green once my new test's alias was fixed (it first failed on its own merge assertion: the alias used the box words only; now the model's characters too). Then `WorkerTraceTextTest` 9 of 9.
+
+| Test class | Tests |
+|---|---|
+| `WorkerTraceTextTest` | 9 |
+| `VisionModelAdapterTest` | 36 |
+| `VisionFindingsTest` | 15 |
+| `Task0184VisionOwnWordsTest` | 17 |
+| `VisionDetectionTest` | 11 |
+| `Task0195VisionPlacesTest` | 9 |
+| `FinalPatternCheckVisionTest` | 9 |
+| the other vision and debug classes | 2-6 each |
+
+No other product's name or behaviour in code.

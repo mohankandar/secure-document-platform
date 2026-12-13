@@ -200,6 +200,39 @@ class WorkerTraceTextTest {
         assertTrue(Files.exists(root.resolve("c1").resolve("b-p2.txt")), "the text is written either way");
     }
 
+    @Test
+    void eachAnsweredPictureItemKeepsOneNumberToItsDecisionOrDropAndALostOneIsNamed() {
+        List<Map<String, Object>> steps = new ArrayList<>();
+        steps.add(step("vision.request", "model", "vision-model", "status", 200, "rawAnswer", "{}"));
+        // the model says GOVERNMENT_ID; it is decided as a licence number, with other words in its box
+        steps.add(step("vision.item", "index", 0, "kind", "GOVERNMENT_ID", "text", "A1234567",
+                "labelWords", "No.", "checkLine", false, "box", List.of(0.35, 0.18, 0.1, 0.015)));
+        steps.add(step("vision.proposal", "kind", "DRIVERS_LICENSE_NUMBER", "box", List.of(0.346, 0.179, 0.108, 0.023),
+                "checkLine", false, "wordsInBox", "No. A1234567", "decision", "PERSON", "reason", "LABEL_NOT_RECOGNISED"));
+        // a date of birth dropped (ts1w-01, 13 Dec): its DROP line carries its number
+        steps.add(step("vision.item", "index", 1, "kind", "DATE_OF_BIRTH", "text", "19 10 1949",
+                "labelWords", "Date of birth", "checkLine", false, "box", List.of(0.35, 0.306, 0.1, 0.015)));
+        steps.add(step("vision.dropped", "kind", "DATE_OF_BIRTH", "dropReason", "OTHER_LABEL"));
+        steps.add(step("vision.proposal", "kind", "DATE_OF_BIRTH", "box", List.of(0.346, 0.302, 0.108, 0.023),
+                "checkLine", false, "wordsInBox", "19 10 1949", "decision", "DROP"));
+        // an item that ends with no decision and no drop
+        steps.add(step("vision.item", "index", 2, "kind", "SSN", "text", "533-85-8351", "checkLine", false,
+                "box", List.of(0.2, 0.5, 0.1, 0.015)));
+        steps.add(step("vision.decided", "items", List.of(DebugTrace.data("kind", "SSN", "text", "533-85-8351"))));
+        steps.add(step("finding", "kind", "DRIVERS_LICENSE_NUMBER", "value", "A1234567", "decision", "PERSON",
+                "detector", "vision:prompt", "box", List.of(0.346, 0.179, 0.108, 0.023)));
+        String text = WorkerTraceText.render(new WorkerTraceText.Run("r", "b"), "c", "f.pdf", 1, steps, List.of());
+        assertTrue(text.contains("PROPOSE item=1 worker=picture-ai kind=GOVERNMENT_ID"), text);
+        assertTrue(text.contains("DECIDE item=1 worker=picture-ai kind=DRIVERS_LICENSE_NUMBER"), text);
+        assertTrue(text.contains("DECIDE item=1 worker=merge kind=DRIVERS_LICENSE_NUMBER"), "the merge's finding too: " + text);
+        assertTrue(text.contains("PROPOSE item=2 worker=picture-ai kind=DATE_OF_BIRTH"), text);
+        assertTrue(text.contains("DROP item=2 worker=picture-ai kind=DATE_OF_BIRTH reason=OTHER_LABEL"), text);
+        assertTrue(text.contains("FINAL item=2 key=\"DATE_OF_BIRTH:19101949\" outcome=drop"), text);
+        assertTrue(text.contains("LOST item=3 worker=picture-ai"), text);
+        assertFalse(text.contains("LOST item=1") || text.contains("LOST item=2"), text);
+        assertEquals(1, text.split("PROPOSE item=3 ", -1).length - 1, "the kept list prints no second PROPOSE");
+    }
+
     private static byte[] png(int width, int height) throws Exception {
         java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
         javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(width, height,

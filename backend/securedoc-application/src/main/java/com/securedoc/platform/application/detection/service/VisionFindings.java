@@ -98,7 +98,18 @@ public final class VisionFindings {
         List<Candidate> found = new ArrayList<>();
         boolean boxNotValid = false;
         boolean notOnPage = false;
+        int index = 0;
         for (VisionPageResult.Item item : result.items()) {
+            // Task 0356 (design chat 13 Dec 15:00): each answered item opens its own lines in the worker trace, so its
+            // decision or drop below is told apart from the next item's (development debug trace only).
+            if (DebugTrace.on() && page != null) {
+                var b = item.box();
+                DebugTrace.record(page.pageNumber(), "vision.item", DebugTrace.data("index", index,
+                        "kind", item.kind() == null ? null : item.kind().name(), "text", item.text(),
+                        "labelWords", item.labelWords(), "checkLine", item.checkLine(),
+                        "box", b == null ? null : List.of(b.left(), b.top(), b.width(), b.height())));
+            }
+            index++;
             // Task 0222 (design chat 5 Dec 00:19; v6-16): an item whose box can't be built never stops the document.
             // It is left out, and its page goes to a person (one page check, its cause named).
             try {

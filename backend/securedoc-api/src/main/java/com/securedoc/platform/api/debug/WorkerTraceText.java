@@ -30,6 +30,7 @@ public final class WorkerTraceText {
     }
 
     private final Map<String, Integer> items = new LinkedHashMap<>();
+    private int numbered;
     private final StringBuilder out = new StringBuilder();
     private List<Map<String, Object>> pageWords = List.of();
 
@@ -106,11 +107,25 @@ public final class WorkerTraceText {
             }
         }
         section("picture-ai");
+        // Task 0356: with vision.item steps, each answered item is numbered once (by the model's kind and characters) and
+        // its decision or drop that follows keeps that number, whatever kind or box words it is decided with.
+        boolean answeredItems = steps.stream().anyMatch(s -> step(s).equals("vision.item"));
+        Integer current = null;
+        String currentText = null;
         for (Map<String, Object> s : steps) {
             String st = step(s);
             Map<String, Object> d = data(s);
             if (st.equals("vision.request")) {
                 answer("picture-ai", d);
+            } else if (st.equals("vision.item")) {
+                current = item(str(d.get("kind")), str(d.get("text")), boxOf(d.get("box")));
+                currentText = str(d.get("text"));
+                proposed.putIfAbsent(current, "picture-ai");
+                line("PROPOSE item=" + current + " worker=picture-ai kind=" + bare(d.get("kind")) + " text="
+                        + q(d.get("text")) + box(boxOf(d.get("box"))) + kv("label", q(d.get("labelWords")))
+                        + kv("checkLine", d.get("checkLine")));
+            } else if (st.equals("vision.decided") && answeredItems) {
+                current = null;
             } else if (st.equals("vision.decided")) {
                 for (Map<String, Object> v : maps(d.get("items"))) {
                     line("PROPOSE item=" + item(str(v.get("kind")), str(v.get("text")), boxOf(v.get("box")))
@@ -119,9 +134,15 @@ public final class WorkerTraceText {
                             + kv("checkLine", v.get("checkLine")));
                 }
             } else if (st.equals("vision.dropped")) {
-                line("DROP worker=picture-ai kind=" + bare(d.get("kind")) + " reason=" + bare(d.get("dropReason")));
+                line("DROP" + (current == null ? "" : " item=" + current) + " worker=picture-ai kind="
+                        + bare(d.get("kind")) + " reason=" + bare(d.get("dropReason")));
             } else if (st.equals("vision.proposal")) {
-                line("DECIDE item=" + item(str(d.get("kind")), str(d.get("wordsInBox")), boxOf(d.get("box")))
+                Integer n = current;
+                if (n != null) {
+                    alias(str(d.get("kind")), currentText, n);
+                    alias(str(d.get("kind")), str(d.get("wordsInBox")), n);
+                }
+                line("DECIDE item=" + (n != null ? n : item(str(d.get("kind")), str(d.get("wordsInBox")), boxOf(d.get("box"))))
                         + " worker=picture-ai kind=" + bare(d.get("kind")) + " text=" + q(d.get("wordsInBox"))
                         + box(boxOf(d.get("box"))) + " outcome=" + outcome(d.get("decision"))
                         + kv("label", q(d.get("labelWords"))));
@@ -153,9 +174,15 @@ public final class WorkerTraceText {
             }
         }
         section("final");
+        java.util.Set<Integer> written = new java.util.HashSet<>();
         for (Map.Entry<String, Integer> e : items.entrySet()) {
+            if (!written.add(e.getValue())) continue; // a second name of the same item (alias)
             String last = lastOutcome(e.getValue());
             line("FINAL item=" + e.getValue() + " key=" + q(e.getKey()) + " outcome=" + (last == null ? "none" : last));
+        }
+        // Task 0356 (design chat 13 Dec 15:00): every proposal ends in a decision or a drop; one that doesn't is named.
+        for (Map.Entry<Integer, String> p : proposed.entrySet()) {
+            if (lastOutcome(p.getKey()) == null) line("LOST item=" + p.getKey() + " worker=" + p.getValue());
         }
     }
 
@@ -262,10 +289,18 @@ public final class WorkerTraceText {
                 : box != null ? kind + "@" + box.stream().map(n -> String.format(Locale.ROOT, "%.2f",
                         ((Number) n).doubleValue())).reduce((a, b) -> a + "," + b).orElse("")
                 : kind + ":?";
-        return items.computeIfAbsent(key, k -> items.size() + 1);
+        return items.computeIfAbsent(key, k -> ++numbered);
     }
 
     private final Map<Integer, String> outcomes = new LinkedHashMap<>();
+    /** Task 0356: each proposed item and the worker that first proposed it. */
+    private final Map<Integer, String> proposed = new LinkedHashMap<>();
+
+    /** Task 0356: another name (kind and characters) for an item already numbered. */
+    private void alias(String kind, String text, int item) {
+        String letters = text == null ? "" : text.toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]", "");
+        if (!letters.isEmpty()) items.putIfAbsent(kind + ":" + letters, item);
+    }
 
     private String lastOutcome(int item) {
         return outcomes.get(item);
@@ -275,6 +310,10 @@ public final class WorkerTraceText {
         out.append(s).append('\n');
         java.util.regex.Matcher m = java.util.regex.Pattern.compile("^DECIDE item=(\\d+) .* outcome=(\\w+)").matcher(s);
         if (m.find()) outcomes.put(Integer.parseInt(m.group(1)), m.group(2));
+        java.util.regex.Matcher drop = java.util.regex.Pattern.compile("^DROP item=(\\d+) ").matcher(s);
+        if (drop.find()) outcomes.put(Integer.parseInt(drop.group(1)), "drop");
+        java.util.regex.Matcher proposal = java.util.regex.Pattern.compile("^PROPOSE item=(\\d+) worker=(\\S+)").matcher(s);
+        if (proposal.find()) proposed.putIfAbsent(Integer.parseInt(proposal.group(1)), proposal.group(2));
     }
 
     private void section(String name) {
