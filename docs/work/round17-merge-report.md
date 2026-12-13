@@ -2,9 +2,9 @@
 
 Date: 2026-12-13. Queue B. Not from a task file.
 - **The round's list:** the design chat, 12 Dec 19:12: C1/C2, 0339, 0338 (the owner said yes, 12 Dec 11:55), and 0331's test tools.
-- **The owner's merge word:** not given yet.
+- **The owner's merge word:** "Merge round 17" (13 Dec, about 10:50).
 
-Outcome: **proof done; waiting for the owner's merge word.**
+Outcome: **proof done; merged into `next` on the owner's word.**
 
 | What | Manager's vision ON (the merge column) | OFF (test run, beside it) |
 |---|---|---|
