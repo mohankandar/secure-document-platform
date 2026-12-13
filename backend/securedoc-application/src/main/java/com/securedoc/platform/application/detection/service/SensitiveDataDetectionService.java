@@ -254,6 +254,15 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
      * where the page's words show no valid shape is kept when the model's own characters pass the checksum and share a
      * run with the page's words; covered with an own label, a person's without ({@link VisionFindings#byChecksum}).
      */
+    /**
+     * Task 0368 ({@code securedoc.detection.near-label-after.enabled}, default off): a label after a value on its row is
+     * the value's only when it starts near it ({@code OwnLabelRule.nearLabelAfter}); a word far right heads another column.
+     */
+    public SensitiveDataDetectionService withNearLabelAfter(boolean on) {
+        com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.nearLabelAfter(on);
+        return this;
+    }
+
     public SensitiveDataDetectionService withChecksumRun(boolean on) {
         VisionFindings.checksumRun(on);
         return this;

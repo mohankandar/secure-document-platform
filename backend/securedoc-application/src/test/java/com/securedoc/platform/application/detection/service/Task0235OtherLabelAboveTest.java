@@ -69,7 +69,7 @@ class Task0235OtherLabelAboveTest {
     @Test
     void aRoutingShapeUnderAPassportCaptionIsThePassportsNumber() {
         // The red side: before 0235, a person (OTHER_LABEL_CLAIMS "Passport No").
-        assertEquals(Outcome.drop(), evaluate(EntityType.BANK_ROUTING_NUMBER, passport("Passport", "No.")));
+        assertEquals(Outcome.drop(com.securedoc.platform.application.detection.ownlabel.DropReason.OTHER_KINDS_CAPTION), evaluate(EntityType.BANK_ROUTING_NUMBER, passport("Passport", "No.")));
     }
 
     @Test

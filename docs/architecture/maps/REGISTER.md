@@ -3359,3 +3359,13 @@ Every suspect id from the maps and every review id is either in an entry above o
 - Cause and fix: the final check held the item with the model's own box, which may start left of the label or run on over a neighbouring value; confirmed, the whole box is covered. The held box is now cut back at its left and right edges past label words and, for an item with real characters, past confidently read words that share nothing with them (`OcrLabelBinding.heldBoxCut`, `SecondCheck.heldBox`); never into the value, never smaller than it (fail closed).
 - Proof: report 0265 (`Task0265HeldBoxCutTest` 4, 2 red on the old code).
 
+
+### LV-323
+
+**The labeller dropped a date of birth under its own "Date of Birth": the next column's header far right on its row ("Mobile") was read as a label after it; and the drop said no reason (ts1w-02 points contract, b1 rerun 215952)**
+
+- Severity: high (a leak as proposed: the value let go). Status: FIXED behind a switch (0368), off until its trial. Area: 01 detection (own-label rule).
+- Sources: A's read of the b1 rerun (QUEUE-A 13 Dec 17:33, the trace of round 215952), the design chat's tasks 0367/0368 (17:45), plan accepted 18:45.
+- Cause: `OwnLabelRule.afterOnRow` takes the first label word right of the value on its row, however far. "Mobile" stands 0.39 page widths right as the header of the phone below; it became the value's other label, nearer than "Date of Birth" on the line above, and `decide` dropped the weak-shape date. `Outcome.drop()` carried no reason, so the trace showed `reason=null`.
+- Fix: (1) behind `securedoc.detection.near-label-after.enabled`, a label after the value counts only within 3 of the value's heights past its right edge (`OwnLabelRule.farRight`). (2) every drop names a `DropReason` (fourth component of `Outcome`; a drop without one is refused).
+- Proof: report 0368 (`Task0368NearLabelAfterTest` 4, the main one red without the fix; PoC on 643 cases in `queue/docs/gap-poc/result.md`).

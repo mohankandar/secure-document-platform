@@ -729,7 +729,7 @@ final class OwnLabelRuleReader {
         // birth or a licence number.
         if (dateRole && (kind == EntityType.DATE_OF_BIRTH || kind == EntityType.DRIVERS_LICENSE_NUMBER)
                 && !outcome.dropped() && DateRole.hasRole(p.words(), ValuePlace.ofText(start, end))) {
-            outcome = Outcome.drop();
+            outcome = Outcome.drop(com.securedoc.platform.application.detection.ownlabel.DropReason.DATE_ROLE);
         }
         if (DebugTrace.on()) {
             // Task 0181: what the own-label rule saw (label, place, shape), in the development debug trace.
