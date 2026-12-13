@@ -74,6 +74,15 @@ public final class DetectionSettings {
     public static final String READING_ENGINE_DEFAULT = "STANDARD";
     public static final String READING_ENGINE_VALUE = "${" + READING_ENGINE + ":" + READING_ENGINE_DEFAULT + "}";
 
+    /**
+     * Task 0338 (owner 12 Dec 11:25): test runs only. False keeps the vision model off the finished file, and only while
+     * the licence is one for tests; any other licence reads as always, whatever this says.
+     */
+    public static final String FINAL_CHECK_VISION = "securedoc.test.final-check-vision.enabled";
+    public static final String FINAL_CHECK_VISION_DEFAULT = "true";
+    public static final String FINAL_CHECK_VISION_VALUE =
+            "${" + FINAL_CHECK_VISION + ":" + FINAL_CHECK_VISION_DEFAULT + "}";
+
     private DetectionSettings() {
     }
 }

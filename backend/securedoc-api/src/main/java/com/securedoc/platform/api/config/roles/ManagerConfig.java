@@ -75,7 +75,18 @@ public class ManagerConfig {
             boolean mrzOcrTolerant,
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.TURNED_LINE_COPIES_VALUE) boolean turnedLineCopies,
-            com.securedoc.platform.infrastructure.ocr.TesseractOcrProperties tesseract) {
+            com.securedoc.platform.infrastructure.ocr.TesseractOcrProperties tesseract,
+            // Task 0338 (owner 12 Dec 11:25): test runs only; honoured only under a licence for tests.
+            @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.settings.DetectionSettings.FINAL_CHECK_VISION_VALUE) boolean finalCheckVision) {
+        // Task 0338: with the property false and a licence for tests, the finished file is not read by the vision model
+        // (asked at each check, so a licence changed while running counts). Any other licence: read as always.
+        java.util.function.BooleanSupplier finalCheckVisionOff = finalCheckVisionOff(finalCheckVision, licence::testEnvironment);
+        if (!finalCheckVision) {
+            org.slf4j.LoggerFactory.getLogger(ManagerConfig.class).warn(
+                    "FINAL_CHECK_VISION_OFF_FOR_TESTS property={} honouredOnlyUnderALicenceForTests=true",
+                    com.securedoc.platform.application.settings.DetectionSettings.FINAL_CHECK_VISION);
+        }
         // Task 0083: the second check's vision prompt, for a finished file. Not a bean: Find must never get it.
         com.securedoc.platform.ai.analysis.VisionModelAdapter finishedFileVision =
                 new com.securedoc.platform.ai.analysis.VisionModelAdapter(ClerkConfig.visionLink(visionUrl, ai), visionModel,
@@ -111,6 +122,7 @@ public class ManagerConfig {
                         finishedFileVision)
                         // Task 0147 (D14, D15): the case's own field values are never a value left behind.
                         .withOwnCaseValues(caseOwnValues)
+                        .withVisionOffForTests(finalCheckVisionOff)
                         // Task 0228 (2): a vision item the standard reading has nowhere is placed on the platform's
                         // other reading of the finished page; its holds and rules stay the standard reading's.
                         .withPlatformReading(com.securedoc.platform.application.reading.ReadingEngine.of(readingEngine)))
@@ -118,7 +130,8 @@ public class ManagerConfig {
                 .withSecondCheck(new com.securedoc.platform.application.secondcheck.SecondCheck(textExtractionPort,
                         semanticAnalysisPort, pageImagePort, finishedFileVision)
                         // Task 0165 (0160 F46): on its text path too.
-                        .withOwnCaseValues(caseOwnValues))
+                        .withOwnCaseValues(caseOwnValues)
+                        .withVisionOffForTests(finalCheckVisionOff))
                 // Task 0119: the pages a person finished in Review are read from the audit trail.
                 .withPersonDecisions(auditQueryPort)
                 // Task 0228: the covered values are read with the reading Find used (logged once by the staged worker).
@@ -132,5 +145,11 @@ public class ManagerConfig {
                 // Task 0328 (R1/R3): a turned copy of a covered value, read as the final check reads, is covered too.
                 .withTurnedLines(turnedLineCopies
                         ? new com.securedoc.platform.infrastructure.redaction.TesseractTurnedLines(tesseract) : null);
+    }
+
+    /** Task 0338: off only while the property is false and the licence is one for tests, asked at each check. */
+    public static java.util.function.BooleanSupplier finalCheckVisionOff(boolean property,
+                                                                         java.util.function.BooleanSupplier licenceForTests) {
+        return () -> !property && licenceForTests.getAsBoolean();
     }
 }

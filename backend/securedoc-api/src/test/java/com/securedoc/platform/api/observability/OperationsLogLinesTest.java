@@ -153,6 +153,17 @@ class OperationsLogLinesTest {
     }
 
     @Test
+    void task0338_theSettingsLineNamesTheTestOnlyFinalCheckVisionSetting() {
+        String byDefault = new OperationsLogLines(new MockEnvironment(), mock(PipelineJobRepository.class))
+                .startupSettingsLine();
+        assertTrue(byDefault.contains(" finalCheckVision=on"), byDefault);
+        String off = new OperationsLogLines(new MockEnvironment()
+                .withProperty("securedoc.test.final-check-vision.enabled", "false"), mock(PipelineJobRepository.class))
+                .startupSettingsLine();
+        assertTrue(off.contains(" finalCheckVision=off-for-tests"), off);
+    }
+
+    @Test
     void task0328_theSettingsLineNamesTheTurnedLineCopiesSwitch() {
         String byDefault = new OperationsLogLines(new MockEnvironment(), mock(PipelineJobRepository.class))
                 .startupSettingsLine();

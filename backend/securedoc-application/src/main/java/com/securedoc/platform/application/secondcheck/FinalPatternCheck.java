@@ -65,6 +65,20 @@ public final class FinalPatternCheck {
         this.patterns = Objects.requireNonNull(patterns);
     }
 
+
+    /**
+     * Task 0338 (owner 12 Dec 11:25, test runs only): true while the vision model must not read the finished file, to
+     * measure the first check alone. Wired from {@code securedoc.test.final-check-vision.enabled=false} and only under a
+     * licence for tests; never false in a product's default. Everything else of the check runs as before.
+     */
+    private java.util.function.BooleanSupplier visionOffForTests = () -> false;
+
+    /** Task 0338: the vision model reads nothing of the finished file while {@code off} says so (tests only). */
+    public FinalPatternCheck withVisionOffForTests(java.util.function.BooleanSupplier off) {
+        this.visionOffForTests = Objects.requireNonNull(off);
+        return this;
+    }
+
     /** Task 0103: null where vision is not wired. */
     private com.securedoc.platform.application.port.out.PageRouteRepository routes;
     private com.securedoc.platform.application.port.out.PageImagePort images;
@@ -317,7 +331,7 @@ public final class FinalPatternCheck {
                 throw new IllegalStateException("The finished file could not be read for the final check");
             }
             found.addAll(search(read, policy, targets, dismissed, kept, own, Reader.OCR_RULES));
-            boolean vision = this.vision != null && policy.vision().enabled();
+            boolean vision = this.vision != null && policy.vision().enabled() && !visionOffForTests.getAsBoolean();
             // Task 0232 (design chat 5 Dec 22:33): with the Python reading on, every page read again is read with it too,
             // and its rules hold what either reading finds left readable (a value held twice at one place is held once).
             // Never fewer holds than the standard reading alone: its holds above stand whatever this reading says.

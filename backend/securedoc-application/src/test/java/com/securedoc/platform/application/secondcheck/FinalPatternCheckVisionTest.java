@@ -53,6 +53,7 @@ class FinalPatternCheckVisionTest {
             List.of(new VisionPageResult.Item(VisionPageResult.Kind.DATE_OF_BIRTH, DOB_PLACE)), false);
     private boolean dobCovered;
     private VisionModelPort model;
+    private boolean visionOffForTests;
 
     @Test
     void aDateOfBirthOcrMisreadOnAPicturePageHoldsTheFile() {
@@ -155,6 +156,18 @@ class FinalPatternCheckVisionTest {
         assertEquals(List.of(), asked);
     }
 
+    @Test
+    void task0338TheTestOnlySwitchKeepsTheModelOffTheFinishedFileAndTheOcrReReadStays() {
+        visionOffForTests = true;
+        FinalPatternCheck.Result result = check(policy(true));
+        assertEquals(List.of(), asked, "the vision model is not asked");
+        assertTrue(result.pagesToCheck().isEmpty(), "what only the model would have seen is not held");
+        assertEquals(1, result.pagesReread(), "the picture page is still read again by OCR");
+        visionOffForTests = false;
+        check(policy(true));
+        assertEquals(List.of(1), asked, "the switch read at each check: back on, asked again");
+    }
+
     // ------------------------------------------------------------------------------------------------- wiring
 
     private FinalPatternCheck.Result check(TenantRedactionPolicy policy) {
@@ -178,6 +191,7 @@ class FinalPatternCheckVisionTest {
             return answer;
         };
         return new FinalPatternCheck(reading, nothing).withVision(routes, images, asking)
+                .withVisionOffForTests(() -> visionOffForTests)
                 .run(tenant, document, policy, () -> InputStream.nullInputStream(), List.of(), List.of(), List.of());
     }
 
