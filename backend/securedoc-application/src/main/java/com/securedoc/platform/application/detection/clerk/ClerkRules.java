@@ -83,7 +83,7 @@ public final class ClerkRules {
             // 13 Dec (design chat 15:00, keep trial): a kind word that is no sensitive kind counts as not sensitive only
             // when it names a known non-sensitive thing (a reference, a confirmation, a file number, ...). Any other word,
             // "TIN" before it was learnt, "date", "number", goes to a person (fail closed).
-            if (k == null && !notSensitiveThing(word)) return person("KIND_NOT_RECOGNISED");
+            if (k == null && !notSensitiveThing(word, kindsOn)) return person("KIND_NOT_RECOGNISED");
             if (k == null) continue;
             allNotSensitive = false;
             if (named == null) named = k;
@@ -170,6 +170,8 @@ public final class ClerkRules {
         if (k.matches(".*(account|iban).*")) return EntityType.BANK_ACCOUNT_NUMBER;
         if (k.contains("score")) return EntityType.CREDIT_SCORE;
         if (k.equals("pin")) return EntityType.PIN;
+        // C's second look (13 Dec 15:47): a medical record number names the catalog's kind.
+        if (k.matches(".*(medicalrecord|mrn|patientid).*")) return EntityType.MEDICAL_RECORD;
         return null;
     }
 
@@ -187,9 +189,22 @@ public final class ClerkRules {
             "folio", "serial", "model", "terminal", "approval", "store", "check", "cheque", "claim", "unit",
             "lot", "parcel", "escrow", "closing", "plan", "group", "page", "year");
 
+    /**
+     * C's second look (13 Dec 15:47): keep words that name a kind of our own catalog, or its close neighbour, count as
+     * non-sensitive only while the entity has that kind off (a phone number is a keep only where phones are not covered).
+     */
+    static final java.util.Map<String, EntityType> KEEP_ONLY_WHILE_OFF = java.util.Map.ofEntries(
+            java.util.Map.entry("phone", EntityType.PHONE_NUMBER), java.util.Map.entry("telephone", EntityType.PHONE_NUMBER),
+            java.util.Map.entry("fax", EntityType.PHONE_NUMBER), java.util.Map.entry("zip", EntityType.ADDRESS),
+            java.util.Map.entry("postal", EntityType.ADDRESS), java.util.Map.entry("member", EntityType.MEDICAL_RECORD),
+            java.util.Map.entry("membership", EntityType.MEDICAL_RECORD), java.util.Map.entry("plan", EntityType.MEDICAL_RECORD),
+            java.util.Map.entry("group", EntityType.MEDICAL_RECORD), java.util.Map.entry("claim", EntityType.MEDICAL_RECORD),
+            java.util.Map.entry("policy", EntityType.MEDICAL_RECORD));
+
     /** 13 Dec: the clerk's kind word names a known non-sensitive thing (and no sensitive kind, which is asked first). */
-    static boolean notSensitiveThing(String word) {
-        return words(word).stream().anyMatch(NOT_SENSITIVE_THINGS::contains);
+    static boolean notSensitiveThing(String word, Set<EntityType> kindsOn) {
+        return words(word).stream().anyMatch(w -> NOT_SENSITIVE_THINGS.contains(w)
+                && (!KEEP_ONLY_WHILE_OFF.containsKey(w) || kindsOn == null || !kindsOn.contains(KEEP_ONLY_WHILE_OFF.get(w))));
     }
 
     /** Text offsets when both places have them, else boxes: half of either inside the other. */

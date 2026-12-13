@@ -235,3 +235,11 @@ The clerk answered "not_sensitive", as its prompt asks, only once per run.
 **Bar (unchanged):** 0 true values kept on every set and trap; checked on the next traced runs.
 
 No other product's name or behaviour in code.
+
+## Keep words that name a kind the entity covers (C's second look, 13 Dec 15:47)
+
+- **The problem:** several keep words name kinds in our own catalog, or a close neighbour: phone, telephone and fax (PHONE_NUMBER); zip and postal (part of ADDRESS); member, membership, plan, group, claim and policy (health-plan numbers, close to MEDICAL_RECORD). For an entity with that kind on, the clerk's "phone number" still kept the value.
+- **The fix:** each of these words counts as non-sensitive only while the entity has its kind off (`ClerkRules.KEEP_ONLY_WHILE_OFF`). When the kind is on, the answer goes to a person (`KIND_NOT_RECOGNISED`). "Medical record", "MRN" and "patient id" now name MEDICAL_RECORD.
+- **What stays the same:** entities without those kinds keep exactly as before, so the keep trial's numbers on the v6 and ts1w sets do not change.
+- **Test:** `ClerkRulesTest.aKeepWordThatNamesAKindTheEntityHasOnIsNoKeep`.
+- **Command:** `mvn -o -q -Pdev-build -pl securedoc-api -am test "-Dtest=Clerk*Test" -Dsurefire.failIfNoSpecifiedTests=false`. Exit 0: 38 tests in 6 classes. ClerkRulesTest has 18 tests.

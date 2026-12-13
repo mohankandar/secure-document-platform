@@ -112,6 +112,26 @@ class ClerkRulesTest {
     }
 
     @Test
+    void aKeepWordThatNamesAKindTheEntityHasOnIsNoKeep() {
+        // C's second look (13 Dec 15:47): "phone number" keeps only where phones are not covered; likewise a member or
+        // plan number where medical records are, and a zip code where addresses are.
+        assertEquals(Outcome.KEEP, decide("Reference No. 412-55-7531", "412-55-7531", EntityType.SSN,
+                "phone number", V6_ON).outcome(), "phones off: kept as before");
+        java.util.Set<EntityType> phonesOn = java.util.EnumSet.copyOf(V6_ON);
+        phonesOn.add(EntityType.PHONE_NUMBER);
+        Decision phone = decide("Reference No. 412-55-7531", "412-55-7531", EntityType.SSN, "phone number", phonesOn);
+        assertEquals(new Decision(Outcome.PERSON, null, "KIND_NOT_RECOGNISED"), phone);
+        java.util.Set<EntityType> medicalOn = java.util.EnumSet.copyOf(V6_ON);
+        medicalOn.add(EntityType.MEDICAL_RECORD);
+        assertEquals(Outcome.PERSON, decide("Reference No. 412-55-7531", "412-55-7531", EntityType.SSN,
+                "member id", medicalOn).outcome());
+        assertEquals(Outcome.KEEP, decide("Reference No. 412-55-7531", "412-55-7531", EntityType.SSN,
+                "confirmation number", medicalOn).outcome(), "other keep words unchanged");
+        assertEquals(EntityType.MEDICAL_RECORD, ClerkRules.kindOf("medical record number"));
+        assertEquals(EntityType.MEDICAL_RECORD, ClerkRules.kindOf("MRN"));
+    }
+
+    @Test
     @DisplayName("Not sensitive, and another label claims the value: kept, OTHER_LABEL")
     void otherLabelKeeps() {
         Decision d = decide("Reference No. 412-55-7531", "412-55-7531", EntityType.SSN, "not_sensitive", V6_ON);
