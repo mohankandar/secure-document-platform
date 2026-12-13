@@ -56,8 +56,62 @@ Plan: `docs/work/0336-clerk-integration-plan.md`. Design chat OK 12 Dec 10:12, w
   - **Changed test (another task's, accepted by the design chat 13:20):** the exact-equality assert is now two `containsAll` asserts, so the zone settings the redaction and detection read must still be the same; the clerk's read is allowed beside them.
   - Rerun `mvn -o -Pdev-build -pl securedoc-api -am test -Dtest=Task0327bOneZoneDefaultTest`: **2/2**, BUILD SUCCESS.
 
-## Proof (step 5): to come
+## Defect found by the first proof round, fixed (`b6ac0657`)
 
-qualify.mjs on ts1w, fs1w, v6d, v6 and v6e, plus both trap sets, with the switch on vs off. The bar: 0 leaks, 0 wrong covers, traps held, found-but-asked reduced, time stated. Results in the owner's standard block per set.
+- **Round `20261212-203101`:** the CLERK job for v6e-09 stayed READY and was never claimed. No clerk worker threads were left.
+- **Cause:** `ProcessingCapacity.bulkTurn` threw a NullPointerException for CLERK, a stage that has no capacity settings. The call sat outside the worker's try block, so the exception killed both clerk threads.
+- **Fix:** the clerk's fixed workers never ask the capacity. A failing Bulk turn for any stage is logged, and the worker looks again instead of dying.
+- **Test:** `ClerkWorkersWithCapacityTest` (2 tests). It was red without the fix (2 failures) and is green with it. The targeted run of `api.processing.*Test`, `StagedPipelinePostgresTest` and `OperationsLogLinesTest` passed: 89 tests, 0 failures.
+- **Follow-up (design chat 16:50, not built in 0336):** a case waiting at the clerk gate with no live worker must never wait silently. After N minutes it should raise a health line or an LV code, so IT sees it. I propose this as its own small task.
+
+## Second defect, found by proof round (b): a case's second CLERK job was dropped (fix in 124-02)
+
+- **What:** a CLERK job belongs to one document, but the job identity index (changelog 080) keyed the document only for TEXT, FIND, VISION and REDACT. The insert is `ON CONFLICT DO NOTHING`, so a case's second and later CLERK jobs were dropped silently.
+- **Measured on ts1w `20261212-231457`:** 234 documents in 60 cases had items for the clerk, but only 60 CLERK jobs were made (one per case). 174 documents never reached the clerk. Their items stayed with a person, so this is fail-closed, but the clerk was under-measured.
+- **Fix:** change set 124-02 makes CLERK a per-document stage in `ux_pipeline_jobs_identity`, `idx_pipeline_jobs_stage_package` (C's note, 18:47) and `ck_pipeline_jobs_stage_document`. The design chat accepted it at 19:50, within the owner's 11:10 yes.
+- **Test:** `StagedPipelinePostgresTest.everyDocumentWithAnItemForAPersonGetsItsOwnClerkJobAndTheGateWaitsForAll` (three documents in one case). The 6 migration tests that roll back past 118 count one more change set.
+
+## The clerk keeps nothing (design chat 12 Dec 20:55)
+
+- `ClerkService.apply`: a clerk keep changes nothing. The item stays with a person, and the keep is logged as a hint (`CLERK_KEEP_HINT finding= kind= why=`, codes only). `CLERK_DECIDED` says `keepHints=`.
+- A keep may come back only after its own PoC, with the bar set beforehand: 0 true values kept on v6d, v6, v6e, ts1w, fs1w and every trap.
+- **Changed test, said plainly:** `ClerkServiceTest.questionsDecideApply` expected a keep to dismiss the item. It now expects the item still DETECTED and asked.
+- **New test:** `coOwnersSsnIsNeverKept`, shaped like ts1w-43: with three different answers, the co-owner's SSN ends covered or asked. It passed before the change as well, so it is a guard, not the red test. The red test is `questionsDecideApply`.
+- **The gap with 0329d (asked by the design chat):** 0329d asked about this same item, and the clerk answered "social security number" ("SSN#"), so it was covered. In the product the answer named another kind. The difference lies in what the product asks (one reading; OCR lost "SSN#" and the value on that row) or in vision varying between runs, not in the rules. To be shown by a one-document replay that saves both questions.
+
+## Commands and results for the two fixes (13 Dec, after B's night)
+
+- **Red** (the fixes set aside, the committed versions put back), with the throwaway Postgres `lexavault-0336-pg`:
+  - `mvn -o -q -Pdev-build -pl securedoc-api -am test -Dtest='ClerkServiceTest,StagedPipelinePostgresTest#everyDocumentWithAnItemForAPersonGetsItsOwnClerkJobAndTheGateWaitsForAll'` gives `questionsDecideApply`: expected DETECTED, but it was DISMISSED.
+  - With `-Dmaven.test.failure.ignore=true`, the per-document test reports "one CLERK job per document": expected 3, but it was 1.
+- **Green** (fixes back): `mvn -o -Pdev-build -pl securedoc-api -am test -Dtest='Clerk*Test,SuspectListTest,StagedPipelinePostgresTest,JdbcPipelineJobRepositoryPostgresTest,OperationsLogLinesTest,*MigrationPostgresTest,JdbcClaimLockAndQueueOrderPostgresTest,SearchableRedactedPagesSettingPostgresTest,Task0327bOneZoneDefaultTest,com.securedoc.platform.api.processing.*Test'`:
+  - application 31, infrastructure 48 (the 6 migration tests with one more change set), API 102. **BUILD SUCCESS, 0 failures.**
+- `scripts/Update-LexaVault-DataDictionary.sh`: only the two `pipeline_jobs` index lines changed. Every table and column has a comment.
+- `python docs/architecture/maps/check-refs.py .`: 0 broken. No product names in the added lines.
+- **Still to come before the PR:** the full backend verify, and the morning rounds on the fixed jar (fs1w, then ts1w/fs1w and the v6 sets with the manager's vision OFF).
+
+## Proof (step 5)
+
+All rounds: proof jar `4269d5a0` (0336 with the worker fix, plus 0331's tools), python reading, a fresh database, clerk on (`clerk=on clerkProfile=clerk-profile-1` checked in STARTUP_SETTINGS), and the manager's vision ON. The manager-vision-OFF column and fs1w run in the morning on the jar with 124-02.
+
+| Set (round) | Leaks before · as proposed | Wrong covers before · as proposed | Covered before · as proposed | Review system / true | Stopped (IT) | First check alone | With final check |
+|---|---|---|---|---|---|---|---|
+| v6d (`20261212-215708`) | 0 · 0 | 0 · 0 of 440 | 183 / 207 · 207 | 3 / 0 of 30 | 0 | Review 1 | Review 3; caught 2 items, 2 cases to Review alone |
+| v6 (same round) | 0 · 0 | 0 · 0 of 443 | 172 / 211 · 211 | 5 / 0 of 30 | 0 | Review 1 | Review 5; caught 5 items, 4 cases to Review alone |
+| v6e (same round) | 0 · 0 | 0 · 0 of 449 | 172 / 198 · 198 | 3 / 0 of 30 | 0 | Review 1 | Review 3; caught 2 items, 2 cases to Review alone |
+| ts1w (`20261212-231457`) | 0 · 28 | 1 · 91 of 2,312 | 14 / 1,207 · 824 | 47 / 0 of 60 | 12 (17 as proposed) | Review 47 | Review 47; caught 45 items, 0 cases to Review alone |
+
+- The misses of the first check alone are measured only with the manager's vision off (morning).
+- **v6 sets:** across 90 cases the clerk was asked once (2 items, v6e-11's card authorisation) and decided neither. The other 9 items for a person were all the manager's, which the clerk never sees.
+- **ts1w, against B's round-15 ts1w (no clerk):** as proposed 28 vs 28 leaks and 91 vs 108 wrong covers; Review 47 vs 48; found-but-asked 240 vs 261; stopped 17 vs 16.
+- **ts1w, what the clerk did** (59 jobs, under-measured, see above): asked 67 items, **covered 0, kept 23** (all SSN), **left 44** for a person.
+- **The one wrong cover before review** (a signing date as DOB) came from the first check's confidence policy, not the clerk.
+
+### The clerk caused one leak (ts1w)
+
+- Of its 23 keeps, 16 were delivered. 15 are right (control documents and a points contract); 7 were in stopped cases and were not scored.
+- **1 is a leak:** ts1w-43 `730161792329-04-ts-purchase.pdf` p1, the co-owner's SSN after "SSN#". The clerk kept it as claimed by another label (`AUTO:CLERK_OTHER_LABEL`).
+- Without the clerk the item goes to a person, and the as-proposed stand-in covers it. A kept item is not asked, so a person would not see it either.
+- **0336 was not mergeable as it stood.** The design chat decided at 20:55: the clerk may cover, never keep (built, see above).
 
 No other product's name or behaviour in code.

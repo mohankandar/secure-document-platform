@@ -27,7 +27,8 @@ import java.util.TreeSet;
  *   <li>{@link #questions}: the items the product would ask a person about ({@link #asked}), and per page the suspect
  *       list with their ids marked;</li>
  *   <li>{@link #decide}: each item decided by {@link ClerkRules} from its page's reply; {@link #apply} confirms a cover
- *       and dismisses a keep, each with the clerk's proof as the rule ({@code AUTO:CLERK_<proof>}).</li>
+ *       with the clerk's proof as the rule ({@code AUTO:CLERK_<proof>}). A keep is a hint only: the item stays with a
+ *       person (design chat 12 Dec 20:55, after the clerk kept a true SSN in proof round 20261212-231457).</li>
  * </ol>
  * Never touches a finding that is not asked: a confirmed cover, a page to check, a finding with no box or no reason
  * for a person are left as they are, and an item the rules leave with a person is unchanged.
@@ -42,9 +43,11 @@ public final class ClerkService {
     public record PageQuestion(int page, List<Suspect> suspects, Set<Integer> asked) {
     }
 
-    /** Counts for the log line, never a value. */
+    /** Counts for the log line, never a value. {@code kept}: the clerk said keep; a hint only, the item stays asked. */
     public record Counts(int asked, int covered, int kept, int person) {
     }
+
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(ClerkService.class);
 
     private ClerkService() {
     }
@@ -111,8 +114,10 @@ public final class ClerkService {
     }
 
     /**
-     * Applies the decisions to the findings given (re-read in the caller's transaction): a cover confirms, a keep
-     * dismisses, each only while the finding is still DETECTED; a person changes nothing.
+     * Applies the decisions to the findings given (re-read in the caller's transaction): a cover confirms, only while the
+     * finding is still DETECTED. A keep changes nothing (design chat 12 Dec 20:55: the clerk may cover, never keep,
+     * until keeps pass their own PoC): the item stays with a person and the keep is logged as a hint
+     * ({@code CLERK_KEEP_HINT}, codes only). A person changes nothing.
      */
     public static Counts apply(List<Finding> findings, Map<String, Decision> decisions) {
         int covered = 0, kept = 0, person = 0, asked = 0;
@@ -128,7 +133,7 @@ public final class ClerkService {
                 f.confirmAutomatically("CLERK_" + d.why(), "Covered by the clerk with our proof: " + d.why());
                 covered++;
             } else {
-                f.dismissAutomatically("CLERK_" + d.why(), "Kept by the clerk with our proof: " + d.why());
+                log.info("CLERK_KEEP_HINT finding={} kind={} why={}", f.id().value(), f.entityType(), d.why());
                 kept++;
             }
         }

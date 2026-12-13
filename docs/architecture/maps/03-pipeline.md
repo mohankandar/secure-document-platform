@@ -91,7 +91,7 @@ Paths are relative to `/tmp/sdp`. Short prefixes used below:
 - Workers: `StageJobWorkers` starts a fixed pool of `CLERK_WORKERS` (2) only when the clerk is on (`submitFixed`, not driven by the capacity settings); its turns never ask the capacity (no Bulk turn: the capacity has no number for the clerk, and asking it killed both workers in proof round `20261212-203101`). In every stage the Bulk turn is asked inside the turn's try, so a failure there is logged `STAGE_WORKER_FAILED` and the worker looks again. Test: `ClerkWorkersWithCapacityTest`.
 - The case gate waits while any CLERK job of the case is open (`decide`, after the reading/finding check). Processing stage shown: SENSITIVE_DETECTION.
 - Not shown in the queue view's stage order, PIPELINE_STATUS's stage counts or the capacity settings; the lease adapter's and trial report's stage lists also leave it out (as VISION: a case with a CLERK job always has TEXT and FIND jobs).
-- Changelog 124 adds 'CLERK' to `ck_pipeline_jobs_stage` (database map).
+- Changelog 124 adds 'CLERK' to `ck_pipeline_jobs_stage` (124-01), and makes CLERK a per-document stage in `ux_pipeline_jobs_identity`, `idx_pipeline_jobs_stage_package` and `ck_pipeline_jobs_stage_document` (124-02). Before 124-02 a case's second CLERK job met the identity index and was dropped (`ON CONFLICT DO NOTHING`): proof round `20261212-231457`. See the database map.
 
 ### Flow C: the case gate (Review / approval / export)
 1. `gate` `APP/.../StagedProcessingService.java:872`: new transaction, `lockCaseGate` (`pg_advisory_xact_lock` `INF/pipeline/JdbcPipelineJobRepository.java:546-551`), `decide` `StagedProcessingService.java:922`.

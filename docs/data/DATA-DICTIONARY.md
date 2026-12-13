@@ -1643,9 +1643,9 @@ Queue of staged pipeline jobs (TEXT, FIND, VISION, CLERK, REDACT, EXPORT, SPLIT_
   - `idx_pipeline_jobs_recent_failures`: `btree (tenant_id, destination_id, last_failed_at) WHERE (last_failed_at IS NOT NULL)`
   - `idx_pipeline_jobs_running`: `btree (destination_id, claim_until) WHERE ((status)::text = 'RUNNING'::text)`
   - `idx_pipeline_jobs_running_tenant`: `btree (tenant_id, destination_id) WHERE ((status)::text = 'RUNNING'::text)`
-  - `idx_pipeline_jobs_stage_package`: `btree (package_id) WHERE ((stage)::text = ANY ((ARRAY['TEXT'::character varying, 'FIND'::character varying, 'VISION'::character varying, 'REDACT'::character varying])::text[]))`
+  - `idx_pipeline_jobs_stage_package`: `btree (package_id) WHERE ((stage)::text = ANY ((ARRAY['TEXT'::character varying, 'FIND'::character varying, 'VISION'::character varying, 'CLERK'::character varying, 'REDACT'::character varying])::text[]))`
   - `idx_pipeline_jobs_tenant_status`: `btree (tenant_id, status, updated_at)`
-  - `ux_pipeline_jobs_identity` (unique): `btree (tenant_id, stage, package_id, export_cycle, COALESCE( CASE     WHEN ((stage)::text = ANY ((ARRAY['TEXT'::character varying, 'FIND'::character varying, 'VISION'::character varying, 'REDACT'::character varying])::text[])) THEN document_id     ELSE NULL::uuid END, '00000000-0000-0000-0000-000000000000'::uuid), COALESCE(page_from, 0), COALESCE(destination_id, '00000000-0000-0000-0000-000000000000'::uuid), COALESCE(item_id, '00000000-0000-0000-0000-000000000000'::uuid))`
+  - `ux_pipeline_jobs_identity` (unique): `btree (tenant_id, stage, package_id, export_cycle, COALESCE( CASE     WHEN ((stage)::text = ANY ((ARRAY['TEXT'::character varying, 'FIND'::character varying, 'VISION'::character varying, 'CLERK'::character varying, 'REDACT'::character varying])::text[])) THEN document_id     ELSE NULL::uuid END, '00000000-0000-0000-0000-000000000000'::uuid), COALESCE(page_from, 0), COALESCE(destination_id, '00000000-0000-0000-0000-000000000000'::uuid), COALESCE(item_id, '00000000-0000-0000-0000-000000000000'::uuid))`
   - `ux_pipeline_jobs_queue_seq` (unique): `btree (queue_seq)`
 
 ### polling_runs

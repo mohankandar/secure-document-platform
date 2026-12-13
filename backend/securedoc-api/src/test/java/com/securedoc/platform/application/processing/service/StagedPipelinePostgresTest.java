@@ -539,6 +539,31 @@ class StagedPipelinePostgresTest {
         assertEquals("AUTO:CLERK_OWN_LABEL", covered.decision().decidedBy());
     }
 
+    /**
+     * Proof round 20261212-231457 (ts1w): a CLERK job belongs to one document. Before changelog 124-02 the job identity
+     * index counted CLERK once per case, so a case's second CLERK job was dropped and that document's items never
+     * reached the clerk.
+     */
+    @Test
+    void everyDocumentWithAnItemForAPersonGetsItsOwnClerkJobAndTheGateWaitsForAll() {
+        findingForAPerson0336();
+        List<String> calls = new CopyOnWriteArrayList<>();
+        service.withClerk(clerk0336(calls, new CopyOnWriteArrayList<>()));
+        DocumentPackage pkg = submittedCase(3);
+        service.plan(trigger(pkg));
+        runAll(PipelineStage.TEXT);
+        runAll(PipelineStage.FIND);
+        assertEquals(3, count(pkg, PipelineStage.CLERK), "one CLERK job per document with an item for a person");
+        assertEquals(0, count(pkg, PipelineStage.REDACT), "the gate waits for every clerk job");
+        runAll(PipelineStage.CLERK);
+        assertEquals(6, calls.size(), "each document asked and applied once");
+        assertEquals(3, count(pkg, PipelineStage.REDACT), "all three covered by the clerk");
+        for (Document d : documents.findByPackageIdAndTenantId(pkg.id(), pkg.tenantId())) {
+            assertTrue(findings.findByDocumentIdAndTenantId(d.id(), pkg.tenantId()).stream()
+                    .allMatch(fd -> "AUTO:CLERK_OWN_LABEL".equals(fd.decision().decidedBy())), "decided by the clerk");
+        }
+    }
+
     @Test
     void withTheClerkOffOrNothingAskedThereIsNoClerkJob() {
         findingForAPerson0336();

@@ -145,7 +145,7 @@ public final class ClerkStep implements ClerkJob {
                     && findings.saveDecisionIfPending(f)) saved++;
         }
         long answered = prepared.replies().values().stream().filter(Reply::answered).count();
-        log.info("CLERK_DECIDED document={} asked={} covered={} kept={} person={} saved={} pages={} answered={}"
+        log.info("CLERK_DECIDED document={} asked={} covered={} keepHints={} person={} saved={} pages={} answered={}"
                         + " profile={} millis={}", documentId, counts.asked(), counts.covered(), counts.kept(),
                 counts.person(), saved, prepared.questions().size(), answered, ClerkPort.PROFILE, prepared.millis());
         return counts;

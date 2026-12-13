@@ -81,7 +81,7 @@ class ClerkServiceTest {
     }
 
     @Test
-    @DisplayName("One question a page: its suspects, the asked items' ids marked; decisions applied with the proof as rule")
+    @DisplayName("One question a page: its suspects, the asked items' ids marked; a cover applied with the proof as rule, a keep left with a person")
     void questionsDecideApply() {
         Finding ssn = finding(EntityType.SSN, "412-55-7531", "NO_LABEL");
         Finding ref = finding(EntityType.BANK_ACCOUNT_NUMBER, "1111-2222", "NO_BANK_CONTEXT");
@@ -98,8 +98,35 @@ class ClerkServiceTest {
         assertEquals(new Counts(2, 1, 1, 0), counts);
         assertEquals(FindingStatus.CONFIRMED, ssn.status());
         assertEquals("AUTO:CLERK_OWN_LABEL", ssn.decision().decidedBy());
-        assertEquals(FindingStatus.DISMISSED, ref.status());
-        assertEquals("AUTO:CLERK_OTHER_LABEL", ref.decision().decidedBy());
+        // Design chat 12 Dec 20:55: the clerk may cover, never keep. Its keep is a hint; the item stays asked.
+        assertEquals(FindingStatus.DETECTED, ref.status(), "a clerk keep leaves the item with a person");
+        assertNull(ref.decision());
+        assertTrue(ClerkService.asked(ref), "still asked");
+    }
+
+    @Test
+    @DisplayName("ts1w-43 (proof round 20261212-231457): a co-owner's SSN the clerk calls another label's ends covered or asked, never kept")
+    void coOwnersSsnIsNeverKept() {
+        // As the product read the page: OCR lost the co-owner's "SSN#", the row's other labels stood beside the value.
+        String text = "Owner Allison Whitlock Social Security No. 412-55-7531\n"
+                + "Co-Owner Rajesh Whitlock 412-55-7532 Relationship Spouse";
+        int at = text.indexOf("412-55-7532");
+        Finding coOwner = Finding.create(TenantId.generate(), DocumentId.generate(), EntityType.SSN,
+                FindingLocation.withBounds(1, at, at + 11, FindingLocation.BoundingBox.of(0.3, 0.2, 0.12, 0.015)),
+                Confidence.of(0.7), DetectorSource.of("pattern", "1"));
+        coOwner.applyPlacement(FindingPlacement.forPerson(FindingPlacement.Reader.OCR, FindingPlacement.Method.PATTERN,
+                FindingPlacement.How.READER_WORDS, "OTHER_LABEL_CLAIMS"));
+        List<Item> items = List.of(ClerkService.item(coOwner));
+        Map<Integer, PageWords> pages = Map.of(1, PageWords.fromText(text));
+        Map<Integer, PageQuestion> q = ClerkService.questions(items, pages, true);
+        for (Answer answer : List.of(new Answer(1, "relationship", "Relationship"),
+                new Answer(1, "reference number", "Reference No."), new Answer(1, "SSN", "SSN#"))) {
+            Map<String, Decision> decisions = ClerkService.decide(items, pages, q, Map.of(1, Reply.of(Map.of(1, answer))),
+                    ON, TODAY);
+            ClerkService.apply(List.of(coOwner), decisions);
+            assertTrue(coOwner.status() == FindingStatus.CONFIRMED || ClerkService.asked(coOwner),
+                    "covered or still asked, never kept: " + answer.reason());
+        }
     }
 
     @Test
