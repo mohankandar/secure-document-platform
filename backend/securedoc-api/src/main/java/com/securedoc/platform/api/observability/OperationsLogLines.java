@@ -131,7 +131,18 @@ public class OperationsLogLines {
                 // Task 0302: the zone check reads OCR's filler misreadings back as fillers (default on since task 0327).
                 + " mrzOcrTolerant=" + onOff(environment.getProperty(
                         com.securedoc.platform.application.detection.ownlabel.MrzCheckSetting.OCR_TOLERANT_KEY, com.securedoc.platform.application.detection.ownlabel.MrzCheckSetting.DEFAULT))
+                // Task 0345: the minutes a stage's work may wait with nobody taking it (processing/export).
+                + " stageGateMinutes=" + stageGateMinutes()
                 + switches(); // 0269a and the reading switches, last
+    }
+
+    private String stageGateMinutes() {
+        try {
+            return com.securedoc.platform.api.processing.StageWorkCheck.describe(
+                    com.securedoc.platform.api.processing.StageWorkCheck.limits(environment));
+        } catch (IllegalStateException wrong) {
+            return "refused";
+        }
     }
 
     private static String kindsListVersion() {

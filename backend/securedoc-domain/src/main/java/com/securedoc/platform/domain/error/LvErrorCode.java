@@ -559,7 +559,11 @@ public enum LvErrorCode {
     /** Task 0150 (D21): the database refused a write (SQLSTATE class 22 or 23: a value too long, a rule); not an outage. */
     SYS_017("LV-SYS-017", Area.SYS, "Saving the work failed",
             "The database refused to save part of the work. This is a LexaVault fault, not an outage. IT has the details.",
-            Kind.STOPPED, "IT Admin", 500, false);
+            Kind.STOPPED, "IT Admin", 500, false),
+    /** Task 0345: a stage's work waits and no server takes it (dead workers, or no server runs the stage). */
+    SYS_018("LV-SYS-018", Area.SYS, "Work waiting, nobody taking it",
+            "A processing stage has had work waiting for some minutes and no server is working on it. Cases wait at that stage. The log and Support › Status name the stage.",
+            Kind.SYSTEM, "IT Admin", null, false);
 
     /** The area a code belongs to, in the order the customer guide lists them. */
     public enum Area { INT, SCN, PRC, AI, RED, REV, DLV, AUT, LIC, CFG, SYS }

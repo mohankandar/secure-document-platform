@@ -200,6 +200,10 @@ public class StoredNotices {
             if (r.name().equals("key-service") && r.state() != CheckState.WORKING) {
                 out.add(event(entity, LexaVaultEvents.KEY_SERVICE_DOWN, "/support/status").identifier(RecordIdentifier.of(node)).build());
             }
+            // Task 0345: a stage with work waiting and nobody taking it, or a worker of it dead on this server.
+            if (r.name().equals(com.securedoc.platform.api.processing.StageWorkCheck.NAME) && r.state() == CheckState.DOWN) {
+                out.add(event(entity, LexaVaultEvents.STAGE_NOT_TAKING_WORK, "/support/status").identifier(RecordIdentifier.of(node)).build());
+            }
             if (r.name().equals("erase-log") && r.state() != CheckState.WORKING) {
                 out.add(event(entity, LexaVaultEvents.ERASE_LOG_STOP, "/support/status").identifier(RecordIdentifier.of(node)).build());
             }
@@ -215,7 +219,7 @@ public class StoredNotices {
         return type != null && !(type.equals(LexaVaultEvents.AI_MODEL_DOWN) || type.equals(LexaVaultEvents.READING_SERVICE_DOWN)
                 || type.equals(LexaVaultEvents.DISK_ALMOST_FULL)
                 || type.equals(LexaVaultEvents.INTAKE_STOPPED) || type.equals(LexaVaultEvents.KEY_SERVICE_DOWN)
-                || type.equals(LexaVaultEvents.ERASE_LOG_STOP))
+                || type.equals(LexaVaultEvents.ERASE_LOG_STOP) || type.equals(LexaVaultEvents.STAGE_NOT_TAKING_WORK))
                 || identifier != null && identifier.value().equals(node);
     }
 

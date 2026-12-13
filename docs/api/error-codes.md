@@ -2493,3 +2493,18 @@ The codes are listed by area: INT intake, SCN scanner and Scan Bridge, PRC proce
 1. Find the failure line in the log by the reference shown: it names the error type, the database's SQLSTATE and, when the database gives it, the table (for example type=JpaSystemException sqlState=22001 table=findings). It never holds the values.
 2. Report it to LexaVault support with the reference and that line: a value too long (22001) or a refused rule (class 23) is a LexaVault fault, not a database outage.
 3. After the fix, retry the case from Support (IT Admin). It is not retried automatically, because it would fail the same way.
+
+### LV-SYS-018 Work waiting, nobody taking it
+
+- **Means:** A processing stage has had work waiting for some minutes and no server is working on it. Cases wait at that stage. The log and Support › Status name the stage.
+- **Kind:** System
+- **Who acts:** IT Admin
+- **HTTP status:** —
+- **Support tells the customer:** Processing of this case is waiting on a step that isn't running. IT has been told and the case goes on by itself once it runs again.
+
+**What to do:**
+
+1. Look in Support › Status (Processing stages) or for the STAGE_NOT_TAKING_WORK line in the log: it names the stage, how long its work has waited and this server's live workers against the number set.
+2. If a server shows fewer live workers than set, restart that server. Its waiting cases go on by themselves.
+3. If no server runs that stage, start one, or set the stage's workers above 0 (Admin › Health, capacity).
+4. Report the log line to LexaVault support. Nothing is lost: the work waits until a worker takes it.

@@ -824,6 +824,39 @@ public class JdbcPipelineJobRepository implements PipelineJobRepository {
         return counts;
     }
 
+    /**
+     * Task 0345: per stage, the due jobs a worker could claim now (the claim's own due, Bulk and destination rules), when
+     * the oldest became due, and the jobs running under a live claim.
+     */
+    static final String STAGE_WAITS_SQL = """
+            SELECT j.stage,
+                   count(*) FILTER (WHERE %1$s) AS waiting,
+                   min(CASE WHEN j.status = 'READY' THEN j.updated_at ELSE j.next_attempt_at END) FILTER (WHERE %1$s)
+                       AS oldest_waiting_since,
+                   count(*) FILTER (WHERE j.status = 'RUNNING' AND j.claim_until > clock_timestamp()) AS running
+              FROM pipeline_jobs j
+              LEFT JOIN export_destination_states d
+                ON d.connection_id = j.destination_id AND d.tenant_id = j.tenant_id
+             WHERE j.status IN ('READY', 'WAITING_RETRY', 'RUNNING')
+             GROUP BY j.stage
+            """.formatted(DUE + " AND " + BULK_ALLOWED + " AND " + DESTINATION_OPEN);
+
+    @Override
+    public Map<PipelineStage, StageWait> stageWaits(Set<String> openBulkSources) {
+        Set<String> open = openBulkSources == null ? Set.of() : openBulkSources;
+        MapSqlParameterSource params = new MapSqlParameterSource()
+                .addValue("everyBulk", open.contains(EVERY_BULK_SOURCE))
+                .addValue("someBulk", !open.isEmpty())
+                .addValue("openBulk", open.isEmpty() ? List.of("-") : open);
+        Map<PipelineStage, StageWait> out = new java.util.EnumMap<>(PipelineStage.class);
+        jdbc.query(STAGE_WAITS_SQL, params, rs -> {
+            Timestamp oldest = rs.getTimestamp("oldest_waiting_since");
+            out.put(PipelineStage.valueOf(rs.getString("stage")), new StageWait(rs.getInt("waiting"),
+                    oldest == null ? null : oldest.toInstant(), rs.getInt("running")));
+        });
+        return out;
+    }
+
     private static long leaseMillis(Duration lease) {
         return Math.max(1000L, lease.toMillis());
     }
