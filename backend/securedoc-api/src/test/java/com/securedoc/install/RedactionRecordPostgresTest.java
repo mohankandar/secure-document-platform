@@ -86,6 +86,32 @@ class RedactionRecordPostgresTest {
     }
 
     @Test
+    void task0362TheLeakPlaybookFindsAnEntitysRecordsByDeclaredDocumentType() {
+        // Leak playbook step 2 (GAP 2b): "which documents of this type were delivered", from the record body only.
+        UUID tenant = UUID.randomUUID();
+        Instant now = Instant.now().truncatedTo(ChronoUnit.MILLIS);
+        UUID loan = UUID.randomUUID();
+        UUID payslip = UUID.randomUUID();
+        UUID untyped = UUID.randomUUID();
+        UUID otherEntity = UUID.randomUUID();
+        for (Object[] row : new Object[][] {{tenant, loan, "{\"format\":1,\"documentType\":\"Loan File\",\"items\":[]}"},
+                {tenant, payslip, "{\"format\":1,\"documentType\":\"Payslip\",\"items\":[]}"},
+                {tenant, untyped, "{\"format\":1,\"items\":[]}"},
+                {UUID.randomUUID(), otherEntity, "{\"format\":1,\"documentType\":\"Loan File\",\"items\":[]}"}}) {
+            repo.add(new RedactionRecord(UUID.randomUUID(), (UUID) row[0], UUID.randomUUID(), (UUID) row[1], 1, 3,
+                    "ab".repeat(32), "SHA-256", 1234L, "LOCAL_FOLDER", now, RedactionRecord.FORMAT_VERSION,
+                    (String) row[2], "cd".repeat(32), now));
+        }
+        NamedParameterJdbcTemplate app = new NamedParameterJdbcTemplate(
+                new DriverManagerDataSource(db.url, RUNTIME_USER, PASSWORD));
+        List<UUID> found = app.queryForList("select document_id from document_redaction_records"
+                        + " where tenant_id = :tenant and body::jsonb ->> 'documentType' = :type",
+                new org.springframework.jdbc.core.namedparam.MapSqlParameterSource("tenant", tenant).addValue("type", "Loan File"),
+                UUID.class);
+        assertEquals(List.of(loan), found, "this entity's Loan File only; no untyped record, no other entity's");
+    }
+
+    @Test
     void aSecondRecordForTheSameDeliveryIsRefusedAndARedeliveryGetsItsOwn() {
         UUID tenant = UUID.randomUUID();
         UUID document = UUID.randomUUID();

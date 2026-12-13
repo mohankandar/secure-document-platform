@@ -1420,6 +1420,7 @@ public class ApplicationServiceConfig {
             com.securedoc.platform.application.port.out.RedactionRecordPdfPort redactionRecordPdfPort,
             com.securedoc.platform.application.port.out.CaseIntakeTypes caseIntakeTypes,
             RoutingRuleRepository routingRuleRepository,
+            PackageRepository packageRepository,
             org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.port.out.CaseKindsListVersion>
                     caseKindsListVersion,
             org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.compliance.ComplianceReportService>
@@ -1429,7 +1430,11 @@ public class ApplicationServiceConfig {
                 // Task 0307 (R12): a migration case's record says when routing skips live-only rules.
                 .withRouting(caseIntakeTypes, routingRuleRepository)
                 .withKindsListVersions(caseKindsListVersion.getIfAvailable()) // task 0317
-                .withSettingsAt(settingsAt(complianceReports.getIfAvailable())); // task 0322
+                .withSettingsAt(settingsAt(complianceReports.getIfAvailable())) // task 0322
+                // Task 0362 (leak playbook GAP 2b): the document type the sender declared for the case.
+                .withDocumentTypes((tenant, pkg) -> packageRepository.findByIdAndTenantId(pkg, tenant)
+                        .flatMap(c -> c.metadata().get(
+                                com.securedoc.platform.application.record.RedactionRecordService.DOCUMENT_TYPE_KEY)));
     }
 
     private static com.securedoc.platform.application.record.RedactionRecordService.SettingsAt settingsAt(
