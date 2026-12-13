@@ -19,6 +19,7 @@ os.environ.setdefault('VARY', 'on')
 os.environ.setdefault('LAST_FOUR', 'on')
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'v6b'))
 import v6bgen as G  # noqa: E402  (reads OUT and SEED from sys.argv, as this script does)
+import key_places  # noqa: E402  (design chat 13 Dec 10:47: labels and places in the key)
 G.TD3_COMPOSITE = True  # passport zones with their real composite check digit (v6b keeps its old '<0')
 from PIL import Image, ImageDraw  # noqa: E402
 
@@ -834,6 +835,19 @@ def value_box(pdf_bytes, page, value):
     return ts_traps.place(words, value, False) if hits == 1 else None
 
 
+def key_words_of(pdf_bytes, pages):
+    """{page: the clean page's words as parts of the page} (a scan starts from these; key_places.follow_scan)."""
+    import tempfile
+    import ts_traps
+    with tempfile.NamedTemporaryFile(suffix='.pdf', delete=False) as f:
+        f.write(pdf_bytes)
+        path = f.name
+    try:
+        return {pg: ts_traps.text_words(path, pg) for pg in range(1, pages + 1)}
+    finally:
+        os.unlink(path)
+
+
 def pick_damage(cover, pdf_bytes):
     """One value of this typed document to make unreadable: long enough, once on its page. None when none fits."""
     import ts_traps
@@ -1036,20 +1050,25 @@ def build():
             name = f'{case["contract"]}-{k + 1:02d}-{builder.__name__.replace("_", "-")}.pdf'
             unreadable = []
             if builder in IMAGE_DOCS:
-                imgs, cover, keep, kind = builder(c2, co)
-                if mode == 'scanned':
-                    kinds = ERA_SCANS.get(ERA['name'], G.SCAN_KINDS)
-                    imgs = [era_profile(im, R.choice(kinds)) for im in imgs]
-                    render = 'image, scanned'
-                else:
-                    imgs = [im.convert('RGB') for im in imgs]
-                    render = 'image (photo copy)'
+                # Design chat 13 Dec 10:47: the places are where the values end up on the page images written.
+                with key_places.DrawLog() as drawn:
+                    imgs, cover, keep, kind = builder(c2, co)
+                    if mode == 'scanned':
+                        kinds = ERA_SCANS.get(ERA['name'], G.SCAN_KINDS)
+                        imgs = [era_profile(im, R.choice(kinds)) for im in imgs]
+                        render = 'image, scanned'
+                    else:
+                        imgs = [im.convert('RGB') for im in imgs]
+                        render = 'image (photo copy)'
+                    places = key_places.places_from_pages(drawn.page_words(imgs), cover, keep, [])
                 G.images_to_pdf(imgs, os.path.join(out, folder, name))
                 pages = len(imgs)
             else:
                 doc, kind = builder(c2, co)
                 pdf = doc.finish()
                 cover, keep, pages = doc.cover, doc.keep, doc.page
+                clean_words = key_words_of(pdf, pages)
+                places = key_places.places_from_pages(clean_words, cover, keep, doc.labels)
                 scan = (mode == 'scanned') or (mode == 'mixed' and k % 2 == 1) or (trap == 'ocr_damaged' and k == 1)
                 if scan:
                     prof = 'clean' if trap == 'ocr_damaged' else R.choice(ERA_SCANS.get(ERA['name'], G.SCAN_KINDS))
@@ -1059,10 +1078,13 @@ def build():
                     dmg = None
                     if ERA['old'] and trap != 'ocr_damaged' and DAMAGE_R.random() < DAMAGE_SHARE:
                         dmg = pick_damage(cover, pdf)
-                    if prof in ('microfilm', 'carbon', 'faded', 'dotmatrix'):
-                        era_scanned(pdf, prof, os.path.join(out, folder, name), dmg)
-                    else:
-                        ts_scanned(pdf, prof, os.path.join(out, folder, name), fax_from, dmg)
+                    with key_places.DrawLog() as drawn:
+                        drawn.follow_scan(G, clean_words)
+                        if prof in ('microfilm', 'carbon', 'faded', 'dotmatrix'):
+                            era_scanned(pdf, prof, os.path.join(out, folder, name), dmg)
+                        else:
+                            ts_scanned(pdf, prof, os.path.join(out, folder, name), fax_from, dmg)
+                        places = key_places.places_from_pages(drawn.page_words(drawn.final), cover, keep, doc.labels)
                     if dmg:
                         unreadable.append([dmg['label'], dmg['value'], dmg['page'], dmg['box'], dmg['how']])
                     render = f'scanned ({prof})'
@@ -1072,7 +1094,7 @@ def build():
                     render = 'typed, pictures inside' if builder is id_payment_verification else 'typed'
             files.append(name)
             documents.append(dict(folder=folder, contract=case['contract'], file=name, type=kind, rendering=render, pages=pages,
-                                  expected=cover, must_not=keep, not_human_readable=unreadable))
+                                  expected=cover, must_not=keep, not_human_readable=unreadable, places=places))
         write_json(os.path.join(out, folder, 'manifest.json'), {'businessIdentifiers': {'contract_number': case['contract'], 'member_number': case['member'],
                                            'service_entity': case['entity']}, 'metadata': {}, 'files': files}, 2)
         write_customer_manifests(os.path.join(out, folder), case, files)

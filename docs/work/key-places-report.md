@@ -1,0 +1,49 @@
+# Answer key: printed labels and places; key block and per-worker scorer for the worker trace
+
+Design chat 13 Dec 10:47 item 2 (owner 10:27-10:56). Branch `feature/b-key-places` (on top of `feature/b-key-card-dates`). Test tools and keys only; no product code.
+
+## What changed
+
+**Labels and places in the key.** Each document of a made set gains `places` beside `expected` and `must_not`. Those two lists and every other field stay exactly as they were. One entry per value: `{list, i, label, value_box, label_box}`. Boxes are `[x0, y0, w, h]` as parts of the page, the same convention as the leak traps and A's trace.
+
+- **Where the value ends up on the page written**, not where it was drawn:
+  - Typed pages: from their own text layer.
+  - Scanned pages: start from the clean page's words and follow the scan (turn, shrink, fax header).
+  - Picture pages: from every PIL `draw.text`, followed through convert, rotate, resize, crop, paste, blend and merge. A licence card drawn apart, turned and pasted lands where it was pasted.
+  - A value inside a machine-readable line gets its part of the word.
+- **Label:** the label the generator drew with the value. This covers grid cells and the varied layouts: beside, above, column header, "label: value". A value in running text has no label.
+- **Never guessed:** a value not found once in its place gets no place.
+- **No random draws change.** Each set rebuilt with its seed matches its key document by document: ts1w 547, ts1h 277, fs1w 332, fs1h 169 documents, 0 differences.
+- **Checked by eye:** boxes drawn on a page of every scan kind (typed, scanned clean/noisy/skew/fax/photo/carbon/faded/microfilm/dot-matrix, picture photo copy and scanned).
+
+| Set | Values placed | Values to cover placed | With a label |
+|---|---|---|---|
+| ts1w | 3,229 of 3,519 | 1,049 of 1,207 | 1,568 |
+| ts1h | 1,556 of 1,770 | 448 of 546 | 717 |
+| fs1w | 2,638 of 2,783 | 676 of 738 | 1,057 |
+| fs1h | 1,331 of 1,417 | 335 of 372 | 534 |
+
+Not placed yet:
+- Card numbers in running text that wrap onto the next line (54 on the ts1w state disclosures); a place is one box today.
+- Embossed card imprint slips (24).
+- Typed pages with pictures pasted in (ID and payment verification).
+
+The scorer lists these as "values without a place" and does not count them either way.
+
+**v6 sets.** `v6bgen.py`'s own build writes places the same way. The v6 keys were changed after their build (kinds_off, hand corrections), so places go into them by content with `key_places_merge.py`, never by position. v6 has no recorded seed and cannot be rebuilt exactly. v6d (seed 989196506) and v6e (110907586) are next.
+
+**Key block and scorer** (`test-tools/owner-run/trace/`), using A's line format (MERGE-SLOT 13 Dec 10:51):
+- Puts the page's `KEY` lines at the top of each trace file; writing twice leaves one block.
+- Scores per worker: found, missed, false hits (a proposal on a must-not), other.
+- Takes the page's leaks and wrong covers from `FINAL`.
+- Lists the Review cases, with the first five marked for the design chat's loop.
+- `keyAndScore()` does a whole traced run and writes `worker-score.txt`. It is hooked into A's owner-run `--trace` once 0350 is in the round.
+
+## Commands and results
+
+- In `python:3.13-slim` with the build fonts: `key_places_test.py` 16 OK, `tsgen_test.py` 31 OK, `fsgen_test.py` 16 OK, `kinds_off_test.py` 4 OK.
+- `node --test test-tools/owner-run/trace/trace.test.mjs`: 10 pass.
+- `python -B key_places_merge_test.py`: 5 OK; `unlisted_dates_test.py`: 7 OK.
+- Rebuilds of ts1w/ts1h/fs1w/fs1h with their seeds in a throwaway container: 0 documents differ from the keys in use (apart from this morning's `card deposit date` must-nots, not yet in the ts1w key).
+
+No other product's name or behaviour in code.
