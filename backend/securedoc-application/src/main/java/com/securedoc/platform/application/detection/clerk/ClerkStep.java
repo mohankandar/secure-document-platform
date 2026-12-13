@@ -55,6 +55,21 @@ public final class ClerkStep implements ClerkJob {
             return new Prepared(List.of(), Map.of(), Map.of(), Map.of(), Set.of(), 0);
         }
 
+        /**
+         * Task 0336 (C's review 13 Dec, item 5): a page was not answered as an AI server outage leaves it (the server not
+         * reachable, timed out, busy or failing: {@code NOT_AVAILABLE}, {@code TIMEOUT}, {@code HTTP_429},
+         * {@code HTTP_5xx}). The pipeline then asks the outage probe whether the servers are down.
+         */
+        public boolean notAnsweredAsAnOutage() {
+            return replies.values().stream().filter(r -> !r.answered()).map(Reply::reasonCode)
+                    .anyMatch(Prepared::outageCode);
+        }
+
+        static boolean outageCode(String code) {
+            return code != null && (code.equals("NOT_AVAILABLE") || code.equals("TIMEOUT") || code.equals("HTTP_429")
+                    || code.matches("HTTP_5\\d\\d"));
+        }
+
         @Override
         public String toString() {
             return "Prepared[" + items.size() + " items, " + questions.size() + " pages]";
@@ -171,7 +186,7 @@ public final class ClerkStep implements ClerkJob {
     }
 
     /** The first of our own frames in {@code failure}'s stack ({@code Class.method:line}), else the first frame. */
-    static String thrownAt(Throwable failure) {
+    public static String thrownAt(Throwable failure) {
         StackTraceElement[] frames = failure.getStackTrace();
         for (StackTraceElement f : frames) {
             if (f.getClassName().startsWith("com.securedoc.")) {

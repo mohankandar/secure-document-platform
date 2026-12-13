@@ -564,6 +564,139 @@ class StagedPipelinePostgresTest {
         }
     }
 
+    /** A stand-in clerk with the given ask and apply (C's review 13 Dec). */
+    private com.securedoc.platform.application.detection.clerk.ClerkJob clerkThat(
+            java.util.function.Supplier<com.securedoc.platform.application.detection.clerk.ClerkStep.Prepared> ask,
+            Runnable apply) {
+        return new com.securedoc.platform.application.detection.clerk.ClerkJob() {
+            @Override
+            public boolean hasAskedItems(com.securedoc.platform.domain.identity.TenantId tenantId,
+                                         com.securedoc.platform.domain.identity.DocumentId documentId) {
+                return findings.findByDocumentIdAndTenantId(documentId, tenantId).stream()
+                        .anyMatch(com.securedoc.platform.application.detection.clerk.ClerkService::asked);
+            }
+
+            @Override
+            public com.securedoc.platform.application.detection.clerk.ClerkStep.Prepared ask(
+                    com.securedoc.platform.domain.identity.TenantId tenantId,
+                    com.securedoc.platform.domain.identity.DocumentId documentId) {
+                return ask.get();
+            }
+
+            @Override
+            public com.securedoc.platform.application.detection.clerk.ClerkService.Counts apply(
+                    com.securedoc.platform.domain.identity.TenantId tenantId,
+                    com.securedoc.platform.domain.identity.DocumentId documentId,
+                    com.securedoc.platform.application.detection.clerk.ClerkStep.Prepared prepared) {
+                apply.run();
+                return new com.securedoc.platform.application.detection.clerk.ClerkService.Counts(1, 0, 0, 1);
+            }
+        };
+    }
+
+    /** The case's CLERK jobs, run; then its checks; the case's one finding must still be with a person. */
+    private void clerkThenReview0336(DocumentPackage pkg, String clerkDetail) {
+        runAll(PipelineStage.CLERK);
+        PipelineJob clerkJob = jobsOf(pkg).stream().filter(j -> j.stage() == PipelineStage.CLERK).findFirst()
+                .orElseThrow();
+        assertEquals(PipelineJobStatus.DONE, clerkJob.status());
+        assertEquals(clerkDetail, clerkJob.lastDetail());
+        assertEquals(1, count(pkg, PipelineStage.REDACT), "the gate goes on");
+        runAll(PipelineStage.REDACT);
+        assertEquals(PackageStatus.PENDING_REVIEW, status(pkg), "to a person, never stopped");
+        assertTrue(findings.findByDocumentIdAndTenantId(document(pkg).id(), pkg.tenantId()).stream()
+                .allMatch(f -> f.status() == com.securedoc.platform.domain.finding.FindingStatus.DETECTED),
+                "the items stay with a person");
+    }
+
+    private DocumentPackage caseAtTheClerk0336(com.securedoc.platform.application.detection.clerk.ClerkJob clerk) {
+        findingForAPerson0336();
+        service.withClerk(clerk);
+        DocumentPackage pkg = submittedCase(1);
+        service.plan(trigger(pkg));
+        runAll(PipelineStage.TEXT);
+        runAll(PipelineStage.FIND);
+        assertEquals(1, count(pkg, PipelineStage.CLERK));
+        return pkg;
+    }
+
+    @Test
+    void aClerkJobLeftOpenWhenTheClerkIsSwitchedOffIsFinishedAndTheCaseGoesOn() {
+        // C's review 13 Dec, item 1: queued while on, run by a service with the clerk off.
+        DocumentPackage pkg = caseAtTheClerk0336(clerk0336(new CopyOnWriteArrayList<>(), new CopyOnWriteArrayList<>()));
+        service.withClerk(null);
+        clerkThenReview0336(pkg, "CLERK_OFF");
+    }
+
+    @Test
+    void aFailingAskLeavesTheItemsWithAPersonAndTheCaseGoesToReview() {
+        // C's review 13 Dec, item 4: the model down, a page not rendered, ask throws: NOT_ASKED, never stopped.
+        DocumentPackage pkg = caseAtTheClerk0336(clerkThat(() -> {
+            throw new IllegalStateException("page not rendered");
+        }, () -> { }));
+        clerkThenReview0336(pkg, "NOT_ASKED");
+    }
+
+    @Test
+    void aFailureWhileTheClerkDecidesLeavesTheItemsWithAPersonAndTheCaseGoesToReview() {
+        // C's review 13 Dec, item 2: anything but a database failure in apply: NOT_DECIDED, never stopped.
+        DocumentPackage pkg = caseAtTheClerk0336(clerkThat(
+                com.securedoc.platform.application.detection.clerk.ClerkStep.Prepared::nothing, () -> {
+                    throw new IllegalArgumentException("unexpected while deciding");
+                }));
+        clerkThenReview0336(pkg, "NOT_DECIDED");
+        verify(incidents, never()).recordFailure(any(), any(), any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void duringAnAiServerOutageTheClerkWaitsLikeTheOtherAiStages() {
+        // C's review 13 Dec, item 5: a page not answered as an outage is, servers confirmed down: the job waits, nothing
+        // goes to a person yet; back up, the clerk is asked again.
+        java.util.concurrent.atomic.AtomicBoolean down = new java.util.concurrent.atomic.AtomicBoolean(true);
+        service.withAiOutage(new AiServerOutage(down::get, java.time.Clock.systemUTC(), Duration.ofMillis(1)));
+        java.util.concurrent.atomic.AtomicInteger asked = new java.util.concurrent.atomic.AtomicInteger();
+        try {
+            DocumentPackage pkg = caseAtTheClerk0336(clerkThat(() -> {
+                asked.incrementAndGet();
+                return down.get()
+                        ? new com.securedoc.platform.application.detection.clerk.ClerkStep.Prepared(List.of(), Map.of(),
+                        Map.of(), Map.of(1, com.securedoc.platform.application.port.out.ClerkPort.Reply
+                        .notAnswered("NOT_AVAILABLE")), java.util.Set.of(), 0)
+                        : com.securedoc.platform.application.detection.clerk.ClerkStep.Prepared.nothing();
+            }, () -> { }));
+            PipelineJob first = service.claimNext(PipelineStage.CLERK, "server-a/CLERK-worker-1").orElseThrow();
+            assertEquals(StagedProcessingService.Outcome.DONE, service.run(first));
+            PipelineJob waiting = jobsOf(pkg).stream().filter(j -> j.id().equals(first.id())).findFirst().orElseThrow();
+            assertEquals(PipelineJobStatus.WAITING_RETRY, waiting.status(), "it waits");
+            assertEquals(AiServerOutage.WAITING_FOR_AI_SERVER, waiting.lastDetail());
+            assertEquals(0, count(pkg, PipelineStage.REDACT), "no review during the outage");
+            assertEquals(PackageStatus.PROCESSING, status(pkg));
+
+            down.set(false);
+            service.probeAiServers();
+            runAll(PipelineStage.CLERK);
+            assertEquals(2, asked.get(), "asked again once the servers are back");
+            assertEquals(1, count(pkg, PipelineStage.REDACT), "then the gate goes on");
+        } finally {
+            service.withAiOutage(AiServerOutage.never());
+        }
+    }
+
+    @Test
+    void aPageNotAnsweredWhileTheServersWorkGoesToAPersonAsBefore() {
+        // Item 5's other side: the probe finds the servers up (one page's time-out): no wait, the items to a person.
+        service.withAiOutage(new AiServerOutage(() -> false, java.time.Clock.systemUTC(), Duration.ofMillis(1)));
+        try {
+            DocumentPackage pkg = caseAtTheClerk0336(clerkThat(() ->
+                    new com.securedoc.platform.application.detection.clerk.ClerkStep.Prepared(List.of(), Map.of(),
+                            Map.of(), Map.of(1, com.securedoc.platform.application.port.out.ClerkPort.Reply
+                            .notAnswered("TIMEOUT")), java.util.Set.of(), 0), () -> { }));
+            clerkThenReview0336(pkg, "ASKED_1");
+        } finally {
+            service.withAiOutage(AiServerOutage.never());
+        }
+    }
+
     @Test
     void withTheClerkOffOrNothingAskedThereIsNoClerkJob() {
         findingForAPerson0336();

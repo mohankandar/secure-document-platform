@@ -150,3 +150,32 @@ No other product's name or behaviour in code.
 - **Test changed on purpose, said plainly:** `Task0218ReadingScopeTest.thePlatformsReadingForTheStepsThatFindValues_standardForTheRest` now expects the platform's reading for CLERK too (red before the change: `CLERK expected PYTHON but was STANDARD`; green after).
 - Command: `mvn -o -q -Pdev-build -pl securedoc-application -am test -Dtest='Task0218ReadingScopeTest,Clerk*Test,SuspectListTest,StagedProcessing*Test' -Dsurefire.failIfNoSpecifiedTests=false`: 0 failures.
 - API module (throwaway `lexavault-0336-pg`): `StagedPipelinePostgresTest` 40, `Task0263ReadingServiceCheckTest` 4, `DocumentReadingPostgresTest` 3; 0 failures. Maps updated (04-ocr-vision, 03-pipeline, 01-rules).
+
+## C's review (13 Dec 10:26), items 1, 2, 4, 5 and 6 (design chat 11:56)
+
+1. **A case never waits forever at the clerk gate.** `StageJobWorkers` now starts one clerk worker when the clerk is off (two when on). A CLERK job left open, queued while the clerk was on or by a server with it on, is finished `CLERK_OFF`, with its items left with a person, and the gate goes on.
+   - Tests: `ClerkWorkersWithCapacityTest.withTheClerkOffAnOpenClerkJobIsStillTakenSoTheGateNeverWaitsForever`, and `StagedPipelinePostgresTest.aClerkJobLeftOpenWhenTheClerkIsSwitchedOffIsFinishedAndTheCaseGoesOn` (the job ends DONE `CLERK_OFF`, the items stay DETECTED, the case goes to Review).
+2. **Fail-closed after deciding, for any clerk implementation.** `StagedProcessingService.clerk` catches any failure from `apply` except a database failure (`LvErrorCodes.isDatabaseFailure`, which goes the usual way). It logs `CLERK_NOT_DECIDED job= package= type= at=` and ends `NOT_DECIDED`: items with a person, case to Review, no incident. `ClerkStep` saves last, so nothing of it was saved.
+   - Test: `aFailureWhileTheClerkDecidesLeavesTheItemsWithAPersonAndTheCaseGoesToReview`.
+4. **A failing ask, at pipeline level:** `aFailingAskLeavesTheItemsWithAPersonAndTheCaseGoesToReview` (`NOT_ASKED`, items DETECTED, Review).
+5. **AI outage: the clerk waits like the other AI stages.** The model adapter turns a failure into a page not answered, so the pipeline now looks at the replies. `Prepared.notAnsweredAsAnOutage()` is true for `NOT_AVAILABLE`, `TIMEOUT`, `HTTP_429` or `HTTP_5xx`; with the servers confirmed down (`aiOutage.confirms()`), the job waits (`WAITING_FOR_AI_SERVER`), and an outage-kind exception does the same. With the servers up, one page's failure goes to a person as before.
+   - Tests: `duringAnAiServerOutageTheClerkWaitsLikeTheOtherAiStages` (waits, no review, asked again once back) and `aPageNotAnsweredWhileTheServersWorkGoesToAPersonAsBefore`.
+6. **`Finding.dismissAutomatically` is removed**, with its test file `FindingDismissAutomatically0336Test` (deleted on the design chat's order of 11:56). A keep is a hint only until its PoC passes.
+
+Item 3 (the 0345 merge) is B's in round 18.
+
+**Commands:** `cd backend; mvn -o -q -Pdev-build -pl securedoc-api -am test "-Dtest=StagedPipelinePostgresTest,ClerkWorkersWithCapacityTest,Clerk*Test,SuspectListTest,Finding*Test,Task0218ReadingScopeTest"`, on the throwaway Postgres. All green:
+
+| Test class | Tests |
+|---|---|
+| `StagedPipelinePostgresTest` | 45 (5 new) |
+| `ClerkWorkersWithCapacityTest` | 3 (1 new) |
+| `ClerkServiceTest` | 7 |
+| `ClerkStepTraceTest` | 3 |
+| `ClerkRulesTest` | 14 |
+| `ClerkQuestionTest` | 1 |
+| `ClerkModelAdapterTest` | 5 |
+| `SuspectListTest` | 11 |
+| `Task0218ReadingScopeTest` | 4 |
+
+No test expectation changed except the removed test file. No other product's name or behaviour in code.

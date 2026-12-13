@@ -673,8 +673,13 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
         List<ArtifactStorageReference> discarded = new ArrayList<>();
         if (job.stage() == PipelineStage.FIND && job.isPageBatch()) prepareFind(job, correlationId);
         VisionPageResult visionPage = job.stage() == PipelineStage.VISION ? readVisionPage(job, correlationId) : null;
-        com.securedoc.platform.application.detection.clerk.ClerkStep.Prepared clerkAnswers =
-                job.stage() == PipelineStage.CLERK ? askClerk(job) : null;
+        com.securedoc.platform.application.detection.clerk.ClerkStep.Prepared clerkAnswers;
+        try {
+            clerkAnswers = job.stage() == PipelineStage.CLERK ? askClerk(job) : null;
+        } catch (WaitForAiServers outage) {
+            // Task 0336 (C's review 13 Dec, item 5): the clerk waits for the AI servers as the other AI stages do.
+            return waitForAiServers(job, correlationId);
+        }
         // Task 0116: the page was not read because the AI servers are down: the job waits, it is not this page's.
         if (AiServerOutage.outageKind(visionPage) && aiOutage.confirms()) return waitForAiServers(job, correlationId);
         try {
@@ -783,9 +788,18 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
             if (clerk == null || !jobs.claimIsCurrent(job.id(), job.claimToken())) return null;
             boolean open = packageRepository.findByIdAndTenantId(job.packageId(), job.tenantId())
                     .map(pkg -> OPEN.contains(pkg.status())).orElse(false);
-            return open ? clerk.ask(job.tenantId(), job.documentId()) : null;
+            if (!open) return null;
+            var prepared = clerk.ask(job.tenantId(), job.documentId());
+            // Task 0336 (C's review 13 Dec, item 5): a page not answered as an outage is (server not reachable, timed
+            // out, busy or failing) while the servers are confirmed down: the job waits, as a vision page does. Down
+            // for this page only (the probe finds them up): its items go to a person, as before.
+            if (prepared != null && prepared.notAnsweredAsAnOutage() && aiOutage.confirms()) throw new WaitForAiServers();
+            return prepared;
+        } catch (WaitForAiServers outage) {
+            throw outage;
         } catch (RuntimeException failure) {
             if (Thread.currentThread().isInterrupted()) throw failure;
+            if (AiServerOutage.outageKind(failure) && aiOutage.confirms()) throw new WaitForAiServers();
             log.warn("CLERK_NOT_ASKED job={} package={} type={}", job.id(), job.packageId(),
                     failure.getClass().getSimpleName());
             return null;
@@ -1005,8 +1019,19 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
         if (clerk == null) return "CLERK_OFF";
         if (document.status() == DocumentStatus.FAILED) return "ALREADY_" + document.status();
         if (answers == null) return "NOT_ASKED";
-        var counts = clerk.apply(job.tenantId(), job.documentId(), answers);
-        return "ASKED_" + counts.asked();
+        try {
+            var counts = clerk.apply(job.tenantId(), job.documentId(), answers);
+            return "ASKED_" + counts.asked();
+        } catch (RuntimeException failure) {
+            if (LvErrorCodes.isDatabaseFailure(failure)) throw failure;
+            // Task 0336 (C's review 13 Dec, item 2): the clerk is a helper. Any failure while it decides but the
+            // database's leaves its items with a person (ClerkStep saves last, so nothing of it is saved) and the case
+            // goes on to review, never stopped. A database failure is a real one and goes the usual way.
+            log.warn("CLERK_NOT_DECIDED job={} package={} type={} at={}", job.id(), job.packageId(),
+                    failure.getClass().getSimpleName(),
+                    com.securedoc.platform.application.detection.clerk.ClerkStep.thrownAt(failure));
+            return "NOT_DECIDED";
+        }
     }
 
     /** REDACT: the document is redacted with its safety check and the final check (task 0044), as inline. */

@@ -63,7 +63,11 @@ public class StageJobWorkers {
         this(service, nodeId, capacity, CLERK_WORKERS);
     }
 
-    /** Task 0336: the clerk's workers (only while the clerk is on); the AI request limit bounds what they ask at once. */
+    /**
+     * Task 0336: the clerk's workers while the clerk is on; the AI request limit bounds what they ask at once. With the
+     * clerk off one worker still runs (C's review 13 Dec, item 1): a CLERK job queued while it was on, or by a server
+     * with it on, is finished CLERK_OFF (its items stay with a person), so the case's gate never waits forever.
+     */
     static final int CLERK_WORKERS = 2;
     private final int clerkWorkers;
 
@@ -91,7 +95,7 @@ public class StageJobWorkers {
         submit(PipelineStage.TEXT, settings.textWorkers(), instance);
         submit(PipelineStage.FIND, settings.findWorkers(), instance);
         submit(PipelineStage.VISION, settings.visionWorkers(), instance);
-        if (service.clerkOn()) submitFixed(PipelineStage.CLERK, clerkWorkers, instance);
+        submitFixed(PipelineStage.CLERK, service.clerkOn() ? clerkWorkers : 1, instance);
         submit(PipelineStage.REDACT, settings.redactWorkers(), instance);
         long every = settings.pollInterval().toMillis();
         timers.scheduleWithFixedDelay(this::sweep, every, every, TimeUnit.MILLISECONDS);

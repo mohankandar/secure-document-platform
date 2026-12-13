@@ -66,6 +66,32 @@ class ClerkWorkersWithCapacityTest {
     }
 
     @Test
+    void withTheClerkOffAnOpenClerkJobIsStillTakenSoTheGateNeverWaitsForever() throws Exception {
+        // C's review 13 Dec, item 1: a CLERK job queued while the clerk was on (or by a server with it on) is run here
+        // too; the service finishes it CLERK_OFF.
+        when(service.settings()).thenReturn(StagedProcessingSettings.defaults(PipelineMode.STAGED));
+        when(service.clerkOn()).thenReturn(false);
+        PipelineJob job = PipelineJob.ready(TenantId.generate(), PipelineStage.CLERK, PackageId.generate(),
+                DocumentId.generate(), null, null, 1, Instant.now());
+        AtomicInteger handed = new AtomicInteger();
+        when(service.claimNext(eq(PipelineStage.CLERK), anyString()))
+                .thenAnswer(i -> handed.getAndIncrement() == 0 ? Optional.of(job) : Optional.empty());
+        CountDownLatch ran = new CountDownLatch(1);
+        doAnswer(i -> {
+            ran.countDown();
+            return null;
+        }).when(service).run(job);
+
+        StageJobWorkers workers = new StageJobWorkers(service, "node", capacity, 2);
+        workers.start();
+        try {
+            assertTrue(ran.await(20, TimeUnit.SECONDS), "the open clerk job was run with the clerk off");
+        } finally {
+            workers.stop();
+        }
+    }
+
+    @Test
     void aFailingBulkTurnIsLoggedAndTheWorkerLooksAgain() throws Exception {
         when(service.settings()).thenReturn(StagedProcessingSettings.defaults(PipelineMode.STAGED));
         when(service.clerkOn()).thenReturn(false);
