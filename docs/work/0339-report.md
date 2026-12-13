@@ -102,9 +102,18 @@ Commands, from `backend/` in `lv-c-c3`. Database tests ran against C's throwaway
 - `bash scripts/ci/check-product-names.sh`: clean.
 - `python docs/architecture/maps/check-refs.py .`: 0 broken after every step.
 
+## Round 17: brought up to date (B, 12 Dec 19:11)
+
+Merged, not rebased (no history rewritten):
+- **C1/C2** (`b0bef9e8`, merge `d82ce7c0`): C1's reading engine check moved to its new place. `ReadersConfig.readingOutage` asks the service which engine it runs and checks against that (`ReadersConfig.readingServiceEngine`, public static). `TaskC1ReadingEngineCheckTest` now calls it there (4 call sites; the test's assertions are unchanged). Map 04 keeps C1's lines and points them at `ReadersConfig` (`f47f906f`).
+- **0338** (`5f52f5e9`, merge `1908d474`): the setting's one default is `DetectionSettings.FINAL_CHECK_VISION` (the 13th switch, default true). The wiring is in `ManagerConfig` (`finalCheckVisionOff`, `withVisionOffForTests` on both checks), and STARTUP_SETTINGS reads it from there. Tests changed: `Task0338FinalCheckVisionForTestsTest` uses `DetectionSettings` and `ManagerConfig` (assertions unchanged); `TaskC3DetectionSettingsTest` counts 13 switches and checks `finalCheckVision=on` / `off-for-tests`. Map 05 names `ManagerConfig.finalCheckVisionOff`.
+- **0331 tools** (`a608f5a9`, merge `093424bd`): clean, no Java.
+- **Owner's business names** in the role configs' descriptions (`8349ed96`): the first check is the clerk and the assistants; the second check is the manager ("Full read" today, "Flagged items" to come).
+- **Full verify on `8349ed96`** (`mvn -o -B -fae -T2 -Pdev-build verify`, own throwaway database, below-normal priority, 12 Dec 19:22-19:42): domain 238, application 1,344, scan bridge 149, infrastructure 566 (6 skipped), API 1,659 (11 skipped), **BUILD SUCCESS, 0 failures**. Maps 0 broken; names clean.
+
 ## Later
 
-- **C1/C2** (round 17) changes `readingEngine`, which is now in `ReadersConfig`. Whichever of C1/C2 or C3 merges second takes that hunk into its new place.
+- **C1/C2** is merged in (above).
 - **C4** comes with stage 5: the kit names the plug-in for each role.
 
 No other product's name or behaviour in code.
