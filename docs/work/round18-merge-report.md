@@ -22,6 +22,19 @@ Not in it: **0336** (the clerk). It waits for its proof, C's second look and A's
   - Then `mvn -Pdev-build -pl securedoc-api -am verify` on `772207ac` and again on `82ef06eb` (after 0344's review fix): **BUILD SUCCESS, 0 failures**. Domain 238, application 1,356, infrastructure 573 (6 skipped), API 1,685 (11 skipped).
 - **Package and data dictionary:** `mvn -q -Pdev-build -DskipTests clean package` exit 0; `scripts/Update-LexaVault-DataDictionary.sh` exit 0, no change (0349's line already in).
 - **Frontend:** only `lvCodes.test.ts` changed (the count). `node --experimental-strip-types --test src/studio/lvCodes.test.ts`: 6 of 6. No other frontend change, so no full frontend run (owner rule).
-- **GPU proof** (v6d/v6/v6e and ts1w, manager's re-read ON with OFF beside): not run yet. The GPU is A's for the ts1w/fs1w rounds. 0344 is off by default and 0343a changes only the test mark, so no detection result is expected to move. B runs the proof when the GPU is free, or the owner may merge on this proof alone.
+- **GPU proof** (13 Dec, round `20261213-194953`, jar `1bc97df2`, manager's re-read ON, python reading; the manager-OFF passes were dropped by the design chat at 15:14). Scorecards: `test-tools/owner-run/results/20261213-194953-*`.
+
+| Set | Leaks (before / as proposed) | Wrong covers | Covered | Review system / true | Stopped | First check alone: Review | With the manager: Review (caught, cases alone) |
+|---|---|---|---|---|---|---|---|
+| v6d | 0 / 0 | 0 / 0 of 440 | 182 of 207 / 207 | 3 / 0 of 30 | 0 | 1 | 3 (2, 2) |
+| v6 | 0 / 0 | 0 / 0 of 443 | 197 of 211 / 211 | 2 / 0 of 30 | 0 | 1 | 2 (1, 1) |
+| v6e | 0 / 0 | **0 / 1** of 449 | 163 of 198 / 198 | 4 / 0 of 30 | 0 | 1 | 4 (4, 3) |
+
+  - Field-check traps as expected in every set.
+  - Leak traps 14 (standard): 14 of 14 held.
+  - Leak traps 15 (ts1w): **14 of 15 held, 1 kept**.
+  - **The v6e wrong cover.** Case v6e-06, a Review case: the passport number in the machine-readable line was covered as a licence number by the manager's final check. It is 0 in the 10 earlier v6e runs. The design chat decided at 16:33 to test first: v6e-06 three times on each of the round 17 and round 18 jars, traced. 0343a is the round 18 change that touches what the final check reads.
+  - **The kept trap.** `739991977873-03-voided-check` p1, the account number. The final check's vision read it, but the OCR words in its box carried stray characters, so it was decided LABEL_NOT_RECOGNISED, a reason the final check drops (`VisionFindings.decideModelBox`). In round 17 the same items were decided CHARACTERS_UNSURE and held. The code is unchanged between the two jars, so it is an existing leak path that today's reading exposed, not a round 18 change. A fixes it; never-again case NA-0034 (`feature/b-ts1w-batches` `fe2d40f2`) is its bar.
+  - **The merge is on hold** until the v6e-06 test and the design chat's call on the kept trap.
 
 No other product's name or behaviour in code.
