@@ -150,6 +150,79 @@ class JdbcFinishedJobCleanupPostgresTest {
 
     // ---------------------------------------------------------------- tests
 
+    /** Task 0347: the delete runs with JIT off in a transaction of its own, and leaves the connection as it was. */
+    @Test
+    void theConnectionIsLeftAsItWasAfterTheDelete() throws Exception {
+        UUID oldDone = job(newCase(true, true), "DONE", 91);
+        try (java.sql.Connection connection = jdbc.getJdbcTemplate().getDataSource().getConnection()) {
+            String jitBefore = show(connection);
+            var single = new org.springframework.jdbc.datasource.SingleConnectionDataSource(connection, true);
+            var onThisConnection = new JdbcFinishedJobCleanupRepository(new NamedParameterJdbcTemplate(single));
+
+            assertEquals(1, onThisConnection.deleteFinishedJobs(tenant, cutoff(), 10));
+
+            assertTrue(connection.getAutoCommit(), "autocommit is back on");
+            assertEquals(jitBefore, show(connection), "SET LOCAL ended with the delete's own transaction");
+        }
+        assertFalse(exists(oldDone), "committed: another connection no longer sees it");
+    }
+
+    /** Task 0347: inside a caller's transaction the delete commits nothing itself; the caller's rollback undoes it. */
+    @Test
+    void insideACallersTransactionTheCallerDecides() throws Exception {
+        UUID oldDone = job(newCase(true, true), "DONE", 91);
+        try (java.sql.Connection connection = jdbc.getJdbcTemplate().getDataSource().getConnection()) {
+            connection.setAutoCommit(false);
+            var single = new org.springframework.jdbc.datasource.SingleConnectionDataSource(connection, true);
+            var onThisConnection = new JdbcFinishedJobCleanupRepository(new NamedParameterJdbcTemplate(single));
+
+            assertEquals(1, onThisConnection.deleteFinishedJobs(tenant, cutoff(), 10));
+            assertEquals("off", show(connection), "off until the caller's transaction ends");
+            assertFalse(connection.getAutoCommit(), "the caller's transaction is still open");
+
+            connection.rollback();
+            connection.setAutoCommit(true);
+        }
+        assertTrue(exists(oldDone), "the caller rolled back, so the job is still there");
+    }
+
+    /**
+     * Task 0347: the batch reads each status oldest first from its index and merges the two, so it can stop when the
+     * batch is full (0346: 25 ms against 2 to 3 seconds at 258,000 eligible jobs). A plan without the merge sorts
+     * every eligible job first.
+     */
+    @Test
+    void theBatchMergesTheTwoOldestFirstStreams() {
+        String sql = JdbcFinishedJobCleanupRepository.DELETE_FINISHED_JOBS_SQL
+                .replace(":tenantId", "'" + tenant.value() + "'")
+                .replace(":cutoff", "now() - interval '90 days'")
+                .replace(":limit", "1000");
+        // On a near-empty table the planner may simply sort; with plain sorts and scans off it shows what the statement
+        // allows on a large one.
+        String plan = jdbc.getJdbcTemplate().execute((java.sql.Connection connection) -> {
+            try (var statement = connection.createStatement()) {
+                statement.execute("SET enable_sort = off");
+                statement.execute("SET enable_seqscan = off");
+                statement.execute("SET enable_bitmapscan = off");
+                StringBuilder out = new StringBuilder();
+                try (var rows = statement.executeQuery("EXPLAIN " + sql)) {
+                    while (rows.next()) out.append(rows.getString(1)).append('\n');
+                }
+                statement.execute("RESET ALL");
+                return out.toString();
+            }
+        });
+        assertTrue(plan.contains("Merge Append"), plan);
+        assertTrue(plan.contains("idx_pipeline_jobs_tenant_status"), plan);
+    }
+
+    private static String show(java.sql.Connection connection) throws java.sql.SQLException {
+        try (var statement = connection.createStatement(); var rows = statement.executeQuery("SHOW jit")) {
+            rows.next();
+            return rows.getString(1);
+        }
+    }
+
     @Test
     void oldDoneAndStoppedJobsAreRemovedAndRecentOnesKept() {
         UUID oldDone = job(newCase(true, true), "DONE", 91);
