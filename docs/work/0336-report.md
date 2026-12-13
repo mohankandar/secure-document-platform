@@ -115,3 +115,12 @@ All rounds: proof jar `4269d5a0` (0336 with the worker fix, plus 0331's tools), 
 - **0336 was not mergeable as it stood.** The design chat decided at 20:55: the clerk may cover, never keep (built, see above).
 
 No other product's name or behaviour in code.
+
+## The clerk in the debug trace (for the ts1w-43 replay)
+
+- Until now the clerk wrote nothing to the development debug trace, so a replay of one document showed only the `CLERK_DECIDED` counts.
+- `ClerkStep` now records, with `--debug-trace` on: each page's `clerk.question` (suspects, the ids asked, the profile), `clerk.reply` (answered or its code; each answer's kind and quoted reason) and each item's `clerk.decision`; the suspects' boxes are drawn on the page picture. With the trace off, nothing is gathered.
+- New test `ClerkStepTraceTest` (2).
+- Command: `cd backend; mvn -o -q -Pdev-build -pl securedoc-application -am test -Dtest='Clerk*Test' -Dsurefire.failIfNoSpecifiedTests=false`. Result: ClerkQuestionTest 1, ClerkRulesTest 14, ClerkServiceTest 5, ClerkStepTraceTest 2; 0 failures.
+- The first compile failed because the new test used AssertJ, which the application module does not have. It now uses JUnit's assertions.
+- `python docs/architecture/maps/check-refs.py .`: 0 broken. No other product's name or behaviour in code.

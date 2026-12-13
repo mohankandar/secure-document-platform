@@ -1,5 +1,6 @@
 package com.securedoc.platform.application.detection.clerk;
 
+import com.securedoc.platform.application.debug.DebugTrace;
 import com.securedoc.platform.application.detection.clerk.ClerkRules.Decision;
 import com.securedoc.platform.application.detection.clerk.ClerkService.Counts;
 import com.securedoc.platform.application.detection.clerk.ClerkService.Item;
@@ -117,6 +118,7 @@ public final class ClerkStep implements ClerkJob {
             try (InputStream content = storage.retrieve(original.get().storageReference())) {
                 PageImagePort.PageImage image = images.render(content, q.page(), VisionModelPort.IMAGE_LONG_SIDE);
                 replies.put(q.page(), clerk.ask(image, q.page(), q.suspects(), q.asked()));
+                traceQuestion(q, replies.get(q.page()));
             } catch (Exception notRendered) {
                 if (Thread.currentThread().isInterrupted()) throw new IllegalStateException("The clerk was interrupted");
                 log.warn("CLERK_PAGE_NOT_RENDERED document={} page={} type={}", documentId, q.page(),
@@ -138,6 +140,7 @@ public final class ClerkStep implements ClerkJob {
                 prepared.replies(), prepared.kindsOn(), LocalDate.now(clock));
         List<Finding> asked = findings.findByDocumentIdAndTenantId(documentId, tenantId).stream()
                 .filter(f -> decisions.containsKey(f.id().value().toString())).filter(ClerkService::asked).toList();
+        traceDecisions(prepared.items(), decisions);
         Counts counts = ClerkService.apply(asked, decisions);
         int saved = 0;
         for (Finding f : asked) {
@@ -149,5 +152,36 @@ public final class ClerkStep implements ClerkJob {
                         + " profile={} millis={}", documentId, counts.asked(), counts.covered(), counts.kept(),
                 counts.person(), saved, prepared.questions().size(), answered, ClerkPort.PROFILE, prepared.millis());
         return counts;
+    }
+
+    /** The development debug trace (off: nothing): the page's suspects, the ids asked, and the clerk's reply. */
+    static void traceQuestion(PageQuestion q, Reply reply) {
+        if (!DebugTrace.on()) return;
+        List<Map<String, Object>> suspects = q.suspects().stream().map(s -> DebugTrace.data(
+                "id", s.id(), "source", s.source().name(), "zoneKind", s.zoneKind() == null ? null : s.zoneKind().name(),
+                "text", s.text(), "box", List.of(s.place().left(), s.place().top(), s.place().width(),
+                        s.place().height()))).toList();
+        List<Map<String, Object>> answers = reply.answers().values().stream().map(a -> DebugTrace.data(
+                "id", a.id(), "kind", a.kind(), "reason", a.reason())).toList();
+        DebugTrace.record(q.page(), "clerk.question", DebugTrace.data("profile", ClerkPort.PROFILE,
+                "suspects", suspects, "asked", List.copyOf(q.asked())));
+        DebugTrace.record(q.page(), "clerk.reply", DebugTrace.data("answered", reply.answered(),
+                "reasonCode", reply.reasonCode(), "answers", answers));
+        for (var s : q.suspects()) {
+            if (s.place().isBox()) DebugTrace.box(q.page(), "clerk", "suspect " + s.id(), s.place().left(),
+                    s.place().top(), s.place().width(), s.place().height());
+        }
+    }
+
+    /** The development debug trace (off: nothing): what our rules made of each asked item's answer. */
+    static void traceDecisions(List<Item> items, Map<String, Decision> decisions) {
+        if (!DebugTrace.on()) return;
+        for (Item item : items) {
+            Decision d = decisions.get(item.findingId());
+            DebugTrace.record(item.page(), "clerk.decision", DebugTrace.data("finding", item.findingId(),
+                    "itemKind", item.kind().name(), "outcome", d == null ? "NOT_DECIDED" : d.outcome().name(),
+                    "answerKind", d == null || d.kind() == null ? null : d.kind().name(),
+                    "why", d == null ? null : d.why()));
+        }
     }
 }
