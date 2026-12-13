@@ -46,3 +46,18 @@ No other product's name or behaviour in code.
 **The same gap in ts1w and fs1w.** Their pages with pasted IDs were built before this fix, so their keys lack these places. Rebuilding their keys from the same seeds needs no new pages (`sets/key_places_merge.py` puts places into a key in use). B proposes doing it as its own step, so that no run in progress has its key changed under it.
 
 No other product's name or behaviour in code.
+
+### 16:50: ts1w and fs1w keys get the same places (design chat 16:50)
+
+**What changed.**
+- `finset/fsgen.py`'s typed pages now run inside the same picture log as `tsgen.py` and `idgen.py`.
+- ts1w and fs1w were rebuilt from their seeds (20261209 and 20261210, 60 each) in the throwaway container. Their pages match the sets in use, 547 of 547 and 332 of 332, apart from dates and ids.
+- `sets/key_places_merge.py --write` put the new places into the keys in use, `queue/test-sets/watched-drops-{ts1w,fs1w}-expected.json`.
+  - ts1w: 3292 to 3439 of 3582 values placed.
+  - fs1w: 2638 to 2705 of 2783.
+  - Every other field is unchanged; the change note gives the reason.
+- The old keys are kept in B's scratch folder.
+
+**Rescore.**
+- **Scorecards:** `--rewrite` of rounds 20261213-192415 (ts1w-b1) and 20261213-175145 (fs1w) gives the same number in every place. The scorecard finds each value with OCR and does not use the key's places.
+- **Worker scores:** `--rekey-trace` wrote both traces' KEY blocks again (KEY CHECK PASS, 106 of 106 and 332 of 332). Values without a place fell from 32 to 19 (b1) and from 62 to 27 (fs1w). The per-worker counts move with them (in QUEUE-B).

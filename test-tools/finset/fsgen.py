@@ -130,9 +130,11 @@ def build():
                 G.images_to_pdf(imgs, path)
                 count = len(imgs)
             else:
-                pdf, kind, cover, keep, count = typed(page, case)
+                # Values drawn inside a picture placed on the typed page are followed onto the page (13 Dec).
+                with T.key_places.DrawLog() as pictures:
+                    pdf, kind, cover, keep, count = typed(page, case)
                 labels = K.LAST_LABELS
-                clean_words = T.key_words_of(pdf, count)
+                clean_words = pictures.with_pictures(T.key_words_of(pdf, count))
                 places = T.key_places.places_from_pages(clean_words, cover, keep, labels)
                 scan = mode == 'scanned' or (mode == 'mixed' and k % 2 == 1)
                 if scan:
