@@ -868,10 +868,10 @@ async function score(run, drops, label, previous) {
   if (SET.format === 'v6') scored.v6 = v6Totals(scored, cases, contracts, unreadable ?? []);
   scored.timing = timing(run, cases);
   scored.scoringVisionRetries = pageVision.retries();
-  const timing = steps.summary(performance.now() - started);
+  const stepTimes = steps.summary(performance.now() - started);
   writeFileSync(join(run, `score-${label}${setNames.length > 1 ? `-${setName}` : ''}${readRoot === 'read' ? '' : '.new-way'}.steps.json`),
-    JSON.stringify({ way: scorerWay, ...timing }, null, 2));
-  say(`Scoring time (${label}${readRoot === 'read' ? '' : ', new way'}): ${stepLine(timing)}`);
+    JSON.stringify({ way: scorerWay, ...stepTimes }, null, 2));
+  say(`Scoring time (${label}${readRoot === 'read' ? '' : ', new way'}): ${stepLine(stepTimes)}`);
   return scored;
 }
 
