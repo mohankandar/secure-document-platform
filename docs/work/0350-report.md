@@ -19,7 +19,12 @@ Asked by the design chat (MERGE-SLOT 13 Dec 10:47 and 10:50, the owner's words 1
    - **After each scoring:** it writes `index.html`: the result block at the top, then every case with Review first, each page opening its picture beside its trace text. No server. It links `worker-report.md` when the design chat has put one there.
    - **The scorecard** gives the trace size.
    - `--clear-traces` (and `test-tools\owner-run\Clear-Traces.cmd`) deletes every unmarked run folder. A deletion outside the trace root is refused (`trace-folder.mjs`).
-5. **Maps:**
+5. **The candidate profile (design chat 13 Dec 11:22):** `--profile candidate` reads C's trial-switch list (`C:\dev\lexavault\queue\docs\trial-switches.md`, `LV_TRIAL_SWITCHES` overrides).
+   - Every row with status PASSED is passed to the app as `--<switch>=true`; ON BY DEFAULT rows are only named.
+   - The start line and the scorecard name the profile, its switches and the clerk on/off.
+   - Fails closed: a missing list, or one without its table, stops the run. `--profile default` (the default) adds nothing.
+   - On C's list of 11:10 there is no PASSED switch yet; six are on by default.
+6. **Maps:**
    - `DETECTION-MAP.md` section 8 and its settings row (two line numbers there were out of date and are corrected);
    - `14-build-ci-tools.md`;
    - `REGISTER.md` LV-270 (guard line number; the worker trace follows the same guards).
@@ -46,7 +51,8 @@ Asked by the design chat (MERGE-SLOT 13 Dec 10:47 and 10:50, the owner's words 1
 - `StagedPipelinePostgresTest` on a throwaway Postgres (`LEXAVAULT_TEST_PG_*`): 37 tests, 0 failures.
 - `cd test-tools/owner-run; node --test trace-folder.test.mjs result-block.test.mjs`: 9 of 9.
   - The 4 new tests cover keep-3 with a `keep` mark, clear-traces, refusal outside the root, and the index with Review first.
-- `node --check owner-run.mjs`: OK.
+- `node --test candidate-profile.test.mjs trace-folder.test.mjs result-block.test.mjs`: 13 of 13 (the 4 new tests: the table rows and statuses, PASSED on with ON BY DEFAULT named, fail closed, default adds nothing).
+- `node --check owner-run.mjs`: OK. `profileFor('candidate')` on C's real list: no PASSED switch, six on by default.
 - **Tried by hand:** `LV_TRACE_ROOT=<scratch> node owner-run.mjs --clear-traces` deleted the unmarked run folder. It kept the `keep`-marked folder and a folder that isn't a run.
 - `python docs/architecture/maps/check-refs.py .`: 0 broken.
 

@@ -60,6 +60,7 @@ import { findingsKey, reusableResult } from './reuse-score.mjs';
 import { groupSets, linesOfCases, setsDisagree } from './combined-round.mjs';
 import { heldBackRefusal } from './held-back.mjs';
 import { ScorerCache, keyOf } from './scorer-cache.mjs';
+import { profileFor, profileLine } from './candidate-profile.mjs';
 import { clearTraces, folderSize, makeRoomForRun, megabytes, traceRoot, writeIndex } from './trace-folder.mjs';
 import { MAY_DIFFER, compareReads, diffScores, proofMarkdown } from './scorer-proof.mjs';
 /** Task 0157: the PDFBox jars the backend builds with (backend/pom.xml pdfbox.version). */
@@ -96,6 +97,10 @@ if (readingCleanUp === 'on' && reading !== 'PYTHON') throw new Error('--reading-
 // file (task 0338's test-only switch; effective only under a licence for tests) to measure the first check alone. The
 // round stops unless the app's STARTUP_SETTINGS line confirms it. Never on an owner's install: this tool runs its own app.
 const finalCheckVision = option('--final-check-vision', 'on');
+// Task 0350 (design chat 13 Dec 11:22): --profile candidate switches on every PASSED trial switch (STANDING-RULES §4).
+const profileName = option('--profile', 'default');
+let runProfile = null;
+const profile = () => (runProfile ??= profileFor(profileName));
 if (!['on', 'off'].includes(finalCheckVision)) throw new Error('--final-check-vision must be on or off');
 // Task 0171: how the scorer reads pages. 'old' (the default, as before 0171); 'cache' (--scorer-cache: page reads and
 // OCR kept by content, one JVM per pass); 'prove' (--prove-scorer-cache: each pass scored the old way, then the new way
@@ -501,7 +506,7 @@ function startApp(password, run) {
     // Task 0181: --debug-trace writes the development debug trace of every test-set case to <run>\debug.
     ...(debugTrace ? ['--lexavault.debug.trace=true', `--lexavault.debug.trace-dir=${traceDirOf(run)}`,
       `--lexavault.debug.trace-run=${basenameOf(run)}`, `--lexavault.debug.trace-build=${context().commit}`] : []),
-    ...(finalCheckVision === 'off' ? ['--securedoc.test.final-check-vision.enabled=false'] : [])], {
+    ...(finalCheckVision === 'off' ? ['--securedoc.test.final-check-vision.enabled=false'] : []), ...profile().args], {
     cwd: run, detached: mode === 'review', stdio: ['ignore', openSync(join(run, 'logs', 'app.log'), 'a'), openSync(join(run, 'logs', 'app.err'), 'a')],
     env: { ...process.env, SPRING_DATASOURCE_URL: `jdbc:postgresql://localhost:${dbPort}/securedoc`, SPRING_DATASOURCE_USERNAME: 'securedoc',
       SPRING_DATASOURCE_PASSWORD: password, SERVER_PORT: String(appPort), SECUREDOC_NODE_ID: 'node-owner-run', SECUREDOC_AI_PROVIDER: 'openai-compatible',
@@ -1043,7 +1048,7 @@ function measuresOf(s, before) {
 function markdown(s, before) {
   const t = s.totals;
   const lines = [`# Owner test round ${s.round} · ${s.label}${s.set && s.set !== 'run2' ? ` · set ${s.set}` : ''}`, '',
-    `${s.at.replace('T', ' ').slice(0, 16)} UTC · commit \`${s.commit}\` · text model ${s.textModel ?? 'not recorded'} · vision model ${s.visionModel ?? 'not recorded'}${s.scorerVisionModel && s.scorerVisionModel !== s.visionModel ? ` · scored with vision model ${s.scorerVisionModel}` : ''} · reasoning effort ${s.reasoningEffort ?? 'not recorded'}${s.finalCheckVision === 'off' ? ' · **manager\'s vision OFF (test run, task 0338)**' : ''} · AI server ${s.aiServer ?? s.ollama ?? 'not recorded'}${s.reading ? ` · reading ${s.reading}` : ''}${readingFallbacksMarkdown(s.reading, s.readingFallbacks)}${documentReadingsMarkdown(s.documentReadings)}${s.traceSize != null ? ` · worker trace ${megabytes(s.traceSize)} (${s.traceDir})` : ''}`, '',
+    `${s.at.replace('T', ' ').slice(0, 16)} UTC · commit \`${s.commit}\` · text model ${s.textModel ?? 'not recorded'} · vision model ${s.visionModel ?? 'not recorded'}${s.scorerVisionModel && s.scorerVisionModel !== s.visionModel ? ` · scored with vision model ${s.scorerVisionModel}` : ''} · reasoning effort ${s.reasoningEffort ?? 'not recorded'}${s.finalCheckVision === 'off' ? ' · **manager\'s vision OFF (test run, task 0338)**' : ''} · AI server ${s.aiServer ?? s.ollama ?? 'not recorded'}${s.reading ? ` · reading ${s.reading}` : ''}${readingFallbacksMarkdown(s.reading, s.readingFallbacks)}${documentReadingsMarkdown(s.documentReadings)}${s.profile ? ` · ${profileLine({ profile: s.profile, switchesOn: s.profileSwitches ?? [], alreadyOn: s.profileAlreadyOn ?? [] })} · clerk ${s.clerk}` : ''}${s.traceSize != null ? ` · worker trace ${megabytes(s.traceSize)} (${s.traceDir})` : ''}`, '',
     `Redaction kinds on for the entity (locked ones always on): ${s.kinds.join(', ')}`, '',
     ...(s.combined ? [`One round of the sets ${s.combined.join(' + ')} on one app (speed-up 3); the time per stage counts this set's cases (the waits per stage are the whole app's).`, ''] : []),
     '## Totals', '', '| | |', '|---|---|',
@@ -1185,7 +1190,9 @@ function consoleSummary(s, file) {
 function context() {
   let commit = 'unknown';
   try { commit = execFileSync('git', ['-C', root, 'rev-parse', '--short', 'HEAD'], { encoding: 'utf8' }).trim(); } catch { /* not a checkout */ }
-  return { commit };
+  const p = profile();
+  return { commit, profile: p.profile, profileSwitches: p.switchesOn, profileAlreadyOn: p.alreadyOn,
+    clerk: process.env.SECUREDOC_DETECTION_CLERK_ENABLED === 'true' ? 'on' : 'off' };
 }
 /**
  * Task 0139: the AI server must offer both models (GET /v1/models). The chat format states no server version; the
@@ -1436,7 +1443,7 @@ async function round() {
     requireNoUnfinishedWork();
     say(`${fresh ? 'New test database' : 'Test database used again'}; install steps...`);
     install(password, run);
-    say('Starting the app...');
+    say(`Starting the app (${profileLine(profile())})...`);
     prepareTrace(run);
     app = startApp(password, run);
     // A round stopped half-way (Ctrl+C, the window closed) still ends its app and its throwaway database; one cut
