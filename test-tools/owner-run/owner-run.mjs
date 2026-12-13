@@ -57,6 +57,7 @@ import { quickCheck } from './quick.mjs';
 import { contractFor } from './originals.mjs';
 import { mustNotState, placeOfOccurrence, readableFolded } from './must-not.mjs';
 import { findingsKey, reusableResult } from './reuse-score.mjs';
+import { batchSets, inSet } from './set-batches.mjs';
 import { groupSets, linesOfCases, setsDisagree } from './combined-round.mjs';
 import { heldBackRefusal } from './held-back.mjs';
 import { ScorerCache, keyOf } from './scorer-cache.mjs';
@@ -193,6 +194,9 @@ const SETS = {
     kindsOn: ['BANK_ROUTING_NUMBER', 'BANK_ACCOUNT_NUMBER', 'DRIVERS_LICENSE_NUMBER', 'PASSPORT_NUMBER', 'EIN', 'CREDIT_SCORE',
       'NATIONAL_ID_NUMBER'] },
 };
+// Owner 13 Dec 13:42-13:44 (STANDING-RULES 5): ts1w's six fixed batches of 10 (sets\ts1w-batches.json), each a set of
+// its own: --set ts1w-b1 ... ts1w-b6 drops only that batch's contracts and scores them against ts1w's answer key.
+Object.assign(SETS, batchSets('ts1w', SETS.ts1w, JSON.parse(readFileSync(join(here, 'sets', 'ts1w-batches.json'), 'utf8'))));
 // Speed-up 3 (owner 5 Dec 08:01): --sets a,b runs several sets in one round: one app start, every set's folders dropped
 // together, each set scored against its own expected file into <run>\sets\<set> (combinedRound). Used by --quick.
 const setNames = option('--sets', '').split(',').filter(Boolean);
@@ -557,6 +561,7 @@ function makeDrops(run, roundNumber, roundId) {
   readdirSync(source).filter((d) => statSync(join(source, d)).isDirectory()).sort().forEach((folder, i) => {
     const name = folder.replace(SET.prefix, '');
     if (only.length && !only.some((o) => name.startsWith(o))) return;
+    if (!inSet(SET, folder)) return;
     const prepared = join(run, 'prepared', name);
     mkdirSync(prepared, { recursive: true });
     const files = readdirSync(join(source, folder)).filter((f) => f.toLowerCase().endsWith('.pdf'));
@@ -1534,7 +1539,7 @@ function setPlan(name) {
   for (const f of [join(testPdfs, SET.folder), resolve(testPdfs, SET.expected ?? 'long')]) if (!existsSync(f)) throw new Error(`not found: ${f}`);
   const source = join(testPdfs, SET.folder);
   return { name, kindsOn: SET.kindsOn ?? [], settings: SET.format === 'v6' ? v6Expected().settings : null,
-    folders: readdirSync(source).filter((d) => statSync(join(source, d)).isDirectory()).map((d) => d.replace(SET.prefix, '')) };
+    folders: readdirSync(source).filter((d) => statSync(join(source, d)).isDirectory() && inSet(SET, d)).map((d) => d.replace(SET.prefix, '')) };
 }
 async function combinedRound() {
   if (mode !== 'round') throw new Error('--sets runs a plain round only (no --review)');

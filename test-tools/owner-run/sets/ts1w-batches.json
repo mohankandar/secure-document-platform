@@ -1,0 +1,78 @@
+{
+  "set": "ts1w",
+  "note": "Owner 13 Dec 13:42 (STANDING-RULES 5): ts1w's 60 contracts in 6 fixed batches of 10, each a spread of eras (3 or 4 of each), modes (scanned, mixed, digital), US and foreign IDs and state disclosures; the ID-and-payment pages, the stopped cases, the Review load of round 20261213-152618 and the 3 field-check traps spread over them. Never change a batch: runs are compared batch by batch.",
+  "batches": {
+    "ts1w-b1": [
+      "ts1w-01-timeshare-kirkland",
+      "ts1w-02-timeshare-haddad",
+      "ts1w-05-timeshare-cordova",
+      "ts1w-09-timeshare-varga",
+      "ts1w-13-timeshare-sorensen",
+      "ts1w-25-timeshare-kessler",
+      "ts1w-33-timeshare-oyelaran",
+      "ts1w-39-timeshare-westbrook",
+      "ts1w-48-timeshare-thibodeaux",
+      "ts1w-50-timeshare-lindgren"
+    ],
+    "ts1w-b2": [
+      "ts1w-14-timeshare-westbrook",
+      "ts1w-21-timeshare-brightwater",
+      "ts1w-22-timeshare-mcallister",
+      "ts1w-27-timeshare-quintero",
+      "ts1w-28-timeshare-underhill",
+      "ts1w-35-timeshare-mcallister",
+      "ts1w-43-timeshare-whitlock",
+      "ts1w-47-timeshare-villanueva",
+      "ts1w-57-timeshare-okonkwo",
+      "ts1w-58-timeshare-cordova"
+    ],
+    "ts1w-b3": [
+      "ts1w-04-timeshare-westbrook",
+      "ts1w-11-timeshare-fairbrother",
+      "ts1w-15-timeshare-lockridge",
+      "ts1w-17-timeshare-whitlock",
+      "ts1w-26-timeshare-varga",
+      "ts1w-29-timeshare-rasmussen",
+      "ts1w-37-timeshare-szymanski",
+      "ts1w-42-timeshare-kirkland",
+      "ts1w-52-timeshare-lindgren",
+      "ts1w-60-timeshare-galbraith"
+    ],
+    "ts1w-b4": [
+      "ts1w-03-timeshare-radcliffe",
+      "ts1w-08-timeshare-oyelaran",
+      "ts1w-10-timeshare-brightwater",
+      "ts1w-12-timeshare-szymanski",
+      "ts1w-19-timeshare-barrow",
+      "ts1w-23-timeshare-templeton",
+      "ts1w-24-timeshare-eastman",
+      "ts1w-31-timeshare-delacroix",
+      "ts1w-32-timeshare-villanueva",
+      "ts1w-56-timeshare-barrow"
+    ],
+    "ts1w-b5": [
+      "ts1w-18-timeshare-thibodeaux",
+      "ts1w-34-timeshare-westbrook",
+      "ts1w-38-timeshare-radcliffe",
+      "ts1w-44-timeshare-delacroix",
+      "ts1w-45-timeshare-westbrook",
+      "ts1w-49-timeshare-mcallister",
+      "ts1w-51-timeshare-ashby",
+      "ts1w-53-timeshare-eastman",
+      "ts1w-54-timeshare-whitlock",
+      "ts1w-55-timeshare-ferreira"
+    ],
+    "ts1w-b6": [
+      "ts1w-06-timeshare-westbrook",
+      "ts1w-07-timeshare-szymanski",
+      "ts1w-16-timeshare-ferreira",
+      "ts1w-20-timeshare-villanueva",
+      "ts1w-30-timeshare-brandt",
+      "ts1w-36-timeshare-northcutt",
+      "ts1w-40-timeshare-yamada",
+      "ts1w-41-timeshare-brightwater",
+      "ts1w-46-timeshare-rasmussen",
+      "ts1w-59-timeshare-pruitt"
+    ]
+  }
+}
