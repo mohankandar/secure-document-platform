@@ -37,3 +37,20 @@ No other product's name or behaviour in code.
 - `node --test` in `test-tools/never-again`: 4 of 4 pass.
 - Each case's page exists in `test-pdfs`.
 - The cases were not replayed yet: the GPU is in use. They are expected to fail until the fixes land; they are those fixes' bar.
+
+## Follow-up 13 Dec 15:50: the fast scoring pass (design chat 15:42, B's proposal)
+
+**What changed.** `owner-run.mjs --fast-score` (and `fast-score.mjs`) makes a scoring pass's reads sooner, with the same files:
+- every PDF of the pass is rendered in one JVM, where the old way started one JVM per file and compiled `PdfPages.java` from source each time;
+- every page's OCR is made up front, half the cores' worth of Tesseract processes at a time, into the cache file the old way writes;
+- the vision reads go through one queue, one at a time as before, in the scoring loop's order, and start while the OCR runs.
+
+**Proving it.** `--prove-fast-score` scores each pass the old way and the fast way and compares every field, as `--prove-scorer-cache` does.
+
+**Run.**
+- `node --test` in `test-tools/owner-run`: 118 of 118 pass (5 new: the queue's order and errors, the pool's limit, the pages to read, the OCR cache files).
+- On 20 delivered PDFs of round 20261213-192415:
+  - rendering took 36.0 s with one JVM per file and 4.3 s with one JVM for all, all 41 files byte-identical;
+  - OCR of 21 pages took 11.7 s one at a time and 2.4 s six at a time, all 21 texts identical.
+
+**Not yet measured.** The whole pass on a live round: the bar is the same counts and at least 2x faster on ts1w-b1. The vision overlap needs the GPU, so the first b1 rerun with `--prove-fast-score` measures it.

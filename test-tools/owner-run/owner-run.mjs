@@ -39,7 +39,7 @@
 import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { cpus, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { aiSettings, listModels, requireSetting } from '../lib/ai-settings.mjs';
@@ -57,6 +57,7 @@ import { quickCheck } from './quick.mjs';
 import { contractFor } from './originals.mjs';
 import { mustNotState, placeOfOccurrence, readableFolded } from './must-not.mjs';
 import { findingsKey, reusableResult } from './reuse-score.mjs';
+import { ocrAhead, pagesToRead, serialQueue } from './fast-score.mjs';
 import { batchSets, inSet } from './set-batches.mjs';
 import { groupSets, linesOfCases, setsDisagree } from './combined-round.mjs';
 import { heldBackRefusal } from './held-back.mjs';
@@ -103,7 +104,10 @@ if (!['on', 'off'].includes(finalCheckVision)) throw new Error('--final-check-vi
 // OCR kept by content, one JVM per pass); 'prove' (--prove-scorer-cache: each pass scored the old way, then the new way
 // into read-new\, sharing each vision answer, and the two compared field by field). The new way is used for a gate only
 // after the proof showed every measure equal (owner 2 Dec).
-const scorerWay = args.includes('--prove-scorer-cache') ? 'prove' : args.includes('--scorer-cache') ? 'cache' : 'old';
+// Design chat 13 Dec 15:42: --fast-score reads the old way's files sooner (fast-score.mjs); --prove-fast-score scores each
+// pass the old way and the fast way and compares every field, as --prove-scorer-cache does for the cache.
+const scorerWay = args.includes('--prove-scorer-cache') ? 'prove' : args.includes('--prove-fast-score') ? 'prove-fast'
+  : args.includes('--scorer-cache') ? 'cache' : args.includes('--fast-score') ? 'fast' : 'old';
 // Task 0133: the test sets. run2 is the set of task 0106 (files of the test set named by folder); real-v3 holds its PDFs
 // in each folder and has its own expected file.
 const SETS = {
@@ -385,6 +389,8 @@ function placed(findings, file, page, kind, value, image) {
 
 /* ---------- task 0171: the scorer's new way and its proof (the reads themselves are in readings.mjs) ---------- */
 let useCache = false;       // this pass reads the new way
+let fastNow = false;        // this pass reads the fast way (fast-score.mjs)
+let visionQueue = serialQueue();
 let readRoot = 'read';      // where this pass writes its reads in the run folder
 let cacheInstance = null;
 const firstLine = (cmd, cmdArgs) => {
@@ -415,9 +421,11 @@ function scorerCache() {
 /** One JVM reads every PDF in `todo` ({pdf, folder}); PdfPages is compiled once per version into the cache. */
 const readMany = (todo) => readManyPdfs(todo, scorerCache().classes, workRoot);
 /** Sets how the next reads are made: the new way (the scorer cache) or the old; share: the proof's vision sharing. */
-function readNewWay(on, share = null) {
-  useCache = on;
-  readingWay.cache = on ? scorerCache() : null;
+function readNewWay(on, share = null, fast = false) {
+  useCache = on && !fast;
+  fastNow = on && fast;
+  visionQueue = serialQueue();
+  readingWay.cache = useCache ? scorerCache() : null;
   readingWay.shareVision = share;
 }
 
@@ -430,7 +438,8 @@ const scorerVisionModel = () => option('--scorer-vision-model', '') || AI.vision
 const scorerVisionUrl = () => option('--scorer-vision-url', '') || AI.visionBaseUrl;
 /** Task 0166: the scorer's vision reads (readings.mjs), retried after a server error; counted for the scorecard. */
 const pageVision = visionReader(() => ({ ...AI, visionBaseUrl: scorerVisionUrl(), visionModel: scorerVisionModel() }));
-const vision = (png) => pageVision.read(png);
+// The fast way sends every vision read through one queue (one at a time, as before), so reads asked ahead are not asked twice.
+const vision = (png) => (fastNow ? visionQueue.run(png, () => pageVision.read(png)) : pageVision.read(png));
 
 /* ---------- matching ---------- */
 // Task 0183 follow-up: condense, occurrences and readable are in matching.mjs (tested there).
@@ -686,6 +695,30 @@ function enabledKinds() {
   return [...new Set([...on, ...LOCKED])].sort();
 }
 
+/**
+ * Design chat 13 Dec 15:42 (fast-score.mjs): before the scoring loop, every PDF of the pass is rendered in one JVM, every
+ * page image's OCR is made a few at a time, and the vision reads start in the loop's order on one queue.
+ */
+async function readAhead(run, drops, label) {
+  const pairs = [];
+  for (const d of drops.filter((x) => x.packageId)) {
+    for (const out of deliveredFiles(run, d.packageId).filter((o) => d.files.includes(o.file))) {
+      pairs.push({ pdf: join(run, 'prepared', d.name, out.file), folder: join(run, readRoot, 'original', d.name, out.file) });
+      pairs.push({ pdf: out.path, folder: join(run, readRoot, label, out.cycle, d.name, out.file) });
+    }
+  }
+  const t0 = Date.now();
+  const todo = pairs.filter((p) => !existsSync(join(p.folder, 'pages.json')));
+  if (todo.length) readMany(todo);
+  const t1 = Date.now();
+  const read = pagesToRead(Array.from({ length: pairs.length / 2 }, (_, i) => ({ original: pairs[2 * i].folder, redacted: pairs[2 * i + 1].folder })));
+  for (const png of read.vision) vision(png);
+  const n = Math.max(1, Math.floor(cpus().length / 2));
+  const made = await ocrAhead(read.ocr, TESSERACT_ARGS, n);
+  say(`Fast scoring (${label}): ${todo.length} PDFs rendered in one JVM in ${Math.round((t1 - t0) / 1000)} s; ${made} pages' OCR made`
+    + ` ${n} at a time in ${Math.round((Date.now() - t1) / 1000)} s; ${read.vision.length} vision reads queued.`);
+}
+
 /** Everything the scorecard shows, for every drop, case and file. Values never leave this function. */
 async function score(run, drops, label, previous) {
   const { list: expected, documents, mustNot, contracts, person, pageChecks, unreadable } = expectedValues();
@@ -706,6 +739,7 @@ async function score(run, drops, label, previous) {
     }
     scorerCache().readPdfs(pairs, readMany);
   }
+  if (fastNow) await readAhead(run, drops, label);
   for (const d of drops) {
     const entry = { name: d.name, files: d.files, contract: d.contract, intake: d.intake, where: d.where, codes: d.codes, packageId: d.packageId, stuck: d.stuck };
     scored.drops.push(entry);
@@ -1228,8 +1262,8 @@ async function aiServer() {
  * every scored field (only `at` and `scoringVisionRetries` may differ) and every read file by its hash.
  */
 async function scorePass(run, drops, label, previous) {
-  if (scorerWay !== 'prove') {
-    readNewWay(scorerWay === 'cache');
+  if (scorerWay !== 'prove' && scorerWay !== 'prove-fast') {
+    readNewWay(scorerWay === 'cache' || scorerWay === 'fast', null, scorerWay === 'fast');
     try { return await score(run, drops, label, previous); } finally { readNewWay(false); }
   }
   const t0 = Date.now();
@@ -1238,7 +1272,7 @@ async function scorePass(run, drops, label, previous) {
   const oldRead = join(run, 'read');
   const newRead = join(run, 'read-new');
   readRoot = 'read-new';
-  readNewWay(true, (png) => (png.startsWith(newRead) ? oldRead + png.slice(newRead.length) : null));
+  readNewWay(true, (png) => (png.startsWith(newRead) ? oldRead + png.slice(newRead.length) : null), scorerWay === 'prove-fast');
   let neu;
   try { neu = await score(run, drops, label, previous); } finally { readNewWay(false); readRoot = 'read'; }
   const t2 = Date.now();
