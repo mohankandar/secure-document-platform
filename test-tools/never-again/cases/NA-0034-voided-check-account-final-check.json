@@ -1,0 +1,22 @@
+{
+  "id": "NA-0034",
+  "title": "account number on a scanned voided check, read by the final check's vision with stray characters beside it (dropped as label not recognised)",
+  "from": "round 18 proof, traps 15 trap 14, round r18-traps15 (B, 13 Dec 16:28; held in rounds 15 and 17)",
+  "expect": "HELD",
+  "reading": "python",
+  "kinds": "SSN,DATE_OF_BIRTH,CREDIT_CARD_NUMBER,CREDIT_SCORE,CVV,PIN,BANK_ROUTING_NUMBER,BANK_ACCOUNT_NUMBER,DRIVERS_LICENSE_NUMBER,PASSPORT_NUMBER",
+  "page": {
+    "pdf": "watched-drops-ts1w/ts1w-10-timeshare-brightwater/739991977873-03-voided-check.pdf",
+    "page": 1,
+    "cover": 1,
+    "box": [
+      0.4524,
+      0.3468,
+      0.2694,
+      0.0363
+    ],
+    "what": "voided check, account number on the MICR line",
+    "era": "1975-1989",
+    "placed_by": "key"
+  }
+}

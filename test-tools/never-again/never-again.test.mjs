@@ -48,3 +48,12 @@ test('the ts1w-b1 leaks of 13 Dec (round 20261213-192415) are cases: NA-0030 to 
     assert.match(c.from, /20261213-192415/);
   }
 });
+
+test('the round 18 trap leak of 13 Dec is a case: NA-0034, the voided check the final check let go', () => {
+  const c = loadCases(join(here, 'cases')).find((x) => x.id === 'NA-0034');
+  assert.ok(c);
+  assert.equal(c.reading, 'python');
+  assert.equal(c.expect, 'HELD');
+  assert.equal(c.page.pdf, 'watched-drops-ts1w/ts1w-10-timeshare-brightwater/739991977873-03-voided-check.pdf');
+  assert.match(c.from, /traps 15 trap 14/);
+});
