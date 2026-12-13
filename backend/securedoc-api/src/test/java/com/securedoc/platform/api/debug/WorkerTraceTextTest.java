@@ -140,7 +140,7 @@ class WorkerTraceTextTest {
                         new DebugTrace.Entry(1, "route", DebugTrace.data("path", "TEXT"), java.time.Instant.now()),
                         new DebugTrace.Entry(0, "ai.request", DebugTrace.data("model", "m", "pages", List.of(1),
                                 "rawAnswer", "ANSWER"), java.time.Instant.now())),
-                List.of(new DebugTrace.Image(1, "routed", new byte[] {1, 2, 3})), List.of());
+                List.of(new DebugTrace.Image(1, "routed", png(2000, 2600))), List.of());
         Path text = root.resolve("ts1w-43-timeshare-whitlock").resolve("730161792329-04-ts-purchase-p1.txt");
         assertTrue(Files.exists(text));
         String written = Files.readString(text, StandardCharsets.UTF_8);
@@ -148,6 +148,62 @@ class WorkerTraceTextTest {
         assertTrue(written.contains("RUN id=r1 build=b1"));
         assertTrue(written.contains("ROUTE path=TEXT"));
         assertTrue(written.contains("BEGIN-ANSWER worker=text-ai model=\"m\"\nANSWER\nEND-ANSWER"));
-        assertTrue(Files.exists(root.resolve("ts1w-43-timeshare-whitlock").resolve("730161792329-04-ts-purchase-p1.png")));
+        // Task 0350 (design chat 13:42): the page picture is a JPEG at most 1,400 px wide (it was a .png copy).
+        java.awt.image.BufferedImage picture = javax.imageio.ImageIO.read(root.resolve("ts1w-43-timeshare-whitlock")
+                .resolve("730161792329-04-ts-purchase-p1.jpg").toFile());
+        assertEquals(1400, picture.getWidth());
+        assertEquals(1820, picture.getHeight());
+        assertTrue(Files.exists(root.resolve("ts1w-43-timeshare-whitlock").resolve("730161792329-04-ts-purchase.pdf")
+                .resolve("page-1").resolve("routed.png")), "the full bundle stays for every case by default");
+    }
+
+    @Test
+    void theLeanTraceKeepsOnlyTraceJsonTheTextAndASmallPictureAndTheNamedCaseKeepsItsBundle(@TempDir Path root)
+            throws Exception {
+        DebugTraceWriter writer = new DebugTraceWriter(root, new WorkerTraceText.Run("r1", "b1"), "ts1w-16-full");
+        for (String caseRef : List.of("ts1w-15-lean", "ts1w-16-full")) {
+            DebugTrace.Target target = new DebugTrace.Target(caseRef, "a.pdf");
+            writer.write(target, List.of(new DebugTrace.Entry(1, "route", DebugTrace.data("path", "VISION"),
+                            java.time.Instant.now())),
+                    List.of(new DebugTrace.Image(1, "finalCheck", png(300, 300)), new DebugTrace.Image(1, "routed", png(900, 1200))),
+                    List.of(new DebugTrace.Box(1, "found", "SSN", 0.1, 0.1, 0.1, 0.02)));
+            // a later job's other picture does not replace the routed page
+            writer.write(target, List.of(new DebugTrace.Entry(1, "final", DebugTrace.data("held", 0), java.time.Instant.now())),
+                    List.of(new DebugTrace.Image(1, "visionSent", png(500, 500))), List.of());
+        }
+        Path lean = root.resolve("ts1w-15-lean");
+        try (var files = Files.list(lean.resolve("a.pdf").resolve("page-1"))) {
+            assertEquals(List.of("trace.json"), files.map(f -> f.getFileName().toString()).toList(), "no bundle pictures");
+        }
+        assertTrue(Files.readString(lean.resolve("a-p1.txt"), StandardCharsets.UTF_8).contains("ROUTE path=VISION"));
+        assertEquals(900, javax.imageio.ImageIO.read(lean.resolve("a-p1.jpg").toFile()).getWidth(), "the routed page");
+        assertFalse(Files.exists(lean.resolve("a-p1.png")));
+        Path full = root.resolve("ts1w-16-full");
+        Path bundle = full.resolve("a.pdf").resolve("page-1");
+        for (String f : List.of("trace.json", "trace.md", "routed.png", "finalCheck.png", "visionSent.png", "boxes.png")) {
+            assertTrue(Files.exists(bundle.resolve(f)), f);
+        }
+        assertEquals(900, javax.imageio.ImageIO.read(full.resolve("a-p1.jpg").toFile()).getWidth());
+    }
+
+    @Test
+    void aPageWithoutTheRoutedPictureShowsItsFirstPictureAndAnUnreadablePictureIsLeftOut(@TempDir Path root)
+            throws Exception {
+        DebugTraceWriter writer = new DebugTraceWriter(root, new WorkerTraceText.Run("r1", "b1"), "none");
+        DebugTrace.Target target = new DebugTrace.Target("c1", "b.pdf");
+        writer.write(target, List.of(new DebugTrace.Entry(1, "route", DebugTrace.data("path", "TEXT"), java.time.Instant.now()),
+                        new DebugTrace.Entry(2, "route", DebugTrace.data("path", "TEXT"), java.time.Instant.now())),
+                List.of(new DebugTrace.Image(1, "straightened", png(400, 500)), new DebugTrace.Image(2, "routed", new byte[] {1, 2, 3})),
+                List.of());
+        assertEquals(400, javax.imageio.ImageIO.read(root.resolve("c1").resolve("b-p1.jpg").toFile()).getWidth());
+        assertFalse(Files.exists(root.resolve("c1").resolve("b-p2.jpg")));
+        assertTrue(Files.exists(root.resolve("c1").resolve("b-p2.txt")), "the text is written either way");
+    }
+
+    private static byte[] png(int width, int height) throws Exception {
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(width, height,
+                java.awt.image.BufferedImage.TYPE_INT_RGB), "png", out);
+        return out.toByteArray();
     }
 }

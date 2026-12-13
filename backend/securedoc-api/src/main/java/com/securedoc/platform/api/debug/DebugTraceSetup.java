@@ -30,6 +30,7 @@ public final class DebugTraceSetup {
     private final boolean otherCases;
     private final String traceDir;
     private final WorkerTraceText.Run run;
+    private final String fullCases;
     private boolean installedHere;
 
     public DebugTraceSetup(Environment environment,
@@ -37,7 +38,8 @@ public final class DebugTraceSetup {
                            @Value("${lexavault.debug.trace-other-cases:false}") boolean otherCases,
                            @Value("${lexavault.debug.trace-dir:.run/debug}") String traceDir,
                            @Value("${lexavault.debug.trace-run:unknown}") String traceRun,
-                           @Value("${lexavault.debug.trace-build:unknown}") String traceBuild) {
+                           @Value("${lexavault.debug.trace-build:unknown}") String traceBuild,
+                           @Value("${lexavault.debug.trace-full-cases:*}") String traceFullCases) {
         this.environment = Objects.requireNonNull(environment, "environment");
         this.trace = trace;
         this.otherCases = otherCases;
@@ -45,6 +47,8 @@ public final class DebugTraceSetup {
         // Task 0350: owner-run names the run and its build for each page's worker trace.
         this.run = new WorkerTraceText.Run(traceRun == null || traceRun.isBlank() ? "unknown" : traceRun.trim(),
                 traceBuild == null || traceBuild.isBlank() ? "unknown" : traceBuild.trim());
+        // Task 0350 (design chat 13 Dec 13:42): owner-run --trace keeps the full 0181 bundle only for --trace-full cases.
+        this.fullCases = traceFullCases == null ? DebugTraceWriter.ALL_CASES : traceFullCases.trim();
     }
 
     @PostConstruct
@@ -58,12 +62,12 @@ public final class DebugTraceSetup {
                     + ": lexavault.debug.trace is on, and it is allowed only with the local profile (development). "
                     + "Switch it off (LEXAVAULT_DEBUG_TRACE=false) and start again.");
         }
-        DebugTraceWriter writer = new DebugTraceWriter(Path.of(traceDir), run);
+        DebugTraceWriter writer = new DebugTraceWriter(Path.of(traceDir), run, fullCases);
         DebugTrace.install(writer, otherCases);
         installedHere = true;
         // Loud on purpose (the only line that names where the trace goes; it carries no value).
-        log.warn("DEBUG_TRACE_ON profile=local cases={} directory={} reasonCode=DEVELOPMENT_ONLY",
-                otherCases ? "ALL" : "TEST_SETS_ONLY", writer.root());
+        log.warn("DEBUG_TRACE_ON profile=local cases={} fullBundle={} directory={} reasonCode=DEVELOPMENT_ONLY",
+                otherCases ? "ALL" : "TEST_SETS_ONLY", fullCases.isEmpty() ? "none" : fullCases, writer.root());
         System.out.println();
         System.out.println("**********************************************************************************");
         System.out.println("*  DEBUG TRACE IS ON (lexavault.debug.trace, task 0181). Development only.       *");

@@ -79,7 +79,10 @@ const only = option('--only', '').split(',').filter(Boolean);
 const typo = args.includes('--typo');
 const newNumbers = args.includes('--new-numbers');
 // Task 0350: --trace writes the worker trace to C:\dev\lexavault\trace\<run id>\ (it switches the debug trace on).
-const workerTrace = args.includes('--trace');
+// --trace-full <case> (design chat 13 Dec 13:42) keeps the full 0181 bundle for that one case; every other case keeps
+// only its trace.json, the trace text and a JPEG page picture. --debug-trace alone keeps the full bundle everywhere.
+const traceFull = option('--trace-full', '');
+const workerTrace = args.includes('--trace') || Boolean(traceFull);
 const debugTrace = args.includes('--debug-trace') || workerTrace;
 // Task 0218: --reading python runs the round with the reading service (securedoc.reading.engine=PYTHON) at
 // --reading-url (default http://127.0.0.1:8765); the scorecard names the reading. Default: standard.
@@ -505,7 +508,8 @@ function startApp(password, run) {
     `--securedoc.platform-admin.watched-folder-tenant-id=${ENTITY}`, '--securedoc.platform-admin.watched-folder-coordination-enabled=false',
     // Task 0181: --debug-trace writes the development debug trace of every test-set case to <run>\debug.
     ...(debugTrace ? ['--lexavault.debug.trace=true', `--lexavault.debug.trace-dir=${traceDirOf(run)}`,
-      `--lexavault.debug.trace-run=${basenameOf(run)}`, `--lexavault.debug.trace-build=${context().commit}`] : []),
+      `--lexavault.debug.trace-run=${basenameOf(run)}`, `--lexavault.debug.trace-build=${context().commit}`,
+      ...(workerTrace ? [`--lexavault.debug.trace-full-cases=${traceFull || 'none'}`] : [])] : []),
     ...(finalCheckVision === 'off' ? ['--securedoc.test.final-check-vision.enabled=false'] : []), ...profile().args], {
     cwd: run, detached: mode === 'review', stdio: ['ignore', openSync(join(run, 'logs', 'app.log'), 'a'), openSync(join(run, 'logs', 'app.err'), 'a')],
     env: { ...process.env, SPRING_DATASOURCE_URL: `jdbc:postgresql://localhost:${dbPort}/securedoc`, SPRING_DATASOURCE_USERNAME: 'securedoc',

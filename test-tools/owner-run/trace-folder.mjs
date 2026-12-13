@@ -120,7 +120,7 @@ function viewer(caseName, stem) {
 main{display:flex;height:calc(100vh - 2.5rem)}main>*{flex:1;height:100%;border:0;overflow:auto}img{max-width:100%;object-fit:contain}</style>
 </head><body>
 <header><a href="../index.html">All cases</a> · ${esc(caseName)} · ${esc(stem)}</header>
-<main><div><img src="${esc(stem)}.png" alt="Page picture"></div><iframe src="${esc(stem)}.txt" title="Trace text"></iframe></main>
+<main><div><img src="${esc(stem)}.jpg" alt="Page picture"></div><iframe src="${esc(stem)}.txt" title="Trace text"></iframe></main>
 </body></html>
 `;
 }

@@ -57,3 +57,38 @@ Asked by the design chat (MERGE-SLOT 13 Dec 10:47 and 10:50, the owner's words 1
 - `python docs/architecture/maps/check-refs.py .`: 0 broken.
 
 No database change, no new dependency. No other product's name or behaviour in code.
+
+## The lean trace (design chat 13 Dec 13:42)
+
+The first traced run (fs1w, round `20261213-175145`) wrote about 760 MB within the first hour: `.txt` 3 MB, page pictures (`.png`) 266 MB, the 0181 bundle about 490 MB. On the design chat's yes to both:
+
+- **`--trace` is lean.** A case not named in the new setting `lexavault.debug.trace-full-cases` keeps only each page's `trace.json` (the trace text is made from it), the `.txt` and the page picture. No bundle pictures, `trace.md` or `boxes.png`. The setting's default is `*` (every case), so `--debug-trace`, the app's `-DebugTrace` and the page-replay tool keep the full bundle as before.
+- **`--trace-full <case>`** keeps the full bundle for that one case (and turns the trace on).
+- **The page picture is a JPEG at most 1,400 px wide** (quality 0.85; digits on a fax stay readable). It is the routed page, else the first picture the page has. A picture that cannot be read is left out (`WORKER_TRACE_PICTURE_NOT_READ`); the text is written either way. The index's page viewer opens `<stem>.jpg`.
+
+**Tests:**
+- `WorkerTraceTextTest`: 2 new tests.
+  - `theLeanTraceKeepsOnlyTraceJsonTheTextAndASmallPictureAndTheNamedCaseKeepsItsBundle`: the lean case's page folder has only `trace.json`; the routed page wins over a later picture; the named case keeps all six bundle files.
+  - `aPageWithoutTheRoutedPictureShowsItsFirstPictureAndAnUnreadablePictureIsLeftOut`.
+- Changed tests:
+  - `theWriterPutsTheFileBesideTheCaseAndKeepsThePagePicture` now writes a real 2000×2600 picture and expects a 1400×1820 `.jpg` (it expected a `.png` copy of 3 bytes).
+  - `DebugTraceSetupTest`'s four constructor calls take the new argument `*`.
+  - `trace-folder.test.mjs` expects `<img src="doc-p1.jpg"`.
+
+**Commands:**
+- `cd backend; mvn -o -q -Pdev-build -pl securedoc-api -am test "-Dtest=WorkerTraceTextTest,DebugTraceSetupTest,DebugTraceDetection0181Test,DebugTrace*Test,PageReplayTool*Test,Task0350TraceCaseFolderTest"`: green.
+
+  | Test class | Tests |
+  |---|---|
+  | `WorkerTraceTextTest` | 8 |
+  | `DebugTraceSetupTest` | 4 |
+  | `DebugTraceTest` | 6 |
+  | `DebugTraceDetection0181Test` | 2 |
+  | `PageReplayToolSettingsTest` | 2 |
+  | `PageReplayToolKeepingTest` | 1 |
+  | `Task0350TraceCaseFolderTest` | 1 |
+
+- `node --test trace-folder.test.mjs candidate-profile.test.mjs`: 8 of 8.
+- `python docs/architecture/maps/check-refs.py .`: 0 broken.
+
+Maps: DETECTION-MAP §8 and the settings row, 14-build-ci-tools, REGISTER LV-270 (line number). No other product's name or behaviour in code.

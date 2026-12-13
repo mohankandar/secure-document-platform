@@ -56,7 +56,7 @@ test('index.html puts Review cases first and each page opens its picture beside 
   assert.match(html, /Leaks: 0/);
   assert.match(html, /<a href="ts1w-02\/doc-p1.html">doc-p1<\/a>/);
   const viewer = readFileSync(join(dir, 'ts1w-02', 'doc-p1.html'), 'utf8');
-  assert.match(viewer, /<img src="doc-p1.png"/);
+  assert.match(viewer, /<img src="doc-p1.jpg"/);
   assert.match(viewer, /<iframe src="doc-p1.txt"/);
   assert.ok(folderSize(dir) > 0);
 });

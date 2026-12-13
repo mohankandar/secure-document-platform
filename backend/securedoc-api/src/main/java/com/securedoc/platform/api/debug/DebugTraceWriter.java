@@ -40,8 +40,12 @@ public final class DebugTraceWriter implements DebugTrace.Sink {
     private static final ObjectMapper LINE = JsonMapper.builderWithJackson2Defaults().build();
     private static final Object LOCK = new Object();
 
+    /** Task 0350 (design chat 13 Dec 13:42): the worker trace's page picture is a JPEG at most this wide. */
+    static final int PICTURE_WIDTH = 1400;
+
     private final Path root;
     private final WorkerTraceText.Run run;
+    private final java.util.function.Predicate<String> fullCase;
 
     public DebugTraceWriter(Path root) {
         this(root, WorkerTraceText.Run.UNKNOWN);
@@ -49,8 +53,30 @@ public final class DebugTraceWriter implements DebugTrace.Sink {
 
     /** Task 0350: {@code run} names the run and its build in each page's worker trace. */
     public DebugTraceWriter(Path root, WorkerTraceText.Run run) {
+        this(root, run, ALL_CASES);
+    }
+
+    /** The full bundle for every case (the 0181 debug trace). */
+    public static final String ALL_CASES = "*";
+
+    /**
+     * Task 0350 (design chat 13 Dec 13:42): {@code fullCases} names the cases that get the full 0181 bundle
+     * ({@code *} every case; {@code none} or empty no case; else a comma list of case references). Every other case
+     * keeps only each page's {@code trace.json} (the worker trace is made from it) and the worker trace itself.
+     */
+    public DebugTraceWriter(Path root, WorkerTraceText.Run run, String fullCases) {
         this.root = root.toAbsolutePath().normalize();
         this.run = run == null ? WorkerTraceText.Run.UNKNOWN : run;
+        this.fullCase = fullCasesOf(fullCases);
+    }
+
+    static java.util.function.Predicate<String> fullCasesOf(String fullCases) {
+        String value = fullCases == null ? "" : fullCases.trim();
+        if (value.equals(ALL_CASES)) return c -> true;
+        if (value.isEmpty() || value.equalsIgnoreCase("none")) return c -> false;
+        java.util.Set<String> named = new java.util.HashSet<>();
+        for (String c : value.split(",")) if (!c.isBlank()) named.add(c.trim());
+        return named::contains;
     }
 
     public Path root() {
@@ -89,7 +115,8 @@ public final class DebugTraceWriter implements DebugTrace.Sink {
 
     /**
      * Task 0350: {@code <root>/<case>/<file without .pdf>-p<n>.txt} (see {@link WorkerTraceText}) and beside it the
-     * page's picture {@code -p<n>.png} (the routed page, else the first picture kept). Never fails the job.
+     * page's picture {@code -p<n>.jpg} (the routed page, else the first picture kept; at most 1,400 px wide). Never
+     * fails the job.
      */
     public void writeWorkerTrace(DebugTrace.Target target, int page) {
         try {
@@ -102,6 +129,7 @@ public final class DebugTraceWriter implements DebugTrace.Sink {
             String stem = segment(target.file().replaceFirst("(?i)\\.pdf$", "")) + "-p" + page;
             Files.writeString(caseFolder.resolve(stem + ".txt"), WorkerTraceText.render(run, target.caseRef(),
                     target.file(), page, steps, documentSteps), StandardCharsets.UTF_8);
+            if (!fullCase.test(target.caseRef())) return; // the lean trace wrote its picture as the image came
             Path folder = pageFolder(target, page);
             Path picture = folder.resolve("routed.png");
             if (!Files.exists(picture)) {
@@ -110,9 +138,7 @@ public final class DebugTraceWriter implements DebugTrace.Sink {
                             .findFirst().orElse(null);
                 }
             }
-            if (picture != null) {
-                Files.copy(picture, caseFolder.resolve(stem + ".png"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-            }
+            if (picture != null) writePicture(Files.readAllBytes(picture), caseFolder.resolve(stem + ".jpg"));
         } catch (IOException | RuntimeException e) {
             org.slf4j.LoggerFactory.getLogger(DebugTraceWriter.class).warn("WORKER_TRACE_NOT_WRITTEN page={} type={}",
                     page, e.getClass().getSimpleName());
@@ -133,6 +159,38 @@ public final class DebugTraceWriter implements DebugTrace.Sink {
                 .resolve(page == DebugTrace.DOCUMENT ? "document" : "page-" + page).normalize();
         if (!folder.startsWith(root)) throw new IllegalArgumentException("trace folder outside the trace root");
         return folder;
+    }
+
+    /**
+     * Task 0350: the page picture as a JPEG at most {@link #PICTURE_WIDTH} wide (digits on a fax stay readable). A
+     * picture that cannot be read is left out (logged); the trace text is written either way.
+     */
+    static void writePicture(byte[] image, Path jpeg) throws IOException {
+        BufferedImage read = ImageIO.read(new ByteArrayInputStream(image));
+        if (read == null) {
+            org.slf4j.LoggerFactory.getLogger(DebugTraceWriter.class).warn("WORKER_TRACE_PICTURE_NOT_READ");
+            return;
+        }
+        int width = Math.min(PICTURE_WIDTH, read.getWidth());
+        int height = Math.max(1, (int) Math.round(read.getHeight() * (width / (double) read.getWidth())));
+        BufferedImage out = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = out.createGraphics();
+        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+        g.setColor(Color.WHITE);
+        g.fillRect(0, 0, width, height);
+        g.drawImage(read, 0, 0, width, height, null);
+        g.dispose();
+        Files.createDirectories(jpeg.getParent());
+        javax.imageio.ImageWriter writer = ImageIO.getImageWritersByFormatName("jpeg").next();
+        javax.imageio.ImageWriteParam param = writer.getDefaultWriteParam();
+        param.setCompressionMode(javax.imageio.ImageWriteParam.MODE_EXPLICIT);
+        param.setCompressionQuality(0.85f);
+        try (var stream = ImageIO.createImageOutputStream(jpeg.toFile())) {
+            writer.setOutput(stream);
+            writer.write(null, new javax.imageio.IIOImage(out, null, null), param);
+        } finally {
+            writer.dispose();
+        }
     }
 
     private void writePage(DebugTrace.Target target, int page, List<DebugTrace.Entry> entries,
@@ -165,6 +223,13 @@ public final class DebugTraceWriter implements DebugTrace.Sink {
                 allBoxes.add(box);
             }
             trace.put("boxes", allBoxes);
+            if (!fullCase.test(target.caseRef())) {
+                // Task 0350, the lean trace: trace.json only; the page picture goes straight to the worker trace's
+                // JPEG (the routed page wins; any other picture only while the page has none).
+                JSON.writeValue(json.toFile(), trace);
+                if (page != DebugTrace.DOCUMENT) leanPicture(target, page, images);
+                return;
+            }
             for (DebugTrace.Image image : images) {
                 Files.write(folder.resolve(segment(image.name()) + ".png"), image.png());
             }
@@ -173,6 +238,21 @@ public final class DebugTraceWriter implements DebugTrace.Sink {
             drawBoxes(folder, allBoxes);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
+        }
+    }
+
+    private void leanPicture(DebugTrace.Target target, int page, List<DebugTrace.Image> images) {
+        Path jpeg = root.resolve(segment(target.caseRef())).normalize()
+                .resolve(segment(target.file().replaceFirst("(?i)\\.pdf$", "")) + "-p" + page + ".jpg");
+        DebugTrace.Image chosen = images.stream().filter(i -> i.name().equals("routed")).findFirst()
+                .orElse(Files.exists(jpeg) ? null : images.stream().sorted(java.util.Comparator.comparing(
+                        DebugTrace.Image::name)).findFirst().orElse(null));
+        if (chosen == null) return;
+        try {
+            writePicture(chosen.png(), jpeg);
+        } catch (IOException | RuntimeException e) {
+            org.slf4j.LoggerFactory.getLogger(DebugTraceWriter.class).warn("WORKER_TRACE_PICTURE_NOT_WRITTEN page={} type={}",
+                    page, e.getClass().getSimpleName());
         }
     }
 
