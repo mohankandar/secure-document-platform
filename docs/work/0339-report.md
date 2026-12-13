@@ -1,6 +1,6 @@
-# C3: the detection wiring by role, and one default per switch (report)
+# 0339 (C3): the detection wiring by role, and one default per switch (report)
 
-Asked by the design chat (QUEUE-C, 11 Dec 19:48 and 12 Dec 10:14, principle 0 (6)). Branch `feature/c3-role-configs`, from `merge/round16` `30007a0e`, which already carries 0327b. Rebased onto `next` `83e33d78` (round 16 merged; only its merge report on top of the base, so no rebuild). Task number: to be given by the design chat (the file is named `c3-...` until then).
+Asked by the design chat (QUEUE-C, 11 Dec 19:48 and 12 Dec 10:14, principle 0 (6)). Branch `feature/0339-role-configs`, from `merge/round16` `30007a0e`, which already carries 0327b. Rebased onto `next` `83e33d78` (round 16 merged; only its merge report on top of the base, so no rebuild). Task number 0339 (design chat 12 Dec 11:42).
 
 ## What changed
 
