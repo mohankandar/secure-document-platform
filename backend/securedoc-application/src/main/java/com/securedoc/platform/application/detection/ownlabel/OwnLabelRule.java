@@ -46,6 +46,8 @@ public final class OwnLabelRule {
     private static final Pattern MASK = Pattern.compile("(?i)[x*•#]{2,}");
     private static final Pattern NUMERIC_DATE = Pattern.compile("^(\\d{1,2})[/.-](\\d{1,2})[/.-](\\d{4}|\\d{2})$");
     private static final Pattern ISO_DATE = Pattern.compile("^(\\d{4})-(\\d{1,2})-(\\d{1,2})$");
+    /** Task 0356: day and month of one or two digits, a four-digit year, single spaces between (never an SSN's 3-2-4). */
+    private static final Pattern SPACED_DATE = Pattern.compile("^(\\d{1,2}) (\\d{1,2}) (\\d{4})$");
     private static final String MONTHS = "(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|"
             + "aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|enero|febrero|marzo|abril|"
             + "mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)";
@@ -946,6 +948,14 @@ public final class OwnLabelRule {
             LocalDate d = safe(y, a, b);
             return d != null ? d : safe(y, b, a);
         }
+        Matcher spaced = spacedDates ? SPACED_DATE.matcher(t) : null;
+        if (spaced != null && spaced.matches()) {
+            int a = Integer.parseInt(spaced.group(1));
+            int b = Integer.parseInt(spaced.group(2));
+            int y = Integer.parseInt(spaced.group(3));
+            LocalDate d = safe(y, a, b);
+            return d != null ? d : safe(y, b, a);
+        }
         Matcher mf = MONTH_FIRST.matcher(t);
         if (mf.matches()) return safe(Integer.parseInt(mf.group(3)), month(mf.group(1)), Integer.parseInt(mf.group(2)));
         Matcher df = DAY_FIRST.matcher(t);
@@ -1436,6 +1446,17 @@ public final class OwnLabelRule {
      * reset it): a label found further up than the line above heads a column only when it is not inside running text.
      */
     private static volatile boolean headerInItsOwnCell;
+
+    /**
+     * Task 0356 ({@code securedoc.detection.spaced-date.enabled}, default off; set at start, tests set and reset it):
+     * {@link #date} also reads a numeric date written with spaces.
+     */
+    private static volatile boolean spacedDates;
+
+    /** Task 0356: switches spaced dates (the detection service's wiring at start; tests set and reset it). */
+    public static void spacedDates(boolean on) {
+        spacedDates = on;
+    }
 
     /** Task 0325 (a): switches the header rule (the detection service's wiring at start; tests set and reset it). */
     public static void headerInItsOwnCell(boolean on) {
