@@ -633,7 +633,9 @@ def state_disclosure(case, co, state, role):
     else:
         d.para(f'Purchaser {b.full} acknowledges receipt of the {act} disclosures on {longdate(case["date"])}.', footer=footer)
     if R.random() < .5:
-        d.para('Deposit paid by card ' + masked_or_full(d, case['card'][0]) + f' on {mdy(case["date"])}.', footer=footer)
+        # Design chat 13 Dec 10:18: the date beside a card is in the key (must stay), so a cover on it counts as wrong.
+        d.para('Deposit paid by card ' + masked_or_full(d, case['card'][0])
+               + f' on {d.K("card deposit date", mdy(case["date"]))}.', footer=footer)
     # A margin note written up the left edge (owner spec: values in margins).
     if R.random() < .4:
         c = d.c
