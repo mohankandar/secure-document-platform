@@ -23,3 +23,5 @@ Added 13 Dec (B, NOW item 2): **NA-0030 to NA-0033**, the four leaks of ts1w-b1 
 They go in ahead of their fixes, on purpose: they are the fixes' bar. The library fails on them until A's fixes hold them. The NA-0030 and NA-0031 boxes were drawn by eye from the page pictures (the key has no place for those two). The NA-0032 and NA-0033 boxes come from the key.
 
 Added 13 Dec 16:30 (B, standing duty): **NA-0034**, the round 18 proof's trap leak (traps 15, trap 14). The account number on a scanned voided check was kept: the manager's final check read it with vision, but the OCR words in its box carried stray characters, so it was decided LABEL_NOT_RECOGNISED, a reason the final check drops. In rounds 15 and 17 the same page was held. Its box comes from the key.
+
+Added 13 Dec 17:40 (B, standing duty): **NA-0035**, the as-proposed leak of A's b1 rerun (round 20261213-215952). A date of birth with no label beside it, on a skewed points-contract scan: the text AI proposed it, and the labeller dropped it because no label was found. The round's other leak (the card on the striped state disclosure) is NA-0031's page. Its box comes from the key.
