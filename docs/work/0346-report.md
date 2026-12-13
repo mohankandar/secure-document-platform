@@ -1,15 +1,16 @@
-# 0346: database health review (read-only), DRAFT
+# 0346: database health review (read-only)
 
 Task from the design chat (12 Dec 18:45, owner 18:42): "unused columns, unused tables, proper relations, indexes,
 speed of operations". This is a read-only review. There is no schema change in this branch; each proposed fix
 needs the owner's word and its own changelog. It feeds the cleanup round (week 3).
 
-**State:** draft.
+**State:** done; the fixes wait for the owner's word.
 - Part 1 (static inventory from the code and the dictionary) is done.
-- Part 2 is half done (13 Dec): volume, the hot read paths, the job queue's SQL and the audit trigger's cost are
-  measured (section "Part 2 results so far"). Still to do: index use, orphans, constraints and retention.
+- Part 2 is done (13 Dec, on a 200,000-case throwaway database): section "Part 2 results". Two checks need the
+  owner's database and are written as read-only query files for the owner: orphans (`test-tools/db-health/orphans.sql`)
+  and real index use.
 
-The ranked list comes when part 2 is done.
+The ranked list is at the end ("Ranked list").
 
 ## How part 1 was made
 
@@ -123,7 +124,7 @@ confirms the planner never prefers them.
 The partial index `idx_pipeline_jobs_stage_package` (changelog 080) names the stages TEXT, FIND, VISION and REDACT,
 so 0336's CLERK jobs are not in it. A was told (QUEUE-C 18:47).
 
-## Part 2 (to run)
+## Part 2 plan
 
 1. Build a throwaway database from `next`'s migrations, in a new throwaway container `lv-0346-pg` (Postgres 16 started
    with `shared_preload_libraries=pg_stat_statements`, removed at the end; never the owner's containers). The 0311 5-million-case database no longer exists. Its tool,
@@ -148,7 +149,7 @@ so 0336's CLERK jobs are not in it. A was told (QUEUE-C 18:47).
 5. Constraints against the code's rules: status check lists against the enums; not-null against required fields.
 6. Retention and partitions: what is deleted by age, and whether its index fits.
 
-## Part 2 results so far (13 Dec, 200,000 cases)
+## Part 2 results (13 Dec, 200,000 cases)
 
 **The database.** A throwaway container `lv-0346-pg` (Postgres 16 with `pg_stat_statements`), database `lv_0346_core`, with `next`'s schema applied by the install's own schema step (`com.securedoc.install.SchemaStep apply`, from the 0345 jar: same schema as `next`). Filled by `test-tools/db-health/fill-core.sql` with 200,000 cases in 5 entities: 800,000 documents, 2.6 million pipeline jobs (nearly all DONE), 9.6 million findings, 5 million audit rows, 6.6 GB, in 22 minutes. The reporting triggers stay on, so the reporting tables are filled by the real triggers.
 
@@ -168,4 +169,29 @@ so 0336's CLERK jobs are not in it. A was told (QUEUE-C 18:47).
 
 **Fine at this volume** (mean of 5 calls): the Review queue (page, totals, open findings) about 20 ms; the case-field lookup for 50 cases 17 ms; the Support search about 100 ms (two counts and a page, about 30-38 ms each); the job queue's claim, take, renew and finish statements use their indexes. The audit trigger costs about 7.5 µs per audit row (10,000 inserts: 264 ms with it, 189 ms without).
 
-**Still to do:** index use (`pg_stat_user_indexes`) after the app's write paths; orphans for each relation in D (a query list for the owner's database, since the filled one has none by construction); constraints against the code's enums; retention by age.
+**Retention.** The age deletes on `delivery_approval_requests` (31 days), `notification_people` and `notification_published` (3 days) are on small tables: no index needed. The finished-job cleanup (`JdbcFinishedJobCleanupRepository.DELETE_FINISHED_JOBS_SQL`), with half the cases purged and hidden (in a transaction rolled back), takes **3.3 s and 8.5 million buffers for one batch of 500**: it builds every eligible job (258,206 here), runs both `NOT EXISTS` checks once per job (13 jobs per case, so 13 times per case), sorts them and only then takes 500. A backlog is about 500 such batches. Fix in code, no schema change: pick the cases first (purged, hidden, no open job, no stored copy), then delete their jobs.
+
+**Constraints against the code.** 26 LexaVault value lists (check constraints). 20 equal their Java enum exactly. The other 6 are string sets the code uses as strings (view order and density, certificate state, destination state, alert state, refusal kind). `source_priorities` has no BULK on purpose: the API refuses BULK for a source before it reaches the table (`CasePriorityService.read`, LV-INT-015). **No mismatch.**
+
+**Index use.** On this database the scan counts show only the filler and the driven reads, so an index with no scans here is not proof that it is unused. What size shows: `findings` carries four plain indexes, about 360 MB at 9.6 million findings: `idx_findings_tenant_document` (131 MB) beside `idx_findings_document_id` (113 MB), and `idx_findings_tenant_entity_type` (60 MB) beside `idx_findings_entity_type` (59 MB). Each pair is a candidate to drop one of, once the owner's database shows which is used:
+`select relname, indexrelname, idx_scan, pg_size_pretty(pg_relation_size(indexrelid)) from pg_stat_user_indexes order by pg_relation_size(indexrelid) desc;` (read-only; it counts since the server's last statistics reset).
+
+**Orphans.** The filled database has none by construction (all 15 checks give 0). `test-tools/db-health/orphans.sql` counts, read-only, the rows whose parent is gone for each candidate relation in D: for the owner's database.
+
+## Ranked list
+
+| Rank | Item | Why | Fix | Needs |
+|---|---|---|---|---|
+| 1 | 0345's stage-wait count read every finished job | every minute on every server; grows with history | done in 0345 (`13b835ef`) | nothing |
+| 2 | The Reports screen's daily counts: "finished by hand" reads every audit row | about 1.4 s a call, the same for one day or 30; grows with the audit trail | partial index on `audit_records` (2 above): 395 ms → 1.6 ms | **owner's word** (schema) |
+| 3 | The finished-job cleanup scans every eligible job for each batch of 500 | 3.3 s a batch at 258,000 eligible jobs; background only | rewrite in code, cases first | a task |
+| 4 | `findings` has two pairs of overlapping indexes (about 360 MB at 9.6 million findings) | write cost and disk on the largest table | drop one of each pair | the owner's `pg_stat_user_indexes`, then **owner's word** (schema) |
+| 5 | The report's levels count reads every case of the entity | 30-110 ms now; about 25 times at 5 million cases | filter cases first | a task, with the Reports work |
+| 6 | The 30-day charts run one query per day | 340-460 ms for 30 days | one query grouped by day | a task, with the Reports work |
+| 7 | Part 1: 6 retired tables, 1 unused column (`branding_configurations.accent_color`), 4 redundant indexes (F), the trigger-written reporting columns no code reads (B) | clutter; small cost | one cleanup changelog | **owner's word** (schema); `enterprise_identity_connection_history`: keep or export first |
+| 8 | Part 1: missing foreign keys (D) | rows may outlive their case | add where `orphans.sql` shows none (or after cleaning them) | the owner's run of `orphans.sql`, then **owner's word** |
+| 9 | Bulk inserts right after an install (triggers planned on an empty table) | only for a bulk import tool | load in chunks with `ANALYZE` | note for any import tool |
+
+## Rules
+
+No schema change in this branch: tools and this report only. No other product's name or behaviour in code.
