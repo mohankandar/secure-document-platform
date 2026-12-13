@@ -201,7 +201,7 @@ try {
 } finally {
   if (app && app.exitCode === null) { const gone = new Promise((r) => app.once('exit', r)); app.kill('SIGKILL'); await gone; }
   if (ai.listening) { ai.close(); ai.closeAllConnections(); }
-  if (started) spawnSync('docker', ['rm', '-f', container], { stdio: 'ignore' });
+  if (started) spawnSync('docker', ['rm', '-f', '-v', container], { stdio: 'ignore' });
 }
 writeFileSync(join(run, 'summary.json'), JSON.stringify(rows, null, 2));
 // The delivered files are checked by CheckDelivered.java (PDF text layer and OCR); see README.md.

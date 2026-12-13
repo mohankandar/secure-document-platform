@@ -17,7 +17,7 @@ if [[ ! -f "$jar" ]]; then echo "Backend jar not found: $jar (build it first: cd
 
 name="lv-data-dictionary-$$-$RANDOM"
 password="$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')"
-cleanup() { docker rm -f "$name" >/dev/null 2>&1 || true; }
+cleanup() { docker rm -f -v "$name" >/dev/null 2>&1 || true; }
 trap cleanup EXIT
 
 docker run -d --name "$name" -e POSTGRES_USER=lvdict -e POSTGRES_PASSWORD="$password" -e POSTGRES_DB=lvdict \

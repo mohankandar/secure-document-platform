@@ -18,6 +18,6 @@ if ($state.container -ne 'lexavault-0019-pg') { throw "Refusing to remove contai
 foreach ($id in @($state.appPid, $state.ollamaPid)) {
     if ($id) { Stop-Process -Id $id -Force -ErrorAction SilentlyContinue }
 }
-docker rm -f $state.container | Out-Null
+docker rm -f -v $state.container | Out-Null
 Remove-Item -LiteralPath $stateFile
 Write-Host "Stopped the backend and stand-in AI server; removed $($state.container)."

@@ -11,3 +11,14 @@
 **Run.** `node --test` in `test-tools/owner-run` 112 of 112 (set-batches 5 of them); `node --test test-tools/owner-run/trace/trace.test.mjs` 10 of 10; `node --check owner-run.mjs` OK; check-refs 7,510 references, 0 broken. Each batch finds its 10 folders in `test-pdfs\watched-drops-ts1w`.
 
 No other product's name or behaviour in code.
+
+## Follow-up 13 Dec 14:30: throwaway databases go with their data (owner 14:21, STANDING-RULES §6)
+
+**What changed.** owner-run's `--fresh-db` and 14 other test tools and scripts removed their own throwaway container with `docker rm -f`. That leaves the Postgres image's anonymous data volume behind, which is where the many unattached volumes came from. All of them now use `docker rm -f -v`. Each still removes only the container it started; no protected container is named anywhere.
+
+**Run.**
+- `node --test` in `test-tools/owner-run`: 113 of 113 pass.
+- `node --check` on the 4 changed .mjs files: OK.
+- PowerShell parser on the 9 changed .ps1 files: no errors. `bash -n` on the 2 .sh files: OK.
+- Live check on a throwaway `postgres:16-alpine` container (`lv-b-vtest-pg`): `docker rm -f -v` removed its anonymous volume.
+- The scripts themselves were not run end to end: they need a built backend jar.

@@ -87,7 +87,7 @@ $started = Get-Date
 try {
     # --- 1. throwaway database ---------------------------------------------------------------
     $existing = @(docker ps -a --filter "name=^/$Container$" --format '{{.Names}}')
-    if ($existing.Count -gt 0) { throw "Container $Container already exists; remove it first (docker rm -f $Container)." }
+    if ($existing.Count -gt 0) { throw "Container $Container already exists; remove it first (docker rm -f -v $Container)." }
     $dbPassword = [guid]::NewGuid().ToString('N')
     $pgArgs = @()
     if ($LogDatabaseWrites) { $pgArgs = @("-c", "log_statement=mod", "-c", "log_line_prefix=%m [%p] ") }
@@ -164,7 +164,7 @@ finally {
         cmd /c "docker logs $Container > `"$pgLog`" 2>&1"
     }
     if ($containerStarted) {
-        docker rm -f $Container | Out-Null
+        docker rm -f -v $Container | Out-Null
         Write-Host "Removed throwaway container $Container"
     }
     foreach ($name in $envNames) { Remove-Item "Env:$name" -ErrorAction SilentlyContinue }

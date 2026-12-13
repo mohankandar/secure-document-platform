@@ -26,7 +26,7 @@ done
 container="lexavault-0035-pg"
 case "$container" in securedoc-postgres|sdv-postgres|sdv-vault|lexa-keycloak|lexa-keycloak-db) echo "protected name" >&2; exit 1 ;; esac
 if [ -n "$(docker ps -a --filter "name=^/${container}$" --format '{{.Names}}')" ]; then
-  echo "Container $container already exists; remove it first (docker rm -f $container)." >&2; exit 1
+  echo "Container $container already exists; remove it first (docker rm -f -v $container)." >&2; exit 1
 fi
 
 run_dir="${TMPDIR:-/tmp}/lexavault-0035/$(date +%Y%m%d-%H%M%S)"
@@ -35,7 +35,7 @@ echo "Run folder: $run_dir"
 started=0
 cleanup() {
   if [ -f "$run_dir/backend.pid" ]; then kill -9 "$(cat "$run_dir/backend.pid")" 2>/dev/null || true; fi
-  if [ "$started" = 1 ]; then docker rm -f "$container" >/dev/null && echo "Removed throwaway container $container"; fi
+  if [ "$started" = 1 ]; then docker rm -f -v "$container" >/dev/null && echo "Removed throwaway container $container"; fi
 }
 trap cleanup EXIT
 

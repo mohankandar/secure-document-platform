@@ -220,7 +220,7 @@ $exitCode = 1
 try {
     # --- 1. throwaway database ---------------------------------------------------------------
     $existing = @(docker ps -a --filter "name=^/$Container$" --format '{{.Names}}')
-    if ($existing.Count -gt 0) { throw "Container $Container already exists; remove it first (docker rm -f $Container)." }
+    if ($existing.Count -gt 0) { throw "Container $Container already exists; remove it first (docker rm -f -v $Container)." }
     $dbPassword = [guid]::NewGuid().ToString('N')
     docker run -d --name $Container -e POSTGRES_DB=securedoc -e POSTGRES_USER=securedoc `
         -e "POSTGRES_PASSWORD=$dbPassword" -p "127.0.0.1:${DbPort}:5432" postgres:16-alpine | Out-Null
@@ -609,7 +609,7 @@ values ('$otherTenant', gen_random_uuid(), 'MANUAL_UPLOAD', 'COMPLETED', $T, $T,
 finally {
     Stop-App $app
     if ($containerStarted) {
-        docker rm -f $Container | Out-Null
+        docker rm -f -v $Container | Out-Null
         Write-Host "Removed throwaway container $Container"
     }
     foreach ($name in 'SPRING_DATASOURCE_URL', 'SPRING_DATASOURCE_USERNAME', 'SERVER_PORT', 'SECUREDOC_AI_WARMUP_ENABLED',

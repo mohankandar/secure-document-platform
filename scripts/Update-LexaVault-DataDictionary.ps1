@@ -59,5 +59,5 @@ try {
 }
 finally {
     $ErrorActionPreference = 'Continue'
-    $null = & docker rm -f $name 2>$null
+    $null = & docker rm -f -v $name 2>$null
 }

@@ -545,7 +545,8 @@ function stopProcess(pid) {
 }
 /** Task 0223: removes the test database and its folder (password, first policy, case files). */
 function removeDatabase() {
-  spawnSync('docker', ['rm', '-f', container], { stdio: 'ignore' });
+  // Owner 13 Dec 14:21 (STANDING-RULES 6): a throwaway database goes with its data (-v: its anonymous volume too).
+  spawnSync('docker', ['rm', '-f', '-v', container], { stdio: 'ignore' });
   rmSync(dbDir, { recursive: true, force: true });
 }
 
