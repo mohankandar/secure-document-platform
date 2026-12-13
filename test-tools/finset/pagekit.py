@@ -37,6 +37,7 @@ LABELS_KNOWN = {
     'SSN (labelled last four; covered because "Treat labeled last-four SSNs as sensitive" is on)'}
 
 PAGES = []
+LAST_LABELS = []  # the labels of the last typed page done() finished (fsgen.py, the key's places)
 
 
 class Page:
@@ -200,5 +201,7 @@ def masked_ssn(d):
 
 def done(d, footer_text, kind):
     """A typed page's end: (PDF bytes, type, values to cover, values that stay, page count)."""
+    global LAST_LABELS
     pdf = d.finish(footer_text)
+    LAST_LABELS = d.labels  # design chat 13 Dec 10:47: fsgen reads the labels drawn for the key's places
     return pdf, kind, d.cover, d.keep, d.page

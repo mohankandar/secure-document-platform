@@ -240,6 +240,8 @@ class Doc:
         self.y = H - 72
         self.cover = []
         self.keep = []
+        # Design chat 13 Dec 10:47: [page, label, value cell] of every label/value pair drawn (the key's label column).
+        self.labels = []
 
     # bookkeeping
     def S(self, kind, value):
@@ -328,6 +330,8 @@ class Doc:
         tw = sum(cols)
         for row in rows:
             self.need(h, footer)
+            if pairs:
+                self.labels += [[self.page, str(row[i]), str(row[i + 1])] for i in range(0, len(row) - 1, 2)]
             c.setLineWidth(0.5)
             c.rect(x, self.y - 5, tw, h)
             cx = x
@@ -357,12 +361,14 @@ class Doc:
                     after = RV.random() < 0.3 and str(l) and str(v)
                     line = f'{v} ({l})' if after else (f'{l}: {v}' if str(l) else str(v))
                     self.need(size * 1.6, footer)
+                    self.labels.append([self.page, str(l), str(v)])
                     c.setFont(self.f, size)
                     c.drawString(x, self.y, line)
                     self.y -= size * 1.6
                 continue
             if layout == 'above':
                 self.need(h * 1.8, footer)
+                self.labels += [[self.page, str(l), str(v)] for l, v, _ in pair]
                 self.y -= h * 0.8  # the caption row grows downward, never into the heading above the grid
                 c.setLineWidth(0.5)
                 c.rect(x, self.y - 5, tw, h * 1.8)
@@ -378,6 +384,7 @@ class Doc:
                 continue
             # header: one row of labels, then the row of values under them
             self.need(h * 2, footer)
+            self.labels += [[self.page, str(l), str(v)] for l, v, _ in pair]
             for k, bold in ((0, True), (1, False)):
                 c.setLineWidth(0.5)
                 c.rect(x, self.y - 5, tw, h)
@@ -484,6 +491,29 @@ def profile(im, kind, page_no, pages, fax_from=None):
 
 def images_to_pdf(images, path, dpi=150, quality=70):
     images[0].save(path, 'PDF', resolution=dpi, save_all=True, append_images=images[1:], quality=quality)
+
+
+def _key_places():
+    """key_places.py (test-tools/timeshare): the key's labels and places (design chat 13 Dec 10:47)."""
+    here = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'timeshare')
+    if here not in sys.path:
+        sys.path.append(here)
+    import key_places
+    return key_places
+
+
+def _clean_words(pdf_bytes, pages):
+    """{page: the clean page's words as parts of the page}, from its own text layer."""
+    import tempfile
+    _key_places()  # puts test-tools/timeshare on the path
+    import ts_traps
+    with tempfile.NamedTemporaryFile(suffix='.pdf', delete=False) as f:
+        f.write(pdf_bytes)
+        path = f.name
+    try:
+        return {pg: ts_traps.text_words(path, pg) for pg in range(1, pages + 1)}
+    finally:
+        os.unlink(path)
 
 
 def scanned(pdf_bytes, kind, path, fax_from=None):
@@ -1119,12 +1149,15 @@ def build():
                     c2['hide_cn'] = True
                     note = 'TRAP: no document prints the contract number ("PENDING ASSIGNMENT"): the field check should pass as not printed'
                 if builder in IMAGE_DOCS:
-                    imgs, cover, keep, kind = builder(c2, co)
-                    render = 'image (photo copy)' if mode != 'scanned' else 'image, scanned'
-                    if mode == 'scanned':
-                        imgs = [profile(im, R.choice(SCAN_KINDS if VARY else ['clean', 'noisy', 'skew']), 1, 1) for im in imgs]
-                    else:
-                        imgs = [im.convert('RGB') for im in imgs]
+                    # Design chat 13 Dec 10:47: the key's places are where the values end up on the page images written.
+                    with _key_places().DrawLog() as drawn:
+                        imgs, cover, keep, kind = builder(c2, co)
+                        render = 'image (photo copy)' if mode != 'scanned' else 'image, scanned'
+                        if mode == 'scanned':
+                            imgs = [profile(im, R.choice(SCAN_KINDS if VARY else ['clean', 'noisy', 'skew']), 1, 1) for im in imgs]
+                        else:
+                            imgs = [im.convert('RGB') for im in imgs]
+                        places = _key_places().places_from_pages(drawn.page_words(imgs), cover, keep, [])
                     name = f'{case["contract"]}-{k + 1:02d}-{builder.__name__.replace("_", "-")}.pdf'
                     images_to_pdf(imgs, os.path.join(OUT, folder, name))
                     pages = len(imgs)
@@ -1132,6 +1165,8 @@ def build():
                     doc, kind = builder(c2, co)
                     pdf = doc.finish()
                     cover, keep, pages = doc.cover, doc.keep, doc.page
+                    clean_words = _clean_words(pdf, pages)
+                    places = _key_places().places_from_pages(clean_words, cover, keep, doc.labels)
                     name = f'{case["contract"]}-{k + 1:02d}-{builder.__name__.replace("_", "-")}.pdf'
                     scan = (mode == 'scanned') or (mode == 'mixed' and k % 2 == 1) or (trap == 'ocr_damaged' and k == 1)
                     if scan:
@@ -1139,14 +1174,17 @@ def build():
                         fax_from = f'FAX FROM {co.get("phone", "(555) 555-0100")}' if prof == 'fax' else None
                         if fax_from:
                             keep.append(['fax header phone', co.get('phone', '(555) 555-0100'), 1])
-                        scanned(pdf, prof, os.path.join(OUT, folder, name), fax_from)
+                        with _key_places().DrawLog() as drawn:
+                            drawn.follow_scan(sys.modules[__name__], clean_words)
+                            scanned(pdf, prof, os.path.join(OUT, folder, name), fax_from)
+                            places = _key_places().places_from_pages(drawn.page_words(drawn.final), cover, keep, doc.labels)
                         render = f'scanned ({prof})'
                     else:
                         open(os.path.join(OUT, folder, name), 'wb').write(pdf)
                         render = 'typed'
                 files.append(name)
                 documents.append(dict(folder=folder, contract=case['contract'], file=name, type=kind, rendering=render, pages=pages,
-                                      expected=cover, must_not=keep))
+                                      expected=cover, must_not=keep, places=places))
             json.dump({'businessIdentifiers': {'contract_number': case['contract'], 'member_number': case['member'],
                                                'service_entity': case['entity']}, 'metadata': {}, 'files': files},
                       open(os.path.join(OUT, folder, 'manifest.json'), 'w'), indent=2)
