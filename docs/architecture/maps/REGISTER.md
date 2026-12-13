@@ -3359,3 +3359,13 @@ Every suspect id from the maps and every review id is either in an entry above o
 - Cause and fix: the final check held the item with the model's own box, which may start left of the label or run on over a neighbouring value; confirmed, the whole box is covered. The held box is now cut back at its left and right edges past label words and, for an item with real characters, past confidently read words that share nothing with them (`OcrLabelBinding.heldBoxCut`, `SecondCheck.heldBox`); never into the value, never smaller than it (fail closed).
 - Proof: report 0265 (`Task0265HeldBoxCutTest` 4, 2 red on the old code).
 
+
+### LV-322
+
+**With passport numbers off, the final check proposed a passport's zone row as a licence: the model's wider box reached the cover over the date of birth, which OCR read as letters, and the row's later fields (v6e-06, round 18, 3 of 3)**
+
+- Severity: medium (fail closed: a case to a person; accepted as proposed, a must-not value covered). Status: FIXED (0366). Area: 01 detection (final check).
+- Sources: B's v6e-06 test (QUEUE-B 13 Dec 16:59: round 18 3 of 3, round 17 0 of 3; run 20261213-215616, `-01-passport` p1); design chat 13 Dec 17:08 (3), task 0366.
+- Cause: in round 18 the model's box over the second zone row was 0.28 wide (0.19 in round 17). It took in OCR's word over the covered date of birth ("0USAMBN", confidence 0), left out of the row as a word over one already taken, and the row's next word ("2F2909107<<<…"). `VisionFindings.onlyAPassportNumberField` treated any digit in the box that is not the row's own word, and any row digit past place 10, as a value: held, proposed as a licence.
+- Fix: `VisionFindings.onlyAPassportNumberField` (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java`): a word read below 0.5 lying for at least a quarter of its width over a second row's word is no reading (`overAZoneRowWord`); a second row's digit at places 19 to 27 (date of birth check digit, sex, expiry, its check digit) is no value, only when one place was measured on a row read to at least 42 of 44 places. The date of birth, the personal number, readable words and unread words beside the row are still held.
+- Proof: report 0366 (`V6e06ZoneRowUnreadWordTest` 4, 2 red on the old code; `Task0199PassportFieldTest` and `Task0206MrzFieldPositionalTest` unchanged and green).

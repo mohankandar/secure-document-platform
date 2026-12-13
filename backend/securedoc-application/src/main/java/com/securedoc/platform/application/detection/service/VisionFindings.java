@@ -1114,6 +1114,7 @@ public final class VisionFindings {
         List<MrzRow> firstRows = rows.stream().filter(r -> MRZ_FIRST_LINE_START.matcher(r.joined()).find()).toList();
         List<MrzRow> secondRows = new ArrayList<>();
         double place = 0;
+        boolean placeFromAWholeRow = false;
         for (MrzRow first : firstRows) {
             for (MrzRow second : rows) {
                 if (second == first || !MRZ_SECOND_LINE_START.matcher(second.joined()).find()) continue;
@@ -1123,7 +1124,10 @@ public final class VisionFindings {
                 if (second.top() <= first.top() || second.top() - first.top() > 3 * height
                         || Math.abs(second.left() - first.left()) > 2 * rowPlace) continue;
                 if (!secondRows.contains(second)) secondRows.add(second);
-                place = Math.max(place, rowPlace);
+                if (rowPlace > place) {
+                    place = rowPlace;
+                    placeFromAWholeRow = Math.max(first.joined().length(), second.joined().length()) >= MRZ_WHOLE_ROW;
+                }
             }
         }
         if (secondRows.isEmpty() || place <= 0) return false;
@@ -1136,16 +1140,53 @@ public final class VisionFindings {
             if (centre < box.top() || centre > box.top() + box.height()) continue;
             if (w.left() > boxRight || w.left() + w.width() < box.left()) continue;
             MrzRow row = secondRows.stream().filter(r -> r.words().contains(w)).findFirst().orElse(null);
+            // v6e-06 (round 18, B's test 13 Dec 16:59): a word OCR could not read that lies over a second row's word (the
+            // row's left-out word, as in readingRows) is no reading: OCR's reading of the cover beside the number field
+            // ("0USAMBN", confidence 0). A readable word, or one beside the row rather than over it, still counts.
+            if (row == null && overAZoneRowWord(w, secondRows)) continue;
             double share = row == null ? w.width() / raw.length() : place;
             for (int i = 0; i < raw.length(); i++) {
                 if (!Character.isDigit(raw.charAt(i))) continue;
                 double c = w.left() + share * (i + 0.5);
                 if (c < box.left() || c > boxRight) continue;
-                if (row == null || c > row.left() + MRZ_NUMBER_FIELD * place) return false;
+                if (row == null) return false;
+                // v6e-06: past the number field, a second row's date-of-birth check digit, sex, expiry date and its
+                // check digit (places 19 to 27, ICAO 9303 TD3) are no value of any kind; the date of birth itself (13 to
+                // 18) and the optional personal number (28 on) are still held. Only when a place was measured on a row
+                // read whole: a row read in part gives too small a place (v6-24), and then every such digit is held.
+                int at = (int) Math.floor((c - row.left()) / place);
+                if (placeFromAWholeRow && at >= MRZ_NO_VALUE_FROM && at <= MRZ_NO_VALUE_TO) continue;
+                if (c > row.left() + MRZ_NUMBER_FIELD * place) return false;
                 field = true;
             }
         }
         return field;
+    }
+
+    /** v6e-06: the second row's places that hold no value: the date of birth's check digit to the expiry's (TD3). */
+    static final int MRZ_NO_VALUE_FROM = 19;
+    static final int MRZ_NO_VALUE_TO = 27;
+    /** v6e-06: a row read to this many of its 44 places measures one place. */
+    static final int MRZ_WHOLE_ROW = 42;
+
+    /** v6e-06: this share of an unread word's width over a second row's word puts it over that row. */
+    static final double OVER_ROW_SHARE = 0.25;
+
+    /**
+     * v6e-06: {@code w} was read below {@link OwnLabelRule#UNSURE_WORD_CONFIDENCE} and lies, for at least {@link
+     * #OVER_ROW_SHARE} of its width, over a word of a second machine-readable row, its centre within that word's height.
+     */
+    private static boolean overAZoneRowWord(OcrLabelBinding.Word w, List<MrzRow> secondRows) {
+        if (w.confidence() < 0 || w.confidence() >= OwnLabelRule.UNSURE_WORD_CONFIDENCE || w.width() <= 0) return false;
+        double centre = w.top() + w.height() / 2;
+        for (MrzRow r : secondRows) {
+            for (OcrLabelBinding.Word o : r.words()) {
+                if (centre < o.top() || centre > o.top() + o.height()) continue;
+                double over = Math.min(w.left() + w.width(), o.left() + o.width()) - Math.max(w.left(), o.left());
+                if (over >= OVER_ROW_SHARE * w.width()) return true;
+            }
+        }
+        return false;
     }
 
     /**
