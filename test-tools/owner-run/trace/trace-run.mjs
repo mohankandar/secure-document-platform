@@ -24,6 +24,33 @@ export function pageFiles(traceDir) {
   return out.sort((a, b) => a.case.localeCompare(b.case) || a.document.localeCompare(b.document) || a.page - b.page);
 }
 
+/** The page files with no key block at their top (the app wrote them again after the keying), as case/document-pN. */
+export function unkeyedPages(traceDir) {
+  return pageFiles(traceDir).filter((p) => !readFileSync(p.file, 'utf8').startsWith('BEGIN-KEY'))
+    .map((p) => `${p.case}/${p.document}-p${p.page}`);
+}
+
+/** The time (ms) of the newest page-file write in a trace folder; 0 with none. */
+export function newestPageWrite(traceDir) {
+  return pageFiles(traceDir).reduce((t, p) => Math.max(t, statSync(p.file).mtimeMs), 0);
+}
+
+/**
+ * Design chat 13 Dec 14:20: the app still writes some page files for a few seconds after a case's status is final, and
+ * writing a page again drops its key block. So the keying waits until no page file has been written for quietMs
+ * (at most maxMs). Returns the ms waited.
+ */
+export async function waitQuiet(traceDir, { quietMs = 20000, maxMs = 300000, stepMs = 2000, now = Date.now,
+  sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
+  const start = now();
+  let waited = 0;
+  while (waited < maxMs && now() - newestPageWrite(traceDir) < quietMs) {
+    await sleep(stepMs);
+    waited = now() - start;
+  }
+  return waited;
+}
+
 /**
  * Keys every page file and scores the run. key: the set's key (documents with file, expected, must_not, places).
  * reviewOrder (optional): the run's Review cases in the order index.html lists them; else the cases with a FINAL review.

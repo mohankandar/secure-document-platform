@@ -129,3 +129,33 @@ test('a traced run: every page file gets its key once, the run gets worker-score
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('a page the app writes again after the keying is found unkeyed; keying waits for quiet first', async () => {
+  const { mkdtempSync, mkdirSync, writeFileSync, rmSync, utimesSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { keyAndScore, unkeyedPages, waitQuiet } = await import('./trace-run.mjs');
+  const dir = mkdtempSync(join(tmpdir(), 'trace-'));
+  try {
+    mkdirSync(join(dir, 'ts1w-01-x'));
+    const page = join(dir, 'ts1w-01-x', `${doc.file.replace('.pdf', '')}-p1.txt`);
+    writeFileSync(page, 'HEADER run\n');
+    keyAndScore(dir, { documents: [doc] }, 'ts1w');
+    assert.deepEqual(unkeyedPages(dir), []);
+    writeFileSync(page, 'HEADER run, written again by the app\n');
+    assert.deepEqual(unkeyedPages(dir), [`ts1w-01-x/${doc.file.replace('.pdf', '')}-p1`]);
+    // Just written: the wait goes on until 20 s after the newest write (a fake clock, no real waiting).
+    let clock = Date.now();
+    const waited = await waitQuiet(dir, { now: () => clock, sleep: async (ms) => { clock += ms; } });
+    assert.ok(waited >= 18000 && waited <= 22000, `waited ${waited}`);
+    // Quiet long ago: no wait.
+    utimesSync(page, new Date(Date.now() - 60000), new Date(Date.now() - 60000));
+    assert.equal(await waitQuiet(dir), 0);
+    // Never quiet: stops at maxMs.
+    clock = Date.now();
+    const capped = await waitQuiet(dir, { quietMs: 1e12, maxMs: 10000, now: () => clock, sleep: async (ms) => { clock += ms; } });
+    assert.equal(capped, 10000);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

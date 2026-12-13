@@ -57,3 +57,17 @@ Branch `feature/b-trace-key`, from A's `feature/0350-worker-trace` `12f49ac1` wi
 - Sets without a v6-format key are skipped and say so.
 - Checked end to end on a page of the fs1w key: its key lines were written (with places) and the score file was written.
 - `node --test test-tools/owner-run/*.test.mjs test-tools/owner-run/trace/*.test.mjs test-tools/qualify/*.test.mjs test-tools/never-again/*.test.mjs`: 117 pass, 0 fail. `node --check owner-run.mjs`: OK.
+
+## Follow-up 13 Dec 14:20: pages without a key block (design chat)
+
+**Cause.** In fs1w run 20261213-175145, 142 of 332 page files had no KEY block. owner-run keyed the trace as soon as every case had its final status (13:25:28). For some documents the app still wrote the page file again 7-8 s later (13:25:35-36), and that rewrite dropped the block. It was timing only: every page is in the key, and the score file counted all 332 as keyed.
+
+**Fix (`feature/b-ts1w-batches`).**
+- `trace-run.mjs`: `waitQuiet` waits until no page file has been written for 20 s (at most 5 min) before keying. `unkeyedPages` lists pages without a block, and the run says how many lost their key after the keying.
+- `owner-run.mjs`: the trace is keyed again in `finally`, after the app is stopped, so nothing writes the pages afterwards.
+- `owner-run.mjs --rekey-trace <run id>`: keys a finished traced run again from its own score files.
+
+**Run.**
+- `node --test` in `test-tools/owner-run`: 113 of 113 pass (1 new trace test, run 8 times: no failure).
+- `node --check owner-run.mjs`: OK.
+- On a copy of run 20261213-175145's trace: `--rekey-trace` keyed 332 of 332 pages, 0 left without a block. The copy was removed afterwards.

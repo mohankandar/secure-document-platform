@@ -62,7 +62,7 @@ import { groupSets, linesOfCases, setsDisagree } from './combined-round.mjs';
 import { heldBackRefusal } from './held-back.mjs';
 import { ScorerCache, keyOf } from './scorer-cache.mjs';
 import { clearTraces, folderSize, makeRoomForRun, megabytes, traceRoot, writeIndex } from './trace-folder.mjs';
-import { keyAndScore } from './trace/trace-run.mjs';
+import { keyAndScore, unkeyedPages, waitQuiet } from './trace/trace-run.mjs';
 import { MAY_DIFFER, compareReads, diffScores, proofMarkdown } from './scorer-proof.mjs';
 /** Task 0157: the PDFBox jars the backend builds with (backend/pom.xml pdfbox.version). */
 
@@ -1266,12 +1266,12 @@ function traceSizeOf(run) {
   return workerTrace ? { traceDir: traceDirOf(run), traceSize: folderSize(traceDirOf(run)) } : {};
 }
 /** Task 0350: index.html in the run's trace folder: the result block, then every case (Review first). */
-function traceIndex(run, before, asProposed) {
-  if (!workerTrace) return;
+async function traceIndex(run, before, asProposed, dir = workerTrace ? traceDirOf(run) : null) {
+  if (!dir) return;
   const blockLines = resultBlockLines(resultBlock(before, asProposed, before.finalCheckVision ?? 'on'));
-  traceKeyAndScore(run, before);
-  const file = writeIndex(traceDirOf(run), { round: before.round, set: before.set, blockLines, drops: before.drops ?? [],
-    note: `Trace size ${megabytes(folderSize(traceDirOf(run)))}.` });
+  await traceKeyAndScore(before, dir);
+  const file = writeIndex(dir, { round: before.round, set: before.set, blockLines, drops: before.drops ?? [],
+    note: `Trace size ${megabytes(folderSize(dir))}.` });
   say(`Worker trace index: ${file}`);
 }
 
@@ -1280,15 +1280,19 @@ function traceIndex(run, before, asProposed) {
  * worker-score.txt (each worker against the key; the Review cases, the first five for the design chat's loop). Only
  * for a made set with a v6-format key; a set without one is said and skipped.
  */
-function traceKeyAndScore(run, before) {
+async function traceKeyAndScore(before, dir) {
   if (!SET.expected || SET.format !== 'v6') {
     say('Worker score: this set has no answer key with places; skipped.');
     return;
   }
   const key = JSON.parse(readFileSync(resolve(testPdfs, SET.expected), 'utf8'));
   const review = (before.drops ?? []).filter((d) => d.status === 'PENDING_REVIEW').map((d) => d.name).sort();
-  const r = keyAndScore(traceDirOf(run), key, before.set ?? setName, review);
-  say(`Worker score: ${r.keyed} of ${r.pages} trace pages keyed${r.notInKey.length ? ` (${r.notInKey.length} not in the key)` : ''}; ${r.scoreFile}`);
+  // Design chat 13 Dec 14:20: the app writes some pages again for a few seconds after the cases end, which drops their key.
+  const waited = await waitQuiet(dir);
+  const r = keyAndScore(dir, key, before.set ?? setName, review);
+  const unkeyed = unkeyedPages(dir);
+  say(`Worker score: ${r.keyed} of ${r.pages} trace pages keyed${r.notInKey.length ? ` (${r.notInKey.length} not in the key)` : ''}`
+    + ` after ${Math.round(waited / 1000)} s of quiet; ${unkeyed.length ? `**${unkeyed.length} pages lost their key since**` : 'every page keyed'}; ${r.scoreFile}`);
 }
 
 function write(s, before) {
@@ -1452,7 +1456,7 @@ async function round() {
   if (existsSync(activeFile)) throw new Error('another round is running, or one was cut off: --stop ends it');
   if (args.includes('--fresh-db')) removeDatabase();
   const startedAt = new Date();
-  let app; let kept = false;
+  let app; let kept = false; let traced = null;
   const { password, fresh } = ensureDatabase();
   try {
     await waitForDatabase();
@@ -1487,7 +1491,8 @@ async function round() {
     const s = { round: roundId, run, part: only.length > 0, ...context(), ...versions, ...(await scorePass(run, drops, 'before-review')), readingFallbacks: readingFallbacksIn(run),
       documentReadings: documentReadingsIn(run), ...traceSizeOf(run) };
     write(s);
-    traceIndex(run, s, null);
+    traced = { s };
+    await traceIndex(run, s, null);
     writeFileSync(join(run, 'drops.json'), JSON.stringify(drops, null, 2));
     if (mode === 'round' && !args.includes('--no-accept')) {
       say('');
@@ -1498,7 +1503,8 @@ async function round() {
         documentReadings: documentReadingsIn(run), ...traceSizeOf(run) };
       say(`As proposed: ${s2.totals.filesReused} of ${s2.files.length} delivered files byte-identical to before review, with the same findings: their scores reused (speed-up 1).`);
       write(s2, s);
-      traceIndex(run, s, s2);
+      traced = { s, s2 };
+      await traceIndex(run, s, s2);
     }
     if (mode === 'review') {
       writeFileSync(keptFile, JSON.stringify({ round: roundId, run, pid: app.pid, part: only.length > 0, set: setName,
@@ -1511,6 +1517,8 @@ async function round() {
   } finally {
     if (!kept) stopProcess(app?.pid);
     rmSync(activeFile, { force: true });
+    // Design chat 13 Dec 14:20: once the app is stopped nothing writes the trace again: key it a last time.
+    if (!kept && traced) await traceIndex(run, traced.s, traced.s2 ?? null);
   }
 }
 
@@ -1701,6 +1709,18 @@ try {
   else if (args.includes('--clear-traces')) {
     const { deleted, freed } = clearTraces(traceRoot());
     say(`Clear-Traces: ${deleted.length} run folder(s) deleted under ${traceRoot()} (${deleted.map((d) => d.name).join(', ') || 'none'}), ${megabytes(freed)} freed.`);
+  }
+  // Design chat 13 Dec 14:20: --rekey-trace <run id> keys a finished traced run's pages again (and rewrites worker-score.txt
+  // and index.html) from its own score files, for a run whose pages lost their key; the app must not be running for it.
+  else if (args.includes('--rekey-trace')) {
+    const id = option('--rekey-trace', '');
+    const run = join(workRoot, id);
+    const read = (label) => existsSync(join(run, `score-${label}.json`)) ? JSON.parse(readFileSync(join(run, `score-${label}.json`), 'utf8')) : null;
+    const before = read('before-review');
+    if (!id || !before) throw new Error(`no score-before-review.json in ${run}`);
+    if (!SETS[before.set]) throw new Error(`unknown set ${before.set}`);
+    useSet(before.set);
+    await traceIndex(run, before, read('as-proposed'), join(traceRoot(), id));
   }
   // --group-sets with --sets: print which sets can share a round (qualify.mjs reads the line), start nothing.
   else if (args.includes('--group-sets')) console.log(`SET GROUPS: ${JSON.stringify(groupSets(setNames.map(setPlan)))}`);
