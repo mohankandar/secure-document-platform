@@ -143,3 +143,10 @@ No other product's name or behaviour in code.
 - Test: `ClerkServiceTest.anItemIsAskedByItsBoxOnAPageWithBoxes` (red: asked "you sign this"; green: asked the SSN).
 - Commands: `mvn -o -q -Pdev-build -pl securedoc-application -am test -Dtest='Clerk*Test,SuspectListTest' -Dsurefire.failIfNoSpecifiedTests=false`: ClerkQuestion 1, ClerkRules 14, ClerkService 7, ClerkStepTrace 3, SuspectList 11; 0 failures. `mvn -o -q -Pdev-build -pl securedoc-api -am test -Dtest='StagedPipelinePostgresTest'` (throwaway `lexavault-0336-pg`): 40 tests, 0 failures.
 - No other product's name or behaviour in code.
+
+## The clerk reads with the platform's reader (design chat 13 Dec 10:18)
+
+- `StagedProcessingService.readsPages` now includes CLERK, so the clerk's pages are read as the search's are (Python under `--reading python`); its reading is counted and logged `DOCUMENT_READING stage=CLERK` like the other steps (the same reading leaves `documents.reading` as it was).
+- **Test changed on purpose, said plainly:** `Task0218ReadingScopeTest.thePlatformsReadingForTheStepsThatFindValues_standardForTheRest` now expects the platform's reading for CLERK too (red before the change: `CLERK expected PYTHON but was STANDARD`; green after).
+- Command: `mvn -o -q -Pdev-build -pl securedoc-application -am test -Dtest='Task0218ReadingScopeTest,Clerk*Test,SuspectListTest,StagedProcessing*Test' -Dsurefire.failIfNoSpecifiedTests=false`: 0 failures.
+- API module (throwaway `lexavault-0336-pg`): `StagedPipelinePostgresTest` 40, `Task0263ReadingServiceCheckTest` 4, `DocumentReadingPostgresTest` 3; 0 failures. Maps updated (04-ocr-vision, 03-pipeline, 01-rules).

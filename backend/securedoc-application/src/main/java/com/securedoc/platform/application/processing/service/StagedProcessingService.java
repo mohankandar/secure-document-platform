@@ -494,9 +494,14 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
         return this;
     }
 
-    /** The steps whose pages are read with the platform's reading (see {@link #readingFor}). */
+    /**
+     * The steps whose pages are read with the platform's reading (see {@link #readingFor}). Task 0336 (design chat
+     * 13 Dec 10:18): the clerk too, so its suspects and own-label proofs come from the same reading as the search's
+     * (replay 20261213-143055 of ts1w-43: read with the standard reader, it missed the "SSN#" label the search had).
+     */
     static boolean readsPages(PipelineStage stage) {
-        return stage == PipelineStage.TEXT || stage == PipelineStage.FIND || stage == PipelineStage.VISION;
+        return stage == PipelineStage.TEXT || stage == PipelineStage.FIND || stage == PipelineStage.VISION
+                || stage == PipelineStage.CLERK;
     }
 
     /**
@@ -522,7 +527,8 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
 
     /**
      * Task 0218: the reading for a step. The platform's reading for the steps that read pages to find values (Text,
-     * Find, Vision); standard for every other step, whose burn check and final check are the safety net.
+     * Find, Vision, and the clerk since task 0336); standard for every other step, whose burn check and final check
+     * are the safety net.
      */
     static ReadingEngine readingFor(PipelineStage stage, ReadingEngine platform) {
         return readsPages(stage) ? platform : ReadingEngine.STANDARD;
