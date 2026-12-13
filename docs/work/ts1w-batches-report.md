@@ -64,3 +64,17 @@ No other product's name or behaviour in code.
 - it records counts and seconds only, never a value. It goes in its own file so that the scorecard and `--prove-fast-score` compare nothing that changes from run to run.
 
 **Run.** `node --test` in `test-tools/owner-run`: 119 of 119 pass (new test: the step clock).
+
+## Follow-up 13 Dec 16:20: the morning summary (BACKLOG B 4)
+
+**What changed.** `test-tools/owner-run/morning-summary.mjs` writes the overnight run's summary for the 7:30 brief. It contains:
+- the standard result block;
+- each measure set against the last comparable night (same set, same number of cases, same manager vision);
+- the cases whose outcome changed;
+- the leaks and wrong covers that are new or gone, given by case, file, page and kind, never a value.
+
+It reads only the score files and writes `C:\dev\lexavault\overnight\morning-<date>.md`. The overnight script (`overnight\overnight-r18.sh`, outside the repo) runs it after the full 60 and posts the file name in MERGE-SLOT.
+
+**Run.**
+- `node --test` in `test-tools/owner-run`: all pass (3 new tests).
+- I compared round 20261213-093146 with 20261213-035923, both ts1w 60 with the manager ON. Every measure matches the scorecards. Since the earlier night there is 1 new leak (as proposed) and 5 wrong covers are gone.
