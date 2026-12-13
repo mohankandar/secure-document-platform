@@ -46,7 +46,7 @@ import { aiSettings, listModels, requireSetting } from '../lib/ai-settings.mjs';
 import { condense, occurrences, readable } from './matching.mjs';
 import { measures, measuresMarkdown, reasonSourceOf } from './measures.mjs';
 import { REAL_KINDS, V6_KINDS, v6Value } from './labels.mjs';
-import { PDFBOX, TESSERACT_ARGS, ocr as ocrRaw, ocrWords as ocrWordsRaw, readMany as readManyPdfs, readPdf as readPdfRaw, readingWay, visionReader } from './readings.mjs';
+import { PDFBOX, TESSERACT_ARGS, WORDS_ARGS, ocr as ocrRaw, ocrWords as ocrWordsRaw, readMany as readManyPdfs, readPdf as readPdfRaw, readingWay, visionReader } from './readings.mjs';
 import { countReadingFallbacks, documentReadings, documentReadingsIn, documentReadingsMarkdown, readingFallbacksIn,
   readingFallbacksMarkdown } from './reading-fallbacks.mjs';
 import { attribute, coveredAt, pipelineWaits, placeNear, placeOfValue, setFigures, setMarkdown } from './review-cost.mjs';
@@ -57,7 +57,7 @@ import { quickCheck } from './quick.mjs';
 import { contractFor } from './originals.mjs';
 import { mustNotState, placeOfOccurrence, readableFolded } from './must-not.mjs';
 import { findingsKey, reusableResult } from './reuse-score.mjs';
-import { ocrAhead, pagesToRead, serialQueue, stepClock, stepLine } from './fast-score.mjs';
+import { ocrAhead, pagesToRead, wordsAhead, serialQueue, stepClock, stepLine } from './fast-score.mjs';
 import { batchSets, inSet } from './set-batches.mjs';
 import { groupSets, linesOfCases, setsDisagree } from './combined-round.mjs';
 import { heldBackRefusal } from './held-back.mjs';
@@ -706,23 +706,32 @@ function enabledKinds() {
  * page image's OCR is made a few at a time, and the vision reads start in the loop's order on one queue.
  */
 async function readAhead(run, drops, label) {
-  const pairs = [];
+  // Every file of a drop the loop scores: its original always (the loop reads it for the items sent to a person even
+  // when the file was not delivered, as before review), its delivered file when there is one.
+  const files = [];
   for (const d of drops.filter((x) => x.packageId)) {
-    for (const out of deliveredFiles(run, d.packageId).filter((o) => d.files.includes(o.file))) {
-      pairs.push({ pdf: join(run, 'prepared', d.name, out.file), folder: join(run, readRoot, 'original', d.name, out.file) });
-      pairs.push({ pdf: out.path, folder: join(run, readRoot, label, out.cycle, d.name, out.file) });
+    const delivered = deliveredFiles(run, d.packageId);
+    for (const file of d.files) {
+      const out = delivered.find((x) => x.file === file);
+      files.push({
+        original: { pdf: join(run, 'prepared', d.name, file), folder: join(run, readRoot, 'original', d.name, file) },
+        redacted: out ? { pdf: out.path, folder: join(run, readRoot, label, out.cycle, d.name, file) } : null });
     }
   }
   const t0 = Date.now();
-  const todo = pairs.filter((p) => !existsSync(join(p.folder, 'pages.json')));
+  const todo = [...new Map(files.flatMap((f) => [f.original, f.redacted]).filter(Boolean)
+    .filter((p) => !existsSync(join(p.folder, 'pages.json'))).map((p) => [p.folder, p])).values()];
   if (todo.length) steps.sync('render ahead', () => readMany(todo));
   const t1 = Date.now();
-  const read = pagesToRead(Array.from({ length: pairs.length / 2 }, (_, i) => ({ original: pairs[2 * i].folder, redacted: pairs[2 * i + 1].folder })));
+  const read = pagesToRead(files.map((f) => ({ original: f.original.folder, redacted: f.redacted?.folder ?? null })));
   for (const png of read.vision) visionNow(png);
   const n = Math.max(1, Math.floor(cpus().length / 2));
   const made = await steps.wait('OCR ahead', () => ocrAhead(read.ocr, TESSERACT_ARGS, n));
+  const t2 = Date.now();
+  const words = await steps.wait('OCR words ahead', () => wordsAhead(read.words, WORDS_ARGS, n));
   say(`Fast scoring (${label}): ${todo.length} PDFs rendered in one JVM in ${Math.round((t1 - t0) / 1000)} s; ${made} pages' OCR made`
-    + ` ${n} at a time in ${Math.round((Date.now() - t1) / 1000)} s; ${read.vision.length} vision reads queued.`);
+    + ` ${n} at a time in ${Math.round((t2 - t1) / 1000)} s; ${words} original pages' OCR words in ${Math.round((Date.now() - t2) / 1000)} s;`
+    + ` ${read.vision.length} vision reads queued.`);
 }
 
 /** Everything the scorecard shows, for every drop, case and file. Values never leave this function. */

@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'no
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { ocrAhead, pagesToRead, pool, serialQueue, stepClock, stepLine } from './fast-score.mjs';
+import { ocrAhead, pagesToRead, pool, wordsAhead, serialQueue, stepClock, stepLine } from './fast-score.mjs';
 
 test('the vision queue runs one job at a time, in the order asked, and a page asked again is not read twice', async () => {
   const q = serialQueue();

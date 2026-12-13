@@ -74,11 +74,12 @@ const sha256 = (file) => createHash('sha256').update(readFileSync(file)).digest(
  * leaked or wrongly covered value (review-cost.mjs placeOfValue). Cached beside the image in the run folder; the words
  * are matched in memory and never written to a scorecard.
  */
+export const WORDS_ARGS = ['stdout', 'tsv'];
 export function ocrWords(png) {
   if (!png || !existsSync(png)) return [];
   const cache = `${png}.tsv`;
   if (!existsSync(cache)) {
-    const out = spawnSync('tesseract', [png, 'stdout', 'tsv'], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
+    const out = spawnSync('tesseract', [png, ...WORDS_ARGS], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
     writeFileSync(cache, out.status === 0 ? out.stdout : '');
   }
   const lines = readFileSync(cache, 'utf8').split(/\r?\n/).slice(1).map((l) => l.split('\t'));

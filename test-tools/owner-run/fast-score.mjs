@@ -45,25 +45,30 @@ export async function pool(items, n, fn) {
 }
 
 /**
- * The page images of a pass: pairs [{ original, redacted }] (read folders holding pages.json). Returns { ocr, vision }:
- * every page image of both (OCR), and for a page whose original has no text (a picture page) its redacted then its
- * original image (the vision model, in the order the scoring loop reads them).
+ * The page images of a pass: pairs [{ original, redacted }] (read folders holding pages.json; redacted null for a file
+ * not delivered, whose original the loop still reads). Returns { ocr, vision, words }: every page image of a delivered pair (OCR),
+ * for a page whose original has no text (a picture page) its redacted then its original image (the vision model, in the
+ * order the scoring loop reads them), and every original page image (OCR words, for placing values on the original).
  */
 export function pagesToRead(pairs, readJson = (f) => JSON.parse(readFileSync(join(f, 'pages.json'), 'utf8'))) {
   const ocr = [];
   const vision = [];
+  const words = [];
   for (const { original, redacted } of pairs) {
     const o = readJson(original);
-    const r = readJson(redacted);
+    const r = redacted ? readJson(redacted) : {};
     const img = (folder, page) => join(folder, `page-${page}.png`);
-    for (const p of o.pages ?? []) ocr.push(img(original, p.page));
+    for (const p of o.pages ?? []) {
+      if (redacted) ocr.push(img(original, p.page));
+      words.push(img(original, p.page));
+    }
     for (const p of r.pages ?? []) {
       ocr.push(img(redacted, p.page));
       const before = (o.pages ?? []).find((x) => x.page === p.page);
       if (before && !before.hasText) vision.push(img(redacted, p.page), img(original, p.page));
     }
   }
-  return { ocr: [...new Set(ocr)], vision: [...new Set(vision)] };
+  return { ocr: [...new Set(ocr)], vision: [...new Set(vision)], words: [...new Set(words)] };
 }
 
 /** Tesseract on one page image, as readings.mjs tesseract() runs it, without blocking: { ok, text }. */
@@ -78,14 +83,20 @@ export function tesseractAsync(png, tessArgs) {
 }
 
 /** Writes each page image's OCR cache file the old way would write, n Tesseract processes at a time. */
-export async function ocrAhead(pngs, tessArgs, n, run = tesseractAsync) {
-  const todo = pngs.filter((png) => existsSync(png) && !existsSync(`${png}.ocr.txt`));
+export async function ocrAhead(pngs, tessArgs, n, run = tesseractAsync, suffix = '.ocr.txt') {
+  const todo = pngs.filter((png) => existsSync(png) && !existsSync(`${png}${suffix}`));
   await pool(todo, n, async (png) => {
     const { text } = await run(png, tessArgs);
-    if (!existsSync(`${png}.ocr.txt`)) writeFileSync(`${png}.ocr.txt`, text);
+    if (!existsSync(`${png}${suffix}`)) writeFileSync(`${png}${suffix}`, text);
   });
   return todo.length;
 }
+
+/**
+ * Writes each page image's OCR words cache (`<png>.tsv`) the old way would write (readings.mjs ocrWords(), its
+ * WORDS_ARGS), n Tesseract processes at a time.
+ */
+export const wordsAhead = (pngs, wordsArgs, n, run = tesseractAsync) => ocrAhead(pngs, wordsArgs, n, run, '.tsv');
 
 /**
  * Where a scoring pass's time goes (B's 15:33 proposal): each step's calls and the milliseconds the scoring loop waited
