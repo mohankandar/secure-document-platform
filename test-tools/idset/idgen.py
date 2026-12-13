@@ -161,10 +161,12 @@ def emit(builder, case, co, scanned, folder, name):
         G.images_to_pdf(imgs, out)
         pages = len(imgs)
     else:
-        doc, kind = builder(case, co)
-        pdf = doc.finish()
+        # Values drawn inside a picture placed on the typed page (the ID copy, the card front) are followed onto the page.
+        with key_places.DrawLog() as pictures:
+            doc, kind = builder(case, co)
+            pdf = doc.finish()
         cover, keep, pages = doc.cover, doc.keep, doc.page
-        clean = T.key_words_of(pdf, pages)
+        clean = pictures.with_pictures(T.key_words_of(pdf, pages))
         places = key_places.places_from_pages(clean, cover, keep, doc.labels)
         if scanned:
             prof = R.choice(T.ERA_SCANS.get(T.ERA['name'], G.SCAN_KINDS))

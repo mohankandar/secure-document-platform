@@ -111,6 +111,48 @@ class Pictures(unittest.TestCase):
     def test_a_number_inside_an_ordinary_longer_word_is_still_not_it(self):
         self.assertEqual(P.occurrences([('ref9123456789', 0.1, 0.2, 0.3, 0.22)], '12345678'), [])
 
+    def test_a_value_drawn_in_one_call_on_a_page_turned_90_degrees_is_found_down_the_column(self):
+        from PIL import Image, ImageDraw, ImageFont
+        font = ImageFont.load_default()
+        with P.DrawLog() as log:
+            page = Image.new('L', (600, 800), 255)
+            ImageDraw.Draw(page).text((100, 300), '26 NOV 1955', font=font)
+            ImageDraw.Draw(page).text((100, 340), '26 NOV', font=font)  # the same start, another call: not joined
+            turned = page.rotate(90, expand=True)
+        words = log.page_words([turned])
+        self.assertEqual(P.occurrences(words[1], '26 NOV 1955'), [])  # no longer one line in reading order
+        out = P.places_for(None, 1, [['Date of birth', '26 NOV 1955', 1]], [], [], lambda _, pg: words[pg])
+        self.assertEqual(len(out), 1)
+        x, y, w, h = out[0]['value_box']
+        self.assertTrue(h > w, out)  # a column: taller than wide
+
+    def test_a_word_logged_twice_counts_once(self):
+        words = [('2221', 0.5, 0.4, 0.55, 0.41, 7, 0), ('2221', 0.5, 0.4, 0.55, 0.41, 7, 0),
+                 ('5222', 0.56, 0.41, 0.61, 0.42, 7, 1), ('5222', 0.56, 0.41, 0.61, 0.42, 7, 1)]
+        (_, _, box), = P.drawn_together(words, '2221 5222')
+        self.assertAlmostEqual(box[0], 0.5 - P.PAD, 4)
+
+    def test_a_picture_placed_on_a_typed_page_brings_its_words_to_where_it_sits(self):
+        import io
+        from PIL import Image, ImageDraw, ImageFont
+        from reportlab.lib.utils import ImageReader
+        from reportlab.pdfgen.canvas import Canvas
+        font = ImageFont.load_default()
+        with P.DrawLog() as log:
+            card = Image.new('L', (400, 200), 255)
+            ImageDraw.Draw(card).text((20, 100), '4111 1111 1111 1111', font=font)
+            c = Canvas(io.BytesIO(), pagesize=(600, 800))
+            c.drawImage(ImageReader(card.convert('RGB')), 300, 500, 200, 100)  # x 300, from the bottom 500, 200 x 100
+            c.showPage()
+        typed = {1: [('Card', 0.1, 0.1, 0.15, 0.11)]}
+        words = log.with_pictures(typed)
+        self.assertEqual(words[1][0][0], 'Card')
+        out = P.places_for(None, 1, [['Credit card number', '4111 1111 1111 1111', 1]], [], [], lambda _, pg: words[pg])
+        x, y, _, _ = out[0]['value_box']
+        self.assertTrue(0.5 + 10 / 600 - 0.02 < x < 0.5 + 10 / 600 + 0.01, out)  # 300 + 20/400*200 = 310 of 600
+        self.assertTrue(0.3125 - 0.01 < y < 0.3125 + 0.005, out)  # top 800 - (500 + 100) = 200, + 100/200 * 100 = 250 of 800
+        self.assertIs(Canvas.drawImage.__name__, 'drawImage')  # put back when the log closes
+
     def test_the_log_puts_draw_text_back(self):
         from PIL import ImageDraw
         before = ImageDraw.ImageDraw.text

@@ -1064,10 +1064,12 @@ def build():
                 G.images_to_pdf(imgs, os.path.join(out, folder, name))
                 pages = len(imgs)
             else:
-                doc, kind = builder(c2, co)
-                pdf = doc.finish()
+                # Values drawn inside a picture placed on the typed page (the ID copy, the card front) are followed onto the page.
+                with key_places.DrawLog() as pictures:
+                    doc, kind = builder(c2, co)
+                    pdf = doc.finish()
                 cover, keep, pages = doc.cover, doc.keep, doc.page
-                clean_words = key_words_of(pdf, pages)
+                clean_words = pictures.with_pictures(key_words_of(pdf, pages))
                 places = key_places.places_from_pages(clean_words, cover, keep, doc.labels)
                 scan = (mode == 'scanned') or (mode == 'mixed' and k % 2 == 1) or (trap == 'ocr_damaged' and k == 1)
                 if scan:
