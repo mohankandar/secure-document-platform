@@ -97,9 +97,9 @@ class Task0168ProposalsTest {
         assertEquals(1, found.size(), "never dropped");
         assertEquals(FindingPlacement.LABEL_NOT_RECOGNISED, found.get(0).placement().reason());
         assertTrue(found.get(0).location().hasBoundingBox(), "boxed");
-        // The final check (task 0165) keeps its own reading: no value there, as before.
-        assertNull(VisionFindings.decideModelBox(EntityType.DATE_OF_BIRTH,
-                FindingLocation.BoundingBox.of(0.40, 0.30, 0.08, 0.012), card, false, TODAY));
+        // Task 0365 (fail closed; was "no value" since 0165): the final check holds it for a person too.
+        assertEquals("LABEL_NOT_RECOGNISED", VisionFindings.decideModelBox(EntityType.DATE_OF_BIRTH,
+                FindingLocation.BoundingBox.of(0.40, 0.30, 0.08, 0.012), card, false, TODAY).reason());
     }
 
     @Test

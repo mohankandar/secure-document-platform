@@ -267,8 +267,8 @@ public final class VisionFindings {
 
     /**
      * Task 0165 (E5, D9): the final check's reading of a model's box on the redacted copy, decided as in detection
-     * ({@link #decide}, the box widened the same way). Null: no value there. Task 0168 part 3 is for detection's
-     * proposals: here a box with no label the rules know stays no value, as before (a person already decided the case).
+     * ({@link #decide}, the box widened the same way). Null: no value there. Task 0365: a box with no label the rules
+     * know holds a value of a valid shape for a person ({@code LABEL_NOT_RECOGNISED}), as in detection (0168 part 3).
      */
     public static Decision decideModelBox(EntityType type, BoundingBox box, PageText page, boolean checkLine,
                                           LocalDate today) {
@@ -299,12 +299,15 @@ public final class VisionFindings {
                 OwnLabelRule.LastFour.finalCheck(maskSsnLastFour), item);
     }
 
-    /** As above, without the model's own reading of the item. */
+    /**
+     * As above, without the model's own reading of the item. Task 0365 (NA-0034, design chat 13 Dec 16:50; fail closed):
+     * a readable value of a valid shape whose label the rules don't recognise ({@code LABEL_NOT_RECOGNISED}) is held for
+     * a person, never let go. Since 0165 it was "no value", so an OCR wobble beside the label ("number||'") let a voided
+     * check's account number be delivered.
+     */
     public static Decision decideModelBox(EntityType type, BoundingBox box, PageText page, boolean checkLine,
                                           LocalDate today, boolean maskSsnLastFour) {
-        Decision decision = decide(type, widened(box), page, checkLine, today,
-                OwnLabelRule.LastFour.finalCheck(maskSsnLastFour));
-        return decision != null && ReasonCode.LABEL_NOT_RECOGNISED.name().equals(decision.reason()) ? null : decision;
+        return decide(type, widened(box), page, checkLine, today, OwnLabelRule.LastFour.finalCheck(maskSsnLastFour));
     }
 
     /**
