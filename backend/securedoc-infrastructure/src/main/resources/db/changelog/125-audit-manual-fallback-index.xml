@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.27.xsd">
+
+    <!--
+        Task 0349 (owner 13 Dec 2026 10:20, through the design chat 10:22: yes to 0346's recommendation (a)). The reports'
+        "finished by hand" check (ReportingCaseRules.FINISHED_BY_HAND, used by the daily report's HANDLED count and the
+        compliance report) looks for the case's successful manual fallback in audit_records by resource_id, which no index
+        leads, so every call read every audit row (0346: 888 ms a call at 5 million audit rows). This partial index holds
+        only those audit rows, one per case finished by hand, so it stays small and the check reads only them (0346:
+        395 ms to 1.6 ms). Its WHERE is the check's own conditions as written. Expand only: an index, no column, no row
+        changes. Included right after 007 (the other audit_records index), not at the end, so the roll-back tests that
+        count change sets from the end need no new count.
+    -->
+    <changeSet id="125-01-audit-manual-fallback-index" author="lexavault" labels="expand">
+        <sql>
+            CREATE INDEX idx_audit_records_manual_fallback_case ON audit_records (tenant_id, resource_id)
+                WHERE action = 'BUSINESS_MANUAL_FALLBACK_SUBMITTED' AND outcome = 'SUCCESS'
+                  AND resource_type = 'DocumentPackage';
+        </sql>
+        <rollback>
+            <sql>
+                DROP INDEX IF EXISTS idx_audit_records_manual_fallback_case;
+            </sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>
