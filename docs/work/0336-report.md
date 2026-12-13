@@ -133,3 +133,13 @@ No other product's name or behaviour in code.
 - Tests: `ClerkStepTraceTest.aFailureWhileDecidingLeavesEveryItemWithAPersonAndNamesWhereItWasThrown` (new method, so no red run before it); `ClerkServiceTest.anItemPastThePageTextStaysWithAPerson` (guard, green before the fix too).
 - Command: `cd backend; mvn -o -q -Pdev-build -pl securedoc-application -am test -Dtest='Clerk*Test' -Dsurefire.failIfNoSpecifiedTests=false`. Result: ClerkQuestionTest 1, ClerkRulesTest 14, ClerkServiceTest 6, ClerkStepTraceTest 3; 0 failures.
 - No other product's name or behaviour in code.
+
+## Fourth defect, the cause of the ts1w-43 leak: the clerk was asked about the wrong words
+
+- The one-document replay with the clerk's debug trace (round `20261213-143055`, ts1w-43, clerk on, manager's vision ON) shows the item for the co-owner's SSN (box at the SSN, 0.572/0.385) asked as suspect 9, whose words are "you sign this". The clerk answered "not sensitive"; in round `20261212-231457` that keep dismissed the SSN, which leaked. 0329d had asked about the SSN itself and answered "social security number".
+- Cause: `ClerkService.item` placed an item by the finding's text offsets whenever it had them. The CLERK stage reads its pages with the standard reader (`StagedProcessingService.readingFor`: only TEXT, FIND and VISION use the platform's reading), while the search used the Python reader, so the offsets fell on other words.
+- Fix: `Item.on(page)`: on a page whose words have boxes the item is placed by its box (every asked item has one); offsets only on a plain-text page. Used for the suspect list, the asked ids and the decision.
+- Not changed: which reader the clerk uses. Reading with the platform's reader would also make its suspects match the search's; that is for the design chat.
+- Test: `ClerkServiceTest.anItemIsAskedByItsBoxOnAPageWithBoxes` (red: asked "you sign this"; green: asked the SSN).
+- Commands: `mvn -o -q -Pdev-build -pl securedoc-application -am test -Dtest='Clerk*Test,SuspectListTest' -Dsurefire.failIfNoSpecifiedTests=false`: ClerkQuestion 1, ClerkRules 14, ClerkService 7, ClerkStepTrace 3, SuspectList 11; 0 failures. `mvn -o -q -Pdev-build -pl securedoc-api -am test -Dtest='StagedPipelinePostgresTest'` (throwaway `lexavault-0336-pg`): 40 tests, 0 failures.
+- No other product's name or behaviour in code.

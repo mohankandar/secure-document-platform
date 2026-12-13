@@ -173,4 +173,50 @@ class ClerkServiceTest {
         Map<String, Decision> decided = ClerkService.decide(List.of(item), Map.of(1, page), questions, replies, ON, TODAY);
         assertEquals(ClerkRules.Outcome.PERSON, decided.get("f-1").outcome());
     }
+
+    /** A page with word boxes: line n at top 0.05 + n x 0.03, character i at left 0.05 + i x 0.01. */
+    private static PageWords boxedPage(String... lines) {
+        String text = String.join("\n", lines);
+        List<com.securedoc.platform.application.port.out.TextExtractionPort.TextSpan> spans = new java.util.ArrayList<>();
+        int lineStart = 0;
+        for (int row = 0; row < lines.length; row++) {
+            String line = lines[row];
+            int i = 0;
+            while (i < line.length()) {
+                if (line.charAt(i) == ' ') { i++; continue; }
+                int j = i;
+                while (j < line.length() && line.charAt(j) != ' ') j++;
+                spans.add(new com.securedoc.platform.application.port.out.TextExtractionPort.TextSpan(lineStart + i,
+                        lineStart + j, 0.05 + i * 0.01, 0.05 + row * 0.03, (j - i) * 0.01, 0.02, 0.9));
+                i = j;
+            }
+            lineStart += line.length() + 1;
+        }
+        return PageWords.fromPageText(new com.securedoc.platform.application.port.out.TextExtractionPort.PageText(
+                1, 1000, 1000, text, spans));
+    }
+
+    @Test
+    @DisplayName("On a page with word boxes, an item is asked by its box, never by offsets from another reading (ts1w-43)")
+    void anItemIsAskedByItsBoxOnAPageWithBoxes() {
+        // Replay 20261213-143055 of ts1w-43: the search read the page with one reader and the clerk with another; the
+        // finding's offsets fell on "you sign this" in the clerk's text, so the clerk was asked about those words, said
+        // not sensitive, and in round 20261212-231457 that keep let the co-owner's SSN through.
+        PageWords page = boxedPage("Co-owner SSN# 036-24-2186", "Before you sign this read it");
+        String text = String.join("\n", "Co-owner SSN# 036-24-2186", "Before you sign this read it");
+        int wrongStart = text.indexOf("you sign this");
+        // The SSN's box: line 0, characters 14-25.
+        Finding f = Finding.create(TenantId.generate(), DocumentId.generate(), EntityType.SSN,
+                FindingLocation.withBounds(1, wrongStart, wrongStart + "you sign this".length(),
+                        FindingLocation.BoundingBox.of(0.05 + 14 * 0.01, 0.05, 11 * 0.01, 0.02)),
+                Confidence.of(0.7), DetectorSource.of("pattern", "1"));
+        f.applyPlacement(FindingPlacement.forPerson(FindingPlacement.Reader.OCR, FindingPlacement.Method.PATTERN,
+                FindingPlacement.How.READER_WORDS, "STRONG_SHAPE_NO_LABEL"));
+        Item item = ClerkService.item(f);
+        Map<Integer, PageQuestion> questions = ClerkService.questions(List.of(item), Map.of(1, page), true);
+        PageQuestion q = questions.get(1);
+        List<String> askedTexts = q.suspects().stream().filter(x -> q.asked().contains(x.id()))
+                .map(x -> x.text()).toList();
+        assertEquals(List.of("036-24-2186"), askedTexts);
+    }
 }

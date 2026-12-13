@@ -37,6 +37,17 @@ public final class ClerkService {
 
     /** One asked item: a finding's id, kind and place. */
     public record Item(String findingId, EntityType kind, int page, ValuePlace place) {
+
+        /**
+         * The item's place on {@code words}: its box when those words have boxes, its text offsets only on a page read
+         * as plain text. The clerk reads the page again, and a different reading gives different text, so offsets from
+         * the search's reading can fall on other words (replay 20261213-143055 of ts1w-43: the clerk was asked about
+         * "you sign this" instead of the co-owner's SSN). The box is where the value is, whatever reads the page.
+         */
+        public ValuePlace on(PageWords words) {
+            if (place.isBox() || !words.boxesKnown() || place.width() <= 0 || place.height() <= 0) return place;
+            return new ValuePlace(-1, -1, place.left(), place.top(), place.width(), place.height(), true);
+        }
     }
 
     /** One page's question: its suspects, the ids asked, and which ids each item covers. */
@@ -84,10 +95,10 @@ public final class ClerkService {
             PageWords page = pages.get(e.getKey());
             if (page == null) continue;
             List<Suspect> suspects = SuspectList.of(page, zoneOcrTolerant,
-                    e.getValue().stream().map(Item::place).toList());
+                    e.getValue().stream().map(i -> i.on(page)).toList());
             Set<Integer> asked = new TreeSet<>();
             for (Item i : e.getValue()) {
-                for (Suspect s : suspects) if (ClerkRules.overlaps(i.place(), s.place())) asked.add(s.id());
+                for (Suspect s : suspects) if (ClerkRules.overlaps(i.on(page), s.place())) asked.add(s.id());
             }
             if (!asked.isEmpty()) out.put(e.getKey(), new PageQuestion(e.getKey(), suspects, asked));
         }
@@ -107,7 +118,7 @@ public final class ClerkService {
                 continue;
             }
             Reply reply = replies.get(i.page());
-            out.put(i.findingId(), ClerkRules.decide(i.kind(), i.place(), page, q.suspects(),
+            out.put(i.findingId(), ClerkRules.decide(i.kind(), i.on(page), page, q.suspects(),
                     reply != null && reply.answered() ? reply.answers() : null, kindsOn, today));
         }
         return out;
