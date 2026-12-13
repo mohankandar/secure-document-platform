@@ -71,3 +71,8 @@ No other product's name or behaviour in code.
   - The STARTUP_SETTINGS `checksumRun=` follows `dateOfBirthPlace=` in `OperationsLogLines`.
   - `ApplicationServiceConfig` is taken from `next` unchanged.
 - Command: `cd backend; mvn -o -q -Pdev-build -pl securedoc-api -am test -Dtest='Task0344*Test,OperationsLogLines*Test,VisionFindings*Test,*Vision*Test,Task0190*Test' -Dsurefire.failIfNoSpecifiedTests=false`. Result: application 82 tests (11 classes, `Task0344ChecksumRunTest` among them), API 75 (4 classes, `OperationsLogLinesTest` among them); 0 failures. check-refs 0 broken.
+
+## Round 18 verify fix (B, 13 Dec 11:35)
+
+- `TaskC3DetectionSettingsTest` counted 13 settings; the port adds `CHECKSUM_RUN`, so 14. **Test expectation changed on purpose:** the count goes to 14 (with the task in its comment), and the start-line test also checks ` checksumRun=off`.
+- `mvn -o -q -Pdev-build -pl securedoc-api -am test -Dtest=TaskC3DetectionSettingsTest`: 2 tests, 0 failures. The rest of the module was green in B's round 18 verify.
