@@ -85,6 +85,23 @@ class V6e06ZoneRowUnreadWordTest {
     }
 
     @Test
+    void rowsOfThirtyPlacesKeepEveryDigitAtPlaces19To27Held() {
+        // C's second look (17:14): in a TD1 card's second row, places 19-27 are optional data (a national ID or personal
+        // number). The 19-27 rule counts only on a row read to 42 of 44 places, so rows of 30 places keep them held.
+        double place = 0.6176 / 44;
+        double width = 30 * place;
+        BoundingBox wholeRow = BoundingBox.of(0.111, 0.46, width + 0.02, 0.031);
+        // A passport-shaped pair read to 30 places only: the place is measured too small, nothing past the field is let go.
+        PageText thirty = new Page().line().word("P<USAQUILLAN<<MARA<J<<<<<<<<<<", 0.1226, 0.4418, width, 0.0203, 0.9)
+                .line().word(NUMBER + "2USA" + "<<<<<<" + "123456789<<", 0.1223, 0.4694, width, 0.0189, 0.9).build();
+        assertFalse(VisionFindings.onlyAPassportNumberField(thirty, wholeRow), "digits at places 19-27 of a 30-place row: held");
+        // A TD1 card (first row "I<"): no passport's zone, every digit held.
+        PageText card = new Page().line().word("I<USA" + NUMBER + "2<<<<<<<<<<<<<<<", 0.1226, 0.4418, width, 0.0203, 0.9)
+                .line().word("7408122F1204159USA<123456789<6", 0.1223, 0.4694, width, 0.0189, 0.9).build();
+        assertFalse(VisionFindings.onlyAPassportNumberField(card, wholeRow), "a TD1 card's rows: held");
+    }
+
+    @Test
     void anUnreadWordBesideTheRowNotOverItStillCounts() {
         // Between the row's words (0.305 and 0.3873): under a quarter of its width over either; its digits are in the box.
         assertFalse(VisionFindings.onlyAPassportNumberField(page("7809", 0.276, 0.0), DECIDED));

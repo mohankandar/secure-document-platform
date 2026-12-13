@@ -26,14 +26,15 @@ The DOB on the photo ID (`-05-photo-id`) is a different item and is not touched.
 **Not a switch:** it narrows a fail-closed guard for one shape, a passport's zone row with its own kind off. Every other digit stays held. It sits under the 0199/0206 rule, which has no switch either.
 
 **Tests.**
-- New `V6e06ZoneRowUnreadWordTest` (4), word places from the v6e-06 trace, made-up values:
+- New `V6e06ZoneRowUnreadWordTest` (5), word places from the v6e-06 trace, made-up values:
   - `anUnreadWordOverTheRowIsNoReadingSoTheNumberFieldIsNotHeld` and `aDigitAtThePersonalNumberPlacesIsStillHeld` (its first assertion, places to 27) **fail without the fix** (run on the old `VisionFindings.java`: 2 of 4 red, `expected <true> but was <false>`).
   - `aReadableWordOverTheRowIsStillAReading` (the cover word read at confidence 0.9: held) and `anUnreadWordBesideTheRowNotOverItStillCounts` (held) pass both ways.
+- Added after C's second look (17:14): `rowsOfThirtyPlacesKeepEveryDigitAtPlaces19To27Held`. In a TD1 card's second row, places 19-27 are optional data (a national ID). A passport-shaped pair read to 30 places, with digits only at 19-27, is held; a TD1 card ("I<") is held. With the 42-place condition removed, the test fails (`expected <false> but was <true>`), so it pins the condition.
 - **Said plainly:** my first build broke `Task0199PassportFieldTest.rowsOcrReadAsSeveralWordsCountAcrossThem`, where the date of birth in a row read in part was let go. I did not change that test. I added the row-read-whole condition (fix 2) so it is held again.
 - I also moved one value in my own new test: the beside-the-row word at 0.31 overlapped the row's next word by more than a quarter of its width, so the test did not test what its name says. It is now at 0.276.
 
 **Commands (in `lv-a-zoneguard/backend`).**
-- `mvn -o -q -Pdev-build -pl securedoc-application test "-Dtest=V6e06ZoneRowUnreadWordTest,Task0206MrzFieldPositionalTest,Task0199PassportFieldTest" -Dsurefire.failIfNoSpecifiedTests=false`: exit 0, 14 tests, 0 failures.
+- `mvn -o -q -Pdev-build -pl securedoc-application test "-Dtest=V6e06ZoneRowUnreadWordTest,Task0206MrzFieldPositionalTest,Task0199PassportFieldTest" -Dsurefire.failIfNoSpecifiedTests=false`: exit 0, 15 tests, 0 failures (after C's test; 14 before).
 - `mvn -o -q -Pdev-build -pl securedoc-application test`: exit 0, **1360 tests, 0 failures, 0 errors**.
 - `mvn -o -q -Pdev-build -pl securedoc-api -am test "-Dtest=*SecondCheck*,*FinalCheck*,*Vision*,*Passport*,*Mrz*" -Dsurefire.failIfNoSpecifiedTests=false`: exit 0, **44 suites, 295 tests, 0 failures**.
 - `python docs/architecture/maps/check-refs.py .`: 0 broken.
