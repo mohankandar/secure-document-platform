@@ -112,6 +112,8 @@ public class OperationsLogLines {
                 + " checksumRun=" + onOff(environment.getProperty(
                         com.securedoc.platform.application.settings.DetectionSettings.CHECKSUM_RUN,
                         com.securedoc.platform.application.settings.DetectionSettings.CHECKSUM_RUN_DEFAULT))
+                // Task 0360: a licence or passport number of mostly letters is plausible (default off).
+                + " dlLetterFormats=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.DL_LETTER_FORMATS, com.securedoc.platform.application.settings.DetectionSettings.DL_LETTER_FORMATS_DEFAULT))
                 // Task 0317: the rules read their kind facts from the kinds list; the list's version. Task 0334: on by default.
                 + " kindsList=" + onOff(environment.getProperty(com.securedoc.platform.domain.kinds.KindsList.SWITCH,
                         com.securedoc.platform.domain.kinds.KindsList.ON_UNLESS_SET))

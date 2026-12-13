@@ -373,6 +373,8 @@ public class AssistantConfig {
                     com.securedoc.platform.application.settings.DetectionSettings.DATE_OF_BIRTH_PLACE_VALUE) boolean dateOfBirthPlace,
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.CHECKSUM_RUN_VALUE) boolean checksumRun,
+            @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.settings.DetectionSettings.DL_LETTER_FORMATS_VALUE) boolean dlLetterFormats,
             org.springframework.beans.factory.ObjectProvider<CaseFieldConfig.Parts> caseFieldParts,
             @org.springframework.beans.factory.annotation.Value(
                     "${" + com.securedoc.platform.domain.kinds.KindsList.SWITCH + ":"
@@ -432,6 +434,8 @@ public class AssistantConfig {
                 .withDateOfBirthPlace(dateOfBirthPlace)
                 // Task 0344: card and routing numbers proven by their checksum in vision's reading (default off).
                 .withChecksumRun(checksumRun)
+                // Task 0360: a licence or passport number of mostly letters is plausible (default off).
+                .withDlLetterFormats(dlLetterFormats)
                 // Task 0317: with the kinds-list switch on, the data-only kinds an entity has on are looked for.
                 .withListKindsWhen(kindsListEnabled, com.securedoc.platform.domain.kinds.KindsList.builtIn(),
                         listKindSettings.getIfAvailable())

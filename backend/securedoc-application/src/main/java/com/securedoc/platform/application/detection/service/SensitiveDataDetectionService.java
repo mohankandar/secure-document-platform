@@ -259,6 +259,12 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return this;
     }
 
+    /** Task 0360 (trial): a licence or passport number of mostly letters (at least 3 digits, 8 characters) is plausible. */
+    public SensitiveDataDetectionService withDlLetterFormats(boolean on) {
+        SensitiveCandidatePlausibilityPolicy.letterFormats(on);
+        return this;
+    }
+
     /** Task 0313 (b): the kinds a dated value is never. */
     static boolean datedKind(EntityType type) {
         return type == EntityType.DATE_OF_BIRTH || type == EntityType.DRIVERS_LICENSE_NUMBER;
