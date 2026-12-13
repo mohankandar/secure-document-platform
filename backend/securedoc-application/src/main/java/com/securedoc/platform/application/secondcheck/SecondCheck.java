@@ -94,10 +94,19 @@ public final class SecondCheck {
      * measure the first check alone. Wired from {@code securedoc.test.final-check-vision.enabled=false} and only under a
      * licence for tests; never false in a product's default. Everything else of the check runs as before.
      */
-    private java.util.function.BooleanSupplier visionOffForTests = () -> false;
+    private java.util.function.BiPredicate<TenantId, DocumentId> visionOffForTests = (tenantId, documentId) -> false;
 
     /** Task 0338: the vision model reads nothing of the finished file while {@code off} says so (tests only). */
     public SecondCheck withVisionOffForTests(java.util.function.BooleanSupplier off) {
+        Objects.requireNonNull(off);
+        return withVisionOffForTests((tenantId, documentId) -> off.getAsBoolean());
+    }
+
+    /**
+     * Task 0351: the same, asked per document: off where its case's engine profile says the manager's picture re-read is
+     * off and the licence is one for tests.
+     */
+    public SecondCheck withVisionOffForTests(java.util.function.BiPredicate<TenantId, DocumentId> off) {
         this.visionOffForTests = Objects.requireNonNull(off);
         return this;
     }
@@ -225,7 +234,7 @@ public final class SecondCheck {
             }
             checked++;
             Set<String> found = new LinkedHashSet<>(readText(tenantId, page, policy, targets, kept, models, own));
-            boolean byImage = policy.vision().enabled() && !visionOffForTests.getAsBoolean()
+            boolean byImage = policy.vision().enabled() && !visionOffForTests.test(tenantId, documentId)
                     && (redacted.contains(page.pageNumber())
                     || page.source() == TextExtractionPort.ExtractionSource.OCR
                     || page.text().strip().length() < LITTLE_TEXT);

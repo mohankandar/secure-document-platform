@@ -46,9 +46,31 @@ Built in steps, each pushed with its tests. This report grows with each step.
 - `python docs/architecture/maps/check-refs.py .`: 0 broken. `bash scripts/ci/check-product-names.sh`: clean.
 - Data dictionary regenerated (`engine_profiles`, `document_packages.engine_profile_id`).
 
+## Step 3: the case's profile decides (Docling and the manager's re-read)
+
+- `CaseEngineChoices`: the value a case runs with: its start profile; a case from before 0351 (no profile on it): the
+  install's settings, as it ran then; a profile that cannot be read, or a document whose case is not found: the choice's
+  default, the safe one (manager: full read; Docling: off). Logged `CASE_ENGINE_CHOICE_NOT_READ` with the type only.
+- Manager's picture re-read: the final check and the second check ask per document (`withVisionOffForTests` takes
+  tenant and document; the old no-argument form stays for existing callers). Off only where the case's profile says off
+  **and** the licence is one for tests (asked first, so on a customer licence the profile is never read).
+- Docling: with the context layer on, the regions service is made wherever it has an address
+  (`AssistantConfig.pageRegionsForProfiles`), and each case's profile says whether it is asked. A case with Docling on
+  and a reading service without Docling: the call fails (`CONTEXT_REGIONS_FAILED`) and the layer reads the page's lines,
+  as before. With the context layer off (its trial switch, default off), Docling changes nothing.
+- The clerk's part waits for 0336 in `next` (this branch is from `next` `831e6c64`, which has no clerk).
+- `STARTUP_SETTINGS` is unchanged: it is written before the first profile exists, and the profile in force is logged
+  at start as `ENGINE_PROFILE_CURRENT`. Its `finalCheckVision` and `contextRegions` now describe the cases with no profile.
+- Tests: `CaseEngineChoicesTest` (3), `Task0351EngineChoicesWiringTest` (2); with `EngineSettingsServiceTest`,
+  `Task0295RegionsSettingTest`, `Task0338FinalCheckVisionForTestsTest`, `SecondCheckRedactionTest`,
+  `EngineSettingsControllerTest`: application 10, API 27, 0 failures. No test drives the detection service's regions
+  call end to end (none did before; the new condition is one line in `tableCells`).
+- Full verify (`mvn -o -B -fae -T2 -Pdev-build verify`): domain 238, scan bridge 149, application 1,357,
+  infrastructure 571 (6 skipped), API 1,665 (11 skipped); 0 failures, BUILD SUCCESS.
+
 ## Still to do
 
-3. Docling, the clerk and the manager's mode read the case's profile instead of the start-time switch.
+3. The clerk reads the case's profile (after 0336 is in `next`).
 4. One AI adapter per model, so a model change reaches new cases without a restart.
 5. The screen: `studio/admin` new section beside Capacity (frontend tests, tablet).
 6. The redaction record carries the profile's values; `engine-choices.json` (date last proven).

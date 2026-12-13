@@ -24,7 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class EngineSettingsServiceTest {
 
     /** Profiles in memory, as the database keeps them: added only, the newest current. */
-    static final class Memory implements EngineProfiles {
+    static class Memory implements EngineProfiles {
         final List<EngineProfile> rows = new ArrayList<>();
 
         @Override
