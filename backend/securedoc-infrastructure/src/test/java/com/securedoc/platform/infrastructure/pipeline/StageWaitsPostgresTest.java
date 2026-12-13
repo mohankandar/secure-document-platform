@@ -98,6 +98,31 @@ class StageWaitsPostgresTest {
         }
     }
 
+    /**
+     * The check runs every minute on every server: it reads the open jobs through the two partial indexes, never every
+     * finished job (0346 measured 105 ms against 4 ms at 2.6 million jobs). With sequential scans off, a query that
+     * cannot use those indexes shows neither of them.
+     */
+    @Test
+    void readsOnlyTheOpenJobsThroughTheirPartialIndexes() throws Exception {
+        try (PostgresTestDatabase db = PostgresTestDatabase.migrated("stagewaitsplan")) {
+            String sql = JdbcPipelineJobRepository.STAGE_WAITS_SQL.replace(":everyBulk", "false")
+                    .replace(":someBulk", "false").replace(":openBulk", "'-'");
+            String plan = db.jdbc().getJdbcTemplate().execute((java.sql.Connection connection) -> {
+                try (var statement = connection.createStatement()) {
+                    statement.execute("SET enable_seqscan = off");
+                    StringBuilder out = new StringBuilder();
+                    try (var rows = statement.executeQuery("EXPLAIN " + sql)) {
+                        while (rows.next()) out.append(rows.getString(1)).append('\n');
+                    }
+                    return out.toString();
+                }
+            });
+            assertTrue(plan.contains("idx_pipeline_jobs_pickup"), plan);
+            assertTrue(plan.contains("idx_pipeline_jobs_running"), plan);
+        }
+    }
+
     private static Instant dbNow(NamedParameterJdbcTemplate jdbc) {
         return jdbc.getJdbcTemplate().queryForObject("SELECT clock_timestamp()", java.sql.Timestamp.class).toInstant();
     }

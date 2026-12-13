@@ -54,6 +54,13 @@ No database schema change.
 - **Frontend** (`LV_E2E_PORT_BASE=15375 npm run test:standalone`, 20:35): auth 19, vocabulary 368 (holds `lvCodes.test.ts` and `statusRules.test.ts`), ui-framework 8, oidc-signin 279, all passed. The run was stopped at 20:44 for B's quiet night; after it (13 Dec 01:24-01:55, `npm run test:tablet && npm run test:a11y`): **tablet 110 passed, a11y 532 passed, 0 failed.**
 - `python docs/architecture/maps/check-refs.py .`: 0 broken. `bash scripts/ci/check-product-names.sh`: clean.
 
+## After the first push: the count reads only open jobs (13 Dec)
+
+0346's volume database (200,000 cases, 2.6 million pipeline jobs, nearly all DONE) showed the count reading the whole table: a parallel sequential scan, **105 ms and about 400 MB read per run**, every minute on every server. One `IN` list of all three statuses matches neither partial index. Written as the indexes' own conditions (`status IN ('READY', 'WAITING_RETRY') OR status = 'RUNNING'`), the planner combines `idx_pipeline_jobs_pickup` and `idx_pipeline_jobs_running`: **4 ms, 324 buffers**, the same answer. No index added, no schema change.
+
+- New test `StageWaitsPostgresTest.readsOnlyTheOpenJobsThroughTheirPartialIndexes`: with sequential scans off, the plan must use both indexes. Red on the old `WHERE` (put back for one run), green on the new one (`mvn -o -B -Pdev-build test -pl securedoc-infrastructure -am -Dtest=StageWaitsPostgresTest`, 2 tests).
+- **Full verify after the change** (13 Dec 02:52-03:12): domain 238, application 1,343, scan bridge 149, infrastructure 568 (6 skipped), API 1,655 (11 skipped), **BUILD SUCCESS, 0 failures**. Maps 0 broken. The frontend is unchanged since its run above.
+
 ## Rules
 
 No other product's name or behaviour in code.

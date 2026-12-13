@@ -826,7 +826,10 @@ public class JdbcPipelineJobRepository implements PipelineJobRepository {
 
     /**
      * Task 0345: per stage, the due jobs a worker could claim now (the claim's own due, Bulk and destination rules), when
-     * the oldest became due, and the jobs running under a live claim.
+     * the oldest became due, and the jobs running under a live claim. The WHERE names the two partial indexes'
+     * conditions as they are written (idx_pipeline_jobs_pickup: READY, WAITING_RETRY; idx_pipeline_jobs_running:
+     * RUNNING), so only open jobs are read: one IN list of all three uses neither and reads every finished job
+     * (0346: 2.6 million jobs, 105 ms and about 400 MB read per run, against 4 ms).
      */
     static final String STAGE_WAITS_SQL = """
             SELECT j.stage,
@@ -837,7 +840,7 @@ public class JdbcPipelineJobRepository implements PipelineJobRepository {
               FROM pipeline_jobs j
               LEFT JOIN export_destination_states d
                 ON d.connection_id = j.destination_id AND d.tenant_id = j.tenant_id
-             WHERE j.status IN ('READY', 'WAITING_RETRY', 'RUNNING')
+             WHERE j.status IN ('READY', 'WAITING_RETRY') OR j.status = 'RUNNING'
              GROUP BY j.stage
             """.formatted(DUE + " AND " + BULK_ALLOWED + " AND " + DESTINATION_OPEN);
 
