@@ -463,6 +463,25 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
         return this;
     }
 
+    private com.securedoc.platform.application.settings.engine.CaseEngineChoices caseEngineChoices;
+
+    /** Task 0351 step 4: each job runs with its case's AI models ({@link CaseModelScope}); none: the install's. */
+    public StagedProcessingService withCaseEngineChoices(
+            com.securedoc.platform.application.settings.engine.CaseEngineChoices choices) {
+        this.caseEngineChoices = choices;
+        return this;
+    }
+
+    /** The case's models; none wired, or a profile that cannot be read: the install's (CaseEngineChoices' safe default). */
+    private com.securedoc.platform.application.settings.engine.CaseModelScope.Models modelsOf(PipelineJob job) {
+        if (caseEngineChoices == null) return com.securedoc.platform.application.settings.engine.CaseModelScope.Models.INSTALL;
+        return new com.securedoc.platform.application.settings.engine.CaseModelScope.Models(
+                caseEngineChoices.value(job.tenantId(), job.packageId(),
+                        com.securedoc.platform.application.settings.engine.EngineChoice.TEXT_AI_MODEL),
+                caseEngineChoices.value(job.tenantId(), job.packageId(),
+                        com.securedoc.platform.application.settings.engine.EngineChoice.PICTURE_AI_MODEL));
+    }
+
     /** Task 0317: writes the kinds list's version on each case it searches (changelog 119). */
     public StagedProcessingService withKindsListVersion(
             com.securedoc.platform.application.port.out.CaseKindsListVersion store, String version) {
@@ -593,7 +612,9 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
         try (var ignored = com.securedoc.platform.application.observability.StructuredLogContext.open(Map.of(
                 "correlationId", correlationId.value(), "tenantId", job.tenantId().value(),
                 "packageId", job.packageId().value()))) {
-            return runInContext(job, correlationId);
+            // Task 0351 step 4: the case's AI models for every request this job makes.
+            return com.securedoc.platform.application.settings.engine.CaseModelScope.using(modelsOf(job),
+                    () -> runInContext(job, correlationId));
         }
     }
 

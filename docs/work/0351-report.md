@@ -97,9 +97,33 @@ Built in steps, each pushed with its tests. This report grows with each step.
   0 failures. `test:standalone`: auth 19, vocabulary 373, ui-framework 8, oidc-signin 279, tablet 110, a11y 532; 0
   failures.
 
+## Step 4: one connector per AI model
+
+- `CaseModelScope`: the AI models of the case whose job runs on this thread, as `ReadingScope` carries the reading.
+  The staged worker sets it around every job (`StagedProcessingService.run`), from the case's engine profile
+  (`CaseEngineChoices`; a case from before 0351: the install's; a profile that cannot be read: the install's).
+- `CaseModelRouting.text` / `.picture`: each request goes to the connector of its case's model. The install's model,
+  or none chosen, goes to the install's connector exactly as before. Another model's connector is made the first time a
+  case asks for it (same server, limits, timeouts and reasoning effort; only the model differs) and kept.
+  - The text side wraps the whole of today's connector (the pool, retries, failover), so a chosen model gets the same.
+  - An entity with its own AI profile (`securedoc.ai.tenant-profiles`) keeps its own model, whatever the case chose.
+  - Picture model: both the first check's vision and the manager's re-read (its own prompt) follow the case.
+- Only the job's thread decides. Below that, the text connector's own pool runs the pages (checked: no other part of
+  detection, vision, the checks or redaction hands an AI call to another thread). Outside a job (warm-up, a person's
+  action in Review) it is the install's model.
+- A model the install did not warm up loads on its first request (the AI server's own load time, within the
+  connector's timeout).
+- Tests: `CaseModelRoutingTest` (3: per-case routing and made once; the picture model on its own; the scope put back
+  after a failure), with `CaseEngineChoicesTest`, `Task0218ReadingScopeTest`, `AiNotConfiguredWiringTest`,
+  `AiPagesPerRequestResolutionTest`, `PageBatchesEqualWholeDocumentTest`, `Task0351EngineChoicesWiringTest`,
+  `SecondCheckRedactionTest`: application 10, API 35, 0 failures.
+- **Seen in a first targeted run:** with `FreshDatabaseStartPostgresTest` in the same run, the later
+  `SecondCheckRedactionTest.everyKindFitsTheColumn` missed CVV (the app start leaves the kinds-list switch on for the
+  JVM). This is an order dependence between those two test classes, not this change: without the app-start class, 0
+  failures; the full verify runs them in its own order (green in steps 1-3 and 6). Noted for the cleanup round.
+
 ## Still to do
 
 3. The clerk reads the case's profile (after 0336 is in `next`).
-4. One AI adapter per model, so a model change reaches new cases without a restart.
 
 No other product's name or behaviour in code.

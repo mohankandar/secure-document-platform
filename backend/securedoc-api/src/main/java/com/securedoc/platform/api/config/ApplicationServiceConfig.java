@@ -1161,7 +1161,9 @@ public class ApplicationServiceConfig {
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.EVIDENCE_RECORD_VALUE) boolean evidenceRecord,
             org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.port.out.EngineProfiles>
-                    engineProfiles) {
+                    engineProfiles,
+            org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.settings.engine.CaseEngineChoices>
+                    caseEngineChoices) {
         // Task 0049: page batches. A page count that cannot be told means one job, whose step reports the problem.
         var batching = new com.securedoc.platform.application.processing.service.StagedProcessingService.PageBatching(
                 tenant -> tenantRedactionPolicyRepository.findByTenantId(tenant)
@@ -1209,7 +1211,9 @@ public class ApplicationServiceConfig {
                 .withKindsListVersion(caseKindsListVersion.getIfAvailable(),
                         com.securedoc.platform.domain.kinds.KindsList.builtIn().version())
                 // Task 0351: each case records the engine profile current when it first starts (changelog 126).
-                .withEngineProfiles(engineProfiles.getIfAvailable());
+                .withEngineProfiles(engineProfiles.getIfAvailable())
+                // Task 0351 step 4: each job asks the AI models its case's profile chose.
+                .withCaseEngineChoices(caseEngineChoices.getIfAvailable());
     }
 
     /**

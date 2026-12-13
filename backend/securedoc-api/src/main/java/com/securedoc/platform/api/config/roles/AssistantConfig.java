@@ -88,8 +88,9 @@ public class AssistantConfig {
             AiRuntimeProperties properties,
             SelectiveRetryExecutor selectiveRetryExecutor) {
         aiReasoningEffort = properties.getReasoningEffort();
-        SensitiveContentAnalysisPort defaultProfile = buildResilientAnalysisProfile(
-                properties.getProvider(), properties.getBaseUrl(), properties.getModel(), properties.getApiKey(),
+        // Task 0351 step 4: the install's connector, made the same way for any model a case's engine profile chose.
+        java.util.function.Function<String, SensitiveContentAnalysisPort> defaultFor = model -> buildResilientAnalysisProfile(
+                properties.getProvider(), properties.getBaseUrl(), model, properties.getApiKey(),
                 properties.getTimeoutSeconds(), properties.getParallelism(), properties.getPageMaxAttempts(),
                 properties.getPageRetryBackoffMs(),
                 properties.isStructuredOutput(), properties.getMaxOutputTokens(),
@@ -101,6 +102,7 @@ public class AssistantConfig {
                 properties.getSecondaryBaseUrl(), properties.getSecondaryModel(), properties.getSecondaryApiKey(),
                 properties.getSecondaryTimeoutSeconds(),
                 selectiveRetryExecutor, true);
+        SensitiveContentAnalysisPort defaultProfile = defaultFor.apply(properties.getModel());
 
         Map<TenantId, SensitiveContentAnalysisPort> tenantProfiles = new LinkedHashMap<>();
         for (Map.Entry<String, AiRuntimeProperties.TenantProfile> entry : properties.getTenantProfiles().entrySet()) {
@@ -148,8 +150,15 @@ public class AssistantConfig {
             tenantProfiles.put(tenantId, tenantProfile);
         }
 
-        return new TenantRoutingSensitiveContentAnalysisPort(
-                defaultProfile, tenantProfiles, properties.isRequireTenantProfile());
+        // Task 0351 step 4: a case whose engine profile chose another text model is asked through that model's connector
+        // (made once, kept); the install's model goes through the install's, as before. An entity with its own AI profile
+        // keeps it, whatever the case chose.
+        return com.securedoc.platform.application.settings.engine.CaseModelRouting.text(
+                new TenantRoutingSensitiveContentAnalysisPort(defaultProfile, tenantProfiles,
+                        properties.isRequireTenantProfile()),
+                properties.getModel(),
+                model -> new TenantRoutingSensitiveContentAnalysisPort(defaultFor.apply(model), tenantProfiles,
+                        properties.isRequireTenantProfile()));
     }
 
     private SensitiveContentAnalysisPort buildResilientAnalysisProfile(

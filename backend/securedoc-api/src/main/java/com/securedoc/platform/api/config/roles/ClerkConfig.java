@@ -24,9 +24,13 @@ public class ClerkConfig {
             @org.springframework.beans.factory.annotation.Value("${securedoc.ai.vision.timeout-seconds:180}") int timeoutSeconds,
             @org.springframework.beans.factory.annotation.Value("${securedoc.ai.vision.max-output-tokens:4096}") int maxOutputTokens,
             AiRuntimeProperties ai) {
-        return new com.securedoc.platform.ai.analysis.VisionModelAdapter(visionLink(baseUrl, ai), model, ai.getApiKey(),
-                Duration.ofSeconds(Math.max(1, timeoutSeconds)), ai.isPinEnabled())
-                .withReasoningEffort(ai.getReasoningEffort()).withMaxOutputTokens(maxOutputTokens);
+        // Task 0351 step 4: one connector per picture model; a case's engine profile chooses (the install's: as before).
+        java.util.function.Function<String, com.securedoc.platform.application.port.out.VisionModelPort> forModel =
+                m -> new com.securedoc.platform.ai.analysis.VisionModelAdapter(visionLink(baseUrl, ai), m, ai.getApiKey(),
+                        Duration.ofSeconds(Math.max(1, timeoutSeconds)), ai.isPinEnabled())
+                        .withReasoningEffort(ai.getReasoningEffort()).withMaxOutputTokens(maxOutputTokens);
+        return com.securedoc.platform.application.settings.engine.CaseModelRouting.picture(forModel.apply(model), model,
+                forModel);
     }
 
     /** Task 0139: the vision model's link: its own when set, else the AI link. */

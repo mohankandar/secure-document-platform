@@ -99,11 +99,15 @@ public class ManagerConfig {
                     com.securedoc.platform.application.settings.DetectionSettings.FINAL_CHECK_VISION);
         }
         // Task 0083: the second check's vision prompt, for a finished file. Not a bean: Find must never get it.
-        com.securedoc.platform.ai.analysis.VisionModelAdapter finishedFileVision =
-                new com.securedoc.platform.ai.analysis.VisionModelAdapter(ClerkConfig.visionLink(visionUrl, ai), visionModel,
+        // Task 0351 step 4: one connector per picture model, the case's engine profile choosing (the install's: as before).
+        java.util.function.Function<String, com.securedoc.platform.application.port.out.VisionModelPort> finishedFileVisionFor =
+                m -> new com.securedoc.platform.ai.analysis.VisionModelAdapter(ClerkConfig.visionLink(visionUrl, ai), m,
                         ai.getApiKey(), Duration.ofSeconds(Math.max(1, visionTimeoutSeconds)), ai.isPinEnabled(),
                         com.securedoc.platform.ai.analysis.VisionModelAdapter.SECOND_CHECK_VERSION)
-                .withReasoningEffort(ai.getReasoningEffort()).withMaxOutputTokens(visionMaxOutputTokens);
+                        .withReasoningEffort(ai.getReasoningEffort()).withMaxOutputTokens(visionMaxOutputTokens);
+        com.securedoc.platform.application.port.out.VisionModelPort finishedFileVision =
+                com.securedoc.platform.application.settings.engine.CaseModelRouting.picture(
+                        finishedFileVisionFor.apply(visionModel), visionModel, finishedFileVisionFor);
         // Task 0147 (D14, D15): the case's own field values (a Sensitive field's value is never opened here, as in
         // detection); task 0165: for the final check and the second check alike.
         java.util.function.BiFunction<com.securedoc.platform.domain.identity.TenantId,
