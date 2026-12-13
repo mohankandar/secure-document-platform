@@ -118,6 +118,7 @@ class SecondCheckRedactionTest {
     private List<DiscoveredSensitiveContent> textAnswer = List.of();
     private Set<String> ownValues = Set.of();
     private VisionPageResult visionAnswer;
+    private boolean visionOffForTests;
     private ListAppender<ILoggingEvent> logs;
     private Logger root;
     private Level level;
@@ -288,6 +289,15 @@ class SecondCheckRedactionTest {
     }
 
     @Test
+    void task0338TheTestOnlySwitchKeepsTheModelOffTheFinishedFileAndTheTextModelStays() {
+        visionOffForTests = true;
+        redact();
+        assertTrue(pagesSeen.isEmpty(), "the vision model is not asked");
+        assertTrue(!asked.isEmpty(), "the second check's text model still reads the pages");
+        assertEquals(DocumentStatus.PROCESSED, document.status());
+    }
+
+    @Test
     void anAnswerThatCanNotBeUsedSendsThePageToAPerson() {
         textFails = new TechnicalDependencyException(TechnicalDependency.AI, TechnicalFailureCode.AI_INVALID_RESPONSE,
                 false, "not usable");
@@ -392,7 +402,8 @@ class SecondCheckRedactionTest {
                 }, (image, page) -> {
                     pagesSeen.add(page);
                     return visionAnswer;
-                }).withOwnCaseValues((t, d) -> ownValues)).execute(command());
+                }).withOwnCaseValues((t, d) -> ownValues).withVisionOffForTests(() -> visionOffForTests))
+                .execute(command());
     }
 
     private RedactDocumentCommand command() {

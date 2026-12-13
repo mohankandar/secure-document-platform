@@ -174,6 +174,15 @@ import java.util.concurrent.ThreadPoolExecutor;
 @Configuration
 public class ApplicationServiceConfig {
 
+    /** Task 0338: test runs only; false (with a licence for tests) keeps the vision model off the finished file. */
+    public static final String FINAL_CHECK_VISION = "securedoc.test.final-check-vision.enabled";
+
+    /** Task 0338: off only while the property is false and the licence is one for tests, asked at each check. */
+    static java.util.function.BooleanSupplier finalCheckVisionOff(boolean property,
+                                                                  java.util.function.BooleanSupplier licenceForTests) {
+        return () -> !property && licenceForTests.getAsBoolean();
+    }
+
     /**
      * Task 0317: the kinds list, checked at startup against the finders and proof checks this release holds, with the
      * switch on and off (a broken list refuses startup either way). With the switch on the rules read their kind facts
@@ -1309,7 +1318,17 @@ public class ApplicationServiceConfig {
             boolean mrzOcrTolerant,
             @org.springframework.beans.factory.annotation.Value(
                     "${securedoc.redaction.turned-line-copies.enabled:false}") boolean turnedLineCopies,
-            com.securedoc.platform.infrastructure.ocr.TesseractOcrProperties tesseract) {
+            com.securedoc.platform.infrastructure.ocr.TesseractOcrProperties tesseract,
+            // Task 0338 (owner 12 Dec 11:25): test runs only; honoured only under a licence for tests.
+            @org.springframework.beans.factory.annotation.Value(
+                    "${" + FINAL_CHECK_VISION + ":true}") boolean finalCheckVision) {
+        // Task 0338: with the property false and a licence for tests, the finished file is not read by the vision model
+        // (asked at each check, so a licence changed while running counts). Any other licence: read as always.
+        java.util.function.BooleanSupplier finalCheckVisionOff = finalCheckVisionOff(finalCheckVision, licence::testEnvironment);
+        if (!finalCheckVision) {
+            org.slf4j.LoggerFactory.getLogger(ApplicationServiceConfig.class).warn(
+                    "FINAL_CHECK_VISION_OFF_FOR_TESTS property={} honouredOnlyUnderALicenceForTests=true", FINAL_CHECK_VISION);
+        }
         // Task 0083: the second check's vision prompt, for a finished file. Not a bean: Find must never get it.
         com.securedoc.platform.ai.analysis.VisionModelAdapter finishedFileVision =
                 new com.securedoc.platform.ai.analysis.VisionModelAdapter(visionLink(visionUrl, ai), visionModel,
@@ -1345,6 +1364,7 @@ public class ApplicationServiceConfig {
                         finishedFileVision)
                         // Task 0147 (D14, D15): the case's own field values are never a value left behind.
                         .withOwnCaseValues(caseOwnValues)
+                        .withVisionOffForTests(finalCheckVisionOff)
                         // Task 0228 (2): a vision item the standard reading has nowhere is placed on the platform's
                         // other reading of the finished page; its holds and rules stay the standard reading's.
                         .withPlatformReading(com.securedoc.platform.application.reading.ReadingEngine.of(readingEngine)))
@@ -1352,7 +1372,8 @@ public class ApplicationServiceConfig {
                 .withSecondCheck(new com.securedoc.platform.application.secondcheck.SecondCheck(textExtractionPort,
                         semanticAnalysisPort, pageImagePort, finishedFileVision)
                         // Task 0165 (0160 F46): on its text path too.
-                        .withOwnCaseValues(caseOwnValues))
+                        .withOwnCaseValues(caseOwnValues)
+                        .withVisionOffForTests(finalCheckVisionOff))
                 // Task 0119: the pages a person finished in Review are read from the audit trail.
                 .withPersonDecisions(auditQueryPort)
                 // Task 0228: the covered values are read with the reading Find used (logged once by the staged worker).

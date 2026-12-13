@@ -89,6 +89,20 @@ public final class SecondCheck {
     private final PageImagePort images;
     private final VisionModelPort visionModel;
 
+    /**
+     * Task 0338 (owner 12 Dec 11:25, test runs only): true while the vision model must not read the finished file, to
+     * measure the first check alone. Wired from {@code securedoc.test.final-check-vision.enabled=false} and only under a
+     * licence for tests; never false in a product's default. Everything else of the check runs as before.
+     */
+    private java.util.function.BooleanSupplier visionOffForTests = () -> false;
+
+    /** Task 0338: the vision model reads nothing of the finished file while {@code off} says so (tests only). */
+    public SecondCheck withVisionOffForTests(java.util.function.BooleanSupplier off) {
+        this.visionOffForTests = Objects.requireNonNull(off);
+        return this;
+    }
+
+
     public SecondCheck(TextExtractionPort extraction, SensitiveContentAnalysisPort textModel, PageImagePort images,
                        VisionModelPort visionModel) {
         this.extraction = Objects.requireNonNull(extraction);
@@ -211,7 +225,8 @@ public final class SecondCheck {
             }
             checked++;
             Set<String> found = new LinkedHashSet<>(readText(tenantId, page, policy, targets, kept, models, own));
-            boolean byImage = policy.vision().enabled() && (redacted.contains(page.pageNumber())
+            boolean byImage = policy.vision().enabled() && !visionOffForTests.getAsBoolean()
+                    && (redacted.contains(page.pageNumber())
                     || page.source() == TextExtractionPort.ExtractionSource.OCR
                     || page.text().strip().length() < LITTLE_TEXT);
             if (byImage) found.addAll(readImage(images, visionModel, page.pageNumber(), page.text(), policy, finished,
