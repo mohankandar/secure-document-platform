@@ -41,9 +41,16 @@ public final class DebugTraceWriter implements DebugTrace.Sink {
     private static final Object LOCK = new Object();
 
     private final Path root;
+    private final WorkerTraceText.Run run;
 
     public DebugTraceWriter(Path root) {
+        this(root, WorkerTraceText.Run.UNKNOWN);
+    }
+
+    /** Task 0350: {@code run} names the run and its build in each page's worker trace. */
+    public DebugTraceWriter(Path root, WorkerTraceText.Run run) {
         this.root = root.toAbsolutePath().normalize();
+        this.run = run == null ? WorkerTraceText.Run.UNKNOWN : run;
     }
 
     public Path root() {
@@ -68,7 +75,56 @@ public final class DebugTraceWriter implements DebugTrace.Sink {
                 writePage(target, page, entriesByPage.getOrDefault(page, List.of()),
                         imagesByPage.getOrDefault(page, List.of()), boxesByPage.getOrDefault(page, List.of()));
             }
+            // Task 0350: each page's worker trace, again from everything its page and its document hold now.
+            java.util.Set<Integer> textPages = new java.util.TreeSet<>(pages);
+            for (DebugTrace.Entry e : entriesByPage.getOrDefault(DebugTrace.DOCUMENT, List.of())) {
+                if (e.data().get("pages") instanceof List<?> named) {
+                    for (Object n : named) if (n instanceof Number number) textPages.add(number.intValue());
+                }
+            }
+            textPages.remove(DebugTrace.DOCUMENT);
+            for (int page : textPages) writeWorkerTrace(target, page);
         }
+    }
+
+    /**
+     * Task 0350: {@code <root>/<case>/<file without .pdf>-p<n>.txt} (see {@link WorkerTraceText}) and beside it the
+     * page's picture {@code -p<n>.png} (the routed page, else the first picture kept). Never fails the job.
+     */
+    public void writeWorkerTrace(DebugTrace.Target target, int page) {
+        try {
+            Path pageJson = pageFolder(target, page).resolve("trace.json");
+            if (!Files.exists(pageJson)) return;
+            Path documentJson = pageFolder(target, DebugTrace.DOCUMENT).resolve("trace.json");
+            List<Map<String, Object>> steps = steps(pageJson);
+            List<Map<String, Object>> documentSteps = Files.exists(documentJson) ? steps(documentJson) : List.of();
+            Path caseFolder = root.resolve(segment(target.caseRef())).normalize();
+            String stem = segment(target.file().replaceFirst("(?i)\\.pdf$", "")) + "-p" + page;
+            Files.writeString(caseFolder.resolve(stem + ".txt"), WorkerTraceText.render(run, target.caseRef(),
+                    target.file(), page, steps, documentSteps), StandardCharsets.UTF_8);
+            Path folder = pageFolder(target, page);
+            Path picture = folder.resolve("routed.png");
+            if (!Files.exists(picture)) {
+                try (var pngs = Files.list(folder)) {
+                    picture = pngs.filter(f -> f.toString().endsWith(".png") && !f.endsWith("boxes.png")).sorted()
+                            .findFirst().orElse(null);
+                }
+            }
+            if (picture != null) {
+                Files.copy(picture, caseFolder.resolve(stem + ".png"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            }
+        } catch (IOException | RuntimeException e) {
+            org.slf4j.LoggerFactory.getLogger(DebugTraceWriter.class).warn("WORKER_TRACE_NOT_WRITTEN page={} type={}",
+                    page, e.getClass().getSimpleName());
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<Map<String, Object>> steps(Path json) throws IOException {
+        Map<String, Object> trace = JSON.readValue(json.toFile(), new TypeReference<LinkedHashMap<String, Object>>() { });
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Object o : list(trace.get("steps"))) if (o instanceof Map<?, ?> m) out.add((Map<String, Object>) m);
+        return out;
     }
 
     /** The folder of one page of one file of one case. */

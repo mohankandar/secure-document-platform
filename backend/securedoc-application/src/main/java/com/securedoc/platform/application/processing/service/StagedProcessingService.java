@@ -624,8 +624,11 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
             }
             String file = documentRepository.findByIdAndTenantId(job.documentId(), job.tenantId())
                     .map(d -> d.fileName().value()).orElse(job.documentId().value().toString());
-            String caseRef = pkg.sourceReference().filter(s -> !s.isBlank()).orElse(pkg.id().value().toString());
-            boolean testSet = pkg.metadata().get(TEST_SOURCE).filter(s -> !s.isBlank()).isPresent();
+            java.util.Optional<String> testSource = pkg.metadata().get(TEST_SOURCE).filter(s -> !s.isBlank());
+            boolean testSet = testSource.isPresent();
+            // Task 0350: a test-set case's folder is its drop's name (test_source is "<set>/<drop folder>").
+            String caseRef = testSource.map(StagedProcessingService::dropFolder)
+                    .orElseGet(() -> pkg.sourceReference().filter(s -> !s.isBlank()).orElse(pkg.id().value().toString()));
             return DebugTrace.open(
                     new DebugTrace.Target(caseRef, file), testSet);
         } catch (RuntimeException notRead) {
@@ -635,6 +638,13 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
 
     /** Task 0181: the package metadata key that marks a test-set case (owner-run writes it in each drop's manifest). */
     public static final String TEST_SOURCE = "test_source";
+
+    /** Task 0350: the drop folder named by a {@code test_source} ("{@code <set>/<drop folder>}"; without a set, all). */
+    static String dropFolder(String testSource) {
+        String s = testSource.strip();
+        int slash = Math.max(s.lastIndexOf('/'), s.lastIndexOf('\\'));
+        return slash >= 0 && slash < s.length() - 1 ? s.substring(slash + 1) : s;
+    }
 
     /** Task 0152: the case's status now, or null when it can't be read (never fails the run). */
     private PackageStatus caseStatus(PipelineJob job) {

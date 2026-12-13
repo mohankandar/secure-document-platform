@@ -38,7 +38,7 @@ class DebugTraceSetupTest {
     @Test
     void onInAnyProfileButLocalTheStartIsRefusedWithItsCode() {
         for (String[] profiles : new String[][]{{"prod"}, {}, {"dev-build", "postgres"}}) {
-            DebugTraceSetup setup = new DebugTraceSetup(profile(profiles), true, false, dir.toString());
+            DebugTraceSetup setup = new DebugTraceSetup(profile(profiles), true, false, dir.toString(), "unknown", "unknown");
             IllegalStateException refused = assertThrows(IllegalStateException.class, setup::start);
             assertTrue(refused.getMessage().startsWith("LV-CFG-001: lexavault.debug.trace"), refused.getMessage());
             assertFalse(DebugTrace.installed());
@@ -47,8 +47,8 @@ class DebugTraceSetupTest {
 
     @Test
     void offNothingIsInstalledAndNothingIsWritten() throws Exception {
-        new DebugTraceSetup(profile("local"), false, true, dir.toString()).start();
-        new DebugTraceSetup(profile("prod"), false, false, dir.toString()).start();
+        new DebugTraceSetup(profile("local"), false, true, dir.toString(), "unknown", "unknown").start();
+        new DebugTraceSetup(profile("prod"), false, false, dir.toString(), "unknown", "unknown").start();
         assertFalse(DebugTrace.installed());
         try (DebugTrace.Scope ignored = DebugTrace.open(new DebugTrace.Target("v6d-26", "a.pdf"), true)) {
             DebugTrace.record(1, "step", DebugTrace.data("value", "512-38-4471"));
@@ -60,7 +60,7 @@ class DebugTraceSetupTest {
 
     @Test
     void onInLocalAPagesBundleIsWrittenAndEachJobAddsToIt() throws Exception {
-        DebugTraceSetup setup = new DebugTraceSetup(profile("local"), true, false, dir.toString());
+        DebugTraceSetup setup = new DebugTraceSetup(profile("local"), true, false, dir.toString(), "unknown", "unknown");
         setup.start();
         assertTrue(DebugTrace.installed());
         DebugTrace.Target target = new DebugTrace.Target("v6d-26-mortgage", "paystub.pdf");

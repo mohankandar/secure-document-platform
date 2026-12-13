@@ -60,6 +60,7 @@ import { findingsKey, reusableResult } from './reuse-score.mjs';
 import { groupSets, linesOfCases, setsDisagree } from './combined-round.mjs';
 import { heldBackRefusal } from './held-back.mjs';
 import { ScorerCache, keyOf } from './scorer-cache.mjs';
+import { clearTraces, folderSize, makeRoomForRun, megabytes, traceRoot, writeIndex } from './trace-folder.mjs';
 import { MAY_DIFFER, compareReads, diffScores, proofMarkdown } from './scorer-proof.mjs';
 /** Task 0157: the PDFBox jars the backend builds with (backend/pom.xml pdfbox.version). */
 
@@ -76,7 +77,9 @@ const waitMinutes = Number(option('--wait-minutes', '90'));
 const only = option('--only', '').split(',').filter(Boolean);
 const typo = args.includes('--typo');
 const newNumbers = args.includes('--new-numbers');
-const debugTrace = args.includes('--debug-trace');
+// Task 0350: --trace writes the worker trace to C:\dev\lexavault\trace\<run id>\ (it switches the debug trace on).
+const workerTrace = args.includes('--trace');
+const debugTrace = args.includes('--debug-trace') || workerTrace;
 // Task 0218: --reading python runs the round with the reading service (securedoc.reading.engine=PYTHON) at
 // --reading-url (default http://127.0.0.1:8765); the scorecard names the reading. Default: standard.
 const reading = option('--reading', 'standard').toUpperCase();
@@ -496,7 +499,8 @@ function startApp(password, run) {
     `--securedoc.storage.local.root-path=${join(dbDir, 'storage')}`, `--platform.erase-log.location=${join(dbDir, 'erase-log')}`,
     `--securedoc.platform-admin.watched-folder-tenant-id=${ENTITY}`, '--securedoc.platform-admin.watched-folder-coordination-enabled=false',
     // Task 0181: --debug-trace writes the development debug trace of every test-set case to <run>\debug.
-    ...(debugTrace ? ['--lexavault.debug.trace=true', `--lexavault.debug.trace-dir=${join(run, 'debug')}`] : []),
+    ...(debugTrace ? ['--lexavault.debug.trace=true', `--lexavault.debug.trace-dir=${traceDirOf(run)}`,
+      `--lexavault.debug.trace-run=${basenameOf(run)}`, `--lexavault.debug.trace-build=${context().commit}`] : []),
     ...(finalCheckVision === 'off' ? ['--securedoc.test.final-check-vision.enabled=false'] : [])], {
     cwd: run, detached: mode === 'review', stdio: ['ignore', openSync(join(run, 'logs', 'app.log'), 'a'), openSync(join(run, 'logs', 'app.err'), 'a')],
     env: { ...process.env, SPRING_DATASOURCE_URL: `jdbc:postgresql://localhost:${dbPort}/securedoc`, SPRING_DATASOURCE_USERNAME: 'securedoc',
@@ -1039,7 +1043,7 @@ function measuresOf(s, before) {
 function markdown(s, before) {
   const t = s.totals;
   const lines = [`# Owner test round ${s.round} · ${s.label}${s.set && s.set !== 'run2' ? ` · set ${s.set}` : ''}`, '',
-    `${s.at.replace('T', ' ').slice(0, 16)} UTC · commit \`${s.commit}\` · text model ${s.textModel ?? 'not recorded'} · vision model ${s.visionModel ?? 'not recorded'}${s.scorerVisionModel && s.scorerVisionModel !== s.visionModel ? ` · scored with vision model ${s.scorerVisionModel}` : ''} · reasoning effort ${s.reasoningEffort ?? 'not recorded'}${s.finalCheckVision === 'off' ? ' · **manager\'s vision OFF (test run, task 0338)**' : ''} · AI server ${s.aiServer ?? s.ollama ?? 'not recorded'}${s.reading ? ` · reading ${s.reading}` : ''}${readingFallbacksMarkdown(s.reading, s.readingFallbacks)}${documentReadingsMarkdown(s.documentReadings)}`, '',
+    `${s.at.replace('T', ' ').slice(0, 16)} UTC · commit \`${s.commit}\` · text model ${s.textModel ?? 'not recorded'} · vision model ${s.visionModel ?? 'not recorded'}${s.scorerVisionModel && s.scorerVisionModel !== s.visionModel ? ` · scored with vision model ${s.scorerVisionModel}` : ''} · reasoning effort ${s.reasoningEffort ?? 'not recorded'}${s.finalCheckVision === 'off' ? ' · **manager\'s vision OFF (test run, task 0338)**' : ''} · AI server ${s.aiServer ?? s.ollama ?? 'not recorded'}${s.reading ? ` · reading ${s.reading}` : ''}${readingFallbacksMarkdown(s.reading, s.readingFallbacks)}${documentReadingsMarkdown(s.documentReadings)}${s.traceSize != null ? ` · worker trace ${megabytes(s.traceSize)} (${s.traceDir})` : ''}`, '',
     `Redaction kinds on for the entity (locked ones always on): ${s.kinds.join(', ')}`, '',
     ...(s.combined ? [`One round of the sets ${s.combined.join(' + ')} on one app (speed-up 3); the time per stage counts this set's cases (the waits per stage are the whole app's).`, ''] : []),
     '## Totals', '', '| | |', '|---|---|',
@@ -1242,6 +1246,27 @@ async function scorePass(run, drops, label, previous) {
   return old;
 }
 const basenameOf = (p) => p.split(/[\\/]/).pop();
+// Task 0350: where a run's trace goes. With --trace, C:\dev\lexavault\trace\<run id>; with --debug-trace only, <run>\debug.
+function traceDirOf(run) {
+  return workerTrace ? join(traceRoot(), basenameOf(run)) : join(run, 'debug');
+}
+/** Task 0350: before a traced run, the older unmarked trace runs beyond the last 3 are deleted (logged). */
+function prepareTrace(run) {
+  if (!workerTrace) return;
+  const { deleted, freed } = makeRoomForRun(traceRoot(), basenameOf(run));
+  say(`Worker trace: ${traceDirOf(run)}${deleted.length ? `; deleted older run(s) ${deleted.map((d) => d.name).join(', ')}, ${megabytes(freed)} freed` : ''}.`);
+}
+function traceSizeOf(run) {
+  return workerTrace ? { traceDir: traceDirOf(run), traceSize: folderSize(traceDirOf(run)) } : {};
+}
+/** Task 0350: index.html in the run's trace folder: the result block, then every case (Review first). */
+function traceIndex(run, before, asProposed) {
+  if (!workerTrace) return;
+  const blockLines = resultBlockLines(resultBlock(before, asProposed, before.finalCheckVision ?? 'on'));
+  const file = writeIndex(traceDirOf(run), { round: before.round, set: before.set, blockLines, drops: before.drops ?? [],
+    note: `Trace size ${megabytes(folderSize(traceDirOf(run)))}.` });
+  say(`Worker trace index: ${file}`);
+}
 
 function write(s, before) {
   // Automatic means done before anyone touched the case: a later scorecard keeps the first one's count.
@@ -1412,6 +1437,7 @@ async function round() {
     say(`${fresh ? 'New test database' : 'Test database used again'}; install steps...`);
     install(password, run);
     say('Starting the app...');
+    prepareTrace(run);
     app = startApp(password, run);
     // A round stopped half-way (Ctrl+C, the window closed) still ends its app and its throwaway database; one cut
     // off harder is ended with --stop.
@@ -1436,8 +1462,9 @@ async function round() {
     await waitForCases(run, drops);
     say('Scoring (text layer, OCR, and the vision model for image pages)...');
     const s = { round: roundId, run, part: only.length > 0, ...context(), ...versions, ...(await scorePass(run, drops, 'before-review')), readingFallbacks: readingFallbacksIn(run),
-      documentReadings: documentReadingsIn(run) };
+      documentReadings: documentReadingsIn(run), ...traceSizeOf(run) };
     write(s);
+    traceIndex(run, s, null);
     writeFileSync(join(run, 'drops.json'), JSON.stringify(drops, null, 2));
     if (mode === 'round' && !args.includes('--no-accept')) {
       say('');
@@ -1445,9 +1472,10 @@ async function round() {
       const accepted = await acceptAsProposed(drops);
       await waitForCases(run, drops);
       const s2 = { round: roundId, run, part: only.length > 0, ...context(), ...versions, ...(await scorePass(run, drops, 'as-proposed', s)), accepted, readingFallbacks: readingFallbacksIn(run),
-        documentReadings: documentReadingsIn(run) };
+        documentReadings: documentReadingsIn(run), ...traceSizeOf(run) };
       say(`As proposed: ${s2.totals.filesReused} of ${s2.files.length} delivered files byte-identical to before review, with the same findings: their scores reused (speed-up 1).`);
       write(s2, s);
+      traceIndex(run, s, s2);
     }
     if (mode === 'review') {
       writeFileSync(keptFile, JSON.stringify({ round: roundId, run, pid: app.pid, part: only.length > 0, set: setName,
@@ -1645,6 +1673,11 @@ try {
     if (existsSync(keptFile) || existsSync(activeFile)) throw new Error('a round is kept or running: end it first with --after or --stop');
     removeDatabase();
     say('The test database and its folder are removed.');
+  }
+  // Task 0350: --clear-traces deletes every worker-trace run folder not marked keep (only under the trace root).
+  else if (args.includes('--clear-traces')) {
+    const { deleted, freed } = clearTraces(traceRoot());
+    say(`Clear-Traces: ${deleted.length} run folder(s) deleted under ${traceRoot()} (${deleted.map((d) => d.name).join(', ') || 'none'}), ${megabytes(freed)} freed.`);
   }
   // --group-sets with --sets: print which sets can share a round (qualify.mjs reads the line), start nothing.
   else if (args.includes('--group-sets')) console.log(`SET GROUPS: ${JSON.stringify(groupSets(setNames.map(setPlan)))}`);

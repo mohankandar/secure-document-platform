@@ -29,16 +29,22 @@ public final class DebugTraceSetup {
     private final boolean trace;
     private final boolean otherCases;
     private final String traceDir;
+    private final WorkerTraceText.Run run;
     private boolean installedHere;
 
     public DebugTraceSetup(Environment environment,
                            @Value("${lexavault.debug.trace:false}") boolean trace,
                            @Value("${lexavault.debug.trace-other-cases:false}") boolean otherCases,
-                           @Value("${lexavault.debug.trace-dir:.run/debug}") String traceDir) {
+                           @Value("${lexavault.debug.trace-dir:.run/debug}") String traceDir,
+                           @Value("${lexavault.debug.trace-run:unknown}") String traceRun,
+                           @Value("${lexavault.debug.trace-build:unknown}") String traceBuild) {
         this.environment = Objects.requireNonNull(environment, "environment");
         this.trace = trace;
         this.otherCases = otherCases;
         this.traceDir = traceDir == null || traceDir.isBlank() ? ".run/debug" : traceDir.trim();
+        // Task 0350: owner-run names the run and its build for each page's worker trace.
+        this.run = new WorkerTraceText.Run(traceRun == null || traceRun.isBlank() ? "unknown" : traceRun.trim(),
+                traceBuild == null || traceBuild.isBlank() ? "unknown" : traceBuild.trim());
     }
 
     @PostConstruct
@@ -52,7 +58,7 @@ public final class DebugTraceSetup {
                     + ": lexavault.debug.trace is on, and it is allowed only with the local profile (development). "
                     + "Switch it off (LEXAVAULT_DEBUG_TRACE=false) and start again.");
         }
-        DebugTraceWriter writer = new DebugTraceWriter(Path.of(traceDir));
+        DebugTraceWriter writer = new DebugTraceWriter(Path.of(traceDir), run);
         DebugTrace.install(writer, otherCases);
         installedHere = true;
         // Loud on purpose (the only line that names where the trace goes; it carries no value).
