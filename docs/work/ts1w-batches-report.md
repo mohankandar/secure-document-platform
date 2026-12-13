@@ -38,7 +38,7 @@ No other product's name or behaviour in code.
 - Each case's page exists in `test-pdfs`.
 - The cases were not replayed yet: the GPU is in use. They are expected to fail until the fixes land; they are those fixes' bar.
 
-## Follow-up 13 Dec 15:50: the fast scoring pass (design chat 15:42, B's proposal)
+## Follow-up 13 Dec 15:43: the fast scoring pass (design chat 15:42, B's proposal)
 
 **What changed.** `owner-run.mjs --fast-score` (and `fast-score.mjs`) makes a scoring pass's reads sooner, with the same files:
 - every PDF of the pass is rendered in one JVM, where the old way started one JVM per file and compiled `PdfPages.java` from source each time;
@@ -55,7 +55,7 @@ No other product's name or behaviour in code.
 
 **Not yet measured.** The whole pass on a live round: the bar is the same counts and at least 2x faster on ts1w-b1. The vision overlap needs the GPU, so the first b1 rerun with `--prove-fast-score` measures it.
 
-### 15:55: where a scoring pass's time goes
+### 15:46: where a scoring pass's time goes
 
 **What changed.** Every scoring pass now records the time each read step takes, as my 15:33 proposal asked:
 - it writes `score-<pass>.steps.json` to the run folder and prints a "Scoring time" line;
@@ -65,7 +65,7 @@ No other product's name or behaviour in code.
 
 **Run.** `node --test` in `test-tools/owner-run`: 119 of 119 pass (new test: the step clock).
 
-## Follow-up 13 Dec 16:20: the morning summary (BACKLOG B 4)
+## Follow-up 13 Dec 16:10: the morning summary (BACKLOG B 4)
 
 **What changed.** `test-tools/owner-run/morning-summary.mjs` writes the overnight run's summary for the 7:30 brief. It contains:
 - the standard result block;
@@ -79,7 +79,7 @@ It reads only the score files and writes `C:\dev\lexavault\overnight\morning-<da
 - `node --test` in `test-tools/owner-run`: all pass (3 new tests).
 - I compared round 20261213-093146 with 20261213-035923, both ts1w 60 with the manager ON. Every measure matches the scorecards. Since the earlier night there is 1 new leak (as proposed) and 5 wrong covers are gone.
 
-## Follow-up 13 Dec 16:40: the trace key check (BACKLOG B 8)
+## Follow-up 13 Dec 16:14: the trace key check (BACKLOG B 8)
 
 **What changed.**
 - **The run checks its own trace.** After its final keying, every traced owner-run writes `key-check.txt` in the trace folder and prints `KEY CHECK PASS` or `KEY CHECK FAIL`. On FAIL it names every page that has no KEY block.
