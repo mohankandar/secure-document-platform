@@ -193,3 +193,45 @@ Branch `feature/0336-clerk-r18`, from `origin/merge/round18` `1bc97df2`, merging
 **Commands:** `cd backend; mvn -o -q -Pdev-build -pl securedoc-api -am test "-Dtest=StagedPipelinePostgresTest,ClerkWorkersWithCapacityTest,Task0345StageWorkCheckTest,TaskC3DetectionSettingsTest,OperationsLogLinesTest,Clerk*Test,SuspectListTest,Task0218ReadingScopeTest,Finding*Test,Task0344ChecksumRunTest"` on the throwaway Postgres: 16 classes, 149 tests, all green (StagedPipelinePostgres 45, ClerkWorkersWithCapacity 4, Task0345StageWorkCheck 8, TaskC3DetectionSettings 2, OperationsLogLines 26, Clerk* 30, SuspectList 11, Task0218ReadingScope 4, Finding* 18, Task0344ChecksumRun 12). `python docs/architecture/maps/check-refs.py .`: 0 broken.
 
 It joins round 18 only after the 0336 proof rounds and C's second look. No other product's name or behaviour in code.
+
+## The keep trial's "TIN" fix (design chat 13 Dec 15:00, item 4)
+
+On fs1w (round `20261213-175145`, fs1w-43's 1099-like form) the clerk kept a true SSN. It named the value "TIN", `kindOf` knew no such word, and **any kind word that was no sensitive kind counted as "not sensitive"**. A weak other label on the row then made the keep.
+
+The clerk's off-list words on fs1w and ts1w-b1, read from their traces:
+- On fs1w: "tin" 13 times, "soc. sec. #" and "soc_sec" (all an SSN).
+- Names of non-sensitive things: references, confirmations, file, member, statement and batch numbers.
+- "date" (3 on each run).
+
+The clerk answered "not_sensitive", as its prompt asks, only once per run.
+
+- **`kindOf` learns the taxpayer words:** TIN (as a word; "routing" is no TIN), soc. sec., SS No., taxpayer and tax identification → SSN; EIN and employer identification → EIN (a kind that is usually off, so a person).
+- **Fail closed on unknown words:** a kind word that is no sensitive kind may keep only when it names a known non-sensitive thing (`NOT_SENSITIVE_THINGS`, 51 words). Any other word goes to a person as `KIND_NOT_RECOGNISED`.
+- **Effect on the two traced runs:**
+  - the 16 SSN-word answers become SSN, and fs1w-43's TIN keep is gone;
+  - the 6 "date" answers go to a person;
+  - every reference/confirmation/file/member keep is unchanged.
+- The keep is still a hint only.
+
+**Tests:** `ClerkRulesTest` 17, with 3 new:
+- `taxpayerWords`;
+- `aTinAnswerIsNeverAKeep`;
+- `onlyAKnownNonSensitiveThingMayKeep`.
+
+**Commands:** `cd backend; mvn -o -q -Pdev-build -pl securedoc-api -am test "-Dtest=Clerk*Test,SuspectListTest,StagedPipelinePostgresTest,Task0218ReadingScopeTest"` on the throwaway Postgres: all green.
+
+| Test class | Tests |
+|---|---|
+| `ClerkRulesTest` | 17 |
+| `ClerkServiceTest` | 7 |
+| `ClerkStepTraceTest` | 3 |
+| `ClerkQuestionTest` | 1 |
+| `ClerkModelAdapterTest` | 5 |
+| `ClerkWorkersWithCapacityTest` | 4 |
+| `SuspectListTest` | 11 |
+| `StagedPipelinePostgresTest` | 45 |
+| `Task0218ReadingScopeTest` | 4 |
+
+**Bar (unchanged):** 0 true values kept on every set and trap; checked on the next traced runs.
+
+No other product's name or behaviour in code.

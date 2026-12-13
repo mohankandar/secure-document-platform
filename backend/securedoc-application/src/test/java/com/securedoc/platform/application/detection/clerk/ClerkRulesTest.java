@@ -78,6 +78,40 @@ class ClerkRulesTest {
     }
 
     @Test
+    @DisplayName("13 Dec (fs1w-43): TIN, soc. sec. #, SS No. name an SSN; EIN an employer's number; routing is no TIN")
+    void taxpayerWords() {
+        for (String w : new String[]{"TIN", "Recipient's TIN", "soc. sec. #", "soc_sec", "SS No.", "taxpayer id"}) {
+            assertEquals(EntityType.SSN, ClerkRules.kindOf(w), w);
+        }
+        assertEquals(EntityType.EIN, ClerkRules.kindOf("EIN"));
+        assertEquals(EntityType.EIN, ClerkRules.kindOf("employer identification number"));
+        assertEquals(EntityType.BANK_ROUTING_NUMBER, ClerkRules.kindOf("routing"));
+        assertNull(ClerkRules.kindOf("printing"));
+    }
+
+    @Test
+    @DisplayName("13 Dec (fs1w-43): the clerk names the recipient's SSN \"TIN\" beside another label: never kept")
+    void aTinAnswerIsNeverAKeep() {
+        Decision d = decide("Ref 412-55-7531", "412-55-7531", EntityType.SSN, "TIN", V6_ON);
+        assertEquals(Outcome.PERSON, d.outcome(), d.toString());
+        assertEquals(EntityType.SSN, d.kind());
+    }
+
+    @Test
+    @DisplayName("13 Dec: a kind word naming a non-sensitive thing may keep; any other word goes to a person")
+    void onlyAKnownNonSensitiveThingMayKeep() {
+        assertEquals(new Decision(Outcome.KEEP, EntityType.SSN, "OTHER_LABEL"),
+                decide("Reference No. 412-55-7531", "412-55-7531", EntityType.SSN, "customer service reference", V6_ON));
+        assertEquals(new Decision(Outcome.KEEP, EntityType.SSN, "OTHER_LABEL"),
+                decide("Reference No. 412-55-7531", "412-55-7531", EntityType.SSN, "file_number", V6_ON));
+        for (String w : new String[]{"date", "number", "identifier", "something else"}) {
+            Decision d = decide("Reference No. 412-55-7531", "412-55-7531", EntityType.SSN, w, V6_ON);
+            assertEquals(Outcome.PERSON, d.outcome(), w);
+            assertEquals("KIND_NOT_RECOGNISED", d.why(), w);
+        }
+    }
+
+    @Test
     @DisplayName("Not sensitive, and another label claims the value: kept, OTHER_LABEL")
     void otherLabelKeeps() {
         Decision d = decide("Reference No. 412-55-7531", "412-55-7531", EntityType.SSN, "not_sensitive", V6_ON);

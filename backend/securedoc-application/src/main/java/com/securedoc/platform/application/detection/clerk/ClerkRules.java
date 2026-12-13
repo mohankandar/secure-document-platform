@@ -80,7 +80,11 @@ public final class ClerkRules {
             if (word.contains("unreadable")) return person("UNREADABLE");
             if (word.contains("not_sensitive") || word.contains("not sensitive")) continue;
             EntityType k = kindOf(word);
-            if (k == null) continue; // a kind that is no sensitive kind: tried as not sensitive
+            // 13 Dec (design chat 15:00, keep trial): a kind word that is no sensitive kind counts as not sensitive only
+            // when it names a known non-sensitive thing (a reference, a confirmation, a file number, ...). Any other word,
+            // "TIN" before it was learnt, "date", "number", goes to a person (fail closed).
+            if (k == null && !notSensitiveThing(word)) return person("KIND_NOT_RECOGNISED");
+            if (k == null) continue;
             allNotSensitive = false;
             if (named == null) named = k;
         }
@@ -147,9 +151,15 @@ public final class ClerkRules {
     /** The clerk's kind word as a sensitive kind; null for "not sensitive" and for kinds that are none. */
     public static EntityType kindOf(String word) {
         String k = word == null ? "" : word.toLowerCase(Locale.ROOT).replaceAll("[^a-z]", "");
+        List<String> words = words(word);
         if (k.contains("notsensitive")) return null;
         if (k.contains("itin")) return EntityType.ITIN;
-        if (k.matches(".*(ssn|socialsecurity|taxpayer|taxid).*")) return EntityType.SSN;
+        // 13 Dec (fs1w-43): "TIN", "soc. sec. #", "SS No." name a taxpayer number; "EIN" an employer's.
+        if (words.contains("ein") || k.contains("employeridentification")) return EntityType.EIN;
+        if (k.matches(".*(ssn|socialsecurity|socsec|taxpayer|taxid|taxidentification).*") || words.contains("tin")
+                || words.contains("ss") && (words.contains("no") || words.contains("number") || word.contains("#"))) {
+            return EntityType.SSN;
+        }
         if (k.matches(".*(birth|dob).*")) return EntityType.DATE_OF_BIRTH;
         if (k.matches(".*(driver|licen).*")) return EntityType.DRIVERS_LICENSE_NUMBER;
         if (k.contains("passport")) return EntityType.PASSPORT_NUMBER;
@@ -161,6 +171,25 @@ public final class ClerkRules {
         if (k.contains("score")) return EntityType.CREDIT_SCORE;
         if (k.equals("pin")) return EntityType.PIN;
         return null;
+    }
+
+    /** The kind word's words, lower case, letters only. */
+    private static List<String> words(String word) {
+        if (word == null) return List.of();
+        return java.util.Arrays.stream(word.toLowerCase(Locale.ROOT).split("[^a-z]+")).filter(w -> !w.isEmpty()).toList();
+    }
+
+    /** 13 Dec: the words of a non-sensitive thing the clerk may name instead of "not_sensitive". */
+    static final java.util.Set<String> NOT_SENSITIVE_THINGS = java.util.Set.of("reference", "ref", "confirmation",
+            "file", "member", "membership", "batch", "merchant", "statement", "application", "order", "invoice", "policy",
+            "loan", "contract", "reservation", "booking", "case", "ticket", "tracking", "customer", "service", "phone",
+            "telephone", "fax", "zip", "postal", "expiration", "expiry", "amount", "total", "receipt", "transaction",
+            "folio", "serial", "model", "terminal", "approval", "store", "check", "cheque", "claim", "unit",
+            "lot", "parcel", "escrow", "closing", "plan", "group", "page", "year");
+
+    /** 13 Dec: the clerk's kind word names a known non-sensitive thing (and no sensitive kind, which is asked first). */
+    static boolean notSensitiveThing(String word) {
+        return words(word).stream().anyMatch(NOT_SENSITIVE_THINGS::contains);
     }
 
     /** Text offsets when both places have them, else boxes: half of either inside the other. */
