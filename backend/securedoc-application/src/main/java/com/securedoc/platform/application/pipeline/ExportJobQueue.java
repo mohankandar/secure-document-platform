@@ -70,6 +70,7 @@ public final class ExportJobQueue implements ExportJobScheduler, SplitExportSche
 
     private void queue(PipelineJob job, CorrelationId correlationId) {
         if (!jobs.enqueue(job)) {
+            if (releaseHeld(job, correlationId)) return;
             log.info("EXPORT_JOB_ALREADY_QUEUED package={} stage={} cycle={}", job.packageId(), job.stage(),
                     job.exportCycle());
             return;
@@ -80,6 +81,36 @@ public final class ExportJobQueue implements ExportJobScheduler, SplitExportSche
                         + ", destination=" + destinationText(job.destinationId()));
         log.info("EXPORT_JOB_QUEUED job={} package={} stage={} cycle={}", job.id(), job.packageId(), job.stage(),
                 job.exportCycle());
+    }
+
+    /**
+     * Task 0357: the same run held while it waited for final approval (PAUSED, see ExportJobService) is queued again
+     * after the approval: that job is released, due now, rather than a second one added (the job identity is unique
+     * per cycle), so the cycle goes out once.
+     */
+    private boolean releaseHeld(PipelineJob wanted, CorrelationId correlationId) {
+        for (PipelineJob held : jobs.findByTenantIdAndPackageId(wanted.tenantId(), wanted.packageId())) {
+            if (held.status() != PipelineJobStatus.PAUSED || held.stage() != wanted.stage()
+                    || held.exportCycle() != wanted.exportCycle()
+                    || !Objects.equals(held.destinationId(), wanted.destinationId())
+                    || !Objects.equals(held.documentId(), wanted.documentId())
+                    || !Objects.equals(held.itemId(), wanted.itemId())) {
+                continue;
+            }
+            if (!jobs.changeStatus(held.tenantId(), held.id(), PipelineJobStatus.PAUSED, PipelineJobStatus.READY,
+                    held.attempts(), null, null)) {
+                return false;
+            }
+            audit.recordSuccess(held.tenantId(), SYSTEM_ACTOR, AuditAction.EXPORT_JOB_STATUS_CHANGED, "DocumentPackage",
+                    held.packageId().toString(), held.packageId(), correlationId,
+                    "Export job status: job=" + held.id() + ", stage=" + held.stage() + ", from=PAUSED, to=READY"
+                            + ", attempts=" + held.attempts() + ", destination=" + destinationText(held.destinationId())
+                            + ", detail=RELEASED_AFTER_FINAL_APPROVAL");
+            log.info("EXPORT_JOB_RELEASED job={} package={} stage={} cycle={}", held.id(), held.packageId(),
+                    held.stage(), held.exportCycle());
+            return true;
+        }
+        return false;
     }
 
     static String destinationText(IntegrationConnectionId destination) {
