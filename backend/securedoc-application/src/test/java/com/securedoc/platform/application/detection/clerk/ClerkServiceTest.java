@@ -156,4 +156,21 @@ class ClerkServiceTest {
         assertEquals(new Counts(1, 0, 0, 1), ClerkService.apply(List.of(ssn), decisions));
         assertEquals(FindingStatus.DISMISSED, ssn.status());
     }
+
+    @Test
+    @DisplayName("An item whose text place is past the clerk's own reading of the page stays with a person")
+    void anItemPastThePageTextStaysWithAPerson() {
+        // A guard written while looking for ts1w-37's cause (round 20261212-231457): the search's offsets can be past
+        // the clerk's own, shorter reading of the page. The rules already handle it; it stays a guard.
+        PageWords page = PageWords.fromText("SSN 412-55-7531");
+        Item item = new Item("f-1", EntityType.SSN, 1,
+                new com.securedoc.platform.application.detection.ownlabel.ValuePlace(40, 51, 0.1, 0.1, 0.2, 0.02, false));
+        Map<Integer, PageQuestion> questions = ClerkService.questions(List.of(item), Map.of(1, page), true);
+        Map<Integer, Answer> answers = new java.util.HashMap<>();
+        for (int id : questions.get(1).asked()) answers.put(id, new Answer(id, "social security number", "SSN"));
+        assertFalse(answers.isEmpty(), "the item is asked");
+        Map<Integer, Reply> replies = Map.of(1, Reply.of(answers));
+        Map<String, Decision> decided = ClerkService.decide(List.of(item), Map.of(1, page), questions, replies, ON, TODAY);
+        assertEquals(ClerkRules.Outcome.PERSON, decided.get("f-1").outcome());
+    }
 }

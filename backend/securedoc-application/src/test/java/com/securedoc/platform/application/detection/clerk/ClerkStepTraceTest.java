@@ -76,4 +76,16 @@ class ClerkStepTraceTest {
         assertFalse(DebugTrace.on());
         assertTrue(entries.isEmpty());
     }
+
+    @Test
+    void aFailureWhileDecidingLeavesEveryItemWithAPersonAndNamesWhereItWasThrown() {
+        // Proof round 20261212-231457, ts1w-37: an unexpected error while deciding stopped the case (LV-SYS-001).
+        Map<String, Decision> decided = ClerkStep.decidedOrNone(
+                com.securedoc.platform.domain.identity.DocumentId.generate(), () -> {
+                    throw new StringIndexOutOfBoundsException("begin 40, end 51, length 15");
+                });
+        assertTrue(decided.isEmpty(), "no decision: nothing is saved, every item stays with a person");
+        String at = ClerkStep.thrownAt(new IllegalStateException());
+        assertTrue(at.startsWith("ClerkStepTraceTest."), at);
+    }
 }

@@ -136,8 +136,8 @@ public final class ClerkStep implements ClerkJob {
     @Override
     public Counts apply(TenantId tenantId, DocumentId documentId, Prepared prepared) {
         if (prepared.items().isEmpty()) return new Counts(0, 0, 0, 0);
-        Map<String, Decision> decisions = ClerkService.decide(prepared.items(), prepared.pages(), prepared.questions(),
-                prepared.replies(), prepared.kindsOn(), LocalDate.now(clock));
+        Map<String, Decision> decisions = decidedOrNone(documentId, () -> ClerkService.decide(prepared.items(),
+                prepared.pages(), prepared.questions(), prepared.replies(), prepared.kindsOn(), LocalDate.now(clock)));
         List<Finding> asked = findings.findByDocumentIdAndTenantId(documentId, tenantId).stream()
                 .filter(f -> decisions.containsKey(f.id().value().toString())).filter(ClerkService::asked).toList();
         traceDecisions(prepared.items(), decisions);
@@ -152,6 +152,35 @@ public final class ClerkStep implements ClerkJob {
                         + " profile={} millis={}", documentId, counts.asked(), counts.covered(), counts.kept(),
                 counts.person(), saved, prepared.questions().size(), answered, ClerkPort.PROFILE, prepared.millis());
         return counts;
+    }
+
+    /**
+     * The decisions, or none when deciding fails: the clerk is a helper, so a failure leaves every item with a person
+     * and never stops the case (proof round 20261212-231457: ts1w-37 stopped with LV-SYS-001 on an unexpected error
+     * here). Nothing is saved before this point. Logged with the type and where it was thrown (codes only).
+     */
+    static Map<String, Decision> decidedOrNone(DocumentId documentId,
+                                               java.util.function.Supplier<Map<String, Decision>> decide) {
+        try {
+            return decide.get();
+        } catch (RuntimeException failure) {
+            log.warn("CLERK_NOT_DECIDED document={} type={} at={}", documentId, failure.getClass().getSimpleName(),
+                    thrownAt(failure));
+            return Map.of();
+        }
+    }
+
+    /** The first of our own frames in {@code failure}'s stack ({@code Class.method:line}), else the first frame. */
+    static String thrownAt(Throwable failure) {
+        StackTraceElement[] frames = failure.getStackTrace();
+        for (StackTraceElement f : frames) {
+            if (f.getClassName().startsWith("com.securedoc.")) {
+                return f.getClassName().substring(f.getClassName().lastIndexOf('.') + 1) + "." + f.getMethodName()
+                        + ":" + f.getLineNumber();
+            }
+        }
+        return frames.length == 0 ? "unknown" : frames[0].getClassName() + "." + frames[0].getMethodName() + ":"
+                + frames[0].getLineNumber();
     }
 
     /** The development debug trace (off: nothing): the page's suspects, the ids asked, and the clerk's reply. */

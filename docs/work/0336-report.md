@@ -124,3 +124,12 @@ No other product's name or behaviour in code.
 - Command: `cd backend; mvn -o -q -Pdev-build -pl securedoc-application -am test -Dtest='Clerk*Test' -Dsurefire.failIfNoSpecifiedTests=false`. Result: ClerkQuestionTest 1, ClerkRulesTest 14, ClerkServiceTest 5, ClerkStepTraceTest 2; 0 failures.
 - The first compile failed because the new test used AssertJ, which the application module does not have. It now uses JUnit's assertions.
 - `python docs/architecture/maps/check-refs.py .`: 0 broken. No other product's name or behaviour in code.
+
+## Third defect: a clerk failure stopped a case (ts1w-37, LV-SYS-001)
+
+- Found while making the stopped-case table for round `20261212-231457`: ts1w-37 stopped with LV-SYS-001, `StringIndexOutOfBoundsException` on the clerk's worker thread, in the job's apply phase (the ask phase already catches its failures; the apply phase did not).
+- The log has no stack trace, so the exact line is not known. I tested one guess (the search's offsets past the clerk's own shorter reading of the page): the rules already handle it, so it is kept as a guard test only, not claimed as the cause.
+- Fix: `ClerkStep.decidedOrNone`. A failure while deciding decides nothing (nothing is saved before this point), every item stays with a person, and the case goes on. It is logged `CLERK_NOT_DECIDED document= type= at=Class.method:line`, codes only, so the next round names the line.
+- Tests: `ClerkStepTraceTest.aFailureWhileDecidingLeavesEveryItemWithAPersonAndNamesWhereItWasThrown` (new method, so no red run before it); `ClerkServiceTest.anItemPastThePageTextStaysWithAPerson` (guard, green before the fix too).
+- Command: `cd backend; mvn -o -q -Pdev-build -pl securedoc-application -am test -Dtest='Clerk*Test' -Dsurefire.failIfNoSpecifiedTests=false`. Result: ClerkQuestionTest 1, ClerkRulesTest 14, ClerkServiceTest 6, ClerkStepTraceTest 3; 0 failures.
+- No other product's name or behaviour in code.
