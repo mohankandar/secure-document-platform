@@ -58,7 +58,9 @@ function Get-Checks {
         $r = 'NO_ANSWER'
         try {
             $answer = Invoke-WebRequest -Uri "http://127.0.0.1:$($s.reader.port)/v1/health" -UseBasicParsing -TimeoutSec 5
-            $r = if ($answer.Content -match '"status"\s*:\s*"ok"') { 'OK' } else { "HTTP_$($answer.StatusCode)" }
+            # Task C1: OK only with the engine every proof ran with (doctr, answered as doctr+tesseract-sparse).
+            $r = if ($answer.Content -notmatch '"status"\s*:\s*"ok"') { "HTTP_$($answer.StatusCode)" }
+                 elseif ($answer.Content -notmatch '"engine"\s*:\s*"doctr(\+[^"]*)?"') { 'OTHER_ENGINE' } else { 'OK' }
         } catch { $r = 'NO_ANSWER' }
         Add "reading service (127.0.0.1:$($s.reader.port))" ($r -eq 'OK') $r
     }

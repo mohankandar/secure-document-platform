@@ -66,16 +66,20 @@ try {
 
     # 2. With the reading service, delayed start, and a start at the end.
     $run = Run 'Install-LexaVaultService.ps1' ($common + @('-ReaderFolder', (Join-Path $install 'reading-service'),
-            '-Python', (Join-Path $install 'python\python.exe'), '-ReaderServiceName', $reader, '-ReaderArguments', '--port 8766',
+            '-Python', (Join-Path $install 'python\python.exe'), '-ReaderServiceName', $reader, '-ReaderArguments', '--port 8766 --engine doctr',
             '-Startup', 'delayed', '-Start'))
     $t = $run.Text
     Check ($run.Code -eq 0) 'a dry run with the reading service ends with 0'
     Check ($t -match 'SERVICE_INSTALL_DRY_RUN steps=17 ') 'seventeen steps planned'
     Check ($t -match [regex]::Escape("//IS//$reader")) 'the reading service is registered too'
-    Check ($t -match '--StartMode exe --StartImage [^ ]*\\python\\python\.exe --StartPath [^ ]*\\reading-service --StartParams reading_service\.py;--port;8766 --StopTimeout 10 --LogPath [^ ]*\\logs\\reader ') 'the reading service in exe mode, with its options and its own log folder'
+    Check ($t -match '--StartMode exe --StartImage [^ ]*\\python\\python\.exe --StartPath [^ ]*\\reading-service --StartParams reading_service\.py;--port;8766;--engine;doctr --StopTimeout 10 --LogPath [^ ]*\\logs\\reader ') 'the reading service in exe mode, with its options and its own log folder'
     Check ($t -match [regex]::Escape("sc.exe failure $reader reset= 86400")) 'the reading service restarts on failure'
     Check ($t -match [regex]::Escape("sc.exe config $name start= delayed-auto")) 'delayed start'
     Check ($t -match "Start-Service $reader[\s\S]*Start-Service $name") 'the reading service starts before LexaVault'
+    # Task C1 (R4/R6): a reading service without the proven engine is refused.
+    $run = Run 'Install-LexaVaultService.ps1' ($common + @('-ReaderFolder', (Join-Path $install 'reading-service'),
+            '-Python', (Join-Path $install 'python\python.exe'), '-ReaderServiceName', $reader, '-ReaderArguments', '--port 8766'))
+    Check ($run.Code -eq 2 -and $run.Text -match '-ReaderArguments must say --engine doctr') 'a reading service without --engine doctr is refused (task C1)'
 
     # 3. Refused, and nothing changed: a secret in the settings, a separator, a missing jar, a wrong account.
     Settings @("SPRING_DATASOURCE_URL=jdbc:postgresql://db.example.internal/lexavault", "SPRING_DATASOURCE_PASSWORD=$marker",

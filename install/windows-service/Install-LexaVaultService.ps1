@@ -148,6 +148,8 @@ if ($ReaderFolder) {
     if (-not $Python -or -not (Test-Path -LiteralPath $Python -PathType Leaf)) { Refuse 'no python.exe (give -Python)' }
     elseif ($Python -match '\\WindowsApps\\') { Refuse 'python.exe is the Microsoft Store stub: install Python 3.12 from python.org and give -Python' }
     if (Test-HasSeparator $ReaderArguments) { Refuse "the reading service's options hold ; or # or '" }
+    # Task C1 (R4/R6): the engine every proof ran with; LexaVault refuses pages read by another one.
+    if ($ReaderArguments -notmatch '(^|\s)--engine\s+doctr(\s|$)') { Refuse "-ReaderArguments must say --engine doctr (READING-SERVICE.md section 5)" }
 }
 
 foreach ($name in @($ServiceName) + $(if ($ReaderFolder) { @($ReaderServiceName) } else { @() })) {

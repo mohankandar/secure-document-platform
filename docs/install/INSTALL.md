@@ -168,7 +168,7 @@ folder.
 6. **The reading service as a service too.** Give `-ReaderFolder` (the folder with `reading_service.py`) and, if
    `python.exe` is not on the PATH, `-Python`. It becomes the service `LexaVaultReader`, running as
    `NT SERVICE\LexaVaultReader`, restarted the same way, with its log in `<install>\logs\reader`. Its options go in
-   `-ReaderArguments` (for example `"--max-reads 2"`, `READING-SERVICE.md`). It replaces the Task Scheduler task of
+   `-ReaderArguments`, which must say `--engine doctr` (for example `"--engine doctr --max-reads 2"`, `READING-SERVICE.md` section 5; task C1: anything else is refused, and LexaVault does not read pages from another engine). It replaces the Task Scheduler task of
    `READING-SERVICE.md` section 2: use one or the other. It holds nothing between pages, so procrun ends it within 10
    seconds at a stop.
 7. **Live check (a test machine only).** `scripts\testing\Check-LexaVault-WindowsService-Live.ps1 -OnATestMachine

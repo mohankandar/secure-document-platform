@@ -6,6 +6,8 @@ The reading service reads page images into words for LexaVault. It runs on the s
 
 Two engines. By default it runs Tesseract exactly as LexaVault does (engine `tesseract-passthrough`), so both paths give the same words. The docTR engine (`--engine doctr`, task 0224) reads pages with docTR and is set up in section 5; it needs Python packages that the default does not. The contract between the two is [docs/architecture/READING-SERVICE-CONTRACT.md](../architecture/READING-SERVICE-CONTRACT.md).
 
+**LexaVault reads only with docTR (task C1, 11 Dec 2026).** Every proof ran with `--engine doctr`, so LexaVault checks the engine the service names: its setting `securedoc.reading.python.engine` (ours, default `doctr`, on the start line as `readingServiceEngine`) must match. A page read by another engine is not used (`READING_NOT_READ reason=OTHER_ENGINE`) and the case waits, the reading service check shows it down (expected "engine doctr"), and a service already running another engine stops LexaVault's start. The install kit refuses reader options without `--engine doctr`; `Start-LexaVault-Local.ps1` adds it when `reading-service.args` names no engine. The pass-through engine stays for comparisons (`ReadingServiceComparisonTest` sets the setting to `tesseract-passthrough`).
+
 ## What you need
 
 - **Python 3.12** from python.org (64-bit), with "Add python.exe to PATH" ticked. No packages: the skeleton uses the standard library only.

@@ -1,5 +1,6 @@
-package com.securedoc.platform.infrastructure.ocr;
+package com.securedoc.platform.infrastructure.ocr.readingservice;
 
+import com.securedoc.platform.infrastructure.ocr.TesseractOcrAdapter;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 

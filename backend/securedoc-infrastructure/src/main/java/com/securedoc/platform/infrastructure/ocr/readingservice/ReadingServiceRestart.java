@@ -1,4 +1,4 @@
-package com.securedoc.platform.infrastructure.ocr;
+package com.securedoc.platform.infrastructure.ocr.readingservice;
 
 import com.securedoc.platform.application.processing.service.ReadingOutage;
 import org.slf4j.Logger;
