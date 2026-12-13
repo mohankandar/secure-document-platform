@@ -6,8 +6,8 @@ needs the owner's word and its own changelog. It feeds the cleanup round (week 3
 
 **State:** draft.
 - Part 1 (static inventory from the code and the dictionary) is done.
-- Part 2 has not been run yet: a throwaway database with volume, EXPLAIN on the hot paths, index use and trigger
-  cost. It needs a quiet machine.
+- Part 2 is half done (13 Dec): volume, the hot read paths, the job queue's SQL and the audit trigger's cost are
+  measured (section "Part 2 results so far"). Still to do: index use, orphans, constraints and retention.
 
 The ranked list comes when part 2 is done.
 
@@ -147,3 +147,25 @@ so 0336's CLERK jobs are not in it. A was told (QUEUE-C 18:47).
    insert; orphans for every relation in D.
 5. Constraints against the code's rules: status check lists against the enums; not-null against required fields.
 6. Retention and partitions: what is deleted by age, and whether its index fits.
+
+## Part 2 results so far (13 Dec, 200,000 cases)
+
+**The database.** A throwaway container `lv-0346-pg` (Postgres 16 with `pg_stat_statements`), database `lv_0346_core`, with `next`'s schema applied by the install's own schema step (`com.securedoc.install.SchemaStep apply`, from the 0345 jar: same schema as `next`). Filled by `test-tools/db-health/fill-core.sql` with 200,000 cases in 5 entities: 800,000 documents, 2.6 million pipeline jobs (nearly all DONE), 9.6 million findings, 5 million audit rows, 6.6 GB, in 22 minutes. The reporting triggers stay on, so the reporting tables are filled by the real triggers.
+
+**How it was measured.**
+- `test-tools/db-health/DumpSql.java` reads the SQL constants of the job queue, the Review queue, the case lookup, the Support search and the reports from the app jar; `plans.py` runs `EXPLAIN (GENERIC_PLAN)` on each and lists sequential scans.
+- `test-tools/db-health/Drive.java` calls the real read paths (the daily report, the Review queue, the Support search, the case-field lookup) five times each against the throwaway database; `pg_stat_statements` gives each statement's time and blocks.
+
+**Found.**
+
+| # | Where | Measured | Fix | Needs |
+|---|---|---|---|---|
+| 1 | 0345's stage-wait count (`STAGE_WAITS_SQL`), every minute on every server | parallel sequential scan of `pipeline_jobs`: 105 ms and about 400 MB read per run | `WHERE` written as the two partial indexes' own conditions: **4 ms**, same answer | **done** in 0345 before its merge (new tip, with a plan test) |
+| 2 | The daily report's "finished by hand" count (`ReportingCaseRules.FINISHED_BY_HAND`, used by `JdbcDailyReport` HANDLED and `JpaComplianceReportReadAdapter`) | `exists` on `audit_records` by `resource_id`, which no index leads: every call reads all audit rows. **888 ms** a call as the Reports screen runs it (the whole `counts` call: about 1.4 s, the same for one day as for 30) | a partial index `audit_records (tenant_id, resource_id) WHERE action = 'BUSINESS_MANUAL_FALLBACK_SUBMITTED' AND outcome = 'SUCCESS' AND resource_type = 'DocumentPackage'`: tried in the throwaway database, **395 ms → 1.6 ms** for one day; it holds one row per manual fallback, so it stays tiny | **owner's word** (schema change, its own changelog) |
+| 3 | The daily report's levels (LEVELS) | 30 ms for one day, 109 ms on average as driven: it joins every case and document of the entity before it filters | rewrite to filter the cases first | later; grows with the entity (about 25 times at 5 million cases) |
+| 4 | The 30-day charts (`receivedIn`, `exportedIn`, `receipts`) | 340-460 ms for 30 days | none yet: one query per day | look at with the Reports work |
+| 5 | Bulk inserts right after an install | the reporting triggers run per row and their plans are made while a table is empty, so one large `insert ... select` scans the growing table for each row (the first fill stopped making progress) | load in chunks with `ANALYZE` (as the filler now does) | only for a bulk import tool; the app's own intake writes one case at a time |
+
+**Fine at this volume** (mean of 5 calls): the Review queue (page, totals, open findings) about 20 ms; the case-field lookup for 50 cases 17 ms; the Support search about 100 ms (two counts and a page, about 30-38 ms each); the job queue's claim, take, renew and finish statements use their indexes. The audit trigger costs about 7.5 µs per audit row (10,000 inserts: 264 ms with it, 189 ms without).
+
+**Still to do:** index use (`pg_stat_user_indexes`) after the app's write paths; orphans for each relation in D (a query list for the owner's database, since the filled one has none by construction); constraints against the code's enums; retention by age.
