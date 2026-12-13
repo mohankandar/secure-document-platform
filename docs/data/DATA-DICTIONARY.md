@@ -6,7 +6,7 @@ Meanings ending in "(to confirm)" are drafted from the code and wait for the own
 
 The links between the main tables are drawn in [RELATIONSHIPS.md](RELATIONSHIPS.md).
 
-135 tables, 1304 columns.
+136 tables, 1311 columns.
 
 ## LexaVault tables
 
@@ -42,6 +42,7 @@ The links between the main tables are drawn in [RELATIONSHIPS.md](RELATIONSHIPS.
 | [`document_page_routes`](#document_page_routes) | How each page of a document is read (fast text path or vision model) and why, deleted with its document, no page text. |
 | [`document_redaction_records`](#document_redaction_records) | The redaction record of one delivered document version (task 0294, R7): what was hidden and where, how each item was found, who or what decided it and why it was held, the pages a person finished and the checks on the delivered file. Written once at delivery, insert only, kept as long as audit rows. Never a value, a file name or a name read from the document. |
 | [`documents`](#documents) | The documents (PDF files) of each case, with their processing state. |
+| [`engine_profiles`](#engine_profiles) | Platform Operations' engine settings (task 0351): one row per saved change, never changed or deleted. The newest row (highest seq) is the current profile; each case keeps the one it started with (document_packages.engine_profile_id). The first row is written at the first start after the upgrade from the install's settings. |
 | [`enterprise_identity_connection_history`](#enterprise_identity_connection_history) | Retired record of changes to the old per-entity sign-in connections, kept as the only history of who changed them, no code reads or writes it. |
 | [`export_destination_states`](#export_destination_states) | Current health of each export destination used by the export queue (no row means WORKING). Codes, ids and times only. |
 | [`export_reachability_alerts`](#export_reachability_alerts) | One row per entity for the alert that LexaVault cannot reach any of its export destinations. |
@@ -778,11 +779,13 @@ Cases: one row per document package taken in, grouping its documents through pro
 | `dashboard_hidden_at` | timestamp with time zone |  |  | When a person hid the case from the dashboard, empty while it is shown. |
 | `dashboard_hidden_by` | uuid |  |  | The person who hid the case from the dashboard. |
 | `kinds_list_version` | character varying(32) |  |  | The version of the kinds list that searched this case (task 0317), as written in the list's list.version (for example 2026.12.1); the latest search of the case writes it. Copied into each redaction record's body at delivery. Empty for cases searched before task 0317. |
+| `engine_profile_id` | uuid |  |  | The engine profile this case started with (task 0351), written once when the case first starts processing and kept when it is processed again. Empty for cases started before task 0351 (processed with the install's settings). |
 | `sensitivity_level` | character varying(32) | yes | `'STANDARD'::character varying` | Level sent by the source and passed on at export, never changed by LexaVault: STANDARD, CONFIDENTIAL or HIGHLY_CONFIDENTIAL. |
 | `intake_type` | character varying(20) | yes | `'LIVE'::character varying` | The intake type of the source that made the case (task 0307), written once when the case is made and never changed: LIVE (the default, every upload and every case made before 0307) or MIGRATION. Reprocessing reads it, so a migration case is never routed under a live-only rule. |
 
 - Primary key: `id`
 - Foreign keys:
+  - `engine_profile_id` → `engine_profiles` (id)
   - `tenant_id` → `tenants` (id)
 - Indexes:
   - `idx_document_packages_business_record`: `btree (tenant_id, business_record_id, created_at)`
@@ -881,6 +884,25 @@ The documents (PDF files) of each case, with their processing state.
   - `idx_documents_package_id`: `btree (package_id)`
   - `idx_documents_tenant_id`: `btree (tenant_id)`
 - Referenced by: `artifacts`, `before_review_page_readings`, `case_field_check_documents`, `delivery_submission_documents`, `derived_deliveries`, `document_export_records`, `document_page_routes`, `external_intake_documents`, `findings`, `label_spelling_documents`, `vault_entries`
+
+### engine_profiles
+
+Platform Operations' engine settings (task 0351): one row per saved change, never changed or deleted. The newest row (highest seq) is the current profile; each case keeps the one it started with (document_packages.engine_profile_id). The first row is written at the first start after the upgrade from the install's settings.
+
+| Column | Type | Required | Default | Meaning |
+|---|---|---|---|---|
+| `id` | uuid | yes |  | The profile's id. |
+| `seq` | bigint | yes |  | Order of writing: the highest is the current profile. |
+| `replaces_id` | uuid |  |  | The profile this one replaced (empty for the first). Unique, empty included: two changes saved at once from the same profile cannot both be written, and only one first profile can be. |
+| `choices` | text | yes |  | The value of each engine choice, as JSON by the choice's stable name (scan-reader, sideways-reader, picture-ai-model, text-ai-model, docling, clerk, manager-reread). Model names and fixed words only; never a key, an address or a secret. |
+| `created_at` | timestamp with time zone | yes |  | When the profile was saved. |
+| `created_by` | character varying(64) | yes |  | Who saved it: the Platform Operations user's actor id, or install-settings for the first profile written from the install's settings. |
+
+- Primary key: `id`
+- Indexes:
+  - `uq_engine_profiles_replaces` (unique): `btree (replaces_id) NULLS NOT DISTINCT`
+  - `uq_engine_profiles_seq` (unique): `btree (seq)`
+- Referenced by: `document_packages`
 
 ### enterprise_identity_connection_history
 

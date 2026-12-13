@@ -290,6 +290,8 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
         // A case that starts again in the same run (a technical retry) starts with no old job: a finished one would
         // stop its document's job from being queued (task 0049).
         jobs.removeStageJobs(command.tenantId(), command.packageId(), cycle);
+        // Task 0351: the case keeps the engine profile current when it first starts (a change reaches new cases only).
+        if (engineProfiles != null) engineProfiles.stampCase(command.tenantId(), command.packageId());
         for (ProcessingWorkItem item : result.workItems()) {
             queueText(command.tenantId(), command.packageId(), item.documentId(), cycle, command.correlationId());
         }
@@ -452,6 +454,14 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
     /** Task 0116: an AI server outage makes the work wait (see {@link AiServerOutage}). */
     private com.securedoc.platform.application.port.out.CaseKindsListVersion kindsListVersion;
     private String kindsListVersionValue;
+
+    /** Task 0351: the engine profiles; each case records the one current when it first starts (changelog 126). */
+    private com.securedoc.platform.application.port.out.EngineProfiles engineProfiles;
+
+    public StagedProcessingService withEngineProfiles(com.securedoc.platform.application.port.out.EngineProfiles profiles) {
+        this.engineProfiles = profiles;
+        return this;
+    }
 
     /** Task 0317: writes the kinds list's version on each case it searches (changelog 119). */
     public StagedProcessingService withKindsListVersion(

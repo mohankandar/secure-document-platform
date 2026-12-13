@@ -297,6 +297,7 @@ const SENTENCES: Record<string, string> = {
   WATCHED_FOLDER_TRIGGER_MAPPING_CHANGED: 'Changed how the watched folder’s trigger file is read', // task 0293
   PLATFORM_HEALTH_CHECKED: 'Ran health checks',
   PROCESSING_MAXIMUMS_CHANGED: 'Changed the processing maximums',
+  ENGINE_SETTING_CHANGED: 'Changed an engine setting',
   CASE_PRIORITY_CHANGED: 'Changed the case’s priority',
   CASE_INSTRUCTIONS_CHANGED: 'Changed the case’s instructions for the AI',
   SOURCE_PRIORITY_CHANGED: 'Changed a source’s default priority',

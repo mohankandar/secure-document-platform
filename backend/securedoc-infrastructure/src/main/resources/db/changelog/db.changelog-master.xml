@@ -62,6 +62,8 @@
     <include file="db/changelog/123-finding-value-fingerprint-comment.xml"/>
     <!-- Task 0322 Q2: data only, each entity without a stored policy keeps today's settings; after 119, not at the end (marked run on a new database). -->
     <include file="db/changelog/121-policy-kept-at-upgrade.xml"/>
+    <!-- Task 0351: engine_profiles and document_packages.engine_profile_id (Engine settings); after 121, not at the end. -->
+    <include file="db/changelog/126-engine-profiles.xml"/>
     <include file="db/changelog/014-integration-connection-foundation.xml"/>
     <include file="db/changelog/015-external-machine-intake.xml"/>
     <include file="db/changelog/016-polling-ingestion.xml"/>

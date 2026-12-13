@@ -1,0 +1,56 @@
+# 0351 report: Engine settings (Platform Operations)
+
+Design note: `docs/work/0351-engine-settings-design.md`. Owner 13 Dec 11:42: yes to the schema change (`engine_profiles`,
+`document_packages.engine_profile_id`) and to a new section in the frozen `src/studio/admin` (new section only). Design
+chat 11:22: readers read-only, models only from the server's list, properties seed the first profile, number 0351.
+
+Built in steps, each pushed with its tests. This report grows with each step.
+
+## Step 1: where the settings live (changelog 126)
+
+- `engine_profiles`: one row per saved set of choices, never changed (UPDATE, DELETE and TRUNCATE revoked; the
+  narrower app role gets select and insert only, `SchemaStep`). The newest (`seq`) is current. `replaces_id` is unique
+  with nulls not distinct, so the database refuses a second "first" profile and a change made on an old one (two
+  people saving at once: the second is told to reload).
+- `document_packages.engine_profile_id` (foreign key): set once when the case starts (`StagedProcessingService.start`,
+  `stampCase` only where it is still empty), so a running case keeps the choices it started with.
+- At start, if there is no profile yet, the first is written from the install's properties (`EngineProfileFirstStart`,
+  `InstallEngineChoices`: the two AI models, Docling from the context-regions setting, the clerk switch, the manager
+  re-read from the final-check vision switch). Logged `ENGINE_PROFILE_CURRENT`.
+- The changelog is listed after 121 in the master list, so the earlier roll-back count tests keep their counts.
+
+## Step 2: the API
+
+- `GET /api/v1/platform-admin/engine-settings` (Technical Admin view) and `PUT` (Platform Operations only). Business
+  Admin and customers cannot reach it.
+- Rules (`EngineSettingsService`), everything else refused with nothing written (CFG_001): an unknown choice; a reader
+  (read-only for now); a value not offered; Flagged items (not available yet); manager re-read Off without a licence for
+  tests; a model the AI server does not list, or any model while that server does not answer (`GET /v1/models`,
+  `AiServerModels`); a change that changes nothing. A change made on an older profile is refused with 409.
+- Each choice a change moves is audited `ENGINE_SETTING_CHANGED` with `choice=`, `from=`, `to=` and the new profile's id;
+  the audit sentence "Changed an engine setting" is in `AuditSentences` and the admin's `auditRules.ts`.
+
+## Tests and commands (steps 1 and 2)
+
+- `mvn -o -B -Pdev-build test -pl securedoc-infrastructure -am -Dtest=InstallEngineChoicesTest,EngineProfilesPostgresTest,StageJobsMigrationPostgresTest,DocumentStoreNamesMigrationPostgresTest -Dsurefire.failIfNoSpecifiedTests=false`
+  (throwaway database on 55407): 16 tests, 0 failures.
+- `mvn -o -B -q -Pdev-build test -pl securedoc-api -am -Dtest=EngineSettingsServiceTest,InstallEngineChoicesTest,EngineSettingsControllerTest,ComplianceReportServiceTest,PolicyHistoryTest -Dsurefire.failIfNoSpecifiedTests=false`:
+  service 7, controller 4, install choices 3, audit sentences 31; 0 failures.
+- `EngineProfilesPostgresTest` (5): first profile once, add, a stale change refused; the database's own refusals; a
+  case keeps its start profile after a later change; an unknown stored choice is dropped on reading; the app role
+  cannot update, delete or truncate (42501).
+- Full verify (`mvn -o -B -fae -T2 -Pdev-build verify`): domain 238, scan bridge 149, application 1,354, infrastructure
+  571 (6 skipped), all green; API 1,638 with 2 failures and 6 errors in 7 classes: every app-start test, because the new
+  controller had two constructors and Spring could not choose one (the app did not start). Fixed (`@Autowired` on
+  the public one); those 7 classes plus the controller test rerun: 47 tests, 0 failures, BUILD SUCCESS.
+- `python docs/architecture/maps/check-refs.py .`: 0 broken. `bash scripts/ci/check-product-names.sh`: clean.
+- Data dictionary regenerated (`engine_profiles`, `document_packages.engine_profile_id`).
+
+## Still to do
+
+3. Docling, the clerk and the manager's mode read the case's profile instead of the start-time switch.
+4. One AI adapter per model, so a model change reaches new cases without a restart.
+5. The screen: `studio/admin` new section beside Capacity (frontend tests, tablet).
+6. The redaction record carries the profile's values; `engine-choices.json` (date last proven).
+
+No other product's name or behaviour in code.
