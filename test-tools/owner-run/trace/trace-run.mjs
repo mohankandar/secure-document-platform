@@ -26,7 +26,7 @@ export function pageFiles(traceDir) {
 
 /**
  * Keys every page file and scores the run. key: the set's key (documents with file, expected, must_not, places).
- * reviewOrder (optional): case names in the order the run listed its Review cases; else the scorer's own order.
+ * reviewOrder (optional): the run's Review cases in the order index.html lists them; else the cases with a FINAL review.
  * Returns { pages, keyed, notInKey, score, scoreFile }.
  */
 export function keyAndScore(traceDir, key, setName, reviewOrder = null) {
@@ -45,8 +45,8 @@ export function keyAndScore(traceDir, key, setName, reviewOrder = null) {
   }
   const score = scoreRun(scored);
   if (reviewOrder) {
-    const listed = reviewOrder.filter((c) => score.reviewCases.includes(c));
-    score.reviewCases = [...listed, ...score.reviewCases.filter((c) => !listed.includes(c))];
+    // The run knows which cases went to Review (their status); the trace's FINAL lines are only the pages' view.
+    score.reviewCases = [...reviewOrder];
     score.loop = score.reviewCases.slice(0, 5);
   }
   const lines = [`Worker score: set ${setName}, ${keyed} pages keyed${notInKey.length ? `, ${notInKey.length} pages not in the key` : ''}`, '',

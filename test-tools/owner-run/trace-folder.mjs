@@ -93,8 +93,10 @@ export function writeIndex(dir, { round, set, blockLines = [], drops = [], note 
     });
     rows.push(`<tr><td>${esc(statusWord(d.status))}</td><td>${esc(d.name)}</td><td>${links.join(' · ') || '(no trace)'}</td></tr>`);
   }
-  const worker = existsSync(join(dir, 'worker-report.md'))
-    ? '<p><a href="worker-report.md">Worker report (design chat)</a></p>' : '';
+  const worker = (existsSync(join(dir, 'worker-score.txt'))
+    ? '<p><a href="worker-score.txt">Worker score (each worker against the answer key)</a></p>' : '')
+    + (existsSync(join(dir, 'worker-report.md'))
+      ? '<p><a href="worker-report.md">Worker report (design chat)</a></p>' : '');
   const html = `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>Worker trace ${esc(round)}</title>
 <style>body{font-family:system-ui,sans-serif;margin:1.5rem;max-width:80rem}pre{background:#f4f4f4;padding:.75rem;overflow:auto}

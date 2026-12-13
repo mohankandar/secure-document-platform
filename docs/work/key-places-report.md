@@ -47,3 +47,13 @@ The scorer lists these as "values without a place" and does not count them eithe
 - Rebuilds of ts1w/ts1h/fs1w/fs1h with their seeds in a throwaway container: 0 documents differ from the keys in use (apart from this morning's `card deposit date` must-nots, not yet in the ts1w key).
 
 No other product's name or behaviour in code.
+
+## Hooked into the worker trace (A's 0350)
+
+Branch `feature/b-trace-key`, from A's `feature/0350-worker-trace` `12f49ac1` with `feature/b-key-places` merged in.
+
+- After a traced run, owner-run `--trace` writes the answer-key block into every page file and `worker-score.txt` into the run folder (`traceKeyAndScore`, called in `traceIndex` before `writeIndex`). `index.html` links the score.
+- The Review list is the run's own: cases whose status is Review, in index order, with the first five marked for the design chat's loop.
+- Sets without a v6-format key are skipped and say so.
+- Checked end to end on a page of the fs1w key: its key lines were written (with places) and the score file was written.
+- `node --test test-tools/owner-run/*.test.mjs test-tools/owner-run/trace/*.test.mjs test-tools/qualify/*.test.mjs test-tools/never-again/*.test.mjs`: 117 pass, 0 fail. `node --check owner-run.mjs`: OK.

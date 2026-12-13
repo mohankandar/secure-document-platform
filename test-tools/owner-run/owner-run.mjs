@@ -61,6 +61,7 @@ import { groupSets, linesOfCases, setsDisagree } from './combined-round.mjs';
 import { heldBackRefusal } from './held-back.mjs';
 import { ScorerCache, keyOf } from './scorer-cache.mjs';
 import { clearTraces, folderSize, makeRoomForRun, megabytes, traceRoot, writeIndex } from './trace-folder.mjs';
+import { keyAndScore } from './trace/trace-run.mjs';
 import { MAY_DIFFER, compareReads, diffScores, proofMarkdown } from './scorer-proof.mjs';
 /** Task 0157: the PDFBox jars the backend builds with (backend/pom.xml pdfbox.version). */
 
@@ -1263,9 +1264,26 @@ function traceSizeOf(run) {
 function traceIndex(run, before, asProposed) {
   if (!workerTrace) return;
   const blockLines = resultBlockLines(resultBlock(before, asProposed, before.finalCheckVision ?? 'on'));
+  traceKeyAndScore(run, before);
   const file = writeIndex(traceDirOf(run), { round: before.round, set: before.set, blockLines, drops: before.drops ?? [],
     note: `Trace size ${megabytes(folderSize(traceDirOf(run)))}.` });
   say(`Worker trace index: ${file}`);
+}
+
+/**
+ * Design chat 13 Dec 10:47 item 2: every page file of the trace gets its answer-key block, and the run folder gets
+ * worker-score.txt (each worker against the key; the Review cases, the first five for the design chat's loop). Only
+ * for a made set with a v6-format key; a set without one is said and skipped.
+ */
+function traceKeyAndScore(run, before) {
+  if (!SET.expected || SET.format !== 'v6') {
+    say('Worker score: this set has no answer key with places; skipped.');
+    return;
+  }
+  const key = JSON.parse(readFileSync(resolve(testPdfs, SET.expected), 'utf8'));
+  const review = (before.drops ?? []).filter((d) => d.status === 'PENDING_REVIEW').map((d) => d.name).sort();
+  const r = keyAndScore(traceDirOf(run), key, before.set ?? setName, review);
+  say(`Worker score: ${r.keyed} of ${r.pages} trace pages keyed${r.notInKey.length ? ` (${r.notInKey.length} not in the key)` : ''}; ${r.scoreFile}`);
 }
 
 function write(s, before) {
