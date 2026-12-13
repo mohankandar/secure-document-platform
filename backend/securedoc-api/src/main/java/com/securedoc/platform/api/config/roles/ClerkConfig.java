@@ -7,6 +7,8 @@ import org.springframework.context.annotation.Bean;
 /**
  * Task C3 (design chat 11 Dec 19:48): the clerk's wiring (the vision model, tasks 0064 and 0139), moved from
  * ApplicationServiceConfig unchanged. The final check and the AI outage check use the same link (visionLink).
+ *
+ * <p>Business name (owner 12 Dec 15:44): part of <b>the first check: the clerk and assistants</b>.
  */
 @org.springframework.context.annotation.Configuration
 public class ClerkConfig {

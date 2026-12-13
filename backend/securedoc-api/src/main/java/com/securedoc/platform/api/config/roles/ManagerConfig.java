@@ -27,6 +27,10 @@ import org.springframework.context.annotation.Bean;
  * Task C3 (design chat 11 Dec 19:48): the manager's wiring, moved from ApplicationServiceConfig unchanged: the redaction
  * service and its final checks (the final pattern check with the vision model, the before-review readings 0316, the
  * machine-readable zone 0323 and 0327b, the turned-line copies 0328).
+ *
+ * <p>Business name (owner 12 Dec 15:44): <b>the manager, the second check</b>. Its checklist (burn check, re-read,
+ * patterns) is always on. Its vision mode is <b>"Full read"</b> today (every page re-read); <b>"Flagged items"</b>
+ * (only the spots the clerk hands over, with its question) is to come, as an internal setting, never a customer's.
  */
 @org.springframework.context.annotation.Configuration
 public class ManagerConfig {

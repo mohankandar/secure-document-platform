@@ -41,6 +41,8 @@ import org.springframework.context.annotation.Bean;
  * list (task 0317), the text AI and its connectors (AI settings, retry, the analysis profiles; tasks 0139, 0149), and the
  * detection service with its switches (the context layer's regions, 0295; the own case values and the case memory's
  * fingerprints, CaseMemoryConfig).
+ *
+ * <p>Business name (owner 12 Dec 15:44): part of <b>the first check: the clerk and assistants</b>.
  */
 @org.springframework.context.annotation.Configuration
 public class AssistantConfig {
