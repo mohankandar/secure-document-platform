@@ -58,3 +58,12 @@ export function savedByText(savedBy: string): string {
 
 /** The sentence shown with a change: what it reaches. */
 export const REACHES = 'A change reaches new cases only. Cases already running finish with the settings they started with.';
+
+/** "12 Dec 2026 (round r17)"; no proof: "Not proven". The date is a release fact shipped with the build. */
+export function lastProvenText(p: EngineRow['lastProven']): string {
+  if (!p) return 'Not proven';
+  const d = new Date(`${p.date}T00:00:00Z`);
+  if (Number.isNaN(d.getTime())) return 'Not proven';
+  const day = d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+  return `${day} (round ${p.round})`;
+}

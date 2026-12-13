@@ -6,7 +6,7 @@ import { errorMessage } from '../data';
 import { Notice, Spinner } from '../atoms';
 import { useToast } from '../toast';
 import { Loading, SelectField, when } from './shared';
-import { REACHES, choiceName, choiceSentence, engineChanges, orderedRows, savedByText, valueText } from './engineRules';
+import { REACHES, choiceName, choiceSentence, engineChanges, lastProvenText, orderedRows, savedByText, valueText } from './engineRules';
 
 /**
  * Admin › Platform operations › Engine settings (task 0351). Platform Operations only. The swappable parts of the
@@ -57,7 +57,7 @@ export default function EngineSettingsSection() {
 
       <div className="cf-ad-table-wrap">
         <table className="cf-ad-table cf-ad-table-left">
-          <thead><tr><th scope="col">Part</th><th scope="col">What it does</th><th scope="col">Now</th><th scope="col">Default</th></tr></thead>
+          <thead><tr><th scope="col">Part</th><th scope="col">What it does</th><th scope="col">Now</th><th scope="col">Default</th><th scope="col">Last proven</th></tr></thead>
           <tbody>
             {rows.map((r) => (
               <tr key={r.name}>
@@ -65,6 +65,7 @@ export default function EngineSettingsSection() {
                 <td>{choiceSentence(r.name)}{!r.changeable && r.whyNot && <span className="cf-ad-hint"> {r.whyNot}</span>}</td>
                 <td className="cf-ad-mono">{valueText(r.value)}</td>
                 <td className="cf-ad-mono">{valueText(r.defaultValue)}</td>
+                <td>{lastProvenText(r.lastProven)}</td>
               </tr>
             ))}
           </tbody>

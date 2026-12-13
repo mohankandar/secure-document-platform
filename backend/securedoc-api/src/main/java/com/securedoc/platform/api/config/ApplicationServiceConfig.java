@@ -1427,12 +1427,15 @@ public class ApplicationServiceConfig {
             org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.port.out.CaseKindsListVersion>
                     caseKindsListVersion,
             org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.compliance.ComplianceReportService>
-                    complianceReports) {
+                    complianceReports,
+            org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.port.out.EngineProfiles>
+                    engineProfiles) {
         return new com.securedoc.platform.application.record.RedactionRecordService(redactionRecordRepository,
                 findingRepository, auditQueryPort, documentRepository, auditService, redactionRecordPdfPort)
                 // Task 0307 (R12): a migration case's record says when routing skips live-only rules.
                 .withRouting(caseIntakeTypes, routingRuleRepository)
                 .withKindsListVersions(caseKindsListVersion.getIfAvailable()) // task 0317
+                .withEngineProfiles(engineProfiles.getIfAvailable()) // task 0351
                 .withSettingsAt(settingsAt(complianceReports.getIfAvailable())); // task 0322
     }
 

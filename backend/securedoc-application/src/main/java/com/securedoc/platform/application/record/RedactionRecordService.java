@@ -181,6 +181,15 @@ public final class RedactionRecordService {
                     packageId, exportCycle, e.getClass().getSimpleName());
             return 0;
         }
+        com.securedoc.platform.application.settings.engine.EngineProfile engine;
+        try {
+            engine = engineProfiles == null ? null : engineProfiles.ofCase(tenantId, packageId).orElse(null);
+        } catch (RuntimeException e) {
+            // Task 0351: never a record that leaves out the engine settings the case ran with: 'not recorded' instead.
+            log.error("REDACTION_RECORD_NOT_WRITTEN package={} cycle={} reason=ENGINE_READ_FAILED type={}",
+                    packageId, exportCycle, e.getClass().getSimpleName());
+            return 0;
+        }
         int written = 0;
         for (Delivered d : delivered) {
             try {
@@ -188,7 +197,7 @@ public final class RedactionRecordService {
                 records.add(build(tenantId, packageId, exportCycle, destination, deliveredAt, d,
                         findings.findByDocumentIdAndTenantId(d.documentId(), tenantId), rows, Instant.now(),
                         kindsListVersions == null ? null : kindsListVersions.of(tenantId, packageId).orElse(null),
-                        settings(tenantId, deliveredAt), leftOut));
+                        settings(tenantId, deliveredAt), leftOut, engine));
                 written++;
             } catch (RuntimeException e) {
                 // The document is delivered; the record view then says 'not recorded' for it (never made up).
@@ -201,6 +210,14 @@ public final class RedactionRecordService {
     }
 
     private com.securedoc.platform.application.port.out.CaseKindsListVersion kindsListVersions;
+
+    private com.securedoc.platform.application.port.out.EngineProfiles engineProfiles;
+
+    /** Task 0351: the record's body carries the engine settings the case started with (a case from before 0351: none). */
+    public RedactionRecordService withEngineProfiles(com.securedoc.platform.application.port.out.EngineProfiles profiles) {
+        this.engineProfiles = profiles;
+        return this;
+    }
 
     /** Task 0317: the record's body names the kinds list version that searched the case (R7, R15). */
     public RedactionRecordService withKindsListVersions(
@@ -292,6 +309,19 @@ public final class RedactionRecordService {
                                  Instant deliveredAt, Delivered d, List<Finding> documentFindings,
                                  List<AuditRecordSummary> caseRows, Instant now, String kindsListVersion,
                                  Settings settings, int routingRulesLeftOut) {
+        return build(tenantId, packageId, exportCycle, destination, deliveredAt, d, documentFindings, caseRows, now,
+                kindsListVersion, settings, routingRulesLeftOut, null);
+    }
+
+    /**
+     * As above; {@code engine} (task 0351), when the case has one, is written as {@code engine: {profile, <choice>: value}}
+     * for every choice, in the page's order: the engine settings the case started with.
+     */
+    static RedactionRecord build(TenantId tenantId, PackageId packageId, int exportCycle, String destination,
+                                 Instant deliveredAt, Delivered d, List<Finding> documentFindings,
+                                 List<AuditRecordSummary> caseRows, Instant now, String kindsListVersion,
+                                 Settings settings, int routingRulesLeftOut,
+                                 com.securedoc.platform.application.settings.engine.EngineProfile engine) {
         String document = d.documentId().toString();
         Map<String, String> names = new HashMap<>();
         for (AuditRecordSummary r : caseRows) {
@@ -322,6 +352,14 @@ public final class RedactionRecordService {
             json.array("presetsOn");
             settings.presetsOn().stream().sorted().forEach(json::value);
             json.close(']');
+            json.close('}');
+        }
+        if (engine != null) {
+            json.object("engine");
+            json.field("profile", engine.id().toString());
+            for (var choice : com.securedoc.platform.application.settings.engine.EngineChoice.values()) {
+                json.field(choice.key(), engine.value(choice));
+            }
             json.close('}');
         }
         if (routingRulesLeftOut > 0) {

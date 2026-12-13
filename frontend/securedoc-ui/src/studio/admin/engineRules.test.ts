@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ENGINE_CHOICES, choiceName, engineChanges, orderedRows, savedByText, valueText, type EngineRow } from './engineRules.ts';
+import { ENGINE_CHOICES, choiceName, engineChanges, lastProvenText, orderedRows, savedByText, valueText, type EngineRow } from './engineRules.ts';
 
 const row = (name: string, value: string, changeable = true, offered: string[] = []): EngineRow =>
   ({ name, value, defaultValue: value, offered, changeable, whyNot: changeable ? null : 'read-only' });
@@ -34,4 +34,11 @@ test("task 0351: rows in the page's order, an unknown one last; who saved them",
   assert.deepEqual(rows.map((r) => r.name), ['scan-reader', 'manager-reread', 'x-new']);
   assert.equal(savedByText('install-settings'), "the install's settings");
   assert.equal(savedByText('7f6c0e7a-0000-0000-0000-000000000000'), 'a Platform Operations administrator');
+});
+
+test('task 0351: the last proof in words; none, or a date that does not read: "Not proven"', () => {
+  assert.equal(lastProvenText({ date: '2026-12-12', round: 'r17' }), '12 Dec 2026 (round r17)');
+  assert.equal(lastProvenText(null), 'Not proven');
+  assert.equal(lastProvenText(undefined), 'Not proven');
+  assert.equal(lastProvenText({ date: 'soon', round: 'r1' }), 'Not proven');
 });

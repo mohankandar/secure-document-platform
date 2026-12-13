@@ -43,25 +43,34 @@ public class EngineSettingsController {
     private final EngineSettingsService settings;
     private final RequestContextResolver contextResolver;
     private final AuditService auditService;
+    private final EngineProofs proofs;
 
     @org.springframework.beans.factory.annotation.Autowired
     public EngineSettingsController(EngineProfiles profiles, AiRuntimeProperties ai, PlatformLicence licence,
                                     @Value("${securedoc.ai.vision.base-url:}") String visionBaseUrl,
                                     RequestContextResolver contextResolver, AuditService auditService) {
         this(new EngineSettingsService(profiles, choice -> offered(choice, ai, visionBaseUrl), licence::testEnvironment),
-                contextResolver, auditService);
+                contextResolver, auditService, EngineProofs.shipped());
     }
 
     EngineSettingsController(EngineSettingsService settings, RequestContextResolver contextResolver,
-                             AuditService auditService) {
+                             AuditService auditService, EngineProofs proofs) {
         this.settings = settings;
         this.contextResolver = contextResolver;
         this.auditService = auditService;
+        this.proofs = proofs;
     }
 
-    /** One row: the choice's stable name, its value, default, the values on offer now, and why it cannot change. */
+    /**
+     * One row: the choice's stable name, its value, default, the values on offer now, why it cannot change, and the
+     * last merge proof that ran with its value (null: not proven).
+     */
     public record Choice(String name, String value, String defaultValue, List<String> offered, boolean changeable,
-                         String whyNot) {
+                         String whyNot, LastProven lastProven) {
+    }
+
+    /** The date ({@code yyyy-mm-dd}) and round of the last merge proof that ran with a value. */
+    public record LastProven(String date, String round) {
     }
 
     public record Settings(String profileId, Instant savedAt, String savedBy, List<Choice> choices) {
@@ -94,10 +103,11 @@ public class EngineSettingsController {
         return get();
     }
 
-    private static Settings settings(EngineSettingsService.View view) {
+    private Settings settings(EngineSettingsService.View view) {
         return new Settings(view.profileId().toString(), view.savedAt(), view.savedBy(), view.rows().stream()
                 .map(r -> new Choice(r.choice().key(), r.value(), r.defaultValue(), r.offered(), r.changeable(),
-                        r.whyNot()))
+                        r.whyNot(), proofs.last(r.choice(), r.value())
+                        .map(p -> new LastProven(p.date().toString(), p.round())).orElse(null)))
                 .toList());
     }
 

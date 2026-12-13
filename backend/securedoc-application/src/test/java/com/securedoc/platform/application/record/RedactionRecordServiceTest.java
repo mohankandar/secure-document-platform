@@ -279,6 +279,38 @@ class RedactionRecordServiceTest {
                 .writeAtDelivery(TENANT, CASE, 1, "LOCAL_FOLDER", DELIVERED, List.of(d)), "not recorded, never a record without the line");
     }
 
+    @Test
+    void task0351_theRecordCarriesTheEngineSettingsTheCaseStartedWith() {
+        java.util.Map<com.securedoc.platform.application.settings.engine.EngineChoice, String> choices =
+                new java.util.EnumMap<>(com.securedoc.platform.application.settings.engine.EngineChoice.class);
+        choices.put(com.securedoc.platform.application.settings.engine.EngineChoice.TEXT_AI_MODEL, "text-a");
+        choices.put(com.securedoc.platform.application.settings.engine.EngineChoice.CLERK, "on");
+        var profile = new com.securedoc.platform.application.settings.engine.EngineProfile(
+                UUID.fromString("00000000-0000-0000-0000-000000000351"), choices, DELIVERED, "install-settings");
+        RedactionRecordService.Delivered d = new RedactionRecordService.Delivered(DOC, 3, new Checksum("SHA-256", "ab".repeat(32)), 10L);
+
+        Fixture withProfile = new Fixture();
+        withProfile.service.withEngineProfiles(proxy(com.securedoc.platform.application.port.out.EngineProfiles.class,
+                        (name, args) -> name.equals("ofCase") ? Optional.of(profile) : null))
+                .writeAtDelivery(TENANT, CASE, 1, "LOCAL_FOLDER", DELIVERED, List.of(d));
+        String body = withProfile.stored.get(0).body();
+        assertTrue(body.contains("\"engine\":{\"profile\":\"00000000-0000-0000-0000-000000000351\",\"scan-reader\":\"doctr\","
+                + "\"sideways-reader\":\"tesseract\",\"picture-ai-model\":\"\",\"text-ai-model\":\"text-a\","
+                + "\"docling\":\"off\",\"clerk\":\"on\",\"manager-reread\":\"full-read\"}"), body);
+
+        Fixture before0351 = new Fixture();
+        before0351.service.withEngineProfiles(proxy(com.securedoc.platform.application.port.out.EngineProfiles.class,
+                        (name, args) -> name.equals("ofCase") ? Optional.empty() : null))
+                .writeAtDelivery(TENANT, CASE, 1, "LOCAL_FOLDER", DELIVERED, List.of(d));
+        assertFalse(before0351.stored.get(0).body().contains("\"engine\""), "a case from before 0351 has no key");
+
+        Fixture failing = new Fixture();
+        assertEquals(0, failing.service.withEngineProfiles(proxy(com.securedoc.platform.application.port.out.EngineProfiles.class,
+                        (name, args) -> { throw new IllegalStateException("db"); }))
+                .writeAtDelivery(TENANT, CASE, 1, "LOCAL_FOLDER", DELIVERED, List.of(d)), "not recorded, never a record without them");
+        assertTrue(failing.stored.isEmpty());
+    }
+
     /** In-memory record store, the document known only to TENANT, a PDF of two bytes. */
     private static final class Fixture {
         final List<RedactionRecord> stored = new ArrayList<>();

@@ -81,7 +81,9 @@ class EngineSettingsControllerTest {
             "operator", Set.of("PLATFORM_OPERATIONS_ADMIN"));
     private final EngineSettingsController controller = new EngineSettingsController(
             new EngineSettingsService(profiles, c -> c.isModel() ? Optional.of(List.of("m-1", "m-2")) : Optional.empty(),
-                    () -> false), resolver, audit);
+                    () -> false), resolver, audit, EngineProofs.of("""
+            {"format": 1, "proven": [{"choice": "text-ai-model", "value": "m-1", "date": "2026-12-12", "round": "r17"}]}
+            """));
 
     {
         when(resolver.resolvePrincipal(request)).thenReturn(operator);
@@ -106,6 +108,8 @@ class EngineSettingsControllerTest {
                 "manager-reread"), page.choices().stream().map(EngineSettingsController.Choice::name).toList());
         assertEquals("m-1", page.choices().get(3).value());
         assertEquals(EngineProfile.FROM_INSTALL, page.savedBy());
+        assertEquals(new EngineSettingsController.LastProven("2026-12-12", "r17"), page.choices().get(3).lastProven());
+        assertEquals(null, page.choices().get(5).lastProven(), "no proof line: not proven");
     }
 
     @Test

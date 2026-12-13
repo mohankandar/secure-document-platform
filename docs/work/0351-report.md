@@ -80,10 +80,26 @@ Built in steps, each pushed with its tests. This report grows with each step.
   npm run test:standalone`: vocabulary 372 (with `engineRules.test.ts` 4), ui-framework 8, oidc-signin 279, tablet
   110, a11y 532; 0 failures.
 
+## Step 6: the redaction record and "date last proven"
+
+- The redaction record's body carries `engine: {profile, <each choice>: value}`, the profile the case started with.
+  A case from before 0351 has no key. If the profile cannot be read, no record is written for that cycle
+  (`REDACTION_RECORD_NOT_WRITTEN reason=ENGINE_READ_FAILED`), as with the routing read (0307): never a record without
+  it. The format stays 1 (an added key, as 0317 and 0322 did).
+- "Date last proven": `engine-choices.json` in the API jar (`EngineProofs`), per choice and value the date and round of
+  the last merge proof that ran with it. **It ships empty**: no proof is recorded yet, so every row says "Not proven";
+  B adds a line in each round's merge report (design note section 5). A line that does not read is left out; a file
+  that does not read: all "Not proven", logged `ENGINE_PROOFS_NOT_READ`. The API gives `lastProven {date, round}` per
+  row; the page shows "12 Dec 2026 (round r17)" or "Not proven".
+- Tests: `RedactionRecordServiceTest.task0351_*`, `EngineProofsTest` (2), `EngineSettingsControllerTest` (last proven),
+  `engineRules.test.ts` (5). Targeted: application 24, API 6, 0 failures.
+- Full verify: domain 238, scan bridge 149, application 1,358, infrastructure 571 (6 skipped), API 1,667 (11 skipped);
+  0 failures. `test:standalone`: auth 19, vocabulary 373, ui-framework 8, oidc-signin 279, tablet 110, a11y 532; 0
+  failures.
+
 ## Still to do
 
 3. The clerk reads the case's profile (after 0336 is in `next`).
 4. One AI adapter per model, so a model change reaches new cases without a restart.
-6. The redaction record carries the profile's values; `engine-choices.json` (date last proven).
 
 No other product's name or behaviour in code.

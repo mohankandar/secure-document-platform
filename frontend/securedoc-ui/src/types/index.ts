@@ -1148,7 +1148,7 @@ export interface EngineSettings {
   profileId: string;
   savedAt: string;
   savedBy: string;
-  choices: { name: string; value: string; defaultValue: string; offered: string[]; changeable: boolean; whyNot?: string | null }[];
+  choices: { name: string; value: string; defaultValue: string; offered: string[]; changeable: boolean; whyNot?: string | null; lastProven?: { date: string; round: string } | null }[];
 }
 
 export interface ProductTelemetryStatus {
