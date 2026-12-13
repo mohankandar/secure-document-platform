@@ -55,3 +55,10 @@ On ts1w-b1, switch on against off, manager off, the candidate profile:
 Then the full 60, and the v6 sets, before any merge.
 
 No other product's name or behaviour in code.
+
+## C's second look (13 Dec 15:47): the year is bounded
+
+- **The problem:** with the switch on, "01 23 4567" was read as 23 Jan 4567. Such a 2-2-4 number then lost its own shape checks: an SSN missing a digit (`ssnOneDigitOff`), a national ID, a licence. That is the leak direction.
+- **The fix:** the spaced form is a date only for years 1900 to this year + 20.
+- **Tests:** `Task0356SpacedDateTest` gains three cases: "01 23 4567" and "12 05 1899" are no date, and "12 05 1900" is.
+- **Command:** `mvn -o -q -Pdev-build -pl securedoc-api -am test "-Dtest=Task0356*,OwnLabelRule*,Task0187*,TaskC3DetectionSettingsTest" -Dsurefire.failIfNoSpecifiedTests=false`. Exit 0: 52 tests in 5 classes, 0 failed.

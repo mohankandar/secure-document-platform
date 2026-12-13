@@ -949,7 +949,10 @@ public final class OwnLabelRule {
             return d != null ? d : safe(y, b, a);
         }
         Matcher spaced = spacedDates ? SPACED_DATE.matcher(t) : null;
-        if (spaced != null && spaced.matches()) {
+        // Task 0356 (C's second look 15:47): only a plausible year (1900 to this year + 20), so a 2-2-4 number that is
+        // no date ("01 23 4567": an SSN missing a digit, an ID number) keeps its own shape checks.
+        if (spaced != null && spaced.matches() && Integer.parseInt(spaced.group(3)) >= 1900
+                && Integer.parseInt(spaced.group(3)) <= java.time.Year.now(java.time.ZoneOffset.UTC).getValue() + 20) {
             int a = Integer.parseInt(spaced.group(1));
             int b = Integer.parseInt(spaced.group(2));
             int y = Integer.parseInt(spaced.group(3));

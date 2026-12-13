@@ -80,6 +80,10 @@ class Task0356SpacedDateTest {
     void onNothingElseBecomesADate() {
         OwnLabelRule.spacedDates(true);
         assertNull(OwnLabelRule.date("123 45 6789"), "an SSN's 3-2-4 is never a date");
+        // C's second look (15:47): a 2-2-4 number with no plausible year stays no date (an SSN missing a digit, an ID).
+        assertNull(OwnLabelRule.date("01 23 4567"), "year 4567");
+        assertNull(OwnLabelRule.date("12 05 1899"), "before 1900");
+        assertEquals(LocalDate.of(1900, 12, 5), OwnLabelRule.date("12 05 1900"), "1900 is the first year (month first, as before)");
         assertNull(OwnLabelRule.date("19 10 49"), "a two-digit year with spaces is not read");
         assertNull(OwnLabelRule.date("31 31 1949"));
         assertNull(OwnLabelRule.date("1 2 3 1949"));
