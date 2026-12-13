@@ -113,8 +113,9 @@ final class SensitiveCandidatePlausibilityPolicy {
             case ITIN -> digits == 9 && onlyDigits && digits(value).startsWith("9");
             case EIN -> digits == 9 && onlyDigits;
             case NATIONAL_ID_NUMBER -> digits >= 2 && value.length() <= 24 && value.matches("[A-Za-z0-9 \\-]+");
-            case DRIVERS_LICENSE_NUMBER, PASSPORT_NUMBER -> (digits >= 4 || letterFormat(digits, value))
+            case DRIVERS_LICENSE_NUMBER -> (digits >= 4 || letterFormat(digits, value))
                     && value.length() <= 20 && value.matches("[A-Za-z0-9 \\-]+");
+            case PASSPORT_NUMBER -> digits >= 4 && value.length() <= 20 && value.matches("[A-Za-z0-9 \\-]+");
             case CVV -> digits >= 3 && digits <= 4 && onlyDigits;
             case PIN -> digits >= 4 && digits <= 6 && onlyDigits;
             default -> true;
@@ -124,8 +125,9 @@ final class SensitiveCandidatePlausibilityPolicy {
 
     /**
      * Task 0360 (trial, design chat 13 Dec ts1w-33): some states' licence numbers are mostly letters (seven letters,
-     * three digits, two letters). With the switch on, a licence or passport value with at least 3 digits and at least 8
-     * letters and digits is plausible too. It still needs its own label to be covered; with none it goes to a person.
+     * three digits, two letters). With the switch on, a licence value with at least 3 digits and at least 8 letters and
+     * digits is plausible too. It still needs its own label to be covered; with none it goes to a person. Passports are
+     * unchanged (C's second look 16:30: the trial case is a licence; scope kept to it).
      */
     private static volatile boolean letterFormats;
 

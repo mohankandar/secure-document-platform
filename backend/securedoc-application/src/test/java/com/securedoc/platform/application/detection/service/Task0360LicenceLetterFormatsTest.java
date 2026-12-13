@@ -34,11 +34,20 @@ class Task0360LicenceLetterFormatsTest {
     }
 
     @Test
-    void onAMostlyLetterLicenceOrPassportIsPlausible() {
+    void onAMostlyLetterLicenceIsPlausible() {
         SensitiveCandidatePlausibilityPolicy.letterFormats(true);
         assertTrue(of(EntityType.DRIVERS_LICENSE_NUMBER, "QWERTYZ123AB").plausible());
         assertTrue(of(EntityType.DRIVERS_LICENSE_NUMBER, "QWERT-YZ-123-AB").plausible(), "with dashes");
-        assertTrue(of(EntityType.PASSPORT_NUMBER, "ABCDE123").plausible(), "8 characters, 3 digits");
+    }
+
+    @Test
+    void onPassportsStayAsBefore() {
+        // C's second look (16:30): the trial is for licences only.
+        SensitiveCandidatePlausibilityPolicy.letterFormats(true);
+        var e = of(EntityType.PASSPORT_NUMBER, "ABCDE123");
+        assertFalse(e.plausible(), "8 characters, 3 digits: still four digits needed");
+        assertEquals("PASSPORT_NUMBER_SHAPE", e.reasonCode());
+        assertTrue(of(EntityType.PASSPORT_NUMBER, "AB1234567").plausible(), "four digits as before");
     }
 
     @Test
