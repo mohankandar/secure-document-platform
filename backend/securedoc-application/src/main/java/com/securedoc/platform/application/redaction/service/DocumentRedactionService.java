@@ -459,7 +459,7 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
             var result = finalCheck.run(command.tenantId(), command.documentId(), policy, content::openStream, targets,
                     dismissed, keptByAPerson, seen, waiting,
                     com.securedoc.platform.application.secondcheck.FinalPatternCheck.Moment.BEFORE_REVIEW, readings,
-                    () -> ssnDigits(original, findings));
+                    () -> ssnDigits(original, findings), pages -> originalPages(original, pages));
             auditService.recordSuccess(command.tenantId(), SYSTEM_ACTOR, AuditAction.DOCUMENT_FINAL_CHECK, "Document",
                     command.documentId().toString(), command.packageId(), command.correlationId(),
                     "Before review: " + result.auditDetail());
@@ -913,7 +913,7 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
         var result = finalCheck.run(command.tenantId(), command.documentId(), policy, finished, targets, dismissed,
                 keptByAPerson, finishedByAPerson, List.of(),
                 com.securedoc.platform.application.secondcheck.FinalPatternCheck.Moment.BEFORE_KEEPING, readings,
-                () -> ssnDigits(original, findings));
+                () -> ssnDigits(original, findings), pages -> originalPages(original, pages));
         auditService.recordSuccess(command.tenantId(), SYSTEM_ACTOR, AuditAction.DOCUMENT_FINAL_CHECK, "Document",
                 command.documentId().toString(), command.packageId(), command.correlationId(), result.auditDetail());
         if (!result.leftOnCheckedPages().isEmpty()) {
@@ -980,6 +980,27 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
             if (!d.isEmpty()) digits.add(d);
         }
         return digits;
+    }
+
+    /**
+     * W10 cause 4: the original's pages asked for, with the reading Find used (as {@link #readFoundValues}), for the final
+     * check's page before. Read only when the check asks (its switch on and a hit on the next page).
+     */
+    private java.util.Map<Integer, TextExtractionPort.PageText> originalPages(Artifact originalArtifact,
+                                                                            java.util.Set<Integer> pageNumbers) {
+        if (textExtractionPort == null || pageNumbers == null || pageNumbers.isEmpty()) return java.util.Map.of();
+        InputStream original = storagePort.retrieve(originalArtifact.storageReference());
+        TextExtractionPort.TextExtractionOutput extracted;
+        try {
+            InputStream from = original;
+            extracted = com.securedoc.platform.application.reading.ReadingScope.using(findReading,
+                    () -> textExtractionPort.extractReadable(from, REDACTED_MIME_TYPE, pageNumbers));
+        } finally {
+            closeQuietly(original);
+        }
+        java.util.Map<Integer, TextExtractionPort.PageText> pages = new java.util.HashMap<>();
+        for (TextExtractionPort.PageText page : extracted.pages()) pages.put(page.pageNumber(), page);
+        return pages;
     }
 
     private java.util.Map<Finding, FoundValue> readFoundValues(Artifact originalArtifact, List<Finding> confirmedFindings) {

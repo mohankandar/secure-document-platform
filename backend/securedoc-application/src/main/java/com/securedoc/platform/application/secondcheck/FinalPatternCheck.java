@@ -116,6 +116,25 @@ public final class FinalPatternCheck {
         return this;
     }
 
+    /**
+     * W10 cause 4 (round 20261214-150239, ts1w-13's credit application; design chat 11:27): a label at the foot of the
+     * page before may own the first number of a page (task 0167), when no value of its kind follows it there. On the
+     * finished page before, the value it had is covered and gone, so the label looks free and crossed to a ZIP code on
+     * the next page. On ({@code securedoc.detection.spent-label.enabled}, default off): for a page
+     * where this check holds something, the page before is read as the original (before the covers), so a label whose
+     * value was there is spent; an unspent label still crosses as before. The original unreadable: as before.
+     */
+    private boolean pageBeforeFromOriginal;
+
+    /** The caller's reading of the original's pages (numbers asked, text and words); given per run, or none. */
+    private static final ThreadLocal<java.util.function.Function<Set<Integer>, Map<Integer, TextExtractionPort.PageText>>>
+            ORIGINAL_PAGES = new ThreadLocal<>();
+
+    public FinalPatternCheck withPageBeforeFromOriginal(boolean on) {
+        this.pageBeforeFromOriginal = on;
+        return this;
+    }
+
     private Set<String> ownValuesOf(TenantId tenantId, DocumentId documentId) {
         if (ownValues == null) return Set.of();
         try {
@@ -319,13 +338,27 @@ public final class FinalPatternCheck {
                       List<String> keptByPerson, Set<Integer> seenByAPerson, List<Finding> waiting, Moment moment,
                       Map<Integer, com.securedoc.platform.domain.vision.VisionPageResult> readings,
                       java.util.function.Supplier<Set<String>> detectedSsnDigits) {
+        return run(tenantId, documentId, policy, finished, targets, dismissed, keptByPerson, seenByAPerson, waiting,
+                moment, readings, detectedSsnDigits, null);
+    }
+
+    /** As above, with the original's pages read on request (W10 cause 4; null: none, the page before as finished). */
+    public Result run(TenantId tenantId, DocumentId documentId, TenantRedactionPolicy policy,
+                      SecondCheck.Finished finished, List<RedactionTarget> targets, List<Finding> dismissed,
+                      List<String> keptByPerson, Set<Integer> seenByAPerson, List<Finding> waiting, Moment moment,
+                      Map<Integer, com.securedoc.platform.domain.vision.VisionPageResult> readings,
+                      java.util.function.Supplier<Set<String>> detectedSsnDigits,
+                      java.util.function.Function<Set<Integer>, Map<Integer, TextExtractionPort.PageText>> originalPages) {
         java.util.function.Supplier<Set<String>> before = DETECTED_SSN_DIGITS.get();
+        var originalsBefore = ORIGINAL_PAGES.get();
         DETECTED_SSN_DIGITS.set(detectedSsnDigits);
+        ORIGINAL_PAGES.set(originalPages);
         try {
             return run(tenantId, documentId, policy, finished, targets, dismissed, keptByPerson, seenByAPerson, waiting,
                     moment, readings);
         } finally {
             if (before == null) DETECTED_SSN_DIGITS.remove(); else DETECTED_SSN_DIGITS.set(before);
+            if (originalsBefore == null) ORIGINAL_PAGES.remove(); else ORIGINAL_PAGES.set(originalsBefore);
         }
     }
 
@@ -672,6 +705,65 @@ public final class FinalPatternCheck {
      * own-label rule (it returns only values to cover or for a person, with the reason); nothing here decides by a
      * number or a second shape gate (which dropped written-out dates, MRZ dates and labelled last fours, 0160 F6-F8).
      */
+    /**
+     * W10 cause 4: the rules again on each page n holding a hit, with the original page n-1 before it in place of the
+     * finished one; only page n's results are kept. Not given, unreadable or blank: page n's hits as found.
+     */
+    private List<SensitiveDataDetectionPort.DetectedEntity> pageBeforeFromOriginal(
+            List<SensitiveDataDetectionPort.DetectedEntity> found, List<SensitiveDataDetectionPort.PageInput> inputs) {
+        var given = ORIGINAL_PAGES.get();
+        if (given == null) return found;
+        Map<Integer, SensitiveDataDetectionPort.PageInput> inputByNumber = new LinkedHashMap<>();
+        for (SensitiveDataDetectionPort.PageInput input : inputs) inputByNumber.put(input.pageNumber(), input);
+        java.util.TreeSet<Integer> hitPages = new java.util.TreeSet<>();
+        for (SensitiveDataDetectionPort.DetectedEntity e : found) {
+            if (e.pageNumber() > 1 && inputByNumber.containsKey(e.pageNumber())) hitPages.add(e.pageNumber());
+        }
+        if (hitPages.isEmpty()) return found;
+        Set<Integer> before = new java.util.TreeSet<>();
+        for (int n : hitPages) before.add(n - 1);
+        Map<Integer, TextExtractionPort.PageText> originals;
+        try {
+            originals = given.apply(before);
+        } catch (RuntimeException unreadable) {
+            log.warn("FINAL_CHECK_PAGE_BEFORE_NOT_READ pages={} reason={}", before.size(),
+                    unreadable.getClass().getSimpleName());
+            return found;
+        }
+        if (originals == null) return found;
+        Map<Integer, List<SensitiveDataDetectionPort.DetectedEntity>> again = new java.util.HashMap<>();
+        for (int n : hitPages) {
+            TextExtractionPort.PageText original = originals.get(n - 1);
+            if (original == null || original.text().isBlank()) continue;
+            again.put(n, patterns.detect(List.of(
+                    new SensitiveDataDetectionPort.PageInput(n - 1, original.text(),
+                            original.spans() == null ? List.of() : original.spans()),
+                    inputByNumber.get(n))).entities().stream().filter(e -> e.pageNumber() == n).toList());
+        }
+        if (again.isEmpty()) return found;
+        List<SensitiveDataDetectionPort.DetectedEntity> out = new ArrayList<>();
+        int before0 = 0;
+        int after0 = 0;
+        Set<Integer> placed = new java.util.HashSet<>();
+        for (SensitiveDataDetectionPort.DetectedEntity e : found) {
+            List<SensitiveDataDetectionPort.DetectedEntity> page = again.get(e.pageNumber());
+            if (page == null) {
+                out.add(e);
+                continue;
+            }
+            before0++;
+            if (placed.add(e.pageNumber())) {
+                out.addAll(page);
+                after0 += page.size();
+            }
+        }
+        log.info("FINAL_CHECK_PAGE_BEFORE_FROM_ORIGINAL pages={} hits_before={} hits_after={}", again.size(), before0,
+                after0);
+        DebugTrace.record(0, "finalCheck.pageBeforeFromOriginal", DebugTrace.data("pages", String.valueOf(again.size()),
+                "hitsBefore", String.valueOf(before0), "hitsAfter", String.valueOf(after0)));
+        return out;
+    }
+
     private List<Held> search(List<TextExtractionPort.PageText> pages, TenantRedactionPolicy policy,
                               List<RedactionTarget> targets, List<Finding> dismissed, Set<String> kept, Set<String> own,
                               Reader reader) {
@@ -693,6 +785,7 @@ public final class FinalPatternCheck {
         List<Held> held = new ArrayList<>();
         List<SensitiveDataDetectionPort.DetectedEntity> found = inputs.isEmpty() ? List.of()
                 : patterns.detect(inputs).entities();
+        if (pageBeforeFromOriginal && !found.isEmpty()) found = pageBeforeFromOriginal(found, inputs);
         Set<SensitiveDataDetectionPort.DetectedEntity> business = businessNumbersLetGo && !found.isEmpty()
                 ? com.securedoc.platform.application.detection.service.BusinessLabelHolds.businessNumbers(found, byNumber,
                         java.time.LocalDate.now(java.time.ZoneOffset.UTC))

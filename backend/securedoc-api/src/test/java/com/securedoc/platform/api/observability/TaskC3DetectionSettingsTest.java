@@ -62,7 +62,8 @@ class TaskC3DetectionSettingsTest {
         // Task 0378: + securedoc.detection.partial-date-of-birth.enabled.
         // Task 0377: + securedoc.detection.unreadable-date-of-birth.enabled; 0394: + cover-margin-trim; 0396: + near-miss-prose.
         // W10 cause 3: + securedoc.detection.card-row-date.enabled.
-        assertEquals(30, settings.size(), settings.keySet().toString());
+        // Spent labels (w10 cause 4): + securedoc.detection.spent-label.enabled.
+        assertEquals(31, settings.size(), settings.keySet().toString());
         Path backend = Path.of("").toAbsolutePath().getParent();
         List<String> found = new ArrayList<>();
         try (Stream<Path> files = Files.walk(backend)) {
@@ -99,6 +100,7 @@ class TaskC3DetectionSettingsTest {
         assertTrue(line.contains(" nearLabelBefore=off"), line);
         assertTrue(line.contains(" wrappedLabel=off"), line);
         assertTrue(line.contains(" sidewaysText=off"), line);
+        assertTrue(line.contains(" spentLabel=off"), line);
         assertTrue(line.contains(" evidenceRecord=off"), line);
         assertTrue(line.contains(" contextLayer=off"), line);
         assertTrue(line.contains(" contextRegions=READER_LINES"), line);
@@ -127,7 +129,7 @@ class TaskC3DetectionSettingsTest {
         String other = new OperationsLogLines(flipped, mock(PipelineJobRepository.class)).startupSettingsLine();
         for (String part : List.of(" sameValue=on", " otherLabelBeatsShape=on", " dateRole=on", " dateOfBirthPlace=on",
                 " evidenceRecord=on", " contextLayer=on", " contextRegions=DOCLING", " spacedLicence=off", " idPagesToPerson=off", " cardContextWords=on", " cardRowDate=on",
-                " beforeReviewReading=on", " turnedLineCopies=on", " coverMarginTrim=on", " nearMissProse=on", " zoneRowGuard=on", " turnedText=off", " reading=PYTHON", " mrzZoneRepair=on", " samePageCopies=on",
+                " beforeReviewReading=on", " turnedLineCopies=on", " coverMarginTrim=on", " nearMissProse=on", " zoneRowGuard=on", " spentLabel=on", " turnedText=off", " reading=PYTHON", " mrzZoneRepair=on", " samePageCopies=on",
                 " finalCheckVision=off-for-tests")) {
             assertTrue(other.contains(part), part + " in " + other);
         }

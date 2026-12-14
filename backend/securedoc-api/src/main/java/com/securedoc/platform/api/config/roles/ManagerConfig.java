@@ -69,6 +69,10 @@ public class ManagerConfig {
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.OTHER_LABEL_BEATS_SHAPE_VALUE)
             boolean otherLabelBeatsShape,
+            // Spent labels (design chat 11:52): the final check reads the page before as the original (default off).
+            @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.settings.DetectionSettings.SPENT_LABEL_VALUE)
+            boolean spentLabel,
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.EVIDENCE_RECORD_VALUE) boolean evidenceRecord,
             @org.springframework.beans.factory.annotation.Value(
@@ -138,6 +142,7 @@ public class ManagerConfig {
                         // Task 0147 (D14, D15): the case's own field values are never a value left behind.
                         .withOwnCaseValues(caseOwnValues)
                         .withOtherLabelBeatsShape(otherLabelBeatsShape)
+                        .withPageBeforeFromOriginal(spentLabel)
                         .withVisionOffForTests(finalCheckVisionOff)
                         // Task 0379 (stopgap until 0376): an ID page whose barcode still decodes is held.
                         .withIdPages((tenant, document) -> findingRepository

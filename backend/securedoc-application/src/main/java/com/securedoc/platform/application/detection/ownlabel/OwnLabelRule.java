@@ -1165,6 +1165,7 @@ public final class OwnLabelRule {
         if (found.labels.isEmpty() && previousPage != null && firstNumberOnPage(page, value)) {
             found = previousPageFoot(kind, previousPage);
         }
+        if (spentLabel && !found.labels.isEmpty()) found = withoutSpent(page, value, found);
         FoundLabel own = null;
         FoundLabel other = null;
         for (Match match : found.labels) {
@@ -1845,6 +1846,67 @@ public final class OwnLabelRule {
     }
 
     /** Another value of the same kind on the row: one label may stand for a row of values. */
+    /**
+     * W10 (design chat 11:52, spent labels; ts1w-13's credit application, round 20261214-155145): a label that already
+     * owns a value of its kind on its own row ("A1234567 DL") is no line-above, caption or column-header label of a value
+     * on another row (the phone's "555-0142" on the row below). A header row with no value of its kind ("Account" over a
+     * two-row table) still labels every row under it. Switch {@code securedoc.detection.spent-label.enabled}, default off.
+     */
+    private static Found withoutSpent(PageWords page, List<PageWord> value, Found found) {
+        Set<PageWord> inValue = new HashSet<>(value);
+        List<Match> kept = new ArrayList<>();
+        for (Match m : found.labels) {
+            if (!(m.place() == LabelPlace.LINE_ABOVE || m.place() == LabelPlace.CAPTION_BELOW
+                    || m.place() == LabelPlace.COLUMN_HEADER) || !spentOnItsRow(page, m, inValue)) {
+                kept.add(m);
+            }
+        }
+        return kept.size() == found.labels.size() ? found : new Found(kept, found.cellStart());
+    }
+
+    /**
+     * The label's own value beside it on its row: the next word after the label, or the word before it (filler words
+     * between skipped), is a value of a kind the label names ("A1234567 DL", "DL: A1234567"). A number elsewhere in the
+     * label's sentence ("The claim number was 123456789. My SSN is" / next line the SSN) does not spend it.
+     */
+    private static boolean spentOnItsRow(PageWords page, Match m, Set<PageWord> inValue) {
+        if (m.words().isEmpty() || m.kinds() == null) return false;
+        PageWord first = m.words().get(0);
+        Set<PageWord> label = new HashSet<>(m.words());
+        List<PageWord> row = page.words().stream()
+                .filter(w -> !inValue.contains(w) && (label.contains(w) || PageRows.sameRow(w, first)))
+                .sorted(Comparator.comparingDouble(PageWord::left)).toList();
+        int start = row.indexOf(first);
+        int end = row.indexOf(m.words().get(m.words().size() - 1));
+        if (start < 0 || end < 0) return false;
+        for (int i = end + 1; i < row.size(); i++) {
+            if (label.contains(row.get(i)) || KindLabels.filler(row.get(i))) continue;
+            if (ownsKind(m, row.get(i))) return true;
+            break;
+        }
+        for (int i = start - 1; i >= 0; i--) {
+            if (label.contains(row.get(i)) || KindLabels.filler(row.get(i))) continue;
+            return ownsKind(m, row.get(i));
+        }
+        return false;
+    }
+
+    private static boolean ownsKind(Match m, PageWord w) {
+        for (EntityType k : m.kinds()) if (sameKindValue(k, w)) return true;
+        return false;
+    }
+
+    /** Spent labels: set at start, tests set and reset it. */
+    private static volatile boolean spentLabel;
+
+    public static void spentLabel(boolean on) {
+        spentLabel = on;
+    }
+
+    public static boolean spentLabel() {
+        return spentLabel;
+    }
+
     private static boolean sameKindValue(EntityType kind, PageWord w) {
         if (!w.hasDigit()) return false;
         String text = w.text().replaceAll("[,;]$", "");

@@ -99,6 +99,14 @@ public final class DetectionSettings {
     public static final String WRAPPED_LABEL_DEFAULT = "false";
     public static final String WRAPPED_LABEL_VALUE = "${" + WRAPPED_LABEL + ":" + WRAPPED_LABEL_DEFAULT + "}";
 
+    /**
+     * W10 (design chat 11:52), spent labels: a label that owns a value on its own row labels no other row, and the final
+     * check reads the page before as the original, so a label whose value was covered does not cross a page.
+     */
+    public static final String SPENT_LABEL = "securedoc.detection.spent-label.enabled";
+    public static final String SPENT_LABEL_DEFAULT = "false";
+    public static final String SPENT_LABEL_VALUE = "${" + SPENT_LABEL + ":" + SPENT_LABEL_DEFAULT + "}";
+
     /** Task 0344: card and routing numbers proven by their checksum in vision's reading. */
     public static final String CHECKSUM_RUN = "securedoc.detection.checksum-run.enabled";
     public static final String CHECKSUM_RUN_DEFAULT = "false";

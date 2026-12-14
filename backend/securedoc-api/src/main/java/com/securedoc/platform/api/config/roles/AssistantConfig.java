@@ -373,6 +373,9 @@ public class AssistantConfig {
                     com.securedoc.platform.application.settings.DetectionSettings.ID_PAGES_TO_PERSON_VALUE) boolean idPagesToPerson,
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.DATE_OF_BIRTH_PLACE_VALUE) boolean dateOfBirthPlace,
+            // Spent labels (design chat 11:52, default off).
+            @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.settings.DetectionSettings.SPENT_LABEL_VALUE) boolean spentLabel,
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.CARD_ROW_DATE_VALUE) boolean cardRowDate,
             @org.springframework.beans.factory.annotation.Value(
@@ -467,6 +470,7 @@ public class AssistantConfig {
                 .withIdPagesToPerson(idPagesToPerson)
                 .withDateOfBirthPlace(dateOfBirthPlace)
                 .withCardRowDate(cardRowDate)
+                .withSpentLabel(spentLabel)
                 // Task 0344: card and routing numbers proven by their checksum in vision's reading (default off).
                 .withChecksumRun(checksumRun)
                 .withNearLabelAfter(nearLabelAfter)
