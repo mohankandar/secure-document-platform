@@ -37,7 +37,7 @@ public class ExportJobWorkers {
     private volatile boolean running;
     private volatile boolean stopped;
     private final ProcessingCapacity capacity;
-    private ElasticWorkers workers;
+    private volatile ElasticWorkers workers;
     private ScheduledExecutorService timers;
     /** Task 0060: nothing is claimed while no work may be taken (after a restore, before the erase replay). */
     private WorkGate workGate = WorkGate.open();
@@ -81,6 +81,12 @@ public class ExportJobWorkers {
         timers.scheduleWithFixedDelay(this::maintenance, pollIntervalMs, pollIntervalMs, TimeUnit.MILLISECONDS);
         log.info("EXPORT_JOB_WORKERS_STARTED perDestination={} nodeId={}",
                 service.settings().workersPerDestination(), nodeId);
+    }
+
+    /** Task 0345: this server's export workers (one pool for every export stage): the number set and those alive. */
+    public java.util.Optional<StageWorkCount> workerCount() {
+        ElasticWorkers pool = workers;
+        return pool == null ? java.util.Optional.empty() : java.util.Optional.of(new StageWorkCount(pool.number(), pool.alive()));
     }
 
     @PreDestroy

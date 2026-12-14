@@ -32,6 +32,11 @@ public final class DetectionSettings {
     public static final String DATE_OF_BIRTH_PLACE_VALUE =
             "${" + DATE_OF_BIRTH_PLACE + ":" + DATE_OF_BIRTH_PLACE_DEFAULT + "}";
 
+    /** Task 0344: card and routing numbers proven by their checksum in vision's reading. */
+    public static final String CHECKSUM_RUN = "securedoc.detection.checksum-run.enabled";
+    public static final String CHECKSUM_RUN_DEFAULT = "false";
+    public static final String CHECKSUM_RUN_VALUE = "${" + CHECKSUM_RUN + ":" + CHECKSUM_RUN_DEFAULT + "}";
+
     /** Task 0318: every finding carries its evidence record. */
     public static final String EVIDENCE_RECORD = "securedoc.detection.evidence-record.enabled";
     public static final String EVIDENCE_RECORD_DEFAULT = "false";

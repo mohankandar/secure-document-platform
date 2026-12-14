@@ -55,6 +55,8 @@ public final class LexaVaultEvents {
     /** Task 0060. */
     public static final EventTypeId KEY_SERVICE_DOWN = EventTypeId.of("system.key-service-down");
     public static final EventTypeId ERASE_LOG_STOP = EventTypeId.of("system.erase-log-stop");
+    /** Task 0345: a stage has work waiting and nobody takes it (LV-SYS-018), or a worker of it died on a server. */
+    public static final EventTypeId STAGE_NOT_TAKING_WORK = EventTypeId.of("system.stage-not-taking-work");
     public static final EventTypeId POLICY_CHANGED = EventTypeId.of("security.redaction-policy-changed");
     /**
      * Task 0141 (owner Q12): one alert per problem that kept cases from being delivered. Task 0154 (owner 30 Nov 2026):
@@ -79,7 +81,8 @@ public final class LexaVaultEvents {
     /** What {@link OperationalNotices} raises and clears, each a condition with one Recovered message. */
     public static final List<EventTypeId> OPERATIONAL = List.of(DESTINATION_PAUSED, DESTINATION_NEEDS_IT, DESTINATION_BUSY,
             DESTINATIONS_UNREACHABLE, STORAGE_STOPPED, SOURCE_UNREACHABLE, REPEATED_FAILURES, OVER_TARGET,
-            AI_MODEL_DOWN, READING_SERVICE_DOWN, DISK_ALMOST_FULL, INTAKE_STOPPED, KEY_SERVICE_DOWN, ERASE_LOG_STOP);
+            AI_MODEL_DOWN, READING_SERVICE_DOWN, DISK_ALMOST_FULL, INTAKE_STOPPED, KEY_SERVICE_DOWN, ERASE_LOG_STOP,
+            STAGE_NOT_TAKING_WORK);
 
     /** Task 0141 (owner Q12): stuck cases; raised like the others, but ended without a Recovered message. */
     public static final List<EventTypeId> STUCK = List.of(STUCK_CASES);
@@ -147,6 +150,10 @@ public final class LexaVaultEvents {
         c.register(technical(ERASE_LOG_STOP, "Erase log not usable, or a restore waiting for its replay").critical()
                 .continuous(LASTING).build());
         c.register(technical(DISK_ALMOST_FULL, "Disk almost full").critical().continuous(LASTING).build());
+        // Task 0345: the check waits its own minutes first, so IT is told at once, then every 4 hours, and once when the
+        // stage takes its work again (Recovered).
+        c.register(technical(STAGE_NOT_TAKING_WORK, "Work waiting, nobody taking it").critical().continuous(OUTAGE)
+                .build());
         // Task 0141 (owner Q12), 0154: one daily summary (the per-problem alert is retired: outages mail at once).
         c.register(technical(STUCK_CASES, "Stuck cases").critical().continuous(DAILY_SUMMARY)
                 .count("cases", "Cases stuck").count("problems", "Problems").count("scans", "Scans waiting")
