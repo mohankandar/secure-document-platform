@@ -1200,7 +1200,7 @@ public final class OwnLabelRule {
         }
         // Task 0387 part 2 (switch; fs1w 175145's accounts, NA-0047): running text wrapped before its value ("...take the
         // payment from my checking account" ending one line, the number starting the next).
-        if (found.labels.isEmpty() && wrappedLabel && rowLeftOf(page, value.get(0), new HashSet<>(value)).isEmpty()) {
+        if (found.labels.isEmpty() && wrappedLabel && nothingOrAStrayLetter(rowLeftOf(page, value.get(0), new HashSet<>(value)))) {
             Found wrapped = wrappedFromLineAbove(kind, page, value);
             if (!wrapped.labels.isEmpty()) found = wrapped;
         }
@@ -1678,6 +1678,28 @@ public final class OwnLabelRule {
         int start = i - phrase.words().size() + 1;
         if (row.get(start).left() <= value.get(value.size() - 1).right()) return new Found(List.of(), false);
         return new Found(List.of(new Match(row.subList(start, i + 1), LabelPlace.LINE_ABOVE, phrase.kinds())), false);
+    }
+
+    /** W10 (ts1w-02): {@code securedoc.detection.wrapped-label-stray-letter.enabled}, default off. */
+    private static volatile boolean wrappedLabelStrayLetter;
+
+    /** W10: switches it (the detection service's wiring at start; tests set and reset it). */
+    public static void wrappedLabelStrayLetter(boolean on) {
+        wrappedLabelStrayLetter = on;
+    }
+
+    /**
+     * W10 (ts1w-02's DE disclosure, a dot-matrix scan: "... driver licence DL" ending one line, "P <licence>" the next,
+     * the "P" most likely a misread "#"): wrapped-label needs nothing left of the value on its row. With the switch on,
+     * one single letter there is no obstacle; a mark ("|", "#", ":"), a digit or a longer word still is. The letter is
+     * never part of the value. Replay (2,622 page traces): of the 3 rows with one character before a value under a
+     * label-ending row, only this one has a letter (the other two, a routing number and a company ID, have "|").
+     */
+    static boolean nothingOrAStrayLetter(List<PageWord> left) {
+        if (left.isEmpty()) return true;
+        if (!wrappedLabelStrayLetter || left.size() != 1) return false;
+        String t = left.get(0).text().strip();
+        return t.length() == 1 && Character.isLetter(t.charAt(0));
     }
 
     /** Task 0387 part 2: the widest gap, in the value's heights, between the wrapped line and the value's line. */

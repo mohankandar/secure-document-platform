@@ -292,6 +292,12 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return this;
     }
 
+    /** W10 ({@code securedoc.detection.wrapped-label-stray-letter.enabled}, default off): see OwnLabelRule#strayLetter. */
+    public SensitiveDataDetectionService withWrappedLabelStrayLetter(boolean on) {
+        com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.wrappedLabelStrayLetter(on);
+        return this;
+    }
+
     /** W10 ({@code securedoc.detection.vision-card-box-trim.enabled}, default off): see VisionFindings#cardOnItsWords. */
     public SensitiveDataDetectionService withVisionCardBoxTrim(boolean on) {
         VisionFindings.cardBoxTrim(on);
