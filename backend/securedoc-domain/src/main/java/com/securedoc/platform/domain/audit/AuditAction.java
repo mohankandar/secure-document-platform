@@ -18,6 +18,10 @@ public enum AuditAction {
     PACKAGE_CANCELLED,
     PACKAGE_FINAL_APPROVAL_REQUIRED,
     PACKAGE_FINAL_APPROVED,
+    /** Task 0361: Platform Operations held deliveries (all, one entity, or one engine value). */
+    DELIVERY_HOLD_SET,
+    /** Task 0361: Platform Operations lifted a delivery hold. */
+    DELIVERY_HOLD_LIFTED,
     /** Task 0107: the case-field check before export (field keys and outcomes only, never a value). */
     CASE_FIELD_CHECK_CLEAR,
     CASE_FIELD_CHECK_HELD,

@@ -116,6 +116,16 @@ public class JpaPackageRepositoryAdapter implements PackageRepository {
     }
 
     @Override
+    public List<DocumentPackage> findByStatusAfter(PackageStatus status, PackageId after, int limit) {
+        return packageRepo.findByStatusAndIdGreaterThanOrderByIdAsc(status.name(),
+                        after == null ? new java.util.UUID(0L, 0L) : after.value(),
+                        PageRequest.of(0, limit))
+                .stream()
+                .map(this::toDomainWithDocuments)
+                .toList();
+    }
+
+    @Override
     public List<DocumentPackage> findByStatus(PackageStatus status, int limit) {
         return packageRepo.findByStatus(status.name(), PageRequest.of(0, limit))
                 .stream()

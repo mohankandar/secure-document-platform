@@ -182,6 +182,33 @@ class CapsHideWorkPostgresTest {
         assertTrue(lifecycles.findByPackageIdAndTenantId(purgeable, tenant).orElseThrow().redactedPurgedAt().isPresent());
     }
 
+    // ---------------------------------------------------------------- task 0361 held cases
+
+    @Test
+    void task0361TheKeysetWalkReachesEveryWaitingCaseOfEveryEntityOnce() {
+        TenantId one = newTenant("Held one");
+        TenantId two = newTenant("Held two");
+        java.util.Set<PackageId> waiting = new HashSet<>();
+        for (int i = 0; i < 5; i++) waiting.add(caseWithStatus(i % 2 == 0 ? one : two, PackageStatus.PENDING_FINAL_APPROVAL));
+        caseWithStatus(one, PackageStatus.PROCESSING);
+
+        java.util.List<PackageId> walked = new java.util.ArrayList<>();
+        PackageId after = null;
+        while (true) {
+            var page = packages.findByStatusAfter(PackageStatus.PENDING_FINAL_APPROVAL, after, 2);
+            page.forEach(p -> walked.add(p.id()));
+            if (page.size() < 2) break;
+            after = page.get(page.size() - 1).id();
+        }
+
+        assertTrue(walked.containsAll(waiting), "every waiting case of both entities");
+        assertEquals(walked.size(), new HashSet<>(walked).size(), "each once");
+        for (int i = 1; i < walked.size(); i++) {
+            assertTrue(walked.get(i - 1).value().compareTo(walked.get(i).value()) != 0);
+        }
+        assertTrue(walked.stream().allMatch(id -> status(id) == PackageStatus.PENDING_FINAL_APPROVAL));
+    }
+
     // ---------------------------------------------------------------- LV-023 empty-case expiry
 
     @Test
