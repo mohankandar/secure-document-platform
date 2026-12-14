@@ -49,7 +49,7 @@ _Built from commit 336cdc2 by a line-by-line read. Update this file in the same 
    `application()` `:27-34`) adds `StartupFailureLogger` and `DeliveryTypeCheck`. Task 0278: as a Windows service (procrun,
    jvm mode) `--lexavault.service=start` starts the app and waits (`api/WindowsService.java`, `start` and
    `runUntilStopped`), `--lexavault.service=stop` only signals it (a latch in the system properties, shared across the
-   launcher's class loaders); without either argument nothing changes. Scripts: `install/windows-service/`; Liquibase/Flyway are off (`application.yml:20-21`, `:46-47`);
+   launcher's class loaders); without either argument nothing changes. An app that ends by itself ends the wait, even when it is already mid-close (closed, its ContextClosedEvent sent, still "active"): `runUntilStopped` checks `isClosed()` and doesn't close it again (fix 0275 close race; test `WindowsServiceTest.aContextAlreadyClosingByItselfEndsTheWaitAtOnce`). Scripts: `install/windows-service/`; Liquibase/Flyway are off (`application.yml:20-21`, `:46-47`);
    platform-licensing-spring refuses a start without a valid licence (comment `api/licensing/PlatformLicensingConfig.java:15-16`;
    test `FreshDatabaseStartPostgresTest.theAppRefusesToStartWithoutAValidLicence`).
 

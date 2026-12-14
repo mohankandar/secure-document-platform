@@ -31,6 +31,6 @@ New test `aContextAlreadyClosingByItselfEndsTheWaitAtOnce`. It closes a context 
 
 Not run yet: the full verify (after about 02:30) and CI.
 
-Map: `09-platform-setup.md` (service mode).
+Map: `09-platform-setup.md` F1 step 5 (service mode). The map line went in a second commit: the first one's map edit failed, and nothing is force-pushed.
 
 No other product's name or behaviour in code.
