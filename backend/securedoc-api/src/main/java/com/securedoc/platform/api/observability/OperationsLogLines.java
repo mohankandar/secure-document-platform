@@ -180,10 +180,10 @@ public class OperationsLogLines {
                 + " evidenceRecord=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.EVIDENCE_RECORD, com.securedoc.platform.application.settings.DetectionSettings.EVIDENCE_RECORD_DEFAULT))
                 // Task 0316 (LV-077): pages read clean before review and unchanged are not read again (default off).
                 + " beforeReviewReading=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.BEFORE_REVIEW_READING, com.securedoc.platform.application.settings.DetectionSettings.BEFORE_REVIEW_READING_DEFAULT))
-                // Owner guardrail 14 Dec 15:52: after review every picture page is read again before keeping (default off).
-                + " finalCheckEveryPage=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.FINAL_CHECK_EVERY_PAGE, com.securedoc.platform.application.settings.DetectionSettings.FINAL_CHECK_EVERY_PAGE_DEFAULT))
                 // Task 0328: a turned copy of a covered value is covered too (default off).
                 + " turnedLineCopies=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.TURNED_LINE_COPIES, com.securedoc.platform.application.settings.DetectionSettings.TURNED_LINE_COPIES_DEFAULT))
+                // Owner guardrail 14 Dec 15:52: after review every picture page is read again before keeping (default off).
+                + " finalCheckEveryPage=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.FINAL_CHECK_EVERY_PAGE, com.securedoc.platform.application.settings.DetectionSettings.FINAL_CHECK_EVERY_PAGE_DEFAULT))
                 // Task 0390: the zone's number field counts as covered only where a cover holds it (default off).
                 + " zoneRowGuard=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.ZONE_ROW_GUARD, com.securedoc.platform.application.settings.DetectionSettings.ZONE_ROW_GUARD_DEFAULT))
                 // Task 0338: test runs only: the vision model kept off the finished file (only under a licence for tests).
