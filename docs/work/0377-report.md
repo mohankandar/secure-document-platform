@@ -17,10 +17,12 @@ The PoC measured the first kind for a date of birth on 2 cases (ts1w 73384038405
 - `theValueBoxedAtItsOwnWordsIsCoveredThere`: off the reason stays; on no reason, same how and reader; a date of birth is not an always-reviewed kind (so the policy may confirm it). Red without the rule.
 - `theInkOfABlankReadFieldIsCoveredThere`: covered on. Red without the rule.
 - `aGuessedFieldAreaNoPlaceAndOtherKindsStayWithAPerson`.
+- **C's review 22:24, through the service:** `Task0377UnreadableDateOfBirthDetectionTest` (2, API module, the product's detection service with the real connector against a stub server, OCR page "Date of Birth: 0?/1?/19?5"). Switch on: the guard's finding (confidence 0.50, below the 0.80 threshold) has its box and no reason and is **CONFIRMED** under the default policy. `autoConfirms` checks review mode, kind, box and reason, never the score. Switch off: UNREADABLE_AFTER_LABEL, DETECTED (a person). So B's bar will see the effect.
+- C's small point: `OCR_FIELD_COVERED` is now logged only where 0377 changed the placement (`placed` had a reason, the finding has none).
 - `TaskC3DetectionSettingsTest`: 16 settings, `unreadableDateOfBirth=off` on the startup line.
 
 **Commands** (single classes only: the design chat asked for no full Maven runs on the laptop during the overnight 60).
-- `mvn -o -q -Pdev-build -pl securedoc-api -am test "-Dtest=Task0377*,TaskC3DetectionSettingsTest,*FindingPlacements*,*OcrSensitiveField*,Task0378*"`: Task0377 3, OcrSensitiveFieldSafetyPolicyTest 19, TaskC3 2, Task0378 2: 0 failures.
+- `mvn -o -q -Pdev-build -pl securedoc-api -am test "-Dtest=Task0377*,TaskC3DetectionSettingsTest,*FindingPlacements*,*OcrSensitiveField*,Task0378*"`: Task0377 3, OcrSensitiveFieldSafetyPolicyTest 19, Task0377UnreadableDateOfBirthDetectionTest 2 (22:41), TaskC3 2, Task0378 2: 0 failures.
 - With the rule turned off by hand (`true ||`): 2 of the 3 tests fail; then restored.
 - **Full backend build: not run yet** (laptop busy tonight). Due with 0378's clean full run after the overnight.
 - `python docs/architecture/maps/check-refs.py .`: 0 broken.

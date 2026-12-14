@@ -30,4 +30,7 @@
 
 **Map.** `01-detection/01-rules.md` (the 0378 item). `REGISTER.md` LV-329. `queue/docs/trial-switches.md` one row.
 
+
+**Known effect (C's review 22:24).** A year alone under a DOB label is covered: right for "DOB: 1985". On a form row like "Date of birth / Year of graduation 2008", 2008 is covered if the label pairing picks DOB. That over-covers, which is safe; no change.
+
 No other product's name or behaviour in code.

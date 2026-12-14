@@ -1633,7 +1633,8 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                     new DetectorSource("ocr-sensitive-field-guard", "1.4.0;unresolved-field"),
                     FindingOrigin.of(DetectionPath.TEXT, List.of()));
             finding.applyPlacement(unreadableDateOfBirthCovered(unreadableDateOfBirth, signal.entityType(), placed));
-            if (finding.placement().reason() == null) {
+            // C's review (22:24): logged only where 0377 changed the placement, whatever ofUnsureField gives later.
+            if (finding.placement().reason() == null && placed.placement().reason() != null) {
                 log.info("OCR_FIELD_COVERED type={} page={} reason={}", signal.entityType(), signal.pageNumber(),
                         com.securedoc.platform.domain.finding.FindingPlacement.UNREADABLE_AFTER_LABEL);
             }
