@@ -655,22 +655,7 @@ final class OwnLabelRuleReader {
      * Only the phrase is returned, never the line: the line may hold other values.
      */
     static String cardWordNear(String text, int start, int end) {
-        String[] lines = text.split("\n", -1);
-        int first = lineOf(text, start);
-        int last = lineOf(text, Math.max(start, end - 1));
-        for (int i = Math.max(0, first - 2); i <= Math.min(lines.length - 1, last + 2); i++) {
-            java.util.Optional<String> phrase = LanguagePack.cardContextPhrase(lines[i]);
-            if (phrase.isPresent()) return phrase.get();
-        }
-        return null;
-    }
-
-    private static int lineOf(String text, int offset) {
-        int n = 0;
-        for (int i = 0; i < Math.min(offset, text.length()); i++) {
-            if (text.charAt(i) == '\n') n++;
-        }
-        return n;
+        return LanguagePack.cardWordNear(text, start, end);
     }
 
     /** Task 0279: whether a licence printed in spaced digit groups is a candidate (default on). */

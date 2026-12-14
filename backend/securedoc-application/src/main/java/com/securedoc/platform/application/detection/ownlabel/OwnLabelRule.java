@@ -691,12 +691,41 @@ public final class OwnLabelRule {
         if (notThisKind(kind, text)) return Outcome.drop(DropReason.NOT_THIS_KIND);
         Evidence evidence = evidence(kind, shapeOf(kind, text, today), page, place, READ_WORDS_UNSURE);
         Outcome outcome = nearMiss(kind, page, place, evidence, oneDigitOff(kind, text, page, decide(kind, evidence), today));
+        outcome = cardContextProposal(kind, page, value, place, evidence, outcome);
         if (!outcome.dropped() || evidence.shape() == ValueShape.MASKED || evidence.hasOtherLabel()) return outcome;
         if (evidence.shape() == ValueShape.VALID) {
             return Outcome.person(ReasonCode.LABEL_NOT_RECOGNISED, unknownLabelWords(page, value));
         }
         if (proposalReadUnsurely(page, place, value)) return Outcome.person(ReasonCode.CHARACTERS_UNSURE, null);
         return outcome;
+    }
+
+    /** W10 (ts1w-05): {@code securedoc.detection.card-context-proposals.enabled}, default off. */
+    private static volatile boolean cardContextProposals;
+
+    /** W10 (ts1w-05): switches it (the detection service's wiring at start; tests set and reset it). */
+    public static void cardContextProposals(boolean on) {
+        cardContextProposals = on;
+    }
+
+    /**
+     * W10 (ts1w-05's card imprint slip, rounds 162642 to 173538): the rules' own reading covers a strong card with no label
+     * when a card word stands within two lines ({@code card-context-words}, W10 cause 2), but the AI's and the vision
+     * model's proposal of the same card went through this method without that step, held it STRONG_SHAPE_NO_LABEL, and
+     * the hold won. With the switch on, a proposal gets the same step: a strong card, held only for want of a label, with
+     * a card word ({@link LanguagePack#cardWordNear}) on its lines or within two lines, is covered. Nothing else changes.
+     */
+    static Outcome cardContextProposal(EntityType kind, PageWords page, List<PageWord> value, ValuePlace place,
+                                       Evidence evidence, Outcome outcome) {
+        if (!cardContextProposals || kind != EntityType.CREDIT_CARD_NUMBER || evidence.shape() != ValueShape.STRONG
+                || outcome.dropped() || outcome.covers() || outcome.reason() != ReasonCode.STRONG_SHAPE_NO_LABEL) {
+            return outcome;
+        }
+        int start = place.isBox() ? (value.isEmpty() ? -1 : value.get(0).start()) : place.start();
+        int end = place.isBox() ? (value.isEmpty() ? -1 : value.get(value.size() - 1).end()) : place.end();
+        if (start < 0 || end <= start || end > page.text().length()) return outcome;
+        String word = LanguagePack.cardWordNear(page.text(), start, end);
+        return word == null ? outcome : Outcome.cover(word);
     }
 
     /**

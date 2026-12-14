@@ -389,6 +389,8 @@ public class AssistantConfig {
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.CARD_DIGITS_AGREE_VALUE) boolean cardDigitsAgree,
             @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.settings.DetectionSettings.CARD_CONTEXT_PROPOSALS_VALUE) boolean cardContextProposals,
+            @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.CHECKSUM_RUN_VALUE) boolean checksumRun,
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.NEAR_LABEL_AFTER_VALUE) boolean nearLabelAfter,
@@ -485,6 +487,7 @@ public class AssistantConfig {
                 .withMaskedCardOwnText(maskedCardOwnText)
                 .withFieldLabelDoubleMark(fieldLabelDoubleMark)
                 .withCardDigitsAgree(cardDigitsAgree)
+                .withCardContextProposals(cardContextProposals)
                 .withSpentLabel(spentLabel)
                 // Task 0344: card and routing numbers proven by their checksum in vision's reading (default off).
                 .withChecksumRun(checksumRun)

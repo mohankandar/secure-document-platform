@@ -124,6 +124,30 @@ public final class LanguagePack {
 
     private static volatile List<List<String>> birthLabels;
 
+    /**
+     * W10 cause 2: the card-context phrase (as the pack writes it) on the value's lines or within two lines above or below,
+     * or null. Only the phrase is returned, never the line: the line may hold other values. (Moved here from the rules
+     * reader for ts1w-05, so a proposal reads it the same way.)
+     */
+    public static String cardWordNear(String text, int start, int end) {
+        String[] lines = text.split("\n", -1);
+        int first = lineOf(text, start);
+        int last = lineOf(text, Math.max(start, end - 1));
+        for (int i = Math.max(0, first - 2); i <= Math.min(lines.length - 1, last + 2); i++) {
+            java.util.Optional<String> phrase = cardContextPhrase(lines[i]);
+            if (phrase.isPresent()) return phrase.get();
+        }
+        return null;
+    }
+
+    private static int lineOf(String text, int offset) {
+        int n = 0;
+        for (int i = 0; i < Math.min(offset, text.length()); i++) {
+            if (text.charAt(i) == '\n') n++;
+        }
+        return n;
+    }
+
     /** The first card-context phrase the words hold, in order and whole (as the pack compares them), or empty. */
     public static java.util.Optional<String> cardContextPhrase(String text) {
         List<String> w = words(text);

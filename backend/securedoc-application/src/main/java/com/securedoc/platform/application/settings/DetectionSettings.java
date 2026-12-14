@@ -98,6 +98,11 @@ public final class DetectionSettings {
     public static final String CARD_DIGITS_AGREE_DEFAULT = "false";
     public static final String CARD_DIGITS_AGREE_VALUE = "${" + CARD_DIGITS_AGREE + ":" + CARD_DIGITS_AGREE_DEFAULT + "}";
 
+    /** W10 (ts1w-05): an AI or vision card proposal gets card-context-words' step (a card word within two lines). */
+    public static final String CARD_CONTEXT_PROPOSALS = "securedoc.detection.card-context-proposals.enabled";
+    public static final String CARD_CONTEXT_PROPOSALS_DEFAULT = "false";
+    public static final String CARD_CONTEXT_PROPOSALS_VALUE = "${" + CARD_CONTEXT_PROPOSALS + ":" + CARD_CONTEXT_PROPOSALS_DEFAULT + "}";
+
     /** Task 0313 (b): a date's role decides its kind. */
     public static final String DATE_ROLE = "securedoc.detection.date-role.enabled";
     public static final String DATE_ROLE_DEFAULT = "false";
