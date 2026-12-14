@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { batchSets, inSet } from './set-batches.mjs';
+import { heldBackRefusal } from './held-back.mjs';
 
 const base = { folder: 'watched-drops-x', expected: 'x.json', traps: ['x-02', 'x-15'] };
 const file = { set: 'x', batches: { 'x-b1': ['x-01-a', 'x-02-b'], 'x-b2': ['x-03-c'], 'x-b3': ['x-15-d'] } };
@@ -51,4 +52,29 @@ test('the working set is a name for one batch: the same folders and traps, never
 test('ts1w-work10 is ts1w-b1 in the real batch file', () => {
   const real = JSON.parse(readFileSync(new URL('./sets/ts1w-batches.json', import.meta.url), 'utf8'));
   assert.equal(real.working['ts1w-work10'], 'ts1w-b1');
+});
+
+test('a held-out set: its own 10 folders, none of its working batch, marked held out (NOW B5, 14 Dec)', () => {
+  const f = { ...file, working: { 'x-work10': 'x-b1' }, held_out: { 'x-work10b': { of: 'x-work10', only: ['x-03-c', 'x-15-d'] } } };
+  const sets = batchSets('x', base, f);
+  assert.deepEqual(sets['x-work10b'].only, ['x-03-c', 'x-15-d']);
+  assert.deepEqual(sets['x-work10b'].traps, ['x-15']);
+  assert.equal(sets['x-work10b'].heldBack, true);
+  assert.match(heldBackRefusal(['x-work10b'], sets, false), /held back/, 'owner-run refuses it without --held-back');
+  assert.equal(heldBackRefusal(['x-work10b'], sets, true), null);
+  assert.equal(sets['x-b2'].heldBack, undefined);
+  assert.equal(sets['x-work10'].heldBack, undefined);
+  assert.throws(() => batchSets('x', base, { ...f, held_out: { 'x-work10b': { of: 'x-work10', only: ['x-01-a'] } } }), /in x-work10/);
+  assert.throws(() => batchSets('x', base, { ...f, held_out: { 'x-work10b': { of: 'x-work10', only: ['x-99-z'] } } }), /in no batch/);
+  assert.throws(() => batchSets('x', base, { ...f, held_out: { 'x-work10b': { of: 'x-nope', only: ['x-03-c'] } } }), /not a working set/);
+  assert.throws(() => batchSets('x', base, { ...f, held_out: { 'x-b2': { of: 'x-work10', only: ['x-03-c'] } } }), /taken/);
+});
+
+test('ts1w-work10b in the real batch file: 10 folders outside ts1w-b1, the same eras, modes and foreign IDs', () => {
+  const real = JSON.parse(readFileSync(new URL('./sets/ts1w-batches.json', import.meta.url), 'utf8'));
+  const held = real.held_out['ts1w-work10b'];
+  assert.equal(held.of, 'ts1w-work10');
+  assert.equal(held.only.length, 10);
+  assert.equal(new Set(held.only).size, 10);
+  for (const f of held.only) assert.ok(!real.batches['ts1w-b1'].includes(f), f);
 });

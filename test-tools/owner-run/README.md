@@ -64,6 +64,8 @@ Every scorecard ends with the owner's standard block per set: leaks, wrong cover
 
 On the laptop a round runs on the working 10 (`--set ts1w-work10`, the same 10 contracts as `ts1w-b1`), never on a 60. A 60 runs only on Lambda, and only when the owner provides it. The rule is written here before any run. It is not tuned afterwards.
 
+The second working 10 (`ts1w-work10b`, design chat 14 Dec, NOW B5) is held back: 10 other contracts with the same eras, modes and foreign IDs as `ts1w-b1`, and the nearest page types (`held_out` in `sets/ts1w-batches.json`). Nobody runs it while tuning or tunes on it. owner-run refuses it without `--held-back` (for the owner's word only), runs it alone, and shows its scores only.
+
 - **ID pages:** a page whose key type (in `watched-drops-ts1w-expected.json`) is a US driver license copy, a foreign driving licence, a passport data page or a national ID card. These pages go to Review. They are not counted. An ID number typed on any other page (a licence number on a credit application) is counted.
 - **The four numbers:**
   - non-ID leaks as proposed;

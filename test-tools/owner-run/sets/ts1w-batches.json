@@ -78,5 +78,23 @@
   "working": {
     "ts1w-work10": "ts1w-b1"
   },
-  "working_note": "Owner 14 Dec 08:56: local runs are 10 contracts only. ts1w-work10 is ts1w-b1 (it has baselines); B checked before the first run that it covers every non-ID field being fixed (cards on state disclosures, SSN look-alikes, bank account and routing, CVV, signing dates, credit score, same-page copies), so no case was swapped. ID pages stay in it, go to Review and are not counted."
+  "working_note": "Owner 14 Dec 08:56: local runs are 10 contracts only. ts1w-work10 is ts1w-b1 (it has baselines); B checked before the first run that it covers every non-ID field being fixed (cards on state disclosures, SSN look-alikes, bank account and routing, CVV, signing dates, credit score, same-page copies), so no case was swapped. ID pages stay in it, go to Review and are not counted.",
+  "held_out": {
+    "ts1w-work10b": {
+      "of": "ts1w-work10",
+      "only": [
+        "ts1w-03-timeshare-radcliffe",
+        "ts1w-06-timeshare-westbrook",
+        "ts1w-14-timeshare-westbrook",
+        "ts1w-15-timeshare-lockridge",
+        "ts1w-22-timeshare-mcallister",
+        "ts1w-30-timeshare-brandt",
+        "ts1w-31-timeshare-delacroix",
+        "ts1w-38-timeshare-radcliffe",
+        "ts1w-43-timeshare-whitlock",
+        "ts1w-59-timeshare-pruitt"
+      ]
+    }
+  },
+  "held_out_note": "NOW B5 (design chat 14 Dec 12:36): ts1w-work10b, a second working 10 kept untouched. B picked it from the other 50 to the same spread as ts1w-b1: eras 3/3/4, modes 6 scanned, 3 mixed, 1 digital, 3 with foreign IDs, and the nearest page types and non-ID fields (seeded search, scratch pick.js). It has no field-check hold: ts1w-02 is the only one. Do not run it while tuning and never tune on it: it is held back, so owner-run refuses it without --held-back (for the owner's word only), runs it alone and shows its scores only."
 }
