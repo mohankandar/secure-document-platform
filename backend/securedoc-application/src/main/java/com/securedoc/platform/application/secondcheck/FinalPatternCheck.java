@@ -95,6 +95,19 @@ public final class FinalPatternCheck {
         return this;
     }
 
+    /**
+     * W10 cause 1 (round 20261214-150239): with {@code securedoc.detection.other-label-beats-shape.enabled} on, detection
+     * lets an SSN-shaped business reference go ({@code BusinessLabelHolds}), and this check, reading the same rule on
+     * the finished page, held it again: as proposed it was covered as an SSN. On: the same values are let go here, by
+     * the same test (an own SSN label beside it, or the same digits held elsewhere on the pages read, still hold).
+     */
+    private boolean businessNumbersLetGo;
+
+    public FinalPatternCheck withOtherLabelBeatsShape(boolean on) {
+        this.businessNumbersLetGo = on;
+        return this;
+    }
+
     private Set<String> ownValuesOf(TenantId tenantId, DocumentId documentId) {
         if (ownValues == null) return Set.of();
         try {
@@ -653,7 +666,22 @@ public final class FinalPatternCheck {
         List<Held> held = new ArrayList<>();
         List<SensitiveDataDetectionPort.DetectedEntity> found = inputs.isEmpty() ? List.of()
                 : patterns.detect(inputs).entities();
+        Set<SensitiveDataDetectionPort.DetectedEntity> business = businessNumbersLetGo && !found.isEmpty()
+                ? com.securedoc.platform.application.detection.service.BusinessLabelHolds.businessNumbers(found, byNumber,
+                        java.time.LocalDate.now(java.time.ZoneOffset.UTC))
+                : Set.of();
+        if (!business.isEmpty()) {
+            log.info("FINAL_CHECK_BUSINESS_NUMBERS_LET_GO count={}", business.size());
+            if (DebugTrace.on()) {
+                for (SensitiveDataDetectionPort.DetectedEntity b : business) {
+                    DebugTrace.record(b.pageNumber(), "finalCheck.dropped.businessNumber", DebugTrace.data("kind",
+                            b.entityType(), "at", "[" + b.startOffset() + "," + b.endOffset() + "]", "labelWords",
+                            b.labelWords()));
+                }
+            }
+        }
         for (SensitiveDataDetectionPort.DetectedEntity hit : found) {
+            if (business.contains(hit)) continue;
             EntityType type = type(hit.entityType());
             if (type == null || !searched.contains(type) || !CODES.containsKey(type)) continue;
             // E4: a labelled last four is a value only where the entity treats it as one (as in detection).
