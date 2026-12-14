@@ -120,7 +120,7 @@ public final class FinalPatternCheck {
      * W10 cause 4 (round 20261214-150239, ts1w-13's credit application; design chat 11:27): a label at the foot of the
      * page before may own the first number of a page (task 0167), when no value of its kind follows it there. On the
      * finished page before, the value it had is covered and gone, so the label looks free and crossed to a ZIP code on
-     * the next page. On ({@code securedoc.redaction.final-check-page-before-original.enabled}, default off): for a page
+     * the next page. On ({@code securedoc.detection.spent-label.enabled}, default off): for a page
      * where this check holds something, the page before is read as the original (before the covers), so a label whose
      * value was there is spent; an unspent label still crosses as before. The original unreadable: as before.
      */

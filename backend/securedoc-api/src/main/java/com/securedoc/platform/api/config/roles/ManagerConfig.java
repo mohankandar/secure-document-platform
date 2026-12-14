@@ -69,10 +69,10 @@ public class ManagerConfig {
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.OTHER_LABEL_BEATS_SHAPE_VALUE)
             boolean otherLabelBeatsShape,
-            // W10 cause 4: the final check reads the page before as the original (default off).
+            // Spent labels (design chat 11:52): the final check reads the page before as the original (default off).
             @org.springframework.beans.factory.annotation.Value(
-                    com.securedoc.platform.application.settings.DetectionSettings.FINAL_CHECK_PAGE_BEFORE_ORIGINAL_VALUE)
-            boolean finalCheckPageBeforeOriginal,
+                    com.securedoc.platform.application.settings.DetectionSettings.SPENT_LABEL_VALUE)
+            boolean spentLabel,
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.EVIDENCE_RECORD_VALUE) boolean evidenceRecord,
             @org.springframework.beans.factory.annotation.Value(
@@ -140,7 +140,7 @@ public class ManagerConfig {
                         // Task 0147 (D14, D15): the case's own field values are never a value left behind.
                         .withOwnCaseValues(caseOwnValues)
                         .withOtherLabelBeatsShape(otherLabelBeatsShape)
-                        .withPageBeforeFromOriginal(finalCheckPageBeforeOriginal)
+                        .withPageBeforeFromOriginal(spentLabel)
                         .withVisionOffForTests(finalCheckVisionOff)
                         // Task 0228 (2): a vision item the standard reading has nowhere is placed on the platform's
                         // other reading of the finished page; its holds and rules stay the standard reading's.
