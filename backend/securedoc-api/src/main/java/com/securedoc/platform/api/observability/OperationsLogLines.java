@@ -108,6 +108,10 @@ public class OperationsLogLines {
                 + " dateRole=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.DATE_ROLE, com.securedoc.platform.application.settings.DetectionSettings.DATE_ROLE_DEFAULT))
                 // Task 0325: a date of birth takes its label only from its own place (default off).
                 + " dateOfBirthPlace=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.DATE_OF_BIRTH_PLACE, com.securedoc.platform.application.settings.DetectionSettings.DATE_OF_BIRTH_PLACE_DEFAULT))
+                // Task 0344: card and routing numbers proven by their checksum in vision's reading (default off).
+                + " checksumRun=" + onOff(environment.getProperty(
+                        com.securedoc.platform.application.settings.DetectionSettings.CHECKSUM_RUN,
+                        com.securedoc.platform.application.settings.DetectionSettings.CHECKSUM_RUN_DEFAULT))
                 // Task 0317: the rules read their kind facts from the kinds list; the list's version. Task 0334: on by default.
                 + " kindsList=" + onOff(environment.getProperty(com.securedoc.platform.domain.kinds.KindsList.SWITCH,
                         com.securedoc.platform.domain.kinds.KindsList.ON_UNLESS_SET))
@@ -117,6 +121,8 @@ public class OperationsLogLines {
                 + " beforeReviewReading=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.BEFORE_REVIEW_READING, com.securedoc.platform.application.settings.DetectionSettings.BEFORE_REVIEW_READING_DEFAULT))
                 // Task 0328: a turned copy of a covered value is covered too (default off).
                 + " turnedLineCopies=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.TURNED_LINE_COPIES, com.securedoc.platform.application.settings.DetectionSettings.TURNED_LINE_COPIES_DEFAULT))
+                // Task 0390: the zone's number field counts as covered only where a cover holds it (default off).
+                + " zoneRowGuard=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.ZONE_ROW_GUARD, com.securedoc.platform.application.settings.DetectionSettings.ZONE_ROW_GUARD_DEFAULT))
                 // Task 0338: test runs only: the vision model kept off the finished file (only under a licence for tests).
                 + " finalCheckVision=" + (Boolean.parseBoolean(environment.getProperty(
                         com.securedoc.platform.application.settings.DetectionSettings.FINAL_CHECK_VISION,
@@ -130,7 +136,18 @@ public class OperationsLogLines {
                 // Task 0302: the zone check reads OCR's filler misreadings back as fillers (default on since task 0327).
                 + " mrzOcrTolerant=" + onOff(environment.getProperty(
                         com.securedoc.platform.application.detection.ownlabel.MrzCheckSetting.OCR_TOLERANT_KEY, com.securedoc.platform.application.detection.ownlabel.MrzCheckSetting.DEFAULT))
+                // Task 0345: the minutes a stage's work may wait with nobody taking it (processing/export).
+                + " stageGateMinutes=" + stageGateMinutes()
                 + switches(); // 0269a and the reading switches, last
+    }
+
+    private String stageGateMinutes() {
+        try {
+            return com.securedoc.platform.api.processing.StageWorkCheck.describe(
+                    com.securedoc.platform.api.processing.StageWorkCheck.limits(environment));
+        } catch (IllegalStateException wrong) {
+            return "refused";
+        }
     }
 
     private static String kindsListVersion() {

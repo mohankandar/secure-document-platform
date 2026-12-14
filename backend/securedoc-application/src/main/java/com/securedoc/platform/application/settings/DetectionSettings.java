@@ -32,6 +32,11 @@ public final class DetectionSettings {
     public static final String DATE_OF_BIRTH_PLACE_VALUE =
             "${" + DATE_OF_BIRTH_PLACE + ":" + DATE_OF_BIRTH_PLACE_DEFAULT + "}";
 
+    /** Task 0344: card and routing numbers proven by their checksum in vision's reading. */
+    public static final String CHECKSUM_RUN = "securedoc.detection.checksum-run.enabled";
+    public static final String CHECKSUM_RUN_DEFAULT = "false";
+    public static final String CHECKSUM_RUN_VALUE = "${" + CHECKSUM_RUN + ":" + CHECKSUM_RUN_DEFAULT + "}";
+
     /** Task 0318: every finding carries its evidence record. */
     public static final String EVIDENCE_RECORD = "securedoc.detection.evidence-record.enabled";
     public static final String EVIDENCE_RECORD_DEFAULT = "false";
@@ -63,6 +68,14 @@ public final class DetectionSettings {
     public static final String TURNED_LINE_COPIES_DEFAULT = "false";
     public static final String TURNED_LINE_COPIES_VALUE =
             "${" + TURNED_LINE_COPIES + ":" + TURNED_LINE_COPIES_DEFAULT + "}";
+
+    /**
+     * Task 0390: in a confirmed machine-readable zone, the document-number field counts as covered only where a cover
+     * really holds it (its kind on); with that kind off, the final check reads it as the zone's own position (0323).
+     */
+    public static final String ZONE_ROW_GUARD = "securedoc.redaction.zone-row-guard.enabled";
+    public static final String ZONE_ROW_GUARD_DEFAULT = "false";
+    public static final String ZONE_ROW_GUARD_VALUE = "${" + ZONE_ROW_GUARD + ":" + ZONE_ROW_GUARD_DEFAULT + "}";
 
     /** Task 0300: turned text read as words, in detection and in the verification of the redacted copy. */
     public static final String TURNED_TEXT = "securedoc.reading.turned-text.enabled";

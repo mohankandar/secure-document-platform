@@ -62,6 +62,27 @@ class OwnCheckNoticesTest {
     }
 
     /**
+     * Task 0345: a stage with work waiting and nobody taking it (or a worker of it dead) is told by the server that sees
+     * it: critical, at once (the check has waited its own minutes), again every 4 hours, and Recovered when it ends.
+     */
+    @Test
+    void aStageNotTakingWorkIsToldAtOnceAndEndsWithRecovered() {
+        assertEquals(List.of("system.stage-not-taking-work|server-1"), told("stage-work", CheckState.DOWN));
+        assertEquals(List.of(), told("stage-work", CheckState.WORKING));
+        StoredNotices notices = notices(mock(DependencyStatus.class));
+        assertTrue(notices.mine(LexaVaultEvents.STAGE_NOT_TAKING_WORK,
+                com.documentplatform.notifications.RecordIdentifier.of("server-1")));
+        assertFalse(notices.mine(LexaVaultEvents.STAGE_NOT_TAKING_WORK,
+                com.documentplatform.notifications.RecordIdentifier.of("server-2")), "each server clears its own");
+        assertTrue(LexaVaultEvents.OPERATIONAL.contains(LexaVaultEvents.STAGE_NOT_TAKING_WORK), "raised and Recovered");
+        var type = LexaVaultEvents.catalogue().require(LexaVaultEvents.STAGE_NOT_TAKING_WORK);
+        assertTrue(type.critical(), "can't be switched off");
+        assertTrue(type.continuous());
+        assertEquals("Work waiting, nobody taking it", type.name());
+        assertEquals(0, type.defaults().conditionTiming().alertAfter().toMinutes());
+    }
+
+    /**
      * Task 0263 (owner 6 Dec 18:14): the Python reader down is told by the server that sees it, like the AI model down:
      * critical, after 2 minutes, again every 4 hours, and once when it ends.
      */

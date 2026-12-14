@@ -71,6 +71,7 @@ final class TechnicalFailureTaxonomy {
             case "PROCESSING_LICENSE_DENIED" -> "The tenant licence does not allow document processing, so the case was stopped. Check the licence, then retry.";
             case "REDACTION_VALUE_IN_OUTPUT_TEXT" -> "The final check found a value that was redacted in the text of the output, so the document was stopped and not delivered (LV-RED-005). Nothing about the value is recorded. Check the redacted pages, or turn searchable redacted pages off for the entity, then retry.";
             case "REDACTION_VALUE_LEFT_ON_CHECKED_PAGE" -> "The final check still found a value on a page a person had finished, so the document was stopped and not delivered (LV-RED-002). Nothing about the value is recorded. The pages are named in the audit trail (final check).";
+            case "REDACTION_TEST_MARK_NOT_VERIFIED" -> "Under a licence for tests, the test mark stamped on the finished copy changed more than the mark itself, so the document was stopped and not delivered (LV-RED-006). Retry; if it stops again, give Support the reference number.";
             case "REDACTION_LOCATION_MISSING" -> "A confirmed finding has no location on the page, so it could not be covered. Locate or dismiss the finding.";
             case "REDACTION_SOURCE_PAGES_UNKNOWN", "REDACTION_PAGE_COUNT_MISMATCH", "REDACTION_TARGETS_NOT_APPLIED",
                  "REDACTION_OUTPUT_EMPTY", "REDACTION_TEXT_LAYER_REMAINS", "REDACTION_ANNOTATIONS_REMAIN",
