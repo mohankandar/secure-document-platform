@@ -60,6 +60,18 @@ final class ElasticWorkers {
         return busy.get();
     }
 
+    /**
+     * Task 0345: of the workers up to the number, those whose thread still runs. Fewer than {@link #number} means a
+     * worker died (task 0336 found two dead of a failure before their turn's try): the stage takes less work, or none.
+     */
+    synchronized int alive() {
+        int live = 0;
+        for (int i = 0; i < Math.min(number, threads.size()); i++) {
+            if (threads.get(i).isAlive()) live++;
+        }
+        return live;
+    }
+
     /** Task 0192: workers above the number that wait before their next look; none of them can claim a job. */
     synchronized int parked() {
         return parked;

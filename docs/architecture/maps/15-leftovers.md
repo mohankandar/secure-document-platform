@@ -114,6 +114,7 @@ This map collects the 103 main files that no other area map named. They fall in 
 | Changelog (master line) | Creates / changes | Still used? |
 |---|---|---|
 | `CL/007-audit-tenant-time-index.xml` (master :14) | index `audit_records(tenant_id, occurred_at desc)` `:8-13` | table IN USE (12:37) |
+| `CL/125-audit-manual-fallback-index.xml` (master :16) | partial index `audit_records(tenant_id, resource_id)` for the reports' "finished by hand" check `:15-26` (task 0349) | IN USE |
 | `CL/011-dashboard-reporting-indexes.xml` (:19) | indexes on `document_packages` `:7-17`; index on `business_record_identifiers` `:19-24`; table `dashboard_column_settings` `:26-44` | `document_packages`, `dashboard_column_settings` IN USE (12:94); `business_record_identifiers` dropped by `CL/066` (12:120) |
 | `CL/012-ssn-last-four-policy.xml` (:20) | `tenant_redaction_policies.mask_ssn_last_four` default true `:8-14` | IN USE: read into the AI prompt `backend/securedoc-ai/.../SensitiveContentPromptBuilder.java:85,127` |
 | `CL/019-primary-business-identifier-resolution.xml` (:39) | drops tenant-wide uniqueness, adds primary-only trigger functions `:11-115` | tables dropped and functions dropped by `CL/066-case-fields.xml:142-143`; history only |

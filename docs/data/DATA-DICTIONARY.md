@@ -255,6 +255,7 @@ The audit trail: one row per action a person or machine took, with its outcome, 
 - Primary key: `id`
 - Indexes:
   - `idx_audit_records_correlation_id`: `btree (correlation_id)`
+  - `idx_audit_records_manual_fallback_case`: `btree (tenant_id, resource_id) WHERE (((action)::text = 'BUSINESS_MANUAL_FALLBACK_SUBMITTED'::text) AND ((outcome)::text = 'SUCCESS'::text) AND ((resource_type)::text = 'DocumentPackage'::text))`
   - `idx_audit_records_tenant_id`: `btree (tenant_id)`
   - `idx_audit_records_tenant_occurred`: `btree (tenant_id, occurred_at DESC)`
 

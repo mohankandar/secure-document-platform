@@ -12,6 +12,8 @@
     <include file="db/changelog/005-review-tasks-table.xml"/>
     <include file="db/changelog/006-vault-access-tables.xml"/>
     <include file="db/changelog/007-audit-tenant-time-index.xml"/>
+    <!-- Task 0349: the reports' "finished by hand" index on audit_records; beside 007, not at the end (see the file). -->
+    <include file="db/changelog/125-audit-manual-fallback-index.xml"/>
 
     <include file="db/changelog/008-business-record-intake.xml"/>
     <include file="db/changelog/009-business-admin-configuration.xml"/>

@@ -43,6 +43,8 @@ public class StageJobWorkers {
     private boolean stopped;
     private final ProcessingCapacity capacity;
     private final List<ElasticWorkers> workers = new ArrayList<>();
+    /** Task 0345: each stage's pool, for its live and set workers. */
+    private final java.util.Map<PipelineStage, ElasticWorkers> pools = new java.util.EnumMap<>(PipelineStage.class);
     private ScheduledExecutorService timers;
     /** Task 0060: nothing is claimed while no work may be taken (after a restore, before the erase replay). */
     private WorkGate workGate = WorkGate.open();
@@ -95,8 +97,20 @@ public class StageJobWorkers {
         ElasticWorkers pool = new ElasticWorkers("stage-" + name, nodeId + "/" + name, instance,
                 service.settings().pollInterval().toMillis(), (owner, started) -> turn(stage, owner, started));
         workers.add(pool);
+        synchronized (pools) {
+            pools.put(stage, pool);
+        }
         if (capacity == null) pool.set(count);
         else capacity.drive(stage, pool);
+    }
+
+    /** Task 0345: this server's workers per stage: the number set and the threads of those still alive. */
+    public java.util.Map<PipelineStage, StageWorkCount> workerCounts() {
+        java.util.Map<PipelineStage, StageWorkCount> out = new java.util.EnumMap<>(PipelineStage.class);
+        synchronized (pools) {
+            pools.forEach((stage, pool) -> out.put(stage, new StageWorkCount(pool.number(), pool.alive())));
+        }
+        return out;
     }
 
     @PreDestroy

@@ -359,7 +359,9 @@ class PageReplayTool {
                                 .withTurnedText(turnedText),
                         new com.securedoc.platform.infrastructure.checksum.Sha256ChecksumAdapter(), event -> { },
                         new AuditService(record -> { }), new Policies(), reading)
-                        .withNonProductionMark(() -> marked).withFinalCheck(check).withFindReading(findReading)
+                        .withNonProductionMark(() -> marked)
+                        .withTestMark(new com.securedoc.platform.infrastructure.redaction.PdfBoxTestMark())
+                        .withFinalCheck(check).withFindReading(findReading)
                         .execute(com.securedoc.platform.application.redaction.command.RedactDocumentCommand.of(
                                 document.id(), pkg.id(), tenantId, CorrelationId.generate()));
         // Everything waiting was decided above, so what still waits is what the check held.
