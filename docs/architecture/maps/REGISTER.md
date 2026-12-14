@@ -3359,3 +3359,13 @@ Every suspect id from the maps and every review id is either in an entry above o
 - Cause and fix: the final check held the item with the model's own box, which may start left of the label or run on over a neighbouring value; confirmed, the whole box is covered. The held box is now cut back at its left and right edges past label words and, for an item with real characters, past confidently read words that share nothing with them (`OcrLabelBinding.heldBoxCut`, `SecondCheck.heldBox`); never into the value, never smaller than it (fail closed).
 - Proof: report 0265 (`Task0265HeldBoxCutTest` 4, 2 red on the old code).
 
+
+### LV-327
+
+**A card printed again sideways in the margin, read there with one digit wrong, stopped the case at the output check in every round (ts1w-13, LV-RED-005)**
+
+- Severity: high (a case stopped every round; batch 1's blocker; no leak: the output check stops it). Status: FIXED behind a switch (0380), off until its trial. Area: 01 detection (copies of a found value).
+- Sources: the near-card PoC (`queue/docs/0348-poc/nearcard-result.md`), A's 0389 (`queue/docs/0389-ts1w13.md`), the design chat 13 Dec 21:36.
+- Cause: the detection reading read the margin copy with one digit wrong and a colon, so the exact-copy rule (0298) never matched it; the output check's own reading read it right and found the card's digits in the output.
+- Fix: behind `securedoc.detection.near-card-copy.enabled`, a run of digits on the page with a proven card's digit count and exactly one digit different is that card, covered with it (`NearCardCopies`).
+- Proof: report 0380 (`NearCardCopiesTest` 9, `NearCardCopiesDetectionTest` 2, the switch-on one red without the call).

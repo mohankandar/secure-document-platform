@@ -100,6 +100,8 @@ public class OperationsLogLines {
                 + " spacedLicence=" + (Boolean.parseBoolean(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.SPACED_LICENCE, com.securedoc.platform.application.settings.DetectionSettings.SPACED_LICENCE_DEFAULT)) ? "on" : "off")
                 // Task 0298: every other copy of a found value is covered with it (default off).
                 + " sameValue=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.SAME_VALUE, com.securedoc.platform.application.settings.DetectionSettings.SAME_VALUE_DEFAULT))
+                // Task 0380: a near copy of a proven card on its page is covered with it (default off).
+                + " nearCardCopy=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.NEAR_CARD_COPY, com.securedoc.platform.application.settings.DetectionSettings.NEAR_CARD_COPY_DEFAULT))
                 // Task 0291: the machine-readable zone check (default on since task 0327).
                 + " mrzCheck=" + onOff(environment.getProperty(com.securedoc.platform.application.detection.ownlabel.MrzCheckSetting.KEY,
                         com.securedoc.platform.application.detection.ownlabel.MrzCheckSetting.DEFAULT))

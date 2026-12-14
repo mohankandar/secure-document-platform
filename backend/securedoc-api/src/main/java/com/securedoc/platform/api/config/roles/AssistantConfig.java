@@ -383,6 +383,8 @@ public class AssistantConfig {
                     com.securedoc.platform.application.settings.DetectionSettings.EVIDENCE_RECORD_VALUE) boolean evidenceRecord,
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.SAME_VALUE_VALUE) boolean sameValueCopies,
+            @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.settings.DetectionSettings.NEAR_CARD_COPY_VALUE) boolean nearCardCopies,
             // Task 0295 (R3): the context layer's confirm step (default off; named on STARTUP_SETTINGS).
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.CONTEXT_LAYER_VALUE) boolean contextLayer,
@@ -412,6 +414,8 @@ public class AssistantConfig {
                         Math.max(0, emptyAnswerLongPage)))
                 // Task 0298: every other copy of a found value (same letters and digits) is covered with it.
                 .withSameValueCopies(sameValueCopies)
+                // Task 0380: a run of digits one digit from a proven card on its page is covered with it (default off).
+                .withNearCardCopies(nearCardCopies)
                 // Task 0130 (owner decision 6): the case's own field values; a Sensitive one is never opened here.
                 .withOwnCaseValues((tenantId, packageId) -> packageRepository.findByIdAndTenantId(packageId, tenantId)
                         .flatMap(com.securedoc.platform.domain.document.DocumentPackage::businessRecordId)
