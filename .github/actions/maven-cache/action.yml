@@ -1,7 +1,8 @@
 # PR #81 (14 Dec, design chat 00:00 (b)): one Maven cache for every CI job, so a fresh runner asks Maven Central for
 # little. Central answers GitHub's runners with 429 at busy times, and a release asked for then can fail a whole job.
 #
-# mode: restore, at the start of a job: the newest cache for these poms, else the newest of any poms.
+# mode: restore, at the start of a job: the newest cache for these poms, else the newest of any poms, else (first run)
+# the cache setup-java's own `cache: maven` left.
 # mode: save, at the end of a job (if: ${{ !cancelled() }}): only when the job added files, under a key of its own, so
 # the jobs' downloads add up from run to run. Maven's "missing" markers are dropped first, so an answer Central gave
 # under its 429s (kept as "not found") is never cached.
@@ -22,9 +23,11 @@ runs:
         restore-keys: |
           m2-${{ runner.os }}-${{ hashFiles('**/pom.xml') }}-
           m2-${{ runner.os }}-
+          setup-java-${{ runner.os }}-
     - if: inputs.mode == 'restore'
       shell: bash
       run: |
+        mkdir -p ~/.m2/repository
         n=$(find ~/.m2/repository -type f 2>/dev/null | wc -l)
         echo "M2_FILES_AT_START=$n" >> "$GITHUB_ENV"
         echo "Maven cache: $n files at the start"
@@ -32,6 +35,7 @@ runs:
       id: grew
       shell: bash
       run: |
+        mkdir -p ~/.m2/repository
         find ~/.m2/repository \( -name '*.lastUpdated' -o -name 'resolver-status.properties' \) -type f -delete 2>/dev/null || true
         n=$(find ~/.m2/repository -type f 2>/dev/null | wc -l)
         echo "Maven cache: ${M2_FILES_AT_START:-0} files at the start, $n now"
