@@ -891,6 +891,13 @@ public final class OwnLabelRule {
         return kept.isEmpty() ? null : String.join(" ", kept);
     }
 
+    /** W10 (ts1w-33): {@code securedoc.detection.washington-licence.enabled}, default off; see {@link #shapeOf}. */
+    private static volatile boolean washingtonLicence;
+
+    public static void washingtonLicence(boolean on) {
+        washingtonLicence = on;
+    }
+
     // ---------------------------------------------------------------------------------------------------- the shape
 
     /** The shape of {@code valueText} for {@code kind}; {@link ValueShape#NONE} for a kind with no shape check. */
@@ -932,7 +939,7 @@ public final class OwnLabelRule {
             case DRIVERS_LICENSE_NUMBER -> {
                 // W10 (ts1w-33, round 20261214-162642): a Washington licence (3 digits, up to 9 letters) is a licence
                 // here too, as in ValueShapes: the AI's proposal under its label was held SHAPE_NOT_VALID.
-                if (com.securedoc.platform.application.detection.service.ValueShapes.washingtonLicence(t)) {
+                if (washingtonLicence && com.securedoc.platform.application.detection.service.ValueShapes.washingtonLicence(t)) {
                     yield ValueShape.VALID;
                 }
                 String compact = t.replaceAll("[^A-Za-z0-9]", "");

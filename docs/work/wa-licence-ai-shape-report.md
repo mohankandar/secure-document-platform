@@ -14,16 +14,19 @@ outcome PERSON with reason SHAPE_NOT_VALID, and the merge kept that person.
 ## Change
 
 `OwnLabelRule.shapeOf` for DRIVERS_LICENSE_NUMBER: a value of the Washington form (`ValueShapes.washingtonLicence`)
-is VALID. Both paths now share one shape test. There is no switch: this completes the Washington fix, which had none.
+is VALID, so both paths share one shape test. Design chat 12:28: behind a switch, `securedoc.detection.washington-licence.enabled`
+(default off; STARTUP_SETTINGS `washingtonLicence=`; set by `SensitiveDataDetectionService.withWashingtonLicence`). It
+switches only this shape test; the reader's path from d10723eb is unchanged.
 
 ## Proof
 
-- `WashingtonLicenceShapeTest` (application, 3): both forms are VALID; a word of letters, and a value one letter short
+- `WashingtonLicenceShapeTest` (application, 4; the switch on, and one test off: as before, NONE and PERSON): both forms are VALID; a word of letters, and a value one letter short
   of the form, stay NONE; under its own label, the licence is covered. Without the change, 2 of the 3 fail. My first
   fixture for the padded form put the `*` in the wrong place (the form pads the last name only) and failed; the fixture
   was corrected, the test was not loosened.
 - Targeted: `mvn -o -q -Pdev-build -pl securedoc-infrastructure -am test "-Dtest=WashingtonLicence*Test,OwnLabelRule*Test,Task0193OneDigitOffTest,Task0177IdCardLabelsTest,Task0188NoOverRedactionTest,*Licen*Test,SensitiveCandidatePlausibilityPolicyTest" -Dsurefire.failIfNoSpecifiedTests=false`:
-  application 92, infrastructure 12, 0 failures. The full suite runs on GitHub's CI (STANDING-RULES §5: no full Maven
+  application 92, infrastructure 12, 0 failures. With the switch: `-Dtest=WashingtonLicence*Test,TaskC3DetectionSettingsTest,OwnLabelRule*Test,*Licen*Test` -pl securedoc-api -am:
+  application 93, infrastructure 12, API 26, 0 failures (`TaskC3DetectionSettingsTest` counts 32). The full suite runs on GitHub's CI (STANDING-RULES §5: no full Maven
   beside a GPU run).
 - Replay over every trace (local rounds and the Lambda chain): every value of the Washington form in a licence step
   (AI proposal, rejected AI finding, finding, own-label proposal, rules decision) is a true value of the key; none is a

@@ -73,6 +73,11 @@ public final class DetectionSettings {
     public static final String CARD_ROW_DATE_DEFAULT = "false";
     public static final String CARD_ROW_DATE_VALUE = "${" + CARD_ROW_DATE + ":" + CARD_ROW_DATE_DEFAULT + "}";
 
+    /** W10 (ts1w-33): the own-label rule's shape test takes a Washington licence's form (the AI's proposals of it). */
+    public static final String WASHINGTON_LICENCE = "securedoc.detection.washington-licence.enabled";
+    public static final String WASHINGTON_LICENCE_DEFAULT = "false";
+    public static final String WASHINGTON_LICENCE_VALUE = "${" + WASHINGTON_LICENCE + ":" + WASHINGTON_LICENCE_DEFAULT + "}";
+
     /** Task 0313 (b): a date's role decides its kind. */
     public static final String DATE_ROLE = "securedoc.detection.date-role.enabled";
     public static final String DATE_ROLE_DEFAULT = "false";
