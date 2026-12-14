@@ -97,6 +97,14 @@ class Task0390ZoneRowGuardTest {
     }
 
     @Test
+    void passportsOnANumberNotFoundAsTextIsStillHeld() {
+        // C's review (22:53): with the kind on, the redaction service always marks the number (numberCovered), also
+        // when no text finding reached it; the final check then holds the readable row start as before.
+        assertFalse(read(item(rowStart(), WIDE), covers("", false), passportsOn(), "").isEmpty(),
+                "passports on, number readable and marked: held");
+    }
+
+    @Test
     void personalDataHoldingADigitIsStillHeld() {
         String personal = "123456789";
         String reach = zone(personal)[1].substring(20, 40);
@@ -162,6 +170,13 @@ class Task0390ZoneRowGuardTest {
     private static TenantRedactionPolicy passportsOff() {
         EnumSet<EntityType> kinds = EnumSet.of(EntityType.SSN, EntityType.DATE_OF_BIRTH, EntityType.DRIVERS_LICENSE_NUMBER,
                 EntityType.NATIONAL_ID_NUMBER);
+        return new TenantRedactionPolicy(TenantId.generate(), kinds, 0.80, ReviewMode.UNCERTAIN_ONLY, true, Instant.now(),
+                true, PageBatchSettings.DEFAULTS, Set.of(), Set.of(), true, new VisionSettings(true, 0.85));
+    }
+
+    private static TenantRedactionPolicy passportsOn() {
+        EnumSet<EntityType> kinds = EnumSet.of(EntityType.SSN, EntityType.DATE_OF_BIRTH, EntityType.DRIVERS_LICENSE_NUMBER,
+                EntityType.NATIONAL_ID_NUMBER, EntityType.PASSPORT_NUMBER);
         return new TenantRedactionPolicy(TenantId.generate(), kinds, 0.80, ReviewMode.UNCERTAIN_ONLY, true, Instant.now(),
                 true, PageBatchSettings.DEFAULTS, Set.of(), Set.of(), true, new VisionSettings(true, 0.85));
     }
