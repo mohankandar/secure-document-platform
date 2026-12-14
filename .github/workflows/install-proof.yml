@@ -34,6 +34,16 @@ concurrency:
   group: install-proof-${{ github.ref }}
   cancel-in-progress: true
 
+# PR #81 (13 Dec): Maven Central answered 429 (too many requests) four times in 30 s and the build stopped on an "absent"
+# spring-boot-dependencies. Maven 3.9 reads MAVEN_ARGS for every mvn call: a 429 or 503 is now tried 6 more times, 10 s
+# further apart each time (about 3.5 minutes in all) before the run fails.
+# The runners carry Maven 3.10 (resolver 2), which reads aether.transport.http.*; Maven 3.9 reads aether.connector.http.*.
+# Both are set, so either version retries (run 49208582017 showed the default 4 attempts with only the 3.9 keys).
+# -U: a release Central once answered "not found" for (under its 429s) is kept as missing in the restored Maven cache, and
+# the build then fails at once without asking again (run 49210527259, maven-install-plugin 3.2.0). -U asks again.
+env:
+  MAVEN_ARGS: -U -Daether.connector.http.retryHandler.count=6 -Daether.connector.http.retryHandler.interval=10000 -Daether.transport.http.retryHandler.count=6 -Daether.transport.http.retryHandler.interval=10000
+
 jobs:
   # Task 0282: the production proof's throwaway key and licences (ProofLicenceFiles). Public files only leave this job.
   licence:
@@ -51,7 +61,9 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-          cache: maven
+      - uses: ./.github/actions/maven-cache # PR #81: one Maven cache for every job (design chat 00:00 (b))
+        with:
+          mode: restore
       - name: Maven settings for GitHub Packages (platform-core)
         env:
           PLATFORM_CORE_READ_TOKEN: ${{ secrets.PLATFORM_CORE_READ_TOKEN }}
@@ -83,6 +95,10 @@ jobs:
           name: proof-licence
           path: ${{ runner.temp }}/proof-licence
           retention-days: 14
+      - uses: ./.github/actions/maven-cache
+        if: ${{ !cancelled() }}
+        with:
+          mode: save
 
   package:
     name: package (${{ matrix.kind }})
@@ -104,7 +120,9 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-          cache: maven
+      - uses: ./.github/actions/maven-cache # PR #81: one Maven cache for every job (design chat 00:00 (b))
+        with:
+          mode: restore
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '22'
@@ -157,6 +175,10 @@ jobs:
           name: lexavault-package-${{ matrix.kind }}
           path: ${{ runner.temp }}/lexavault-package
           retention-days: 14
+      - uses: ./.github/actions/maven-cache
+        if: ${{ !cancelled() }}
+        with:
+          mode: save
 
   # The upgrade step's starting point: the previous build, packaged by this build's package script. A release upgrades from
   # the previous release tag; a monthly or manual run from the latest release tag before it (or the commit before, while
@@ -193,7 +215,9 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-          cache: maven
+      - uses: ./.github/actions/maven-cache # PR #81: one Maven cache for every job (design chat 00:00 (b))
+        with:
+          mode: restore
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '22'
@@ -240,6 +264,10 @@ jobs:
           name: lexavault-previous-package-${{ matrix.kind }}
           path: ${{ runner.temp }}/lexavault-previous-package
           retention-days: 14
+      - uses: ./.github/actions/maven-cache
+        if: ${{ !cancelled() }}
+        with:
+          mode: save
 
   proof:
     name: install proof (${{ matrix.os }}, ${{ matrix.kind }})
@@ -319,7 +347,8 @@ jobs:
           curl -fsSL --retry 3 -o "$zip" "https://releases.hashicorp.com/vault/${VAULT_VERSION}/vault_${VAULT_VERSION}_${os}_amd64.zip"
           echo "${sum}  $zip" | sha256sum -c -
           mkdir -p "$tmp/vault"
-          unzip -q -o "$zip" -d "$tmp/vault"
+          # PR #81 (13 Dec): the windows-2025 image has no unzip any more; 7-Zip as for Keycloak above.
+          if [ "$RUNNER_OS" = Windows ]; then 7z x -y -bd -o"$(cygpath -w "$tmp/vault")" "$(cygpath -w "$zip")" > /dev/null; else unzip -q -o "$zip" -d "$tmp/vault"; fi
           echo "VAULT_BIN=$RUNNER_TEMP/vault/$bin" >> "$GITHUB_ENV"
       # The install guide's "What you need": Tesseract OCR.
       - name: Tesseract OCR (Linux)

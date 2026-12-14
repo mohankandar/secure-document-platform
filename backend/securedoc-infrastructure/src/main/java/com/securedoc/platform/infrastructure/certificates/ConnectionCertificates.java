@@ -146,7 +146,9 @@ public final class ConnectionCertificates implements ClientCertificatePort {
     /** A client presenting this certificate, trusting what the JVM trusts (as the adapters' own client). */
     static HttpClient build(ClientCertificate cert, javax.net.ssl.TrustManager[] trust) {
         try {
-            SSLContext ssl = SSLContext.getInstance("TLS");
+            // PR #81 (Semgrep weak-ssl-context): named explicitly. On JDK 21 a "TLSv1.3" context's client offers TLS 1.3 and
+            // 1.2, as "TLS" did; nothing older.
+            SSLContext ssl = SSLContext.getInstance("TLSv1.3");
             ssl.init(new KeyManager[]{cert.keyManager()}, trust, null);
             return HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).sslContext(ssl).build();
         } catch (GeneralSecurityException e) {
