@@ -16,7 +16,9 @@ class Task0218ReadingScopeTest {
     @Test
     void thePlatformsReadingForTheStepsThatFindValues_standardForTheRest() {
         for (PipelineStage stage : PipelineStage.values()) {
-            boolean finds = stage == PipelineStage.TEXT || stage == PipelineStage.FIND || stage == PipelineStage.VISION;
+            // Task 0336 (design chat 13 Dec 10:18): the clerk reads with the search's reading, one reader for both.
+            boolean finds = stage == PipelineStage.TEXT || stage == PipelineStage.FIND || stage == PipelineStage.VISION
+                    || stage == PipelineStage.CLERK;
             assertEquals(finds ? ReadingEngine.PYTHON : ReadingEngine.STANDARD,
                     StagedProcessingService.readingFor(stage, ReadingEngine.PYTHON), stage.name());
             assertEquals(ReadingEngine.STANDARD, StagedProcessingService.readingFor(stage, ReadingEngine.STANDARD));

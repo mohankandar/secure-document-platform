@@ -103,6 +103,11 @@ public class OperationsLogLines {
                 // Task 0291: the machine-readable zone check (default on since task 0327).
                 + " mrzCheck=" + onOff(environment.getProperty(com.securedoc.platform.application.detection.ownlabel.MrzCheckSetting.KEY,
                         com.securedoc.platform.application.detection.ownlabel.MrzCheckSetting.DEFAULT))
+                // Task 0336: the clerk on the items for a person, and its question's profile (default off, internal).
+                + " clerk=" + onOff(environment.getProperty(
+                        com.securedoc.platform.application.settings.DetectionSettings.CLERK,
+                        com.securedoc.platform.application.settings.DetectionSettings.CLERK_DEFAULT))
+                + " clerkProfile=" + com.securedoc.platform.application.port.out.ClerkPort.PROFILE
                 // Task 0313: a business's own number beats the SSN shape (a); a date's role decides its kind (b). Default off.
                 + " otherLabelBeatsShape=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.OTHER_LABEL_BEATS_SHAPE, com.securedoc.platform.application.settings.DetectionSettings.OTHER_LABEL_BEATS_SHAPE_DEFAULT))
                 + " dateRole=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.DATE_ROLE, com.securedoc.platform.application.settings.DetectionSettings.DATE_ROLE_DEFAULT))

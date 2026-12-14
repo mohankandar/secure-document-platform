@@ -52,6 +52,10 @@ public final class DetectionSettings {
     public static final String DL_LETTER_FORMATS = "securedoc.detection.dl-letter-formats.enabled";
     public static final String DL_LETTER_FORMATS_DEFAULT = "false";
     public static final String DL_LETTER_FORMATS_VALUE = "${" + DL_LETTER_FORMATS + ":" + DL_LETTER_FORMATS_DEFAULT + "}";
+    /** Task 0336: the clerk on the items for a person (a real choice until proven; internal, off by default). */
+    public static final String CLERK = "securedoc.detection.clerk.enabled";
+    public static final String CLERK_DEFAULT = "false";
+    public static final String CLERK_VALUE = "${" + CLERK + ":" + CLERK_DEFAULT + "}";
 
     /** Task 0318: every finding carries its evidence record. */
     public static final String EVIDENCE_RECORD = "securedoc.detection.evidence-record.enabled";

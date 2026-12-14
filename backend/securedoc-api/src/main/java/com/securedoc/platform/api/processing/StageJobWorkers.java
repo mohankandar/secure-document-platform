@@ -62,6 +62,19 @@ public class StageJobWorkers {
     public StageJobWorkers(StagedProcessingService service,
                            @Value("${securedoc.logging.node-id:unknown}") String nodeId,
                            ProcessingCapacity capacity) {
+        this(service, nodeId, capacity, CLERK_WORKERS);
+    }
+
+    /**
+     * Task 0336: the clerk's workers while the clerk is on; the AI request limit bounds what they ask at once. With the
+     * clerk off one worker still runs (C's review 13 Dec, item 1): a CLERK job queued while it was on, or by a server
+     * with it on, is finished CLERK_OFF (its items stay with a person), so the case's gate never waits forever.
+     */
+    static final int CLERK_WORKERS = 2;
+    private final int clerkWorkers;
+
+    StageJobWorkers(StagedProcessingService service, String nodeId, ProcessingCapacity capacity, int clerkWorkers) {
+        this.clerkWorkers = Math.max(1, clerkWorkers);
         this.capacity = capacity;
         this.service = service;
         this.nodeId = nodeId == null || nodeId.isBlank() ? "unknown" : nodeId.trim();
@@ -84,6 +97,7 @@ public class StageJobWorkers {
         submit(PipelineStage.TEXT, settings.textWorkers(), instance);
         submit(PipelineStage.FIND, settings.findWorkers(), instance);
         submit(PipelineStage.VISION, settings.visionWorkers(), instance);
+        submitFixed(PipelineStage.CLERK, service.clerkOn() ? clerkWorkers : 1, instance);
         submit(PipelineStage.REDACT, settings.redactWorkers(), instance);
         long every = settings.pollInterval().toMillis();
         timers.scheduleWithFixedDelay(this::sweep, every, every, TimeUnit.MILLISECONDS);
@@ -113,6 +127,21 @@ public class StageJobWorkers {
         return out;
     }
 
+    /**
+     * Task 0336: a pool of a fixed size, not driven by the capacity (the clerk is off by default and internal). It is
+     * in {@link #workerCounts} too (0345), so dead clerk workers are reported as any stage's (C's review 13 Dec, item 3).
+     */
+    private void submitFixed(PipelineStage stage, int count, String instance) {
+        String name = stage.name().toLowerCase(java.util.Locale.ROOT);
+        ElasticWorkers pool = new ElasticWorkers("stage-" + name, nodeId + "/" + name, instance,
+                service.settings().pollInterval().toMillis(), (owner, started) -> turn(stage, owner, started, false));
+        workers.add(pool);
+        synchronized (pools) {
+            pools.put(stage, pool);
+        }
+        pool.set(count);
+    }
+
     @PreDestroy
     public void stop() {
         // The timers first, so an open check is interrupted; then its lock is waited for (or it saw "stopped").
@@ -125,9 +154,21 @@ public class StageJobWorkers {
     }
 
     private boolean turn(PipelineStage stage, String owner, Runnable started) {
+        return turn(stage, owner, started, true);
+    }
+
+    /**
+     * One look for a job. {@code driven}: the stage's pool follows the capacity (Bulk turns included). Task 0336 fix: a
+     * fixed pool (the clerk's) never asks the capacity, which has no number for it, and claims as without a capacity
+     * (its jobs are never Bulk). The Bulk turn is asked inside the try, so a failure there is logged and the worker
+     * looks again, never dies (it killed both clerk workers in proof round 20261212-203101).
+     */
+    private boolean turn(PipelineStage stage, String owner, Runnable started, boolean driven) {
         if (!workGate.mayTakeWork()) return false;
-        java.util.Set<String> bulk = capacity == null ? java.util.Set.of() : capacity.bulkTurn(stage);
+        ProcessingCapacity capacity = driven ? this.capacity : null;
+        java.util.Set<String> bulk = java.util.Set.of();
         try {
+            if (capacity != null) bulk = capacity.bulkTurn(stage);
             Optional<PipelineJob> job = capacity == null ? service.claimNext(stage, owner) : service.claimNext(stage, owner, bulk);
             if (job.isEmpty()) return false;
             if (job.get().priority() != PipelinePriority.BULK) {
