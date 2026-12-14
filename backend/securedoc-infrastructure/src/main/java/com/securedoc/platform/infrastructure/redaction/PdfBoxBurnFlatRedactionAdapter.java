@@ -31,6 +31,7 @@ import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -85,6 +86,20 @@ public class PdfBoxBurnFlatRedactionAdapter implements PdfRedactionPort {
     @Autowired
     public PdfBoxBurnFlatRedactionAdapter(OcrPort ocr) {
         this.ocr = Objects.requireNonNull(ocr);
+    }
+
+    /** W10 (3b): {@code securedoc.redaction.burn-turned-words.enabled}, default off. */
+    private boolean burnTurnedWords;
+
+    /**
+     * W10 (3b, design chat 14 Dec 12:28 (b)): the hidden text writes a turned OCR word turned ({@link #turnedWords}), so
+     * the finished page's text matches its picture and the turned-text reading (tasks 0300, 0324) works on scans too.
+     */
+    @Autowired
+    public void burnTurnedWords(
+            @org.springframework.beans.factory.annotation.Value(com.securedoc.platform.application.settings.DetectionSettings.BURN_TURNED_WORDS_VALUE)
+            boolean on) {
+        this.burnTurnedWords = on;
     }
 
     @Override
@@ -298,17 +313,25 @@ public class PdfBoxBurnFlatRedactionAdapter implements PdfRedactionPort {
      * "image plus hidden text" page, so the page can be searched and copied. Each word is sized to its OCR box.
      * Characters the standard font cannot encode are left out; a word with none left is skipped.
      */
-    private void addInvisibleText(PDDocument doc, PDPage page, OcrPort.OcrPageOutput ocrOutput) throws IOException {
+    void addInvisibleText(PDDocument doc, PDPage page, OcrPort.OcrPageOutput ocrOutput) throws IOException {
         if (ocrOutput.spans().isEmpty()) return;
         PDType1Font font = new PDType1Font(Standard14Fonts.FontName.HELVETICA);
         float pageWidth = page.getMediaBox().getWidth();
         float pageHeight = page.getMediaBox().getHeight();
         String text = ocrOutput.text();
+        java.util.Map<OcrPort.OcrTextSpan, Boolean> turned = burnTurnedWords
+                ? turnedWords(ocrOutput, pageWidth, pageHeight) : java.util.Map.of();
         try (PDPageContentStream cs = new PDPageContentStream(doc, page, PDPageContentStream.AppendMode.APPEND, true, true)) {
             cs.beginText();
             cs.setRenderingMode(RenderingMode.NEITHER);
             for (OcrPort.OcrTextSpan span : ocrOutput.spans()) {
                 if (span.endOffset() > text.length() || span.endOffset() <= span.startOffset()) continue;
+                Boolean up = turned.get(span);
+                if (up != null) {
+                    writeTurned(cs, font, encodable(font, text.substring(span.startOffset(), span.endOffset()).strip()),
+                            span, pageWidth, pageHeight, up);
+                    continue;
+                }
                 String word = encodable(font, text.substring(span.startOffset(), span.endOffset()).strip());
                 if (word.isEmpty()) continue;
                 float boxWidth = (float) (span.width() * pageWidth);
@@ -327,6 +350,121 @@ public class PdfBoxBurnFlatRedactionAdapter implements PdfRedactionPort {
             }
             cs.endText();
         }
+    }
+
+    /** W10 (3b): a turned word has at least this many letters or digits. */
+    static final int TURNED_MIN_CHARACTERS = 3;
+    /**
+     * W10 (3b): and a box at least this much taller than wide. Replay of the 14 Dec burns: words of a turned note stand at
+     * 1.6 and more, upright OCR noise of three characters ("9.9", "pr,") at about 1.0.
+     */
+    static final double TURNED_RATIO = 1.5;
+
+    /**
+     * W10 (3b): the OCR words printed turned, each with its direction (true: reading up the page, false: down). Words of
+     * {@link #TURNED_MIN_CHARACTERS} or more letters or digits whose boxes are {@link #TURNED_RATIO} times taller than wide,
+     * two at least stacked in one column, are turned. A shorter word stacked in
+     * one column with a turned word (across its width at least half of the narrower, no more than one column width above
+     * or below), whose box is no wider than tall, is turned with it (NV's two-character word under the turned note). A
+     * column's direction is the OCR's reading order down it: words read top to bottom are turned down the page, words read
+     * bottom to top (and a lone word) up it. In memory only.
+     */
+    static java.util.Map<OcrPort.OcrTextSpan, Boolean> turnedWords(OcrPort.OcrPageOutput ocrOutput, double pageWidth,
+                                                                   double pageHeight) {
+        String text = ocrOutput.text();
+        List<OcrPort.OcrTextSpan> spans = new ArrayList<>();
+        for (OcrPort.OcrTextSpan s : ocrOutput.spans()) {
+            if (s.endOffset() <= text.length() && s.endOffset() > s.startOffset()) spans.add(s);
+        }
+        java.util.Set<OcrPort.OcrTextSpan> tall = new java.util.LinkedHashSet<>();
+        for (OcrPort.OcrTextSpan s : spans) {
+            String w = text.substring(s.startOffset(), s.endOffset()).replaceAll("[^\\p{L}\\p{N}]", "");
+            if (w.length() >= TURNED_MIN_CHARACTERS && s.height() * pageHeight >= TURNED_RATIO * s.width() * pageWidth) {
+                tall.add(s);
+            }
+        }
+        // A turned line: two such words at least, stacked in one column. A lone tall word ("iss" on a licence, OCR noise)
+        // stays upright, as before.
+        java.util.Set<OcrPort.OcrTextSpan> turned = new java.util.LinkedHashSet<>();
+        for (OcrPort.OcrTextSpan s : tall) {
+            for (OcrPort.OcrTextSpan t : tall) {
+                if (t != s && near(s, t, pageWidth, pageHeight, SEED_GAP_WIDTHS)) {
+                    turned.add(s);
+                    break;
+                }
+            }
+        }
+        if (turned.isEmpty()) return java.util.Map.of();
+        boolean grew = true;
+        while (grew) {
+            grew = false;
+            for (OcrPort.OcrTextSpan s : spans) {
+                if (turned.contains(s)) continue;
+                String w = text.substring(s.startOffset(), s.endOffset()).strip();
+                if (w.length() >= TURNED_MIN_CHARACTERS || s.width() * pageWidth > s.height() * pageHeight) continue;
+                for (OcrPort.OcrTextSpan t : List.copyOf(turned)) {
+                    if (stacked(s, t, pageWidth, pageHeight)) {
+                        turned.add(s);
+                        grew = true;
+                        break;
+                    }
+                }
+            }
+        }
+        java.util.Map<OcrPort.OcrTextSpan, Boolean> out = new java.util.HashMap<>();
+        for (OcrPort.OcrTextSpan s : turned) {
+            // The column's reading order: the next turned word in the OCR's order, stacked with it.
+            Boolean up = null;
+            for (OcrPort.OcrTextSpan t : turned) {
+                if (t == s || !stacked(s, t, pageWidth, pageHeight) && !sameColumn(s, t)) continue;
+                boolean later = t.startOffset() > s.startOffset();
+                boolean below = t.top() > s.top();
+                up = later != below;
+                break;
+            }
+            out.put(s, up == null || up);
+        }
+        return out;
+    }
+
+    private static boolean sameColumn(OcrPort.OcrTextSpan a, OcrPort.OcrTextSpan b) {
+        double across = Math.min(a.left() + a.width(), b.left() + b.width()) - Math.max(a.left(), b.left());
+        return across >= 0.5 * Math.min(a.width(), b.width());
+    }
+
+    /** W10 (3b): two tall words this many column widths apart, or nearer, make a turned line (short words between). */
+    static final double SEED_GAP_WIDTHS = 3;
+
+    private static boolean stacked(OcrPort.OcrTextSpan a, OcrPort.OcrTextSpan b, double pageWidth, double pageHeight) {
+        return near(a, b, pageWidth, pageHeight, 1);
+    }
+
+    private static boolean near(OcrPort.OcrTextSpan a, OcrPort.OcrTextSpan b, double pageWidth, double pageHeight,
+                                double widths) {
+        if (!sameColumn(a, b)) return false;
+        double gap = Math.max(a.top(), b.top()) - Math.min(a.top() + a.height(), b.top() + b.height());
+        return gap * pageHeight <= widths * Math.max(a.width(), b.width()) * pageWidth;
+    }
+
+    /** W10 (3b): one word printed turned in its box: its glyphs run along the box's height, sized to its width. */
+    private static void writeTurned(PDPageContentStream cs, PDType1Font font, String word, OcrPort.OcrTextSpan span,
+                                    float pageWidth, float pageHeight, boolean up) throws IOException {
+        if (word.isEmpty()) return;
+        float boxWidth = (float) (span.width() * pageWidth);
+        float boxHeight = (float) (span.height() * pageHeight);
+        if (boxWidth <= 0 || boxHeight <= 0) return;
+        float fontSize = Math.max(1f, boxWidth);
+        float natural = font.getStringWidth(word) / 1000f * fontSize;
+        if (natural <= 0) return;
+        float left = (float) (span.left() * pageWidth);
+        float bottom = (float) (pageHeight - (span.top() + span.height()) * pageHeight);
+        cs.setFont(font, fontSize);
+        cs.setHorizontalScaling(100f * boxHeight / natural);
+        // Reading up: the baseline near the box's right edge (the glyphs' tops point left), from its bottom; down: near
+        // its left edge, from its top. A fifth of the box is left for descenders, as for upright words.
+        cs.setTextMatrix(up ? Matrix.getRotateInstance(Math.PI / 2, left + boxWidth * 0.8f, bottom)
+                : Matrix.getRotateInstance(-Math.PI / 2, left + boxWidth * 0.2f, bottom + boxHeight));
+        cs.showText(word);
     }
 
     private static String encodable(PDType1Font font, String word) {
