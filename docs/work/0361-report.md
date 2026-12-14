@@ -78,3 +78,36 @@ No other product's name or behaviour in code.
   | API | 1710 (11 skipped) |
 
 - Frontend: `test:vocabulary` 368/368; `tsc --noEmit` clean. The code list is the only frontend change.
+
+## Part 2: the store and the Platform Operations API (13 Dec, design chat TONIGHT LIST item 4)
+
+The schema change was approved by the design chat (C2 part 2). Changelog 128 was agreed with queue B. Branch `feature/0361b-delivery-holds-store`, from `feature/0361-delivery-hold` `c67c3027`.
+
+1. **Table `delivery_holds`** (`128-delivery-holds.xml`, remarks on the table and every column):
+   - A lifted hold keeps its row with `lifted_at` and `lifted_by`; nothing is deleted.
+   - Check constraints tie each scope to its columns, the same rule as `DeliveryHold`: ALL has no entity and no engine; ENTITY has an entity; ENGINE has a key and a value.
+   - Holds in force use a partial index.
+   - The rollback drops the table.
+2. **`JdbcDeliveryHoldStore`** (`inf/persistence/adapter`): `active`, `add`, and `lift` (lifts only a hold in force; false otherwise). The bean's `ObjectProvider` picks it up. Without it, `DeliveryHoldStore.NONE` still holds nothing.
+3. **`DeliveryHoldController`**, `/api/v1/platform/delivery-holds`:
+   - GET lists the holds in force.
+   - POST sets a hold (scope, entity, engine key and value, investigation id).
+   - POST `/{holdId}/lift` lifts one.
+   - Every endpoint needs `PLATFORM_OPERATIONS`.
+   - An unclear request (no scope, an unknown scope, a value that is not an id, fields that don't fit the scope) is refused with CFG_001 and sets nothing.
+   - `set_by` and `lifted_by` hold the person's user name. Audit records stay as in part 1.
+
+### Proof so far (single classes; no full Maven on the laptop before about 02:30)
+
+- `mvn -o -B -q -T1 -Pdev-build -pl securedoc-api -am test -Dtest='DeliveryHoldServiceTest,DeliveryHoldsPostgresTest'` on a throwaway PostgreSQL: **9 + 2 passed**.
+- `-Dtest=DeliveryHoldControllerTest`: **4 passed** (set, list and lift once with audits; ALL; six unclear requests refused, nothing stored; capability on each endpoint).
+- `check-refs.py`: 0 broken. Product-name guard: clean.
+
+### Still to do
+
+- The data dictionary (`scripts/Update-LexaVault-DataDictionary.sh`; it needs the API jar, so after about 02:30).
+- The full verify, then READY FOR LOOK.
+- The end-to-end PostgreSQL test of a lift sending held cases.
+- The Business Admin notice: scope question to the design chat.
+
+No other product's name or behaviour in code.

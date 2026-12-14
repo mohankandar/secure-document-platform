@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.27.xsd">
+
+    <!--
+        Task 0361 part 2 (leak playbook GAP 1a/1b; owner 13 Dec 2026 21:34, design (a) of C's 16:14 question; changelog
+        number 128 from B): the delivery holds Platform Operations sets while a leak is investigated. One row per hold; a
+        hold in force has no lifted_at; lifting writes lifted_at and lifted_by, and nothing is ever deleted. Codes and ids
+        only, never a value.
+
+        Expand only. Included right after 122 in the master changelog, not at its end, so the roll-back tests that count
+        change sets from the end need no new count.
+    -->
+    <changeSet id="128-01-delivery-holds" author="lexavault" labels="expand">
+        <createTable tableName="delivery_holds"
+                     remarks="Task 0361: holds on deliveries set by Platform Operations (all cases, one entity's, or the cases that started with one engine value). While one covers a case nothing of it is delivered and its approver can't release it. Lifted holds stay, with their lifted time; nothing is deleted. Codes and ids only.">
+            <column name="id" type="UUID" remarks="The hold's own id.">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="scope" type="VARCHAR(16)" remarks="ALL (every case), ENTITY (one entity's cases) or ENGINE (the cases that started with one engine key and value).">
+                <constraints nullable="false"/>
+            </column>
+            <column name="tenant_id" type="UUID" remarks="ENTITY only: the entity whose cases are held; null otherwise.">
+                <constraints nullable="true"/>
+            </column>
+            <column name="engine_key" type="VARCHAR(64)" remarks="ENGINE only: the engine choice's key (for example clerk), as fixed on a case at its start (task 0351); null otherwise.">
+                <constraints nullable="true"/>
+            </column>
+            <column name="engine_value" type="VARCHAR(64)" remarks="ENGINE only: the engine choice's value the held cases started with; null otherwise.">
+                <constraints nullable="true"/>
+            </column>
+            <column name="investigation_id" type="UUID" remarks="The leak investigation the hold belongs to (leak playbook GAP 4), if any.">
+                <constraints nullable="true"/>
+            </column>
+            <column name="set_by" type="VARCHAR(200)" remarks="Who set the hold (the Platform Operations user's actor id).">
+                <constraints nullable="false"/>
+            </column>
+            <column name="set_at" type="TIMESTAMP WITH TIME ZONE" remarks="When the hold was set.">
+                <constraints nullable="false"/>
+            </column>
+            <column name="lifted_by" type="VARCHAR(200)" remarks="Who lifted the hold (actor id); null while it is in force.">
+                <constraints nullable="true"/>
+            </column>
+            <column name="lifted_at" type="TIMESTAMP WITH TIME ZONE" remarks="When the hold was lifted; null while it is in force.">
+                <constraints nullable="true"/>
+            </column>
+        </createTable>
+        <sql>
+            alter table delivery_holds add constraint ck_delivery_holds_scope
+                check ((scope = 'ALL' and tenant_id is null and engine_key is null and engine_value is null)
+                    or (scope = 'ENTITY' and tenant_id is not null and engine_key is null and engine_value is null)
+                    or (scope = 'ENGINE' and tenant_id is null and engine_key is not null and engine_value is not null));
+            alter table delivery_holds add constraint ck_delivery_holds_engine_codes
+                check ((engine_key is null or engine_key ~ '^[a-z0-9][a-z0-9.-]{0,63}$')
+                    and (engine_value is null or engine_value ~ '^[a-z0-9][a-z0-9.-]{0,63}$'));
+            alter table delivery_holds add constraint ck_delivery_holds_lifted
+                check ((lifted_at is null) = (lifted_by is null));
+            create index ix_delivery_holds_in_force on delivery_holds (set_at) where lifted_at is null;
+        </sql>
+        <rollback>
+            <dropTable tableName="delivery_holds"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>
