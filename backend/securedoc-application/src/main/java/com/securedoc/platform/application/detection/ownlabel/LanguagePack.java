@@ -41,6 +41,9 @@ public final class LanguagePack {
     /** The card field codes that give a date its role (4a issue, 4b expiry), only on a card's page. */
     static final List<List<String>> CARD_DATE_ROLE_CODE = load("card-date-role-code");
 
+    /** W10 cause 2: words that say a number near them is a payment card ("Cardholder copy", "Good thru", "Visa"). */
+    static final List<List<String>> CARD_CONTEXT = load("card-context");
+
     private LanguagePack() {
     }
 
@@ -103,6 +106,15 @@ public final class LanguagePack {
             fieldLabels = labels = List.copyOf(all);
         }
         return contains(words, labels);
+    }
+
+    /** The first card-context phrase the words hold, in order and whole (as the pack compares them), or empty. */
+    public static java.util.Optional<String> cardContextPhrase(String text) {
+        List<String> w = words(text);
+        for (List<String> phrase : CARD_CONTEXT) {
+            if (Collections.indexOfSubList(w, phrase) >= 0) return java.util.Optional.of(String.join(" ", phrase));
+        }
+        return java.util.Optional.empty();
     }
 
     private static boolean contains(List<String> words, List<List<String>> phrases) {
