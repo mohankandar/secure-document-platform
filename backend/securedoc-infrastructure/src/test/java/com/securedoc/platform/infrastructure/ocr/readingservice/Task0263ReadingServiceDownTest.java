@@ -108,10 +108,11 @@ class Task0263ReadingServiceDownTest {
     }
 
     /**
-     * Closes the fake service and waits for its loop to end. CI flake (C 14 Dec 03:44, run 49245487097, Linux): once,
-     * the read after this one was answered. The check after the close tells the two causes apart if it comes back: a
-     * plain connect refused here points at a reused client connection, one that is taken at another listener on the
-     * port.
+     * Closes the fake service and waits for its loop to end. CI flake (C 14 Dec 03:44, run 49245487097, and 2 of A's
+     * 6 runs at 04:30; Linux only): on Linux the JDK's close of a listening socket whose thread is blocked in accept
+     * only signals that thread, and the socket keeps listening until the thread leaves accept, so a connect right after
+     * the close could still be served. Proved on Linux (JDK 21): a connect right after the close was answered in 35 of
+     * 3000 tries without the join, 0 of 3000 with it. The check after the close keeps that visible.
      */
     private void stopService() throws IOException {
         if (server != null) server.close();
