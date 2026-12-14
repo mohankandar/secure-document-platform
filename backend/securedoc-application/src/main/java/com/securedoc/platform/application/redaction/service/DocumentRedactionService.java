@@ -313,9 +313,19 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
         for (TextExtractionPort.PageText page : extracted.pages()) {
             if (byPage.containsKey(page.pageNumber())) lines.put(page.pageNumber(), SamePageCopies.lines(page));
         }
-        List<RedactionTarget> added = SamePageCopies.covers(lines, byPage, targets);
-        log.info("SAME_PAGE_COPIES document={} package={} moment={} pagesRead={} added={} durationMs={}",
+        // Owner 14 Dec 07:35: a copy of a value whose cover keeps its last four keeps the same four (SamePageCopies).
+        java.util.Map<String, PdfRedactionPort.KeptDigits> keptByValue = new java.util.HashMap<>();
+        for (RedactionTarget t : targets) {
+            if (t.kept() != null && t.covered() != null) {
+                keptByValue.putIfAbsent(RedactedValues.comparable(t.covered().toCompare()), t.kept());
+            }
+        }
+        SamePageCopies.Copies copies = SamePageCopies.covers(lines, byPage, targets, keptByValue);
+        List<RedactionTarget> added = copies.added();
+        log.info("SAME_PAGE_COPIES document={} package={} moment={} pagesRead={} added={} keptLastFour={}"
+                        + " keptNotPlaced={} durationMs={}",
                 command.documentId(), command.packageId(), moment, lines.size(), added.size(),
+                added.stream().filter(t -> t.kept() != null).count(), copies.keptNotPlaced(),
                 (System.nanoTime() - started) / 1_000_000);
         if (added.isEmpty()) return targets;
         List<RedactionTarget> all = new ArrayList<>(targets);

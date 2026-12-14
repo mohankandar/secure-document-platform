@@ -78,19 +78,50 @@ class Task0395SamePageCopiesTest {
         assertTrue(margin.left() > 0.1, "from the first digit group, not the words before it");
     }
 
+    private static final com.securedoc.platform.application.port.out.PdfRedactionPort.KeptDigits KEPT =
+            new com.securedoc.platform.application.port.out.PdfRedactionPort.KeptDigits("1111", 0.21);
+
+    private static Map<String, com.securedoc.platform.application.port.out.PdfRedactionPort.KeptDigits> kept(
+            String value) {
+        return Map.of(com.securedoc.platform.application.port.out.RedactionVerificationPort.RedactedValues
+                .comparable(value), KEPT);
+    }
+
     /**
-     * C's second look (0395a): a value whose cover keeps its last four digits (the entity's "keep last four") gets its
-     * copy covered in full. No person reviewed the copy's place, so it keeps nothing (fail closed: four digits more
-     * covered, never one shown).
+     * Owner 14 Dec 07:35 ("keep the last four digits, everywhere; covering the second copy misleads customers"): a
+     * copy of a value whose cover keeps its last four gets the same cover, with the same four kept.
      */
     @Test
-    void theCopyOfAValueThatKeepsItsLastFourIsCoveredInFull() {
-        RedactionTarget keeping = tableCover().keeping(
-                new com.securedoc.platform.application.port.out.PdfRedactionPort.KeptDigits("1111", 0.25));
-        List<RedactionTarget> added = SamePageCopies.covers(Map.of(1, SamePageCopies.lines(DISCLOSURE)),
-                Map.of(1, Set.of(CARD)), List.of(keeping));
-        assertEquals(1, added.size(), added.toString());
-        assertEquals(null, added.get(0).kept(), "the copy keeps no digits");
+    void theCopyOfAValueThatKeepsItsLastFourKeepsTheSameFour() {
+        SamePageCopies.Copies copies = SamePageCopies.covers(Map.of(1, SamePageCopies.lines(DISCLOSURE)),
+                Map.of(1, Set.of(CARD)), List.of(tableCover().keeping(KEPT)), kept(CARD));
+        assertEquals(1, copies.added().size(), copies.added().toString());
+        assertTrue(copies.added().get(0).kept() == KEPT, "the copy keeps the original's four");
+        assertEquals(0, copies.keptNotPlaced());
+    }
+
+    /** A copy whose four can't be placed exactly (it runs over three lines) is covered in full: fail closed, counted. */
+    @Test
+    void aKeptValuesCopyOverSeveralLinesIsCoveredInFullAndCounted() {
+        String amex = "3782 822463 11111";
+        PageText margin = page("Card number " + amex, "3782", "822463", "11111");
+        List<Word> table = SamePageCopies.lines(margin).get(0);
+        RedactionTarget tableCover = new RedactionTarget(1, table.get(2).left(), table.get(2).top(),
+                table.get(4).left() + table.get(4).width() - table.get(2).left(), table.get(2).height()).keeping(KEPT);
+        SamePageCopies.Copies copies = SamePageCopies.covers(Map.of(1, SamePageCopies.lines(margin)),
+                Map.of(1, Set.of(amex)), List.of(tableCover), kept(amex));
+        assertEquals(3, copies.added().size(), copies.added().toString());
+        assertTrue(copies.added().stream().allMatch(t -> t.kept() == null), "no piece keeps a guessed four");
+        assertEquals(3, copies.keptNotPlaced());
+    }
+
+    /** A value that keeps nothing: its copy keeps nothing (the map names only kept values). */
+    @Test
+    void aCopyOfAValueCoveredInFullKeepsNothing() {
+        SamePageCopies.Copies copies = SamePageCopies.covers(Map.of(1, SamePageCopies.lines(DISCLOSURE)),
+                Map.of(1, Set.of(CARD)), List.of(tableCover()), Map.of());
+        assertEquals(1, copies.added().size());
+        assertEquals(null, copies.added().get(0).kept());
     }
 
     @Test

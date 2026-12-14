@@ -1,5 +1,6 @@
 package com.securedoc.platform.application.redaction.service;
 
+import com.securedoc.platform.application.port.out.PdfRedactionPort.KeptDigits;
 import com.securedoc.platform.application.port.out.PdfRedactionPort.RedactionTarget;
 import com.securedoc.platform.application.port.out.RedactionVerificationPort.RedactedValues;
 import com.securedoc.platform.application.port.out.TextExtractionPort.PageText;
@@ -58,7 +59,23 @@ final class SamePageCopies {
      */
     static List<RedactionTarget> covers(Map<Integer, List<List<Word>>> pages, Map<Integer, Set<String>> valuesByPage,
                                         List<RedactionTarget> targets) {
+        return covers(pages, valuesByPage, targets, Map.of()).added();
+    }
+
+    /** The covers added, and how many copies of a value that keeps its last four were covered in full instead. */
+    record Copies(List<RedactionTarget> added, int keptNotPlaced) {
+    }
+
+    /**
+     * As above. Owner 14 Dec 07:35 ("keep the last four digits, everywhere"): a copy of a value whose cover keeps its
+     * last four ({@code keptByValue}, by its comparable form) keeps the same four, when the copy lies on one line and
+     * ends in exactly those digits. Otherwise it is covered in full (fail closed) and counted in
+     * {@link Copies#keptNotPlaced}. Never a guessed four.
+     */
+    static Copies covers(Map<Integer, List<List<Word>>> pages, Map<Integer, Set<String>> valuesByPage,
+                         List<RedactionTarget> targets, Map<String, KeptDigits> keptByValue) {
         List<RedactionTarget> added = new ArrayList<>();
+        int keptNotPlaced = 0;
         for (var page : pages.entrySet()) {
             Set<String> raw = valuesByPage.get(page.getKey());
             if (raw == null || raw.isEmpty()) continue;
@@ -86,12 +103,22 @@ final class SamePageCopies {
                     joined.append(RedactedValues.comparable(words.get(j).text()));
                     String s = joined.toString();
                     if (values.contains(s)) {
-                        for (RedactionTarget piece : pieces(page.getKey(), words.subList(i, j + 1),
-                                lineOf.subList(i, j + 1))) {
+                        List<RedactionTarget> pieces = pieces(page.getKey(), words.subList(i, j + 1),
+                                lineOf.subList(i, j + 1));
+                        KeptDigits kept = keptByValue.get(s);
+                        for (RedactionTarget piece : pieces) {
                             if (onPage.stream().noneMatch(t -> TurnedLineCopies.shareUnder(piece, t)
                                     >= TurnedLineCopies.ALREADY_COVERED)) {
-                                added.add(piece);
-                                onPage.add(piece);
+                                RedactionTarget cover = piece;
+                                if (kept != null) {
+                                    if (keepsTheSameFour(pieces, words.get(j), kept)) {
+                                        cover = piece.keeping(kept);
+                                    } else {
+                                        keptNotPlaced++;
+                                    }
+                                }
+                                added.add(cover);
+                                onPage.add(cover);
                             }
                         }
                         break;
@@ -100,7 +127,19 @@ final class SamePageCopies {
                 }
             }
         }
-        return added;
+        return new Copies(added, keptNotPlaced);
+    }
+
+    /**
+     * The copy can keep the same last four as its original: one piece on one line, wider than tall (as the original's
+     * own cover, task 0062), and its last word ends in exactly the kept digits.
+     */
+    private static boolean keepsTheSameFour(List<RedactionTarget> pieces, Word last, KeptDigits kept) {
+        if (pieces.size() != 1 || pieces.get(0).width() <= pieces.get(0).height()) return false;
+        String text = last.text();
+        if (text.length() < 4) return false;
+        String four = text.substring(text.length() - 4);
+        return four.chars().allMatch(Character::isDigit) && kept.are(four);
     }
 
     /** One box per line the run's words lie on. */
