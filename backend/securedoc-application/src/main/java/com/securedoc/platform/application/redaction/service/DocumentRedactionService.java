@@ -230,6 +230,18 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
      * confirmed zone of the original page carries that zone's known lines ({@code MrzZone.knownLines}), so the final
      * check can tell an item on the zone's other positions (expiry, nationality, check digits, fillers) from a value.
      */
+    private boolean zoneRowGuard;
+
+    /**
+     * Task 0390 (design chat 13 Dec 22:37; {@code securedoc.redaction.zone-row-guard.enabled}, default off): a zone's
+     * document-number field is marked covered in its known lines only when a confirmed finding on the page reaches it.
+     * Off: always marked, as before.
+     */
+    public DocumentRedactionService withZoneRowGuard(boolean on) {
+        this.zoneRowGuard = on;
+        return this;
+    }
+
     public DocumentRedactionService withMrzZone(boolean check, boolean ocrTolerant) {
         this.mrzCheck = check;
         this.mrzOcrTolerant = ocrTolerant;
@@ -350,7 +362,7 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
                 || (f.status() == FindingStatus.DETECTED && f.entityType()
                         != com.securedoc.platform.domain.finding.EntityType.UNREAD_PAGE)).toList();
         List<Finding> placed = proposed.stream().filter(f -> f.location().hasBoundingBox()).toList();
-        java.util.Map<Finding, FoundValue> placedValues = readFoundValues(original, placed);
+        java.util.Map<Finding, FoundValue> placedValues = readFoundValues(original, placed, policy.enabledEntityTypes());
         // Task 0328: and the turned copies of the values as proposed.
         List<RedactionTarget> targets = withTurnedLineCopies(original, withCoveredCharacters(placed,
                 keepLastFour(placed, buildRedactionTargets(placed), placedValues), placedValues), placedValues, command,
@@ -550,7 +562,11 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
         // Task 0044: the entity's output choice, and the values that were redacted (in memory only, for the final check).
         boolean searchable = policyRepository != null && policyRepository.findByTenantId(command.tenantId())
                 .map(TenantRedactionPolicy::searchableRedactedPages).orElse(true);
-        java.util.Map<Finding, FoundValue> foundValues = readFoundValues(originalArtifact, confirmedFindings);
+        // Task 0390 (C's review 22:53): the kinds on decide whether a zone's number counts as covered; none known: it does.
+        java.util.Set<com.securedoc.platform.domain.finding.EntityType> kindsOn = policyRepository == null ? null
+                : policyRepository.findByTenantId(command.tenantId()).map(TenantRedactionPolicy::enabledEntityTypes)
+                .orElse(null);
+        java.util.Map<Finding, FoundValue> foundValues = readFoundValues(originalArtifact, confirmedFindings, kindsOn);
         // Task 0165 (LV-RED-005 names what it found): each value labelled with its kind and page, codes only.
         java.util.Map<String, String> labelled = new java.util.LinkedHashMap<>();
         foundValues.forEach((finding, value) -> labelled.putIfAbsent(value.raw(),
@@ -875,6 +891,12 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
      * compares every output page's text with them.
      */
     private java.util.Map<Finding, FoundValue> readFoundValues(Artifact originalArtifact, List<Finding> confirmedFindings) {
+        return readFoundValues(originalArtifact, confirmedFindings, null);
+    }
+
+    /** Task 0390: {@code kindsOn}, the policy's kinds (null: unknown, a zone's number always counts as covered). */
+    private java.util.Map<Finding, FoundValue> readFoundValues(Artifact originalArtifact, List<Finding> confirmedFindings,
+                                                               java.util.Set<com.securedoc.platform.domain.finding.EntityType> kindsOn) {
         if (textExtractionPort == null || confirmedFindings.isEmpty()) return java.util.Map.of();
         java.util.Set<Integer> pagesWithFindings = new java.util.TreeSet<>();
         // Task 0151: a box a person drew (or any finding without a text span) has no value to compare, so its page is
@@ -913,23 +935,58 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
                         page.source() == TextExtractionPort.ExtractionSource.NATIVE_PDF_TEXT,
                         zoneLines(text, start, end, zones.computeIfAbsent(location.pageNumber(), n -> mrzCheck
                                 ? com.securedoc.platform.application.detection.ownlabel.MrzZone.find(text, mrzOcrTolerant)
-                                : List.of()))));
+                                : List.of()), zoneRowGuard ? onPage(confirmedFindings, location.pageNumber()) : null, kindsOn)));
             }
         }
         return values;
     }
 
     /** Task 0323: the known lines of the confirmed zone whose lines hold [start, end); empty: none. */
-    private static List<String> zoneLines(String text, int start, int end,
-                                          List<com.securedoc.platform.application.detection.ownlabel.MrzZone.Zone> zones) {
+    static List<String> zoneLines(String text, int start, int end,
+                                  List<com.securedoc.platform.application.detection.ownlabel.MrzZone.Zone> zones,
+                                  List<int[]> coveredOnPage,
+                                  java.util.Set<com.securedoc.platform.domain.finding.EntityType> kindsOn) {
         for (var zone : zones) {
             for (int n = 0; n < zone.lineStarts().length; n++) {
                 if (start >= zone.lineStarts()[n] && end <= zone.lineEnds()[n]) {
-                    return com.securedoc.platform.application.detection.ownlabel.MrzZone.knownLines(text, zone);
+                    return com.securedoc.platform.application.detection.ownlabel.MrzZone.knownLines(text, zone,
+                            numberCovered(zone, coveredOnPage, kindsOn));
                 }
             }
         }
         return List.of();
+    }
+
+    /**
+     * Task 0390 (C's review 22:53, design chat 22:57): the zone's number counts as covered unless the guard is on
+     * ({@code coveredOnPage} given), the policy's kinds are known and the number's own kind is off, and no confirmed
+     * finding reaches it. With the kind on it always counts as covered, whether or not detection found it as text (a
+     * box-only finding, another reading, a miss): a readable number is then never explained away as the zone's own.
+     */
+    static boolean numberCovered(com.securedoc.platform.application.detection.ownlabel.MrzZone.Zone zone,
+                                 List<int[]> coveredOnPage,
+                                 java.util.Set<com.securedoc.platform.domain.finding.EntityType> kindsOn) {
+        return coveredOnPage == null || kindsOn == null || kindsOn.contains(zone.number().kind())
+                || reaches(coveredOnPage, zone.number());
+    }
+
+    /** Task 0390: the offsets [start, end) of the confirmed findings on {@code page}. */
+    private static List<int[]> onPage(List<Finding> findings, int page) {
+        List<int[]> ranges = new ArrayList<>();
+        for (Finding f : findings) {
+            FindingLocation l = f.location();
+            if (l.pageNumber() == page && l.startOffset() >= 0 && l.endOffset() > l.startOffset()) {
+                ranges.add(new int[] {l.startOffset(), l.endOffset()});
+            }
+        }
+        return ranges;
+    }
+
+    /** Task 0390: a range overlaps the field. */
+    private static boolean reaches(List<int[]> ranges,
+                                   com.securedoc.platform.application.detection.ownlabel.MrzZone.Field field) {
+        for (int[] r : ranges) if (r[0] < field.end() && field.start() < r[1]) return true;
+        return false;
     }
 
     /** A value read again from the original, in memory for this redaction only; never printed. */
