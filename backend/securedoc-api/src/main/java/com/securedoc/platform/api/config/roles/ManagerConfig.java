@@ -82,6 +82,8 @@ public class ManagerConfig {
                     com.securedoc.platform.application.settings.DetectionSettings.ZONE_ROW_GUARD_VALUE) boolean zoneRowGuard,
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.TURNED_LINE_COPIES_VALUE) boolean turnedLineCopies,
+            @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.settings.DetectionSettings.SAME_PAGE_COPIES_VALUE) boolean samePageCopies,
             com.securedoc.platform.infrastructure.ocr.TesseractOcrProperties tesseract,
             // Task 0338 (owner 12 Dec 11:25): test runs only; honoured only under a licence for tests.
             @org.springframework.beans.factory.annotation.Value(
@@ -162,7 +164,9 @@ public class ManagerConfig {
                 .withZoneRowGuard(zoneRowGuard)
                 // Task 0328 (R1/R3): a turned copy of a covered value, read as the final check reads, is covered too.
                 .withTurnedLines(turnedLineCopies
-                        ? new com.securedoc.platform.infrastructure.redaction.TesseractTurnedLines(tesseract) : null);
+                        ? new com.securedoc.platform.infrastructure.redaction.TesseractTurnedLines(tesseract) : null)
+                // Task 0395 (group A): an exact copy of a covered value on its page, read as the check reads, too.
+                .withSamePageCopies(samePageCopies);
     }
 
     /** Task 0338: off only while the property is false and the licence is one for tests, asked at each check. */

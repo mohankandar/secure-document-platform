@@ -53,7 +53,8 @@ class TaskC3DetectionSettingsTest {
         // Task 0387: + securedoc.detection.near-label-before.enabled and wrapped-label.enabled.
         // Task 0390: + securedoc.detection.zone-row-guard.enabled.
         // Task 0398: + securedoc.detection.mrz-zone-repair.enabled.
-        assertEquals(19, settings.size(), settings.keySet().toString());
+        // Task 0395: + securedoc.redaction.same-page-copies.enabled.
+        assertEquals(20, settings.size(), settings.keySet().toString());
         Path backend = Path.of("").toAbsolutePath().getParent();
         List<String> found = new ArrayList<>();
         try (Stream<Path> files = Files.walk(backend)) {
@@ -92,6 +93,7 @@ class TaskC3DetectionSettingsTest {
         assertTrue(line.contains(" reading=STANDARD"), line);
         assertTrue(line.contains(" finalCheckVision=on"), line);
         assertTrue(line.contains(" mrzZoneRepair=off"), line);
+        assertTrue(line.contains(" samePageCopies=off"), line);
 
         MockEnvironment flipped = new MockEnvironment();
         for (var e : settings().entrySet()) {
@@ -107,7 +109,7 @@ class TaskC3DetectionSettingsTest {
         String other = new OperationsLogLines(flipped, mock(PipelineJobRepository.class)).startupSettingsLine();
         for (String part : List.of(" sameValue=on", " otherLabelBeatsShape=on", " dateRole=on", " dateOfBirthPlace=on",
                 " evidenceRecord=on", " contextLayer=on", " contextRegions=DOCLING", " spacedLicence=off",
-                " beforeReviewReading=on", " turnedLineCopies=on", " zoneRowGuard=on", " turnedText=off", " reading=PYTHON", " mrzZoneRepair=on",
+                " beforeReviewReading=on", " turnedLineCopies=on", " zoneRowGuard=on", " turnedText=off", " reading=PYTHON", " mrzZoneRepair=on", " samePageCopies=on",
                 " finalCheckVision=off-for-tests")) {
             assertTrue(other.contains(part), part + " in " + other);
         }

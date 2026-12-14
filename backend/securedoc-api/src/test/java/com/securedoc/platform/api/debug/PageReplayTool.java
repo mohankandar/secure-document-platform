@@ -117,6 +117,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
  * task 0300: {@code REPLAY_TURNED_TEXT} {@code on} (default, as the app; turned text read as words, in detection's reading and in
  * the verification of the redacted copy) or {@code off}; task 0390: {@code REPLAY_MRZ_CHECK} {@code on} (default, as the
  * app) or {@code off}, {@code REPLAY_ZONE_ROW_GUARD} {@code on} or {@code off} (default); task 0398: {@code REPLAY_MRZ_ZONE_REPAIR} {@code on} or
+ * {@code off} (default); task 0395: {@code REPLAY_SAME_PAGE_COPIES} {@code on} or
  * {@code off} (default). Test-set documents only.</p>
  */
 class PageReplayTool {
@@ -376,6 +377,8 @@ class PageReplayTool {
                         // Task 0390: the zone's known lines (as the app) and the zone-row guard (REPLAY_ZONE_ROW_GUARD).
                         .withMrzZone(mrzCheck, mrzCheck)
                         .withZoneRowGuard(env("REPLAY_ZONE_ROW_GUARD", "off").equalsIgnoreCase("on"))
+                        // Task 0395 (group A): exact copies of covered values on their page (REPLAY_SAME_PAGE_COPIES).
+                        .withSamePageCopies(env("REPLAY_SAME_PAGE_COPIES", "off").equalsIgnoreCase("on"))
                         .execute(com.securedoc.platform.application.redaction.command.RedactDocumentCommand.of(
                                 document.id(), pkg.id(), tenantId, CorrelationId.generate()));
         // Everything waiting was decided above, so what still waits is what the check held.

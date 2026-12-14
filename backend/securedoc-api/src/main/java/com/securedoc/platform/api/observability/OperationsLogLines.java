@@ -152,6 +152,8 @@ public class OperationsLogLines {
                 + " stageGateMinutes=" + stageGateMinutes()
                 // Task 0398: the zone check's repair of OCR's check-digit and filler misreadings (default off).
                 + " mrzZoneRepair=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.MRZ_ZONE_REPAIR, com.securedoc.platform.application.settings.DetectionSettings.MRZ_ZONE_REPAIR_DEFAULT))
+                // Task 0395 (group A): exact copies of covered values on their page, in the check's reading (default off).
+                + " samePageCopies=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.SAME_PAGE_COPIES, com.securedoc.platform.application.settings.DetectionSettings.SAME_PAGE_COPIES_DEFAULT))
                 + switches(); // 0269a and the reading switches, last
     }
 
