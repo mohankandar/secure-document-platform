@@ -35,6 +35,9 @@ public final class LanguagePack {
     /** Words naming an ID-1 card (a driving licence, an ID card) in its title. */
     static final List<List<String>> CARD_TITLE = load("card-title");
 
+    /** Owner 14 Dec 08:51: words naming an identity document (a passport, an ID card) in its title, with {@link #CARD_TITLE}. */
+    static final List<List<String>> ID_PAGE_TITLE = load("id-page-title");
+
     /** The card field codes that give a date its role (4a issue, 4b expiry), only on a card's page. */
     static final List<List<String>> CARD_DATE_ROLE_CODE = load("card-date-role-code");
 
@@ -59,6 +62,47 @@ public final class LanguagePack {
     /** True when the words, in order, contain a card title's phrase ("CARTEIRA NACIONAL DE HABILITACAO"). */
     public static boolean namesCard(String text) {
         return contains(words(text), CARD_TITLE);
+    }
+
+    /**
+     * Owner 14 Dec 08:51 (ID pages to a person): the line is an identity document's title. It holds a card or ID title's
+     * phrase with at most {@code maxBefore} words before it, and no value: no digit, no "#" or ":", and no number word
+     * after the phrase ("Driver's License No.", "Driver License: D123…" on a form are field labels, not titles).
+     */
+    public static boolean isIdTitle(String line, int maxBefore) {
+        if (line == null || line.indexOf('#') >= 0 || line.indexOf(':') >= 0) return false;
+        List<String> w = words(line);
+        for (List<List<String>> list : List.of(CARD_TITLE, ID_PAGE_TITLE)) {
+            for (List<String> phrase : list) {
+                int at = Collections.indexOfSubList(w, phrase);
+                if (at < 0 || at > maxBefore) continue;
+                List<String> before = w.subList(0, at);
+                // A number or another field's label before it ("Date of birth | Driver's license"): a table's header.
+                if (before.stream().anyMatch(x -> x.chars().anyMatch(Character::isDigit))) continue;
+                if (holdsFieldLabel(before)) continue;
+                List<String> after = w.subList(at + phrase.size(), w.size());
+                if (after.stream().noneMatch(x -> TRAILING_FILLER.contains(x) || x.chars().anyMatch(Character::isDigit))) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /** Every kind's own label phrases ({@code kind.<KEY>.words-for}), as the pack compares words. */
+    private static volatile List<List<String>> fieldLabels;
+
+    private static boolean holdsFieldLabel(List<String> words) {
+        if (words.isEmpty()) return false;
+        List<List<String>> labels = fieldLabels;
+        if (labels == null) {
+            List<List<String>> all = new ArrayList<>();
+            for (String key : keys()) {
+                if (key.startsWith("kind.") && key.endsWith(".words-for")) all.addAll(load(key));
+            }
+            fieldLabels = labels = List.copyOf(all);
+        }
+        return contains(words, labels);
     }
 
     private static boolean contains(List<String> words, List<List<String>> phrases) {

@@ -370,6 +370,8 @@ public class AssistantConfig {
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.DATE_ROLE_VALUE) boolean dateRole,
             @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.settings.DetectionSettings.ID_PAGES_TO_PERSON_VALUE) boolean idPagesToPerson,
+            @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.DATE_OF_BIRTH_PLACE_VALUE) boolean dateOfBirthPlace,
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.CHECKSUM_RUN_VALUE) boolean checksumRun,
@@ -443,6 +445,8 @@ public class AssistantConfig {
                 // the case gate's 'rep' slot (recorded only).
                 .withRepeatFingerprints(evidenceRecord ? CaseMemoryConfig.valueFingerprints(caseFieldParts.getIfAvailable()) : null)
                 .withDateRole(dateRole)
+                // Owner 14 Dec 08:51: every identity document's page to a person (default on).
+                .withIdPagesToPerson(idPagesToPerson)
                 .withDateOfBirthPlace(dateOfBirthPlace)
                 // Task 0344: card and routing numbers proven by their checksum in vision's reading (default off).
                 .withChecksumRun(checksumRun)
