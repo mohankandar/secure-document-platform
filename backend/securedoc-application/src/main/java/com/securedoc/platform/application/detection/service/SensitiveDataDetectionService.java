@@ -281,6 +281,15 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return this;
     }
 
+    /**
+     * Task 0388 ({@code securedoc.detection.bracket-caption-after.enabled}, default off): a caption in brackets right
+     * after the value whose label words close the bracket is the label after it ({@code OwnLabelRule.bracketCaption}).
+     */
+    public SensitiveDataDetectionService withBracketCaption(boolean on) {
+        com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.bracketCaption(on);
+        return this;
+    }
+
     public SensitiveDataDetectionService withChecksumRun(boolean on) {
         VisionFindings.checksumRun(on);
         return this;

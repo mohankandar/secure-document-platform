@@ -3392,3 +3392,13 @@ Every suspect id from the maps and every review id is either in an entry above o
 - Fix: behind `securedoc.detection.wrapped-label.enabled`, a value starting its line takes its own kind's label ending the line right above it.
 - Proof: report 0387 (`Task0387WrappedLabelTest` 5, the main one red without the fix; replay 0 of 644 changed, `queue/docs/near-before-poc/result.md`).
 
+
+### LV-326
+
+**A phone number with its caption in brackets after it, "(597) 555-0100 (Home Phone)", was covered as a driver's licence: the row above's "(DL State)" was read as its caption (ts1w-13, round 20261213-192415)**
+
+- Severity: medium (a wrong cover: a value not asked for blacked out, under the wrong kind). Status: FIXED behind a switch (0388), off until its trial. Area: 01 detection (own-label rule).
+- Sources: A's read of b1 round 192415 and the bracket PoC (QUEUE-A 13 Dec 19:32), the design chat's task 0388 (21:20).
+- Cause: `OwnLabelRule.afterOnRow` looked for a label phrase only starting at the first word after the value. In "(Home Phone)" the label word is the second, so no label after was found and the row above's caption decided.
+- Fix: behind `securedoc.detection.bracket-caption-after.enabled`, a label phrase ending at the word that closes a bracket right after the value (within 5 words) is its label after (AFTER_IN_BRACKETS).
+- Proof: report 0388 (`Task0388BracketCaptionTest` 5, two red without the fix; PoC on 644 cases in `queue/docs/bracket-poc/result.md`: 1 changed, the phone).

@@ -1228,6 +1228,19 @@ public final class OwnLabelRule {
             j++;
         }
         Phrase phrase = phraseStartingAt(right, j);
+        if (phrase == null && bracketCaption && j == 0 && !right.isEmpty() && right.get(0).text().startsWith("(")) {
+            // Task 0388 (switch; ts1w-13): a caption in brackets right after the value whose label words close the
+            // bracket ("(597) 555-0100 (Home Phone)": "Home" is no label word, "Phone" is). Within the bracket's first
+            // BRACKET_CAPTION_WORDS words; the 0368 far rule applies to it as to any label after.
+            for (int k = 0; k < Math.min(right.size(), BRACKET_CAPTION_WORDS); k++) {
+                if (!right.get(k).text().contains(")")) continue;
+                Phrase closing = phraseEndingAt(right, k);
+                if (closing == null || closing.misreadOnly()) break;
+                if (far && !closing.kinds().contains(kind)) return new Found(List.of(), false);
+                return new Found(List.of(new Match(right.subList(k - closing.words().size() + 1, k + 1),
+                        LabelPlace.AFTER_IN_BRACKETS, closing.kinds())), false);
+            }
+        }
         if (phrase == null || phrase.misreadOnly()) return new Found(List.of(), false);
         int end = j + phrase.words().size() - 1;
         boolean bracket = right.get(0).text().startsWith("(") && right.get(end).text().contains(")");
@@ -1486,6 +1499,19 @@ public final class OwnLabelRule {
     public static void nearLabelBefore(boolean on) {
         nearLabelBefore = on;
     }
+
+    /**
+     * Task 0388 ({@code securedoc.detection.bracket-caption-after.enabled}, default off; set at start, tests set and
+     * reset it): a caption in brackets right after the value whose label words close the bracket is its label after.
+     */
+    private static volatile boolean bracketCaption;
+
+    public static void bracketCaption(boolean on) {
+        bracketCaption = on;
+    }
+
+    /** Task 0388: how many words after the value the closing bracket of a caption may be. */
+    static final int BRACKET_CAPTION_WORDS = 5;
 
     /**
      * Task 0387 part 2 ({@code securedoc.detection.wrapped-label.enabled}, default off; set at start, tests set and reset

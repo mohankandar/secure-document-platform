@@ -47,6 +47,11 @@ public final class DetectionSettings {
     public static final String WRAPPED_LABEL_DEFAULT = "false";
     public static final String WRAPPED_LABEL_VALUE = "${" + WRAPPED_LABEL + ":" + WRAPPED_LABEL_DEFAULT + "}";
 
+    /** Task 0388: a caption in brackets after the value whose label words close the bracket ("(Home Phone)"). */
+    public static final String BRACKET_CAPTION_AFTER = "securedoc.detection.bracket-caption-after.enabled";
+    public static final String BRACKET_CAPTION_AFTER_DEFAULT = "false";
+    public static final String BRACKET_CAPTION_AFTER_VALUE = "${" + BRACKET_CAPTION_AFTER + ":" + BRACKET_CAPTION_AFTER_DEFAULT + "}";
+
     /** Task 0344: card and routing numbers proven by their checksum in vision's reading. */
     public static final String CHECKSUM_RUN = "securedoc.detection.checksum-run.enabled";
     public static final String CHECKSUM_RUN_DEFAULT = "false";

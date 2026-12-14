@@ -379,6 +379,8 @@ public class AssistantConfig {
                     com.securedoc.platform.application.settings.DetectionSettings.NEAR_LABEL_BEFORE_VALUE) boolean nearLabelBefore,
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.WRAPPED_LABEL_VALUE) boolean wrappedLabel,
+            @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.settings.DetectionSettings.BRACKET_CAPTION_AFTER_VALUE) boolean bracketCaption,
             org.springframework.beans.factory.ObjectProvider<CaseFieldConfig.Parts> caseFieldParts,
             @org.springframework.beans.factory.annotation.Value(
                     "${" + com.securedoc.platform.domain.kinds.KindsList.SWITCH + ":"
@@ -443,6 +445,8 @@ public class AssistantConfig {
                 .withNearLabelBefore(nearLabelBefore)
                 // Task 0387 part 2: a value starting its line takes its own label ending the line above (default off).
                 .withWrappedLabel(wrappedLabel)
+                // Task 0388: a caption in brackets after the value whose label words close the bracket (default off).
+                .withBracketCaption(bracketCaption)
                 // Task 0317: with the kinds-list switch on, the data-only kinds an entity has on are looked for.
                 .withListKindsWhen(kindsListEnabled, com.securedoc.platform.domain.kinds.KindsList.builtIn(),
                         listKindSettings.getIfAvailable())

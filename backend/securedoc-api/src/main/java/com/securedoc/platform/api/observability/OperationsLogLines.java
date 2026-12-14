@@ -124,6 +124,10 @@ public class OperationsLogLines {
                 + " wrappedLabel=" + onOff(environment.getProperty(
                         com.securedoc.platform.application.settings.DetectionSettings.WRAPPED_LABEL,
                         com.securedoc.platform.application.settings.DetectionSettings.WRAPPED_LABEL_DEFAULT))
+                // Task 0388: a caption in brackets after the value whose label words close the bracket (default off).
+                + " bracketCaption=" + onOff(environment.getProperty(
+                        com.securedoc.platform.application.settings.DetectionSettings.BRACKET_CAPTION_AFTER,
+                        com.securedoc.platform.application.settings.DetectionSettings.BRACKET_CAPTION_AFTER_DEFAULT))
                 // Task 0317: the rules read their kind facts from the kinds list; the list's version. Task 0334: on by default.
                 + " kindsList=" + onOff(environment.getProperty(com.securedoc.platform.domain.kinds.KindsList.SWITCH,
                         com.securedoc.platform.domain.kinds.KindsList.ON_UNLESS_SET))

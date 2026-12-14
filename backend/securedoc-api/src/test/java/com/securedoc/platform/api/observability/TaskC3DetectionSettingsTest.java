@@ -51,7 +51,8 @@ class TaskC3DetectionSettingsTest {
         Map<String, String> settings = settings();
         // Task 0344: + securedoc.detection.checksum-run.enabled (13 before).
         // Task 0387: + securedoc.detection.near-label-before.enabled and wrapped-label.enabled.
-        assertEquals(17, settings.size(), settings.keySet().toString());
+        // Task 0388: + securedoc.detection.bracket-caption-after.enabled.
+        assertEquals(18, settings.size(), settings.keySet().toString());
         Path backend = Path.of("").toAbsolutePath().getParent();
         List<String> found = new ArrayList<>();
         try (Stream<Path> files = Files.walk(backend)) {
@@ -79,6 +80,7 @@ class TaskC3DetectionSettingsTest {
         assertTrue(line.contains(" nearLabelAfter=off"), line);
         assertTrue(line.contains(" nearLabelBefore=off"), line);
         assertTrue(line.contains(" wrappedLabel=off"), line);
+        assertTrue(line.contains(" bracketCaption=off"), line);
         assertTrue(line.contains(" evidenceRecord=off"), line);
         assertTrue(line.contains(" contextLayer=off"), line);
         assertTrue(line.contains(" contextRegions=READER_LINES"), line);
