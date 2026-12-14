@@ -267,8 +267,8 @@ public final class VisionFindings {
 
     /**
      * Task 0165 (E5, D9): the final check's reading of a model's box on the redacted copy, decided as in detection
-     * ({@link #decide}, the box widened the same way). Null: no value there. Task 0168 part 3 is for detection's
-     * proposals: here a box with no label the rules know stays no value, as before (a person already decided the case).
+     * ({@link #decide}, the box widened the same way). Null: no value there. Task 0365: a box with no label the rules
+     * know holds a value of a valid shape for a person ({@code LABEL_NOT_RECOGNISED}), as in detection (0168 part 3).
      */
     public static Decision decideModelBox(EntityType type, BoundingBox box, PageText page, boolean checkLine,
                                           LocalDate today) {
@@ -299,12 +299,58 @@ public final class VisionFindings {
                 OwnLabelRule.LastFour.finalCheck(maskSsnLastFour), item);
     }
 
-    /** As above, without the model's own reading of the item. */
+    /**
+     * As above, without the model's own reading of the item. Task 0365 (NA-0034, design chat 13 Dec 16:50; fail closed):
+     * a readable value of a valid shape whose label the rules don't recognise ({@code LABEL_NOT_RECOGNISED}) is held for
+     * a person, never let go. Since 0165 it was "no value", so an OCR wobble beside the label ("number||'") let a voided
+     * check's account number be delivered.
+     */
     public static Decision decideModelBox(EntityType type, BoundingBox box, PageText page, boolean checkLine,
                                           LocalDate today, boolean maskSsnLastFour) {
-        Decision decision = decide(type, widened(box), page, checkLine, today,
-                OwnLabelRule.LastFour.finalCheck(maskSsnLastFour));
-        return decision != null && ReasonCode.LABEL_NOT_RECOGNISED.name().equals(decision.reason()) ? null : decision;
+        BoundingBox wide = widened(box);
+        Decision decision = decide(type, wide, page, checkLine, today, OwnLabelRule.LastFour.finalCheck(maskSsnLastFour));
+        if (decision != null && ReasonCode.LABEL_NOT_RECOGNISED.name().equals(decision.reason())
+                && !holdsUnrecognised(type, wide, page, decision.labelWords())) {
+            return null;
+        }
+        return decision;
+    }
+
+    /**
+     * Task 0365, narrowed (B's Lambda round 20261213-233456: an ITIN, its kind off, held as a licence and accepted as
+     * proposed). A value with no label the rules know is held, except nine digits starting with 9 proposed as another
+     * kind: an ITIN (task 0188), never a licence or an account; its own kind decides it, on or off. A date of birth with
+     * no label the rules know stays held (0168's ID card whose label OCR did not read).
+     */
+    static boolean holdsUnrecognised(EntityType type, BoundingBox box, PageText page) {
+        String words = page == null ? "" : OcrLabelBinding.textIn(page, box).text();
+        return type == EntityType.ITIN || !OwnLabelRule.itinValue(words == null ? "" : words.strip());
+    }
+
+    /**
+     * Task 0386 q6 (BANK-ADR-003: no Review from unlabelled numeric evidence): a number is held only with some evidence
+     * beyond its shape: label-like words before it on its row ({@code labelWords}: they end like a label, 0168) or a
+     * check on the page (NA-0034: a voided check's account number, its check line broken by OCR's stray marks). A lone
+     * number proposed by the model is let go, as before 0365. A date of birth stays held (0168's ID card), except beside
+     * an ID card's issue or expiry field number (task 0365 (a), {@link OcrLabelBinding#otherDateFieldCodeLeftOf}).
+     */
+    static boolean holdsUnrecognised(EntityType type, BoundingBox box, PageText page, String labelWords) {
+        if (!holdsUnrecognised(type, box, page)) return false;
+        // Task 0365 (a) (B's bar, v6d-05): a date beside an issue or expiry field number is that date, not a birth date.
+        if (type == EntityType.DATE_OF_BIRTH) return !OcrLabelBinding.otherDateFieldCodeLeftOf(page, box);
+        return (labelWords != null && !labelWords.isBlank()) || (page != null && checkOnPage(page.text()));
+    }
+
+    /**
+     * A check on the page: "VOID" in capitals as its own word (C's second look: "null and void", "void where prohibited"
+     * on a contract are no check), "pay to the order of", MICR symbols, or a check's number caption.
+     */
+    private static final java.util.regex.Pattern CHECK_WORDS = java.util.regex.Pattern.compile(
+            "(?<![A-Za-z])VOID(?![A-Za-z])|(?i)(?<![a-z])(?:pay\\s+to\\s+the\\s+order|check\\s+(?:no|number|#)|cheque)(?![a-z])"
+                    + "|[\\u2446-\\u2449]");
+
+    static boolean checkOnPage(String text) {
+        return text != null && CHECK_WORDS.matcher(text).find();
     }
 
     /**
