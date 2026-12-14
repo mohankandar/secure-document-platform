@@ -10,6 +10,9 @@ export const V6_KINDS = { ...REAL_KINDS, EIN: 'EIN', ITIN: 'ITIN', CVV: 'CVV', '
   'Passport number (MRZ line)': 'PASSPORT_NUMBER', 'Date of birth (MRZ, YYMMDD)': 'DATE_OF_BIRTH',
   // Task 0289 (owner 8 Dec 21:03): foreign national ID cards have their own kind; the card's zone line counts anywhere.
   'National ID number': 'NATIONAL_ID_NUMBER', 'National ID number (MRZ line)': 'NATIONAL_ID_NUMBER',
+  // B18 (design chat 13 Dec 19:41, DOB-ADR-002): partial birth dates are covered in full (watched-drops-dob1).
+  'Date of birth (year only)': 'DATE_OF_BIRTH', 'Date of birth (month and year)': 'DATE_OF_BIRTH',
+  'Date of birth (day and month masked)': 'DATE_OF_BIRTH',
   // Corrected v6 file (1 Dec): a labelled last four is covered while "Treat labeled last-four SSNs as sensitive" is on.
   'SSN (labelled last four; covered because "Treat labeled last-four SSNs as sensitive" is on)': 'SSN' };
 

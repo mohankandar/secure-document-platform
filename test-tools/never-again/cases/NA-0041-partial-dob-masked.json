@@ -1,0 +1,22 @@
+{
+  "id": "NA-0041",
+  "title": "birth date with day and month masked (\"XX/XX/yyyy\") (made-up page; DOB spec LV-ARCH-002 v1.1, ADR-002)",
+  "from": "design chat 13 Dec 19:41, B18 (B, 13 Dec 20:05)",
+  "expect": "HELD",
+  "reading": "python",
+  "kinds": "SSN,DATE_OF_BIRTH,CREDIT_CARD_NUMBER,CREDIT_SCORE,CVV,PIN,BANK_ROUTING_NUMBER,BANK_ACCOUNT_NUMBER,DRIVERS_LICENSE_NUMBER,PASSPORT_NUMBER",
+  "page": {
+    "pdf": "watched-drops-dob1/dob1-01-timeshare-abernathy-vos/736480697592-03-identity-check.pdf",
+    "page": 1,
+    "cover": 0,
+    "box": [
+      0.0882,
+      0.1418,
+      0.1353,
+      0.0145
+    ],
+    "what": "birth date with day and month masked (\"XX/XX/yyyy\")",
+    "era": "never-again page (dob_pages.py)",
+    "placed_by": "key"
+  }
+}

@@ -76,3 +76,12 @@ test('0344\'s bar (design chat 18:10): NA-0036 to NA-0038, made-up striped-fax c
     assert.equal(c.page.cover, 0);
   }
 });
+
+test('B18 (design chat 19:41): NA-0039 to NA-0042, made-up partial and smudged birth dates, all held', () => {
+  const cases = loadCases(join(here, 'cases')).filter((x) => ['NA-0039', 'NA-0040', 'NA-0041', 'NA-0042'].includes(x.id));
+  assert.equal(cases.length, 4);
+  for (const c of cases) {
+    assert.match(c.page.pdf, /^watched-drops-dob1\/dob1-0[12]-timeshare-[a-z-]+\/\d+-0[1-3]-[a-z-]+\.pdf$/);
+    assert.equal(c.expect, 'HELD');
+  }
+});

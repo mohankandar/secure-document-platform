@@ -184,6 +184,11 @@ const SETS = {
   // Task 0321: the made-up general-business financial set (test-tools\finset\fsgen.py, page types as plug-ins). fs1w is the
   // working part; fs1h is held back as ts1h is (--held-back, alone, scores only; never tuned or calibrated on). Every
   // kind the set covers is on, so a miss is the product's, not a switch's.
+  // B18 (design chat 13 Dec 19:41, DOB spec LV-ARCH-002 v1.1): made-up birth-date pages (never-again/pages/dob_pages.py):
+  // partial birth dates and a smudged value under a clear label to cover; an ordinary year, an invoice date and a
+  // shipping label's barcode to keep.
+  dob1: { folder: 'watched-drops-dob1', prefix: /^$/, expected: '../queue/test-sets/watched-drops-dob1-expected.json', format: 'v6',
+    kindsOn: [] },
   fs1w: { folder: 'watched-drops-fs1w', prefix: /^$/, expected: '../queue/test-sets/watched-drops-fs1w-expected.json', format: 'v6',
     kindsOn: ['BANK_ROUTING_NUMBER', 'BANK_ACCOUNT_NUMBER', 'DRIVERS_LICENSE_NUMBER', 'PASSPORT_NUMBER', 'EIN', 'CREDIT_SCORE',
       'NATIONAL_ID_NUMBER'] },

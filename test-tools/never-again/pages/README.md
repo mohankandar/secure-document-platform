@@ -11,3 +11,10 @@ repository, and prints names and counts only.
   - The scorer's vision model reads the card number on 01, 05 and 06, but not on 02 to 04.
   - So 01, 05 and 06 are cases NA-0036 to NA-0038 ("vision sees it, OCR words reject it").
   - 02 to 04 stay in the folder unused.
+- `dob_pages.py` (design chat 13 Dec 19:41, B18; the owner's DOB spec LV-ARCH-002 v1.1): `watched-drops-dob1`, two
+  made-up cases, five pages. To cover: a birth year in a sentence, a month and year, a masked "XX/XX/yyyy", and a clear
+  "Date of Birth" label over a smudged fax value. To keep: an ordinary year, an invoice date, and a shipping label's
+  Code 39 barcode and tracking number. Code 39 is drawn by the script (no encoder dependency).
+  - owner-run scores the set as `--set dob1`; its key is `queue/test-sets/watched-drops-dob1-expected.json`.
+  - The four values to cover are cases NA-0039 to NA-0042 (expect HELD).
+  - Probe on 13 Dec: OCR words place every readable value and every value to keep; they don't place the smudged date.
