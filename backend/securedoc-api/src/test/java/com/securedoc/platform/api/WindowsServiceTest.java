@@ -147,6 +147,45 @@ class WindowsServiceTest {
     }
 
     /** A small stand-in for the app: a context with one bean whose stop is recorded. */
+    /**
+     * PR #81's CI (14 Dec): the app closed its context while the start call was registering its listener. A context in the
+     * middle of closing (closed, its ContextClosedEvent already sent, beans still being destroyed, so still "active") ends
+     * the wait at once, and the start call does not close it a second time.
+     */
+    @Test
+    void aContextAlreadyClosingByItselfEndsTheWaitAtOnce() throws Exception {
+        CountDownLatch destroying = new CountDownLatch(1);
+        CountDownLatch finishClosing = new CountDownLatch(1);
+        GenericApplicationContext context = new GenericApplicationContext();
+        context.registerBean("slowWork", DisposableBean.class, () -> () -> {
+            destroying.countDown();
+            await(finishClosing);
+        });
+        context.refresh();
+        Thread closer = new Thread(context::close, "app-closes-itself");
+        closer.start();
+        assertTrue(destroying.await(10, TimeUnit.SECONDS));
+        assertTrue(context.isActive(), "mid-close: still active");
+        assertTrue(context.isClosed(), "mid-close: already closed");
+
+        java.util.concurrent.atomic.AtomicReference<Boolean> askedByWindows = new java.util.concurrent.atomic.AtomicReference<>();
+        Thread start = new Thread(() -> {
+            try {
+                askedByWindows.set(WindowsService.runUntilStopped(context));
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }, "procrun-start");
+        start.start();
+        start.join(5_000);
+        boolean waitedForEver = start.isAlive();
+        finishClosing.countDown();
+        closer.join(10_000);
+        start.join(10_000);
+        assertFalse(waitedForEver, "the start call ends at once for a context the app is already closing");
+        assertEquals(Boolean.FALSE, askedByWindows.get(), "it ended by itself, not on Windows' stop");
+    }
+
     private static final class App {
         final CountDownLatch started = new CountDownLatch(1);
         final AtomicBoolean closed = new AtomicBoolean();
