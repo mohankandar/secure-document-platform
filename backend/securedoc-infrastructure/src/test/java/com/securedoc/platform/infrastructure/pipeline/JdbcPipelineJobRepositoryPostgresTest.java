@@ -400,4 +400,41 @@ class JdbcPipelineJobRepositoryPostgresTest {
         PipelineJob other = again.id().equals(a.id()) ? b : a;
         assertEquals("CLAIM_EXPIRED_WITH_SERVER:2", row(other.id()).lastDetail());
     }
+
+    /** Proxies for the queue's collaborators this test does not look at: no master destination, audit kept nowhere. */
+    @SuppressWarnings("unchecked")
+    private static <T> T nothing(Class<T> type, boolean throwing) {
+        return (T) java.lang.reflect.Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[] {type}, (p, m, a) -> {
+            if (throwing) throw new IllegalStateException("not set up");
+            return null;
+        });
+    }
+
+    @Test
+    void task0357ApprovalReleasesTheHeldJobInsteadOfAddingOneAndAPausedJobIsNeverTaken() {
+        PackageId pkg = PackageId.generate();
+        TestRows.packageRow(jdbc, tenant, pkg);
+        assertTrue(jobs.enqueue(PipelineJob.ready(tenant, PipelineStage.EXPORT, pkg, null, null, null, 1,
+                Instant.now())));
+        PipelineJob running = claim("worker-1").orElseThrow();
+        assertTrue(jobs.finish(running.id(), running.claimToken(), new PipelineJobRepository.Finish(
+                PipelineJobStatus.PAUSED, 0, null, null, "HELD_FOR_FINAL_APPROVAL", false, false, false)));
+        assertTrue(claim("worker-1").isEmpty(), "a held (PAUSED) job is not taken");
+
+        com.securedoc.platform.application.pipeline.ExportJobQueue queue =
+                new com.securedoc.platform.application.pipeline.ExportJobQueue(jobs,
+                        nothing(com.securedoc.platform.application.port.out.DeliveryPort.class, true),
+                        new com.securedoc.platform.application.service.AuditService(
+                                nothing(com.securedoc.platform.application.port.out.AuditPort.class, false)),
+                        com.securedoc.platform.application.pipeline.ExportJobSettings.defaults(
+                                com.securedoc.platform.application.pipeline.ExportMode.JOB),
+                        java.time.Clock.systemUTC());
+        queue.queueCaseExport(tenant, pkg, 1, com.securedoc.platform.domain.identity.CorrelationId.generate());
+
+        List<PipelineJob> all = jobs.findByTenantIdAndPackageId(tenant, pkg);
+        assertEquals(1, all.size(), "the unique job identity holds: released, not added");
+        assertEquals(running.id(), all.get(0).id());
+        assertEquals(PipelineJobStatus.READY, all.get(0).status());
+        assertEquals(running.id(), claim("worker-1").orElseThrow().id(), "released: due now");
+    }
 }
