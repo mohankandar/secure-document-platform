@@ -155,6 +155,48 @@ public final class RedactionRecordService {
     public record Delivered(DocumentId documentId, int pageCount, Checksum checksum, long sizeBytes) { }
 
     /**
+     * Task 0362 (leak playbook GAP 2b): the document type the sender declared for a case (its case metadata key
+     * {@link #DOCUMENT_TYPE_KEY}), raw; empty when none was declared.
+     */
+    @FunctionalInterface
+    public interface DocumentTypes {
+        java.util.Optional<String> of(TenantId tenantId, PackageId packageId);
+    }
+
+    /** Task 0362: the case metadata key a sender declares the document type in. */
+    public static final String DOCUMENT_TYPE_KEY = "documentType";
+    /** Task 0362: a declared type with other characters: never copied, so no free text (and no value) enters a record. */
+    public static final String UNSAFE = "UNSAFE";
+    /** Task 0362: the declared type could not be read; the record is still written. */
+    public static final String UNREAD = "UNREAD";
+    private static final java.util.regex.Pattern SAFE_TYPE = java.util.regex.Pattern.compile("[A-Za-z0-9 _.-]{1,40}");
+
+    private DocumentTypes documentTypes;
+
+    /** Task 0362: where the declared document type is read (unset: no key in the record). */
+    public RedactionRecordService withDocumentTypes(DocumentTypes types) {
+        this.documentTypes = types;
+        return this;
+    }
+
+    /** Task 0362: the declared type as the record holds it: itself when safe, {@link #UNSAFE} otherwise, null if none. */
+    static String safeDocumentType(String declared) {
+        if (declared == null || declared.isBlank()) return null;
+        String t = declared.strip();
+        return SAFE_TYPE.matcher(t).matches() ? t : UNSAFE;
+    }
+
+    private String documentType(TenantId tenantId, PackageId packageId) {
+        if (documentTypes == null) return null;
+        try {
+            return safeDocumentType(documentTypes.of(tenantId, packageId).orElse(null));
+        } catch (RuntimeException e) {
+            log.warn("REDACTION_RECORD_DOCUMENT_TYPE_NOT_READ package={} type={}", packageId, e.getClass().getSimpleName());
+            return UNREAD;
+        }
+    }
+
+    /**
      * Writes one record per delivered document of this cycle; a document that already has one for this cycle (a retry
      * after the acknowledgement) is left as it is. A failure is logged per document and never undoes the delivery.
      *
@@ -190,6 +232,7 @@ public final class RedactionRecordService {
                     packageId, exportCycle, e.getClass().getSimpleName());
             return 0;
         }
+        String documentType = documentType(tenantId, packageId);
         int written = 0;
         for (Delivered d : delivered) {
             try {
@@ -197,7 +240,7 @@ public final class RedactionRecordService {
                 records.add(build(tenantId, packageId, exportCycle, destination, deliveredAt, d,
                         findings.findByDocumentIdAndTenantId(d.documentId(), tenantId), rows, Instant.now(),
                         kindsListVersions == null ? null : kindsListVersions.of(tenantId, packageId).orElse(null),
-                        settings(tenantId, deliveredAt), leftOut, engine));
+                        settings(tenantId, deliveredAt), leftOut, engine, documentType));
                 written++;
             } catch (RuntimeException e) {
                 // The document is delivered; the record view then says 'not recorded' for it (never made up).
@@ -310,18 +353,21 @@ public final class RedactionRecordService {
                                  List<AuditRecordSummary> caseRows, Instant now, String kindsListVersion,
                                  Settings settings, int routingRulesLeftOut) {
         return build(tenantId, packageId, exportCycle, destination, deliveredAt, d, documentFindings, caseRows, now,
-                kindsListVersion, settings, routingRulesLeftOut, null);
+                kindsListVersion, settings, routingRulesLeftOut, null, null);
     }
 
     /**
      * As above; {@code engine} (task 0351), when the case has one, is written as {@code engine: {profile, <choice>: value}}
      * for every choice, in the page's order: the engine settings the case started with.
+     * {@code documentType} (task 0362, leak playbook GAP 2b) is the document type the sender declared for the
+     * case, already made safe ({@link #safeDocumentType}), written as {@code documentType}; null: no key.
      */
     static RedactionRecord build(TenantId tenantId, PackageId packageId, int exportCycle, String destination,
                                  Instant deliveredAt, Delivered d, List<Finding> documentFindings,
                                  List<AuditRecordSummary> caseRows, Instant now, String kindsListVersion,
                                  Settings settings, int routingRulesLeftOut,
-                                 com.securedoc.platform.application.settings.engine.EngineProfile engine) {
+                                 com.securedoc.platform.application.settings.engine.EngineProfile engine,
+                                 String documentType) {
         String document = d.documentId().toString();
         Map<String, String> names = new HashMap<>();
         for (AuditRecordSummary r : caseRows) {
@@ -344,6 +390,7 @@ public final class RedactionRecordService {
         json.field("destination", destination);
         json.field("deliveredAt", deliveredAt.toString());
         if (kindsListVersion != null) json.field("kindsListVersion", kindsListVersion);
+        if (documentType != null) json.field("documentType", documentType);
         if (settings != null) {
             json.object("settings");
             json.array("kindsOn");
