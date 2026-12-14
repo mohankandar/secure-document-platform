@@ -52,4 +52,16 @@ remaining SSN/ITIN hits were exactly such releases (all key must-nots: service r
 - `python docs/architecture/maps/check-refs.py .`: 0 broken. Maps updated: `01-detection/03-orchestration.md` (7b'),
   `01-detection/05-redaction.md`.
 
+## C's look (17:03): good, with one follow-up, done
+
+Nothing discarded the RELEASED_VALUES file when the document was kept; it stayed until the next detection or the
+erasure (no value in it, so no privacy issue). Now `DocumentRedactionService.discardReleases` discards it right after
+the kept document is saved. A failure there is logged (`RELEASED_VALUES_NOT_DISCARDED`) and never stops the kept
+document. A document held for a person keeps the file for the final check after the review.
+
+- `Task0316OneReviewStopTest` +2: a kept document's file is deleted; a held document's file stays available.
+- Targeted run, 0 failures (application 56, infrastructure 5, API 92, 1 skipped):
+  `mvn -o -q -Pdev-build -pl securedoc-api -am test "-Dtest=Task0316OneReviewStopTest,FinalCheckNamedKindReleaseTest,ReleasedValuesTest,ReleasedDigitsAtTest,ReviewedPageStaysTest,LockedItemsNeverDeliveredTest,SecondCheckRedactionTest,DocumentRedactionServiceSafetyCodeTest" -Dsurefire.failIfNoSpecifiedTests=false`
+- This commit is after a13 (`5fa122f8`); it goes into the next merge.
+
 No other product's name or behaviour in code.

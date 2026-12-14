@@ -105,6 +105,8 @@ class Task0316OneReviewStopTest {
     private final List<Finding> stored = new ArrayList<>();
     private final List<AuditRecord> audits = new ArrayList<>();
     private final List<byte[]> outputs = new ArrayList<>();
+    /** C's look 17:03: a working file of the document (RELEASED_VALUES), beside the original. */
+    private final List<Artifact> working = new ArrayList<>();
     private final List<Integer> visionAsked = new ArrayList<>();
     private final Set<String> decidedByAPerson = new HashSet<>();
     /** The stored readings (the table of migration 116), in memory. */
@@ -206,6 +208,35 @@ class Task0316OneReviewStopTest {
 
         assertEquals(List.of(), outputs, "held for a person: nothing stored");
         assertEquals(0, stamps, "nothing stamped while held");
+    }
+
+    /** C's look 17:03 on ssn-release-final-check: a kept document's RELEASED_VALUES file goes. */
+    @Test
+    void aKeptDocumentDiscardsItsReleasedValues() {
+        Artifact releases = releasedValuesFile();
+        reviewWithACleanPicturePage();
+        service().execute(command());
+        assertEquals(1, outputs.size(), "kept");
+        assertEquals(com.securedoc.platform.domain.artifact.ArtifactStatus.DELETED, releases.status(), "gone once kept");
+    }
+
+    /** And a document held for a person keeps it, for the final check after the review. */
+    @Test
+    void aHeldDocumentKeepsItsReleasedValues() {
+        Artifact releases = releasedValuesFile();
+        keepReadings = false;
+        reviewWithACleanPicturePage();
+        service().execute(command());
+        assertEquals(List.of(), outputs, "held for a person");
+        assertEquals(com.securedoc.platform.domain.artifact.ArtifactStatus.AVAILABLE, releases.status());
+    }
+
+    private Artifact releasedValuesFile() {
+        Artifact a = Artifact.create(tenant, document.id(), ArtifactType.RELEASED_VALUES, MimeType.of("application/octet-stream"),
+                8, Checksum.sha256("releases"));
+        a.markAvailable(ArtifactStorageReference.local("t/p/d/RELEASED_VALUES/x"));
+        working.add(a);
+        return a;
     }
 
     @Test
@@ -338,7 +369,11 @@ class Task0316OneReviewStopTest {
                 Checksum.sha256("original"));
         original.markAvailable(ArtifactStorageReference.local("t/p/d/ORIGINAL/a"));
         ArtifactRepository artifacts = mock(ArtifactRepository.class);
-        when(artifacts.findByDocumentIdAndTenantId(document.id(), tenant)).thenReturn(List.of(original));
+        when(artifacts.findByDocumentIdAndTenantId(document.id(), tenant)).thenAnswer(i -> {
+            List<Artifact> all = new ArrayList<>(List.of(original));
+            all.addAll(working);
+            return all;
+        });
         StoragePort storage = mock(StoragePort.class);
         when(storage.retrieve(any())).thenAnswer(i -> new ByteArrayInputStream(source));
         when(storage.storeForPackage(any(), any(), anyString(), any(), anyLong(), anyString())).thenAnswer(i -> {
