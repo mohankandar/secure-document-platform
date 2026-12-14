@@ -1170,6 +1170,14 @@ public final class OwnLabelRule {
                 if (place == LabelPlace.SAME_ROW_BEFORE && addressState(phrase, left, startIndex, value)) {
                     return new Found(List.of(), cellStart || border);
                 }
+                // Task 0387 (switch; fs1w-34, NA-0046): a label of another kind far left of the value on its row heads
+                // another column ("Expiration", left of a CVV under its own "Security code" on a two-column card form).
+                // It gives way only to the value's own label right above it; with none there it still claims the value.
+                if (nearLabelBefore && place == LabelPlace.SAME_ROW_BEFORE && !phrase.kinds().contains(kind)
+                        && farRight(left.get(i), first)) {
+                    Found up = above(kind, page, value);
+                    if (up.labels.stream().anyMatch(m -> m.kinds().contains(kind))) return up;
+                }
                 return new Found(List.of(new Match(left.subList(startIndex, i + 1), place, phrase.kinds())), false);
             }
             PageWord w = left.get(i);
@@ -1457,6 +1465,17 @@ public final class OwnLabelRule {
 
     public static void nearLabelAfter(boolean on) {
         nearLabelAfter = on;
+    }
+
+    /**
+     * Task 0387 ({@code securedoc.detection.near-label-before.enabled}, default off; set at start, tests set and reset
+     * it): a label of another kind more than {@link #NEAR_LABEL_HEIGHTS} of the value's heights left of it on its row
+     * yields to the value's own label right above it.
+     */
+    private static volatile boolean nearLabelBefore;
+
+    public static void nearLabelBefore(boolean on) {
+        nearLabelBefore = on;
     }
 
     /** Task 0368: {@code next} starts more than {@link #NEAR_LABEL_HEIGHTS} of {@code last}'s heights past its right edge. */

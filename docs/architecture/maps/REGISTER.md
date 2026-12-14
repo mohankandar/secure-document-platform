@@ -3369,3 +3369,14 @@ Every suspect id from the maps and every review id is either in an entry above o
 - Cause: `OwnLabelRule.afterOnRow` takes the first label word right of the value on its row, however far. "Mobile" stands 0.39 page widths right as the header of the phone below; it became the value's other label, nearer than "Date of Birth" on the line above, and `decide` dropped the weak-shape date. `Outcome.drop()` carried no reason, so the trace showed `reason=null`.
 - Fix: (1) behind `securedoc.detection.near-label-after.enabled`, a label after the value counts only within 3 of the value's heights past its right edge (`OwnLabelRule.farRight`). (2) every drop names a `DropReason` (fourth component of `Outcome`; a drop without one is refused).
 - Proof: report 0368 (`Task0368NearLabelAfterTest` 4, the main one red without the fix; PoC on 643 cases in `queue/docs/gap-poc/result.md`).
+
+
+### LV-324
+
+**A CVV under its own "Security code" on a two-column card form was dropped: the left column's "Expiration", far left on its row, was read as its label (fs1w-34, NA-0046)**
+
+- Severity: high (a locked value delivered readable as proposed, with default settings). Status: FIXED behind a switch (0387), off until its trial. Area: 01 detection (own-label rule).
+- Sources: B's rerun 13 Dec 20:31 (round 20261214-012543, manager's vision ON), A's cause 20:36, the design chat's task 0387 (20:40).
+- Cause: `OwnLabelRule.sameRowBefore` takes the first label phrase left of the value on its row, however far. "Expiration" (another kind's label) stands about 0.4 page widths left; it claimed the CVV (`DROP OTHER_LABEL`) on the rules' and the vision path, and the final check skips a page a person checks.
+- Fix: behind `securedoc.detection.near-label-before.enabled`, such a label more than 3 of the value's heights left (0368's `farRight`) yields to the value's own label right above it.
+- Proof: report 0387 (`Task0387CvvFarLeftLabelTest` 4, the main one red without the fix; PoC on 644 cases in `queue/docs/near-before-poc/result.md`).

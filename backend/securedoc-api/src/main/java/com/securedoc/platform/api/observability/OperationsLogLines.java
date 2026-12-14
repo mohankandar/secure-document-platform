@@ -116,6 +116,10 @@ public class OperationsLogLines {
                 + " nearLabelAfter=" + onOff(environment.getProperty(
                         com.securedoc.platform.application.settings.DetectionSettings.NEAR_LABEL_AFTER,
                         com.securedoc.platform.application.settings.DetectionSettings.NEAR_LABEL_AFTER_DEFAULT))
+                // Task 0387: another kind's label far left of a value yields to its own label above (default off).
+                + " nearLabelBefore=" + onOff(environment.getProperty(
+                        com.securedoc.platform.application.settings.DetectionSettings.NEAR_LABEL_BEFORE,
+                        com.securedoc.platform.application.settings.DetectionSettings.NEAR_LABEL_BEFORE_DEFAULT))
                 // Task 0317: the rules read their kind facts from the kinds list; the list's version. Task 0334: on by default.
                 + " kindsList=" + onOff(environment.getProperty(com.securedoc.platform.domain.kinds.KindsList.SWITCH,
                         com.securedoc.platform.domain.kinds.KindsList.ON_UNLESS_SET))

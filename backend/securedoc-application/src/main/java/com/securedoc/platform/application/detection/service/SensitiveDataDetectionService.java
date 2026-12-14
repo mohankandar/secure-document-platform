@@ -263,6 +263,15 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return this;
     }
 
+    /**
+     * Task 0387 ({@code securedoc.detection.near-label-before.enabled}, default off): a label of another kind far left of
+     * a value on its row yields to the value's own label right above it ({@code OwnLabelRule.nearLabelBefore}).
+     */
+    public SensitiveDataDetectionService withNearLabelBefore(boolean on) {
+        com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.nearLabelBefore(on);
+        return this;
+    }
+
     public SensitiveDataDetectionService withChecksumRun(boolean on) {
         VisionFindings.checksumRun(on);
         return this;

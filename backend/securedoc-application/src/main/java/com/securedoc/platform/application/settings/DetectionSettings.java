@@ -37,6 +37,11 @@ public final class DetectionSettings {
     public static final String NEAR_LABEL_AFTER_DEFAULT = "false";
     public static final String NEAR_LABEL_AFTER_VALUE = "${" + NEAR_LABEL_AFTER + ":" + NEAR_LABEL_AFTER_DEFAULT + "}";
 
+    /** Task 0387: a label of another kind far left of the value yields to the value's own label right above it. */
+    public static final String NEAR_LABEL_BEFORE = "securedoc.detection.near-label-before.enabled";
+    public static final String NEAR_LABEL_BEFORE_DEFAULT = "false";
+    public static final String NEAR_LABEL_BEFORE_VALUE = "${" + NEAR_LABEL_BEFORE + ":" + NEAR_LABEL_BEFORE_DEFAULT + "}";
+
     /** Task 0344: card and routing numbers proven by their checksum in vision's reading. */
     public static final String CHECKSUM_RUN = "securedoc.detection.checksum-run.enabled";
     public static final String CHECKSUM_RUN_DEFAULT = "false";
