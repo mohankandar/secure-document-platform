@@ -152,6 +152,8 @@ public class OperationsLogLines {
                 + " maskedCardOwnText=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.MASKED_CARD_OWN_TEXT, com.securedoc.platform.application.settings.DetectionSettings.MASKED_CARD_OWN_TEXT_DEFAULT))
                 // W10 (ts1w-25): the OCR field guard takes "SSN#:" (a run of marks) as one delimiter (default off).
                 + " fieldLabelDoubleMark=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.FIELD_LABEL_DOUBLE_MARK, com.securedoc.platform.application.settings.DetectionSettings.FIELD_LABEL_DOUBLE_MARK_DEFAULT))
+                // W10 (ts1w-25): a held vision card whose box digits pass the check and agree with the model is covered (default off).
+                + " cardDigitsAgree=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.CARD_DIGITS_AGREE, com.securedoc.platform.application.settings.DetectionSettings.CARD_DIGITS_AGREE_DEFAULT))
                 // Spent labels (design chat 11:52): a label owning a value on its row labels no other (default off).
                 + " spentLabel=" + onOff(environment.getProperty(
                         com.securedoc.platform.application.settings.DetectionSettings.SPENT_LABEL,
