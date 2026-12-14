@@ -58,6 +58,8 @@ This area is the machinery around the product, not the product itself.
    - `ci-passed` (`:348-356`): `if: always()`, passes only if all six succeeded.
 
 ### Flow 4: Install proof (`.github/workflows/install-proof.yml`, Task 0114)
+
+- **PR #81 CI (13 Dec):** the workflow sets `MAVEN_ARGS` (`-Daether.connector.http.retryHandler.count=6`, `interval=10000`): a 429 or 503 from Maven Central is tried 6 more times, about 3.5 minutes in all. The proof licence job had stopped on an "absent" `spring-boot-dependencies` after four 429 answers in 30 s.
 1. Triggers: tag `v*`, monthly cron `23 5 4 * *`, manual (input `build` both|development|production, default both), PRs touching the proof, package script, install docs or `com/securedoc/install/**` (`:11-33`). **Task 0282:** every run proves both build kinds (matrix `kind`, `:94, 171, 252`); a manual run may pick one.
 2. `licence` job (task 0282, skipped for a development-only run): `ProofLicenceFiles` makes a throwaway Ed25519 key, signs the proof's PRODUCTION licences (customer `TEN-PROOF-0001`, slots ENT-PROOF-0001/0002; v1 valid, v2 expiring in 20 days, v3 ended 5 days ago (grace), v4 valid) and drops the private key; only public files leave as artifact `proof-licence` (`install-proof.yml:39-85`; `backend/securedoc-api/src/test/java/com/securedoc/install/ProofLicenceFiles.java`).
 3. `package` job per kind: for `production` the proof's `licence-keys.json` goes to `backend/licence-build/production/META-INF/platform/` (refused if a keys file is there) and the build is the release's (no `-Pdev-build`); screens, `scripts/package/make-package.sh` → artifact `lexavault-package-<kind>` (`install-proof.yml:87-162`).

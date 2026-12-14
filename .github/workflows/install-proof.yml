@@ -34,6 +34,12 @@ concurrency:
   group: install-proof-${{ github.ref }}
   cancel-in-progress: true
 
+# PR #81 (13 Dec): Maven Central answered 429 (too many requests) four times in 30 s and the build stopped on an "absent"
+# spring-boot-dependencies. Maven 3.9 reads MAVEN_ARGS for every mvn call: a 429 or 503 is now tried 6 more times, 10 s
+# further apart each time (about 3.5 minutes in all) before the run fails.
+env:
+  MAVEN_ARGS: -Daether.connector.http.retryHandler.count=6 -Daether.connector.http.retryHandler.interval=10000
+
 jobs:
   # Task 0282: the production proof's throwaway key and licences (ProofLicenceFiles). Public files only leave this job.
   licence:
