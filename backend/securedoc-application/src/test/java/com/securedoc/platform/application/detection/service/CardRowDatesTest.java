@@ -45,4 +45,13 @@ class CardRowDatesTest {
         assertFalse(CardRowDates.cardRowDate("Deposit paid by card on 02/11/2024.\n", "03/03/1970"));
         assertFalse(CardRowDates.cardRowDate("Discovery date 02/11/2024\n", "02/11/2024"), "whole words only");
     }
+
+    @Test
+    @DisplayName("C 11:34: a card word with no card number on the row ('Cardholder: ... <date>') is no card row")
+    void aCardWordAloneIsNoCardRow() {
+        assertFalse(CardRowDates.cardRowDate("Cardholder: Pat Q. Sample 02/11/1980\n", "02/11/1980"));
+        assertFalse(CardRowDates.cardRowDate("Card expires 02/11/1980\n", "02/11/1980"));
+        assertTrue(CardRowDates.cardRowDate("Paid by card ending xxxx 4471 on 02/11/1980\n", "02/11/1980"));
+        assertTrue(CardRowDates.cardRowDate("Paid by card **** on 02/11/1980\n", "02/11/1980"));
+    }
 }
