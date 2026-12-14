@@ -130,6 +130,8 @@ public class OperationsLogLines {
                 // Task 0302: the zone check reads OCR's filler misreadings back as fillers (default on since task 0327).
                 + " mrzOcrTolerant=" + onOff(environment.getProperty(
                         com.securedoc.platform.application.detection.ownlabel.MrzCheckSetting.OCR_TOLERANT_KEY, com.securedoc.platform.application.detection.ownlabel.MrzCheckSetting.DEFAULT))
+                // Task 0395 (group A): exact copies of covered values on their page, in the check's reading (default off).
+                + " samePageCopies=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.SAME_PAGE_COPIES, com.securedoc.platform.application.settings.DetectionSettings.SAME_PAGE_COPIES_DEFAULT))
                 + switches(); // 0269a and the reading switches, last
     }
 

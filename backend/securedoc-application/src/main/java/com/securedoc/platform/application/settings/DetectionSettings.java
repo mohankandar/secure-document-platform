@@ -83,6 +83,14 @@ public final class DetectionSettings {
     public static final String FINAL_CHECK_VISION_VALUE =
             "${" + FINAL_CHECK_VISION + ":" + FINAL_CHECK_VISION_DEFAULT + "}";
 
+    /**
+     * Task 0395 (group A): before the burn, each run of the standard reading's words equal to a value covered on its page
+     * is covered too; the check of the redacted copy runs after, unchanged.
+     */
+    public static final String SAME_PAGE_COPIES = "securedoc.redaction.same-page-copies.enabled";
+    public static final String SAME_PAGE_COPIES_DEFAULT = "false";
+    public static final String SAME_PAGE_COPIES_VALUE = "${" + SAME_PAGE_COPIES + ":" + SAME_PAGE_COPIES_DEFAULT + "}";
+
     private DetectionSettings() {
     }
 }

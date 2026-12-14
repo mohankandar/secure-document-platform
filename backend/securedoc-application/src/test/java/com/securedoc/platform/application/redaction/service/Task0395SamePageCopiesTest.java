@@ -1,0 +1,126 @@
+package com.securedoc.platform.application.redaction.service;
+
+import com.securedoc.platform.application.port.out.PdfRedactionPort.RedactionTarget;
+import com.securedoc.platform.application.port.out.TextExtractionPort.PageText;
+import com.securedoc.platform.application.port.out.TextExtractionPort.TextSpan;
+import com.securedoc.platform.application.port.out.TurnedLinesPort.Word;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * Task 0395 (group A): a state disclosure prints a card number twice, once in its table and once in a margin note
+ * ("card auth 4### #### #### ####"). The platform's reading left the margin line out, so only the table copy was covered
+ * and the check of the redacted copy (standard reading) found the other and stopped the case. With
+ * {@code securedoc.redaction.same-page-copies.enabled} the standard reading's lines are searched for runs equal to a
+ * covered value of their page, and each copy not already covered gets a cover. Made-up values.
+ */
+class Task0395SamePageCopiesTest {
+
+    private static final String CARD = "4111 1111 1111 1111";
+
+    /** A page text with one span per word; each line one row down. */
+    private static PageText page(String... lines) {
+        StringBuilder text = new StringBuilder();
+        List<TextSpan> spans = new ArrayList<>();
+        for (int row = 0; row < lines.length; row++) {
+            int lineStart = text.length();
+            String line = lines[row];
+            int i = 0;
+            while (i < line.length()) {
+                if (line.charAt(i) == ' ') { i++; continue; }
+                int j = i;
+                while (j < line.length() && line.charAt(j) != ' ') j++;
+                spans.add(new TextSpan(lineStart + i, lineStart + j, 0.05 + i * 0.01, 0.1 + row * 0.05,
+                        (j - i) * 0.01, 0.02, 0.9));
+                i = j;
+            }
+            text.append(line).append('\n');
+        }
+        return new PageText(1, 612, 792, text.toString(), spans);
+    }
+
+    private static final PageText DISCLOSURE = page(
+            "STATE DISCLOSURE",
+            "Card number " + CARD + " Amount 500.00",
+            "Signed by the purchaser",
+            "card auth " + CARD + " ref 7734");
+
+    /** The cover detection made: the table copy (line 2). */
+    private static RedactionTarget tableCover() {
+        List<Word> words = SamePageCopies.lines(DISCLOSURE).get(1);
+        Word first = words.get(2);
+        Word last = words.get(5);
+        return new RedactionTarget(1, first.left(), first.top(), last.left() + last.width() - first.left(), first.height());
+    }
+
+    @Test
+    void theLinesFollowThePageTextWordByWord() {
+        List<List<Word>> lines = SamePageCopies.lines(DISCLOSURE);
+        assertEquals(4, lines.size());
+        assertEquals(List.of("card", "auth", "4111", "1111", "1111", "1111", "ref", "7734"),
+                lines.get(3).stream().map(Word::text).toList());
+    }
+
+    @Test
+    void theMarginCopyOfACoveredValueGetsACoverAndTheCoveredCopyNone() {
+        List<RedactionTarget> added = SamePageCopies.covers(Map.of(1, SamePageCopies.lines(DISCLOSURE)),
+                Map.of(1, Set.of(CARD)), List.of(tableCover()));
+        assertEquals(1, added.size(), added.toString());
+        RedactionTarget margin = added.get(0);
+        assertEquals(0.1 + 3 * 0.05, margin.top(), 1e-9, "on the margin line");
+        assertTrue(margin.left() > 0.1, "from the first digit group, not the words before it");
+    }
+
+    @Test
+    void aValueNotCoveredOnThePageAddsNothing() {
+        assertEquals(List.of(), SamePageCopies.covers(Map.of(1, SamePageCopies.lines(DISCLOSURE)),
+                Map.of(1, Set.of("5500 0000 0000 0004")), List.of(tableCover())));
+        assertEquals(List.of(), SamePageCopies.covers(Map.of(1, SamePageCopies.lines(DISCLOSURE)),
+                Map.of(2, Set.of(CARD)), List.of(tableCover())), "a value covered on another page only");
+    }
+
+    @Test
+    void aCopyPrintedDownTheMarginOverThreeLinesGetsOneCoverPerLine() {
+        // ts1w-13 / -31: an Amex-shaped number read as three rows (4, 6 and 5 digits) of the sideways margin note.
+        String amex = "3782 822463 10005";
+        PageText margin = page(
+                "STATE DISCLOSURE",
+                "Card number " + amex + " Amount 500.00",
+                "3782",
+                "822463",
+                "10005",
+                "Signed by the purchaser");
+        List<Word> table = SamePageCopies.lines(margin).get(1);
+        RedactionTarget tableCover = new RedactionTarget(1, table.get(2).left(), table.get(2).top(),
+                table.get(4).left() + table.get(4).width() - table.get(2).left(), table.get(2).height());
+        List<RedactionTarget> added = SamePageCopies.covers(Map.of(1, SamePageCopies.lines(margin)),
+                Map.of(1, Set.of(amex)), List.of(tableCover));
+        assertEquals(3, added.size(), added.toString());
+        for (int k = 0; k < 3; k++) assertEquals(0.1 + (2 + k) * 0.05, added.get(k).top(), 1e-9);
+        assertTrue(added.stream().noneMatch(t -> t.top() > 0.1 + 4 * 0.05 + 1e-9), "nothing on the line after");
+    }
+
+    @Test
+    void aRunBrokenByAnotherWordIsNoCopy() {
+        PageText broken = page("Card " + CARD, "4111 1111 ref 1111 1111");
+        List<Word> first = SamePageCopies.lines(broken).get(0);
+        RedactionTarget cover = new RedactionTarget(1, first.get(1).left(), first.get(1).top(), 0.3, 0.02);
+        assertEquals(List.of(), SamePageCopies.covers(Map.of(1, SamePageCopies.lines(broken)), Map.of(1, Set.of(CARD)),
+                List.of(cover)));
+    }
+
+    @Test
+    void aSpanWithoutABoxOrCharactersIsNoWord() {
+        PageText odd = new PageText(1, 612, 792, "a  b\n", List.of(new TextSpan(0, 1, 0.1, 0.1, 0.0, 0.02, 0.9),
+                new TextSpan(1, 3, 0.2, 0.1, 0.02, 0.02, 0.9), new TextSpan(3, 4, 0.3, 0.1, 0.01, 0.02, 0.9)));
+        assertEquals(List.of(List.of("b")), SamePageCopies.lines(odd).stream()
+                .map(l -> l.stream().map(Word::text).toList()).toList());
+    }
+}

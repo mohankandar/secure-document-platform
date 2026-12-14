@@ -270,6 +270,59 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
         return List.copyOf(all);
     }
 
+    /** Task 0395 (group A): whether exact copies of covered values are covered on their page (default off). */
+    private boolean samePageCopies;
+
+    /**
+     * Task 0395 (group A; design chat 14 Dec 02:00): the original's covered pages read again with the standard reading,
+     * the one the check of the redacted copy reads with, and a run of words equal to a value covered on its page covered
+     * too ({@code securedoc.redaction.same-page-copies.enabled}, default off). Catches a printed copy the platform's
+     * reading left out (a margin line), which the check would otherwise find and stop the case on. Only the same value,
+     * only on a page where it is covered already; the check runs after, unchanged, and still has the last word.
+     */
+    public DocumentRedactionService withSamePageCopies(boolean on) {
+        this.samePageCopies = on;
+        return this;
+    }
+
+    /**
+     * Task 0395 (group A): {@code targets} and a cover over each run of the standard reading's words equal to a value
+     * covered on its page ({@link SamePageCopies#covers}: across lines, as the check finds a value). A reading that fails adds nothing (the
+     * check still reads the finished page).
+     */
+    private List<RedactionTarget> withSamePageCopies(Artifact original, List<RedactionTarget> targets,
+                                                     java.util.Map<Finding, FoundValue> values,
+                                                     RedactDocumentCommand command, String moment) {
+        if (!samePageCopies || textExtractionPort == null || targets.isEmpty() || values.isEmpty()) return targets;
+        java.util.Map<Integer, java.util.Set<String>> byPage = new java.util.TreeMap<>();
+        values.forEach((finding, value) -> byPage.computeIfAbsent(finding.location().pageNumber(),
+                k -> new java.util.HashSet<>()).add(value.raw()));
+        long started = System.nanoTime();
+        TextExtractionPort.TextExtractionOutput extracted;
+        try (InputStream in = storagePort.retrieve(original.storageReference())) {
+            extracted = com.securedoc.platform.application.reading.ReadingScope.standard(
+                    () -> textExtractionPort.extractReadable(in, REDACTED_MIME_TYPE, byPage.keySet()));
+        } catch (Exception failure) {
+            if (Thread.currentThread().isInterrupted()) throw new IllegalStateException("Interrupted", failure);
+            log.warn("SAME_PAGE_COPIES_NOT_READ document={} package={} moment={} type={}", command.documentId(),
+                    command.packageId(), moment, failure.getClass().getSimpleName());
+            return targets;
+        }
+        java.util.Map<Integer, List<List<com.securedoc.platform.application.port.out.TurnedLinesPort.Word>>> lines =
+                new java.util.TreeMap<>();
+        for (TextExtractionPort.PageText page : extracted.pages()) {
+            if (byPage.containsKey(page.pageNumber())) lines.put(page.pageNumber(), SamePageCopies.lines(page));
+        }
+        List<RedactionTarget> added = SamePageCopies.covers(lines, byPage, targets);
+        log.info("SAME_PAGE_COPIES document={} package={} moment={} pagesRead={} added={} durationMs={}",
+                command.documentId(), command.packageId(), moment, lines.size(), added.size(),
+                (System.nanoTime() - started) / 1_000_000);
+        if (added.isEmpty()) return targets;
+        List<RedactionTarget> all = new ArrayList<>(targets);
+        all.addAll(added);
+        return List.copyOf(all);
+    }
+
     private com.securedoc.platform.application.port.out.AuditQueryPort personDecisions;
 
     /** Task 0119: where the decisions a person made in Review are read from (the audit trail). */
@@ -343,9 +396,10 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
         List<Finding> placed = proposed.stream().filter(f -> f.location().hasBoundingBox()).toList();
         java.util.Map<Finding, FoundValue> placedValues = readFoundValues(original, placed);
         // Task 0328: and the turned copies of the values as proposed.
-        List<RedactionTarget> targets = withTurnedLineCopies(original, withCoveredCharacters(placed,
-                keepLastFour(placed, buildRedactionTargets(placed), placedValues), placedValues), placedValues, command,
-                "BEFORE_REVIEW");
+        // Task 0395 (group A): and each exact copy of a value as proposed, on its page, in the check's reading.
+        List<RedactionTarget> targets = withSamePageCopies(original, withTurnedLineCopies(original,
+                withCoveredCharacters(placed, keepLastFour(placed, buildRedactionTargets(placed), placedValues),
+                        placedValues), placedValues, command, "BEFORE_REVIEW"), placedValues, command, "BEFORE_REVIEW");
         List<Finding> dismissed = findings.stream().filter(f -> f.status() == FindingStatus.DISMISSED).toList();
         List<String> keptByAPerson = readFoundValues(original, dismissed.stream()
                 .filter(f -> f.location().endOffset() > f.location().startOffset()).toList())
@@ -551,9 +605,11 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
 
         // 8. Build targets only from policy-confirmed findings (task 0062: with the last four digits where they stay).
         // Task 0328: and a cover over each turned copy of a covered value.
-        List<RedactionTarget> targets = withTurnedLineCopies(originalArtifact, withCoveredCharacters(confirmedFindings,
-                keepLastFour(confirmedFindings, buildRedactionTargets(confirmedFindings), foundValues), foundValues),
-                foundValues, command, "FINAL");
+        // Task 0395 (group A): and a cover over each exact copy of a covered value on its page, in the check's reading.
+        List<RedactionTarget> targets = withSamePageCopies(originalArtifact, withTurnedLineCopies(originalArtifact,
+                withCoveredCharacters(confirmedFindings, keepLastFour(confirmedFindings,
+                        buildRedactionTargets(confirmedFindings), foundValues), foundValues),
+                foundValues, command, "FINAL"), foundValues, command, "FINAL");
         long keptLastFour = targets.stream().filter(t -> t.kept() != null).count();
 
         // Task 0057: under a licence for tests the output is marked. Asked before anything is made; a licence that was

@@ -3359,3 +3359,13 @@ Every suspect id from the maps and every review id is either in an entry above o
 - Cause and fix: the final check held the item with the model's own box, which may start left of the label or run on over a neighbouring value; confirmed, the whole box is covered. The held box is now cut back at its left and right edges past label words and, for an item with real characters, past confidently read words that share nothing with them (`OcrLabelBinding.heldBoxCut`, `SecondCheck.heldBox`); never into the value, never smaller than it (fail closed).
 - Proof: report 0265 (`Task0265HeldBoxCutTest` 4, 2 red on the old code).
 
+
+### LV-338
+
+**A state disclosure prints a card number or SSN twice. The platform's reading left the margin copy out, so only one copy was covered and the check of the redacted copy stopped the case (0395 group A: ts1w-02, -13, -19, -20, -31, -37, -39, -53, -58, -59 in round 030002)**
+
+- Severity: medium (the case stops fail-closed, LV-RED-005; nothing delivered). Status: FIXED behind a switch (0395, `securedoc.redaction.same-page-copies.enabled`, default off). Area: 01 detection (redaction step).
+- Sources: A's 0395 result (14 Dec 00:46); design chat 14 Dec 02:00 (2: PoC yes; the check stays the last word).
+- Cause and fix: detection reads with the platform's (python) reading, which drops the margin line; the check reads the burned page with the standard reading and finds the copy. Before the burn, the covered pages are now read again with the standard reading. A run of its words equal to a value covered on the page (in reading order across lines, as the check finds a value) gets a cover, one per line it crosses. The check runs after, unchanged.
+- In the candidate profile the b1 fixes (sideways text, near copy) already take group A from 10 stops to 1 (ts1w-13 in 051656).
+- Proof: report 0395 group A (`Task0395SamePageCopiesTest`; replays of the 10 disclosures off/on).
