@@ -1041,6 +1041,12 @@ public final class OwnLabelRule {
         if (found.labels.isEmpty() && startsCell) {
             found = below(page, value);
         }
+        // Task 0387 part 2 (switch; fs1w 175145's accounts, NA-0047): running text wrapped before its value ("...take the
+        // payment from my checking account" ending one line, the number starting the next).
+        if (found.labels.isEmpty() && wrappedLabel && rowLeftOf(page, value.get(0), new HashSet<>(value)).isEmpty()) {
+            Found wrapped = wrappedFromLineAbove(kind, page, value);
+            if (!wrapped.labels.isEmpty()) found = wrapped;
+        }
         if (found.labels.isEmpty() && previousPage != null && firstNumberOnPage(page, value)) {
             found = previousPageFoot(kind, previousPage);
         }
@@ -1477,6 +1483,44 @@ public final class OwnLabelRule {
     public static void nearLabelBefore(boolean on) {
         nearLabelBefore = on;
     }
+
+    /**
+     * Task 0387 part 2 ({@code securedoc.detection.wrapped-label.enabled}, default off; set at start, tests set and reset
+     * it): a value that starts its line takes a label of its own kind that ends the line right above it.
+     */
+    private static volatile boolean wrappedLabel;
+
+    public static void wrappedLabel(boolean on) {
+        wrappedLabel = on;
+    }
+
+    /**
+     * Task 0387 part 2: the line right above the value (at most 1.5 of its heights up), read to its end: a label phrase of
+     * this value's own kind ending it, with only filler after it, starting right of the value (a label over the value is
+     * {@link #above}'s), labels the value. Only the value's own kind: a label of something else there claims nothing.
+     */
+    private static Found wrappedFromLineAbove(EntityType kind, PageWords page, List<PageWord> value) {
+        PageWord first = value.get(0);
+        Set<PageWord> inValue = new HashSet<>(value);
+        PageWord nearest = page.words().stream()
+                .filter(w -> !inValue.contains(w) && !PageRows.sameRow(w, first) && w.centre() < first.top()
+                        && first.top() - w.bottom() < WRAP_GAP_HEIGHTS * first.height())
+                .max(Comparator.comparingDouble(PageWord::centre)).orElse(null);
+        if (nearest == null) return new Found(List.of(), false);
+        List<PageWord> row = page.words().stream().filter(w -> !inValue.contains(w) && PageRows.sameRow(w, nearest))
+                .sorted(Comparator.comparingDouble(PageWord::left)).toList();
+        int i = row.size() - 1;
+        while (i >= 0 && KindLabels.filler(row.get(i)) && !row.get(i).hasDigit()) i--;
+        if (i < 0) return new Found(List.of(), false);
+        Phrase phrase = phraseEndingAt(row, i);
+        if (phrase == null || phrase.misreadOnly() || !phrase.kinds().contains(kind)) return new Found(List.of(), false);
+        int start = i - phrase.words().size() + 1;
+        if (row.get(start).left() <= value.get(value.size() - 1).right()) return new Found(List.of(), false);
+        return new Found(List.of(new Match(row.subList(start, i + 1), LabelPlace.LINE_ABOVE, phrase.kinds())), false);
+    }
+
+    /** Task 0387 part 2: the widest gap, in the value's heights, between the wrapped line and the value's line. */
+    static final double WRAP_GAP_HEIGHTS = 1.5;
 
     /** Task 0368: {@code next} starts more than {@link #NEAR_LABEL_HEIGHTS} of {@code last}'s heights past its right edge. */
     static boolean farRight(PageWord last, PageWord next) {

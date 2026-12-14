@@ -1,4 +1,4 @@
-# 0387 report: another column's label far left of a value yields to the value's own label above (the fs1w-34 CVV)
+# 0387 report: labels across layout. (1) Another column's label far left yields to the value's own label above (the fs1w-34 CVV); (2) a value starting its line takes its own label wrapped at the end of the line above (fs1w's bank accounts)
 
 Task 0387 (design chat 13 Dec 20:40, leak fix, top priority; a branch beyond the limit allowed). Branch `feature/0387-cvv-far-left-label` from `feature/0368-label-near-and-drop-reasons` `0346978d` (it uses 0368's `farRight`; round 19 carries 0368).
 
@@ -44,6 +44,49 @@ Task 0387 (design chat 13 Dec 20:40, leak fix, top priority; a branch beyond the
 - traps all held;
 - existing tests green.
 
-**Map.** `01-detection/01-rules.md` ("Own label by position", the 0387 sentence; 0368's line numbers moved). `REGISTER.md` LV-324.
+
+## Part 2: a label wrapped at the end of the line above (design chat 20:58: 0387 is one leak-fix task, two switches)
+
+**Problem.** fs1w round 175145 delivered 4 bank account numbers readable as proposed. 3 of them are one layout:
+- "...unless you tell us otherwise: account" ends a line and the number starts the next (613729401602-04 payoff letter, typed; also before review);
+- "...take the payment from my checking account" / "<number> at routing number <rtn>" (613765214591-01 and 618315204785-04).
+
+Never-again NA-0047 (B). The 4th, a statement's "Acct #" with "Member number" far right on its row (NA-0048), is 0368's case: covered with 0368's switch on (`queue/docs/near-before-poc/stmt/`).
+
+**Cause.** `OwnLabelRule.evidence` reads the value's row (before, after), then straight above and below. A label ending the line above, far right of a value that starts its line, is never read → DROP NO_LABEL.
+
+**Fix, behind `securedoc.detection.wrapped-label.enabled` (default off).** A value that starts its line, with no label found on its row, above or below, takes a label phrase **of its own kind** that ends the line right above it:
+- filler after it is allowed;
+- at most 1.5 of the value's heights up;
+- the label starts right of the value (a label over the value is `above`'s).
+
+A label of another kind there claims nothing. Wiring as part 1: `DetectionSettings.WRAPPED_LABEL`, `withWrappedLabel`, STARTUP_SETTINGS `wrappedLabel`.
+
+**Tests.** `Task0387WrappedLabelTest` (5):
+- `anAccountWrappedAfterItsLabelWordIsCovered`: off DROP NO_LABEL, on COVER "account". Red without the fix.
+- `theCustomerLettersCheckingAccountWrappedIsCovered`.
+- `anotherKindsLabelEndingTheLineAboveLabelsNothing`.
+- `aParagraphFurtherUpIsNoWrappedLabel`.
+- `aValueThatDoesNotStartItsLineIsUnchanged`.
+
+`TaskC3DetectionSettingsTest`: 17 settings, `wrappedLabel=off`.
+
+**Replay on the built classes** (both switches on vs off, the 644 own-label cases, candidate switches on; `RuleBuilt`): **0 of 644 changed.**
+- Named cases: fs1w34-cvv DROP → COVER; fs1w34-exp unchanged; payoff and letter DROP NO_LABEL → COVER; the statement COVER (0368).
+- Caveat: payoff and letter are rebuilt from the page text and the key's boxes (175145's traces are gone). The real round (B's Lambda step 3) is part of the bar.
+
+**Bar (design chat 20:58), both switches on:**
+- NA-0046, NA-0047 and NA-0048 covered or held;
+- in a real round (fs1w on round 19 + 0387): the fs1w-34 CVV and the 3 wrapped accounts covered;
+- 0 of 644 changed in replay (met);
+- b1 + v6: 0 new wrong covers, Review not up;
+- traps held; tests green.
+
+**Commands (part 2).**
+- `mvn -o -q -Pdev-build -pl securedoc-application -am test "-Dtest=Task0387*,Task0368*,OwnLabelRule*,Task0167*,Task0235*"`: 70 tests, 0 failures.
+- `mvn -o -Pdev-build test` (whole backend): BUILD SUCCESS. Domain 238, application 1370, scan bridge 149, infrastructure 573 (132 skipped), API 1681 (229 skipped): 0 failures, 0 errors.
+- `python docs/architecture/maps/check-refs.py .`: 0 broken.
+
+**Map.** `01-detection/01-rules.md` ("Own label by position", the 0387 and 0387 part 2 sentences; 0368's line numbers moved). `REGISTER.md` LV-324, LV-325.
 
 No other product's name or behaviour in code.

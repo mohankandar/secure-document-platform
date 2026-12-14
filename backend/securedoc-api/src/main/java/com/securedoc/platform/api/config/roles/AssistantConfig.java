@@ -377,6 +377,8 @@ public class AssistantConfig {
                     com.securedoc.platform.application.settings.DetectionSettings.NEAR_LABEL_AFTER_VALUE) boolean nearLabelAfter,
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.NEAR_LABEL_BEFORE_VALUE) boolean nearLabelBefore,
+            @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.settings.DetectionSettings.WRAPPED_LABEL_VALUE) boolean wrappedLabel,
             org.springframework.beans.factory.ObjectProvider<CaseFieldConfig.Parts> caseFieldParts,
             @org.springframework.beans.factory.annotation.Value(
                     "${" + com.securedoc.platform.domain.kinds.KindsList.SWITCH + ":"
@@ -439,6 +441,8 @@ public class AssistantConfig {
                 .withNearLabelAfter(nearLabelAfter)
                 // Task 0387: another kind's label far left of a value yields to its own label above (default off).
                 .withNearLabelBefore(nearLabelBefore)
+                // Task 0387 part 2: a value starting its line takes its own label ending the line above (default off).
+                .withWrappedLabel(wrappedLabel)
                 // Task 0317: with the kinds-list switch on, the data-only kinds an entity has on are looked for.
                 .withListKindsWhen(kindsListEnabled, com.securedoc.platform.domain.kinds.KindsList.builtIn(),
                         listKindSettings.getIfAvailable())

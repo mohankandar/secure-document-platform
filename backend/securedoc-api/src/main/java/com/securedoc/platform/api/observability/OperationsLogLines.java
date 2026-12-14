@@ -120,6 +120,10 @@ public class OperationsLogLines {
                 + " nearLabelBefore=" + onOff(environment.getProperty(
                         com.securedoc.platform.application.settings.DetectionSettings.NEAR_LABEL_BEFORE,
                         com.securedoc.platform.application.settings.DetectionSettings.NEAR_LABEL_BEFORE_DEFAULT))
+                // Task 0387 part 2: a value starting its line takes its own label ending the line above (default off).
+                + " wrappedLabel=" + onOff(environment.getProperty(
+                        com.securedoc.platform.application.settings.DetectionSettings.WRAPPED_LABEL,
+                        com.securedoc.platform.application.settings.DetectionSettings.WRAPPED_LABEL_DEFAULT))
                 // Task 0317: the rules read their kind facts from the kinds list; the list's version. Task 0334: on by default.
                 + " kindsList=" + onOff(environment.getProperty(com.securedoc.platform.domain.kinds.KindsList.SWITCH,
                         com.securedoc.platform.domain.kinds.KindsList.ON_UNLESS_SET))

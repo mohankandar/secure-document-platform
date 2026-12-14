@@ -272,6 +272,15 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return this;
     }
 
+    /**
+     * Task 0387 part 2 ({@code securedoc.detection.wrapped-label.enabled}, default off): a value starting its line takes
+     * its own kind's label ending the line above ({@code OwnLabelRule.wrappedLabel}).
+     */
+    public SensitiveDataDetectionService withWrappedLabel(boolean on) {
+        com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.wrappedLabel(on);
+        return this;
+    }
+
     public SensitiveDataDetectionService withChecksumRun(boolean on) {
         VisionFindings.checksumRun(on);
         return this;

@@ -3380,3 +3380,15 @@ Every suspect id from the maps and every review id is either in an entry above o
 - Cause: `OwnLabelRule.sameRowBefore` takes the first label phrase left of the value on its row, however far. "Expiration" (another kind's label) stands about 0.4 page widths left; it claimed the CVV (`DROP OTHER_LABEL`) on the rules' and the vision path, and the final check skips a page a person checks.
 - Fix: behind `securedoc.detection.near-label-before.enabled`, such a label more than 3 of the value's heights left (0368's `farRight`) yields to the value's own label right above it.
 - Proof: report 0387 (`Task0387CvvFarLeftLabelTest` 4, the main one red without the fix; PoC on 644 cases in `queue/docs/near-before-poc/result.md`).
+
+
+### LV-325
+
+**A bank account number on the line after its label word, in running text wrapped before the value, was dropped (fs1w 175145: a payoff letter, two customer letters; NA-0047)**
+
+- Severity: high (delivered readable as proposed; the payoff letter's also before review). Status: FIXED behind a switch (0387 part 2), off until its trial. Area: 01 detection (own-label rule).
+- Sources: A's read of B's fs1w round 175145 (QUEUE-A 13 Dec 20:40-20:45), the design chat's 0387 scope (20:58).
+- Cause: `OwnLabelRule.evidence` reads the value's row before and after, straight above and below it; a label ending the line above, far right of a value that starts its line, is never read (`DROP NO_LABEL`).
+- Fix: behind `securedoc.detection.wrapped-label.enabled`, a value starting its line takes its own kind's label ending the line right above it.
+- Proof: report 0387 (`Task0387WrappedLabelTest` 5, the main one red without the fix; replay 0 of 644 changed, `queue/docs/near-before-poc/result.md`).
+
