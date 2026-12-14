@@ -65,6 +65,10 @@ public class ManagerConfig {
             com.securedoc.platform.application.port.out.AuditQueryPort auditQueryPort,
             @org.springframework.beans.factory.annotation.Value(com.securedoc.platform.application.settings.DetectionSettings.READING_ENGINE_VALUE) String readingEngine,
             com.securedoc.platform.application.casefields.CaseFieldService caseFields,
+            // W10 cause 1: the final check lets business references go as detection does (the same setting).
+            @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.settings.DetectionSettings.OTHER_LABEL_BEATS_SHAPE_VALUE)
+            boolean otherLabelBeatsShape,
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.EVIDENCE_RECORD_VALUE) boolean evidenceRecord,
             @org.springframework.beans.factory.annotation.Value(
@@ -133,6 +137,7 @@ public class ManagerConfig {
                         finishedFileVision)
                         // Task 0147 (D14, D15): the case's own field values are never a value left behind.
                         .withOwnCaseValues(caseOwnValues)
+                        .withOtherLabelBeatsShape(otherLabelBeatsShape)
                         .withVisionOffForTests(finalCheckVisionOff)
                         // Task 0379 (stopgap until 0376): an ID page whose barcode still decodes is held.
                         .withIdPages((tenant, document) -> findingRepository
