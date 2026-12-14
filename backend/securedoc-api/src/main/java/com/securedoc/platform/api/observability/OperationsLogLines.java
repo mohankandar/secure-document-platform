@@ -116,6 +116,10 @@ public class OperationsLogLines {
                 + " visionLabelInBox=" + onOff(environment.getProperty(
                         com.securedoc.platform.application.settings.DetectionSettings.VISION_LABEL_IN_BOX,
                         com.securedoc.platform.application.settings.DetectionSettings.VISION_LABEL_IN_BOX_DEFAULT))
+                // Task 0375: an ID page's barcodes covered whole (default off).
+                + " idBarcodeCover=" + onOff(environment.getProperty(
+                        com.securedoc.platform.application.settings.DetectionSettings.ID_BARCODE_COVER,
+                        com.securedoc.platform.application.settings.DetectionSettings.ID_BARCODE_COVER_DEFAULT))
                 // Task 0317: the rules read their kind facts from the kinds list; the list's version. Task 0334: on by default.
                 + " kindsList=" + onOff(environment.getProperty(com.securedoc.platform.domain.kinds.KindsList.SWITCH,
                         com.securedoc.platform.domain.kinds.KindsList.ON_UNLESS_SET))

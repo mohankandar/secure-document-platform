@@ -50,7 +50,7 @@ class TaskC3DetectionSettingsTest {
     void noSourceWritesItsOwnDefaultForTheseSettings() throws Exception {
         Map<String, String> settings = settings();
         // Task 0344: + securedoc.detection.checksum-run.enabled (13 before).
-        assertEquals(15, settings.size(), settings.keySet().toString());
+        assertEquals(16, settings.size(), settings.keySet().toString());
         Path backend = Path.of("").toAbsolutePath().getParent();
         List<String> found = new ArrayList<>();
         try (Stream<Path> files = Files.walk(backend)) {
@@ -76,6 +76,7 @@ class TaskC3DetectionSettingsTest {
         assertTrue(line.contains(" dateOfBirthPlace=off"), line);
         assertTrue(line.contains(" checksumRun=off"), line);
         assertTrue(line.contains(" visionLabelInBox=off"), line);
+        assertTrue(line.contains(" idBarcodeCover=off"), line);
         assertTrue(line.contains(" evidenceRecord=off"), line);
         assertTrue(line.contains(" contextLayer=off"), line);
         assertTrue(line.contains(" contextRegions=READER_LINES"), line);
@@ -100,7 +101,7 @@ class TaskC3DetectionSettingsTest {
         String other = new OperationsLogLines(flipped, mock(PipelineJobRepository.class)).startupSettingsLine();
         for (String part : List.of(" sameValue=on", " otherLabelBeatsShape=on", " dateRole=on", " dateOfBirthPlace=on",
                 " evidenceRecord=on", " contextLayer=on", " contextRegions=DOCLING", " spacedLicence=off",
-                " beforeReviewReading=on", " turnedLineCopies=on", " visionLabelInBox=on", " turnedText=off", " reading=PYTHON",
+                " beforeReviewReading=on", " turnedLineCopies=on", " visionLabelInBox=on", " idBarcodeCover=on", " turnedText=off", " reading=PYTHON",
                 " finalCheckVision=off-for-tests")) {
             assertTrue(other.contains(part), part + " in " + other);
         }

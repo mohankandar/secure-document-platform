@@ -46,6 +46,14 @@ public final class DetectionSettings {
     public static final String VISION_LABEL_IN_BOX_VALUE =
             "${" + VISION_LABEL_IN_BOX + ":" + VISION_LABEL_IN_BOX_DEFAULT + "}";
 
+    /**
+     * Task 0375 (audit G1): every two-dimensional barcode on a page with an ID kind finding is covered whole; one placed
+     * only in part, or a page that could not be looked at, goes to a person.
+     */
+    public static final String ID_BARCODE_COVER = "securedoc.detection.id-barcode-cover.enabled";
+    public static final String ID_BARCODE_COVER_DEFAULT = "false";
+    public static final String ID_BARCODE_COVER_VALUE = "${" + ID_BARCODE_COVER + ":" + ID_BARCODE_COVER_DEFAULT + "}";
+
     /** Task 0318: every finding carries its evidence record. */
     public static final String EVIDENCE_RECORD = "securedoc.detection.evidence-record.enabled";
     public static final String EVIDENCE_RECORD_DEFAULT = "false";

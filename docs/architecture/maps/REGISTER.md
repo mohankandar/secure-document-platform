@@ -3368,3 +3368,12 @@ Every suspect id from the maps and every review id is either in an entry above o
 - Cause and fix (Kansas): OCR read the field code inside the picture AI's box, so 0194's rule-out by the model's own label (only for a box holding exactly the value) never applied. It now applies when the box holds the model's label and then the value.
 - Proof: report 0393 (`Task0393VisionLabelInBoxTest` 3; replay 510 proposals, 4 change, 0 true).
 
+
+### LV-335
+
+**An ID page's barcode was never covered: the PDF417 on a licence's back holds the card's number, name, date of birth and address (audit G1, ADR-001)**
+
+- Severity: high (a latent leak on every licence back; nothing looked for it). Status: FIXED behind a switch (0375, `id-barcode-cover`, off). Area: 01 detection (decision), 04 OCR/vision (page images).
+- Sources: 0374 audit A, G1; B17 (id1w rebuilt with 4 'ID barcode' key values, `c49491c5`).
+- Cause and fix: ZXing was used only for routing markers in fixed crops. Now, on every page with an ID-kind finding, the 2D barcodes are placed (a PDF417 by ZXing's PDF417 detector, so a code that no longer decodes is still placed; QR, Data Matrix and Aztec by decoding; 1D never, because it reads text as UPC/EAN). Each is covered whole and removed fully. One placed only in part goes to a person with its box, and a page that can't be looked at goes to a person whole.
+- Proof: report 0375 (`Task0375IdBarcodeRegionsTest` 6, `Task0375IdBarcodeCoverDetectionTest` 5; PoC `queue/docs/0375-poc/result.md`: 4/4 id1w barcodes placed at every resolution, 0 on the other 52 pages).

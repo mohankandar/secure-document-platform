@@ -376,6 +376,10 @@ public class AssistantConfig {
             // Task 0393: a vision item's own label read inside its box (default off).
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.VISION_LABEL_IN_BOX_VALUE) boolean visionLabelInBox,
+            // Task 0375: an ID page's barcodes covered whole (default off).
+            @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.settings.DetectionSettings.ID_BARCODE_COVER_VALUE) boolean idBarcodeCover,
+            com.securedoc.platform.application.port.out.IdBarcodePort idBarcodePort,
             org.springframework.beans.factory.ObjectProvider<CaseFieldConfig.Parts> caseFieldParts,
             @org.springframework.beans.factory.annotation.Value(
                     "${" + com.securedoc.platform.domain.kinds.KindsList.SWITCH + ":"
@@ -436,6 +440,7 @@ public class AssistantConfig {
                 // Task 0344: card and routing numbers proven by their checksum in vision's reading (default off).
                 .withChecksumRun(checksumRun)
                 .withVisionLabelInBox(visionLabelInBox)
+                .withIdBarcodes(idBarcodeCover ? idBarcodePort : null)
                 // Task 0317: with the kinds-list switch on, the data-only kinds an entity has on are looked for.
                 .withListKindsWhen(kindsListEnabled, com.securedoc.platform.domain.kinds.KindsList.builtIn(),
                         listKindSettings.getIfAvailable())

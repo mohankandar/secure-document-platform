@@ -383,6 +383,18 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
      */
     private com.securedoc.platform.application.port.out.PageRegionsPort pageRegions;
 
+    /** Task 0375: where an ID page's barcodes stand; null: the ID barcode cover is off (its switch, default off). */
+    private com.securedoc.platform.application.port.out.IdBarcodePort idBarcodes;
+
+    /**
+     * Task 0375 ({@code securedoc.detection.id-barcode-cover.enabled}): every two-dimensional barcode on a page with an ID
+     * kind finding is covered whole ({@link IdBarcodeFindings}). Null: off.
+     */
+    public SensitiveDataDetectionService withIdBarcodes(com.securedoc.platform.application.port.out.IdBarcodePort port) {
+        this.idBarcodes = port;
+        return this;
+    }
+
     public SensitiveDataDetectionService withPageRegions(com.securedoc.platform.application.port.out.PageRegionsPort regions) {
         this.pageRegions = regions;
         return this;
@@ -693,6 +705,16 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         }
         // Only this document's pages count.
         return byPage.values().stream().filter(route -> route.page() <= document.pageCount()).toList();
+    }
+
+    /** Task 0375: the ID pages' barcode regions, read from the original. Throws when they can't be looked at. */
+    private Map<Integer, List<com.securedoc.platform.application.port.out.IdBarcodePort.Region>> idBarcodeRegions(
+            Document document, Set<Integer> pages) {
+        try (InputStream stream = storagePort.retrieve(original(document, document.tenantId()).storageReference())) {
+            return idBarcodes.regions(stream, pages);
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException("The ID pages' barcodes could not be looked at", e);
+        }
     }
 
     private Document loadDetecting(DetectSensitiveDataCommand command) {
@@ -1104,6 +1126,11 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                                                int unlocatedSemantic, long startedNanos,
                                                CorrelationId correlationId) {
         List<Finding> findings = all.findings();
+        if (idBarcodes != null) {
+            // Task 0375: the barcodes of the ID pages, covered whole (a part-placed one, or a page not looked at: a person).
+            findings = new ArrayList<>(findings);
+            findings.addAll(IdBarcodeFindings.of(document, findings, pages -> idBarcodeRegions(document, pages)));
+        }
         Set<EntityType> enabledTypes = tenantPolicy.enabledEntityTypes();
         // Task 0168 part 3: 3 or more proposals with a label the rules do not know on a page are one page item; their
         // label spellings are logged per entity (words only).
@@ -1120,7 +1147,9 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
             if (evidenceRecord) finding.applyEvidence(EvidenceOf.verdict(finding.evidence(), finding.placement()));
             // Task 0062: the style of this moment goes with the finding, so a later change reaches new documents only.
             // Task 0064: what the page image showed has no reliable place in the text: it is always removed in full.
+            // Task 0375: a barcode has no characters to keep in part: it is removed whole, as a picture is.
             finding.applyStyle(finding.origin().paths().contains(DetectionPath.VISION)
+                    || IdBarcodeFindings.DETECTOR.equals(finding.detectorSource().detectorName())
                     ? com.securedoc.platform.domain.business.RedactionStyle.REMOVE_FULLY
                     : tenantPolicy.styleOf(finding.entityType()));
             if (autoConfirms(finding, tenantPolicy)) {
