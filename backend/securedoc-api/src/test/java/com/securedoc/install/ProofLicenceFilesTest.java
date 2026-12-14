@@ -64,6 +64,8 @@ class ProofLicenceFilesTest {
             assertEquals(expected.get(i), status.state(), ProofLicenceFiles.FILES.get(i));
             assertTrue(status.intakeAllowed(), "intake goes on in each, the grace included");
             assertTrue(licence.version() > version, "each replaces the one before");
+            // PR #81 (B 22:28): its own licence id, or the store answers ALREADY_STORED and the renewal never counts.
+            assertEquals(String.format("LIC-LV-PROOF-%04d", i + 1), licence.licenceId());
             version = licence.version();
             assertEquals(ProofLicenceFiles.SLOTS, licence.entitySlots().stream().map(s -> s.slotId()).toList());
             assertTrue(licence.slot(ProofLicenceFiles.NOT_LICENSED_SLOT).isEmpty());
