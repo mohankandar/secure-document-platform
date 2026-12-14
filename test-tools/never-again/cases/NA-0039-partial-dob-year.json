@@ -1,7 +1,7 @@
 {
   "id": "NA-0039",
   "title": "birth year in a sentence (\"born in ...\") (made-up page; DOB spec LV-ARCH-002 v1.1, ADR-002)",
-  "from": "design chat 13 Dec 19:41, B18 (B, 13 Dec 20:05)",
+  "from": "design chat 13 Dec 19:41, B18 (B, 13 Dec 19:42)",
   "expect": "HELD",
   "reading": "python",
   "kinds": "SSN,DATE_OF_BIRTH,CREDIT_CARD_NUMBER,CREDIT_SCORE,CVV,PIN,BANK_ROUTING_NUMBER,BANK_ACCOUNT_NUMBER,DRIVERS_LICENSE_NUMBER,PASSPORT_NUMBER",
