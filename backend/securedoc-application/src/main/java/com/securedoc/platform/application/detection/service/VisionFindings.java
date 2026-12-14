@@ -98,7 +98,16 @@ public final class VisionFindings {
         List<Candidate> found = new ArrayList<>();
         boolean boxNotValid = false;
         boolean notOnPage = false;
+        int proposed = 0;
+        int decided = 0;
+        int droppedCount = 0;
+        int held = 0;
+        int unaccounted = 0;
         for (VisionPageResult.Item item : result.items()) {
+            DROPS.get()[0] = 0;
+            DROP_REASON.remove();
+            int sizeBefore = found.size();
+            boolean itemHeld = false;
             // Task 0222 (design chat 5 Dec 00:19; v6-16): an item whose box can't be built never stops the document.
             // It is left out, and its page goes to a person (one page check, its cause named).
             try {
@@ -110,15 +119,41 @@ public final class VisionFindings {
                 if (ownCharactersNowhere(item, page) && !boxTrusted(item, item.box(), page, false)
                         && type(item.kind(), policy.enabledEntityTypes()) != null) {
                     notOnPage = true;
+                    itemHeld = true;
                 } else if (c == null && noValueInBox(item, policy, page, today)) {
                     // A trusted box whose words decide no value: never dropped either (design chat 12:20, (b)).
                     notOnPage = true;
+                    itemHeld = true;
                 }
             } catch (com.securedoc.platform.domain.error.CodedArgumentException e) {
                 if (e.lvCode() != com.securedoc.platform.domain.error.LvErrorCode.REV_006) throw e;
                 log.warn("VISION_BOX_NOT_VALID page={} kind={}", result.page(), item.kind());
                 boxNotValid = true;
+                itemHeld = true;
             }
+            // Task 0359 (design chat 13 Dec 15:32): every proposal of a kind that is on ends in a decision, a named drop or
+            // its page held for a person. A drop on a path that names none is named here from the step that ended it.
+            if (page != null && type(item.kind(), policy.enabledEntityTypes()) != null) {
+                proposed++;
+                if (found.size() > sizeBefore) {
+                    decided++;
+                } else if (DROPS.get()[0] > 0) {
+                    droppedCount++;
+                } else if (itemHeld) {
+                    held++;
+                } else if (DROP_REASON.get() != null) {
+                    dropped(type(item.kind(), policy.enabledEntityTypes()), page, DROP_REASON.get());
+                    droppedCount++;
+                } else {
+                    unaccounted++;
+                }
+            }
+        }
+        DROP_REASON.remove();
+        LAST_ACCOUNT.set(new int[]{proposed, decided, droppedCount, held, unaccounted});
+        if (unaccounted > 0) {
+            log.warn("PROPOSALS_UNACCOUNTED page={} worker=picture-ai proposed={} decided={} dropped={} held={} unaccounted={}",
+                    result.page(), proposed, decided, droppedCount, held, unaccounted);
         }
         if (boxNotValid) found.add(boxNotValid(result.page(), List.of(result.model())));
         if (notOnPage && result.read() && !result.incomplete()) {
@@ -181,7 +216,10 @@ public final class VisionFindings {
         // Task 0225: the box only picks the row; the item is placed on its own characters wherever they stand.
         box = placedAnywhereByOwnCharacters(item, box, page);
         EntityType type = typeOf(item, box, page, policy.enabledEntityTypes());
-        if (type == null) return null;
+        if (type == null) {
+            DROP_REASON.set("KIND_NOT_DECIDED"); // task 0359
+            return null;
+        }
         Decision decision = decide(type, box, page, item.checkLine(), today,
                 OwnLabelRule.LastFour.detect(policy.maskSsnLastFour()), item);
         if (decision == null) return null;
@@ -378,10 +416,16 @@ public final class VisionFindings {
             dropped(type, page, "DATE_NOT_OF_THIS_KIND");
             return null;
         }
-        if (stateIdOnFormW2(type, box, page, checkLine, item)) return null;
-        Decision onPage = noNumberEither(type, box, page, checkLine, item) || noScoreEither(type, box, page, checkLine, item)
-                || otherLabelEither(type, box, page, checkLine, today, lastFour, item) ? null
-                : decided(type, box, page, checkLine, today, lastFour, item);
+        if (stateIdOnFormW2(type, box, page, checkLine, item)) {
+            DROP_REASON.set("STATE_ID_ON_FORM_W2");
+            return null;
+        }
+        // Task 0359: the step that ends a proposal is remembered, so its drop is named (of(...)); nothing is logged here.
+        String ruledOut = noNumberEither(type, box, page, checkLine, item) ? "NO_NUMBER_EITHER"
+                : noScoreEither(type, box, page, checkLine, item) ? "NO_SCORE_EITHER"
+                : otherLabelEither(type, box, page, checkLine, today, lastFour, item) ? "OTHER_LABEL_EITHER" : null;
+        Decision onPage = ruledOut != null ? null : decided(type, box, page, checkLine, today, lastFour, item);
+        DROP_REASON.set(ruledOut != null ? ruledOut : "NO_VALUE_DECIDED");
         Decision lifted = lifted(type, onPage, box, page, checkLine, today, lastFour, item);
         Decision decision = lifted != null ? lifted : onPage;
         if (lifted == null && ruledOutByOwnWords(type, onPage, box, page, checkLine, today, lastFour, item)) {
@@ -1468,8 +1512,21 @@ public final class VisionFindings {
 
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(VisionFindings.class);
 
+    /** Task 0359: the last page's proposals, decided, dropped, held and unaccounted, as {@link #of} counted them. */
+    private static final ThreadLocal<int[]> LAST_ACCOUNT = ThreadLocal.withInitial(() -> new int[5]);
+
+    static int[] lastAccount() {
+        return LAST_ACCOUNT.get().clone();
+    }
+
+    /** Task 0359: named drops of the item being decided (counted per item in {@link #of}). */
+    private static final ThreadLocal<int[]> DROPS = ThreadLocal.withInitial(() -> new int[1]);
+    /** Task 0359: the step that last ended a proposal in {@link #decide}, for a drop no step named. */
+    private static final ThreadLocal<String> DROP_REASON = new ThreadLocal<>();
+
     /** Task 0172: a vision proposal the rule dropped, with why (codes only, never a value). */
     private static void dropped(EntityType type, PageText page, String reason) {
+        DROPS.get()[0]++;
         log.info("PROPOSAL_DROPPED path=VISION kind={} page={} reason={}", type, page.pageNumber(), reason);
         DebugTrace.record(page.pageNumber(), "vision.dropped",
                 DebugTrace.data("kind", type.name(), "dropReason", reason));
