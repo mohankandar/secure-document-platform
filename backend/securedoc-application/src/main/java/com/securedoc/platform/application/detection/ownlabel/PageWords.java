@@ -24,8 +24,44 @@ public final class PageWords {
 
     private PageWords(String text, List<PageWord> words, boolean boxesKnown) {
         this.text = text == null ? "" : text;
-        this.words = List.copyOf(words);
+        this.words = List.copyOf(hyphenLabelWords ? hyphenSplit(words) : words);
         this.boxesKnown = boxesKnown;
+    }
+
+    /** W10 (ts1w-39): {@code securedoc.detection.hyphen-label-words.enabled}, default off. */
+    private static volatile boolean hyphenLabelWords;
+
+    /** W10 (ts1w-39): switches it (the detection service's wiring at start; tests set and reset it). */
+    public static void hyphenLabelWords(boolean on) {
+        hyphenLabelWords = on;
+    }
+
+    private static final java.util.regex.Pattern LETTERS_HYPHENED = java.util.regex.Pattern.compile("\\p{L}+(?:-\\p{L}+)+");
+    private static final java.util.regex.Pattern LETTERS = java.util.regex.Pattern.compile("\\p{L}+");
+
+    /**
+     * W10 (ts1w-39's faxed points contract, round 20261214-170208): the column header "Social-Security #" is one word,
+     * so no label phrase ("social security") matched it and another label claimed the SSN. A word of letters joined by
+     * hyphens is read as its parts, each with its share of the word's box. A word with any digit (every value) is never
+     * split.
+     */
+    static List<PageWord> hyphenSplit(List<PageWord> words) {
+        List<PageWord> out = new ArrayList<>(words.size());
+        for (PageWord w : words) {
+            String t = w.text();
+            if (!LETTERS_HYPHENED.matcher(t).matches() || t.isEmpty()) {
+                out.add(w);
+                continue;
+            }
+            Matcher part = LETTERS.matcher(t);
+            while (part.find()) {
+                double share = (double) t.length();
+                out.add(new PageWord(part.group(), w.start() + part.start(), w.start() + part.end(),
+                        w.left() + w.width() * part.start() / share, w.top(),
+                        w.width() * (part.end() - part.start()) / share, w.height(), w.confidence()));
+            }
+        }
+        return out;
     }
 
     /** Task 0324: words already placed (a turned line set upright, {@link TurnedLine}). */
