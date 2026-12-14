@@ -930,6 +930,11 @@ public final class OwnLabelRule {
             }
             case EIN -> EIN.matcher(t).matches() && digits.length() == 9 ? ValueShape.VALID : ValueShape.NONE;
             case DRIVERS_LICENSE_NUMBER -> {
+                // W10 (ts1w-33, round 20261214-162642): a Washington licence (3 digits, up to 9 letters) is a licence
+                // here too, as in ValueShapes: the AI's proposal under its label was held SHAPE_NOT_VALID.
+                if (com.securedoc.platform.application.detection.service.ValueShapes.washingtonLicence(t)) {
+                    yield ValueShape.VALID;
+                }
                 String compact = t.replaceAll("[^A-Za-z0-9]", "");
                 long letters = compact.chars().filter(Character::isLetter).count();
                 yield digits.length() >= 4 && compact.length() >= 5 && compact.length() <= 16 && letters <= 3
