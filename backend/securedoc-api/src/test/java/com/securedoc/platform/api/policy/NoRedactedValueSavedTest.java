@@ -236,6 +236,9 @@ class NoRedactedValueSavedTest {
         java.time.Clock later = java.time.Clock.fixed(Instant.now().plus(Duration.ofDays(3)), java.time.ZoneOffset.UTC);
         java.time.LocalDate today = java.time.LocalDate.now(java.time.ZoneOffset.UTC);
         List<AuditRecord> reportAudits = new CopyOnWriteArrayList<>();
+        // The reports' random SHA-256 values (content fingerprint, file hash) hold 4 digits by chance (queue A, 14 Dec
+        // 11:45: a last-4 needle inside the fingerprint). They are masked for the last-4 needles, as ids and times are.
+        List<String> hashes = new ArrayList<>();
         var reports = com.securedoc.platform.api.compliance.InMemoryComplianceReads.service(auditRecords, reportAudits,
                 List.of(entity), tenantId, new com.securedoc.platform.application.audit.RequestActorDisplayName(), later);
         var principal = com.securedoc.platform.application.context.AuthenticatedPrincipal.of(
@@ -244,6 +247,8 @@ class NoRedactedValueSavedTest {
             var created = reports.create(principal, CorrelationId.generate(),
                     new com.securedoc.platform.application.compliance.ComplianceReportService.Request(
                             "CUSTOM", today.minusDays(1), today.plusDays(1), "UTC"), edition, "IT Administrator");
+            hashes.add(created.fingerprint());
+            hashes.add(created.fileSha256());
             String text;
             try (var doc = org.apache.pdfbox.Loader.loadPDF(created.pdf())) {
                 text = new org.apache.pdfbox.text.PDFTextStripper().getText(doc);
@@ -252,10 +257,11 @@ class NoRedactedValueSavedTest {
                 String flat = text.replaceAll("\\s+", " ");
                 assertTrue(flat.contains("Checked a document for sensitive data"), () -> "the detection record is listed: " + flat);
             }
-            assertNoValueIn("compliance report PDF (" + edition + ")", List.of(text, text.replaceAll("\\s+", "")));
+            assertNoValueIn("compliance report PDF (" + edition + ")", List.of(text, text.replaceAll("\\s+", "")), hashes);
         }
-        assertNoValueIn("compliance report audit record", reportAudits.stream().map(NoRedactedValueSavedTest::dump).toList());
-        assertNoValueIn("log line", logs.list.stream().map(NoRedactedValueSavedTest::render).toList());
+        assertNoValueIn("compliance report audit record", reportAudits.stream().map(NoRedactedValueSavedTest::dump).toList(),
+                hashes);
+        assertNoValueIn("log line", logs.list.stream().map(NoRedactedValueSavedTest::render).toList(), hashes);
     }
 
     // --- the search --------------------------------------------------------------------------
@@ -286,11 +292,48 @@ class NoRedactedValueSavedTest {
         }
     }
 
+    /** A report's known hash is left out in each printed form; the last 4 beside it, or in another hash, still count. */
+    @Test
+    void theLastFourAreStillFoundOutsideTheReportsKnownHashes() {
+        String hash = "cacc4c84" + "75310000".repeat(6) + "1234d0a7";
+        List<String> known = List.of(hash);
+        String grouped = String.join(" ", hash.split("(?<=\\G.{4})"));
+        for (String ok : List.of("fingerprint=" + hash + ", done", "Fingerprint " + grouped.substring(0, 39) + "\n"
+                + grouped.substring(40), ("Fingerprint " + grouped).replaceAll("\\s+", ""),
+                "Fingerprint cacc 4c84 \u2026 d0a7 · created")) {
+            assertNoValueIn("ok", List.of(ok), known);
+        }
+        String other = "0000" + "75310000".repeat(7) + "0000";
+        for (String leak : List.of("fingerprint=" + hash + " last4=7531", "fingerprint=" + other)) {
+            assertThrows(AssertionError.class, () -> assertNoValueIn("leak", List.of(leak), known), leak);
+        }
+    }
+
+    /**
+     * A known hash as it is printed: whole, in groups of 4 wrapped over lines (the report's fingerprint block), with
+     * the white space taken out, or the footer's short form ("cacc 4c84 … d0a7"). Only this hash, never other text.
+     */
+    static java.util.regex.Pattern printed(String hash) {
+        java.util.function.Function<String, String> spaced = part -> String.join("\\s*",
+                part.chars().mapToObj(c -> java.util.regex.Pattern.quote(String.valueOf((char) c))).toList());
+        String footer = spaced.apply(hash.substring(0, 4)) + "\\s*" + spaced.apply(hash.substring(4, 8))
+                + "\\s*(?:\u2026|\\.\\.\\.)\\s*" + spaced.apply(hash.substring(hash.length() - 4));
+        return java.util.regex.Pattern.compile(spaced.apply(hash) + "|" + footer);
+    }
+
     private static void assertNoValueIn(String where, List<String> texts) {
+        assertNoValueIn(where, texts, List.of());
+    }
+
+    private static void assertNoValueIn(String where, List<String> texts, List<String> hashes) {
         for (String text : texts) {
-            // Four digits also occur by chance in a random id or in a time's nanoseconds (CI, 2026-11-24:
-            // "637957531Z" holds "7531"). Only those two exact shapes are left out, and only for the last-4 needles.
+            // Four digits also occur by chance in a random id, in a time's nanoseconds (CI, 2026-11-24:
+            // "637957531Z" holds "7531") or in a report's known SHA-256 values. Only those exact shapes are left out,
+            // and only for the last-4 needles.
             String withoutIdsAndTimes = ID_OR_TIME.matcher(text).replaceAll("#");
+            for (String hash : hashes) {
+                withoutIdsAndTimes = printed(hash).matcher(withoutIdsAndTimes).replaceAll("#");
+            }
             for (String needle : forbidden()) {
                 String searched = needle.length() == 4 ? withoutIdsAndTimes : text;
                 assertFalse(searched.contains(needle),
