@@ -30,6 +30,13 @@ The debug trace shows the words in the box were the number with OCR's stray mark
 - v6 sets and b1: 0 new leaks, 0 new wrong covers;
 - Review up by at most the items this now holds, each listed.
 
+
+**Narrowed after B's Lambda round 20261213-233456 (stop rule: 4 wrong covers as proposed, all final check).**
+- v6d's ITIN, with its kind off, was held as a driving licence and accepted as proposed. Now nine digits starting with 9, proposed as any kind but ITIN, are not held (`VisionFindings.holdsUnrecognised`). Test `anItinShapedNumberIsNoHoldAsAnotherKind` fails without the fix.
+- I tried a second exemption, "a date of birth with no birth label is no hold", for the issue date (v6d) and the signing date (v6e) and did not keep it: it breaks `Task0168ProposalsTest.aVisionDateOfBirthOnAnIdCardWhoseLabelOcrDidNotReadGoesToAPerson` (an ID card's DOB whose label OCR did not read must still go to a person). Those two stay held. The design chat decides (C 17:04: the photo-area rule, not a switch).
+- v6e's passport MRZ number as a licence was on the round-18 laptop too, with no 0365 (the v6e-06/0366 class): not 0365's.
+- `mvn -o -q -Pdev-build -pl securedoc-application -am test`: domain 238, application 1361, 0 failures.
+
 **Map.** `01-detection/04-ocr-vision.md`, the final-check sentence of item "The rule decides each box".
 
 No other product's name or behaviour in code.

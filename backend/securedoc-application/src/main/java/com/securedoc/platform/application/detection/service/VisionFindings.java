@@ -307,7 +307,24 @@ public final class VisionFindings {
      */
     public static Decision decideModelBox(EntityType type, BoundingBox box, PageText page, boolean checkLine,
                                           LocalDate today, boolean maskSsnLastFour) {
-        return decide(type, widened(box), page, checkLine, today, OwnLabelRule.LastFour.finalCheck(maskSsnLastFour));
+        BoundingBox wide = widened(box);
+        Decision decision = decide(type, wide, page, checkLine, today, OwnLabelRule.LastFour.finalCheck(maskSsnLastFour));
+        if (decision != null && ReasonCode.LABEL_NOT_RECOGNISED.name().equals(decision.reason())
+                && !holdsUnrecognised(type, wide, page)) {
+            return null;
+        }
+        return decision;
+    }
+
+    /**
+     * Task 0365, narrowed (B's Lambda round 20261213-233456: an ITIN, its kind off, held as a licence and accepted as
+     * proposed). A value with no label the rules know is held, except nine digits starting with 9 proposed as another
+     * kind: an ITIN (task 0188), never a licence or an account; its own kind decides it, on or off. A date of birth with
+     * no label the rules know stays held (0168's ID card whose label OCR did not read).
+     */
+    static boolean holdsUnrecognised(EntityType type, BoundingBox box, PageText page) {
+        String words = page == null ? "" : OcrLabelBinding.textIn(page, box).text();
+        return type == EntityType.ITIN || !OwnLabelRule.itinValue(words == null ? "" : words.strip());
     }
 
     /**

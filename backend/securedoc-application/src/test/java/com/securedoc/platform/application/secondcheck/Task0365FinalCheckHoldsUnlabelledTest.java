@@ -1,5 +1,6 @@
 package com.securedoc.platform.application.secondcheck;
 
+import com.securedoc.platform.application.detection.service.VisionFindings;
 import com.securedoc.platform.application.port.out.PageImagePort;
 import com.securedoc.platform.application.port.out.PdfRedactionPort.RedactionTarget;
 import com.securedoc.platform.application.port.out.TextExtractionPort.ExtractionSource;
@@ -33,6 +34,8 @@ import java.util.List;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -41,6 +44,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class Task0365FinalCheckHoldsUnlabelledTest {
 
+    private static final java.time.LocalDate TODAY = java.time.LocalDate.of(2026, 12, 13);
     private static final AiModel MODEL = new AiModel("vl:1", "second-check-vision-v2", "d".repeat(64));
     /** The account field of a voided check, the value on the label's row. */
     private static final BoundingBox FIELD = BoundingBox.of(0.30, 0.50, 0.20, 0.02);
@@ -87,6 +91,22 @@ class Task0365FinalCheckHoldsUnlabelledTest {
                 .word("Memo", 0.10, 0.505, 0.9).word("rent", 0.32, 0.505, 0.9).build();
         VisionPageResult.Item word = new VisionPageResult.Item(Kind.BANK_ACCOUNT, FIELD, false, "rent", "Memo");
         assertTrue(read(page, List.of(), word).isEmpty());
+    }
+
+    @Test
+    void anItinShapedNumberIsNoHoldAsAnotherKind() {
+        // Lambda 233456 (v6d bank application, ITIN off): nine digits starting with 9 proposed as a licence.
+        PageText page = new Page().word("Feld", 0.10, 0.505, 0.9).word("A:", 0.145, 0.505, 0.9)
+                .word("912-78-1234", 0.32, 0.505, 0.9).build();
+        assertNull(VisionFindings.decideModelBox(EntityType.DRIVERS_LICENSE_NUMBER, FIELD, page, false, TODAY, false));
+    }
+
+    @Test
+    void theAccountUnderAnUnknownLabelIsStillHeldAtTheMethod() {
+        VisionFindings.Decision held = VisionFindings.decideModelBox(EntityType.BANK_ACCOUNT_NUMBER, FIELD,
+                check("Feld", "A:"), false, TODAY, false);
+        assertNotNull(held);
+        assertEquals("LABEL_NOT_RECOGNISED", held.reason());
     }
 
     private List<SecondCheck.Seen> read(PageText words, List<RedactionTarget> targets, VisionPageResult.Item item) {
