@@ -9,3 +9,5 @@
 # A local test login system's audience and client names.
 49a8a70e8d34cae6fe4ea4b733f5467a444fcad1:docs/work/0003-report.md:generic-api-key:50
 49a8a70e8d34cae6fe4ea4b733f5467a444fcad1:docs/work/0003-report.md:generic-api-key:117
+# Task 0393's report (pkg/ID-1): a Maven command line listing test class names, read as a Codecov token (PR #81's CI, 14 Dec).
+202101418c450a3ea38056462acba904dfa4d3ca:docs/work/0393-report.md:codecov-access-token:60
