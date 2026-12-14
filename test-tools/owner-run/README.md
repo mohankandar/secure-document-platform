@@ -71,7 +71,7 @@ On the laptop a round runs on the working 10 (`--set ts1w-work10`, the same 10 c
   - contracts in system review for a non-ID reason (a person item on a non-ID page, or a held case-field check);
   - ID pages to review.
 - **The goal** is 0, 0, 0 on the first three.
-- **A stopped contract** is IT's. It is listed apart and never counted as Review.
+- **A stopped contract** is IT's: it stopped before review, or after every proposal was accepted (the check of the redacted copy, LV-RED-005). It is listed apart and never counted as Review. Its files are not delivered as proposed, so their values and must-nots are not scored. The block says how many contracts and items were not scored, because the three numbers can only be low there.
 - **A Review item for an ID page's own hold** (reason `ID_PAGE_TO_PERSON`, detector `id-page-check`, A 14 Dec 09:37) is on the ID line, wherever the key types the page.
 - **The "ID and payment verification" page** (design chat 14 Dec 09:38) is an ordinary page with an ID picture on it. Items inside the picture's area go on the ID line. Everything else on it (the card number, signatures, typed fields) is counted. When the key can't place a value in or out of the picture, the value is counted (fail toward counting). Today the key gives each value's box but not the picture's, so every value on these pages is counted until the key gains the picture's box.
 - `node test-tools/owner-run/work10-report.mjs <run folder>` prints the four numbers. It writes `queue/docs/work10/<round>.md`, which lists every non-ID leak, wrong cover and Review item with its file, page, kind, reason and trace link. It stops when a card is missing.
