@@ -3379,3 +3379,13 @@ Every suspect id from the maps and every review id is either in an entry above o
 - Cause: every field-guard item is placed for a person, whatever its place proves.
 - Fix: behind `securedoc.detection.unreadable-date-of-birth.enabled`, a date-of-birth item placed by `UNREADABLE_AFTER_LABEL` is covered at that box (`SensitiveDataDetectionService.unreadableDateOfBirthCovered`).
 - Proof: report 0377 (`Task0377UnreadableDateOfBirthTest`).
+
+### LV-334
+
+**A cover's glyph margin reaching over a tenth of the value on the next row (ts1w-39 Oregon licence: the date of birth's cover over the document discriminator, 3 of 4 b1 scorecards)**
+
+- Severity: medium (wrong cover; no leak). Status: FIXED behind a switch (0394, `cover-margin-trim`, off; pkg/DOB-1). Area: 01 detection (finding boxes).
+- Sources: A's 0393 PoC (`queue/docs/0393-poc/result.md`, the Oregon DD's path); B 22:54 (the scorer's line is a tenth of the area, on purpose); design chat 22:57 (add to pkg/DOB-1, own switch).
+- Cause and fix: OCR's word boxes were taller than the card's row pitch, and the cover adds a 0.002 margin all round; the margin's top and bottom now stop at a word of another row across the value's width, never inside the value's own words.
+- Proof: report 0394 (`Task0394CoverMarginTrimTest` 3); replay `queue/docs/0394-poc` (94 of 890 covers trimmed, 0 true values less covered).
+

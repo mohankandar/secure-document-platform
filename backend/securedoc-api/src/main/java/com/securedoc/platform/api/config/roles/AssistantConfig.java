@@ -387,6 +387,9 @@ public class AssistantConfig {
                     com.securedoc.platform.application.settings.DetectionSettings.PARTIAL_DATE_OF_BIRTH_VALUE) boolean partialDateOfBirth,
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.UNREADABLE_DATE_OF_BIRTH_VALUE) boolean unreadableDateOfBirth,
+            // Task 0394: a cover's glyph margin stops at a word of another row (default off).
+            @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.settings.DetectionSettings.COVER_MARGIN_TRIM_VALUE) boolean coverMarginTrim,
             // Task 0295 (R3): the context layer's confirm step (default off; named on STARTUP_SETTINGS).
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.CONTEXT_LAYER_VALUE) boolean contextLayer,
@@ -420,6 +423,7 @@ public class AssistantConfig {
                 .withPartialDateOfBirth(partialDateOfBirth)
                 // Task 0377: an unreadable date of birth under its clear label, boxed at its words or ink, is covered.
                 .withUnreadableDateOfBirth(unreadableDateOfBirth)
+                .withCoverMarginTrim(coverMarginTrim)
                 // Task 0130 (owner decision 6): the case's own field values; a Sensitive one is never opened here.
                 .withOwnCaseValues((tenantId, packageId) -> packageRepository.findByIdAndTenantId(packageId, tenantId)
                         .flatMap(com.securedoc.platform.domain.document.DocumentPackage::businessRecordId)

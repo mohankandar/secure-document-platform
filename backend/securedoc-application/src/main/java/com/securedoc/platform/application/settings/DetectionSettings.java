@@ -21,6 +21,14 @@ public final class DetectionSettings {
     public static final String UNREADABLE_DATE_OF_BIRTH_VALUE =
             "${" + UNREADABLE_DATE_OF_BIRTH + ":" + UNREADABLE_DATE_OF_BIRTH_DEFAULT + "}";
 
+    /**
+     * Task 0394 (pkg/DOB-1; ts1w-39's Oregon licence): a cover's glyph margin stops at a word of another row above or
+     * below the value; the value's own words stay covered whole.
+     */
+    public static final String COVER_MARGIN_TRIM = "securedoc.detection.cover-margin-trim.enabled";
+    public static final String COVER_MARGIN_TRIM_DEFAULT = "false";
+    public static final String COVER_MARGIN_TRIM_VALUE = "${" + COVER_MARGIN_TRIM + ":" + COVER_MARGIN_TRIM_DEFAULT + "}";
+
     /** Task 0378: a partial date ("May 1985", "XX/XX/1985", a year) under its own date-of-birth label is covered. */
     public static final String PARTIAL_DATE_OF_BIRTH = "securedoc.detection.partial-date-of-birth.enabled";
     public static final String PARTIAL_DATE_OF_BIRTH_DEFAULT = "false";

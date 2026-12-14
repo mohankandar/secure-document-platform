@@ -1667,6 +1667,15 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return this;
     }
 
+    /**
+     * Task 0394 ({@code securedoc.detection.cover-margin-trim.enabled}, default off): a cover's glyph margin stops at a
+     * word of another row ({@link FindingLocationMapper#marginCut}).
+     */
+    public SensitiveDataDetectionService withCoverMarginTrim(boolean on) {
+        FindingLocationMapper.coverMarginTrim(on);
+        return this;
+    }
+
     /** {@code droppedByRule}: task 0163, AI values the own-label rule dropped (neither own label nor valid shape). */
     private record SemanticResolution(List<DetectedEntity> located,
                                       List<UnlocatedSemanticFinding> unlocated, Set<String> matched, int droppedByRule) {
