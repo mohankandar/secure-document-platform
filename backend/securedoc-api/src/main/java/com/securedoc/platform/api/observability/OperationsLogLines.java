@@ -164,6 +164,8 @@ public class OperationsLogLines {
                 + " wrappedLabelStrayLetter=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.WRAPPED_LABEL_STRAY_LETTER, com.securedoc.platform.application.settings.DetectionSettings.WRAPPED_LABEL_STRAY_LETTER_DEFAULT))
                 // W10 (ts1w-13): a merged card's box as wide as the reader's card words (default off).
                 + " visionCardBoxTrim=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.VISION_CARD_BOX_TRIM, com.securedoc.platform.application.settings.DetectionSettings.VISION_CARD_BOX_TRIM_DEFAULT))
+                // W10 (ts1w-39): "Social-Security" is read as two label words (default off).
+                + " hyphenLabelWords=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.HYPHEN_LABEL_WORDS, com.securedoc.platform.application.settings.DetectionSettings.HYPHEN_LABEL_WORDS_DEFAULT))
                 // Spent labels (design chat 11:52): a label owning a value on its row labels no other (default off).
                 + " spentLabel=" + onOff(environment.getProperty(
                         com.securedoc.platform.application.settings.DetectionSettings.SPENT_LABEL,

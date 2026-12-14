@@ -250,6 +250,12 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return this;
     }
 
+    /** W10 ({@code securedoc.detection.hyphen-label-words.enabled}, default off): see PageWords#hyphenSplit. */
+    public SensitiveDataDetectionService withHyphenLabelWords(boolean on) {
+        com.securedoc.platform.application.detection.ownlabel.PageWords.hyphenLabelWords(on);
+        return this;
+    }
+
     /** W10 ({@code securedoc.detection.washington-licence.enabled}, default off): see OwnLabelRule#shapeOf. */
     public SensitiveDataDetectionService withWashingtonLicence(boolean on) {
         com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.washingtonLicence(on);

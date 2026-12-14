@@ -123,6 +123,11 @@ public final class DetectionSettings {
     public static final String VISION_CARD_BOX_TRIM_DEFAULT = "false";
     public static final String VISION_CARD_BOX_TRIM_VALUE = "${" + VISION_CARD_BOX_TRIM + ":" + VISION_CARD_BOX_TRIM_DEFAULT + "}";
 
+    /** W10 (ts1w-39): a word of letters joined by hyphens ("Social-Security") is read as its parts for labels. */
+    public static final String HYPHEN_LABEL_WORDS = "securedoc.detection.hyphen-label-words.enabled";
+    public static final String HYPHEN_LABEL_WORDS_DEFAULT = "false";
+    public static final String HYPHEN_LABEL_WORDS_VALUE = "${" + HYPHEN_LABEL_WORDS + ":" + HYPHEN_LABEL_WORDS_DEFAULT + "}";
+
     /** Task 0313 (b): a date's role decides its kind. */
     public static final String DATE_ROLE = "securedoc.detection.date-role.enabled";
     public static final String DATE_ROLE_DEFAULT = "false";
