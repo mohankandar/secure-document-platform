@@ -14,7 +14,8 @@ Task 0387 (design chat 13 Dec 20:40, leak fix, top priority; a branch beyond the
 - The mirror of 0368, which fixed a label far right.
 
 **Fix, behind `securedoc.detection.near-label-before.enabled` (default off; it changes covers).**
-- In `sameRowBefore`, when a label of another kind is found and its last word ends more than 3 of the value's heights left of the value (`farRight`), it yields to the value's own label right above the value (`above`, LINE_ABOVE).
+- In `sameRowBefore`, when a label of another kind is found and its last word ends more than 3 of the value's heights left of the value (`farRight`), it yields to the value's own label on the line right above the value (`above`, LINE_ABOVE only).
+- A column header further up (`COLUMN_HEADER`) does not count: it would beat the row's own label on its left (C's second look 21:03, design chat 21:12).
 - With no own label above, nothing changes: it still claims the value.
 - The value's own label far left ("SSN ........ 123-45-6789") always counts. DET-14's "Card Acct. No." far left of a card number counts as the card's own label and still covers. The PoC's first, wider version broke exactly that case and was narrowed.
 - Wired like the other detection switches: `DetectionSettings.NEAR_LABEL_BEFORE`, `AssistantConfig` → `SensitiveDataDetectionService.withNearLabelBefore`, STARTUP_SETTINGS `nearLabelBefore`.
@@ -22,11 +23,12 @@ Task 0387 (design chat 13 Dec 20:40, leak fix, top priority; a branch beyond the
 
 **Not done (design chat's 20:40 idea, kept for a later look).** A separate fail-closed net (vision's CVV/PIN proposal with the model's own CVV label never dropped) is not built: the cause is the label rule, and this fix reaches every path. The bar's runs tell if a net is still needed.
 
-**Tests.** `Task0387CvvFarLeftLabelTest` (4):
+**Tests.** `Task0387CvvFarLeftLabelTest` (5):
 - `theOtherColumnsLabelFarLeftYieldsToTheCvvsOwnLabelAbove`: off DROP OTHER_LABEL, on COVER "Security code". Red without the fix: off and on are the same.
 - `withNoOwnLabelAboveTheFarLeftLabelStillClaimsTheValue`.
 - `theLeftColumnsDateIsStillNoCvv`.
 - `aCardUnderItsAccountLabelFarLeftIsStillCovered` (DET-14).
+- `aColumnHeaderFurtherUpDoesNotBeatTheRowsLabelOnItsLeft` (C's point): a "CVV" column header two rows up, "Phone" far left on the row; off and on the same. Red without the LINE_ABOVE narrowing (COVER, labelWords CVV).
 
 `TaskC3DetectionSettingsTest`: 16 settings, `nearLabelBefore=off` on the startup line.
 
@@ -85,6 +87,12 @@ A label of another kind there claims nothing. Wiring as part 1: `DetectionSettin
 **Commands (part 2).**
 - `mvn -o -q -Pdev-build -pl securedoc-application -am test "-Dtest=Task0387*,Task0368*,OwnLabelRule*,Task0167*,Task0235*"`: 70 tests, 0 failures.
 - `mvn -o -Pdev-build test` (whole backend): BUILD SUCCESS. Domain 238, application 1370, scan bridge 149, infrastructure 573 (132 skipped), API 1681 (229 skipped): 0 failures, 0 errors.
+- `python docs/architecture/maps/check-refs.py .`: 0 broken.
+
+**Commands (C's LINE_ABOVE point, 13 Dec 21:29).**
+- `mvn -o -q -Pdev-build -pl securedoc-application -am test "-Dtest=Task0387*,Task0368*,OwnLabelRule*,Task0167*,Task0235*"`: 71 tests, 0 failures.
+- `mvn -o -Pdev-build test` (whole backend): domain 238, application 1371, scan bridge 149, infrastructure 573 (132 skipped), API 1681 (229 skipped), **1 failure**: `WindowsServiceTest.anAppThatEndsByItselfEndsTheProcessWithAFailureSoWindowsRestartsIt` (`start.join(10_000)` ran out under the machine's load, `WindowsServiceTest.java:99`; it does not touch the label rule). Rerun alone, `mvn -o -q -Pdev-build -pl securedoc-api test "-Dtest=WindowsServiceTest"`: 7 tests, 0 failures.
+- Replay of the built classes (`RuleBuilt`, both switches off vs on, 0325 (a) and 0368 on) on the 644 own-label cases: 0 changed, identical to c8a32cfe; the named CVV and the wrapped accounts DROP → COVER as before.
 - `python docs/architecture/maps/check-refs.py .`: 0 broken.
 
 **Map.** `01-detection/01-rules.md` ("Own label by position", the 0387 and 0387 part 2 sentences; 0368's line numbers moved). `REGISTER.md` LV-324, LV-325.

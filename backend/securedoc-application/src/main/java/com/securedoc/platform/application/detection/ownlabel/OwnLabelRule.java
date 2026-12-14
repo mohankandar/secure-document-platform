@@ -1181,8 +1181,11 @@ public final class OwnLabelRule {
                 // It gives way only to the value's own label right above it; with none there it still claims the value.
                 if (nearLabelBefore && place == LabelPlace.SAME_ROW_BEFORE && !phrase.kinds().contains(kind)
                         && farRight(left.get(i), first)) {
-                    Found up = above(kind, page, value);
-                    if (up.labels.stream().anyMatch(m -> m.kinds().contains(kind))) return up;
+                    // Only the line right above (C's second look; design chat 21:12): a column header further up
+                    // does not beat the row's own label on its left.
+                    List<Match> up = above(kind, page, value).labels.stream()
+                            .filter(m -> m.place() == LabelPlace.LINE_ABOVE && m.kinds().contains(kind)).toList();
+                    if (!up.isEmpty()) return new Found(up, false);
                 }
                 return new Found(List.of(new Match(left.subList(startIndex, i + 1), place, phrase.kinds())), false);
             }

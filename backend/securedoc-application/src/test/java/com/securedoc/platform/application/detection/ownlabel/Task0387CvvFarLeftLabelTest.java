@@ -79,6 +79,22 @@ class Task0387CvvFarLeftLabelTest {
     }
 
     @Test
+    void aColumnHeaderFurtherUpDoesNotBeatTheRowsLabelOnItsLeft() {
+        // C's second look (21:03): a table with "CVV" heading the column two rows up and the row's own label "Phone"
+        // (another kind) far left: only the line right above may beat the row's label, so the outcome is unchanged.
+        PageText page = new Page()
+                .line().word("Contact", 0.10, 0.20, 0.06, 0.013).word("CVV", 0.60, 0.20, 0.03, 0.013)
+                .line().word("Fax", 0.10, 0.22, 0.03, 0.013).word("8812", 0.60, 0.22, 0.033, 0.013)
+                .line().word("Phone", 0.10, 0.24, 0.05, 0.013).word(CVV, 0.60, 0.24, 0.033, 0.013)
+                .build();
+        OwnLabelRule.nearLabelBefore(false);
+        Outcome off = evaluate(EntityType.CVV, page, CVV);
+        OwnLabelRule.nearLabelBefore(true);
+        Outcome on = evaluate(EntityType.CVV, page, CVV);
+        assertEquals(off, on, "the switch changes nothing here: " + on);
+    }
+
+    @Test
     void aCardUnderItsAccountLabelFarLeftIsStillCovered() {
         // The PoC's one regression before narrowing (ts1w-05 card authorization): "Card Acct. No." far left of a card
         // number is the card's own label (DET-14), so it must keep covering with the switch on.

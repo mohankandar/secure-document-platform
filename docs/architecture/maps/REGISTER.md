@@ -3379,7 +3379,7 @@ Every suspect id from the maps and every review id is either in an entry above o
 - Sources: B's rerun 13 Dec 20:31 (round 20261214-012543, manager's vision ON), A's cause 20:36, the design chat's task 0387 (20:40).
 - Cause: `OwnLabelRule.sameRowBefore` takes the first label phrase left of the value on its row, however far. "Expiration" (another kind's label) stands about 0.4 page widths left; it claimed the CVV (`DROP OTHER_LABEL`) on the rules' and the vision path, and the final check skips a page a person checks.
 - Fix: behind `securedoc.detection.near-label-before.enabled`, such a label more than 3 of the value's heights left (0368's `farRight`) yields to the value's own label right above it.
-- Proof: report 0387 (`Task0387CvvFarLeftLabelTest` 4, the main one red without the fix; PoC on 644 cases in `queue/docs/near-before-poc/result.md`).
+- Proof: report 0387 (`Task0387CvvFarLeftLabelTest` 5, LINE_ABOVE only after C's second look, the main one red without the fix; PoC on 644 cases in `queue/docs/near-before-poc/result.md`).
 
 
 ### LV-325
