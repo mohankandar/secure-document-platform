@@ -35,4 +35,17 @@ Full suite, `mvn -o -q -Pdev-build -pl securedoc-domain,securedoc-application,se
 
 Map `docs/architecture/maps/01-detection/01-rules.md`.
 
+## C's follow-up (look 11:48): a card number is a card's number
+
+"A run of four digits or more" also took a year, a ZIP, a ZIP+4 or a phone on a card-word row ("Cardholder: ... Seattle
+WA 98101 02/11/1980"). Now the row's card number is a whole card's run of 13 to 19 digits (spaces and dashes between),
+four mask characters, or four digits right after a mask or "ending (in)". Same switch; it can only keep more dates held.
+
+- `CardRowDatesTest` 6 (one more): a year, a ZIP, a ZIP+4 and a phone are no card number; "ending in 4471", "****4471"
+  and a 15-digit card are.
+- Targeted: `mvn -o -q -Pdev-build -pl securedoc-api -am test "-Dtest=CardRowDate*Test,TaskC3DetectionSettingsTest" -Dsurefire.failIfNoSpecifiedTests=false`, 0 failures.
+- Replay (every recorded round 12-14 Dec and the Lambda chain; each AI date-of-birth proposal, old pattern against new):
+  the 18 card-row dates the old pattern frees (all must-not) are freed by the new one too; neither frees a true birth
+  date. No change on the recorded pages; the year/ZIP/phone gap is closed.
+
 No other product's name or behaviour in code.

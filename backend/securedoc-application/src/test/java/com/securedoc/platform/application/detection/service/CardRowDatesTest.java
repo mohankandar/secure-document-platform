@@ -54,4 +54,16 @@ class CardRowDatesTest {
         assertTrue(CardRowDates.cardRowDate("Paid by card ending xxxx 4471 on 02/11/1980\n", "02/11/1980"));
         assertTrue(CardRowDates.cardRowDate("Paid by card **** on 02/11/1980\n", "02/11/1980"));
     }
+
+    @Test
+    @DisplayName("C 11:48: a year, a ZIP, a ZIP+4 or a phone on a card-word row is no card number")
+    void yearZipOrPhoneIsNoCardNumber() {
+        assertFalse(CardRowDates.cardRowDate("Cardholder: Pat Q. Sample, Seattle WA 98101 02/11/1980\n", "02/11/1980"));
+        assertFalse(CardRowDates.cardRowDate("Cardholder since 2019: 02/11/1980\n", "02/11/1980"));
+        assertFalse(CardRowDates.cardRowDate("Cardholder Pat Q. Sample 98101-1234 02/11/1980\n", "02/11/1980"));
+        assertFalse(CardRowDates.cardRowDate("Cardholder phone 206 555 0123, 02/11/1980\n", "02/11/1980"));
+        assertTrue(CardRowDates.cardRowDate("Paid by card ending in 4471 on 02/11/1980\n", "02/11/1980"));
+        assertTrue(CardRowDates.cardRowDate("Paid by card ****4471 on 02/11/1980\n", "02/11/1980"));
+        assertTrue(CardRowDates.cardRowDate("Paid by card 3782-822463-10005 on 02/11/1980\n", "02/11/1980"));
+    }
 }
