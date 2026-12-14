@@ -18,7 +18,9 @@ import java.util.List;
  * Optional data holding a digit (TD3's personal number, TD2's and TD1's optional fields, where many countries print the
  * holder's national number) is a {@link EntityType#NATIONAL_ID_NUMBER} too.
  *
- * <p>Pure: no settings, no I/O. Places are offsets in the page text, [start, end), spaces inside a value included.
+ * <p>No I/O. One setting: {@link #repair(boolean)} (task 0398), held here so that detection, the final check and the
+ * check of the redacted copy read a zone alike. Places are offsets in the page text, [start, end), spaces inside a value
+ * included.
  */
 public final class MrzZone {
 
@@ -63,6 +65,56 @@ public final class MrzZone {
     }
 
     private MrzZone() {
+    }
+
+    /**
+     * Task 0398 (design chat 14 Dec 02:00; ts1w-08/21/36/46, fs1w-10): three more of OCR's misreadings repaired in the
+     * OCR-tolerant reading ({@code securedoc.detection.mrz-zone-repair.enabled}, default off). Every check digit must
+     * still pass, so a repair never makes a zone of what is not one:
+     * <ul>
+     *   <li>a letter where a check digit stands read as the digit it looks like (O, Q, D as 0; I, L as 1; Z as 2;
+     *   S as 5; G as 6; B as 8): a check digit is never a letter;</li>
+     *   <li>a line one or two characters short that ends in a digit after a filler gets its fillers back before that
+     *   digit (OCR drops one from the run before the last check digit);</li>
+     *   <li>a TD2 or TD3 first line (code, issuer, names: no check digit) that ends in a filler gets fillers at its end,
+     *   however many OCR dropped, when it holds at least {@value #SHORT_FIRST_LINE} characters.</li>
+     * </ul>
+     */
+    private static volatile boolean repair;
+
+    /** Task 0398: the shortest TD2 or TD3 first line the repair pads with fillers. */
+    static final int SHORT_FIRST_LINE = 10;
+
+    /** Task 0398: sets the repair (startup, from its setting; tests). */
+    public static void repair(boolean on) {
+        repair = on;
+    }
+
+    /** Task 0398: whether the repair is on. */
+    public static boolean repair() {
+        return repair;
+    }
+
+    /** Task 0398: the check-digit positions of each line of each format. */
+    private static int[][] checkPositions(Format format) {
+        return switch (format) {
+            case TD1 -> new int[][]{{14}, {6, 14, 29}, {}};
+            case TD2 -> new int[][]{{}, {9, 19, 27, 35}};
+            case TD3 -> new int[][]{{}, {9, 19, 27, 42, 43}};
+        };
+    }
+
+    /** Task 0398: the digit a letter at a check digit's place is read as; the character itself when none. */
+    private static char lookAlikeDigit(char c) {
+        return switch (c) {
+            case 'O', 'Q', 'D' -> '0';
+            case 'I', 'L' -> '1';
+            case 'Z' -> '2';
+            case 'S' -> '5';
+            case 'G' -> '6';
+            case 'B' -> '8';
+            default -> c;
+        };
     }
 
     /** Every confirmed zone on the page, top to bottom; a line is in one zone at most. Read as printed (0291). */
@@ -185,10 +237,14 @@ public final class MrzZone {
 
     /** Task 0302: the zone read with OCR's filler misreadings read back ({@link #find(String, boolean)}). */
     private static Zone tolerant(Format format, List<Line> lines) {
+        boolean repairing = repair;
+        int[][] checks = checkPositions(format);
         List<Line> read = new ArrayList<>(lines.size());
-        for (Line line : lines) {
-            Line fillers = fillers(line, format.characters());
+        for (int n = 0; n < lines.size(); n++) {
+            Line fillers = fillers(lines.get(n), format.characters(),
+                    repairing, repairing && format != Format.TD1 && n == 0);
             if (fillers == null) return null;
+            if (repairing) fillers = checkDigitsRead(fillers, checks[n]);
             read.add(fillers);
         }
         Zone zone = zone(format, read);
@@ -220,6 +276,15 @@ public final class MrzZone {
      * fillers at its end; null when more than half its characters are read so, or its length cannot be made so.
      */
     private static Line fillers(Line line, int characters) {
+        return fillers(line, characters, false, false);
+    }
+
+    /**
+     * As {@link #fillers(Line, int)}; with {@code repairing} (task 0398) a line one or two short ending in a filler and
+     * a digit gets its fillers before that digit, and with {@code padFirstLine} a line ending in a filler, at least
+     * {@link #SHORT_FIRST_LINE} long, gets fillers at its end however short it is.
+     */
+    private static Line fillers(Line line, int characters, boolean repairing, boolean padFirstLine) {
         String joined = line.joined();
         StringBuilder read = new StringBuilder(characters + 2);
         int odd = 0;
@@ -231,8 +296,32 @@ public final class MrzZone {
         }
         if (odd * 2 > joined.length()) return null;
         int difference = read.length() - characters;
-        if (difference < -2 || difference > 2) return null;
         int[] at = line.at();
+        if (padFirstLine && difference < -2 && read.length() >= SHORT_FIRST_LINE && read.charAt(read.length() - 1) == '<') {
+            int last = at[at.length - 1];
+            at = java.util.Arrays.copyOf(at, characters);
+            for (int i = read.length(); i < characters; i++) at[i] = last;
+            while (read.length() < characters) read.append('<');
+            return new Line(read.toString(), at, line.start(), line.end());
+        }
+        if (difference < -2 || difference > 2) return null;
+        int length = read.length();
+        if (repairing && difference < 0 && length >= 2 && Character.isDigit(read.charAt(length - 1))
+                && read.charAt(length - 2) == '<') {
+            // Task 0398: the fillers OCR dropped from the run before the last check digit, put back before it.
+            char lastDigit = read.charAt(length - 1);
+            int lastAt = at[at.length - 1];
+            int fillerAt = at[at.length - 2];
+            read.setLength(length - 1);
+            int[] grown = java.util.Arrays.copyOf(at, characters);
+            for (int i = length - 1; i < characters - 1; i++) {
+                read.append('<');
+                grown[i] = fillerAt;
+            }
+            read.append(lastDigit);
+            grown[characters - 1] = lastAt;
+            return new Line(read.toString(), grown, line.start(), line.end());
+        }
         if (difference < 0) {
             if (read.charAt(read.length() - 1) != '<') return null;
             int last = at[at.length - 1];
@@ -245,6 +334,21 @@ public final class MrzZone {
             at = java.util.Arrays.copyOf(at, characters);
         }
         return new Line(read.toString(), at, line.start(), line.end());
+    }
+
+    /** Task 0398: the line with a letter at each check digit's place read as the digit it looks like. */
+    private static Line checkDigitsRead(Line line, int[] positions) {
+        char[] chars = line.joined().toCharArray();
+        boolean changed = false;
+        for (int at : positions) {
+            if (at >= chars.length) continue;
+            char digit = lookAlikeDigit(chars[at]);
+            if (digit != chars[at]) {
+                chars[at] = digit;
+                changed = true;
+            }
+        }
+        return changed ? new Line(new String(chars), line.at(), line.start(), line.end()) : line;
     }
 
     private static Zone zone(Format format, List<Line> lines) {

@@ -83,6 +83,15 @@ public final class DetectionSettings {
     public static final String FINAL_CHECK_VISION_VALUE =
             "${" + FINAL_CHECK_VISION + ":" + FINAL_CHECK_VISION_DEFAULT + "}";
 
+    /**
+     * Task 0398: the zone check's OCR-tolerant reading also repairs a letter read at a check digit's place, fillers
+     * dropped before a line's last check digit, and a TD2/TD3 first line's dropped end fillers; every check digit must
+     * still pass. Read once at startup into {@code MrzZone.repair}, for detection and the checks alike.
+     */
+    public static final String MRZ_ZONE_REPAIR = "securedoc.detection.mrz-zone-repair.enabled";
+    public static final String MRZ_ZONE_REPAIR_DEFAULT = "false";
+    public static final String MRZ_ZONE_REPAIR_VALUE = "${" + MRZ_ZONE_REPAIR + ":" + MRZ_ZONE_REPAIR_DEFAULT + "}";
+
     private DetectionSettings() {
     }
 }

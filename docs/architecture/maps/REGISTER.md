@@ -3359,3 +3359,13 @@ Every suspect id from the maps and every review id is either in an entry above o
 - Cause and fix: the final check held the item with the model's own box, which may start left of the label or run on over a neighbouring value; confirmed, the whole box is covered. The held box is now cut back at its left and right edges past label words and, for an item with real characters, past confidently read words that share nothing with them (`OcrLabelBinding.heldBoxCut`, `SecondCheck.heldBox`); never into the value, never smaller than it (fail closed).
 - Proof: report 0265 (`Task0265HeldBoxCutTest` 4, 2 red on the old code).
 
+
+### LV-337
+
+**A foreign ID card's zone not confirmed because OCR misread a check digit or dropped a filler, so the number stayed whole inside a zone word (ts1w-08/21/36/46 stopped by the check of the redacted copy; 0395 group B)**
+
+- Severity: medium (the case stops fail-closed, LV-RED-005; nothing delivered). Status: FIXED behind a switch (0398, `securedoc.detection.mrz-zone-repair.enabled`, default off). Area: 01 detection (rules) and the checks.
+- Sources: A's 0395 result (group B, 14 Dec 00:46); design chat 14 Dec 02:00 (0398, lone leak fix); round 20261214-051656 (5 stops of this kind); B's fs1w-10 (round 20261214-041043).
+- Cause and fix: the zone check (0291, OCR-tolerant 0302) confirms a zone only when every check digit passes. OCR read the number's check digit 0 as the letter O (ts1w-08), or dropped one filler of the run before line 2's last check digit (ts1w-21/36/46), so no zone was found. The number's copy then stayed inside a zone word, and the check of the redacted copy stopped the case. The repair reads a letter at a check digit's place as the digit it looks like, puts dropped fillers back before a line's last check digit, and pads a TD2/TD3 first line's dropped end fillers. Every check digit must still pass. One setting is read at startup into `MrzZone.repair`, so detection and both checks read a zone alike. With the zone confirmed, a printed date of birth the rules dropped (an unknown caption) is covered when it is exactly the zone's checked date, read day first or month first, with "/", ".", "-" or a space. The stop had hidden two such dates: ts1w-21's "dd mm yyyy", and a control card's "dd/mm/yyyy" with the day 12 or less, which was read month first.
+- Not fixed: ts1w-58 (a digit of the number misread: no zone, still a stop) and fs1w-10 (the zone's fillers read as capital letters: no rule can confirm it; NA-0049).
+- Proof: report 0398 (`Task0398ZoneRepairTest` 7, 3 red on the old code; `Task0398ZoneRepairDetectionTest` 3, 2 red without the printed-date link; page replays of the 5 cases and 14 control pages).
