@@ -138,6 +138,41 @@ class Task0365FinalCheckHoldsUnlabelledTest {
         assertEquals("LABEL_NOT_RECOGNISED", held.reason());
     }
 
+    /** The vision model's date-of-birth box on a licence's date row (v6d-05: one row below the covered birth date). */
+    private static final BoundingBox DATE_ROW = BoundingBox.of(0.437, 0.307, 0.12, 0.018);
+
+    /** A licence's finished page as OCR reads it: the covered rows keep their field codes, "ISS" not read. */
+    private static PageText licence(String... beforeTheDate) {
+        Page p = new Page().word("VA", 0.30, 0.10, 0.9).word("DRIVER", 0.33, 0.10, 0.9).word("LICENSE", 0.40, 0.10, 0.9)
+                .word("4d", 0.353, 0.168, 0.9).word("DLN", 0.374, 0.168, 0.9)
+                .word("3", 0.353, 0.191, 0.9).word("DOB", 0.374, 0.191, 0.9);
+        double x = 0.353;
+        for (String w : beforeTheDate) { p.word(w, x, 0.309, 0.9); x += 0.0075 * w.length() + 0.005; }
+        return p.word("03/15/2021", 0.441, 0.309, 0.9)
+                .word("4b", 0.353, 0.333, 0.9).word("EXP", 0.374, 0.333, 0.9).word("03/15/2029", 0.441, 0.333, 0.9)
+                .build();
+    }
+
+    @Test
+    void bar0365v6dAnIssueDateBesideItsFieldNumberIsNoBirthDate() {
+        // B's bar 0365 (rounds 024009, 073134; v6d-05): the model's birth-date box one row off, on the issue date,
+        // whose name OCR did not read. The card's field number 4a (issue; 4b expiry) says what the date is.
+        assertNull(VisionFindings.decideModelBox(EntityType.DATE_OF_BIRTH, DATE_ROW, licence("4a"), false, TODAY, false));
+        assertNull(VisionFindings.decideModelBox(EntityType.DATE_OF_BIRTH, DATE_ROW, licence("4b"), false, TODAY, false));
+    }
+
+    @Test
+    void aBirthDateWithNoLabelAndNoFieldNumberIsStillHeld() {
+        // 0168's ID card: nothing on the row says what the date is, so a person decides (fail closed).
+        VisionFindings.Decision held = VisionFindings.decideModelBox(EntityType.DATE_OF_BIRTH, DATE_ROW, licence(),
+                false, TODAY, false);
+        assertNotNull(held);
+        assertEquals("LABEL_NOT_RECOGNISED", held.reason());
+        // Another field number (15 is the sex field) does not name a date: still held.
+        assertNotNull(VisionFindings.decideModelBox(EntityType.DATE_OF_BIRTH, DATE_ROW, licence("15"), false, TODAY,
+                false));
+    }
+
     private List<SecondCheck.Seen> read(PageText words, List<RedactionTarget> targets, VisionPageResult.Item item) {
         VisionPageResult answer = VisionPageResult.read(1, MODEL, List.of(item), false);
         VisionModelPort model = (image, page) -> answer;

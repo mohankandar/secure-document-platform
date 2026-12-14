@@ -331,11 +331,13 @@ public final class VisionFindings {
      * Task 0386 q6 (BANK-ADR-003: no Review from unlabelled numeric evidence): a number is held only with some evidence
      * beyond its shape: label-like words before it on its row ({@code labelWords}: they end like a label, 0168) or a
      * check on the page (NA-0034: a voided check's account number, its check line broken by OCR's stray marks). A lone
-     * number proposed by the model is let go, as before 0365. A date of birth stays held (0168's ID card).
+     * number proposed by the model is let go, as before 0365. A date of birth stays held (0168's ID card), except beside
+     * an ID card's issue or expiry field number (task 0365 (a), {@link OcrLabelBinding#otherDateFieldCodeLeftOf}).
      */
     static boolean holdsUnrecognised(EntityType type, BoundingBox box, PageText page, String labelWords) {
         if (!holdsUnrecognised(type, box, page)) return false;
-        if (type == EntityType.DATE_OF_BIRTH) return true;
+        // Task 0365 (a) (B's bar, v6d-05): a date beside an issue or expiry field number is that date, not a birth date.
+        if (type == EntityType.DATE_OF_BIRTH) return !OcrLabelBinding.otherDateFieldCodeLeftOf(page, box);
         return (labelWords != null && !labelWords.isBlank()) || (page != null && checkOnPage(page.text()));
     }
 

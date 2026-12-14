@@ -53,6 +53,11 @@ The debug trace shows the words in the box were the number with OCR's stray mark
 
 **Left, as C noted (21:33):** a disclosure printed all in capitals ("NULL AND VOID", "VOID WHERE PROHIBITED") still counts as a check, so a lone number on that page goes to Review. That costs Review, never a leak; no change now.
 
+**Option (a) after B's bar (v6 part FAILED, rounds 024009 and 073134; design chat to choose (a)/(b)).** v6d-05's licence: the final check's vision put a birth-date box one row off, on the issue date. OCR read that row as "4a <date>" ("ISS" missed), so the rules saw no label (`LABEL_NOT_RECOGNISED`), and 0365 held every such date of birth. The issue date was then covered as proposed. Round 055812 (0390's bar, without 0365) has the same model output and no hold. Now a date of birth with no known label is let go when the last field number left of it on its row is an issue or expiry field's ("4a", "4b": `OcrLabelBinding.otherDateFieldCodeLeftOf`). A date with no label and no field number stays held (0168). Tests:
+- `bar0365v6dAnIssueDateBesideItsFieldNumberIsNoBirthDate`, which fails without the fix (`expected: <null> but was: <Decision[reason=LABEL_NOT_RECOGNISED…]>`);
+- `aBirthDateWithNoLabelAndNoFieldNumberIsStillHeld` (also field number 15: held).
+- Run: `mvn -o -q -Pdev-build -pl securedoc-application -am test "-Dtest=com/securedoc/platform/application/secondcheck/**/*Test,com/securedoc/platform/application/detection/**/*Test"`: 109 classes, 755 tests, 0 failures. No full build (design chat 02:58: none on the laptop until "GPU released"); GitHub CI verifies it.
+
 **Map.** `01-detection/04-ocr-vision.md`, the final-check sentence of item "The rule decides each box".
 
 No other product's name or behaviour in code.

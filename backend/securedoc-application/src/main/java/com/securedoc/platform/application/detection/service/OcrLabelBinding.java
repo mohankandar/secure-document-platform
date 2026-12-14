@@ -420,6 +420,26 @@ public final class OcrLabelBinding {
     }
 
     /**
+     * Task 0365 (a) (B's bar, v6d-05): the field numbers an ID card gives a date that is no birth date, as the card
+     * standard numbers them: 4a the issue date, 4b the expiry date (3 is the birth date).
+     */
+    private static final Set<String> OTHER_DATE_FIELD_CODES = Set.of("4a", "4b");
+
+    /**
+     * Task 0365 (a): the last field number left of {@code box} on its row, at most {@link #ROW_LABEL_REACH} away, is an
+     * issue or expiry date's ({@link #OTHER_DATE_FIELD_CODES}): the card names the date, even when OCR did not read its
+     * name ("4a" with "ISS" missed).
+     */
+    public static boolean otherDateFieldCodeLeftOf(PageText page, BoundingBox box) {
+        if (page == null || box == null) return false;
+        Word probe = new Word("", "", -1, -1, box.left(), box.top(), box.width(), box.height(), 0);
+        return words(page).stream().filter(w -> sameRow(w, probe) && w.right() <= box.left() + 0.002
+                        && box.left() - w.left() <= ROW_LABEL_REACH && FIELD_CODE.matcher(w.norm()).matches())
+                .max(Comparator.comparingDouble(Word::left))
+                .map(w -> OTHER_DATE_FIELD_CODES.contains(w.norm())).orElse(false);
+    }
+
+    /**
      * True when a label of {@code type} stands left of {@code box} on its row with nothing but noise between: the
      * box's value is in its own labelled field.
      */
