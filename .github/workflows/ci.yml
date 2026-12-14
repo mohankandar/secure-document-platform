@@ -22,8 +22,10 @@ concurrency:
 # PR #81 (13 Dec): Maven Central answered 429 (too many requests) on fresh runners. Maven 3.9 reads MAVEN_ARGS for every
 # mvn call: a 429 or 503 is tried 6 more times, 10 s further apart each time (about 3.5 minutes) before the job fails.
 # setup-java adds its -ntp to this (seen in the install proof's log).
+# The runners carry Maven 3.10 (resolver 2), which reads aether.transport.http.*; Maven 3.9 reads aether.connector.http.*.
+# Both are set, so either version retries (run 49208582017 showed the default 4 attempts with only the 3.9 keys).
 env:
-  MAVEN_ARGS: -Daether.connector.http.retryHandler.count=6 -Daether.connector.http.retryHandler.interval=10000
+  MAVEN_ARGS: -Daether.connector.http.retryHandler.count=6 -Daether.connector.http.retryHandler.interval=10000 -Daether.transport.http.retryHandler.count=6 -Daether.transport.http.retryHandler.interval=10000
 
 jobs:
   backend:
