@@ -63,3 +63,18 @@ Asked by the design chat (BACKLOG C2; NOW.md task 4 design, `queue/docs/leak-pla
 - The notice to each affected entity's Business Admin: with part 2.
 
 No other product's name or behaviour in code.
+
+## Full verify on round 18 (13 Dec, design chat 18:10)
+
+- `merge/round18` `73dfb763` merged in. The LV code counts were resolved to **182**: round 18 adds LV-RED-006 and LV-SYS-018, and this task adds LV-DLV-018. The counts are in `LvErrorCodeRegistryTest`, `lvCodes.test.ts` and `docs/work/lv-error-codes.md`.
+- `mvn -o -B -fae -T1 -Pdev-build verify` (throwaway PostgreSQL): **BUILD SUCCESS**.
+
+  | Module | Tests |
+  |---|---|
+  | Domain | 238 |
+  | Application | 1356 |
+  | Scan bridge | 149 |
+  | Infrastructure | 574 (6 skipped) |
+  | API | 1710 (11 skipped) |
+
+- Frontend: `test:vocabulary` 368/368; `tsc --noEmit` clean. The code list is the only frontend change.
