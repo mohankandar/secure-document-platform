@@ -60,6 +60,21 @@ Every scorecard ends with the owner's standard block per set: leaks, wrong cover
 
 - `--final-check-vision off` (task 0338): the app starts with `securedoc.test.final-check-vision.enabled=false`. It works only under a test licence; the round stops unless the app's STARTUP_SETTINGS line shows `finalCheckVision=off-for-tests`. Only such a run measures what the first check misses on its own (the leaks as scored). Never on the owner's install. Default `on`.
 
+## The working 10 and the ID-page split (owner, 14 Dec 08:56)
+
+On the laptop a round runs on the working 10 (`--set ts1w-work10`, the same 10 contracts as `ts1w-b1`), never on a 60. A 60 runs only on Lambda, and only when the owner provides it. The rule is written here before any run. It is not tuned afterwards.
+
+- **ID pages:** a page whose key type (in `watched-drops-ts1w-expected.json`) is a US driver license copy, a foreign driving licence, a passport data page or a national ID card. These pages go to Review. They are not counted. An ID number typed on any other page (a licence number on a credit application) is counted.
+- **The four numbers:**
+  - non-ID leaks as proposed;
+  - non-ID wrong covers as proposed;
+  - contracts in system review for a non-ID reason (a person item on a non-ID page, or a held case-field check);
+  - ID pages to review.
+- **The goal** is 0, 0, 0 on the first three.
+- **A stopped contract** is IT's. It is listed apart and never counted as Review.
+- **The "ID and payment verification" page** has ID pictures inside the page. It counts as non-ID until the design chat says otherwise.
+- `node test-tools/owner-run/work10-report.mjs <run folder>` prints the four numbers. It writes `queue/docs/work10/<round>.md`, which lists every non-ID leak, wrong cover and Review item with its file, page, kind, reason and trace link. It stops when a card is missing.
+
 ## The field-check set v7 (task 0156)
 
 ```
