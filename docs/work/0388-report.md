@@ -13,12 +13,15 @@
 - Wired like the other detection switches: `DetectionSettings.BRACKET_CAPTION_AFTER`, `AssistantConfig` → `SensitiveDataDetectionService.withBracketCaption`, STARTUP_SETTINGS `bracketCaption`.
 - One rule for every path: the rules' reader, the AI and vision proposals, and the final check all use `OwnLabelRule`.
 
-**Tests.** `Task0388BracketCaptionTest` (5):
+**Tests.** `Task0388BracketCaptionTest` (6):
 - `aPhoneWhoseCaptionEndsInPhoneIsNoLicence`: off COVER (labelWords DL, as on ts1w-13), on DROP OTHER_LABEL. Red without the fix.
 - `aCaptionOfTheValuesOwnKindEndingTheBracketCovers`: "123-45-6789 (Your SSN)": off DROP NO_LABEL, on COVER "SSN". Red without the fix.
 - `theLicenceWithItsCaptionStartingTheBracketIsStillCovered` ("H46925725 (DL #)").
 - `aBracketClosingTooFarAfterTheValueIsNoCaption` (more than 5 words): off and on the same.
 - `aBracketWithNoLabelWordsAndAValueEndingItsRowChangeNothing`.
+
+- `anSsnShapedValueWithAnotherKindsCaptionIsAPersonNeverDropped` (C's ask, 21:59): switch on, "412-56-7890 (Employer Phone)" is a person (OTHER_LABEL_CLAIMS), never dropped. It pins today's `decide` for the locked kinds; it passes before and after (`mvn -o -q -Pdev-build -pl securedoc-application -am test "-Dtest=Task0388*"`: 6 tests, 0 failures).
+- C noted: the caption's leading words (up to 4) are not checked ("(not the Phone)"); accepted for a stopgap behind a switch.
 
 `TaskC3DetectionSettingsTest`: 18 settings, `bracketCaption=off` on the startup line.
 

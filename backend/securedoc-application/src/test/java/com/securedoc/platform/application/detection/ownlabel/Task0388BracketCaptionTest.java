@@ -106,6 +106,19 @@ class Task0388BracketCaptionTest {
         assertTrue(endOff.covers(), endOff.toString());
     }
 
+    /**
+     * C's second look (21:59): the new rule only drops weak shapes. A strong shape under a caption of another kind still
+     * goes to a person (OTHER_LABEL_CLAIMS), never dropped; this pins it for the locked kinds if {@code decide} changes.
+     */
+    @Test
+    void anSsnShapedValueWithAnotherKindsCaptionIsAPersonNeverDropped() {
+        PageText page = row(new Page(), 0.10, 0.30, "412-56-7890 (Employer Phone)").build();
+        OwnLabelRule.bracketCaption(true);
+        Outcome on = evaluate(EntityType.SSN, page, "412-56-7890");
+        assertTrue(!on.dropped() && !on.covers(), "a person: " + on);
+        assertEquals(ReasonCode.OTHER_LABEL_CLAIMS, on.reason());
+    }
+
     private static final class Page {
         private final StringBuilder text = new StringBuilder();
         private final List<TextSpan> spans = new ArrayList<>();
