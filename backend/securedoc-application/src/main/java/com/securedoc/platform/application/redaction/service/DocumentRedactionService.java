@@ -428,9 +428,12 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
         java.util.Map<Finding, FoundValue> placedValues = readFoundValues(original, placed, policy.enabledEntityTypes());
         // Task 0328: and the turned copies of the values as proposed.
         // Task 0395 (group A): and each exact copy of a value as proposed, on its page, in the check's reading.
-        List<RedactionTarget> targets = withSamePageCopies(original, withTurnedLineCopies(original,
-                withCoveredCharacters(placed, keepLastFour(placed, buildRedactionTargets(placed), placedValues),
-                        placedValues), placedValues, command, "BEFORE_REVIEW"), placedValues, command, "BEFORE_REVIEW");
+        List<RedactionTarget> fromFindings = withCoveredCharacters(placed, keepLastFour(placed,
+                buildRedactionTargets(placed), placedValues), placedValues);
+        List<RedactionTarget> withTurned = withTurnedLineCopies(original, fromFindings, placedValues, command,
+                "BEFORE_REVIEW");
+        List<RedactionTarget> targets = withSamePageCopies(original, withTurned, placedValues, command, "BEFORE_REVIEW");
+        traceTargets("BEFORE_REVIEW", placed, fromFindings, withTurned, targets);
         List<Finding> dismissed = findings.stream().filter(f -> f.status() == FindingStatus.DISMISSED).toList();
         List<String> keptByAPerson = readFoundValues(original, dismissed.stream()
                 .filter(f -> f.location().endOffset() > f.location().startOffset()).toList())
@@ -641,10 +644,12 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
         // 8. Build targets only from policy-confirmed findings (task 0062: with the last four digits where they stay).
         // Task 0328: and a cover over each turned copy of a covered value.
         // Task 0395 (group A): and a cover over each exact copy of a covered value on its page, in the check's reading.
-        List<RedactionTarget> targets = withSamePageCopies(originalArtifact, withTurnedLineCopies(originalArtifact,
-                withCoveredCharacters(confirmedFindings, keepLastFour(confirmedFindings,
-                        buildRedactionTargets(confirmedFindings), foundValues), foundValues),
-                foundValues, command, "FINAL"), foundValues, command, "FINAL");
+        List<RedactionTarget> fromFindings = withCoveredCharacters(confirmedFindings, keepLastFour(confirmedFindings,
+                buildRedactionTargets(confirmedFindings), foundValues), foundValues);
+        List<RedactionTarget> withTurned = withTurnedLineCopies(originalArtifact, fromFindings, foundValues, command,
+                "FINAL");
+        List<RedactionTarget> targets = withSamePageCopies(originalArtifact, withTurned, foundValues, command, "FINAL");
+        traceTargets("FINAL", confirmedFindings, fromFindings, withTurned, targets);
         long keptLastFour = targets.stream().filter(t -> t.kept() != null).count();
 
         // Task 0057: under a licence for tests the output is marked. Asked before anything is made; a licence that was
@@ -1151,6 +1156,40 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
     private static boolean wantsLastFour(Finding finding) {
         return finding.redactionStyle() == com.securedoc.platform.domain.business.RedactionStyle.KEEP_LAST_FOUR
                 && com.securedoc.platform.domain.business.RedactionCatalog.lastFourAllowed().contains(finding.entityType());
+    }
+
+    /**
+     * Design chat 14 Dec 11:48 (B's 11:46): in the development debug trace only, each page's cover list, so a wrong cover
+     * of a round can be traced to the step that made it: kind, box, kept digits, and the step (a finding and its
+     * detector, a turned-line copy, a same-page copy). No value is written. Nothing when page tracing is off.
+     */
+    static void traceTargets(String moment, List<Finding> findings, List<RedactionTarget> fromFindings,
+                             List<RedactionTarget> withTurned, List<RedactionTarget> targets) {
+        if (!com.securedoc.platform.application.debug.DebugTrace.on()) return;
+        List<Finding> boxed = findings.stream().filter(f -> f.location().hasBoundingBox()).toList();
+        java.util.Map<RedactionTarget, Integer> own = new java.util.IdentityHashMap<>();
+        for (int n = 0; n < fromFindings.size(); n++) own.put(fromFindings.get(n), n);
+        java.util.Set<RedactionTarget> turned = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        turned.addAll(withTurned);
+        for (RedactionTarget t : targets) {
+            String kind = "";
+            String step;
+            Integer i = own.get(t);
+            if (i != null) {
+                Finding f = fromFindings.size() == boxed.size() ? boxed.get(i) : null;
+                kind = f == null ? "" : f.entityType().name();
+                step = f == null ? "finding" : "finding:" + f.detectorSource().detectorName();
+            } else if (turned.contains(t)) {
+                step = "turnedLineCopy";
+            } else {
+                step = "samePageCopy";
+            }
+            com.securedoc.platform.application.debug.DebugTrace.record(t.pageNumber(), "redaction.targets",
+                    com.securedoc.platform.application.debug.DebugTrace.data("moment", moment, "kind", kind, "step", step,
+                            "box", String.format(java.util.Locale.ROOT, "[%.4f,%.4f,%.4f,%.4f]", t.left(), t.top(),
+                                    t.width(), t.height()),
+                            "keptDigits", t.kept() == null ? 0 : 4));
+        }
     }
 
     private List<RedactionTarget> buildRedactionTargets(List<Finding> findings) {
