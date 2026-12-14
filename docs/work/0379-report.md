@@ -74,3 +74,26 @@ New tests:
 - **0375 and 0376 (A, C)** remain the real fix, removing the barcode itself.
 
 No other product's name or behaviour in code.
+
+## Bar follow-up (14 Dec, B's id1w round 20261214-111348)
+
+**What the bar found:** B's bar held 3 of the 4 licence barcode pages. The fourth, id1w-22 (`733613047400-01-front-back.pdf` p1), went out readable as proposed: the final check found no barcode on it, but the scorer decodes it at 150 dpi.
+
+**Proof of concept (throwaway, scratch only, on the round's 52 delivered pages):**
+
+| Reading of the page | id1w-22's PDF417 |
+|---|---|
+| ~300 dpi, hybrid binarizer (the check's own reading) | does not decode |
+| 2x, either binarizer | does not decode |
+| 150 dpi | decodes |
+| half of the 300 dpi drawing | decodes |
+
+- **The four licence barcodes** (id1w-01, -08, -15, -22) all decode with "300 dpi, else half size".
+- **Short 1D codes at lower sizes:** text-only pages also "decode" as EAN-13 or UPC-E, so the half-size reading takes PDF417 only. With that, none of the other 48 pages decodes anything.
+- **A "PDF417 pattern found but not decoded" hold was tried and dropped:** on two redacted two-ids pages, the black cover boxes look like start and stop patterns. Their originals have no barcode, so it would hold 2 pages wrongly.
+
+**Change:** `BarcodeFormats.decoding`: when nothing decodes, the image is read once more at half size (bilinear, grey), for PDF417 only. Map 05-redaction (c) is updated.
+
+**Test:** `BarcodeFormatsTest.aGrainyPdf417ThatOnlyDecodesAtHalfSizeIsFound` uses a made-up PDF417 on a page with 10% seeded speckle. It fails on the code before the change and passes with it. BarcodeFormatsTest: 3 of 3.
+
+No schema change, no dependency. No other product's name or behaviour in code.

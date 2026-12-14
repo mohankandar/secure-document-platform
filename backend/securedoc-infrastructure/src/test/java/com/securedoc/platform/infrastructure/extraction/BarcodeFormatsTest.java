@@ -17,6 +17,7 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.util.List;
+import java.util.Random;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -54,6 +55,36 @@ class BarcodeFormatsTest {
             pdf = out.toByteArray();
         }
         assertEquals(List.of("PDF_417"), new PdfPageImageAdapter().decodingBarcodes(new ByteArrayInputStream(pdf), 1));
+    }
+
+    /**
+     * 0379 bar (id1w-22): a PDF417 whose page is grainy (here 10% speckle, seeded) doesn't decode at full size but does
+     * at half size, where the grain averages out. Red before the half-size reading.
+     */
+    @Test
+    void aGrainyPdf417ThatOnlyDecodesAtHalfSizeIsFound() throws Exception {
+        BitMatrix matrix = new com.google.zxing.pdf417.PDF417Writer().encode(
+                "ANSI 636000090002DL00410278ZV03190008DLDAQT64235789DCSSAMPLEDDEN", BarcodeFormat.PDF_417, 0, 0,
+                java.util.Map.of(com.google.zxing.EncodeHintType.MARGIN, 2));
+        int module = 3;
+        BufferedImage page = white(2400, 1600);
+        for (int y = 0; y < matrix.getHeight() * module * 3; y++) {
+            for (int x = 0; x < matrix.getWidth() * module; x++) {
+                if (matrix.get(x / module, y / (module * 3))) page.setRGB(200 + x, 400 + y, 0xff000000);
+            }
+        }
+        BufferedImage grainy = new BufferedImage(page.getWidth() * 2, page.getHeight() * 2, BufferedImage.TYPE_BYTE_GRAY);
+        Graphics2D g = grainy.createGraphics();
+        g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION, java.awt.RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+        g.drawImage(page, 0, 0, grainy.getWidth(), grainy.getHeight(), null);
+        g.dispose();
+        Random grain = new Random(379);
+        for (int y = 0; y < grainy.getHeight(); y++) {
+            for (int x = 0; x < grainy.getWidth(); x++) {
+                if (grain.nextFloat() < 0.1f) grainy.setRGB(x, y, grain.nextBoolean() ? 0xff000000 : 0xffffffff);
+            }
+        }
+        assertTrue(BarcodeFormats.decoding(grainy).contains("PDF_417"));
     }
 
     private static BufferedImage code(BarcodeFormat format, String text, int width, int height) throws Exception {
