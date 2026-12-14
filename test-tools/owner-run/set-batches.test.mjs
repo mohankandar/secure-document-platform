@@ -38,3 +38,17 @@ test('the ts1w batches: 6 of 10, all 60 folders once, each with every era', () =
   assert.equal(new Set(all).size, 60);
   for (let n = 1; n <= 60; n++) assert.ok(all.some((x) => x.startsWith(`ts1w-${String(n).padStart(2, '0')}-`)), `ts1w-${n}`);
 });
+
+test('the working set is a name for one batch: the same folders and traps, never a batch of its own (owner 14 Dec)', () => {
+  const sets = batchSets('x', base, { ...file, working: { 'x-work10': 'x-b1' } });
+  assert.deepEqual(sets['x-work10'].only, sets['x-b1'].only);
+  assert.deepEqual(sets['x-work10'].traps, ['x-02']);
+  assert.equal(sets['x-work10'].workingOf, 'x-b1');
+  assert.throws(() => batchSets('x', base, { ...file, working: { 'x-work10': 'x-b9' } }), /not a batch/);
+  assert.throws(() => batchSets('x', base, { ...file, working: { 'x-b2': 'x-b1' } }), /batch's name/);
+});
+
+test('ts1w-work10 is ts1w-b1 in the real batch file', () => {
+  const real = JSON.parse(readFileSync(new URL('./sets/ts1w-batches.json', import.meta.url), 'utf8'));
+  assert.equal(real.working['ts1w-work10'], 'ts1w-b1');
+});

@@ -74,5 +74,9 @@
       "ts1w-46-timeshare-rasmussen",
       "ts1w-59-timeshare-pruitt"
     ]
-  }
+  },
+  "working": {
+    "ts1w-work10": "ts1w-b1"
+  },
+  "working_note": "Owner 14 Dec 08:56: local runs are 10 contracts only. ts1w-work10 is ts1w-b1 (it has baselines); B checked before the first run that it covers every non-ID field being fixed (cards on state disclosures, SSN look-alikes, bank account and routing, CVV, signing dates, credit score, same-page copies), so no case was swapped. ID pages stay in it, go to Review and are not counted."
 }
