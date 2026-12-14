@@ -325,7 +325,8 @@ jobs:
           curl -fsSL --retry 3 -o "$zip" "https://releases.hashicorp.com/vault/${VAULT_VERSION}/vault_${VAULT_VERSION}_${os}_amd64.zip"
           echo "${sum}  $zip" | sha256sum -c -
           mkdir -p "$tmp/vault"
-          unzip -q -o "$zip" -d "$tmp/vault"
+          # PR #81 (13 Dec): the windows-2025 image has no unzip any more; 7-Zip as for Keycloak above.
+          if [ "$RUNNER_OS" = Windows ]; then 7z x -y -bd -o"$(cygpath -w "$tmp/vault")" "$(cygpath -w "$zip")" > /dev/null; else unzip -q -o "$zip" -d "$tmp/vault"; fi
           echo "VAULT_BIN=$RUNNER_TEMP/vault/$bin" >> "$GITHUB_ENV"
       # The install guide's "What you need": Tesseract OCR.
       - name: Tesseract OCR (Linux)

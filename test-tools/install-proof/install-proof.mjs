@@ -512,11 +512,13 @@ async function stopApp() {
   if (app.exitCode === null && app.signalCode === null) { app.kill('SIGKILL'); await gone; }
 }
 /** A call to the app as a signed-in person of the login system. */
-async function call(who, method, path, body) {
+async function call(who, method, path, body, entity) {
   const raw = body instanceof FormData;
   const res = await fetch(base + path, {
     method,
-    headers: { Authorization: `Bearer ${await tokenOf(who)}`, ...(body && !raw ? { 'Content-Type': 'application/json' } : {}) },
+    // PR #81: `entity` is the chosen entity's id, sent as the browser sends it (X-Selected-Tenant-Id).
+    headers: { Authorization: `Bearer ${await tokenOf(who)}`, ...(body && !raw ? { 'Content-Type': 'application/json' } : {}),
+      ...(entity ? { 'X-Selected-Tenant-Id': entity } : {}) },
     body: body ? (raw ? body : JSON.stringify(body)) : undefined,
   });
   const text = await res.text();
@@ -742,16 +744,21 @@ async function productionLicence(inst) {
     said.push(`renewal ${index + 1}: ${detail}`);
   }
   const [, second] = SLOTS;
-  const slots = async () => (await call('admin', 'GET', '/api/v1/admin/entities'))?.entities ?? [];
+  // PR #81 (13 Dec): the administrator's role mapping names both slots, so the server asks which entity a call is for
+  // (LV-AUT-004, AMBIGUOUS_SELECTION). The browser always sends its choice; the proof chooses the first entity as it does.
+  const choices = await call('admin', 'GET', '/api/v1/me/tenants');
+  const entity = (choices ?? []).find((c) => c.name === ENTITY_NAME)?.tenantId;
+  if (!entity) throw new Error(`the administrator's entities do not include "${ENTITY_NAME}"`);
+  const slots = async () => (await call('admin', 'GET', '/api/v1/admin/entities', undefined, entity))?.entities ?? [];
   const before = await slots();
   if (before.find((s) => s.slotId === SLOT)?.status !== 'ACTIVE') throw new Error(`the first slot is ${before.find((s) => s.slotId === SLOT)?.status ?? 'not listed'}`);
-  const activated = await call('admin', 'POST', `/api/v1/admin/entities/${second}/activate`, { name: 'Install Proof Second Entity' });
+  const activated = await call('admin', 'POST', `/api/v1/admin/entities/${second}/activate`, { name: 'Install Proof Second Entity' }, entity);
   if (!activated?.done) throw new Error(`the licence's second slot was not activated (${activated?.code})`);
   if ((await slots()).find((s) => s.slotId === second)?.status !== 'ACTIVE') throw new Error('the second slot does not show as ACTIVE');
   const notLicensed = proofLicence['not-licensed-slot'];
   let refusal;
   try {
-    const answer = await call('admin', 'POST', `/api/v1/admin/entities/${notLicensed}/activate`, { name: 'Not In The Licence' });
+    const answer = await call('admin', 'POST', `/api/v1/admin/entities/${notLicensed}/activate`, { name: 'Not In The Licence' }, entity);
     if (answer?.done) throw new Error(`a slot no licence lists (${notLicensed}) was activated`);
     refusal = answer?.code;
   } catch (e) {
