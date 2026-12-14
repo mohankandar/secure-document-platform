@@ -823,6 +823,7 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
 
                 documentRepository.save(document);
                 artifactRepository.save(redactedArtifact);
+                discardReleases(command);
 
                 RedactionCompletedEvent event = RedactionCompletedEvent.of(
                         command.documentId(), command.packageId(), command.tenantId(),
@@ -994,6 +995,21 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
      * A release whose box holds other than 9 digits is left out (its value is held as before). Asked only by the final
      * check, only with its switch on and an SSN-shaped hit; a failure is the check's to treat as "none" (fail closed).
      */
+    /**
+     * C's look 17:03 on ssn-release-final-check: once the document is kept, its RELEASED_VALUES file has no reader left
+     * (the final check that honours it has run), so it goes. It holds no value; a failure here is logged and never
+     * stops the kept document (the file then goes with the next detection or the erasure, as before).
+     */
+    private void discardReleases(RedactDocumentCommand command) {
+        try {
+            new com.securedoc.platform.application.pipeline.PageBatchFiles(artifactRepository, storagePort, checksumPort)
+                    .discard(ArtifactType.RELEASED_VALUES, command.documentId(), command.tenantId());
+        } catch (RuntimeException e) {
+            log.warn("RELEASED_VALUES_NOT_DISCARDED document={} reason={}", command.documentId(),
+                    e.getClass().getSimpleName());
+        }
+    }
+
     private List<com.securedoc.platform.application.secondcheck.FinalPatternCheck.Released> releasedValues(
             com.securedoc.platform.domain.identity.TenantId tenantId,
             com.securedoc.platform.domain.identity.DocumentId documentId, Artifact original) {
