@@ -38,6 +38,7 @@ CASES = int(sys.argv[3]) if len(sys.argv) > 3 else 28
 ZXING_JAR = os.environ.get('ZXING_JAR', '/zxing/core-3.5.3.jar')
 BARCODE_JAVA = os.path.join(HERE, '..', 'lib', 'barcode', 'Barcode.java')
 DRAWN_BARCODES = []  # the texts of the barcodes drawn for the document being built
+DRAWN_BOXES = {}  # text -> its box on the page as drawn (fractions), set by the builder that places the picture
 
 
 def _java(*args):
@@ -69,6 +70,12 @@ def read_barcodes(imgs):
             im.convert('RGB').save(files[-1])
         lines = _java('decode', *files).splitlines()
     return {n: [(f['text'], f.get('box')) for f in json.loads(line)['found']] for n, line in enumerate(lines, 1)}
+
+
+def _inside(inner, outer, slack):
+    """Box inner [x, y, w, h] lies within outer grown by slack (page fractions) on every side."""
+    return (inner[0] >= outer[0] - slack and inner[1] >= outer[1] - slack
+            and inner[0] + inner[2] <= outer[0] + outer[2] + slack and inner[1] + inner[3] <= outer[1] + outer[3] + slack)
 
 
 def aamva(p):
@@ -106,7 +113,9 @@ def dl_back(p):
     d.text((470, 24), 'DL', font=G.pil_font('sans-b', 18), fill=70)
     d.text((510, 20), p.dl, font=G.pil_font('sans', 24), fill=20)
     d.rectangle((30, 150, 830, 400), outline=120, width=2)  # the PDF417 barcode's frame
-    im.paste(pdf417(aamva(p), 780, 230), (40, 160))
+    bar = pdf417(aamva(p), 780, 230)
+    im.paste(bar, (40, 160))
+    im.info['barcode'] = (aamva(p), (40, 160) + bar.size)  # its place on the back, for the page's key box
     d.text((30, 440), R.choice(['ORGAN DONOR', 'VETERAN', '']), font=G.pil_font('sans-b', 20), fill=60)
     return im, [("Driver's license number", p.dl)]
 
@@ -123,6 +132,10 @@ def front_back(case, co):
     back, back_values = dl_back(p)
     page.paste(front.resize((660, 415)), (300, 130))
     page.paste(back.resize((660, 415)), (300, 600))
+    text, (bx, by, bw, bh) = back.info['barcode']
+    sx, sy = 660 / back.size[0], 415 / back.size[1]
+    DRAWN_BOXES[text] = [round((300 + bx * sx) / page.size[0], 4), round((600 + by * sy) / page.size[1], 4),
+                         round(bw * sx / page.size[0], 4), round(bh * sy / page.size[1], 4)]
     _sort(values, cover, keep)
     _sort(back_values, cover, keep)
     d.text((360, 1560), G.FOOT, font=G.pil_font('sans', 16), fill=110)
@@ -196,6 +209,7 @@ def emit(builder, case, co, scanned, folder, name):
     """Writes one document as tsgen does, the key's places where the values end up. Returns its key entry."""
     out = os.path.join(G.OUT, folder, name)
     DRAWN_BARCODES.clear()
+    DRAWN_BOXES.clear()
     if builder in IMAGE:
         with key_places.DrawLog() as drawn:
             imgs, cover, keep, kind = builder(case, co)
@@ -209,10 +223,16 @@ def emit(builder, case, co, scanned, folder, name):
             places = key_places.places_from_pages(drawn.page_words(imgs), cover, keep, [])
             if DRAWN_BARCODES:
                 for page, found in read_barcodes(imgs).items():
-                    for text, box in found:
-                        if text in DRAWN_BARCODES and box:
-                            places.append(dict(list='expected', i=len(cover), label=None, value_box=box, label_box=None))
-                            cover.append(['ID barcode', text, page, box])
+                    for text, read_at in found:
+                        if text not in DRAWN_BARCODES:
+                            continue
+                        # The key's box is where the barcode was drawn: ZXing's corner points can be partial on a scan
+                        # (id1w-08 gave a sliver). ZXing's box must lie inside it, or the build stops.
+                        box = DRAWN_BOXES[text]
+                        if read_at and not _inside(read_at, box, 0.02):
+                            raise SystemExit(f'STOPPED: barcode read at {read_at}, drawn at {box}')
+                        places.append(dict(list='expected', i=len(cover), label=None, value_box=box, label_box=None))
+                        cover.append(['ID barcode', text, page, box])
         G.images_to_pdf(imgs, out)
         pages = len(imgs)
     else:

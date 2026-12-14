@@ -43,7 +43,9 @@ class IdGen(unittest.TestCase):
             dl = [e for e in d['expected'] if e[0] == "Driver's license number"][0][1]
             self.assertIn('DAQ' + dl + '\n', bars[0][1])
             box = bars[0][3]
-            self.assertTrue(0 <= box[0] < 1 and 0 <= box[1] < 1 and box[2] > 0.2 and box[3] > 0.03, box)
+            # Where it was drawn on the back (front_back pastes the back at the same place every time): id1w-08's scan
+            # once gave ZXing's partial corners, a sliver, as the box.
+            self.assertTrue(0.25 < box[0] < 0.28 and 0.43 < box[1] < 0.45 and 0.38 < box[2] < 0.42 and 0.06 < box[3] < 0.1, box)
             i = d['expected'].index(bars[0])
             self.assertEqual([p['value_box'] for p in d['places'] if p['list'] == 'expected' and p['i'] == i], [box])
 
