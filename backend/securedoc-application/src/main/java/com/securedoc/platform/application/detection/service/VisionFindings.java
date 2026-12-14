@@ -1788,6 +1788,7 @@ public final class VisionFindings {
                 Math.max(x.left() + x.width(), y.left() + y.width()),
                 Math.max(x.top() + x.height(), y.top() + y.height()));
         both = inReaderWordsBand(both, a, b, page);
+        both = cardOnItsWords(both, a, b, page);
         double confidence = Math.max(a.confidence(), b.confidence());
         boolean agreement = a.type() == b.type()
                 && !a.origin().paths().containsAll(b.origin().paths());
@@ -1841,6 +1842,59 @@ public final class VisionFindings {
         }
         if (top == both.top() && bottom == both.top() + both.height()) return both;
         return box(both.left(), top, both.left() + both.width(), bottom);
+    }
+
+    /** W10 (ts1w-13's AZ card deposit date): {@code securedoc.detection.vision-card-box-trim.enabled}, default off. */
+    private static volatile boolean cardBoxTrim;
+
+    /** W10: switches it (the detection service's wiring at start; tests set and reset it). */
+    static void cardBoxTrim(boolean on) {
+        cardBoxTrim = on;
+    }
+
+    /** W10: the most digits the part of a vision box cut away may hold (fewer than any card's). */
+    static final int TRIM_MAX_CUT_DIGITS = 11;
+
+    /**
+     * W10 (ts1w-13, round 20261214-173538, "Deposit paid by card <card> on <date>."): the reader placed a card on its own
+     * words and the vision model's box for the same card ran on over "on <date>"; the union covered the date. With the
+     * switch on, a card the reader placed on its words (13 to 19 digits at its text place) keeps its merged box only as
+     * wide as those words and {@link #MARGIN}. Fail closed: the box stays whole when a word with a digit lies across the
+     * new edge, or the words cut away hold more than {@link #TRIM_MAX_CUT_DIGITS} digits together. Top and bottom are
+     * {@link #inReaderWordsBand}'s. Replay (all 14 Dec traces): 7 boxes over a must-not value, none over a true one.
+     */
+    static BoundingBox cardOnItsWords(BoundingBox both, Candidate a, Candidate b, PageText page) {
+        if (!cardBoxTrim || both == null || page == null || a.type() != EntityType.CREDIT_CARD_NUMBER
+                || b.type() != EntityType.CREDIT_CARD_NUMBER) {
+            return both;
+        }
+        boolean byA = readerWords(a);
+        if (byA == readerWords(b)) return both;
+        Candidate reader = byA ? a : b;
+        BoundingBox words = reader.location().boundingBox();
+        int start = reader.location().startOffset();
+        int end = reader.location().endOffset();
+        if (words == null || start < 0 || end <= start || end > page.text().length()) return both;
+        int digits = page.text().substring(start, end).replaceAll("\\D", "").length();
+        if (digits < 13 || digits > 19) return both;
+        double bothRight = both.left() + both.width();
+        double left = Math.max(both.left(), words.left() - MARGIN);
+        double right = Math.min(bothRight, words.left() + words.width() + MARGIN);
+        if (left == both.left() && right == bothRight) return both;
+        if (right <= left) return both;
+        int cutDigits = 0;
+        for (OcrLabelBinding.Word w : OcrLabelBinding.words(page)) {
+            if (w.top() + w.height() <= both.top() || w.top() >= both.top() + both.height()) continue;
+            if (w.right() <= both.left() || w.left() >= bothRight) continue;
+            if (w.left() >= left && w.right() <= right) continue;
+            int d = w.raw().replaceAll("\\D", "").length();
+            if (d == 0) continue;
+            boolean across = w.left() < right && w.right() > left;
+            if (across) return both;
+            cutDigits += d;
+        }
+        if (cutDigits > TRIM_MAX_CUT_DIGITS) return both;
+        return box(left, both.top(), right, both.top() + both.height());
     }
 
     private static boolean readerWords(Candidate c) {

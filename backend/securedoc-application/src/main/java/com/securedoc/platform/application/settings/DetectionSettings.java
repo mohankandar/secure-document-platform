@@ -73,6 +73,11 @@ public final class DetectionSettings {
     public static final String CARD_ROW_DATE_DEFAULT = "false";
     public static final String CARD_ROW_DATE_VALUE = "${" + CARD_ROW_DATE + ":" + CARD_ROW_DATE_DEFAULT + "}";
 
+    /** W10 (ts1w-13): a merged card's box is kept as wide as the reader's card words, not the wider vision box. */
+    public static final String VISION_CARD_BOX_TRIM = "securedoc.detection.vision-card-box-trim.enabled";
+    public static final String VISION_CARD_BOX_TRIM_DEFAULT = "false";
+    public static final String VISION_CARD_BOX_TRIM_VALUE = "${" + VISION_CARD_BOX_TRIM + ":" + VISION_CARD_BOX_TRIM_DEFAULT + "}";
+
     /** Task 0313 (b): a date's role decides its kind. */
     public static final String DATE_ROLE = "securedoc.detection.date-role.enabled";
     public static final String DATE_ROLE_DEFAULT = "false";
