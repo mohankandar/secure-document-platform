@@ -18,6 +18,17 @@
 - must-not values covered by the scorer's rule: 10 fewer (ts1w-39's Oregon DD and a must-not value on its ID payment page, each in 5 rounds), 0 newly covered;
 - true values: 0 with less of their area covered.
 
+**Pixel check (C's 23:15 point 1).** The word-box count above can't show a leak by construction: the 0.002 margin exists because glyphs reach past their word box. So the 94 trimmed covers were also checked on pixels (`queue/docs/0394-poc/p_list.py` lists them, `Pixels.java` checks them):
+- each page drawn at 300 dpi from its test PDF;
+- every dark pixel in the strip the trim gives back (across the cover's width) followed through its dark neighbours;
+- a shape that reaches inside the trimmed cover is a glyph the trim would cut.
+- Result: **0 of 94 covers cut, 0 pixels.**
+- Control: the same covers trimmed a further 0.003 into the value: 12 cut (1866 pixels; card number 6, DOB 6). The check sees a cut when there is one.
+
+**What the switch touches (C's point 2).** It acts on every text cover, not only dates of birth. The 94 trimmed covers by kind: DATE_OF_BIRTH 43, CREDIT_CARD_NUMBER 18, DRIVERS_LICENSE_NUMBER 17, CVV 6, PASSPORT_NUMBER 5, SSN 5.
+
+**C's point 3.** `Task0394CoverMarginTrimTest` already resets the static switch in `@AfterEach`. No other test sets it.
+
 **Tests.** `Task0394CoverMarginTrimTest` (3), the Oregon page's OCR words:
 - off: the DOB cover over a tenth of the DD key box (as in the rounds); on: under a tenth, the DOB's own word box covered whole, left and right unchanged;
 - a value with no word above or below keeps its margin;
