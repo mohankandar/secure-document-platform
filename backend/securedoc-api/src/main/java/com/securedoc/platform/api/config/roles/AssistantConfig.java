@@ -88,8 +88,9 @@ public class AssistantConfig {
             AiRuntimeProperties properties,
             SelectiveRetryExecutor selectiveRetryExecutor) {
         aiReasoningEffort = properties.getReasoningEffort();
-        SensitiveContentAnalysisPort defaultProfile = buildResilientAnalysisProfile(
-                properties.getProvider(), properties.getBaseUrl(), properties.getModel(), properties.getApiKey(),
+        // Task 0351 step 4: the install's connector, made the same way for any model a case's engine profile chose.
+        java.util.function.Function<String, SensitiveContentAnalysisPort> defaultFor = model -> buildResilientAnalysisProfile(
+                properties.getProvider(), properties.getBaseUrl(), model, properties.getApiKey(),
                 properties.getTimeoutSeconds(), properties.getParallelism(), properties.getPageMaxAttempts(),
                 properties.getPageRetryBackoffMs(),
                 properties.isStructuredOutput(), properties.getMaxOutputTokens(),
@@ -101,6 +102,7 @@ public class AssistantConfig {
                 properties.getSecondaryBaseUrl(), properties.getSecondaryModel(), properties.getSecondaryApiKey(),
                 properties.getSecondaryTimeoutSeconds(),
                 selectiveRetryExecutor, true);
+        SensitiveContentAnalysisPort defaultProfile = defaultFor.apply(properties.getModel());
 
         Map<TenantId, SensitiveContentAnalysisPort> tenantProfiles = new LinkedHashMap<>();
         for (Map.Entry<String, AiRuntimeProperties.TenantProfile> entry : properties.getTenantProfiles().entrySet()) {
@@ -148,8 +150,15 @@ public class AssistantConfig {
             tenantProfiles.put(tenantId, tenantProfile);
         }
 
-        return new TenantRoutingSensitiveContentAnalysisPort(
-                defaultProfile, tenantProfiles, properties.isRequireTenantProfile());
+        // Task 0351 step 4: a case whose engine profile chose another text model is asked through that model's connector
+        // (made once, kept); the install's model goes through the install's, as before. An entity with its own AI profile
+        // keeps it, whatever the case chose.
+        return com.securedoc.platform.application.settings.engine.CaseModelRouting.text(
+                new TenantRoutingSensitiveContentAnalysisPort(defaultProfile, tenantProfiles,
+                        properties.isRequireTenantProfile()),
+                properties.getModel(),
+                model -> new TenantRoutingSensitiveContentAnalysisPort(defaultFor.apply(model), tenantProfiles,
+                        properties.isRequireTenantProfile()));
     }
 
     private SensitiveContentAnalysisPort buildResilientAnalysisProfile(
@@ -326,6 +335,19 @@ public class AssistantConfig {
      * {@code securedoc.reading.python.url}). Any other value, or docling without an address,
      * stops the start (refused, never guessed).
      */
+    /**
+     * Task 0351 step 3: as {@link #pageRegions}, and with {@code reader-lines} the regions service is still made when it
+     * has an address, so a case whose engine profile turns Docling on can ask it (a service without Docling fails the
+     * call: CONTEXT_REGIONS_FAILED, and the layer reads the page's lines). No address: null.
+     */
+    public static com.securedoc.platform.application.port.out.PageRegionsPort pageRegionsForProfiles(String setting,
+                                                                                                    String url) {
+        var regions = pageRegions(setting, url);
+        if (regions != null || url == null || url.isBlank()) return regions;
+        return new com.securedoc.platform.infrastructure.regions.ReadingServicePageRegions(url, Duration.ofSeconds(5),
+                Duration.ofSeconds(60));
+    }
+
     public static com.securedoc.platform.application.port.out.PageRegionsPort pageRegions(String setting, String url) {
         String value = setting == null ? "" : setting.strip().toLowerCase(java.util.Locale.ROOT);
         if (value.isEmpty() || value.equals("reader-lines")) return null;
@@ -397,7 +419,8 @@ public class AssistantConfig {
                     com.securedoc.platform.application.settings.DetectionSettings.CONTEXT_REGIONS_VALUE) String contextRegions,
             // Its address: a service started with --regions docling (by default the reading service's own address).
             @org.springframework.beans.factory.annotation.Value(
-                    "${securedoc.detection.context-layer.regions-url:${securedoc.reading.python.url:}}") String regionsUrl) {
+                    "${securedoc.detection.context-layer.regions-url:${securedoc.reading.python.url:}}") String regionsUrl,
+            com.securedoc.platform.application.settings.engine.CaseEngineChoices caseEngineChoices) {
         // Task 0049: the checksum port is the page batch results'. Task 0064: routed pages are read by vision.
         return new SensitiveDataDetectionService(
                 documentRepository, packageRepository, artifactRepository,
@@ -412,7 +435,10 @@ public class AssistantConfig {
                         transactionPort))
                 // Task 0295 (R3): a held value whose context names its kind and whose own check passes is covered.
                 .withContextLayer(contextLayer)
-                .withPageRegions(contextLayer ? pageRegions(contextRegions, regionsUrl) : null)
+                // Task 0351 step 3: the regions service wherever it has an address; each case's profile says if it is asked.
+                .withPageRegions(contextLayer ? pageRegionsForProfiles(contextRegions, regionsUrl) : null)
+                .withRegionsChosen((tenantId, packageId) -> caseEngineChoices.on(tenantId, packageId,
+                        com.securedoc.platform.application.settings.engine.EngineChoice.DOCLING))
                 // Task 0140 (LV-009): "nothing found" on a long page or one with words written to a model: a person.
                 .withEmptyAnswerCheck(new com.securedoc.platform.application.detection.service.EmptyAnswerCheck(
                         Math.max(0, emptyAnswerLongPage)))

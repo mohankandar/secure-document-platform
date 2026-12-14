@@ -10,6 +10,7 @@ import { Loading, when } from './shared';
 import { problemReason } from '../words';
 import StorageSection from './StorageSection';
 import CapacitySection from './CapacitySection';
+import EngineSettingsSection from './EngineSettingsSection';
 import QueueSection from './QueueSection';
 import BrandingSection from './BrandingSection';
 import TelemetrySection from './TelemetrySection';
@@ -17,7 +18,7 @@ import { watchedFolderStatus } from './integrationRules';
 import { SECTION_LABELS, intervalText, serviceName, serviceProduct, serviceStatus, serviceStatusText, servicesTitle } from './platformRules';
 import { LvText } from '../help/LvCodeLink';
 
-type Section = 'overview' | 'storage' | 'capacity' | 'branding' | 'telemetry';
+type Section = 'overview' | 'storage' | 'capacity' | 'engine' | 'branding' | 'telemetry';
 const SECTIONS = (Object.keys(SECTION_LABELS) as Section[]).map((k) => [k, SECTION_LABELS[k]] as const);
 
 export default function HealthArea({ canOperate }: { canOperate: boolean }) {
@@ -41,6 +42,7 @@ export default function HealthArea({ canOperate }: { canOperate: boolean }) {
       {section === 'overview' && <><Overview canOperate={canOperate} /><QueueSection /></>}
       {section === 'storage' && <StorageSection />}
       {section === 'capacity' && <CapacitySection />}
+      {section === 'engine' && <EngineSettingsSection />}
       {section === 'branding' && <BrandingSection />}
       {section === 'telemetry' && <TelemetrySection />}
     </div>

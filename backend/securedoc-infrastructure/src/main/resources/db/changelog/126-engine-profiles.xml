@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.27.xsd">
+
+    <!--
+        Task 0351 (owner 13 Dec 2026 11:42: yes to the schema change; design note docs/work/0351-engine-settings-design.md):
+        Platform Operations' "Engine settings". Each saved change writes a new engine profile, never changed afterwards; the
+        newest is the current one. A case records the profile it started with, so a change reaches new cases only and a
+        case already processing finishes on its start settings. Expand only: a new table and a new nullable column.
+
+        Included right after 121, not at the end, so the roll-back tests that count change sets from the end need no new
+        count. 124 (0336) and 125 (0349) are other branches'.
+    -->
+    <changeSet id="126-01-engine-profiles" author="lexavault" labels="expand">
+        <createTable tableName="engine_profiles"
+                     remarks="Platform Operations' engine settings (task 0351): one row per saved change, never changed or deleted. The newest row (highest seq) is the current profile; each case keeps the one it started with (document_packages.engine_profile_id). The first row is written at the first start after the upgrade from the install's settings.">
+            <column name="id" type="UUID" remarks="The profile's id.">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="seq" type="BIGINT" autoIncrement="true" remarks="Order of writing: the highest is the current profile.">
+                <constraints nullable="false" unique="true" uniqueConstraintName="uq_engine_profiles_seq"/>
+            </column>
+            <column name="replaces_id" type="UUID"
+                    remarks="The profile this one replaced (empty for the first). Unique, empty included: two changes saved at once from the same profile cannot both be written, and only one first profile can be.">
+            </column>
+            <column name="choices" type="TEXT"
+                    remarks="The value of each engine choice, as JSON by the choice's stable name (scan-reader, sideways-reader, picture-ai-model, text-ai-model, docling, clerk, manager-reread). Model names and fixed words only; never a key, an address or a secret.">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_at" type="TIMESTAMP WITH TIME ZONE" remarks="When the profile was saved.">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_by" type="VARCHAR(64)"
+                    remarks="Who saved it: the Platform Operations user's actor id, or install-settings for the first profile written from the install's settings.">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <sql>
+            ALTER TABLE engine_profiles ADD CONSTRAINT uq_engine_profiles_replaces UNIQUE NULLS NOT DISTINCT (replaces_id);
+        </sql>
+        <addColumn tableName="document_packages">
+            <column name="engine_profile_id" type="UUID"
+                    remarks="The engine profile this case started with (task 0351), written once when the case first starts processing and kept when it is processed again. Empty for cases started before task 0351 (processed with the install's settings).">
+                <constraints foreignKeyName="fk_document_packages_engine_profile" references="engine_profiles(id)"/>
+            </column>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="document_packages" columnName="engine_profile_id"/>
+            <dropTable tableName="engine_profiles"/>
+        </rollback>
+    </changeSet>
+    <!-- The schema owner adds and reads profiles, never changes or deletes them (as 088 holds for the audit trail). -->
+    <changeSet id="126-02-engine-profiles-append-only" author="lexavault" dbms="postgresql">
+        <sql>REVOKE UPDATE, DELETE, TRUNCATE ON engine_profiles FROM CURRENT_USER</sql>
+        <sql>REVOKE UPDATE, DELETE, TRUNCATE ON engine_profiles FROM PUBLIC</sql>
+        <rollback>
+            <sql>GRANT UPDATE, DELETE, TRUNCATE ON engine_profiles TO CURRENT_USER</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

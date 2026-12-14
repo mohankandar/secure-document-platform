@@ -26,7 +26,7 @@ test('task 0078: the time left in words, never a time that is not known', () => 
 });
 
 test('section names are the vocabulary words', () => {
-  assert.deepEqual(Object.values(SECTION_LABELS), ['Overview', 'Processing storage', 'Workers', 'Branding', 'Usage data']);
+  assert.deepEqual(Object.values(SECTION_LABELS), ['Overview', 'Processing storage', 'Workers', 'Engine settings', 'Branding', 'Usage data']);
 });
 
 test('workers: names, the learned AI limit, what intake does, and maximums', () => {

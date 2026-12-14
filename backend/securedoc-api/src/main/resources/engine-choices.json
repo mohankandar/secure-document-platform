@@ -1,0 +1,5 @@
+{
+  "format": 1,
+  "about": "Task 0351: the last merge proof that ran with each engine choice's value. B adds a line in each round's merge report: {\"choice\", \"value\", \"date\" (yyyy-mm-dd), \"round\"}. A value with no line shows 'not proven'.",
+  "proven": []
+}

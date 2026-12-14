@@ -151,6 +151,7 @@ public final class AuditSentences {
             entry("WATCHED_FOLDER_SCAN_TRIGGERED", "Checked the watched folder"),
             entry("PLATFORM_HEALTH_CHECKED", "Ran health checks"),
             entry("PROCESSING_MAXIMUMS_CHANGED", "Changed the processing maximums"),
+            entry("ENGINE_SETTING_CHANGED", "Changed an engine setting"),
             entry("CASE_PRIORITY_CHANGED", "Changed the case’s priority"),
             entry("CASE_INSTRUCTIONS_CHANGED", "Changed the case’s instructions for the AI"),
             entry("SOURCE_PRIORITY_CHANGED", "Changed a source’s default priority"),

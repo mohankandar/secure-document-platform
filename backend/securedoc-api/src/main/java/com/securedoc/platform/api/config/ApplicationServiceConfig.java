@@ -1167,7 +1167,11 @@ public class ApplicationServiceConfig {
             boolean mrzOcrTolerant,
             @org.springframework.beans.factory.annotation.Value("${securedoc.ai.vision.timeout-seconds:180}") int visionTimeoutSeconds,
             TextExtractionPort textExtractionPort,
-            com.securedoc.platform.application.port.out.PageImagePort pageImagePort) {
+            com.securedoc.platform.application.port.out.PageImagePort pageImagePort,
+            org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.port.out.EngineProfiles>
+                    engineProfiles,
+            org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.settings.engine.CaseEngineChoices>
+                    caseEngineChoices) {
         // Task 0049: page batches. A page count that cannot be told means one job, whose step reports the problem.
         var batching = new com.securedoc.platform.application.processing.service.StagedProcessingService.PageBatching(
                 tenant -> tenantRedactionPolicyRepository.findByTenantId(tenant)
@@ -1214,6 +1218,10 @@ public class ApplicationServiceConfig {
                 // Task 0317: the kinds list version that searched each case (changelog 119), in both switch positions.
                 .withKindsListVersion(caseKindsListVersion.getIfAvailable(),
                         com.securedoc.platform.domain.kinds.KindsList.builtIn().version())
+                // Task 0351: each case records the engine profile current when it first starts (changelog 126).
+                .withEngineProfiles(engineProfiles.getIfAvailable())
+                // Task 0351 step 4: each job asks the AI models its case's profile chose.
+                .withCaseEngineChoices(caseEngineChoices.getIfAvailable())
                 // Task 0336: the clerk, only with its switch on (internal, off by default).
                 .withClerk(clerkOn ? clerkStep(findingRepository, artifactRepository, storagePort, textExtractionPort,
                         pageImagePort, tenantRedactionPolicyRepository, ai, visionUrl, visionModel, visionTimeoutSeconds,
@@ -1450,12 +1458,15 @@ public class ApplicationServiceConfig {
             org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.port.out.CaseKindsListVersion>
                     caseKindsListVersion,
             org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.compliance.ComplianceReportService>
-                    complianceReports) {
+                    complianceReports,
+            org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.port.out.EngineProfiles>
+                    engineProfiles) {
         return new com.securedoc.platform.application.record.RedactionRecordService(redactionRecordRepository,
                 findingRepository, auditQueryPort, documentRepository, auditService, redactionRecordPdfPort)
                 // Task 0307 (R12): a migration case's record says when routing skips live-only rules.
                 .withRouting(caseIntakeTypes, routingRuleRepository)
                 .withKindsListVersions(caseKindsListVersion.getIfAvailable()) // task 0317
+                .withEngineProfiles(engineProfiles.getIfAvailable()) // task 0351
                 .withSettingsAt(settingsAt(complianceReports.getIfAvailable())); // task 0322
     }
 

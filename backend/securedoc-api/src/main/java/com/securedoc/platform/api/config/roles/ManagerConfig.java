@@ -82,21 +82,32 @@ public class ManagerConfig {
             com.securedoc.platform.infrastructure.ocr.TesseractOcrProperties tesseract,
             // Task 0338 (owner 12 Dec 11:25): test runs only; honoured only under a licence for tests.
             @org.springframework.beans.factory.annotation.Value(
-                    com.securedoc.platform.application.settings.DetectionSettings.FINAL_CHECK_VISION_VALUE) boolean finalCheckVision) {
+                    com.securedoc.platform.application.settings.DetectionSettings.FINAL_CHECK_VISION_VALUE) boolean finalCheckVision,
+            // Task 0351 step 3: the manager's picture re-read as the case's engine profile says.
+            com.securedoc.platform.application.settings.engine.CaseEngineChoices caseEngineChoices) {
         // Task 0338: with the property false and a licence for tests, the finished file is not read by the vision model
         // (asked at each check, so a licence changed while running counts). Any other licence: read as always.
-        java.util.function.BooleanSupplier finalCheckVisionOff = finalCheckVisionOff(finalCheckVision, licence::testEnvironment);
+        // Task 0351 step 3: asked per document, from its case's engine profile (a case from before 0351: this property).
+        java.util.function.BiPredicate<com.securedoc.platform.domain.identity.TenantId,
+                com.securedoc.platform.domain.identity.DocumentId> finalCheckVisionOff = managerRereadOff(caseEngineChoices,
+                (tenantId, documentId) -> documentRepository.findByIdAndTenantId(documentId, tenantId)
+                        .map(com.securedoc.platform.domain.document.Document::packageId).orElse(null),
+                licence::testEnvironment);
         if (!finalCheckVision) {
             org.slf4j.LoggerFactory.getLogger(ManagerConfig.class).warn(
                     "FINAL_CHECK_VISION_OFF_FOR_TESTS property={} honouredOnlyUnderALicenceForTests=true",
                     com.securedoc.platform.application.settings.DetectionSettings.FINAL_CHECK_VISION);
         }
         // Task 0083: the second check's vision prompt, for a finished file. Not a bean: Find must never get it.
-        com.securedoc.platform.ai.analysis.VisionModelAdapter finishedFileVision =
-                new com.securedoc.platform.ai.analysis.VisionModelAdapter(ClerkConfig.visionLink(visionUrl, ai), visionModel,
+        // Task 0351 step 4: one connector per picture model, the case's engine profile choosing (the install's: as before).
+        java.util.function.Function<String, com.securedoc.platform.application.port.out.VisionModelPort> finishedFileVisionFor =
+                m -> new com.securedoc.platform.ai.analysis.VisionModelAdapter(ClerkConfig.visionLink(visionUrl, ai), m,
                         ai.getApiKey(), Duration.ofSeconds(Math.max(1, visionTimeoutSeconds)), ai.isPinEnabled(),
                         com.securedoc.platform.ai.analysis.VisionModelAdapter.SECOND_CHECK_VERSION)
-                .withReasoningEffort(ai.getReasoningEffort()).withMaxOutputTokens(visionMaxOutputTokens);
+                        .withReasoningEffort(ai.getReasoningEffort()).withMaxOutputTokens(visionMaxOutputTokens);
+        com.securedoc.platform.application.port.out.VisionModelPort finishedFileVision =
+                com.securedoc.platform.application.settings.engine.CaseModelRouting.picture(
+                        finishedFileVisionFor.apply(visionModel), visionModel, finishedFileVisionFor);
         // Task 0147 (D14, D15): the case's own field values (a Sensitive field's value is never opened here, as in
         // detection); task 0165: for the final check and the second check alike.
         java.util.function.BiFunction<com.securedoc.platform.domain.identity.TenantId,
@@ -151,6 +162,23 @@ public class ManagerConfig {
                 // Task 0328 (R1/R3): a turned copy of a covered value, read as the final check reads, is covered too.
                 .withTurnedLines(turnedLineCopies
                         ? new com.securedoc.platform.infrastructure.redaction.TesseractTurnedLines(tesseract) : null);
+    }
+
+    /**
+     * Task 0351 step 3: the manager's picture re-read is off for a document only where its case's engine profile says off
+     * and the licence is one for tests, asked at each check. A document whose case is not found: read.
+     */
+    public static java.util.function.BiPredicate<com.securedoc.platform.domain.identity.TenantId,
+            com.securedoc.platform.domain.identity.DocumentId> managerRereadOff(
+            com.securedoc.platform.application.settings.engine.CaseEngineChoices choices,
+            java.util.function.BiFunction<com.securedoc.platform.domain.identity.TenantId,
+                    com.securedoc.platform.domain.identity.DocumentId,
+                    com.securedoc.platform.domain.identity.PackageId> caseOf,
+            java.util.function.BooleanSupplier licenceForTests) {
+        return (tenantId, documentId) -> licenceForTests.getAsBoolean()
+                && com.securedoc.platform.application.settings.engine.EngineChoice.OFF.equals(choices.value(tenantId,
+                caseOf.apply(tenantId, documentId),
+                com.securedoc.platform.application.settings.engine.EngineChoice.MANAGER_REREAD));
     }
 
     /** Task 0338: off only while the property is false and the licence is one for tests, asked at each check. */

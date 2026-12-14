@@ -162,6 +162,8 @@ public enum AuditAction {
     PLATFORM_HEALTH_CHECKED,
     /** Task 0067: IT's own maximums of workers and AI requests at once; names and numbers only. */
     PROCESSING_MAXIMUMS_CHANGED,
+    /** Task 0351: an engine setting changed (choice name, from, to, the new profile's id); model names and fixed words only. */
+    ENGINE_SETTING_CHANGED,
     /** Task 0073: names of priorities only ("priority=NORMAL->URGENT"). */
     CASE_PRIORITY_CHANGED,
     /** Task 0065: the number of characters only, never the text. */

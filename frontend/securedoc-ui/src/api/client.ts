@@ -57,6 +57,7 @@ import type {
   PlatformAdminOverview,
   PipelineQueue,
   ProcessingCapacity,
+  EngineSettings,
   SourcePriorities,
   BulkSources,
   ProductTelemetryStatus,
@@ -639,6 +640,15 @@ class ApiClient {
 
   async changeProcessingMaximums(maximums: Record<string, number | null>): Promise<ProcessingCapacity> {
     return this.request('/platform-admin/capacity', { method: 'PUT', body: JSON.stringify({ maximums }) });
+  }
+
+  /** Task 0351: the engine settings; a change reaches new cases only. */
+  async getEngineSettings(): Promise<EngineSettings> {
+    return this.request('/platform-admin/engine-settings');
+  }
+
+  async changeEngineSettings(profileId: string, values: Record<string, string>): Promise<EngineSettings> {
+    return this.request('/platform-admin/engine-settings', { method: 'PUT', body: JSON.stringify({ profileId, values }) });
   }
 
   async getProductTelemetryStatus(): Promise<ProductTelemetryStatus> {

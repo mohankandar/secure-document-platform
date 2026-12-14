@@ -402,6 +402,16 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return this;
     }
 
+    /** Task 0351 step 3: whether a case asks the layout model (its engine profile's Docling choice); by default every case. */
+    private java.util.function.BiPredicate<com.securedoc.platform.domain.identity.TenantId,
+            com.securedoc.platform.domain.identity.PackageId> regionsChosen = (tenantId, packageId) -> true;
+
+    public SensitiveDataDetectionService withRegionsChosen(java.util.function.BiPredicate<
+            com.securedoc.platform.domain.identity.TenantId, com.securedoc.platform.domain.identity.PackageId> chosen) {
+        this.regionsChosen = java.util.Objects.requireNonNull(chosen);
+        return this;
+    }
+
     /** Task 0130 (owner decision 6): null where it is not wired (then no value is a case's own). */
     private CaseOwnValues ownCaseValues;
 
@@ -973,7 +983,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
      */
     private Map<Integer, List<com.securedoc.platform.application.port.out.PageRegionsPort.TableCell>> tableCells(
             Document document, com.securedoc.platform.domain.identity.TenantId tenantId, Set<Integer> pages) {
-        if (pageRegions == null) return Map.of();
+        if (pageRegions == null || !regionsChosen.test(tenantId, document.packageId())) return Map.of();
         try (InputStream stream = storagePort.retrieve(original(document, tenantId).storageReference())) {
             var cells = pageRegions.tableCells(stream, pages);
             log.info("CONTEXT_REGIONS pages={} withCells={}", pages.size(), cells.size());
