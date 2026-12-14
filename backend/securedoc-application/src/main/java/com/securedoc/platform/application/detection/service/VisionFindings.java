@@ -581,16 +581,25 @@ public final class VisionFindings {
      * four digits, a value that stays as it is) but its box landed on other words (a sideways note's date and code), and
      * those words were judged as a card: no card's shape, so a person. A card item whose own reading is masked (at most 4
      * digits shown, the rest masked) is the masked card when the words in its box hold no valid card: nothing to cover.
-     * Words in the box that are a valid card keep the decision as before. Not for a check line.
+     * Words in the box that are a valid card, or hold a card-length run of digits (a card with a digit misread), keep the
+     * decision as before. Not for a check line.
      */
     static boolean maskedCardOwnText(EntityType type, BoundingBox box, PageText page, boolean checkLine, LocalDate today,
                                      VisionPageResult.Item item) {
         if (!maskedCardOwnText || type != EntityType.CREDIT_CARD_NUMBER || checkLine || item == null
                 || item.text() == null || page == null || box == null) return false;
         if (OwnLabelRule.shapeOf(type, item.text(), today) != ValueShape.MASKED) return false;
-        ValueShape inBox = OwnLabelRule.shapeOf(type, OcrLabelBinding.textIn(page, box).text(), today);
+        String words = OcrLabelBinding.textIn(page, box).text();
+        // C's look (12:32): a card-length run in the box whose check fails may be a real card with one digit misread;
+        // it stays held, as before.
+        if (words != null && CARD_LENGTH_RUN.matcher(words).find()) return false;
+        ValueShape inBox = OwnLabelRule.shapeOf(type, words, today);
         return inBox != ValueShape.VALID && inBox != ValueShape.STRONG;
     }
+
+    /** A run of 13 to 19 digits, spaces and dashes allowed between them. */
+    private static final java.util.regex.Pattern CARD_LENGTH_RUN =
+            java.util.regex.Pattern.compile("(?<!\\d)(?:\\d[ -]?){12,18}\\d(?!\\d)");
 
     /** Task 0325 (b): the date-of-birth place rule is on ({@code securedoc.detection.date-of-birth-place.enabled}). */
     private static volatile boolean dateOfBirthPlace;

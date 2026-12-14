@@ -67,4 +67,11 @@ class MaskedCardOwnTextTest {
         VisionFindings.Decision d = decide(page("4111-1111-1111-1111"));
         assertNotNull(d, "a real card under the box keeps its cover");
     }
+
+    @Test
+    void onACardLengthRunFailingItsCheckStaysHeld() {
+        VisionFindings.maskedCardOwnText(true);
+        VisionFindings.Decision d = decide(page("4111-1111-1111-1112"));
+        assertNotNull(d, "a card with one digit misread is never dropped");
+    }
 }

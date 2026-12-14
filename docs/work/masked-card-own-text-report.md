@@ -18,6 +18,13 @@ rest masked) is dropped (`MASKED_OWN_TEXT`) when the words in its box hold no va
 card, the decision is as before. Not for a check line, and not for SSNs (a masked SSN has its own last-four policy, task
 0176). The text path still reads every number on the page.
 
+## C's look (12:32): one guard
+
+`OwnLabelRule.card` has no damaged shape, so a real card with one digit misread under the box would read as NONE and be
+dropped. The drop now also needs the words in the box to hold no run of 13 to 19 digits (spaces and dashes allowed);
+such a run stays held, as before. Test `onACardLengthRunFailingItsCheckStaysHeld`. Replay again: none of the 10 freed
+holds has such a run in its box, so all 10 stay freed.
+
 ## Proof
 
 - `MaskedCardOwnTextTest` (application, 3): off, the masked card over a date and code is held SHAPE_NOT_VALID, as
