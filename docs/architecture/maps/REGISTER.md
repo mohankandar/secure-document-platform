@@ -3420,3 +3420,12 @@ Every suspect id from the maps and every review id is either in an entry above o
 - Cause and fix: detection reads with the platform's (python) reading, which drops the margin line; the check reads the burned page with the standard reading and finds the copy. Before the burn, the covered pages are now read again with the standard reading. A run of its words equal to a value covered on the page (in reading order across lines, as the check finds a value) gets a cover, one per line it crosses. The check runs after, unchanged.
 - In the candidate profile the b1 fixes (sideways text, near copy) already take group A from 10 stops to 1 (ts1w-13 in 051656).
 - Proof: report 0395 group A (`Task0395SamePageCopiesTest`; replays of the 10 disclosures off/on).
+### LV-332
+
+**SSN-shaped business references held for a person and, as proposed, covered as SSNs (ts1w-25 "Confirmation No." and "Customer service reference"; ts1w-02, ts1w-33 "Statement reference")**
+
+- Severity: medium (wrong covers as proposed, Review items; no leak). Status: FIX READY behind the existing switch `other-label-beats-shape` (0313 (a), never trialled) + one language-pack phrase (0392). Area: 01 detection (own-label rule, business holds).
+- Sources: b1 round 20261214-000103 (worker report: 2 SSN look-alikes on ts1w-25); design chat 22:37 (0392).
+- Cause and fix: a strong SSN shape under another label is held for a person (OTHER_LABEL_CLAIMS); the stand-in reviewer covers it. 0313 (a) lets such a hold go when the label right beside it is a business identifier; "statement reference" was missing from the pack.
+- Proof: `queue/docs/0392-poc/result.md` (14 of 14 look-alike holds let go, the 1 true SSN hold stays, covers unchanged); `Task0392StatementReferenceTest` (2, 1 red without the phrase).
+
