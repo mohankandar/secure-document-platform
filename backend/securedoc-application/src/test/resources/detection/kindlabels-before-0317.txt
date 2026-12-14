@@ -3,6 +3,7 @@
 # that the tables read from the language pack give the same phrases, kinds and order.
 # Round 13 (merge with next): the four captions task 0302 added in code after this file was written are added to it.
 # Task 0325 (c): the 40 transaction-date phrases (signing, sale, purchase, payment, transaction, contract dates) added as other labels in the en, es, pt, de and nl packs.
+# Owner 14 Dec 08:55 (5): the four "pre-screen score" spellings added to kind.CREDIT_SCORE.words-for in the en pack.
 social security number or itin	ITIN,SSN
 fecha de entrada en vigor	
 social security account number	ITIN,SSN
@@ -26,6 +27,7 @@ debit card number	CREDIT_CARD_NUMBER
 numero de tarjeta	CREDIT_CARD_NUMBER
 número de tarjeta	CREDIT_CARD_NUMBER
 your credit score	CREDIT_SCORE
+pre screen score	CREDIT_SCORE
 puntaje de credito	CREDIT_SCORE
 puntaje de crédito	CREDIT_SCORE
 puntuacion de credito	CREDIT_SCORE
@@ -110,6 +112,9 @@ credit score	CREDIT_SCORE
 fico score	CREDIT_SCORE
 vantage score	CREDIT_SCORE
 beacon score	CREDIT_SCORE
+pre-screen score	CREDIT_SCORE
+prescreen score	CREDIT_SCORE
+pre-screened score	CREDIT_SCORE
 credit rating	CREDIT_SCORE
 routing number	BANK_ROUTING_NUMBER
 aba routing	BANK_ROUTING_NUMBER

@@ -113,7 +113,9 @@ class Task0168LabelSpellingsTest {
         assertEquals(List.of(), notCovered(EntityType.PIN, "4821", "PIN", "PIN #", "PIN Code", "P.I.N."));
         assertEquals(List.of(), notCovered(EntityType.CREDIT_SCORE, "712",
                 "Credit Score", "Credit Score:", "Credit Score (Experian)", "FICO", "FICO Score", "FICO®", "Beacon",
-                "Beacon Score", "VantageScore", "Vantage Score", "Credit Rating"));
+                "Beacon Score", "VantageScore", "Vantage Score", "Credit Rating",
+                // Owner 14 Dec 08:55 (5): fs1w's credit applications print "Pre-screen score" (4 leaks, round 041043).
+                "Pre-screen score", "Pre-screen score:", "Prescreen score", "Pre-screened score"));
     }
 
     @Test
