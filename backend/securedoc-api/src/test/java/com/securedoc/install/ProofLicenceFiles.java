@@ -41,7 +41,9 @@ import java.util.Map;
  *
  * <p>The licences are for the proof's own customer ({@code TEN-PROOF-0001}), kind PRODUCTION, dated from today (UTC):
  * 1 valid for a year, 2 expiring in 20 days (inside the 30-day warning), 3 ended 5 days ago (in the 30-day grace),
- * 4 valid again. Each a higher version, so each replaces the one before, as a renewal does.
+ * 4 valid again. Each a higher version, so each replaces the one before, as a renewal does. PR #81 (13 Dec, B's 22:28):
+ * each also has its own licence id ({@code LIC-LV-PROOF-000n}): platform-core 1.3.0's licence store answers
+ * ALREADY_STORED for a file whose id is the licence in force, whatever its version, so with one id v2-v4 never counted.
  */
 class ProofLicenceFiles {
 
@@ -93,7 +95,7 @@ class ProofLicenceFiles {
 
     private static Licence licence(long version, LocalDate startsOn, LocalDate expiresOn, String keyId, Instant issuedAt) {
         List<Allowance> allowance = List.of(new Allowance(LexaVaultProduct.CODE, AllowanceType.PAGES_PER_MONTH, 1000));
-        return new Licence("LIC-LV-PROOF-0001", version, "LexaVault Install Proof Customer", TENANT_ID,
+        return new Licence(String.format("LIC-LV-PROOF-%04d", version), version, "LexaVault Install Proof Customer", TENANT_ID,
                 List.of(LexaVaultProduct.CODE), SLOTS.stream().map(slot -> new EntitySlot(slot, allowance)).toList(),
                 LicenceType.SUBSCRIPTION, LicenceKind.PRODUCTION, startsOn, expiresOn, null, // a subscription has no updates-until
                 Deployment.ON_PREM, keyId, issuedAt);

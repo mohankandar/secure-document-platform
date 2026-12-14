@@ -123,10 +123,16 @@ class SecondCheckRedactionTest {
     private Logger root;
     private Level level;
 
+    private boolean kindsListBefore;
+
     @BeforeEach
     void setUp() throws Exception {
         root = (Logger) LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME);
         level = root.getLevel();
+        // CI run 49210030140: a Spring test earlier in the same fork leaves the kinds-list switch on (AssistantConfig sets
+        // it at start, default on). This class is written for the switch off, so it says so and puts it back after.
+        kindsListBefore = com.securedoc.platform.domain.business.RedactionCatalog.kindsListOn();
+        com.securedoc.platform.domain.business.RedactionCatalog.useKindsList(false);
         root.setLevel(Level.ALL);
         logs = new ListAppender<>();
         logs.start();
@@ -142,6 +148,7 @@ class SecondCheckRedactionTest {
 
     @AfterEach
     void tearDown() {
+        com.securedoc.platform.domain.business.RedactionCatalog.useKindsList(kindsListBefore);
         root.detachAppender(logs);
         root.setLevel(level);
         for (String text : java.util.stream.Stream.concat(audits.stream().map(AuditRecord::detail),

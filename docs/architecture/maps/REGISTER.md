@@ -3359,6 +3359,15 @@ Every suspect id from the maps and every review id is either in an entry above o
 - Cause and fix: the final check held the item with the model's own box, which may start left of the label or run on over a neighbouring value; confirmed, the whole box is covered. The held box is now cut back at its left and right edges past label words and, for an item with real characters, past confidently read words that share nothing with them (`OcrLabelBinding.heldBoxCut`, `SecondCheck.heldBox`); never into the value, never smaller than it (fail closed).
 - Proof: report 0265 (`Task0265HeldBoxCutTest` 4, 2 red on the old code).
 
+### LV-331
+
+**A passport zone's number, with passport numbers off, covered as a driver's licence by the final check (v6e-06 `-01-passport` p1, Lambda rounds 20261213-233456 and 20261214-010954)**
+
+- Severity: high (wrong cover of a must-not value when accepted as proposed; no leak). Status: FIXED behind a switch (0390, `zone-row-guard`, off until B's bar). Area: 01 detection (final check).
+- Sources: B 21:44 (Lambda round 2); A's 0390 read-only finding 22:05 and proposal; design chat 22:37 (build now, lone fix).
+- Cause and fix: `MrzZone.knownLines` marked the number field as covered even when nothing covered it, so 0323 could not explain an item reading the row's start, and the hold then depended on the digits under the vision box (0199/0366). With the switch on, the field is marked only where a confirmed finding reaches it.
+- Proof: report 0390 (`Task0390ZoneNumberFieldTest` 2, `Task0390ZoneRowGuardTest` 4; 2 red without the fix).
+
 ### LV-332
 
 **SSN-shaped business references held for a person and, as proposed, covered as SSNs (ts1w-25 "Confirmation No." and "Customer service reference"; ts1w-02, ts1w-33 "Statement reference")**
