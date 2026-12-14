@@ -298,6 +298,12 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return this;
     }
 
+    /** W10 ({@code securedoc.detection.wrapped-label-upright-only.enabled}, default off): see OwnLabelRule#turned. */
+    public SensitiveDataDetectionService withWrappedLabelUprightOnly(boolean on) {
+        com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.wrappedLabelUprightOnly(on);
+        return this;
+    }
+
     /** W10 ({@code securedoc.detection.wrapped-label-stray-letter.enabled}, default off): see OwnLabelRule#strayLetter. */
     public SensitiveDataDetectionService withWrappedLabelStrayLetter(boolean on) {
         com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.wrappedLabelStrayLetter(on);

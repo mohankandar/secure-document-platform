@@ -1200,7 +1200,8 @@ public final class OwnLabelRule {
         }
         // Task 0387 part 2 (switch; fs1w 175145's accounts, NA-0047): running text wrapped before its value ("...take the
         // payment from my checking account" ending one line, the number starting the next).
-        if (found.labels.isEmpty() && wrappedLabel && nothingOrAStrayLetter(rowLeftOf(page, value.get(0), new HashSet<>(value)))) {
+        if (found.labels.isEmpty() && wrappedLabel && !(wrappedLabelUprightOnly && turned(value))
+                && nothingOrAStrayLetter(rowLeftOf(page, value.get(0), new HashSet<>(value)))) {
             Found wrapped = wrappedFromLineAbove(kind, page, value);
             if (!wrapped.labels.isEmpty()) found = wrapped;
         }
@@ -1700,6 +1701,37 @@ public final class OwnLabelRule {
         if (!wrappedLabelStrayLetter || left.size() != 1) return false;
         String t = left.get(0).text().strip();
         return t.length() == 1 && Character.isLetter(t.charAt(0));
+    }
+
+    /** W10 (ts1w-13 NV): {@code securedoc.detection.wrapped-label-upright-only.enabled}, default off. */
+    private static volatile boolean wrappedLabelUprightOnly;
+
+    /** W10: switches it (the detection service's wiring at start; tests set and reset it). */
+    public static void wrappedLabelUprightOnly(boolean on) {
+        wrappedLabelUprightOnly = on;
+    }
+
+    /** W10: a turned word has at least this many letters or digits (as the burn's {@code TURNED_MIN_CHARACTERS}). */
+    static final int TURNED_MIN_CHARACTERS = 3;
+    /** W10: and a box at least this much taller than wide, in page fractions (as the burn's {@code TURNED_RATIO}). */
+    static final double TURNED_RATIO = 1.5;
+
+    /**
+     * W10 (ts1w-13's NV disclosure, the final check's fresh OCR of the delivered page): a value printed turned in the margin
+     * is no part of the text flow, so no line above wraps onto it. Its box's height is its length, so the line above sat
+     * within {@link #WRAP_GAP_HEIGHTS}, and "Savings" ending that line at the far right labelled an authorization code.
+     * A value is turned when one of its words has {@link #TURNED_MIN_CHARACTERS} letters or digits and a box
+     * {@link #TURNED_RATIO} times taller than wide. Replay (rounds 195552, 204314, 212528): of the LINE_ABOVE covers, only
+     * this must-not stands turned; every true one is upright.
+     */
+    static boolean turned(List<PageWord> value) {
+        for (PageWord w : value) {
+            if (w.text().replaceAll("[^\\p{L}\\p{N}]", "").length() >= TURNED_MIN_CHARACTERS
+                    && w.height() >= TURNED_RATIO * w.width()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Task 0387 part 2: the widest gap, in the value's heights, between the wrapped line and the value's line. */

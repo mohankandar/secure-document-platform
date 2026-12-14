@@ -162,6 +162,7 @@ public class OperationsLogLines {
                 + " labelFieldWord=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.LABEL_FIELD_WORD, com.securedoc.platform.application.settings.DetectionSettings.LABEL_FIELD_WORD_DEFAULT))
                 // W10 (ts1w-02): one stray letter before a wrapped value does not stop wrapped-label (default off).
                 + " wrappedLabelStrayLetter=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.WRAPPED_LABEL_STRAY_LETTER, com.securedoc.platform.application.settings.DetectionSettings.WRAPPED_LABEL_STRAY_LETTER_DEFAULT))
+                + " wrappedLabelUprightOnly=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.WRAPPED_LABEL_UPRIGHT_ONLY, com.securedoc.platform.application.settings.DetectionSettings.WRAPPED_LABEL_UPRIGHT_ONLY_DEFAULT))
                 // W10 (ts1w-13): a merged card's box as wide as the reader's card words (default off).
                 + " visionCardBoxTrim=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.VISION_CARD_BOX_TRIM, com.securedoc.platform.application.settings.DetectionSettings.VISION_CARD_BOX_TRIM_DEFAULT))
                 // W10 (ts1w-39): "Social-Security" is read as two label words (default off).
