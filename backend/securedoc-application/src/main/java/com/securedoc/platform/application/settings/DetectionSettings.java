@@ -52,6 +52,11 @@ public final class DetectionSettings {
     public static final String CONTEXT_REGIONS_DEFAULT = "reader-lines";
     public static final String CONTEXT_REGIONS_VALUE = "${" + CONTEXT_REGIONS + ":" + CONTEXT_REGIONS_DEFAULT + "}";
 
+    /** Owner 14 Dec 08:51 (design chat 09:10): every identity document's page goes to a person (default on). */
+    public static final String ID_PAGES_TO_PERSON = "securedoc.detection.id-pages-to-person.enabled";
+    public static final String ID_PAGES_TO_PERSON_DEFAULT = "true";
+    public static final String ID_PAGES_TO_PERSON_VALUE = "${" + ID_PAGES_TO_PERSON + ":" + ID_PAGES_TO_PERSON_DEFAULT + "}";
+
     /** Task 0279: the own-label rule's spaced licence candidates. */
     public static final String SPACED_LICENCE = "securedoc.detection.own-label.spaced-licence";
     public static final String SPACED_LICENCE_DEFAULT = "true";

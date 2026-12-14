@@ -290,6 +290,19 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                 start, end));
     }
 
+    private boolean idPagesToPerson;
+
+    /**
+     * Owner 14 Dec 08:51 (design chat 09:10): every page showing an identity document's signs ({@link IdPages}) gets a
+     * page check for a person, reason {@link IdPages#REASON}. Wired from
+     * {@code securedoc.detection.id-pages-to-person.enabled} (default on); off here, so a service built in a test acts
+     * as before.
+     */
+    public SensitiveDataDetectionService withIdPagesToPerson(boolean on) {
+        this.idPagesToPerson = on;
+        return this;
+    }
+
     public SensitiveDataDetectionService withOtherLabelBeatsShape(boolean on) {
         this.otherLabelBeatsShape = on;
         return this;
@@ -859,6 +872,8 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                 log.warn("AI_EMPTY_ANSWER_TO_PERSON document={} pages={}", command.documentId(), suspicious);
             }
         }
+
+        if (idPagesToPerson) findings.addAll(idPagesForAPerson(document, pagesByNumber, findings));
 
         log.info("FINDING_EVIDENCE_SUMMARY document={} semanticRaw={} semanticLocated={} semanticUnlocated={} semanticDroppedByRule={} deterministic={} ocrGuardLocated={} ocrGuardReview={} ocrGuardStrongLabels={} ocrGuardSpatialScoreCandidates={} ocrGuardBlankFields={} merged={} semanticByType={} deterministicByType={} semanticLocatedByPageType={} deterministicByPageType={}",
                 command.documentId(), semanticOutput.findings().size(), semanticResolution.located().size(),
@@ -1596,10 +1611,42 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         };
     }
 
+    /**
+     * Owner 14 Dec 08:51: a page check for each page with an identity document's signs, unless the page already has
+     * one. Logs the counts and the kinds of sign only.
+     */
+    private static List<Finding> idPagesForAPerson(Document document, Map<Integer, PageText> pagesByNumber,
+                                                   List<Finding> findings) {
+        Set<Integer> checked = new java.util.HashSet<>();
+        for (Finding f : findings) {
+            if (f.entityType() == EntityType.UNREAD_PAGE) checked.add(f.location().pageNumber());
+        }
+        List<Finding> out = new ArrayList<>();
+        Map<IdPages.Sign, Integer> bySign = new java.util.EnumMap<>(IdPages.Sign.class);
+        for (Map.Entry<Integer, PageText> page : new java.util.TreeMap<>(pagesByNumber).entrySet()) {
+            Set<IdPages.Sign> signs = IdPages.signs(page.getValue() == null ? null : page.getValue().text());
+            if (signs.isEmpty()) continue;
+            signs.forEach(s -> bySign.merge(s, 1, Integer::sum));
+            if (DebugTrace.on()) {
+                DebugTrace.record(page.getKey(), "idPage.held", DebugTrace.data("signs", signs.toString(),
+                        "reason", IdPages.REASON));
+            }
+            if (checked.add(page.getKey())) out.add(pageForAPerson(document, page.getKey(), IdPages.REASON, IdPages.DETECTOR));
+        }
+        if (!bySign.isEmpty()) {
+            log.info("ID_PAGES_TO_PERSON document={} pages={} signs={}", document.id(), out.size(), bySign);
+        }
+        return out;
+    }
+
     /** Task 0139: a page the AI did not read, for a person (the same kind of item as a page the vision model missed). */
     private static Finding pageForAPerson(Document document, int pageNumber, String why) {
+        return pageForAPerson(document, pageNumber, why, "ai-page-check");
+    }
+
+    private static Finding pageForAPerson(Document document, int pageNumber, String why, String detector) {
         Finding finding = Finding.create(document.tenantId(), document.id(), EntityType.UNREAD_PAGE,
-                FindingLocation.unlocated(pageNumber), Confidence.of(0.0), new DetectorSource("ai-page-check", why),
+                FindingLocation.unlocated(pageNumber), Confidence.of(0.0), new DetectorSource(detector, why),
                 FindingOrigin.of(DetectionPath.PAGE_CHECK, List.of()));
         finding.applyPlacement(com.securedoc.platform.domain.finding.FindingPlacement.forPerson(
                 com.securedoc.platform.domain.finding.FindingPlacement.Reader.PAGE_CHECK,
