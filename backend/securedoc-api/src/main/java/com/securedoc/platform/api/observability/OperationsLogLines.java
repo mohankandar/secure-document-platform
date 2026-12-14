@@ -123,6 +123,10 @@ public class OperationsLogLines {
                 + " sidewaysText=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.SIDEWAYS_TEXT, com.securedoc.platform.application.settings.DetectionSettings.SIDEWAYS_TEXT_DEFAULT))
                 // Task 0360: a licence or passport number of mostly letters is plausible (default off).
                 + " dlLetterFormats=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.DL_LETTER_FORMATS, com.securedoc.platform.application.settings.DetectionSettings.DL_LETTER_FORMATS_DEFAULT))
+                // Task 0368: a label after the value on its row counts only when it is near (default off).
+                + " nearLabelAfter=" + onOff(environment.getProperty(
+                        com.securedoc.platform.application.settings.DetectionSettings.NEAR_LABEL_AFTER,
+                        com.securedoc.platform.application.settings.DetectionSettings.NEAR_LABEL_AFTER_DEFAULT))
                 // Task 0317: the rules read their kind facts from the kinds list; the list's version. Task 0334: on by default.
                 + " kindsList=" + onOff(environment.getProperty(com.securedoc.platform.domain.kinds.KindsList.SWITCH,
                         com.securedoc.platform.domain.kinds.KindsList.ON_UNLESS_SET))

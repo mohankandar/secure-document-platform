@@ -32,6 +32,11 @@ public final class DetectionSettings {
     public static final String DATE_OF_BIRTH_PLACE_VALUE =
             "${" + DATE_OF_BIRTH_PLACE + ":" + DATE_OF_BIRTH_PLACE_DEFAULT + "}";
 
+    /** Task 0368: a label after the value on its row is the value's only when it is near. */
+    public static final String NEAR_LABEL_AFTER = "securedoc.detection.near-label-after.enabled";
+    public static final String NEAR_LABEL_AFTER_DEFAULT = "false";
+    public static final String NEAR_LABEL_AFTER_VALUE = "${" + NEAR_LABEL_AFTER + ":" + NEAR_LABEL_AFTER_DEFAULT + "}";
+
     /** Task 0344: card and routing numbers proven by their checksum in vision's reading. */
     public static final String CHECKSUM_RUN = "securedoc.detection.checksum-run.enabled";
     public static final String CHECKSUM_RUN_DEFAULT = "false";

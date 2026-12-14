@@ -69,7 +69,7 @@ public final class OwnLabelRule {
      */
     public static Outcome decide(Evidence evidence) {
         ValueShape shape = evidence.shape();
-        if (shape == ValueShape.MASKED) return Outcome.drop();
+        if (shape == ValueShape.MASKED) return Outcome.drop(DropReason.MASKED);
         boolean strong = shape == ValueShape.STRONG;
         boolean valid = strong || shape == ValueShape.VALID;
         if (evidence.hasOwnLabel() && evidence.hasOtherLabel()) {
@@ -83,9 +83,9 @@ public final class OwnLabelRule {
             return Outcome.cover(label);
         }
         if (evidence.hasOtherLabel()) {
-            return strong ? Outcome.person(ReasonCode.OTHER_LABEL_CLAIMS, evidence.otherLabel().words()) : Outcome.drop();
+            return strong ? Outcome.person(ReasonCode.OTHER_LABEL_CLAIMS, evidence.otherLabel().words()) : Outcome.drop(DropReason.OTHER_LABEL);
         }
-        return strong ? Outcome.person(ReasonCode.STRONG_SHAPE_NO_LABEL, null) : Outcome.drop();
+        return strong ? Outcome.person(ReasonCode.STRONG_SHAPE_NO_LABEL, null) : Outcome.drop(DropReason.NO_LABEL);
     }
 
     /**
@@ -94,7 +94,9 @@ public final class OwnLabelRule {
      * not read at all). An SSN there still goes to a person (owner 2026-11-30, option B).
      */
     public static Outcome decide(EntityType kind, Evidence evidence) {
-        if (kind == EntityType.ITIN && !evidence.hasOwnLabel() && evidence.hasOtherLabel()) return Outcome.drop();
+        if (kind == EntityType.ITIN && !evidence.hasOwnLabel() && evidence.hasOtherLabel()) {
+            return Outcome.drop(DropReason.ITIN_UNDER_OTHER_LABEL);
+        }
         // Task 0235 (3) (owner 5 Dec 23:16; v6e-30, a passport number that is also a valid routing number, under
         // "Passport No." on the line above, passports off): a strong shape alone on its line under the caption of another
         // sensitive kind, a value of that kind, is that kind's value (covered by that kind's own rule when it is on, left
@@ -104,7 +106,7 @@ public final class OwnLabelRule {
                 && evidence.otherLabel().kind() != null && evidence.otherLabel().kind() != kind
                 && evidence.otherLabel().place() == LabelPlace.LINE_ABOVE
                 && kind != EntityType.SSN && kind != EntityType.ITIN) {
-            return Outcome.drop();
+            return Outcome.drop(DropReason.OTHER_KINDS_CAPTION);
         }
         return decide(evidence);
     }
@@ -113,7 +115,7 @@ public final class OwnLabelRule {
     public static Outcome evaluate(EntityType kind, PageWords page, ValuePlace place, LocalDate today) {
         List<PageWord> value = page.wordsAt(place);
         String text = place.isBox() ? joined(value) : page.text().substring(place.start(), place.end());
-        if (notThisKind(kind, text)) return Outcome.drop();
+        if (notThisKind(kind, text)) return Outcome.drop(DropReason.NOT_THIS_KIND);
         Evidence evidence = evidence(kind, shapeOf(kind, text, today), page, place, READ_WORDS_UNSURE);
         return nearMiss(kind, page, place, evidence, oneDigitOff(kind, text, page, decide(kind, evidence)));
     }
@@ -573,7 +575,7 @@ public final class OwnLabelRule {
     public static Outcome evaluateProposal(EntityType kind, PageWords page, ValuePlace place, LocalDate today) {
         List<PageWord> value = page.wordsAt(place);
         String text = place.isBox() ? joined(value) : page.text().substring(place.start(), place.end());
-        if (notThisKind(kind, text)) return Outcome.drop();
+        if (notThisKind(kind, text)) return Outcome.drop(DropReason.NOT_THIS_KIND);
         Evidence evidence = evidence(kind, shapeOf(kind, text, today), page, place, READ_WORDS_UNSURE);
         Outcome outcome = nearMiss(kind, page, place, evidence, oneDigitOff(kind, text, page, decide(kind, evidence)));
         if (!outcome.dropped() || evidence.shape() == ValueShape.MASKED || evidence.hasOtherLabel()) return outcome;
@@ -644,7 +646,7 @@ public final class OwnLabelRule {
                     evidence.ownLabel().words() + " / " + evidence.otherLabel().words());
         }
         if (evidence.hasOwnLabel()) return Outcome.cover(evidence.ownLabel().words());
-        if (lastFour == LastFour.FINAL_CHECK) return Outcome.drop();
+        if (lastFour == LastFour.FINAL_CHECK) return Outcome.drop(DropReason.LAST_FOUR_FINAL_CHECK);
         if (evidence.hasOtherLabel()) {
             return Outcome.person(ReasonCode.OTHER_LABEL_CLAIMS, evidence.otherLabel().words());
         }
@@ -1029,13 +1031,13 @@ public final class OwnLabelRule {
         }
         Found found = sameRowBefore(kind, page, value);
         if (found.labels.isEmpty()) {
-            Found after = afterOnRow(page, value);
+            Found after = afterOnRow(kind, page, value);
             if (!after.labels.isEmpty()) found = after;
         } else if (found.labels.stream().noneMatch(m -> m.kinds().contains(kind))) {
             // Task 0169 (design chat 12:06): a label in brackets right after the value that names its kind decides when
             // the value cannot be what the label before names ("Verified by phone: 2022 (last four of SSN)": four digits
             // are no phone number). When it could be both, both labels stand and a person decides (TWO_LABELS_CLAIM).
-            Found after = afterOnRow(page, value);
+            Found after = afterOnRow(kind, page, value);
             Match bracket = after.labels.stream().filter(m -> m.place() == LabelPlace.AFTER_IN_BRACKETS
                     && m.kinds().contains(kind)).findFirst().orElse(null);
             if (bracket != null) {
@@ -1205,11 +1207,16 @@ public final class OwnLabelRule {
      * brackets, "last four of"). It counts when it closes a bracket or no number follows it on the row; a label followed
      * by a number starts the next field ("123-45-6789 Date of Birth 01/02/1980").
      */
-    private static Found afterOnRow(PageWords page, List<PageWord> value) {
+    private static Found afterOnRow(EntityType kind, PageWords page, List<PageWord> value) {
         PageWord last = value.get(value.size() - 1);
         // Never across a sentence end: "range 300 to 850. Your credit score can change" (the label is the next sentence's).
         if (SENTENCE_END.matcher(last.text()).find()) return new Found(List.of(), false);
         List<PageWord> right = rowRightOf(page, last, new HashSet<>(value));
+        // Task 0368 (switch): a word that starts far right of the value heads another column ("Mobile" over the phone
+        // below it, beside a date of birth under its own "Date of Birth"): another kind's label there is no label after
+        // this value. The value's own label far right still counts (C's second look: a right-aligned "Account Number"
+        // must not turn a weak value's cover into a drop; an own label never covers a value as another kind).
+        boolean far = nearLabelAfter && !right.isEmpty() && farRight(last, right.get(0));
         int j = 0;
         while (j < right.size() && KindLabels.FILLER.contains(KindLabels.key(right.get(j)))
                 && (!right.get(j).hasDigit() || KindLabels.key(right.get(j)).equals("4"))) { // "last 4 of SSN"
@@ -1222,6 +1229,7 @@ public final class OwnLabelRule {
         boolean bracket = right.get(0).text().startsWith("(") && right.get(end).text().contains(")");
         boolean numberAfter = right.subList(end + 1, right.size()).stream().anyMatch(PageWord::hasDigit);
         if (!bracket && numberAfter) return new Found(List.of(), false);
+        if (far && !phrase.kinds().contains(kind)) return new Found(List.of(), false);
         LabelPlace place = bracket ? LabelPlace.AFTER_IN_BRACKETS : LabelPlace.AFTER_ON_ROW;
         return new Found(List.of(new Match(right.subList(j, end + 1), place, phrase.kinds())), false);
     }
@@ -1459,6 +1467,25 @@ public final class OwnLabelRule {
     /** Task 0356: switches spaced dates (the detection service's wiring at start; tests set and reset it). */
     public static void spacedDates(boolean on) {
         spacedDates = on;
+    }
+
+    /**
+     * Task 0368 ({@code securedoc.detection.near-label-after.enabled}, default off; set at start, tests set and reset
+     * it): a label after the value on its row is the value's only when it starts within {@link #NEAR_LABEL_HEIGHTS} of
+     * the value's heights past its right edge.
+     */
+    private static volatile boolean nearLabelAfter;
+
+    /** Task 0368: the widest gap, in the value's heights, between a value and a label after it on its row. */
+    static final double NEAR_LABEL_HEIGHTS = 3;
+
+    public static void nearLabelAfter(boolean on) {
+        nearLabelAfter = on;
+    }
+
+    /** Task 0368: {@code next} starts more than {@link #NEAR_LABEL_HEIGHTS} of {@code last}'s heights past its right edge. */
+    static boolean farRight(PageWord last, PageWord next) {
+        return next.left() - (last.left() + last.width()) > NEAR_LABEL_HEIGHTS * last.height();
     }
 
     /** Task 0325 (a): switches the header rule (the detection service's wiring at start; tests set and reset it). */

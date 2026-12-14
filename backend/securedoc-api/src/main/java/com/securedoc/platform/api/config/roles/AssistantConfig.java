@@ -375,7 +375,10 @@ public class AssistantConfig {
                     com.securedoc.platform.application.settings.DetectionSettings.CHECKSUM_RUN_VALUE) boolean checksumRun,
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.SPACED_DATE_VALUE) boolean spacedDate,
+            @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.DL_LETTER_FORMATS_VALUE) boolean dlLetterFormats,
+            @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.settings.DetectionSettings.NEAR_LABEL_AFTER_VALUE) boolean nearLabelAfter,
             org.springframework.beans.factory.ObjectProvider<CaseFieldConfig.Parts> caseFieldParts,
             @org.springframework.beans.factory.annotation.Value(
                     "${" + com.securedoc.platform.domain.kinds.KindsList.SWITCH + ":"
@@ -439,6 +442,7 @@ public class AssistantConfig {
                 .withSpacedDate(spacedDate)
                 // Task 0360: a licence or passport number of mostly letters is plausible (default off).
                 .withDlLetterFormats(dlLetterFormats)
+                .withNearLabelAfter(nearLabelAfter)
                 // Task 0317: with the kinds-list switch on, the data-only kinds an entity has on are looked for.
                 .withListKindsWhen(kindsListEnabled, com.securedoc.platform.domain.kinds.KindsList.builtIn(),
                         listKindSettings.getIfAvailable())
