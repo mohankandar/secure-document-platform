@@ -257,6 +257,13 @@ public class AssistantConfig {
      * Task 0139: the one connector (the OpenAI-compatible chat format), or the rules alone ({@code heuristic}, tests and
      * tools). No link or no model: the AI is not configured and the pages that need it go to a person.
      */
+    /** W10 (2): a one-page AI answer cut short is asked again in halves ({@code securedoc.ai.answer-in-parts.enabled}). */
+    @org.springframework.beans.factory.annotation.Autowired
+    void aiAnswerInParts(@org.springframework.beans.factory.annotation.Value(
+            com.securedoc.platform.application.settings.DetectionSettings.AI_ANSWER_IN_PARTS_VALUE) boolean on) {
+        com.securedoc.platform.ai.analysis.OpenAiCompatibleSensitiveContentAnalysisAdapter.answerInParts(on);
+    }
+
     private SensitiveContentAnalysisPort buildAnalysisProvider(String providerValue,
                                                                String baseUrl,
                                                                String model,

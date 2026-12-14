@@ -73,6 +73,11 @@ public final class DetectionSettings {
     public static final String CARD_ROW_DATE_DEFAULT = "false";
     public static final String CARD_ROW_DATE_VALUE = "${" + CARD_ROW_DATE + ":" + CARD_ROW_DATE_DEFAULT + "}";
 
+    /** W10 (2): a one-page AI answer cut short at the token cap is asked again in two halves and joined. */
+    public static final String AI_ANSWER_IN_PARTS = "securedoc.ai.answer-in-parts.enabled";
+    public static final String AI_ANSWER_IN_PARTS_DEFAULT = "false";
+    public static final String AI_ANSWER_IN_PARTS_VALUE = "${" + AI_ANSWER_IN_PARTS + ":" + AI_ANSWER_IN_PARTS_DEFAULT + "}";
+
     /** Task 0313 (b): a date's role decides its kind. */
     public static final String DATE_ROLE = "securedoc.detection.date-role.enabled";
     public static final String DATE_ROLE_DEFAULT = "false";

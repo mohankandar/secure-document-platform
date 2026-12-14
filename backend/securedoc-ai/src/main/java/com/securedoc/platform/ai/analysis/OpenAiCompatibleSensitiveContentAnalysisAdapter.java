@@ -365,6 +365,60 @@ public final class OpenAiCompatibleSensitiveContentAnalysisAdapter implements Se
     private BatchAnalysisResult analyzeBatch(List<PageContent> pages,
                                               Prompt prompt,
                                               AtomicInteger providerCallCount) {
+        return analyzeBatch(pages, prompt, providerCallCount, 0);
+    }
+
+    /** W10 (2): {@code securedoc.ai.answer-in-parts.enabled}, default off. */
+    private static volatile boolean answerInParts;
+
+    /** W10 (2): switches it (the assistant's wiring at start; tests set and reset it). */
+    public static void answerInParts(boolean on) {
+        answerInParts = on;
+    }
+
+    /** W10 (2): a page's answer cut short is asked again in halves at most this many times over (halves of halves). */
+    static final int MAX_PART_DEPTH = 2;
+    /** W10 (2): the lines both halves share, so a value on the line where the page is cut is in one whole. */
+    static final int PART_OVERLAP_LINES = 3;
+    /** W10 (2): a page of fewer lines is not cut in halves. */
+    static final int MIN_PART_LINES = 8;
+
+    /**
+     * W10 (2, the PoC of 14 Dec 13:23 on the recorded prompts): the model loops on a dense page and its answer runs to the
+     * token cap (finish_reason "length"); asked again as it was, at temperature 0, it loops again (a frequency penalty did
+     * not help either: 1/4 and 0/2 of the key's items). Asked in two halves sharing {@link #PART_OVERLAP_LINES} lines, the
+     * same pages gave 3/4 and 2/2. With the switch on, a one-page KINDS answer cut short is asked again that way, each
+     * half under the same page number (an item carries its page and its text, never an offset, so it is placed on the whole
+     * page as before), and the two answers are joined, one item for each kind and text. A half cut short again is halved
+     * once more; deeper, or a page too short to halve, fails as before.
+     */
+    private BatchAnalysisResult inParts(PageContent page, Prompt prompt, AtomicInteger providerCallCount, int depth) {
+        String[] lines = page.text().split("\n", -1);
+        int middle = lines.length / 2;
+        String first = String.join("\n", java.util.Arrays.copyOfRange(lines, 0, middle));
+        String second = String.join("\n", java.util.Arrays.copyOfRange(lines, Math.max(0, middle - PART_OVERLAP_LINES),
+                lines.length));
+        log.warn("AI_ANSWER_IN_PARTS provider={} model={} page={} lines={} depth={}", PROVIDER, model,
+                page.pageNumber(), lines.length, depth + 1);
+        BatchAnalysisResult a = analyzeBatch(List.of(new PageContent(page.pageNumber(), first)), prompt,
+                providerCallCount, depth + 1);
+        BatchAnalysisResult b = analyzeBatch(List.of(new PageContent(page.pageNumber(), second)), prompt,
+                providerCallCount, depth + 1);
+        java.util.Map<String, DiscoveredSensitiveContent> joined = new java.util.LinkedHashMap<>();
+        for (DiscoveredSensitiveContent f : a.findings()) joined.merge(f.entityType() + "\u0000" + f.matchedText(), f,
+                (x, y) -> x.confidence() >= y.confidence() ? x : y);
+        for (DiscoveredSensitiveContent f : b.findings()) joined.merge(f.entityType() + "\u0000" + f.matchedText(), f,
+                (x, y) -> x.confidence() >= y.confidence() ? x : y);
+        Usage usage = new Usage();
+        usage.add(a.usage());
+        usage.add(b.usage());
+        return new BatchAnalysisResult(new ArrayList<>(joined.values()), usage);
+    }
+
+    private BatchAnalysisResult analyzeBatch(List<PageContent> pages,
+                                              Prompt prompt,
+                                              AtomicInteger providerCallCount,
+                                              int depth) {
         Map<String, Object> requestBody = new LinkedHashMap<>();
         requestBody.put("model", model);
         requestBody.put("stream", false);
@@ -468,6 +522,10 @@ public final class OpenAiCompatibleSensitiveContentAnalysisAdapter implements Se
                         "AI server returned no analysis content", null);
             }
             if ("length".equalsIgnoreCase(choice.path("finish_reason").asString(""))) {
+                if (answerInParts && pages.size() == 1 && prompt.ask() == SensitiveContentAnalysisPort.AnalysisPolicy.Ask.KINDS
+                        && depth < MAX_PART_DEPTH && pages.getFirst().text().split("\n", -1).length >= MIN_PART_LINES) {
+                    return inParts(pages.getFirst(), prompt, providerCallCount, depth);
+                }
                 throw technical(TechnicalFailureCode.AI_INVALID_RESPONSE, true,
                         "AI server reached the output limit", null);
             }
