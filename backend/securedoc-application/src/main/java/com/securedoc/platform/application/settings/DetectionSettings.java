@@ -73,6 +73,11 @@ public final class DetectionSettings {
     public static final String CARD_ROW_DATE_DEFAULT = "false";
     public static final String CARD_ROW_DATE_VALUE = "${" + CARD_ROW_DATE + ":" + CARD_ROW_DATE_DEFAULT + "}";
 
+    /** W10 (ts1w-25): the OCR field guard takes a run of marks ("SSN#:") as one delimiter. */
+    public static final String FIELD_LABEL_DOUBLE_MARK = "securedoc.detection.field-label-double-mark.enabled";
+    public static final String FIELD_LABEL_DOUBLE_MARK_DEFAULT = "false";
+    public static final String FIELD_LABEL_DOUBLE_MARK_VALUE = "${" + FIELD_LABEL_DOUBLE_MARK + ":" + FIELD_LABEL_DOUBLE_MARK_DEFAULT + "}";
+
     /** Task 0313 (b): a date's role decides its kind. */
     public static final String DATE_ROLE = "securedoc.detection.date-role.enabled";
     public static final String DATE_ROLE_DEFAULT = "false";

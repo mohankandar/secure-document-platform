@@ -144,6 +144,8 @@ public class OperationsLogLines {
                 + " cardContextWords=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.CARD_CONTEXT_WORDS, com.securedoc.platform.application.settings.DetectionSettings.CARD_CONTEXT_WORDS_DEFAULT))
                 // W10 cause 3: an AI date of birth on a card row, under no birth label, is none (default off).
                 + " cardRowDate=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.CARD_ROW_DATE, com.securedoc.platform.application.settings.DetectionSettings.CARD_ROW_DATE_DEFAULT))
+                // W10 (ts1w-25): the OCR field guard takes "SSN#:" (a run of marks) as one delimiter (default off).
+                + " fieldLabelDoubleMark=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.FIELD_LABEL_DOUBLE_MARK, com.securedoc.platform.application.settings.DetectionSettings.FIELD_LABEL_DOUBLE_MARK_DEFAULT))
                 // Spent labels (design chat 11:52): a label owning a value on its row labels no other (default off).
                 + " spentLabel=" + onOff(environment.getProperty(
                         com.securedoc.platform.application.settings.DetectionSettings.SPENT_LABEL,
