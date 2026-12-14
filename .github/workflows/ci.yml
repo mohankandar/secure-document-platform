@@ -19,6 +19,14 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# PR #81 (13 Dec): Maven Central answered 429 (too many requests) on fresh runners. Maven 3.9 reads MAVEN_ARGS for every
+# mvn call: a 429 or 503 is tried 6 more times, 10 s further apart each time (about 3.5 minutes) before the job fails.
+# setup-java adds its -ntp to this (seen in the install proof's log).
+# The runners carry Maven 3.10 (resolver 2), which reads aether.transport.http.*; Maven 3.9 reads aether.connector.http.*.
+# Both are set, so either version retries (run 49208582017 showed the default 4 attempts with only the 3.9 keys).
+env:
+  MAVEN_ARGS: -Daether.connector.http.retryHandler.count=6 -Daether.connector.http.retryHandler.interval=10000 -Daether.transport.http.retryHandler.count=6 -Daether.transport.http.retryHandler.interval=10000
+
 jobs:
   backend:
     runs-on: ubuntu-24.04
@@ -44,7 +52,9 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-          cache: maven
+      - uses: ./.github/actions/maven-cache # PR #81: one Maven cache for every job (design chat 00:00 (b))
+        with:
+          mode: restore
       - name: OCR engine for the OCR tests
         run: sudo apt-get update -q && sudo apt-get install -y -q tesseract-ocr
       - name: Maven settings for GitHub Packages (platform-core)
@@ -84,6 +94,10 @@ jobs:
             echo "::error::The data dictionary is incomplete or out of date: add the missing comments, run scripts/Update-LexaVault-DataDictionary.ps1 (or .sh) and commit docs/data."
             exit 1
           fi
+      - uses: ./.github/actions/maven-cache
+        if: ${{ !cancelled() }}
+        with:
+          mode: save
 
   # Task 0126: the frontend suites in four parallel legs (they ran one after another in 35-40 min). Together they run
   # exactly what `npm run test:standalone` runs; a11y, the longest, is split in two Playwright shards. fail-fast is off,
@@ -150,7 +164,9 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-          cache: maven
+      - uses: ./.github/actions/maven-cache # PR #81: one Maven cache for every job (design chat 00:00 (b))
+        with:
+          mode: restore
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '22'
@@ -178,6 +194,10 @@ jobs:
         env:
           PLATFORM_CORE_READ_TOKEN: ${{ secrets.PLATFORM_CORE_READ_TOKEN }}
         run: bash Build-LexaVault-All.sh --skip-tests
+      - uses: ./.github/actions/maven-cache
+        if: ${{ !cancelled() }}
+        with:
+          mode: save
 
   product-names:
     runs-on: ubuntu-24.04
@@ -215,6 +235,8 @@ jobs:
           set -e
           found=$(jq length "$RUNNER_TEMP/gitleaks.json")
           echo "secret scan: ${found} finding(s)"
+          # Where each finding is (rule, file, line, commit). The report is redacted: no secret text is printed.
+          jq -r '.[] | "  \(.RuleID) \(.File):\(.StartLine) commit \(.Commit[0:10])"' "$RUNNER_TEMP/gitleaks.json"
           echo "| Secret scan (gitleaks) | ${found} |" >> "$GITHUB_STEP_SUMMARY"
           [ "$found" = 0 ] && [ "$code" = 0 ]
       - name: Code scan (Semgrep, Java, TypeScript, React and secrets rules)
@@ -231,7 +253,9 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-          cache: maven
+      - uses: ./.github/actions/maven-cache # PR #81: one Maven cache for every job (design chat 00:00 (b))
+        with:
+          mode: restore
       - name: Maven settings for GitHub Packages (platform-core)
         env:
           PLATFORM_CORE_READ_TOKEN: ${{ secrets.PLATFORM_CORE_READ_TOKEN }}
@@ -288,6 +312,10 @@ jobs:
           echo "npm audit: ${prod} High or Critical in the screens' dependencies, ${dev} with the development tools"
           echo "| npm audit, High or Critical (screens / with development tools) | ${prod} / ${dev} |" >> "$GITHUB_STEP_SUMMARY"
           [ "$high" = 0 ] && [ "$prod" = 0 ]
+      - uses: ./.github/actions/maven-cache
+        if: ${{ !cancelled() }}
+        with:
+          mode: save
 
   # Task 0051 (hardening): OWASP ZAP's baseline and API scans against a throwaway LexaVault (LOCAL mode, throwaway database),
   # with an API description made from the controllers. Counts only; fails on a High alert.
@@ -318,7 +346,9 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-          cache: maven
+      - uses: ./.github/actions/maven-cache # PR #81: one Maven cache for every job (design chat 00:00 (b))
+        with:
+          mode: restore
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '22'
@@ -354,6 +384,10 @@ jobs:
           cp securedoc-setup/target/securedoc-setup-0.1.0-SNAPSHOT.jar "$RUNNER_TEMP/jars/lexavault-setup.jar"
       - name: Web and API scan (ZAP)
         run: node test-tools/web-scan/web-scan.mjs "$RUNNER_TEMP/jars" install/demo "$RUNNER_TEMP/openapi.json" "$RUNNER_TEMP/web-scan"
+      - uses: ./.github/actions/maven-cache
+        if: ${{ !cancelled() }}
+        with:
+          mode: save
 
   ci-passed:
     if: always()

@@ -433,8 +433,9 @@ const schemaStep = (inst, jar = inst.jar) => javaMain(jar, 'com.securedoc.instal
   LEXAVAULT_SCHEMA_DB_URL: dbUrl(inst.db), LEXAVAULT_SCHEMA_DB_USER: OWNER, LEXAVAULT_SCHEMA_DB_PASSWORD: ownerPassword });
 /**
  * Task 0282: a production build's sign-in file and role mapping, written as a customer writes them (INSTALL.md step 3): the
- * proof's customer, the login system on https, and the demo's groups. The admin manages the licence's two slots and one slot
- * (NOT_LICENSED) that no licence lists, so step 7 can show the licence, not the role mapping, refuses it.
+ * proof's customer, the login system on https, and the demo's groups. The admin manages the licence's two slots. PR #81
+ * (13 Dec): the slot no licence lists (NOT_LICENSED) is no longer in the mapping, since setup refuses a row for an entity no
+ * licence lists (SETUP_MAPPING_INVALID, UNKNOWN_ENTITY); step 7 still shows that the slot can't be activated.
  */
 function proofSignin(dir) {
   mkdirSync(dir, { recursive: true });
@@ -442,7 +443,7 @@ function proofSignin(dir) {
   const rows = [`${one},,BusinessUsers,DOCUMENT_PROCESSOR`, `${one},,ElevatedUsers,DOCUMENT_SUPERVISOR`,
     `${one},,BusinessAdmins,BUSINESS_ADMIN`, `${one},,ReportViewers,REPORT_VIEWER`, `${one},,TenantITAdmins,TENANT_IT_ADMIN`,
     `${two},,BusinessUsers,DOCUMENT_PROCESSOR`, `${two},,BusinessAdmins,BUSINESS_ADMIN`,
-    `${proofLicence['not-licensed-slot']},,BusinessAdmins,BUSINESS_ADMIN`, '*,,PlatformOperationsAdmins,PLATFORM_OPERATIONS_ADMIN'];
+    '*,,PlatformOperationsAdmins,PLATFORM_OPERATIONS_ADMIN'];
   writeFileSync(join(dir, 'role-mapping-proof.csv'), ['# Format: platform-role-mapping/1', '# Product: LEXAVAULT',
     '# Task 0282: the production-shaped install proof (made-up customer).', 'entity_id,entity_name,group,role', ...rows, ''].join('\n'));
   writeFileSync(join(dir, 'signin.json'), `${JSON.stringify({ format: 'platform-signin/1', tenantId: proofLicence['tenant-id'],
@@ -511,11 +512,13 @@ async function stopApp() {
   if (app.exitCode === null && app.signalCode === null) { app.kill('SIGKILL'); await gone; }
 }
 /** A call to the app as a signed-in person of the login system. */
-async function call(who, method, path, body) {
+async function call(who, method, path, body, entity) {
   const raw = body instanceof FormData;
   const res = await fetch(base + path, {
     method,
-    headers: { Authorization: `Bearer ${await tokenOf(who)}`, ...(body && !raw ? { 'Content-Type': 'application/json' } : {}) },
+    // PR #81: `entity` is the chosen entity's id, sent as the browser sends it (X-Selected-Tenant-Id).
+    headers: { Authorization: `Bearer ${await tokenOf(who)}`, ...(body && !raw ? { 'Content-Type': 'application/json' } : {}),
+      ...(entity ? { 'X-Selected-Tenant-Id': entity } : {}) },
     body: body ? (raw ? body : JSON.stringify(body)) : undefined,
   });
   const text = await res.text();
@@ -741,23 +744,28 @@ async function productionLicence(inst) {
     said.push(`renewal ${index + 1}: ${detail}`);
   }
   const [, second] = SLOTS;
-  const slots = async () => (await call('admin', 'GET', '/api/v1/admin/entities'))?.entities ?? [];
+  // PR #81 (13 Dec): the administrator's role mapping names both slots, so the server asks which entity a call is for
+  // (LV-AUT-004, AMBIGUOUS_SELECTION). The browser always sends its choice; the proof chooses the first entity as it does.
+  const choices = await call('admin', 'GET', '/api/v1/me/tenants');
+  const entity = (choices ?? []).find((c) => c.name === ENTITY_NAME)?.tenantId;
+  if (!entity) throw new Error(`the administrator's entities do not include "${ENTITY_NAME}"`);
+  const slots = async () => (await call('admin', 'GET', '/api/v1/admin/entities', undefined, entity))?.entities ?? [];
   const before = await slots();
   if (before.find((s) => s.slotId === SLOT)?.status !== 'ACTIVE') throw new Error(`the first slot is ${before.find((s) => s.slotId === SLOT)?.status ?? 'not listed'}`);
-  const activated = await call('admin', 'POST', `/api/v1/admin/entities/${second}/activate`, { name: 'Install Proof Second Entity' });
+  const activated = await call('admin', 'POST', `/api/v1/admin/entities/${second}/activate`, { name: 'Install Proof Second Entity' }, entity);
   if (!activated?.done) throw new Error(`the licence's second slot was not activated (${activated?.code})`);
   if ((await slots()).find((s) => s.slotId === second)?.status !== 'ACTIVE') throw new Error('the second slot does not show as ACTIVE');
   const notLicensed = proofLicence['not-licensed-slot'];
   let refusal;
   try {
-    const answer = await call('admin', 'POST', `/api/v1/admin/entities/${notLicensed}/activate`, { name: 'Not In The Licence' });
+    const answer = await call('admin', 'POST', `/api/v1/admin/entities/${notLicensed}/activate`, { name: 'Not In The Licence' }, entity);
     if (answer?.done) throw new Error(`a slot no licence lists (${notLicensed}) was activated`);
     refusal = answer?.code;
   } catch (e) {
     if (/was activated/.test(e.message)) throw e;
     refusal = e.message.replace(/^POST \S+: /, '');
   }
-  said.push(`entity slots: ${second} activated; ${notLicensed} (in the role mapping, in no licence) refused: ${refusal}`);
+  said.push(`entity slots: ${second} activated; ${notLicensed} (in no licence) refused: ${refusal}`);
   return said.join('; ');
 }
 

@@ -127,7 +127,8 @@ class LockedItemsNeverDeliveredTest {
     private final List<Finding> saved = new ArrayList<>();
     private final TextExtractionPort reading = new HybridPdfTextExtractionAdapter(new PdfBoxTextExtractionAdapter(),
             new TesseractOcrAdapter(new TesseractOcrProperties()), new TesseractOcrProperties());
-    private final TenantRedactionPolicy policy = TenantRedactionPolicy.defaults(tenantId);
+    /** Built in {@link #setUp} once the kinds-list switch is set: a new entity's defaults depend on it. */
+    private TenantRedactionPolicy policy;
     private Document document;
     private byte[] source;
     private List<Finding> current = List.of();
@@ -135,10 +136,17 @@ class LockedItemsNeverDeliveredTest {
     private Logger root;
     private Level rootLevelBefore;
 
+    private boolean kindsListBefore;
+
     @BeforeEach
     void setUp() throws Exception {
         root = (Logger) LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME);
         rootLevelBefore = root.getLevel();
+        // CI run 49210030140: a Spring test earlier in the same fork leaves the kinds-list switch on (AssistantConfig sets
+        // it at start, default on). This class is written for the switch off, so it says so and puts it back after.
+        kindsListBefore = com.securedoc.platform.domain.business.RedactionCatalog.kindsListOn();
+        com.securedoc.platform.domain.business.RedactionCatalog.useKindsList(false);
+        policy = TenantRedactionPolicy.defaults(tenantId);
         root.setLevel(Level.ALL);
         logs = new ListAppender<>();
         logs.start();
@@ -159,6 +167,7 @@ class LockedItemsNeverDeliveredTest {
 
     @AfterEach
     void tearDown() {
+        com.securedoc.platform.domain.business.RedactionCatalog.useKindsList(kindsListBefore);
         root.detachAppender(logs);
         root.setLevel(rootLevelBefore);
     }
