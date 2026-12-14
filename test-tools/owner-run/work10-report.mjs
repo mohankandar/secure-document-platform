@@ -52,6 +52,10 @@ const lines = [
   row(['Contract', 'File', 'Page', 'Kind', 'Reason (detector · code)', 'Trace']), row(['---', '---', '---', '---', '---', '---']),
   ...w.review.map((x) => row([x.contract, x.file, x.page, x.kind, x.reason, x.file === '-' ? '-' : traceOf(x.file, x.page)])), '',
   `Stopped (IT): ${w.stops.length ? w.stops.join(', ') : 'none'}.`, '',
+  `Not delivered as proposed (contract numbers; their values and must-nots are not scored, so the numbers above can be low): ${w.notDelivered.length ? w.notDelivered.join(', ') : 'none'}.`, '',
+  `## Non-ID items not scored (${w.notScored.length})`, '',
+  row(['File', 'Page', 'Kind', 'State']), row(['---', '---', '---', '---']),
+  ...w.notScored.map((x) => row([x.file, x.page, x.kind, x.state])), '',
 ];
 mkdirSync(out, { recursive: true });
 const file = join(out, `${proposed.round}.md`);

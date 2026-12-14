@@ -68,3 +68,20 @@ test('the ID-page hold counts on the ID line even on a page the key does not typ
   assert.equal(w.nonIdReviewContracts, 0);
   assert.equal(w.idPagesToReview, 1);
 });
+
+test('a file not delivered as proposed, or a value the scorer could not judge, is listed, never read as clean', () => {
+  const p = { files: [
+    { file: '736691810814-09-federal-disclosure.pdf', v6: { values: [], mustNot: [{ what: 'look-alike', page: 1, state: 'not delivered' }] } },
+    { file: '738613523485-01-ts-credit-app.pdf', v6: { values: [{ kind: 'SSN', page: 1, state: 'unknown' }], mustNot: [] } },
+  ] };
+  const w = workTen({ drops: [] }, p, new Set());
+  assert.deepEqual(w.notDelivered, ['736691810814']);
+  assert.deepEqual(w.notScored, [{ file: '738613523485-01-ts-credit-app.pdf', page: 1, kind: 'SSN', state: 'unknown' }]);
+  assert.match(workTenBlock(w).join('\n'), /not delivered as proposed \(not scored\)\s+1/);
+});
+
+test('a contract that stops after its proposals were accepted is a stop too', () => {
+  const w = workTen({ drops: [{ name: 'c7', packageId: 'p7', status: 'PENDING_REVIEW', findings: { list: [] } }] },
+    { files: [], drops: [{ name: 'c7', packageId: 'p7', status: 'FAILED' }] }, new Set());
+  assert.deepEqual(w.stops, ['c7']);
+});

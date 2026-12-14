@@ -22,6 +22,9 @@ export function idFilesOf(expected) {
 const inReview = (d) => ['PENDING_REVIEW', 'IN_REVIEW', 'PENDING_FINAL_APPROVAL', 'APPROVED'].includes(d.status);
 const stopped = (d) => d.status === 'FAILED' || Boolean(d.stuck);
 export const idPageHold = (f) => f.reason === 'ID_PAGE_TO_PERSON' || f.detector === 'id-page-check';
+const JUDGED = new Set(['covered', 'kept', 'missed', 'wrongly covered']);
+// The contract number that starts a ts1w file name ("738613523485-01-ts-credit-app.pdf").
+const contractOf = (file) => String(file).split('-')[0];
 const reasonOf = (f) => [f.detector, f.reason].filter(Boolean).join(' · ') || '-';
 
 /**
@@ -32,10 +35,20 @@ const reasonOf = (f) => [f.detector, f.reason].filter(Boolean).join(' · ') || '
 export function workTen(before, proposed, idFiles) {
   const leaks = [];
   const wrong = [];
+  const notDelivered = new Set();
+  const notScored = [];
   for (const f of proposed?.files ?? []) {
     if (idFiles.has(f.file)) continue;
     for (const v of f.v6?.values ?? []) if (v.state === 'missed') leaks.push({ file: f.file, page: v.page, kind: v.kind });
     for (const m of f.v6?.mustNot ?? []) if (m.state === 'wrongly covered') wrong.push({ file: f.file, page: m.page, kind: m.what });
+    // Fail closed: a value or must-not the scorer could not judge (the file was not delivered as proposed, the reading
+    // was unknown or differs) hides what it would have counted. Listed, never read as clean (B 14 Dec: run 1 hid
+    // ts1w-25's 3 wrong covers by not delivering it).
+    for (const x of [...(f.v6?.values ?? []), ...(f.v6?.mustNot ?? [])]) {
+      if (JUDGED.has(x.state)) continue;
+      if (x.state === 'not delivered') notDelivered.add(contractOf(f.file));
+      else notScored.push({ file: f.file, page: x.page, kind: x.kind ?? x.what, state: x.state });
+    }
   }
   const review = [];
   const idPages = new Set();
@@ -54,9 +67,12 @@ export function workTen(before, proposed, idFiles) {
       review.push({ contract: d.name, file: '-', page: '-', kind: 'field check', reason: 'case field check HELD' });
     }
   }
-  const stops = (before?.drops ?? []).filter((d) => d.packageId && stopped(d)).map((d) => d.name);
+  // A contract that stops before review, or after every proposal was accepted (the check of the redacted copy, LV-RED-005),
+  // is a stop: the second kind shows only in the as-proposed card.
+  const stops = [...new Set([...(before?.drops ?? []), ...(proposed?.drops ?? [])]
+    .filter((d) => d.packageId && stopped(d)).map((d) => d.name))].sort();
   return {
-    leaks, wrong, review, stops,
+    leaks, wrong, review, stops, notDelivered: [...notDelivered].sort(), notScored,
     nonIdLeaks: leaks.length, nonIdWrong: wrong.length, nonIdReviewContracts: nonIdContracts.size, idPagesToReview: idPages.size,
   };
 }
@@ -69,7 +85,9 @@ export function workTenBlock(w, markdown = false) {
     ['Contracts in system review for a non-ID reason', w.nonIdReviewContracts],
     ['ID pages to review (not counted)', w.idPagesToReview],
     ['Stopped (IT)', w.stops.length],
+    ['Contracts not delivered as proposed (not scored)', w.notDelivered.length],
+    ['Non-ID items not scored (unknown, reading differs ...)', w.notScored.length],
   ];
   return markdown ? ['| Measure (goal 0, 0, 0) | Result |', '|---|---|', ...rows.map(([a, b]) => `| ${a} | ${b} |`)]
-    : rows.map(([a, b]) => `  ${a.padEnd(48)} ${b}`);
+    : rows.map(([a, b]) => `  ${a.padEnd(56)} ${b}`);
 }
