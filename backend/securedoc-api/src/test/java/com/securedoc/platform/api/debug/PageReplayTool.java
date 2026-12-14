@@ -116,7 +116,8 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
  * {@code REPLAY_CONTEXT_REGIONS_URL}, default {@code http://127.0.0.1:8786}) or {@code reader-lines} (default);
  * task 0300: {@code REPLAY_TURNED_TEXT} {@code on} (default, as the app; turned text read as words, in detection's reading and in
  * the verification of the redacted copy) or {@code off}; task 0390: {@code REPLAY_MRZ_CHECK} {@code on} (default, as the
- * app) or {@code off}, {@code REPLAY_ZONE_ROW_GUARD} {@code on} or {@code off} (default). Test-set documents only.</p>
+ * app) or {@code off}, {@code REPLAY_ZONE_ROW_GUARD} {@code on} or {@code off} (default); task 0398: {@code REPLAY_MRZ_ZONE_REPAIR} {@code on} or
+ * {@code off} (default). Test-set documents only.</p>
  */
 class PageReplayTool {
 
@@ -186,10 +187,13 @@ class PageReplayTool {
                 new PdfBoxTextExtractionAdapter().withTurnedText(turnedText), tesseract, ocrSettings);
         TextExtractionPort onlyThesePages = new OnlyPages(reader, pages);
         LocalRuleBasedDetectionAdapter rules = new LocalRuleBasedDetectionAdapter();
-        // Task 0390: the machine-readable zone check as the app sets it (REPLAY_MRZ_CHECK on|off, default on, as the app).
+        // Tasks 0390 and 0398: the machine-readable zone check as the app sets it (REPLAY_MRZ_CHECK on|off, default on, as the
+        // app), and the zone repair (REPLAY_MRZ_ZONE_REPAIR on|off, default off, as the app).
         mrzCheck = env("REPLAY_MRZ_CHECK", "on").equalsIgnoreCase("on");
         rules.mrzCheck(mrzCheck);
         rules.mrzOcrTolerant(mrzCheck);
+        com.securedoc.platform.application.detection.ownlabel.MrzZone.repair(
+                env("REPLAY_MRZ_ZONE_REPAIR", "off").equalsIgnoreCase("on"));
         // Task 0295: the context layer as the app's switches set it.
         boolean contextLayer = env("REPLAY_CONTEXT_LAYER", "off").equalsIgnoreCase("on");
         boolean doclingCells = env("REPLAY_CONTEXT_REGIONS", "reader-lines").equalsIgnoreCase("docling");

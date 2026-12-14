@@ -62,6 +62,12 @@ final class OwnLabelRuleReader {
     private static final Pattern NUMERIC_DATE = Pattern.compile(
             "(?<![\\w/.-])([0-9OoIl|]{1,2})([/.-])([0-9OoIl|]{1,2})\\2([0-9OoIl|]{4}|\\d{2})(?![\\w/-]|\\.\\d)");
     private static final Pattern ISO_DATE = Pattern.compile("(?<![\\w/.-])\\d{4}-\\d{2}-\\d{2}(?![\\w/-])");
+    /**
+     * Task 0398: a date of day, month and four-digit year with one separator ("/", ".", "-" or a space: "25 04 1951", an
+     * ID card's way), compared day first and month first.
+     */
+    private static final Pattern EITHER_ORDER_DATE = Pattern.compile(
+            "(?<![\\w/.-])(\\d{1,2})([/. -])(\\d{1,2})\\2(\\d{4})(?![\\w/-]|\\.\\d)");
     /** E3: dates written in words, "December 9, 1989", "9 de marzo de 1980". */
     private static final Pattern WORD_DATE = Pattern.compile(
             "(?i)(?<![a-z])" + MONTHS + "\\.?\\s+\\d{1,2}(?:st|nd|rd|th)?,?\\s+\\d{4}(?!\\d)"
@@ -436,6 +442,22 @@ final class OwnLabelRuleReader {
             Matcher d = pattern.matcher(p.text());
             while (d.find()) {
                 if (dob.equals(OwnLabelRule.date(lookAlikeDigits(d.group())))) out.add(new int[] {d.start(), d.end()});
+            }
+        }
+        // Task 0398 (ts1w-21 "dd mm yyyy", 732304493054-07 "dd/mm/yyyy" with the day 12 or less): with the zone repair on,
+        // a printed date that is exactly the zone's checked date of birth read day first or month first is that date of
+        // birth too.
+        if (MrzZone.repair()) {
+            Matcher d = EITHER_ORDER_DATE.matcher(p.text());
+            while (d.find()) {
+                int a = Integer.parseInt(d.group(1));
+                int b = Integer.parseInt(d.group(3));
+                int y = Integer.parseInt(d.group(4));
+                boolean same = y == dob.getYear() && ((a == dob.getDayOfMonth() && b == dob.getMonthValue())
+                        || (a == dob.getMonthValue() && b == dob.getDayOfMonth()));
+                int start = d.start();
+                int end = d.end();
+                if (same && out.stream().noneMatch(o -> o[0] == start && o[1] == end)) out.add(new int[] {start, end});
             }
         }
         return out;
