@@ -103,3 +103,14 @@ test('the fs1w CVV check (A 20:21) leak is a case: NA-0046, a labelled CVV the l
   assert.equal(c.page.pdf, 'watched-drops-fs1w/fs1w-34-financial-whitlock/619195820553-05-card-authorization.pdf');
   assert.match(c.from, /20261214-012543/);
 });
+
+test('fs1w 175145 bank-account leaks (A 20:38-20:40) are cases: NA-0047 wrapped label, NA-0048 statement', () => {
+  const cases = loadCases(join(here, 'cases')).filter((x) => ['NA-0047', 'NA-0048'].includes(x.id));
+  assert.equal(cases.length, 2);
+  for (const c of cases) {
+    assert.equal(c.expect, 'HELD');
+    assert.equal(c.reading, 'python');
+    assert.match(c.page.pdf, /^watched-drops-fs1w\/fs1w-(09|12)-financial-/);
+    assert.match(c.from, /20261213-175145/);
+  }
+});
