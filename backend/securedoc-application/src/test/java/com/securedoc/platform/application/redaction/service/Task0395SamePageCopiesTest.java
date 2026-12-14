@@ -96,7 +96,33 @@ class Task0395SamePageCopiesTest {
         SamePageCopies.Copies copies = SamePageCopies.covers(Map.of(1, SamePageCopies.lines(DISCLOSURE)),
                 Map.of(1, Set.of(CARD)), List.of(tableCover().keeping(KEPT)), kept(CARD));
         assertEquals(1, copies.added().size(), copies.added().toString());
-        assertTrue(copies.added().get(0).kept() == KEPT, "the copy keeps the original's four");
+        var copyKept = copies.added().get(0).kept();
+        assertTrue(copyKept != null && copyKept.are("1111"), "the copy keeps the original's four");
+        assertEquals(4.0 / CARD.length(), copyKept.share(), 1e-9, "printed the same way: the same share");
+        assertEquals(0, copies.keptNotPlaced());
+    }
+
+    /**
+     * C's review 08:33: the kept share is the four's part of the value as printed. A copy printed with separators is
+     * longer than its original, so the original's share would leave more than the four visible on the copy ("-6789"
+     * and part of the "5"). The copy gets its own share, 4 / its printed length.
+     */
+    @Test
+    void aCopyPrintedLongerThanItsOriginalGetsItsOwnShare() {
+        PageText form = page("SSN 123456789 on file", "ref 123-45-6789");
+        Word original = SamePageCopies.lines(form).get(0).get(1);
+        com.securedoc.platform.application.port.out.PdfRedactionPort.KeptDigits originalKept =
+                new com.securedoc.platform.application.port.out.PdfRedactionPort.KeptDigits("6789", 4.0 / 9);
+        RedactionTarget cover = new RedactionTarget(1, original.left(), original.top(), original.width(),
+                original.height()).keeping(originalKept);
+        SamePageCopies.Copies copies = SamePageCopies.covers(Map.of(1, SamePageCopies.lines(form)),
+                Map.of(1, Set.of("123456789")), List.of(cover),
+                Map.of(com.securedoc.platform.application.port.out.RedactionVerificationPort.RedactedValues
+                        .comparable("123456789"), originalKept));
+        assertEquals(1, copies.added().size(), copies.added().toString());
+        var copyKept = copies.added().get(0).kept();
+        assertTrue(copyKept != null && copyKept.are("6789"), "the copy keeps the same four");
+        assertEquals(4.0 / 11, copyKept.share(), 1e-9, "its share is of its own printed form");
         assertEquals(0, copies.keptNotPlaced());
     }
 

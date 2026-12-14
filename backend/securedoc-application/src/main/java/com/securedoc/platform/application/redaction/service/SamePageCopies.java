@@ -112,7 +112,7 @@ final class SamePageCopies {
                                 RedactionTarget cover = piece;
                                 if (kept != null) {
                                     if (keepsTheSameFour(pieces, words.get(j), kept)) {
-                                        cover = piece.keeping(kept);
+                                        cover = piece.keeping(ownShare(kept, words.subList(i, j + 1)));
                                     } else {
                                         keptNotPlaced++;
                                     }
@@ -140,6 +140,16 @@ final class SamePageCopies {
         if (text.length() < 4) return false;
         String four = text.substring(text.length() - 4);
         return four.chars().allMatch(Character::isDigit) && kept.are(four);
+    }
+
+    /**
+     * C's review 14 Dec 08:33: the share is the four's part of the value as printed (DocumentRedactionService), so the
+     * copy gets its own, from its words joined by single spaces. With the original's, a copy printed with separators
+     * ("123-45-6789" for "123456789") would leave more than the four visible.
+     */
+    private static KeptDigits ownShare(KeptDigits kept, List<Word> run) {
+        String printed = String.join(" ", run.stream().map(Word::text).toList());
+        return new KeptDigits(kept.digitsToDraw(), Math.min(0.5, 4.0 / printed.length()));
     }
 
     /** One box per line the run's words lie on. */

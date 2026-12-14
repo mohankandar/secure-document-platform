@@ -23,7 +23,9 @@
 - `aKeptValuesCopyOverSeveralLinesIsCoveredInFullAndCounted`;
 - `aCopyOfAValueCoveredInFullKeepsNothing`.
 
-**Tests.** `Task0395SamePageCopiesTest` 9, `TurnedLineCopiesTest` 10, `TaskC3DetectionSettingsTest` 2 (14 settings now), `OperationsLogLinesTest` 24: all pass. Full build: see the commit.
+**The copy's own share (C's review 14 Dec 08:33).** The kept share is the four's part of the value as printed (`min(0.5, 4 / printed length)`). A copy printed differently from its original (`123-45-6789` for `123456789`) took the original's 4/9 on an 11-character box, which left "-6789" and part of the "5" visible. The copy now gets its own share from its words joined by single spaces. Test `aCopyPrintedLongerThanItsOriginalGetsItsOwnShare` (red on `9e04bcd3`: 0.444 instead of 4/11). **Test changed:** `theCopyOfAValueThatKeepsItsLastFourKeepsTheSameFour` asserted that the copy held the original's `KeptDigits` object. It now asserts the same four and the share of its own printed form, which is the same value here because the copy is printed alike.
+
+**Tests.** `Task0395SamePageCopiesTest` 10, `TurnedLineCopiesTest` 10, `TaskC3DetectionSettingsTest` 2 (14 settings now), `OperationsLogLinesTest` 24: all pass. Full build: see the commit.
 
 **Map.** `01-detection/05-redaction.md` (flow 4.5b and the settings table). REGISTER LV-338.
 
