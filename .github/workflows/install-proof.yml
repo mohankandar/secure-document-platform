@@ -395,7 +395,8 @@ jobs:
       # The install guide's "What you need": Tesseract OCR.
       - name: Tesseract OCR (Linux)
         if: runner.os == 'Linux'
-        run: sudo apt-get update -q && sudo apt-get install -y -q tesseract-ocr
+        # PR #81 (design chat 14 Dec 00:58): the runner's Microsoft package source answered 403 and stopped apt; dropped first.
+        run: sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources && sudo apt-get update -q && sudo apt-get install -y -q tesseract-ocr
       - name: Tesseract OCR (Windows)
         if: runner.os == 'Windows'
         shell: pwsh

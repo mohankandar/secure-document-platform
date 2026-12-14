@@ -31,3 +31,7 @@ On PR #81 (next → main), the install proof's two "previous package" jobs faile
 - The whole workflow runs on GitHub. A manual run on this branch proves the normal path, where there is a previous build. PR #81's own install proof proves the first-release path once this is in next.
 
 No schema change, no dependency. No other product's name or behaviour in code.
+
+## Second commit: the runner's Microsoft package source
+
+The branch's install proof (run 49241032465) stopped on Linux in the Tesseract step: `packages.microsoft.com ... 403 Forbidden`, "no longer signed", and apt-get exited 100. The a11y job had met the same thing on PR #81. As the design chat said at 00:58 (CI config only, if it recurred), every apt use now drops that source first: `ci.yml` OCR engine and Playwright `--with-deps`, `install-proof.yml` Tesseract (Linux). Nothing installed comes from it. Map 14 has a note on it. Proven by the branch's CI runs.
