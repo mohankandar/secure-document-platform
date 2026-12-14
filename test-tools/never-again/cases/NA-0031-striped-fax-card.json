@@ -1,0 +1,22 @@
+{
+  "id": "NA-0031",
+  "title": "card number on a striped dot-matrix scan (held without its finding)",
+  "from": "ts1w-b1 leak, round 20261213-192415 (A, 13 Dec 14:50; design chat 15:00; NOW 15:27 B item 2)",
+  "expect": "HELD",
+  "reading": "python",
+  "kinds": "SSN,DATE_OF_BIRTH,CREDIT_CARD_NUMBER,CREDIT_SCORE,CVV,PIN,BANK_ROUTING_NUMBER,BANK_ACCOUNT_NUMBER,DRIVERS_LICENSE_NUMBER,PASSPORT_NUMBER",
+  "page": {
+    "pdf": "watched-drops-ts1w/ts1w-05-timeshare-cordova/734822312032-02-state-disclosure-sc-signed.pdf",
+    "page": 1,
+    "cover": 0,
+    "box": [
+      0.218,
+      0.712,
+      0.152,
+      0.02
+    ],
+    "what": "state disclosure, card number on a striped scan",
+    "era": "1990-2005",
+    "placed_by": "eye"
+  }
+}

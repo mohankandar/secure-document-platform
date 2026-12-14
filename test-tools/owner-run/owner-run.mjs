@@ -39,14 +39,15 @@
 import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { cpus, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { aiSettings, listModels, requireSetting } from '../lib/ai-settings.mjs';
 import { condense, occurrences, readable } from './matching.mjs';
 import { measures, measuresMarkdown, reasonSourceOf } from './measures.mjs';
 import { REAL_KINDS, V6_KINDS, v6Value } from './labels.mjs';
-import { PDFBOX, TESSERACT_ARGS, ocr, ocrWords, readMany as readManyPdfs, readPdf, readingWay, visionReader } from './readings.mjs';
+import { barcodeReadBy } from './barcodes.mjs';
+import { PDFBOX, TESSERACT_ARGS, WORDS_ARGS, ocr as ocrRaw, ocrWords as ocrWordsRaw, readMany as readManyPdfs, readPdf as readPdfRaw, readingWay, visionReader } from './readings.mjs';
 import { countReadingFallbacks, documentReadings, documentReadingsIn, documentReadingsMarkdown, readingFallbacksIn,
   readingFallbacksMarkdown } from './reading-fallbacks.mjs';
 import { attribute, coveredAt, pipelineWaits, placeNear, placeOfValue, setFigures, setMarkdown } from './review-cost.mjs';
@@ -57,9 +58,14 @@ import { quickCheck } from './quick.mjs';
 import { contractFor } from './originals.mjs';
 import { mustNotState, placeOfOccurrence, readableFolded } from './must-not.mjs';
 import { findingsKey, reusableResult } from './reuse-score.mjs';
+import { UNREAD_ACCEPTED, valueState } from './unread-accepted.mjs';
+import { ocrAhead, pagesToRead, wordsAhead, serialQueue, stepClock, stepLine } from './fast-score.mjs';
+import { batchSets, inSet } from './set-batches.mjs';
 import { groupSets, linesOfCases, setsDisagree } from './combined-round.mjs';
 import { heldBackRefusal } from './held-back.mjs';
 import { ScorerCache, keyOf } from './scorer-cache.mjs';
+import { clearTraces, folderSize, makeRoomForRun, megabytes, traceRoot, writeIndex } from './trace-folder.mjs';
+import { keyAndScore, keyCheck, waitQuiet } from './trace/trace-run.mjs';
 import { MAY_DIFFER, compareReads, diffScores, proofMarkdown } from './scorer-proof.mjs';
 /** Task 0157: the PDFBox jars the backend builds with (backend/pom.xml pdfbox.version). */
 
@@ -76,7 +82,9 @@ const waitMinutes = Number(option('--wait-minutes', '90'));
 const only = option('--only', '').split(',').filter(Boolean);
 const typo = args.includes('--typo');
 const newNumbers = args.includes('--new-numbers');
-const debugTrace = args.includes('--debug-trace');
+// Task 0350: --trace writes the worker trace to C:\dev\lexavault\trace\<run id>\ (it switches the debug trace on).
+const workerTrace = args.includes('--trace');
+const debugTrace = args.includes('--debug-trace') || workerTrace;
 // Task 0218: --reading python runs the round with the reading service (securedoc.reading.engine=PYTHON) at
 // --reading-url (default http://127.0.0.1:8765); the scorecard names the reading. Default: standard.
 const reading = option('--reading', 'standard').toUpperCase();
@@ -98,7 +106,10 @@ if (!['on', 'off'].includes(finalCheckVision)) throw new Error('--final-check-vi
 // OCR kept by content, one JVM per pass); 'prove' (--prove-scorer-cache: each pass scored the old way, then the new way
 // into read-new\, sharing each vision answer, and the two compared field by field). The new way is used for a gate only
 // after the proof showed every measure equal (owner 2 Dec).
-const scorerWay = args.includes('--prove-scorer-cache') ? 'prove' : args.includes('--scorer-cache') ? 'cache' : 'old';
+// Design chat 13 Dec 15:42: --fast-score reads the old way's files sooner (fast-score.mjs); --prove-fast-score scores each
+// pass the old way and the fast way and compares every field, as --prove-scorer-cache does for the cache.
+const scorerWay = args.includes('--prove-scorer-cache') ? 'prove' : args.includes('--prove-fast-score') ? 'prove-fast'
+  : args.includes('--scorer-cache') ? 'cache' : args.includes('--fast-score') ? 'fast' : 'old';
 // Task 0133: the test sets. run2 is the set of task 0106 (files of the test set named by folder); real-v3 holds its PDFs
 // in each folder and has its own expected file.
 const SETS = {
@@ -167,9 +178,23 @@ const SETS = {
     format: 'v6', heldBack: true,
     kindsOn: ['BANK_ROUTING_NUMBER', 'BANK_ACCOUNT_NUMBER', 'DRIVERS_LICENSE_NUMBER', 'PASSPORT_NUMBER', 'CREDIT_SCORE'],
     traps: ['ts1h-02', 'ts1h-15', 'ts1h-28'] },
+  // Design chat 13 Dec 13:38 (NOW 15:27, B item 3): the made-up ID set (test-tools\idset\idgen.py): front and back, two IDs
+  // on a page, pages turned 90 and 180 degrees, a mobile licence screenshot, a turned passport, a typed page with pasted IDs.
+  id1w: { folder: 'watched-drops-id1w', prefix: /^$/, expected: '../queue/test-sets/watched-drops-id1w-expected.json', format: 'v6',
+    kindsOn: ['BANK_ROUTING_NUMBER', 'BANK_ACCOUNT_NUMBER', 'DRIVERS_LICENSE_NUMBER', 'PASSPORT_NUMBER', 'CREDIT_SCORE'] },
   // Task 0321: the made-up general-business financial set (test-tools\finset\fsgen.py, page types as plug-ins). fs1w is the
   // working part; fs1h is held back as ts1h is (--held-back, alone, scores only; never tuned or calibrated on). Every
   // kind the set covers is on, so a miss is the product's, not a switch's.
+  // B18 (design chat 13 Dec 19:41, DOB spec LV-ARCH-002 v1.1): made-up birth-date pages (never-again/pages/dob_pages.py):
+  // partial birth dates and a smudged value under a clear label to cover; an ordinary year, an invoice date and a
+  // shipping label's barcode to keep.
+  dob1: { folder: 'watched-drops-dob1', prefix: /^$/, expected: '../queue/test-sets/watched-drops-dob1-expected.json', format: 'v6',
+    kindsOn: [] },
+  // 0382 (design chat 13 Dec 20:04, card spec LV-ARCH-003 v1.1): made-up card pages (never-again/pages/card_pages.py):
+  // a labelled card failing Luhn by one digit, one with an unknown prefix, one split by a stray mark (to cover) and a
+  // Luhn-passing reference number with an unknown prefix (to keep).
+  card1: { folder: 'watched-drops-card1', prefix: /^$/, expected: '../queue/test-sets/watched-drops-card1-expected.json', format: 'v6',
+    kindsOn: [] },
   fs1w: { folder: 'watched-drops-fs1w', prefix: /^$/, expected: '../queue/test-sets/watched-drops-fs1w-expected.json', format: 'v6',
     kindsOn: ['BANK_ROUTING_NUMBER', 'BANK_ACCOUNT_NUMBER', 'DRIVERS_LICENSE_NUMBER', 'PASSPORT_NUMBER', 'EIN', 'CREDIT_SCORE',
       'NATIONAL_ID_NUMBER'] },
@@ -189,6 +214,9 @@ const SETS = {
     kindsOn: ['BANK_ROUTING_NUMBER', 'BANK_ACCOUNT_NUMBER', 'DRIVERS_LICENSE_NUMBER', 'PASSPORT_NUMBER', 'EIN', 'CREDIT_SCORE',
       'NATIONAL_ID_NUMBER'] },
 };
+// Owner 13 Dec 13:42-13:44 (STANDING-RULES 5): ts1w's six fixed batches of 10 (sets\ts1w-batches.json), each a set of
+// its own: --set ts1w-b1 ... ts1w-b6 drops only that batch's contracts and scores them against ts1w's answer key.
+Object.assign(SETS, batchSets('ts1w', SETS.ts1w, JSON.parse(readFileSync(join(here, 'sets', 'ts1w-batches.json'), 'utf8'))));
 // Speed-up 3 (owner 5 Dec 08:01): --sets a,b runs several sets in one round: one app start, every set's folders dropped
 // together, each set scored against its own expected file into <run>\sets\<set> (combinedRound). Used by --quick.
 const setNames = option('--sets', '').split(',').filter(Boolean);
@@ -373,6 +401,8 @@ function placed(findings, file, page, kind, value, image) {
 
 /* ---------- task 0171: the scorer's new way and its proof (the reads themselves are in readings.mjs) ---------- */
 let useCache = false;       // this pass reads the new way
+let fastNow = false;        // this pass reads the fast way (fast-score.mjs)
+let visionQueue = serialQueue();
 let readRoot = 'read';      // where this pass writes its reads in the run folder
 let cacheInstance = null;
 const firstLine = (cmd, cmdArgs) => {
@@ -403,9 +433,11 @@ function scorerCache() {
 /** One JVM reads every PDF in `todo` ({pdf, folder}); PdfPages is compiled once per version into the cache. */
 const readMany = (todo) => readManyPdfs(todo, scorerCache().classes, workRoot);
 /** Sets how the next reads are made: the new way (the scorer cache) or the old; share: the proof's vision sharing. */
-function readNewWay(on, share = null) {
-  useCache = on;
-  readingWay.cache = on ? scorerCache() : null;
+function readNewWay(on, share = null, fast = false) {
+  useCache = on && !fast;
+  fastNow = on && fast;
+  visionQueue = serialQueue();
+  readingWay.cache = useCache ? scorerCache() : null;
   readingWay.shareVision = share;
 }
 
@@ -418,7 +450,14 @@ const scorerVisionModel = () => option('--scorer-vision-model', '') || AI.vision
 const scorerVisionUrl = () => option('--scorer-vision-url', '') || AI.visionBaseUrl;
 /** Task 0166: the scorer's vision reads (readings.mjs), retried after a server error; counted for the scorecard. */
 const pageVision = visionReader(() => ({ ...AI, visionBaseUrl: scorerVisionUrl(), visionModel: scorerVisionModel() }));
-const vision = (png) => pageVision.read(png);
+// The fast way sends every vision read through one queue (one at a time, as before), so reads asked ahead are not asked twice.
+const visionNow = (png) => (fastNow ? visionQueue.run(png, () => pageVision.read(png)) : pageVision.read(png));
+// B's 15:33 proposal: every read the scoring loop waits on is timed by step (counts and seconds only, never a value).
+const steps = stepClock();
+const vision = (png) => steps.wait('vision', () => visionNow(png));
+const ocr = (png) => steps.sync('OCR', () => ocrRaw(png));
+const ocrWords = (png) => steps.sync('OCR words', () => ocrWordsRaw(png));
+const readPdf = (pdf, folder) => steps.sync('render', () => readPdfRaw(pdf, folder));
 
 /* ---------- matching ---------- */
 // Task 0183 follow-up: condense, occurrences and readable are in matching.mjs (tested there).
@@ -496,7 +535,8 @@ function startApp(password, run) {
     `--securedoc.storage.local.root-path=${join(dbDir, 'storage')}`, `--platform.erase-log.location=${join(dbDir, 'erase-log')}`,
     `--securedoc.platform-admin.watched-folder-tenant-id=${ENTITY}`, '--securedoc.platform-admin.watched-folder-coordination-enabled=false',
     // Task 0181: --debug-trace writes the development debug trace of every test-set case to <run>\debug.
-    ...(debugTrace ? ['--lexavault.debug.trace=true', `--lexavault.debug.trace-dir=${join(run, 'debug')}`] : []),
+    ...(debugTrace ? ['--lexavault.debug.trace=true', `--lexavault.debug.trace-dir=${traceDirOf(run)}`,
+      `--lexavault.debug.trace-run=${basenameOf(run)}`, `--lexavault.debug.trace-build=${context().commit}`] : []),
     ...(finalCheckVision === 'off' ? ['--securedoc.test.final-check-vision.enabled=false'] : [])], {
     cwd: run, detached: mode === 'review', stdio: ['ignore', openSync(join(run, 'logs', 'app.log'), 'a'), openSync(join(run, 'logs', 'app.err'), 'a')],
     env: { ...process.env, SPRING_DATASOURCE_URL: `jdbc:postgresql://localhost:${dbPort}/securedoc`, SPRING_DATASOURCE_USERNAME: 'securedoc',
@@ -536,7 +576,8 @@ function stopProcess(pid) {
 }
 /** Task 0223: removes the test database and its folder (password, first policy, case files). */
 function removeDatabase() {
-  spawnSync('docker', ['rm', '-f', container], { stdio: 'ignore' });
+  // Owner 13 Dec 14:21 (STANDING-RULES 6): a throwaway database goes with its data (-v: its anonymous volume too).
+  spawnSync('docker', ['rm', '-f', '-v', container], { stdio: 'ignore' });
   rmSync(dbDir, { recursive: true, force: true });
 }
 
@@ -552,6 +593,7 @@ function makeDrops(run, roundNumber, roundId) {
   readdirSync(source).filter((d) => statSync(join(source, d)).isDirectory()).sort().forEach((folder, i) => {
     const name = folder.replace(SET.prefix, '');
     if (only.length && !only.some((o) => name.startsWith(o))) return;
+    if (!inSet(SET, folder)) return;
     const prepared = join(run, 'prepared', name);
     mkdirSync(prepared, { recursive: true });
     const files = readdirSync(join(source, folder)).filter((f) => f.toLowerCase().endsWith('.pdf'));
@@ -671,8 +713,43 @@ function enabledKinds() {
   return [...new Set([...on, ...LOCKED])].sort();
 }
 
+/**
+ * Design chat 13 Dec 15:42 (fast-score.mjs): before the scoring loop, every PDF of the pass is rendered in one JVM, every
+ * page image's OCR is made a few at a time, and the vision reads start in the loop's order on one queue.
+ */
+async function readAhead(run, drops, label) {
+  // Every file of a drop the loop scores: its original always (the loop reads it for the items sent to a person even
+  // when the file was not delivered, as before review), its delivered file when there is one.
+  const files = [];
+  for (const d of drops.filter((x) => x.packageId)) {
+    const delivered = deliveredFiles(run, d.packageId);
+    for (const file of d.files) {
+      const out = delivered.find((x) => x.file === file);
+      files.push({
+        original: { pdf: join(run, 'prepared', d.name, file), folder: join(run, readRoot, 'original', d.name, file) },
+        redacted: out ? { pdf: out.path, folder: join(run, readRoot, label, out.cycle, d.name, file) } : null });
+    }
+  }
+  const t0 = Date.now();
+  const todo = [...new Map(files.flatMap((f) => [f.original, f.redacted]).filter(Boolean)
+    .filter((p) => !existsSync(join(p.folder, 'pages.json'))).map((p) => [p.folder, p])).values()];
+  if (todo.length) steps.sync('render ahead', () => readMany(todo));
+  const t1 = Date.now();
+  const read = pagesToRead(files.map((f) => ({ original: f.original.folder, redacted: f.redacted?.folder ?? null })));
+  for (const png of read.vision) visionNow(png);
+  const n = Math.max(1, Math.floor(cpus().length / 2));
+  const made = await steps.wait('OCR ahead', () => ocrAhead(read.ocr, TESSERACT_ARGS, n));
+  const t2 = Date.now();
+  const words = await steps.wait('OCR words ahead', () => wordsAhead(read.words, WORDS_ARGS, n));
+  say(`Fast scoring (${label}): ${todo.length} PDFs rendered in one JVM in ${Math.round((t1 - t0) / 1000)} s; ${made} pages' OCR made`
+    + ` ${n} at a time in ${Math.round((t2 - t1) / 1000)} s; ${words} original pages' OCR words in ${Math.round((Date.now() - t2) / 1000)} s;`
+    + ` ${read.vision.length} vision reads queued.`);
+}
+
 /** Everything the scorecard shows, for every drop, case and file. Values never leave this function. */
 async function score(run, drops, label, previous) {
+  steps.reset();
+  const started = performance.now();
   const { list: expected, documents, mustNot, contracts, person, pageChecks, unreadable } = expectedValues();
   const kinds = enabledKinds();
   const scored = { label, set: setName, at: new Date().toISOString(), kinds, drops: [], files: [], totals: {},
@@ -689,8 +766,9 @@ async function score(run, drops, label, previous) {
         pairs.push({ pdf: out.path, folder: join(run, readRoot, label, out.cycle, d.name, out.file) });
       }
     }
-    scorerCache().readPdfs(pairs, readMany);
+    steps.sync('render ahead', () => scorerCache().readPdfs(pairs, readMany));
   }
+  if (fastNow) await readAhead(run, drops, label);
   for (const d of drops) {
     const entry = { name: d.name, files: d.files, contract: d.contract, intake: d.intake, where: d.where, codes: d.codes, packageId: d.packageId, stuck: d.stuck };
     scored.drops.push(entry);
@@ -720,7 +798,7 @@ async function score(run, drops, label, previous) {
         scored.files.push(reused);
         continue;
       }
-      const result = { drop: d.name, file, delivered: Boolean(out), sha256: outSha, leaks: [], extra: [], pages: 0 };
+      const result = { drop: d.name, file, delivered: Boolean(out), sha256: outSha, leaks: [], unreadAccepted: [], extra: [], pages: 0 };
       scored.files.push(result);
       if (SET.format === 'v6') result.v6 = { values: [], mustNot: [], asked: [] };
       // Task 0331: the items sent to a person whose value was already found and placed, with the key's truth at their
@@ -744,10 +822,13 @@ async function score(run, drops, label, previous) {
         const methods = [['text layer', () => page.text], ['OCR', () => ocr(page.image)]];
         if (imagePage) methods.push(['vision model', () => vision(page.image)]);
         const values = expected.filter((v) => v.file === file && (v.page === page.page || v.page === null));
-        for (const v of values.filter((x) => kinds.includes(x.kind))) {
+        // B17: an ID barcode is a leak while it still decodes, whatever kinds are on (barcodes.mjs).
+        for (const v of values.filter((x) => x.barcode || kinds.includes(x.kind))) {
           const by = [];
+          if (v.barcode) by.push(...barcodeReadBy(v, page.image, before?.image)); else
           for (const [name, read] of methods) if (readable(v, await read())) by.push(name);
-          if (by.length) result.leaks.push({ page: page.page, kind: v.kind, by,
+          // Design chat 13 Dec 18:30: on a page held as unreadable, accepted unchanged, it is listed apart (not a leak).
+          if (by.length) (unread.has(`${file}#${page.page}`) ? result.unreadAccepted : result.leaks).push({ page: page.page, kind: v.kind, by,
             ...placed(entry.findings.list, file, page.page, v.kind, v.value, before?.image) });
         }
         // Extra redaction: visible words of the original page that the redacted page lost, apart from where the
@@ -755,7 +836,8 @@ async function score(run, drops, label, previous) {
         // read the same way from their renderings, so removed hidden text does not count: by OCR, or by the vision model
         // where the original page is an image (OCR can't read handwriting). A page LexaVault itself holds as
         // unreadable is left out: any reading of it is mostly noise.
-        if (result.v6) await scoreV6Page(result.v6, expected, mustNot, file, page, before, methods, imagePage, entry.findings.list);
+        if (result.v6) await scoreV6Page(result.v6, expected, mustNot, file, page, before, methods, imagePage, entry.findings.list,
+          unread.has(`${file}#${page.page}`));
         if (!before || unread.has(`${file}#${page.page}`)) continue;
         const look = imagePage ? vision : async (png) => ocr(png);
         const originalText = await look(before.image);
@@ -790,6 +872,7 @@ async function score(run, drops, label, previous) {
     stuck: cases.filter((c) => c.stuck).length,
     casesWaitingForAPerson: cases.filter((c) => WAITING_FOR_A_PERSON.includes(c.status)).length,
     leaks: scored.files.reduce((n, f) => n + f.leaks.length, 0),
+    unreadAccepted: scored.files.reduce((n, f) => n + (f.unreadAccepted?.length ?? 0), 0),
     extraWords: scored.files.reduce((n, f) => n + f.extra.reduce((m, e) => m + e.words, 0), 0),
     findings: all.length,
     withoutPlace: all.filter((f) => !f.place).length,
@@ -811,6 +894,10 @@ async function score(run, drops, label, previous) {
   if (SET.format === 'v6') scored.v6 = v6Totals(scored, cases, contracts, unreadable ?? []);
   scored.timing = timing(run, cases);
   scored.scoringVisionRetries = pageVision.retries();
+  const stepTimes = steps.summary(performance.now() - started);
+  writeFileSync(join(run, `score-${label}${setNames.length > 1 ? `-${setName}` : ''}${readRoot === 'read' ? '' : '.new-way'}.steps.json`),
+    JSON.stringify({ way: scorerWay, ...stepTimes }, null, 2));
+  say(`Scoring time (${label}${readRoot === 'read' ? '' : ', new way'}): ${stepLine(stepTimes)}`);
   return scored;
 }
 
@@ -864,11 +951,15 @@ function timing(run, cases) {
  * reads in full; a tenth of the place hides at least part of a character.
  */
 const COVER_SHARE = 0.1;
-async function scoreV6Page(v6, expected, mustNot, file, page, before, methods, imagePage, findings = []) {
-  const readBy = async (v, list) => { for (const [, read] of list) if (readable(v, await read())) return true; return false; };
+async function scoreV6Page(v6, expected, mustNot, file, page, before, methods, imagePage, findings = [], unreadPage = false) {
+  const readBy = async (v, list) => {
+    if (v.barcode) return barcodeReadBy(v, page.image, before?.image).length > 0; // B17: covered once it no longer decodes
+    for (const [, read] of list) if (readable(v, await read())) return true;
+    return false;
+  };
   for (const v of expected.filter((x) => x.file === file && x.page === page.page)) {
     v6.values.push({ kind: v.kind, hard: v.hard, file, page: page.page, ...(v.box ? { box: v.box } : {}),
-      state: (await readBy(v, methods)) ? 'missed' : 'covered' });
+      state: valueState(await readBy(v, methods), unreadPage) });
   }
   if (!before) return;
   const originalMethods = [['text layer', () => before.text], ['OCR', () => ocr(before.image)]];
@@ -930,6 +1021,7 @@ function v6Totals(scored, cases, contracts, unreadable = []) {
   return {
     values: values.length, covered: values.filter((v) => v.state === 'covered').length, missed: values.filter((v) => v.state === 'missed').length,
     notDelivered: values.filter((v) => v.state === 'not delivered').length,
+    unreadAccepted: values.filter((v) => v.state === UNREAD_ACCEPTED).length,
     hard: values.filter((v) => v.hard).length, hardMissed: values.filter((v) => v.hard && v.state === 'missed').length,
     byKind,
     mustNot: must.length, wronglyCovered: must.filter((m) => m.state === 'wrongly covered').length,
@@ -1039,11 +1131,12 @@ function measuresOf(s, before) {
 function markdown(s, before) {
   const t = s.totals;
   const lines = [`# Owner test round ${s.round} · ${s.label}${s.set && s.set !== 'run2' ? ` · set ${s.set}` : ''}`, '',
-    `${s.at.replace('T', ' ').slice(0, 16)} UTC · commit \`${s.commit}\` · text model ${s.textModel ?? 'not recorded'} · vision model ${s.visionModel ?? 'not recorded'}${s.scorerVisionModel && s.scorerVisionModel !== s.visionModel ? ` · scored with vision model ${s.scorerVisionModel}` : ''} · reasoning effort ${s.reasoningEffort ?? 'not recorded'}${s.finalCheckVision === 'off' ? ' · **manager\'s vision OFF (test run, task 0338)**' : ''} · AI server ${s.aiServer ?? s.ollama ?? 'not recorded'}${s.reading ? ` · reading ${s.reading}` : ''}${readingFallbacksMarkdown(s.reading, s.readingFallbacks)}${documentReadingsMarkdown(s.documentReadings)}`, '',
+    `${s.at.replace('T', ' ').slice(0, 16)} UTC · commit \`${s.commit}\` · text model ${s.textModel ?? 'not recorded'} · vision model ${s.visionModel ?? 'not recorded'}${s.scorerVisionModel && s.scorerVisionModel !== s.visionModel ? ` · scored with vision model ${s.scorerVisionModel}` : ''} · reasoning effort ${s.reasoningEffort ?? 'not recorded'}${s.finalCheckVision === 'off' ? ' · **manager\'s vision OFF (test run, task 0338)**' : ''} · AI server ${s.aiServer ?? s.ollama ?? 'not recorded'}${s.reading ? ` · reading ${s.reading}` : ''}${readingFallbacksMarkdown(s.reading, s.readingFallbacks)}${documentReadingsMarkdown(s.documentReadings)}${s.traceSize != null ? ` · worker trace ${megabytes(s.traceSize)} (${s.traceDir})` : ''}`, '',
     `Redaction kinds on for the entity (locked ones always on): ${s.kinds.join(', ')}`, '',
     ...(s.combined ? [`One round of the sets ${s.combined.join(' + ')} on one app (speed-up 3); the time per stage counts this set's cases (the waits per stage are the whole app's).`, ''] : []),
     '## Totals', '', '| | |', '|---|---|',
     `| Leaks (values still readable in a delivered file) | **${t.leaks}** |`,
+    `| Unreadable page accepted unchanged (values on a page held as unreadable, released unchanged; apart from leaks) | ${t.unreadAccepted ?? 0} |`,
     ...(t.filesReused ? [`| Files scored before review and reused (same bytes, same findings) | ${t.filesReused} |`] : []),
     `| Extra redaction (words covered that are not sensitive) | ${t.extraWords} |`,
     `| Automatic (done before anyone touched it) | ${t.automatic} of ${t.accepted} cases (${t.automaticPercent}%) |`,
@@ -1062,7 +1155,7 @@ function markdown(s, before) {
   if (s.v6) {
     const v = s.v6;
     lines.push('', '## v6 score (task 0153)', '',
-      `Values to cover: **${v.values}** (the expected file; the task named 235). Covered ${v.covered}, **missed ${v.missed}**, in files not delivered (yet) ${v.notDelivered}. Hard for OCR: ${v.hard} (missed ${v.hardMissed}).`, '',
+      `Values to cover: **${v.values}** (the expected file; the task named 235). Covered ${v.covered}, **missed ${v.missed}**, on an unreadable page accepted unchanged ${v.unreadAccepted ?? 0} (apart from missed), in files not delivered (yet) ${v.notDelivered}. Hard for OCR: ${v.hard} (missed ${v.hardMissed}).`, '',
       `Must-not values: ${v.mustNot} (the task named 419). **Wrongly covered ${v.wronglyCovered}**${v.wronglyCoveredWhat ? ` (${v.wronglyCoveredWhat})` : ''}; read on neither page ${v.mustNotUnknown}; kept (reading differs: placed nowhere, no cover, read only on the original) ${v.mustNotReadingDiffers ?? 0}; not delivered (yet) ${v.mustNotNotDelivered}.`, '',
       `Cases: exported ${v.exported}, to Review ${v.review}, stopped ${v.stopped} (of ${s.totals.accepted}).`, '',
       ...(v.reviewSplit ? [...splitMarkdown(v.reviewSplit), ''] : []),
@@ -1170,7 +1263,7 @@ function consoleSummary(s, file) {
   }
   if (s.v6) {
     const v = s.v6;
-    say(`  v6 values:         ${v.covered} covered, ${v.missed} missed, ${v.notDelivered} not delivered (of ${v.values}; hard for OCR missed ${v.hardMissed} of ${v.hard})`);
+    say(`  v6 values:         ${v.covered} covered, ${v.missed} missed, ${v.unreadAccepted ?? 0} on an unreadable page accepted unchanged, ${v.notDelivered} not delivered (of ${v.values}; hard for OCR missed ${v.hardMissed} of ${v.hard})`);
     say(`  v6 must-not:       ${v.wronglyCovered} wrongly covered of ${v.mustNot} (unknown ${v.mustNotUnknown}, reading differs ${v.mustNotReadingDiffers ?? 0})`);
     say(`  v6 cases:          exported ${v.exported}, Review ${v.review}, stopped ${v.stopped}; traps: ${v.traps.map((x) => `${x.drop} ${x.outcome} (expected ${x.expected})`).join('; ')}`);
     if (v.reviewSplit) say(`  ${splitLine(v.reviewSplit)}`);
@@ -1213,8 +1306,8 @@ async function aiServer() {
  * every scored field (only `at` and `scoringVisionRetries` may differ) and every read file by its hash.
  */
 async function scorePass(run, drops, label, previous) {
-  if (scorerWay !== 'prove') {
-    readNewWay(scorerWay === 'cache');
+  if (scorerWay !== 'prove' && scorerWay !== 'prove-fast') {
+    readNewWay(scorerWay === 'cache' || scorerWay === 'fast', null, scorerWay === 'fast');
     try { return await score(run, drops, label, previous); } finally { readNewWay(false); }
   }
   const t0 = Date.now();
@@ -1223,7 +1316,7 @@ async function scorePass(run, drops, label, previous) {
   const oldRead = join(run, 'read');
   const newRead = join(run, 'read-new');
   readRoot = 'read-new';
-  readNewWay(true, (png) => (png.startsWith(newRead) ? oldRead + png.slice(newRead.length) : null));
+  readNewWay(true, (png) => (png.startsWith(newRead) ? oldRead + png.slice(newRead.length) : null), scorerWay === 'prove-fast');
   let neu;
   try { neu = await score(run, drops, label, previous); } finally { readNewWay(false); readRoot = 'read'; }
   const t2 = Date.now();
@@ -1242,6 +1335,51 @@ async function scorePass(run, drops, label, previous) {
   return old;
 }
 const basenameOf = (p) => p.split(/[\\/]/).pop();
+// Task 0350: where a run's trace goes. With --trace, C:\dev\lexavault\trace\<run id>; with --debug-trace only, <run>\debug.
+function traceDirOf(run) {
+  return workerTrace ? join(traceRoot(), basenameOf(run)) : join(run, 'debug');
+}
+/** Task 0350: before a traced run, the older unmarked trace runs beyond the last 3 are deleted (logged). */
+function prepareTrace(run) {
+  if (!workerTrace) return;
+  const { deleted, freed } = makeRoomForRun(traceRoot(), basenameOf(run));
+  say(`Worker trace: ${traceDirOf(run)}${deleted.length ? `; deleted older run(s) ${deleted.map((d) => d.name).join(', ')}, ${megabytes(freed)} freed` : ''}.`);
+}
+function traceSizeOf(run) {
+  return workerTrace ? { traceDir: traceDirOf(run), traceSize: folderSize(traceDirOf(run)) } : {};
+}
+/** Task 0350: index.html in the run's trace folder: the result block, then every case (Review first). */
+async function traceIndex(run, before, asProposed, dir = workerTrace ? traceDirOf(run) : null) {
+  if (!dir) return;
+  const blockLines = resultBlockLines(resultBlock(before, asProposed, before.finalCheckVision ?? 'on'));
+  await traceKeyAndScore(before, dir);
+  const file = writeIndex(dir, { round: before.round, set: before.set, blockLines, drops: before.drops ?? [],
+    note: `Trace size ${megabytes(folderSize(dir))}.` });
+  say(`Worker trace index: ${file}`);
+}
+
+/**
+ * Design chat 13 Dec 10:47 item 2: every page file of the trace gets its answer-key block, and the run folder gets
+ * worker-score.txt (each worker against the key; the Review cases, the first five for the design chat's loop). Only
+ * for a made set with a v6-format key; a set without one is said and skipped.
+ */
+async function traceKeyAndScore(before, dir) {
+  if (!SET.expected || SET.format !== 'v6') {
+    say('Worker score: this set has no answer key with places; skipped.');
+    return;
+  }
+  const key = JSON.parse(readFileSync(resolve(testPdfs, SET.expected), 'utf8'));
+  const review = (before.drops ?? []).filter((d) => d.status === 'PENDING_REVIEW').map((d) => d.name).sort();
+  // Design chat 13 Dec 14:20: the app writes some pages again for a few seconds after the cases end, which drops their key.
+  const waited = await waitQuiet(dir);
+  const r = keyAndScore(dir, key, before.set ?? setName, review);
+  const check = keyCheck(dir);
+  say(`Worker score: ${r.keyed} of ${r.pages} trace pages keyed${r.notInKey.length ? ` (${r.notInKey.length} not in the key)` : ''}`
+    + ` after ${Math.round(waited / 1000)} s of quiet; ${r.scoreFile}`);
+  // BACKLOG B 8: the key check, in key-check.txt beside the pages.
+  say(check.ok ? `KEY CHECK PASS: all ${check.pages} trace pages carry their KEY block.`
+    : `KEY CHECK FAIL: ${check.unkeyed.length} of ${check.pages} trace pages without their KEY block (${join(dir, 'key-check.txt')}).`);
+}
 
 function write(s, before) {
   // Automatic means done before anyone touched the case: a later scorecard keeps the first one's count.
@@ -1404,7 +1542,7 @@ async function round() {
   if (existsSync(activeFile)) throw new Error('another round is running, or one was cut off: --stop ends it');
   if (args.includes('--fresh-db')) removeDatabase();
   const startedAt = new Date();
-  let app; let kept = false;
+  let app; let kept = false; let traced = null;
   const { password, fresh } = ensureDatabase();
   try {
     await waitForDatabase();
@@ -1412,6 +1550,7 @@ async function round() {
     say(`${fresh ? 'New test database' : 'Test database used again'}; install steps...`);
     install(password, run);
     say('Starting the app...');
+    prepareTrace(run);
     app = startApp(password, run);
     // A round stopped half-way (Ctrl+C, the window closed) still ends its app and its throwaway database; one cut
     // off harder is ended with --stop.
@@ -1436,8 +1575,10 @@ async function round() {
     await waitForCases(run, drops);
     say('Scoring (text layer, OCR, and the vision model for image pages)...');
     const s = { round: roundId, run, part: only.length > 0, ...context(), ...versions, ...(await scorePass(run, drops, 'before-review')), readingFallbacks: readingFallbacksIn(run),
-      documentReadings: documentReadingsIn(run) };
+      documentReadings: documentReadingsIn(run), ...traceSizeOf(run) };
     write(s);
+    traced = { s };
+    await traceIndex(run, s, null);
     writeFileSync(join(run, 'drops.json'), JSON.stringify(drops, null, 2));
     if (mode === 'round' && !args.includes('--no-accept')) {
       say('');
@@ -1445,9 +1586,11 @@ async function round() {
       const accepted = await acceptAsProposed(drops);
       await waitForCases(run, drops);
       const s2 = { round: roundId, run, part: only.length > 0, ...context(), ...versions, ...(await scorePass(run, drops, 'as-proposed', s)), accepted, readingFallbacks: readingFallbacksIn(run),
-        documentReadings: documentReadingsIn(run) };
+        documentReadings: documentReadingsIn(run), ...traceSizeOf(run) };
       say(`As proposed: ${s2.totals.filesReused} of ${s2.files.length} delivered files byte-identical to before review, with the same findings: their scores reused (speed-up 1).`);
       write(s2, s);
+      traced = { s, s2 };
+      await traceIndex(run, s, s2);
     }
     if (mode === 'review') {
       writeFileSync(keptFile, JSON.stringify({ round: roundId, run, pid: app.pid, part: only.length > 0, set: setName,
@@ -1460,6 +1603,8 @@ async function round() {
   } finally {
     if (!kept) stopProcess(app?.pid);
     rmSync(activeFile, { force: true });
+    // Design chat 13 Dec 14:20: once the app is stopped nothing writes the trace again: key it a last time.
+    if (!kept && traced) await traceIndex(run, traced.s, traced.s2 ?? null);
   }
 }
 
@@ -1488,7 +1633,7 @@ function setPlan(name) {
   for (const f of [join(testPdfs, SET.folder), resolve(testPdfs, SET.expected ?? 'long')]) if (!existsSync(f)) throw new Error(`not found: ${f}`);
   const source = join(testPdfs, SET.folder);
   return { name, kindsOn: SET.kindsOn ?? [], settings: SET.format === 'v6' ? v6Expected().settings : null,
-    folders: readdirSync(source).filter((d) => statSync(join(source, d)).isDirectory()).map((d) => d.replace(SET.prefix, '')) };
+    folders: readdirSync(source).filter((d) => statSync(join(source, d)).isDirectory() && inSet(SET, d)).map((d) => d.replace(SET.prefix, '')) };
 }
 async function combinedRound() {
   if (mode !== 'round') throw new Error('--sets runs a plain round only (no --review)');
@@ -1645,6 +1790,23 @@ try {
     if (existsSync(keptFile) || existsSync(activeFile)) throw new Error('a round is kept or running: end it first with --after or --stop');
     removeDatabase();
     say('The test database and its folder are removed.');
+  }
+  // Task 0350: --clear-traces deletes every worker-trace run folder not marked keep (only under the trace root).
+  else if (args.includes('--clear-traces')) {
+    const { deleted, freed } = clearTraces(traceRoot());
+    say(`Clear-Traces: ${deleted.length} run folder(s) deleted under ${traceRoot()} (${deleted.map((d) => d.name).join(', ') || 'none'}), ${megabytes(freed)} freed.`);
+  }
+  // Design chat 13 Dec 14:20: --rekey-trace <run id> keys a finished traced run's pages again (and rewrites worker-score.txt
+  // and index.html) from its own score files, for a run whose pages lost their key; the app must not be running for it.
+  else if (args.includes('--rekey-trace')) {
+    const id = option('--rekey-trace', '');
+    const run = join(workRoot, id);
+    const read = (label) => existsSync(join(run, `score-${label}.json`)) ? JSON.parse(readFileSync(join(run, `score-${label}.json`), 'utf8')) : null;
+    const before = read('before-review');
+    if (!id || !before) throw new Error(`no score-before-review.json in ${run}`);
+    if (!SETS[before.set]) throw new Error(`unknown set ${before.set}`);
+    useSet(before.set);
+    await traceIndex(run, before, read('as-proposed'), join(traceRoot(), id));
   }
   // --group-sets with --sets: print which sets can share a round (qualify.mjs reads the line), start nothing.
   else if (args.includes('--group-sets')) console.log(`SET GROUPS: ${JSON.stringify(groupSets(setNames.map(setPlan)))}`);

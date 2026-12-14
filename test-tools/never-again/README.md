@@ -13,3 +13,21 @@ qualification run must pass. `qualify.mjs` runs the whole library as its first s
 
 Seeded on 11 Dec with the 29 leak traps (NA-0001 to NA-0014 from `traps.json`, NA-0015 to NA-0029 from
 `traps-ts1w.json`). `node --test` in this folder checks every case and that the seed matches the trap lists.
+
+Added 13 Dec (B, NOW item 2): **NA-0030 to NA-0033**, the four leaks of ts1w-b1 round 20261213-192415. They are:
+- NA-0030: a card number written sideways in a disclosure's margin;
+- NA-0031: a card number on a striped dot-matrix scan;
+- NA-0032: a foreign passport's date of birth written spaced ("dd mm yyyy");
+- NA-0033: a co-applicant's licence number written before its label.
+
+They go in ahead of their fixes, on purpose: they are the fixes' bar. The library fails on them until A's fixes hold them. The NA-0030 and NA-0031 boxes were drawn by eye from the page pictures (the key has no place for those two). The NA-0032 and NA-0033 boxes come from the key.
+
+Added 13 Dec 16:30 (B, standing duty): **NA-0034**, the round 18 proof's trap leak (traps 15, trap 14). The account number on a scanned voided check was kept: the manager's final check read it with vision, but the OCR words in its box carried stray characters, so it was decided LABEL_NOT_RECOGNISED, a reason the final check drops. In rounds 15 and 17 the same page was held. Its box comes from the key.
+
+Added 13 Dec 17:40 (B, standing duty): **NA-0035**, the as-proposed leak of A's b1 rerun (round 20261213-215952). A date of birth with no label beside it, on a skewed points-contract scan: the text AI proposed it, and the labeller dropped it because no label was found. The round's other leak (the card on the striped state disclosure) is NA-0031's page. Its box comes from the key.
+
+Added 13 Dec 20:31 (B, standing duty): **NA-0046**, the as-proposed leak of B's fs1w CVV check with the manager's vision on (round 20261214-012543, A's question 20:21). On a skewed card-authorization scan, the CVV sits under its 'Security code' label. The picture AI proposed it, the labeller dropped it as another kind's label (`OTHER_LABEL`), and the final check did not hold it. The case went to Review for other reasons, but the CVV was delivered readable as proposed. Expect HELD.
+
+Added 13 Dec 20:46 (B, standing duty; A's causes 20:38-20:40): **NA-0047** and **NA-0048**, two of the 4 bank-account leaks in fs1w round 20261213-175145. In NA-0047 (a typed payoff letter), the label word 'account' ends a line and the number starts the next one, so the labeller reads no label. NA-0048 is a skewed bank statement whose account number under 'Acct #' was left uncovered (0368's case). Both expect HELD.
+
+Added 14 Dec 02:05 (B, standing duty; design chat 02:00 (3)): **NA-0049**, an as-proposed leak of Lambda step s3 (0387's fs1w bar, round 20261214-041043). On a scanned Canadian passport data page (fs1w-10), the printed birth date is covered, but the machine-readable zone is left whole: its passport number and its birth date (YYMMDD) stay readable, and the final check did not hold the file. Not 0387's (the zone's passport number leaks without it too); A's fix is 0398. Expect HELD.

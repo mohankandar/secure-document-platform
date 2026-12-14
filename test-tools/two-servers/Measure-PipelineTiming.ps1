@@ -161,7 +161,7 @@ foreach ($mode in $Modes) {
         foreach ($line in ($stages -split "\r?\n")) { if ($line) { Write-Host "TIMING_0121_STAGE $line" } }
     } finally {
         if ($app -and -not $app.HasExited) { Stop-Process -Id $app.Id -Force -ErrorAction SilentlyContinue }
-        if ($started) { docker rm -f $Container | Out-Null }
+        if ($started) { docker rm -f -v $Container | Out-Null }
         foreach ($n in 'SPRING_DATASOURCE_URL', 'SPRING_DATASOURCE_USERNAME', 'SERVER_PORT', 'SECUREDOC_AI_PROVIDER',
                 'SECUREDOC_AI_BASE_URL', 'SECUREDOC_AI_MODEL', 'SECUREDOC_WATCHED_FOLDER_ENABLED',
                 'SECUREDOC_WATCHED_FOLDER_SCHEDULING_ENABLED', 'SECUREDOC_DELIVERY_LOCAL_OUTPUT_PATH',

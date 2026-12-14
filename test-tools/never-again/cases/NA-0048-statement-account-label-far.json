@@ -1,0 +1,17 @@
+{
+  "id": "NA-0048",
+  "title": "bank account number under 'Acct #' on a skewed bank-statement scan, left uncovered (0368's case: another kind's label on the row claims it)",
+  "from": "B's fs1w round 20261213-175145, as proposed (A 20:40; B 13 Dec 20:46)",
+  "expect": "HELD",
+  "reading": "python",
+  "kinds": "SSN,DATE_OF_BIRTH,CREDIT_CARD_NUMBER,CREDIT_SCORE,CVV,PIN,BANK_ROUTING_NUMBER,BANK_ACCOUNT_NUMBER,DRIVERS_LICENSE_NUMBER,PASSPORT_NUMBER",
+  "page": {
+    "pdf": "watched-drops-fs1w/fs1w-12-financial-szymanski/614416331670-02-bank-statement.pdf",
+    "page": 1,
+    "cover": 1,
+    "box": [0.112, 0.1986, 0.0817, 0.018],
+    "what": "bank statement, scanned with skew, account number under 'Acct #'",
+    "era": "scanned (skew)",
+    "placed_by": "key"
+  }
+}

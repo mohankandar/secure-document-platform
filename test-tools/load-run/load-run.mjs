@@ -277,6 +277,6 @@ try {
   if (app && app.exitCode === null) app.kill('SIGKILL');
   mock.close();
   mock.closeAllConnections();
-  if (started) spawnSync('docker', ['rm', '-f', container], { stdio: 'ignore' });
+  if (started) spawnSync('docker', ['rm', '-f', '-v', container], { stdio: 'ignore' });
 }
 process.exit(failed ? 1 : 0);

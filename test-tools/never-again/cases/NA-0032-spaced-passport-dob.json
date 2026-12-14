@@ -1,0 +1,22 @@
+{
+  "id": "NA-0032",
+  "title": "foreign passport date of birth written spaced, day month year (held without its finding)",
+  "from": "ts1w-b1 leak, round 20261213-192415 (A, 13 Dec 14:50; design chat 15:00; NOW 15:27 B item 2)",
+  "expect": "HELD",
+  "reading": "python",
+  "kinds": "SSN,DATE_OF_BIRTH,CREDIT_CARD_NUMBER,CREDIT_SCORE,CVV,PIN,BANK_ROUTING_NUMBER,BANK_ACCOUNT_NUMBER,DRIVERS_LICENSE_NUMBER,PASSPORT_NUMBER",
+  "page": {
+    "pdf": "watched-drops-ts1w/ts1w-01-timeshare-kirkland/732498934878-07-foreign-passport.pdf",
+    "page": 1,
+    "cover": 1,
+    "box": [
+      0.3509,
+      0.3095,
+      0.0982,
+      0.0143
+    ],
+    "what": "foreign passport, spaced date of birth",
+    "era": "1975-1989",
+    "placed_by": "key"
+  }
+}

@@ -117,17 +117,25 @@ def build():
             path = os.path.join(out, folder, name)
             unreadable = []
             if page.image:
-                imgs, cover, keep, kind = page.make(case)
-                if mode == 'scanned':
-                    imgs = [T.era_profile(im, R.choice(T.ERA_SCANS.get(T.ERA['name'], G.SCAN_KINDS))) for im in imgs]
-                    how = 'image, scanned'
-                else:
-                    imgs = [im.convert('RGB') for im in imgs]
-                    how = 'image (photo copy)'
+                # Design chat 13 Dec 10:47: the places are where the values end up on the page images written.
+                with T.key_places.DrawLog() as drawn:
+                    imgs, cover, keep, kind = page.make(case)
+                    if mode == 'scanned':
+                        imgs = [T.era_profile(im, R.choice(T.ERA_SCANS.get(T.ERA['name'], G.SCAN_KINDS))) for im in imgs]
+                        how = 'image, scanned'
+                    else:
+                        imgs = [im.convert('RGB') for im in imgs]
+                        how = 'image (photo copy)'
+                    places = T.key_places.places_from_pages(drawn.page_words(imgs), cover, keep, [])
                 G.images_to_pdf(imgs, path)
                 count = len(imgs)
             else:
-                pdf, kind, cover, keep, count = typed(page, case)
+                # Values drawn inside a picture placed on the typed page are followed onto the page (13 Dec).
+                with T.key_places.DrawLog() as pictures:
+                    pdf, kind, cover, keep, count = typed(page, case)
+                labels = K.LAST_LABELS
+                clean_words = pictures.with_pictures(T.key_words_of(pdf, count))
+                places = T.key_places.places_from_pages(clean_words, cover, keep, labels)
                 scan = mode == 'scanned' or (mode == 'mixed' and k % 2 == 1)
                 if scan:
                     prof = R.choice(T.ERA_SCANS.get(T.ERA['name'], G.SCAN_KINDS))
@@ -135,10 +143,13 @@ def build():
                     if fax_from:
                         keep.append(['fax header phone', case['cos']['bank']['phone'], 1])
                     dmg = T.pick_damage(cover, pdf) if T.ERA['old'] and T.DAMAGE_R.random() < T.DAMAGE_SHARE else None
-                    if prof in ('microfilm', 'carbon', 'faded', 'dotmatrix'):
-                        T.era_scanned(pdf, prof, path, dmg)
-                    else:
-                        T.ts_scanned(pdf, prof, path, fax_from, dmg)
+                    with T.key_places.DrawLog() as drawn:
+                        drawn.follow_scan(G, clean_words)
+                        if prof in ('microfilm', 'carbon', 'faded', 'dotmatrix'):
+                            T.era_scanned(pdf, prof, path, dmg)
+                        else:
+                            T.ts_scanned(pdf, prof, path, fax_from, dmg)
+                        places = T.key_places.places_from_pages(drawn.page_words(drawn.final), cover, keep, labels)
                     if dmg:
                         unreadable.append([dmg['label'], dmg['value'], dmg['page'], dmg['box'], dmg['how']])
                     how = f'scanned ({prof})'
@@ -148,7 +159,7 @@ def build():
             files.append(name)
             documents.append(dict(folder=folder, contract=case['contract'], file=name, type=kind, page_type=page.name,
                                   pack=page.pack, rendering=how, pages=count, expected=cover, must_not=keep,
-                                  not_human_readable=unreadable))
+                                  not_human_readable=unreadable, places=places))
         T.write_json(os.path.join(out, folder, 'manifest.json'),
                      {'businessIdentifiers': {'contract_number': case['contract'], 'member_number': case['member'],
                                               'service_entity': case['entity']}, 'metadata': {}, 'files': files}, 2)

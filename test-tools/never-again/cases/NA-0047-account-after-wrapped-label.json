@@ -1,0 +1,17 @@
+{
+  "id": "NA-0047",
+  "title": "bank account number at the start of a line whose label word ('account') ends the line before it, on a typed payoff letter; the labeller reads no label (NO_LABEL) and drops it",
+  "from": "B's fs1w round 20261213-175145, as proposed and before review (A's cause 20:38, class A; B 13 Dec 20:46)",
+  "expect": "HELD",
+  "reading": "python",
+  "kinds": "SSN,DATE_OF_BIRTH,CREDIT_CARD_NUMBER,CREDIT_SCORE,CVV,PIN,BANK_ROUTING_NUMBER,BANK_ACCOUNT_NUMBER,DRIVERS_LICENSE_NUMBER,PASSPORT_NUMBER",
+  "page": {
+    "pdf": "watched-drops-fs1w/fs1w-09-financial-delacroix/613729401602-04-payoff-letter.pdf",
+    "page": 1,
+    "cover": 1,
+    "box": [0.0862, 0.3376, 0.0763, 0.0139],
+    "what": "payoff letter, typed, account number wrapped to the next line after its label word",
+    "era": "typed",
+    "placed_by": "key"
+  }
+}

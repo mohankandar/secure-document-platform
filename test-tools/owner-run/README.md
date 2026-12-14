@@ -60,6 +60,21 @@ Every scorecard ends with the owner's standard block per set: leaks, wrong cover
 
 - `--final-check-vision off` (task 0338): the app starts with `securedoc.test.final-check-vision.enabled=false`. It works only under a test licence; the round stops unless the app's STARTUP_SETTINGS line shows `finalCheckVision=off-for-tests`. Only such a run measures what the first check misses on its own (the leaks as scored). Never on the owner's install. Default `on`.
 
+## The working 10 and the ID-page split (owner, 14 Dec 08:56)
+
+On the laptop a round runs on the working 10 (`--set ts1w-work10`, the same 10 contracts as `ts1w-b1`), never on a 60. A 60 runs only on Lambda, and only when the owner provides it. The rule is written here before any run. It is not tuned afterwards.
+
+- **ID pages:** a page whose key type (in `watched-drops-ts1w-expected.json`) is a US driver license copy, a foreign driving licence, a passport data page or a national ID card. These pages go to Review. They are not counted. An ID number typed on any other page (a licence number on a credit application) is counted.
+- **The four numbers:**
+  - non-ID leaks as proposed;
+  - non-ID wrong covers as proposed;
+  - contracts in system review for a non-ID reason (a person item on a non-ID page, or a held case-field check);
+  - ID pages to review.
+- **The goal** is 0, 0, 0 on the first three.
+- **A stopped contract** is IT's. It is listed apart and never counted as Review.
+- **The "ID and payment verification" page** has ID pictures inside the page. It counts as non-ID until the design chat says otherwise.
+- `node test-tools/owner-run/work10-report.mjs <run folder>` prints the four numbers. It writes `queue/docs/work10/<round>.md`, which lists every non-ID leak, wrong cover and Review item with its file, page, kind, reason and trace link. It stops when a card is missing.
+
 ## The field-check set v7 (task 0156)
 
 ```
@@ -266,3 +281,12 @@ A file is scored only once it is delivered: LexaVault makes the redacted copy on
 > VS Code's Java extension is running and locks build files. Close VS Code (or run 'Java: Clean Java Language Server Workspace' and close it), then run this again.
 
 It never stops that process itself. The check (`scripts\lib\LexaVault-JavaLanguageServer.ps1`, tested by `scripts\testing\Test-LexaVault-JavaLanguageServer.ps1`) runs before the pull and again just before the build. `Run-OwnerRound.cmd` builds nothing (it starts the jar already built), so it has no such check.
+
+## ID barcodes (B17)
+
+id1w's licence backs carry a PDF417 (made-up AAMVA text, drawn by `test-tools/lib/barcode/Barcode.java` with ZXing core
+3.5.3, the product's own dependency). The answer key lists each as label "ID barcode" with the barcode's text and the box
+where ZXing found it on the finished page. The scorers (`barcodes.mjs`) count it covered only when the delivered page no
+longer decodes it (OCR and the vision model are not asked), whatever kinds are on; a barcode the original page does not
+decode is never counted covered (fail closed). ZXing's jar is taken from `ZXING_JAR`, else the local Maven repository;
+none stops the scoring.

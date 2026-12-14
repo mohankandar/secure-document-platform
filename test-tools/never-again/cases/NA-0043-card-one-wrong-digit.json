@@ -1,0 +1,22 @@
+{
+  "id": "NA-0043",
+  "title": "labelled card number with one wrong digit (fails the Luhn check) (made-up page; card spec LV-ARCH-003 v1.1, 0382)",
+  "from": "A 20:05 for 0382 (design chat 20:04) (B, 13 Dec 20:06)",
+  "expect": "HELD",
+  "reading": "python",
+  "kinds": "SSN,DATE_OF_BIRTH,CREDIT_CARD_NUMBER,CREDIT_SCORE,CVV,PIN,BANK_ROUTING_NUMBER,BANK_ACCOUNT_NUMBER,DRIVERS_LICENSE_NUMBER,PASSPORT_NUMBER",
+  "page": {
+    "pdf": "watched-drops-card1/card1-01-timeshare-okafor-brandt/711427170396-01-card-authorization.pdf",
+    "page": 1,
+    "cover": 0,
+    "box": [
+      0.0882,
+      0.21,
+      0.2571,
+      0.0132
+    ],
+    "what": "labelled card number with one wrong digit (fails the Luhn check)",
+    "era": "never-again page (card_pages.py)",
+    "placed_by": "key"
+  }
+}
