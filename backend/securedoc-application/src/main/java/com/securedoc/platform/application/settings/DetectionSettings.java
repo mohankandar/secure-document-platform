@@ -65,6 +65,14 @@ public final class DetectionSettings {
     public static final String CARD_CONTEXT_WORDS_DEFAULT = "false";
     public static final String CARD_CONTEXT_WORDS_VALUE = "${" + CARD_CONTEXT_WORDS + ":" + CARD_CONTEXT_WORDS_DEFAULT + "}";
 
+    /**
+     * W10 cause 3: a date the text AI alone calls a date of birth, printed on a card row and nowhere under a birth label,
+     * is no date of birth ({@code CardRowDates}).
+     */
+    public static final String CARD_ROW_DATE = "securedoc.detection.card-row-date.enabled";
+    public static final String CARD_ROW_DATE_DEFAULT = "false";
+    public static final String CARD_ROW_DATE_VALUE = "${" + CARD_ROW_DATE + ":" + CARD_ROW_DATE_DEFAULT + "}";
+
     /** Task 0313 (b): a date's role decides its kind. */
     public static final String DATE_ROLE = "securedoc.detection.date-role.enabled";
     public static final String DATE_ROLE_DEFAULT = "false";

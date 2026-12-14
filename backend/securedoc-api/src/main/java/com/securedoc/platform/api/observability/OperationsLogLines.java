@@ -142,6 +142,8 @@ public class OperationsLogLines {
                 + " sidewaysText=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.SIDEWAYS_TEXT, com.securedoc.platform.application.settings.DetectionSettings.SIDEWAYS_TEXT_DEFAULT))
                 // W10 cause 2: a strong card with no label, a card word within two lines, is covered (default off).
                 + " cardContextWords=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.CARD_CONTEXT_WORDS, com.securedoc.platform.application.settings.DetectionSettings.CARD_CONTEXT_WORDS_DEFAULT))
+                // W10 cause 3: an AI date of birth on a card row, under no birth label, is none (default off).
+                + " cardRowDate=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.CARD_ROW_DATE, com.securedoc.platform.application.settings.DetectionSettings.CARD_ROW_DATE_DEFAULT))
                 // Task 0317: the rules read their kind facts from the kinds list; the list's version. Task 0334: on by default.
                 + " kindsList=" + onOff(environment.getProperty(com.securedoc.platform.domain.kinds.KindsList.SWITCH,
                         com.securedoc.platform.domain.kinds.KindsList.ON_UNLESS_SET))

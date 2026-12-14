@@ -374,6 +374,8 @@ public class AssistantConfig {
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.DATE_OF_BIRTH_PLACE_VALUE) boolean dateOfBirthPlace,
             @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.settings.DetectionSettings.CARD_ROW_DATE_VALUE) boolean cardRowDate,
+            @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.CHECKSUM_RUN_VALUE) boolean checksumRun,
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.NEAR_LABEL_AFTER_VALUE) boolean nearLabelAfter,
@@ -464,6 +466,7 @@ public class AssistantConfig {
                 // Owner 14 Dec 08:51: every identity document's page to a person (default on).
                 .withIdPagesToPerson(idPagesToPerson)
                 .withDateOfBirthPlace(dateOfBirthPlace)
+                .withCardRowDate(cardRowDate)
                 // Task 0344: card and routing numbers proven by their checksum in vision's reading (default off).
                 .withChecksumRun(checksumRun)
                 .withNearLabelAfter(nearLabelAfter)
