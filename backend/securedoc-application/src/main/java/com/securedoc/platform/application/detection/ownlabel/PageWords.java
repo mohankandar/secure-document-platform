@@ -42,26 +42,50 @@ public final class PageWords {
     /**
      * W10 (ts1w-39's faxed points contract, round 20261214-170208): the column header "Social-Security #" is one word,
      * so no label phrase ("social security") matched it and another label claimed the SSN. A word of letters joined by
-     * hyphens is read as its parts, each with its share of the word's box. A word with any digit (every value) is never
-     * split.
+     * hyphens is read as its parts, each with its share of the word's box, only when (C's look 12:55) the word is not
+     * itself a word of a language-pack phrase ("d-o-b", "dl-no", "pre-screen" keep matching as written) and its parts
+     * hold a label phrase ("co-borrower" stays one word for every other rule). A word with any digit is never split.
      */
     static List<PageWord> hyphenSplit(List<PageWord> words) {
         List<PageWord> out = new ArrayList<>(words.size());
         for (PageWord w : words) {
-            String t = w.text();
-            if (!LETTERS_HYPHENED.matcher(t).matches() || t.isEmpty()) {
+            String key = KindLabels.key(w);
+            if (!LETTERS_HYPHENED.matcher(key).matches() || PACK_WORDS.contains(key)) {
                 out.add(w);
                 continue;
             }
+            List<String> parts = new ArrayList<>();
+            Matcher letters = LETTERS.matcher(key);
+            while (letters.find()) parts.add(letters.group());
+            if (!holdsPhrase(parts)) {
+                out.add(w);
+                continue;
+            }
+            String t = w.text();
             Matcher part = LETTERS.matcher(t);
+            double share = t.length();
             while (part.find()) {
-                double share = (double) t.length();
                 out.add(new PageWord(part.group(), w.start() + part.start(), w.start() + part.end(),
                         w.left() + w.width() * part.start() / share, w.top(),
                         w.width() * (part.end() - part.start()) / share, w.height(), w.confidence()));
             }
         }
         return out;
+    }
+
+    /** Every word of every label phrase of the language pack, as written (hyphened ones whole). */
+    private static final java.util.Set<String> PACK_WORDS = KindLabels.ALL.stream()
+            .flatMap(p -> p.words().stream()).collect(java.util.stream.Collectors.toUnmodifiableSet());
+
+    /** The parts hold one of the pack's label phrases, word for word. */
+    private static boolean holdsPhrase(List<String> parts) {
+        for (KindLabels.Phrase phrase : KindLabels.ALL) {
+            List<String> pw = phrase.words();
+            for (int i = 0; i + pw.size() <= parts.size(); i++) {
+                if (parts.subList(i, i + pw.size()).equals(pw)) return true;
+            }
+        }
+        return false;
     }
 
     /** Task 0324: words already placed (a turned line set upright, {@link TurnedLine}). */

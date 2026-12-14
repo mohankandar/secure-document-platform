@@ -18,13 +18,18 @@ Switch `securedoc.detection.hyphen-label-words.enabled` (default off; STARTUP_SE
 `PageWords` reads a word made only of letters joined by hyphens as its parts, each part with its share of the word's
 box and its own offsets in the page text. A word with any digit (every value: "A-12-B", "987-65-4323") is never split.
 
+C's look (12:55) found that splitting every hyphened word broke the pack's own hyphened labels ("d-o-b", "b-date",
+"dl-no", "license-number", "pre-screen score": this morning's fs1w fix). So a word is split only when (a) it is not
+itself a word of any pack phrase, and (b) its parts hold a label phrase. "co-borrower" and "Mary-Jane" stay one word, so
+every other rule (running text, spent labels, filler skips) sees the page's words as before.
+
 ## Proof
 
-- `HyphenLabelWordsTest` (application, 3), built on the page's own word boxes with made-up values: off, "Mobile" claims
-  the SSN as on the real page; on, "Social-Security #" is the SSN's own label; on, "A-12-B" stays one word and
-  "Mary-Jane" splits.
-- Targeted: `mvn -o -q -Pdev-build -pl securedoc-api -am test "-Dtest=HyphenLabelWordsTest,OwnLabelRule*Test,TaskC3DetectionSettingsTest,*LabelRow*Test,*Caption*Test,*ColumnHeader*Test" -Dsurefire.failIfNoSpecifiedTests=false`:
-  application 59, API 2, 0 failures. `TaskC3DetectionSettingsTest` counts 32 settings. Full suite on GitHub's CI
+- `HyphenLabelWordsTest` (application, 4), built on the page's own word boxes with made-up values: off, "Mobile" claims
+  the SSN as on the real page; on, "Social-Security #" is the SSN's own label; on, "A-12-B", "co-borrower" and
+  "Mary-Jane" stay one word; on, "D-O-B 01/02/1980" and "Pre-screen score 712" stay covered (C's cases).
+- Targeted: `mvn -o -q -Pdev-build -pl securedoc-api -am test "-Dtest=HyphenLabelWordsTest,OwnLabelRule*Test,TaskC3DetectionSettingsTest,*LabelRow*Test,*Caption*Test,*ColumnHeader*Test,*CreditScore*Test,*Dob*Test" -Dsurefire.failIfNoSpecifiedTests=false`:
+  application 60, API 4, 0 failures. `TaskC3DetectionSettingsTest` counts 32 settings. Full suite on GitHub's CI
   (STANDING-RULES §5).
 - Replay over the OCR words of the last 4 local rounds and the Lambda chain (12 trace roots): only 2 hyphened words
   hold label words. "social-security" (5 readings, all on the ts1w-39 page: the fix) and "Savings-Bankuntil" (1, CO

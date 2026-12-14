@@ -10,6 +10,7 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * W10 (ts1w-39's faxed points contract, round 20261214-173538): the column header "Social-Security #" stands over the SSN
@@ -70,9 +71,24 @@ class HyphenLabelWordsTest {
     }
 
     @Test
-    void onAWordWithADigitIsNeverSplit() {
+    void onAWordWithADigitIsNeverSplitNorOneThatHoldsNoLabel() {
         PageWords.hyphenLabelWords(true);
-        assertEquals(List.of("Ref", "A-12-B", "and", "Mary", "Jane"),
-                PageWords.fromText("Ref A-12-B and Mary-Jane").words().stream().map(PageWord::text).toList());
+        assertEquals(List.of("Ref", "A-12-B", "and", "co-borrower", "Mary-Jane"),
+                PageWords.fromText("Ref A-12-B and co-borrower Mary-Jane").words().stream().map(PageWord::text).toList());
+    }
+
+    /** C's look 12:55: the pack's own hyphened label words keep matching as written. */
+    @Test
+    void onThePacksHyphenedLabelsStillLabel() {
+        PageWords.hyphenLabelWords(true);
+        java.time.LocalDate today = java.time.LocalDate.of(2026, 12, 14);
+        String dob = "D-O-B 01/02/1980";
+        assertTrue(OwnLabelRule.evaluate(EntityType.DATE_OF_BIRTH, PageWords.fromText(dob),
+                ValuePlace.ofText(6, 16), today).covers(), "D-O-B");
+        String score = "Pre-screen score 712";
+        assertTrue(OwnLabelRule.evaluate(EntityType.CREDIT_SCORE, PageWords.fromText(score),
+                ValuePlace.ofText(17, 20), today).covers(), "pre-screen score");
+        assertEquals(List.of("D-O-B", "01/02/1980"),
+                PageWords.fromText(dob).words().stream().map(PageWord::text).toList());
     }
 }
