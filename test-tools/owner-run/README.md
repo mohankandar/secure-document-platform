@@ -201,7 +201,7 @@ Most of a round's time is the scoring, not the app: every round read each set's 
 
 - **Page reads by content.** A PDF's page text and page images, and a page image's OCR text, are kept under the bytes they came from plus everything the read depends on: `PdfPages.java`, the PDFBox and Java versions, and Tesseract's version, its language data and its arguments. They are kept in `%TEMP%\lexavault-0106\scorer-cache`, outside every repository. It holds test-set pages only, never app data. A page read once is copied into the run folder where it was always read. Any other file, tool or setting gives another key and a fresh read. A failed OCR is not kept.
 - **One JVM per pass.** `PdfPages.java` is compiled once into the cache, and `PdfPages --batch` reads every PDF of the pass in one JVM, with the same code as a single file.
-- **The vision model's answers are not kept.** The model once answered differently on the same image, so they are asked as before.
+- **The vision model's answers are not kept by `--scorer-cache`.** The model once answered differently on the same image. `--fast-score` keeps them since 14 Dec (see "Vision answers kept across runs").
 
 ```
 node test-tools\owner-run\owner-run.mjs --set v6 --prove-scorer-cache
@@ -213,6 +213,14 @@ node test-tools\owner-run\owner-run.mjs --set v6 --scorer-cache
   - It writes `results\<round>-<pass>-scorer-proof.md`: EQUAL or the fields that differ (paths only), the read files compared by hash, and both ways' times.
   - Only `at` and `scoringVisionRetries` may differ.
 - **`--scorer-cache`** reads only the new way. Owner 2 Dec: it is used for a gate only after the proof on v6 and v7x showed every measure equal.
+
+## Vision answers kept across runs (owner 14 Dec 15:52, B3)
+
+With `--fast-score`, the scorer keeps the vision model's answer to each page picture in `%TEMP%\lexavault-0106\vision-cache`, outside every repository (`vision-store.mjs`). The key is the picture's bytes, the scorer's vision model, its server address, the prompt and the request settings. Any change to one of them means a fresh read. A failed read is not kept. This applies to the test scorer only; the product never reads this store.
+
+- **The bar it passed.** a7 to a10 were replayed in time order through the store. 465 answers came from the store and 0 differed from the answer the run itself got, so the item lists are identical with and without the store.
+- **The weekly fresh read.** `--fast-score --fresh-vision` asks every page again and keeps the new answers, to catch drift in the model or the server. Run it once a week, on the first round of the week.
+- **In the report.** The time paragraph reports how many answers were kept and how many were read fresh, and the score file has them as `scoringVisionStore`. `--prove-fast-score` allows that field to differ.
 
 ## The 24-contract set (task 0133)
 

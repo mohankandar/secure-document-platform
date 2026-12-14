@@ -64,6 +64,7 @@ import { batchSets, inSet } from './set-batches.mjs';
 import { groupSets, linesOfCases, setsDisagree } from './combined-round.mjs';
 import { heldBackRefusal } from './held-back.mjs';
 import { ScorerCache, keyOf } from './scorer-cache.mjs';
+import { visionStore } from './vision-store.mjs';
 import { clearTraces, folderSize, makeRoomForRun, megabytes, traceRoot, writeIndex } from './trace-folder.mjs';
 import { keyAndScore, keyCheck, waitQuiet } from './trace/trace-run.mjs';
 import { MAY_DIFFER, compareReads, diffScores, proofMarkdown } from './scorer-proof.mjs';
@@ -442,7 +443,15 @@ function readNewWay(on, share = null, fast = false) {
   visionQueue = serialQueue();
   readingWay.cache = useCache ? scorerCache() : null;
   readingWay.shareVision = share;
+  readingWay.visionStore = fast ? keptVision() : null;
 }
+/**
+ * Owner 14 Dec 15:52 (B3 option A): the fast way keeps the vision model's answers across runs, by the picture's bytes,
+ * the model, its address, the prompt and the settings (vision-store.mjs). --fresh-vision asks every page again and keeps
+ * the new answers: the weekly fresh read. Test scorer only; the product never reads this store.
+ */
+let visionStoreInstance = null;
+const keptVision = () => (visionStoreInstance ??= visionStore(join(workRoot, 'vision-cache'), { fresh: args.includes('--fresh-vision') }));
 
 /**
  * Task 0225: the scorer's own vision model (--scorer-vision-model; default the round's vision model), so a round that
@@ -897,6 +906,7 @@ async function score(run, drops, label, previous) {
   if (SET.format === 'v6') scored.v6 = v6Totals(scored, cases, contracts, unreadable ?? []);
   scored.timing = timing(run, cases);
   scored.scoringVisionRetries = pageVision.retries();
+  if (visionStoreInstance) scored.scoringVisionStore = { ...visionStoreInstance.stats(), weeklyFresh: args.includes('--fresh-vision') };
   const stepTimes = steps.summary(performance.now() - started);
   writeFileSync(join(run, `score-${label}${setNames.length > 1 ? `-${setName}` : ''}${readRoot === 'read' ? '' : '.new-way'}.steps.json`),
     JSON.stringify({ way: scorerWay, ...stepTimes }, null, 2));
@@ -1188,7 +1198,8 @@ function markdown(s, before) {
     const m = s.timing;
     lines.push('', '## Time per stage (task 0153: measured, not fixed)', '',
       `First job queued to last job done: ${m.roundSeconds} s. Vision pages read: ${m.visionPages}; per page ${m.visionAverage.toFixed(1)} s on average, median ${m.visionMedian.toFixed(1)} s, 90 % within ${m.visionP90.toFixed(1)} s, slowest ${m.visionMax.toFixed(1)} s.`
-        + (s.scoringVisionRetries ? ` The scorer read ${s.scoringVisionRetries} page(s) again after a server error (HTTP 5xx).` : ''), '',
+        + (s.scoringVisionRetries ? ` The scorer read ${s.scoringVisionRetries} page(s) again after a server error (HTTP 5xx).` : '')
+        + (s.scoringVisionStore ? ` Scorer vision answers: ${s.scoringVisionStore.reused} kept from earlier runs, ${s.scoringVisionStore.fresh} read fresh${s.scoringVisionStore.weeklyFresh ? ' (weekly fresh read)' : ''}.` : ''), '',
       '| Stage | Jobs done | Queued to done (s, all jobs) | Working (s, from the log) | Waiting (s) | First queued to last done (s) |', '|---|---|---|---|---|---|',
       ...m.stages.map((x) => `| ${x.stage} | ${x.jobs} | ${x.queuedToDone} | ${x.working ?? '-'} | ${x.waiting ?? '-'} | ${x.span} |`));
   }

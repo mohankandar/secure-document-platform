@@ -9,6 +9,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, w
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chat, retrying } from '../lib/ai-settings.mjs';
+import { throughStore, visionKey } from './vision-store.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 export const PDFBOX = readFileSync(new URL('../../backend/pom.xml', import.meta.url), 'utf8').match(/<pdfbox\.version>([^<]+)</)[1];
@@ -36,7 +37,8 @@ export function readPdf(pdf, folder) {
  * Task 0171: how this pass reads. cache: the scorer cache (scorer-cache.mjs) when the pass reads the new way, else null;
  * shareVision: the proof's new-way pass, (png) => the old way's page image whose vision answer it takes, else null.
  */
-export const readingWay = { cache: null, shareVision: null };
+// visionStore (owner 14 Dec 15:52): vision answers kept across runs (vision-store.mjs); null: every answer read fresh.
+export const readingWay = { cache: null, shareVision: null, visionStore: null };
 export const TESSERACT_ARGS = ['stdout'];
 export function tesseract(png) {
   const out = spawnSync('tesseract', [png, ...TESSERACT_ARGS], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
@@ -111,16 +113,19 @@ export function visionReader(ai) {
       // scan: the model repeated itself until the server stopped it ("token repeat limit reached"), every time, since
       // temperature 0 gives the same answer. So the retries add a small frequency penalty; the first read is unchanged,
       // so every other page reads as before. The scorecard counts these retries.
-      const answer = await retrying((n) => chat(ai().visionBaseUrl, { model: ai().visionModel, temperature: 0, seed: 106, max_tokens: 1500,
+      const prompt = 'Write out all text you can read on this page, printed or handwritten, exactly as written, line by line. Skip nothing you can read. Write nothing else.';
+      const key = readingWay.visionStore && visionKey(readFileSync(png), { model: ai().visionModel, url: ai().visionBaseUrl, prompt,
+        params: { temperature: 0, seed: 106, max_tokens: 1500, retry: 'frequency_penalty 0.3' } });
+      const { text: content } = await throughStore(readingWay.visionStore, key, async () => (await retrying((n) => chat(ai().visionBaseUrl, { model: ai().visionModel, temperature: 0, seed: 106, max_tokens: 1500,
         ...(n > 1 ? { frequency_penalty: 0.3 } : {}),
         messages: [{ role: 'user', content: [
-          { type: 'text', text: 'Write out all text you can read on this page, printed or handwritten, exactly as written, line by line. Skip nothing you can read. Write nothing else.' },
+          { type: 'text', text: prompt },
           { type: 'image_url', image_url: { url: `data:image/png;base64,${readFileSync(png).toString('base64')}` } }] }] },
       { apiKey: ai().apiKey, reasoningEffort: ai().reasoningEffort }), { onRetry: (n, e) => {
         retries++;
         console.log(`  the vision model: ${e.message}; reading the page again (${n} of 2)`);
-      } }).catch((e) => { throw new Error(`the vision model: ${e.message}`); });
-      writeFileSync(cache, answer.content);
+      } }).catch((e) => { throw new Error(`the vision model: ${e.message}`); })).content);
+      writeFileSync(cache, content);
     }
     const text = readFileSync(cache, 'utf8');
     // On an empty page the model says so ("There is no text on this page."): that is no text, not words of the page.
