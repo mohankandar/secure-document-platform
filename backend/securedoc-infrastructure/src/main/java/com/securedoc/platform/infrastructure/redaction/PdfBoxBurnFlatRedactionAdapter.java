@@ -102,6 +102,29 @@ public class PdfBoxBurnFlatRedactionAdapter implements PdfRedactionPort {
         this.burnTurnedWords = on;
     }
 
+    /**
+     * W10 (3b, C's look 15:46, change 2): turned words are written turned only while the turned-text reading (task 0300)
+     * is on; with it off the extraction reads rotated glyphs a character or two a line, worse than upright words.
+     */
+    private boolean turnedText = true;
+    private final java.util.concurrent.atomic.AtomicBoolean refusedLogged = new java.util.concurrent.atomic.AtomicBoolean();
+
+    @Autowired
+    public void turnedText(
+            @org.springframework.beans.factory.annotation.Value(com.securedoc.platform.application.settings.DetectionSettings.TURNED_TEXT_VALUE)
+            boolean on) {
+        this.turnedText = on;
+    }
+
+    /** The burn writes turned words turned: its own switch on and the turned-text reading on. */
+    boolean writesTurned() {
+        if (burnTurnedWords && !turnedText && refusedLogged.compareAndSet(false, true)) {
+            org.slf4j.LoggerFactory.getLogger(PdfBoxBurnFlatRedactionAdapter.class)
+                    .warn("BURN_TURNED_WORDS_REFUSED reason=turned-text-off");
+        }
+        return burnTurnedWords && turnedText;
+    }
+
     @Override
     public RedactionOutput redact(InputStream originalPdf, List<RedactionTarget> targets) {
         return redact(originalPdf, targets, RedactionOptions.IMAGE_ONLY);
@@ -319,7 +342,7 @@ public class PdfBoxBurnFlatRedactionAdapter implements PdfRedactionPort {
         float pageWidth = page.getMediaBox().getWidth();
         float pageHeight = page.getMediaBox().getHeight();
         String text = ocrOutput.text();
-        java.util.Map<OcrPort.OcrTextSpan, Boolean> turned = burnTurnedWords
+        java.util.Map<OcrPort.OcrTextSpan, Boolean> turned = writesTurned()
                 ? turnedWords(ocrOutput, pageWidth, pageHeight) : java.util.Map.of();
         try (PDPageContentStream cs = new PDPageContentStream(doc, page, PDPageContentStream.AppendMode.APPEND, true, true)) {
             cs.beginText();
@@ -411,18 +434,29 @@ public class PdfBoxBurnFlatRedactionAdapter implements PdfRedactionPort {
                 }
             }
         }
+        // C's look 15:46, change 1: one direction per turned column, never per word. The turned words fall into connected
+        // columns (near one another, short words between); each column's direction is decided once from the OCR's order
+        // down it (read top to bottom: turned down the page; bottom to top, or a lone word: up), so every word of one
+        // column is written at one angle and reads back as one line.
         java.util.Map<OcrPort.OcrTextSpan, Boolean> out = new java.util.HashMap<>();
-        for (OcrPort.OcrTextSpan s : turned) {
-            // The column's reading order: the next turned word in the OCR's order, stacked with it.
-            Boolean up = null;
-            for (OcrPort.OcrTextSpan t : turned) {
-                if (t == s || !stacked(s, t, pageWidth, pageHeight) && !sameColumn(s, t)) continue;
-                boolean later = t.startOffset() > s.startOffset();
-                boolean below = t.top() > s.top();
-                up = later != below;
-                break;
+        List<OcrPort.OcrTextSpan> left = new ArrayList<>(turned);
+        while (!left.isEmpty()) {
+            List<OcrPort.OcrTextSpan> column = new ArrayList<>(List.of(left.remove(0)));
+            for (int i = 0; i < column.size(); i++) {
+                OcrPort.OcrTextSpan s = column.get(i);
+                for (java.util.Iterator<OcrPort.OcrTextSpan> it = left.iterator(); it.hasNext(); ) {
+                    OcrPort.OcrTextSpan t = it.next();
+                    if (near(s, t, pageWidth, pageHeight, SEED_GAP_WIDTHS)) {
+                        column.add(t);
+                        it.remove();
+                    }
+                }
             }
-            out.put(s, up == null || up);
+            column.sort(java.util.Comparator.comparingInt(OcrPort.OcrTextSpan::startOffset));
+            OcrPort.OcrTextSpan first = column.get(0);
+            OcrPort.OcrTextSpan last = column.get(column.size() - 1);
+            boolean up = column.size() < 2 || last.top() < first.top();
+            for (OcrPort.OcrTextSpan s : column) out.put(s, up);
         }
         return out;
     }

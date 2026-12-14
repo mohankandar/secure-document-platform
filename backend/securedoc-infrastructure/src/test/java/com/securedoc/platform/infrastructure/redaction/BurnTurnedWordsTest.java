@@ -95,4 +95,59 @@ class BurnTurnedWordsTest {
             assertEquals("", TurnedText.textOf(doc, 1).strip());
         }
     }
+
+    // C's look 15:46, change 1: one direction per column, so a turned value of several words reads back as one line.
+
+    private static String turnedRead(PdfBoxBurnFlatRedactionAdapter burn, OcrPort.OcrPageOutput words) throws Exception {
+        try (PDDocument doc = new PDDocument()) {
+            PDPage page = new PDPage(PDRectangle.LETTER);
+            doc.addPage(page);
+            burn.addInvisibleText(doc, page, words);
+            return TurnedText.textOf(doc, 1);
+        }
+    }
+
+    /** A made-up SSN of three words turned down the margin, its middle word of two characters. */
+    private static final OcrPort.OcrPageOutput TURNED_SSN_DOWN = ocr(
+            new Object[]{"123", 0.90, 0.30, 0.015, 0.030},
+            new Object[]{"45", 0.90, 0.335, 0.015, 0.018},
+            new Object[]{"6789", 0.90, 0.358, 0.015, 0.040});
+
+    /** The same value read bottom to top (the OCR's order up the column). */
+    private static final OcrPort.OcrPageOutput TURNED_SSN_UP = ocr(
+            new Object[]{"123", 0.90, 0.368, 0.015, 0.030},
+            new Object[]{"45", 0.90, 0.345, 0.015, 0.018},
+            new Object[]{"6789", 0.90, 0.300, 0.015, 0.040});
+
+    @Test
+    void aTurnedValueOfSeveralWordsReadsBackAsOneLineInOrderAndTheFinalCheckFindsIt() throws Exception {
+        PdfBoxBurnFlatRedactionAdapter burn = new PdfBoxBurnFlatRedactionAdapter();
+        burn.burnTurnedWords(true);
+        for (OcrPort.OcrPageOutput page : List.of(TURNED_SSN_DOWN, TURNED_SSN_UP)) {
+            String read = turnedRead(burn, page);
+            assertEquals("123 45 6789", read.strip().replaceAll("\\s+", " "));
+            assertTrue(com.securedoc.platform.application.port.out.RedactionVerificationPort.RedactedValues
+                    .of(List.of("123-45-6789")).find(read) != null, "the final check's value match sees it");
+        }
+    }
+
+    @Test
+    void everyWordOfOneColumnTakesTheColumnsDirection() {
+        java.util.Map<OcrPort.OcrTextSpan, Boolean> down = PdfBoxBurnFlatRedactionAdapter.turnedWords(TURNED_SSN_DOWN, 612, 792);
+        assertEquals(3, down.size());
+        assertEquals(java.util.Set.of(false), java.util.Set.copyOf(down.values()));
+        java.util.Map<OcrPort.OcrTextSpan, Boolean> up = PdfBoxBurnFlatRedactionAdapter.turnedWords(TURNED_SSN_UP, 612, 792);
+        assertEquals(java.util.Set.of(true), java.util.Set.copyOf(up.values()));
+    }
+
+    // Change 2: with the turned-text reading off, every word is written upright, as before.
+
+    @Test
+    void withTheTurnedTextReadingOffNothingIsWrittenTurned() throws Exception {
+        PdfBoxBurnFlatRedactionAdapter burn = new PdfBoxBurnFlatRedactionAdapter();
+        burn.burnTurnedWords(true);
+        burn.turnedText(false);
+        assertFalse(burn.writesTurned());
+        assertEquals("", turnedRead(burn, PAGE).strip());
+    }
 }
