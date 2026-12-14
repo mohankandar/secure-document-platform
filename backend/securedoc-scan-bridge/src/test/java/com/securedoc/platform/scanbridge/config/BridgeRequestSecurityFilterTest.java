@@ -1,6 +1,7 @@
 package com.securedoc.platform.scanbridge.config;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import com.securedoc.platform.scanbridge.service.BridgeRuntimeIdentity;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockFilterChain;
@@ -40,6 +41,60 @@ class BridgeRequestSecurityFilterTest {
         assertTrue(response.getContentAsString().contains("BRIDGE_REQUEST_TOKEN_INVALID"));
         assertEquals("http://localhost:5173", response.getHeader("Access-Control-Allow-Origin"));
         assertNull(chain.getRequest());
+    }
+
+    /** Task 0055: a JSON body has a limit, and must announce its length; a test PDF keeps its own limit. */
+    @Test
+    void aTooLargeJsonBodyIsRefused() throws Exception {
+        long most = BridgeRequestSecurityFilter.MAX_JSON_BYTES;
+        assertEquals(200, send("application/json", most, false).getStatus());
+        MockHttpServletResponse refused = send("application/json", most + 1, false);
+        assertEquals(413, refused.getStatus());
+        assertTrue(refused.getContentAsString().contains("LV-INT-015"));
+        assertEquals(413, send("application/json", -1, true).getStatus());
+        assertEquals(200, send("multipart/form-data; boundary=x", most * 100, false).getStatus());
+    }
+
+    private MockHttpServletResponse send(String type, long length, boolean chunked) throws Exception {
+        Fixture fixture = fixture();
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/v1/scan-sessions") {
+            @Override
+            public long getContentLengthLong() {
+                return length;
+            }
+        };
+        request.setContentType(type);
+        request.addHeader(BridgeRequestSecurityFilter.REQUEST_TOKEN_HEADER, fixture.runtimeIdentity.browserRequestToken());
+        if (chunked) request.addHeader("Transfer-Encoding", "chunked");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        fixture.filter.doFilter(request, response, new MockFilterChain());
+        return response;
+    }
+
+    /** Task 0025: both refusals carry errorCode as before, the LV code and its title as message. */
+    @Test
+    void refusalBodiesCarryTheLvCodeAndTitle() throws Exception {
+        ObjectMapper mapper = JsonMapper.builderWithJackson2Defaults().build();
+        Fixture fixture = fixture();
+
+        MockHttpServletRequest hostile = request("GET", "/api/v1/scanner-status");
+        hostile.addHeader("Origin", "https://hostile.example");
+        MockHttpServletResponse originRefused = new MockHttpServletResponse();
+        fixture.filter.doFilter(hostile, originRefused, new MockFilterChain());
+        var origin = mapper.readTree(originRefused.getContentAsString());
+        assertEquals("BRIDGE_ORIGIN_NOT_ALLOWED", origin.get("errorCode").asString());
+        assertEquals("LV-SCN-012", origin.get("code").asString());
+        assertEquals("Scan Bridge refused the request", origin.get("message").asString());
+
+        MockHttpServletRequest noToken = request("POST", "/api/v1/scan-sessions");
+        noToken.addHeader("Origin", "http://localhost:5173");
+        MockHttpServletResponse tokenRefused = new MockHttpServletResponse();
+        fixture.filter.doFilter(noToken, tokenRefused, new MockFilterChain());
+        var token = mapper.readTree(tokenRefused.getContentAsString());
+        assertEquals(403, tokenRefused.getStatus());
+        assertEquals("BRIDGE_REQUEST_TOKEN_INVALID", token.get("errorCode").asString());
+        assertEquals("LV-SCN-012", token.get("code").asString());
+        assertEquals("Scan Bridge refused the request", token.get("message").asString());
     }
 
     @Test
@@ -129,7 +184,7 @@ class BridgeRequestSecurityFilterTest {
     private Fixture fixture() {
         ScanBridgeProperties properties = new ScanBridgeProperties();
         BridgeRuntimeIdentity identity = new BridgeRuntimeIdentity();
-        BridgeRequestSecurityFilter filter = new BridgeRequestSecurityFilter(properties, identity, new ObjectMapper());
+        BridgeRequestSecurityFilter filter = new BridgeRequestSecurityFilter(properties, identity, JsonMapper.builderWithJackson2Defaults().build());
         return new Fixture(filter, identity);
     }
 

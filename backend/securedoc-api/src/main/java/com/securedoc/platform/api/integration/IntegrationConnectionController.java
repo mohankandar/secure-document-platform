@@ -1,9 +1,11 @@
 package com.securedoc.platform.api.integration;
 
+import com.securedoc.platform.domain.error.LvErrorCode;
 import com.securedoc.platform.api.context.RequestContextResolver;
 import com.securedoc.platform.api.security.RequireCapability;
 import com.securedoc.platform.api.security.UserCapability;
 import com.securedoc.platform.application.exception.ValidationException;
+import com.securedoc.platform.application.integration.DraftConnectionTestService;
 import com.securedoc.platform.application.integration.IntegrationConnectionService;
 import com.securedoc.platform.application.integration.IntegrationConnectionService.ConnectionInput;
 import com.securedoc.platform.domain.identity.IntegrationConnectionId;
@@ -20,10 +22,16 @@ import java.time.LocalTime;
 @RequestMapping("/api/v1/integrations")
 public class IntegrationConnectionController {
     private final IntegrationConnectionService service;
+    private final DraftConnectionTestService draftTestService;
     private final RequestContextResolver contextResolver;
+    private final com.securedoc.platform.application.port.out.DestinationProfilePort destinationProfiles;
 
-    public IntegrationConnectionController(IntegrationConnectionService service, RequestContextResolver contextResolver) {
+    public IntegrationConnectionController(IntegrationConnectionService service, DraftConnectionTestService draftTestService,
+                                           RequestContextResolver contextResolver,
+                                           com.securedoc.platform.application.port.out.DestinationProfilePort destinationProfiles) {
+        this.destinationProfiles = destinationProfiles;
         this.service = service;
+        this.draftTestService = draftTestService;
         this.contextResolver = contextResolver;
     }
 
@@ -32,6 +40,13 @@ public class IntegrationConnectionController {
     public ResponseEntity<List<IntegrationConnectionResponse>> list(HttpServletRequest request) {
         var principal = contextResolver.resolvePrincipal(request);
         return ResponseEntity.ok(service.list(principal.tenantId()).stream().map(this::toResponse).toList());
+    }
+
+    /** Task 0087: the destinations' published profiles in the installation's profile folder (names and codes only). */
+    @GetMapping("/destination-profiles")
+    @RequireCapability(UserCapability.TENANT_INTEGRATION_MANAGE)
+    public ResponseEntity<List<com.securedoc.platform.application.port.out.DestinationProfilePort.Profile>> destinationProfiles() {
+        return ResponseEntity.ok(destinationProfiles.list());
     }
 
     @GetMapping("/{connectionId}")
@@ -74,6 +89,23 @@ public class IntegrationConnectionController {
         return setEnabled(connectionId, false, request);
     }
 
+    /**
+     * Tests settings before they are saved. Same body as Save; {@code connectionId} (optional) names the saved
+     * connection being edited, so an empty key reference reuses its stored key. Saves nothing and leaves health as it
+     * was. The answer is only {@code works} and, if not, a fixed {@code reasonCode}.
+     */
+    @PostMapping("/test-draft")
+    @RequireCapability(UserCapability.TENANT_INTEGRATION_MANAGE)
+    public ResponseEntity<DraftConnectionTestResponse> testDraft(@RequestParam(name = "connectionId", required = false) String connectionId,
+                                                                 @RequestBody IntegrationConnectionRequest body,
+                                                                 HttpServletRequest request) {
+        var principal = contextResolver.resolvePrincipal(request);
+        IntegrationConnectionId id = connectionId == null || connectionId.isBlank() ? null : parseId(connectionId);
+        var result = draftTestService.test(principal.tenantId(), id, principal.actorId(),
+                contextResolver.resolveCorrelationId(request), toInput(body, id != null));
+        return ResponseEntity.ok(new DraftConnectionTestResponse(result.works(), result.reasonCode()));
+    }
+
     private ResponseEntity<IntegrationConnectionResponse> setEnabled(String connectionId, boolean enabled,
                                                                       HttpServletRequest request) {
         var principal = contextResolver.resolvePrincipal(request);
@@ -82,7 +114,7 @@ public class IntegrationConnectionController {
     }
 
     private ConnectionInput toInput(IntegrationConnectionRequest body, boolean update) {
-        if (body == null) throw new ValidationException("Integration connection request is required");
+        if (body == null) throw new ValidationException(LvErrorCode.CFG_003, "Integration connection request is required");
         boolean clearSecret = Boolean.TRUE.equals(body.clearSecretReference());
         boolean preserveSecret = update && body.secretReference() == null && !clearSecret;
         return new ConnectionInput(body.name(), body.description(), parse(body.purpose(), IntegrationPurpose.class, "purpose"),
@@ -94,15 +126,17 @@ public class IntegrationConnectionController {
                 parseOptional(body.pollingScheduleType(), IntegrationPollingScheduleType.class), body.pollingIntervalMinutes(), parseLocalTime(body.pollingLocalTime()),
                 body.pollingTimeZone(), body.pollingBatchLimit(),
                 parse(body.acknowledgementMode(), IntegrationAcknowledgementMode.class, "acknowledgement mode"),
-                Boolean.TRUE.equals(body.enabled()));
+                Boolean.TRUE.equals(body.enabled()), body.destination(),
+                body.allowedHosts() == null ? null : new java.util.LinkedHashSet<>(body.allowedHosts()),
+                body.clientCertificateAlso(), body.derivedChecks());
     }
 
     private <E extends Enum<E>> E parse(String raw, Class<E> type, String label) {
-        if (raw == null || raw.isBlank()) throw new ValidationException("Integration " + label + " is required");
+        if (raw == null || raw.isBlank()) throw new ValidationException(LvErrorCode.CFG_003, "Integration " + label + " is required");
         try {
             return Enum.valueOf(type, raw.trim().toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException e) {
-            throw new ValidationException("Unsupported integration " + label);
+            throw new ValidationException(LvErrorCode.CFG_003, "Unsupported integration " + label);
         }
     }
 
@@ -110,20 +144,20 @@ public class IntegrationConnectionController {
     private <E extends Enum<E>> E parseOptional(String raw, Class<E> type) {
         if (raw == null || raw.isBlank()) return null;
         try { return Enum.valueOf(type, raw.trim().toUpperCase(Locale.ROOT)); }
-        catch (IllegalArgumentException e) { throw new ValidationException("Unsupported polling schedule type"); }
+        catch (IllegalArgumentException e) { throw new ValidationException(LvErrorCode.CFG_003, "Unsupported polling schedule type"); }
     }
 
     private LocalTime parseLocalTime(String raw) {
         if (raw == null || raw.isBlank()) return null;
         try { return LocalTime.parse(raw.trim()); }
-        catch (RuntimeException e) { throw new ValidationException("Polling local time must use HH:mm format"); }
+        catch (RuntimeException e) { throw new ValidationException(LvErrorCode.CFG_003, "Polling local time must use HH:mm format"); }
     }
 
     private IntegrationConnectionId parseId(String raw) {
         try {
             return IntegrationConnectionId.fromString(raw);
         } catch (RuntimeException e) {
-            throw new ValidationException("Invalid integration connection id");
+            throw new ValidationException(LvErrorCode.CFG_003, "Invalid integration connection id");
         }
     }
 
@@ -137,6 +171,8 @@ public class IntegrationConnectionController {
                 connection.pollingLocalTime() == null ? null : connection.pollingLocalTime().toString(), connection.pollingTimeZone(), connection.pollingBatchLimit(),
                 connection.acknowledgementMode().name(), connection.enabled(), connection.configurationVersion(),
                 connection.healthStatus().name(), connection.lastSuccessAt(), connection.lastFailureAt(),
-                connection.lastFailureCategory(), connection.createdAt(), connection.updatedAt());
+                connection.lastFailureCategory(), connection.createdAt(), connection.updatedAt(), connection.destination(),
+                new java.util.TreeSet<>(connection.allowedHosts()), connection.clientCertificateAlso(),
+                connection.derivedChecks());
     }
 }

@@ -1,5 +1,6 @@
 package com.securedoc.platform.domain.document;
 
+import com.securedoc.platform.domain.error.LvErrorCode;
 import com.securedoc.platform.domain.identity.ActorId;
 import com.securedoc.platform.domain.identity.BusinessRecordId;
 import com.securedoc.platform.domain.identity.PackageId;
@@ -20,7 +21,7 @@ public final class DocumentPackage {
     private final PackageId id;
     private final TenantId tenantId;
     private final PackageType packageType;
-    private final BusinessRecordId businessRecordId;
+    private BusinessRecordId businessRecordId;
     private final String intakeFingerprint;
     private final String sourceReference;
     private final ActorId submittedBy;
@@ -28,11 +29,16 @@ public final class DocumentPackage {
     private PackageStatus status;
     private PackageMetadata metadata;
     private final List<Document> documents;
+    private final SensitivityLevel sensitivityLevel;
+    /** Task 0307 (R12): the intake type of the source that made the case; written once, never changed. */
+    private final com.securedoc.platform.domain.intake.IntakeType intakeType;
     private Instant updatedAt;
 
     private DocumentPackage(PackageId id, TenantId tenantId, PackageType packageType,
                             BusinessRecordId businessRecordId, String intakeFingerprint, String sourceReference,
-                            ActorId submittedBy, Instant createdAt, PackageMetadata metadata) {
+                            ActorId submittedBy, Instant createdAt, PackageMetadata metadata,
+                            SensitivityLevel sensitivityLevel,
+                            com.securedoc.platform.domain.intake.IntakeType intakeType) {
         this.id = id;
         this.tenantId = tenantId;
         this.packageType = packageType;
@@ -44,6 +50,8 @@ public final class DocumentPackage {
         this.status = PackageStatus.CREATED;
         this.metadata = metadata;
         this.documents = new ArrayList<>();
+        this.sensitivityLevel = sensitivityLevel == null ? SensitivityLevel.STANDARD : sensitivityLevel;
+        this.intakeType = Objects.requireNonNull(intakeType, "Intake type must not be null");
         this.updatedAt = createdAt;
     }
 
@@ -62,19 +70,41 @@ public final class DocumentPackage {
 
 
     /**
-     * Creates a new intake batch linked to a long-lived business record.
-     * DocumentPackage remains the internal aggregate name for compatibility, while its V1 business semantics are IntakeBatch.
+     * Creates a new case linked to a long-lived business record. DocumentPackage is the internal name of a case.
      */
     public static DocumentPackage createIntake(TenantId tenantId, PackageType packageType,
                                                BusinessRecordId businessRecordId, String intakeFingerprint,
                                                String sourceReference, ActorId submittedBy,
                                                PackageMetadata metadata) {
+        return createIntake(tenantId, packageType, businessRecordId, intakeFingerprint, sourceReference,
+                submittedBy, metadata, SensitivityLevel.STANDARD);
+    }
+
+    /**
+     * Creates a new intake batch with the case sensitivity level the source system sent (task 0021).
+     * The level is kept as given; LexaVault never changes it.
+     */
+    public static DocumentPackage createIntake(TenantId tenantId, PackageType packageType,
+                                               BusinessRecordId businessRecordId, String intakeFingerprint,
+                                               String sourceReference, ActorId submittedBy,
+                                               PackageMetadata metadata, SensitivityLevel sensitivityLevel) {
+        return createIntake(tenantId, packageType, businessRecordId, intakeFingerprint, sourceReference,
+                submittedBy, metadata, sensitivityLevel, com.securedoc.platform.domain.intake.IntakeType.LIVE);
+    }
+
+    /** Task 0307 (R12): a new case with the intake type of the source that made it. */
+    public static DocumentPackage createIntake(TenantId tenantId, PackageType packageType,
+                                               BusinessRecordId businessRecordId, String intakeFingerprint,
+                                               String sourceReference, ActorId submittedBy,
+                                               PackageMetadata metadata, SensitivityLevel sensitivityLevel,
+                                               com.securedoc.platform.domain.intake.IntakeType intakeType) {
         Objects.requireNonNull(tenantId, "TenantId must not be null");
         Objects.requireNonNull(packageType, "PackageType must not be null");
         Objects.requireNonNull(submittedBy, "SubmittedBy must not be null");
         Objects.requireNonNull(metadata, "Metadata must not be null");
+        Objects.requireNonNull(sensitivityLevel, "Sensitivity level must not be null");
         return new DocumentPackage(PackageId.generate(), tenantId, packageType, businessRecordId,
-                intakeFingerprint, sourceReference, submittedBy, Instant.now(), metadata);
+                intakeFingerprint, sourceReference, submittedBy, Instant.now(), metadata, sensitivityLevel, intakeType);
     }
 
     /**
@@ -85,8 +115,32 @@ public final class DocumentPackage {
                                                String sourceReference, ActorId submittedBy, Instant createdAt,
                                                PackageStatus status, PackageMetadata metadata,
                                                List<Document> documents, Instant updatedAt) {
+        return reconstitute(id, tenantId, packageType, businessRecordId, intakeFingerprint, sourceReference,
+                submittedBy, createdAt, status, metadata, documents, updatedAt, SensitivityLevel.STANDARD);
+    }
+
+    /** Reconstitutes a package with its stored case sensitivity level. */
+    public static DocumentPackage reconstitute(PackageId id, TenantId tenantId, PackageType packageType,
+                                               BusinessRecordId businessRecordId, String intakeFingerprint,
+                                               String sourceReference, ActorId submittedBy, Instant createdAt,
+                                               PackageStatus status, PackageMetadata metadata,
+                                               List<Document> documents, Instant updatedAt,
+                                               SensitivityLevel sensitivityLevel) {
+        return reconstitute(id, tenantId, packageType, businessRecordId, intakeFingerprint, sourceReference,
+                submittedBy, createdAt, status, metadata, documents, updatedAt, sensitivityLevel,
+                com.securedoc.platform.domain.intake.IntakeType.LIVE);
+    }
+
+    /** Task 0307: with its stored intake type. */
+    public static DocumentPackage reconstitute(PackageId id, TenantId tenantId, PackageType packageType,
+                                               BusinessRecordId businessRecordId, String intakeFingerprint,
+                                               String sourceReference, ActorId submittedBy, Instant createdAt,
+                                               PackageStatus status, PackageMetadata metadata,
+                                               List<Document> documents, Instant updatedAt,
+                                               SensitivityLevel sensitivityLevel,
+                                               com.securedoc.platform.domain.intake.IntakeType intakeType) {
         DocumentPackage pkg = new DocumentPackage(id, tenantId, packageType, businessRecordId, intakeFingerprint,
-                sourceReference, submittedBy, createdAt, metadata);
+                sourceReference, submittedBy, createdAt, metadata, sensitivityLevel, intakeType);
         pkg.status = status;
         pkg.documents.addAll(documents);
         pkg.updatedAt = updatedAt;
@@ -96,7 +150,7 @@ public final class DocumentPackage {
     public void addDocument(Document document) {
         Objects.requireNonNull(document, "Document must not be null");
         if (status != PackageStatus.CREATED) {
-            throw new IllegalStateException(
+            throw new com.securedoc.platform.domain.error.CodedStateException(LvErrorCode.INT_026, 
                     "Cannot add documents to package in status: " + status);
         }
         documents.add(document);
@@ -105,10 +159,10 @@ public final class DocumentPackage {
 
     public void submit() {
         if (status != PackageStatus.CREATED) {
-            throw new IllegalStateException("Cannot submit package in status: " + status);
+            throw new com.securedoc.platform.domain.error.CodedStateException(LvErrorCode.INT_026, "Cannot submit package in status: " + status);
         }
         if (documents.isEmpty()) {
-            throw new IllegalStateException("Cannot submit package with no documents");
+            throw new com.securedoc.platform.domain.error.CodedStateException(LvErrorCode.INT_026, "Cannot submit package with no documents");
         }
         status = PackageStatus.SUBMITTED;
         updatedAt = Instant.now();
@@ -178,10 +232,79 @@ public final class DocumentPackage {
         updatedAt = Instant.now();
     }
 
+    /**
+     * Task 0104: the case can take further batches of its contract: any case not rejected and not cancelled (a batch for
+     * a rejected case makes a new case; an erased case is gone).
+     */
+    public boolean isOpenForBatches() {
+        return status != PackageStatus.REJECTED && status != PackageStatus.CANCELLED;
+    }
+
+    /**
+     * Task 0104: the case can start its next batch now: only between batches, once the batch before is delivered. A
+     * batch arriving while one is processing or in Review waits; it is never refused or merged into the running one.
+     */
+    public boolean takesNextBatchNow() {
+        return status == PackageStatus.COMPLETED;
+    }
+
+    /**
+     * Task 0104 (owner 2026-11-28): the case of a contract whose earlier case-field values were erased takes the record its
+     * joining batch's values were stored in, so it shows and delivers them. Only between batches.
+     */
+    public void relinkBusinessRecord(BusinessRecordId record) {
+        Objects.requireNonNull(record, "record");
+        if (!takesNextBatchNow()) {
+            throw new com.securedoc.platform.domain.error.CodedStateException(LvErrorCode.INT_026,
+                    "The case can't take a new batch in status: " + status);
+        }
+        businessRecordId = record;
+        updatedAt = Instant.now();
+    }
+
+    /**
+     * Task 0107: in Review, a person corrected the case's key field values (the case-field check before export): the case
+     * takes the record of the corrected contract. Only while the case waits in Review.
+     */
+    public void correctBusinessRecord(BusinessRecordId record) {
+        Objects.requireNonNull(record, "record");
+        if (status != PackageStatus.PENDING_REVIEW && status != PackageStatus.IN_REVIEW) {
+            throw new com.securedoc.platform.domain.error.CodedStateException(LvErrorCode.REV_002,
+                    "The case fields are corrected only while the case is in Review, not in status: " + status);
+        }
+        businessRecordId = record;
+        updatedAt = Instant.now();
+    }
+
+    /** Task 0104: adds a document (a new document or a new version) of the next batch to a delivered case. */
+    public void addBatchDocument(Document document) {
+        Objects.requireNonNull(document, "Document must not be null");
+        if (!takesNextBatchNow()) {
+            throw new com.securedoc.platform.domain.error.CodedStateException(LvErrorCode.INT_026,
+                    "The case can't take a new batch in status: " + status);
+        }
+        documents.add(document);
+        updatedAt = Instant.now();
+    }
+
+    /** Task 0104: the next batch goes to processing; only with something new in it (a skipped copy is not processed). */
+    public void submitNextBatch() {
+        if (!takesNextBatchNow()) {
+            throw new com.securedoc.platform.domain.error.CodedStateException(LvErrorCode.INT_026,
+                    "The case can't take a new batch in status: " + status);
+        }
+        if (documents.stream().noneMatch(d -> d.status() == DocumentStatus.UPLOADED)) {
+            throw new com.securedoc.platform.domain.error.CodedStateException(LvErrorCode.INT_026,
+                    "The batch has no new document to process");
+        }
+        status = PackageStatus.SUBMITTED;
+        updatedAt = Instant.now();
+    }
+
     /** Resets a previously completed intake batch for another business-requested processing/export cycle. */
     public void prepareForReprocessing() {
         if (status != PackageStatus.COMPLETED) {
-            throw new IllegalStateException("Only a completed package can be reprocessed");
+            throw new com.securedoc.platform.domain.error.CodedStateException(LvErrorCode.REV_002, "Only a completed package can be reprocessed");
         }
         status = PackageStatus.SUBMITTED;
         updatedAt = Instant.now();
@@ -190,7 +313,7 @@ public final class DocumentPackage {
     /** Returns a technically failed package to SUBMITTED so only reset/failed work is retried. */
     public void prepareForTechnicalRetry() {
         if (status != PackageStatus.FAILED) {
-            throw new IllegalStateException("Only a failed package can be retried");
+            throw new com.securedoc.platform.domain.error.CodedStateException(LvErrorCode.REV_002, "Only a failed package can be retried");
         }
         status = PackageStatus.SUBMITTED;
         updatedAt = Instant.now();
@@ -202,7 +325,7 @@ public final class DocumentPackage {
      */
     public void prepareForManualFallback() {
         if (status != PackageStatus.FAILED) {
-            throw new IllegalStateException("Only a failed package can enter manual fallback");
+            throw new com.securedoc.platform.domain.error.CodedStateException(LvErrorCode.REV_008, "Only a failed package can enter manual fallback");
         }
         status = PackageStatus.IN_REVIEW;
         updatedAt = Instant.now();
@@ -210,7 +333,7 @@ public final class DocumentPackage {
 
     public void startReview() {
         if (status != PackageStatus.PENDING_REVIEW) {
-            throw new IllegalStateException("Cannot start review for package in status: " + status);
+            throw new com.securedoc.platform.domain.error.CodedStateException(LvErrorCode.REV_002, "Cannot start review for package in status: " + status);
         }
         status = PackageStatus.IN_REVIEW;
         updatedAt = Instant.now();
@@ -218,15 +341,16 @@ public final class DocumentPackage {
 
     public void approve() {
         if (status != PackageStatus.IN_REVIEW) {
-            throw new IllegalStateException("Cannot approve package in status: " + status);
+            throw new com.securedoc.platform.domain.error.CodedStateException(LvErrorCode.REV_002, "Cannot approve package in status: " + status);
         }
         status = PackageStatus.APPROVED;
         updatedAt = Instant.now();
     }
 
     public void reject() {
-        if (status != PackageStatus.IN_REVIEW) {
-            throw new IllegalStateException("Cannot reject package in status: " + status);
+        if (status != PackageStatus.PENDING_REVIEW && status != PackageStatus.IN_REVIEW
+                && status != PackageStatus.PENDING_FINAL_APPROVAL) {
+            throw new com.securedoc.platform.domain.error.CodedStateException(LvErrorCode.REV_002, "Cannot reject package in status: " + status);
         }
         status = PackageStatus.REJECTED;
         updatedAt = Instant.now();
@@ -272,6 +396,10 @@ public final class DocumentPackage {
         return tenantId;
     }
 
+    public com.securedoc.platform.domain.intake.IntakeType intakeType() {
+        return intakeType;
+    }
+
     public PackageType packageType() {
         return packageType;
     }
@@ -310,6 +438,17 @@ public final class DocumentPackage {
 
     public Instant updatedAt() {
         return updatedAt;
+    }
+
+    /** The case level the source system sent; {@link SensitivityLevel#STANDARD} when it sent none. */
+    public SensitivityLevel sensitivityLevel() {
+        return sensitivityLevel;
+    }
+
+    /** The case's effective level ({@link SensitivityLevel#effectiveForCase}). */
+    public SensitivityLevel effectiveSensitivityLevel() {
+        return SensitivityLevel.effectiveForCase(sensitivityLevel,
+                documents.stream().map(Document::sensitivityLevel).toList());
     }
 
     public int documentCount() {

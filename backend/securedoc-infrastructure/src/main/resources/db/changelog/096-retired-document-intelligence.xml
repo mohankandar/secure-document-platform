@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.27.xsd">
+
+    <!--
+        Task 0117 (owner 2026-11-28, design chat 07:06): Document intelligence is retired. Its code, settings and
+        screens are removed; its three tables (changelog 023) are kept and marked here. Dropping them is a later,
+        separate migration once the owner has read the list in docs/work/0117-report.md. Comments only: no table,
+        column or row changes.
+
+        Included last, after 090 (which set the remarks this replaces). The roll-back tests that count change sets from
+        the end count it (one change set).
+    -->
+    <changeSet id="096-01-retired-document-intelligence" author="lexavault">
+        <setTableRemarks tableName="document_intelligence_bundles"
+                         remarks="Retired by task 0117 (Document intelligence removed); kept for now, dropped later. Was: catalog of versioned document intelligence bundles (model, prompt, rule and threshold versions)."/>
+        <setTableRemarks tableName="tenant_document_intelligence_policies"
+                         remarks="Retired by task 0117 (Document intelligence removed); kept for now, dropped later. Was: an entity's Document intelligence mode and the bundle it used."/>
+        <setTableRemarks tableName="package_processing_intelligence_snapshots"
+                         remarks="Retired by task 0117 (Document intelligence removed); nothing writes it now; kept for now, dropped later. Was: the mode and bundle recorded per processing cycle of a case."/>
+        <rollback>
+            <setTableRemarks tableName="document_intelligence_bundles" remarks="Catalog of versioned document intelligence bundles (model, prompt, rule and threshold versions), with the frozen baseline as safe fallback."/>
+            <setTableRemarks tableName="tenant_document_intelligence_policies" remarks="An entity's setting for optional adaptive document intelligence and which bundle of models and rules it uses."/>
+            <setTableRemarks tableName="package_processing_intelligence_snapshots" remarks="Fixed record of the document intelligence mode and bundle used for each processing cycle of a case, no document content."/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

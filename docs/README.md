@@ -4,14 +4,15 @@ This directory contains the **current** documentation needed to understand, buil
 
 ## Read first
 
-1. `continuity/CURRENT_STATE.md` — authoritative current baseline and next action.
-2. `continuity/DEVELOPMENT_WORKING_AGREEMENT.md` — ChatGPT/Kiro development and verification rules.
-3. `design/LEXAVAULT_MARKET_READY_VISUAL_DESIGN_R1_PLAN.md` — active visual-product workstream.
-4. `design/SECUREDOCS_UI_FRAMEWORK.md` — accepted implementation-level UI framework.
-5. `product/V1_SCOPE.md` — product boundary.
-6. `product/AUTHORIZATION.md` — roles/capabilities.
-7. `product/WORKFLOW_AND_LIFECYCLE.md` — processing lifecycle.
-8. `security/IDENTITY_AND_TENANCY.md` — current identity/tenant trust boundary.
+1. `../CLAUDE.md` — working rules, frozen areas and the current known state.
+2. `design/LOGIN_CUSTOMER_ENTITY_DESIGN.md` — the current plan for login, customers and entities.
+3. `architecture/maps/README.md` — the code maps; read the map for your area before changing code.
+4. `continuity/CURRENT_STATE.md` — the V1 state of 2026-10-06 (history; the current state is in the three above and the task reports in `work/`).
+5. `continuity/DEVELOPMENT_WORKING_AGREEMENT.md` — development and verification rules (its code-owner part is out of date, see `CLAUDE.md`).
+6. `product/V1_SCOPE.md` — product boundary.
+7. `product/AUTHORIZATION.md` — roles/capabilities.
+8. `product/WORKFLOW_AND_LIFECYCLE.md` — processing lifecycle.
+9. `security/IDENTITY_AND_TENANCY.md` — current identity/tenant trust boundary.
 
 ## Areas
 
@@ -19,7 +20,7 @@ This directory contains the **current** documentation needed to understand, buil
 - `api/` — machine intake/delivery/API contracts.
 - `architecture/` — target architecture and processing design.
 - `continuity/` — authoritative handoff and working agreement.
-- `design/` — SecureDocs framework and market-ready visual-design plan.
+- `design/` — current designs (`LOGIN_CUSTOMER_ENTITY_DESIGN.md`) and history (the old SecureDocs UI framework, removed by task 0117).
 - `intelligence/` — Document Intelligence foundation.
 - `operations/` — build/local run/AI/OCR/logging guidance.
 - `product/` — product behavior and authorization.
@@ -31,6 +32,6 @@ This directory contains the **current** documentation needed to understand, buil
 Precedence for active work:
 
 1. current source code and database migrations;
-2. `continuity/CURRENT_STATE.md` and current canonical docs;
-3. active `.kiro/steering` requirements;
+2. `../CLAUDE.md`, the code maps (`architecture/maps`) and the task reports (`work/`);
+3. current canonical docs;
 4. test/verification evidence for regression context.

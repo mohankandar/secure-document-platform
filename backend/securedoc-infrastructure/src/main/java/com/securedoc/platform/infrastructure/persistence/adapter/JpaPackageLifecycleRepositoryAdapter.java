@@ -55,6 +55,27 @@ public class JpaPackageLifecycleRepositoryAdapter implements PackageLifecycleRep
         return repository.findDueFinal(now, PageRequest.of(0, limit)).stream().map(this::toDomain).toList();
     }
 
+    /** Task 0137: before every real row (every time and every id is after it). */
+    private static final Instant FIRST_KEY = Instant.parse("1970-01-01T00:00:00Z");
+    private static final java.util.UUID FIRST_ID = new java.util.UUID(0L, 0L);
+    private static final List<String> PURGE_STATUS_NAMES = PURGE_STATUSES.stream().map(Enum::name).sorted().toList();
+
+    @Override
+    public List<PackageLifecycle> findDueRedactedPurgeAfter(Instant now, PackageLifecycle after, int limit) {
+        Instant key = after == null ? FIRST_KEY : after.redactedDeleteAt().orElse(FIRST_KEY);
+        return repository.findDueRedactedAfter(now, PURGE_STATUS_NAMES, key,
+                        after == null ? FIRST_ID : after.packageId().value(), Math.max(1, limit))
+                .stream().map(this::toDomain).toList();
+    }
+
+    @Override
+    public List<PackageLifecycle> findDueFinalPurgeAfter(Instant now, PackageLifecycle after, int limit) {
+        Instant key = after == null ? FIRST_KEY : after.updatedAt();
+        return repository.findDueFinalAfter(now, PURGE_STATUS_NAMES, key,
+                        after == null ? FIRST_ID : after.packageId().value(), Math.max(1, limit))
+                .stream().map(this::toDomain).toList();
+    }
+
     @Override
     public List<PackageLifecycle> findPurgedPackagesNeedingDashboardHide(int limit) {
         return repository.findPurgedPackagesNeedingDashboardHide(PageRequest.of(0, limit)).stream()

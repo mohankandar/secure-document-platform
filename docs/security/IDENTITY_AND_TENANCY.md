@@ -11,9 +11,9 @@ OIDC mode fails closed when required JWT/OIDC configuration cannot be establishe
 
 ## Shared Enterprise Identity boundary
 
-Human OIDC normalization is provided by the separately versioned Enterprise Identity library (`enterprise-identity-core` / `enterprise-identity-spring`, currently `0.2.0`). LexaVault does not embed that source and does not delegate product authorization to it.
+Human OIDC normalization is provided by platform-core's identity modules (`platform-identity-spring`, `platform-identity-jdbc`; the platform-core version is set in `backend/pom.xml`). LexaVault does not embed that source and does not delegate product authorization to it.
 
-The shared library normalizes authenticated identity/groups. LexaVault maps normalized external groups to LexaVault roles and capabilities. Machine/integration authentication remains a separate product boundary.
+The shared library verifies and normalizes the authenticated identity and admits it to entities. A person's LexaVault roles come only from the grants stored in platform-core's `idn_` tables (task 0058); LexaVault maps roles to capabilities. Machine/integration authentication remains a separate product boundary.
 
 ## OIDC/JWT trust properties
 
@@ -23,7 +23,7 @@ Production identity comes from cryptographically verified JWT/OIDC authenticatio
 - issuer validation;
 - expiry/not-before validation;
 - configured audience validation;
-- explicit external group mapping;
+- roles only from stored grants (no role is taken from token claims);
 - no persistence/logging of access or refresh tokens in business data or audit records.
 
 The browser uses Authorization Code + PKCE. Access/refresh token handling is browser-session scoped; refresh-token rotation is supported and a rejected refresh fails closed.
@@ -38,10 +38,7 @@ The preferred production path is **connection-owned tenant resolution**:
 
 Customer IdP tokens therefore do **not** need to contain LexaVault's internal tenant UUID.
 
-Compatibility paths remain intentionally narrow:
-
-- if persistent connection lookup is disabled, a configured OIDC tenant binding may supply the internal tenant;
-- only when no trusted persisted/configured tenant binding is available may the configured legacy tenant claim be used as a fallback.
+There is no other path (task 0058): with the connection lookup disabled, every sign-in is refused, and no configured binding or token claim can supply the tenant.
 
 Missing, malformed, unprovisioned or unmatched tenant identity fails closed. Callers cannot switch tenants with arbitrary headers/query parameters.
 
@@ -65,11 +62,11 @@ Important administration boundary:
 
 - `TENANT_IT_ADMIN` receives `TENANT_AUTH_MANAGE` for tenant Enterprise Identity configuration;
 - `PLATFORM_OPERATIONS_ADMIN` does not implicitly receive tenant authentication-management capability;
-- `ADMIN` is explicit-only and is never a production fallback.
+- `ADMIN` grants nothing (no capability is attached to it) and is never a production fallback.
 
 ## Enterprise Identity Administration lifecycle
 
-The accepted lifecycle is tenant scoped and fail closed:
+This section records the R1 design. Sign-in connections are now managed through platform-core's login connections (draft, test, activate, roll back); where the two differ, the code and platform-core's documentation win. The accepted lifecycle is tenant scoped and fail closed:
 
 - draft configuration;
 - explicit Test Connection;

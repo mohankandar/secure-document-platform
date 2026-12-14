@@ -12,11 +12,5 @@ public enum PolicyDecision {
     REVIEW,
 
     /** Finding can be ignored/allowed. */
-    ALLOW,
-
-    /** Finding should be flagged but no automatic action taken. */
-    FLAG,
-
-    /** Policy could not determine a decision. */
-    INDETERMINATE
+    ALLOW
 }

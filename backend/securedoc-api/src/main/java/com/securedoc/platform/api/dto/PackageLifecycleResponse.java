@@ -19,7 +19,10 @@ public record PackageLifecycleResponse(
         Instant redactedPurgedAt,
         Instant originalPurgedAt,
         Instant purgedAt,
-        String lastDestinationType
+        String lastDestinationType,
+        String filesDeleted,
+        String filesDeletedReason,
+        int originalKeepHours
 ) {
     public static PackageLifecycleResponse from(PackageLifecycleSummary summary) {
         return new PackageLifecycleResponse(
@@ -36,6 +39,9 @@ public record PackageLifecycleResponse(
                 summary.redactedPurgedAt(),
                 summary.originalPurgedAt(),
                 summary.purgedAt(),
-                summary.lastDestinationType());
+                summary.lastDestinationType(),
+                summary.filesDeleted(),
+                summary.filesDeletedReason(),
+                summary.originalKeepHours());
     }
 }

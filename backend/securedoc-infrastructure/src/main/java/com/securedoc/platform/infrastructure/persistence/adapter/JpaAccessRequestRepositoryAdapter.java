@@ -52,27 +52,11 @@ public class JpaAccessRequestRepositoryAdapter implements AccessRequestRepositor
     }
 
     @Override
-    public List<AccessRequest> findByVaultEntryIdAndTenantId(VaultEntryId vaultEntryId, TenantId tenantId) {
-        return jpaRepo.findByVaultEntryIdAndTenantId(vaultEntryId.value(), tenantId.value())
-                .stream()
-                .map(AccessRequestMapper::toDomain)
-                .toList();
-    }
-
-    @Override
     public List<AccessRequest> findApprovedByArtifactIdAndRequesterAndTenantId(
             ArtifactId artifactId, ActorId requesterId, TenantId tenantId) {
         return jpaRepo.findByArtifactIdAndRequestedByAndStatusAndTenantId(
                         artifactId.value(), requesterId.value(),
                         AccessRequestStatus.APPROVED.name(), tenantId.value())
-                .stream()
-                .map(AccessRequestMapper::toDomain)
-                .toList();
-    }
-
-    @Override
-    public List<AccessRequest> findByStatusAndTenantId(AccessRequestStatus status, TenantId tenantId) {
-        return jpaRepo.findByStatusAndTenantId(status.name(), tenantId.value())
                 .stream()
                 .map(AccessRequestMapper::toDomain)
                 .toList();

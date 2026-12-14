@@ -1,0 +1,685 @@
+package com.securedoc.platform.application.secondcheck;
+
+import com.securedoc.platform.application.debug.DebugTrace;
+import com.securedoc.platform.application.debug.DebugTracePages;
+import com.securedoc.platform.application.detection.service.FindingLocationMapper;
+import com.securedoc.platform.application.port.out.PdfRedactionPort.RedactionTarget;
+import com.securedoc.platform.application.port.out.RedactionVerificationPort.RedactedValues;
+import com.securedoc.platform.application.port.out.SensitiveDataDetectionPort;
+import com.securedoc.platform.application.port.out.TextExtractionPort;
+import com.securedoc.platform.domain.business.RedactionCatalog;
+import com.securedoc.platform.domain.business.TenantRedactionPolicy;
+import com.securedoc.platform.domain.finding.DetectionPath;
+import com.securedoc.platform.domain.finding.DetectorSource;
+import com.securedoc.platform.domain.finding.EntityType;
+import com.securedoc.platform.domain.finding.Finding;
+import com.securedoc.platform.domain.finding.FindingLocation;
+import com.securedoc.platform.domain.finding.FindingLocation.BoundingBox;
+import com.securedoc.platform.domain.finding.FindingOrigin;
+import com.securedoc.platform.domain.finding.FindingPlacement;
+import com.securedoc.platform.domain.identity.DocumentId;
+import com.securedoc.platform.domain.identity.TenantId;
+import com.securedoc.platform.domain.vo.Confidence;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.stream.Collectors;
+
+/**
+ * Task 0099: the guard before anything is kept for delivery. The finished file is read as a reader of it would read it
+ * (each page's text, with OCR where a page is a picture and the text OCR doesn't see) and searched with the pattern
+ * rules again. A locked kind, or a kind the entity has on, still found there stops delivery: the page goes to Review
+ * with the kinds. Not switchable. What a person decided to keep visible, and digits kept on purpose, are no hit.
+ * Values live in memory for this call; none is saved, logged or shown.
+ * <p>Task 0165 (E5, D9): the reading is decided by the same own-label rule as detection (0162): a value of a kind the
+ * entity has on (or a locked kind) that the rule covers or sends to a person is held as itself, with its box and the
+ * reason; one the rule drops raises nothing. Each held value logs which reader of the finished file raised it.
+ */
+public final class FinalPatternCheck {
+    private static final Logger log = LoggerFactory.getLogger(FinalPatternCheck.class);
+
+    /** The detector name of a page the final check sends to a person; its version holds the kinds. */
+    public static final String SOURCE = "final-check";
+    /** Short names for the kinds: a finding stores them in 50 characters. Never rename one. */
+    private static final Map<EntityType, String> CODES = codes();
+    private static final double SAME_PLACE = 0.3;
+    private static final int MAX_PAGES_NAMED = 20;
+
+    private final TextExtractionPort extraction;
+    private final SensitiveDataDetectionPort patterns;
+
+    public FinalPatternCheck(TextExtractionPort extraction, SensitiveDataDetectionPort patterns) {
+        this.extraction = Objects.requireNonNull(extraction);
+        this.patterns = Objects.requireNonNull(patterns);
+    }
+
+
+    /**
+     * Task 0338 (owner 12 Dec 11:25, test runs only): true while the vision model must not read the finished file, to
+     * measure the first check alone. Wired from {@code securedoc.test.final-check-vision.enabled=false} and only under a
+     * licence for tests; never false in a product's default. Everything else of the check runs as before.
+     */
+    private java.util.function.BooleanSupplier visionOffForTests = () -> false;
+
+    /** Task 0338: the vision model reads nothing of the finished file while {@code off} says so (tests only). */
+    public FinalPatternCheck withVisionOffForTests(java.util.function.BooleanSupplier off) {
+        this.visionOffForTests = Objects.requireNonNull(off);
+        return this;
+    }
+
+    /** Task 0103: null where vision is not wired. */
+    private com.securedoc.platform.application.port.out.PageRouteRepository routes;
+    private com.securedoc.platform.application.port.out.PageImagePort images;
+    private com.securedoc.platform.application.port.out.VisionModelPort vision;
+
+    /**
+     * Task 0147 (owner, D14, D15): the case's own field values (normalized, as {@code CaseOwnValues.normalized}); an
+     * ID-like hit over one of them, matched loosely, is the case's own number, not a value left behind. Null: not wired.
+     */
+    private java.util.function.BiFunction<TenantId, DocumentId, Set<String>> ownValues;
+
+    public FinalPatternCheck withOwnCaseValues(java.util.function.BiFunction<TenantId, DocumentId, Set<String>> values) {
+        this.ownValues = java.util.Objects.requireNonNull(values);
+        return this;
+    }
+
+    private Set<String> ownValuesOf(TenantId tenantId, DocumentId documentId) {
+        if (ownValues == null) return Set.of();
+        try {
+            Set<String> values = ownValues.apply(tenantId, documentId);
+            return values == null ? Set.of() : values;
+        } catch (RuntimeException unreadable) {
+            return Set.of(); // nothing is dropped
+        }
+    }
+
+    /**
+     * Task 0103 (owner's run 2): the pages that were a picture in the original (read by OCR or by the vision model)
+     * are also read by the vision model in the finished file, when the entity's vision switch is on. OCR can misread
+     * handwriting, so the pattern search alone can't see what is left there.
+     */
+    public FinalPatternCheck withVision(com.securedoc.platform.application.port.out.PageRouteRepository pageRoutes,
+                                        com.securedoc.platform.application.port.out.PageImagePort pageImages,
+                                        com.securedoc.platform.application.port.out.VisionModelPort model) {
+        this.routes = Objects.requireNonNull(pageRoutes);
+        this.images = Objects.requireNonNull(pageImages);
+        this.vision = Objects.requireNonNull(model);
+        return this;
+    }
+
+    private com.securedoc.platform.application.reading.ReadingEngine platformReading =
+            com.securedoc.platform.application.reading.ReadingEngine.STANDARD;
+
+    /**
+     * Task 0228 (2) (design chat 5 Dec 15:45): the platform's reading. When it is not the standard one, the vision pages
+     * of the finished file are read with it too, and a vision item whose characters the standard reading has nowhere
+     * is placed on its words. The standard reading stays the check's own: its rules and holds are unchanged.
+     */
+    public FinalPatternCheck withPlatformReading(com.securedoc.platform.application.reading.ReadingEngine engine) {
+        this.platformReading = Objects.requireNonNull(engine);
+        return this;
+    }
+
+    /**
+     * Task 0228 (2), 0232: the pages of the finished file read again, as the platform's other reading reads them; none with the
+     * standard reading or when that reading fails (then each item is decided on the standard words alone, as before:
+     * never "placed" for it). A page the reading service did not read is read the standard way (its own fallback,
+     * logged READING_FALLBACK): the same words again, so nothing more is placed.
+     */
+    private Map<Integer, TextExtractionPort.PageText> otherReading(SecondCheck.Finished finished, Set<Integer> pages) {
+        if (platformReading == com.securedoc.platform.application.reading.ReadingEngine.STANDARD) return Map.of();
+        if (pages.isEmpty()) return Map.of();
+        try (InputStream in = finished.open()) {
+            Map<Integer, TextExtractionPort.PageText> out = new java.util.HashMap<>();
+            for (TextExtractionPort.PageText page : com.securedoc.platform.application.reading.ReadingScope.using(
+                    platformReading, () -> extraction.extractByOcr(in, "application/pdf", pages)).pages()) {
+                out.put(page.pageNumber(), page);
+            }
+            return out;
+        } catch (IOException | RuntimeException notRead) {
+            if (Thread.currentThread().isInterrupted()) throw new IllegalStateException("The final check was interrupted");
+            log.warn("FINAL_CHECK_OTHER_READING_FAILED reason={}", notRead.getClass().getSimpleName());
+            return Map.of();
+        }
+    }
+
+    /**
+     * What the vision model still sees on the finished page; UNREAD when its answer can't be used or it can't be asked.
+     * Task 0119: with {@code readings}, a page the second check's vision reading already read is not asked again.
+     * Task 0165: with the page's words, each box is decided by the own-label rule as in detection; no value there is
+     * no hit.
+     */
+    private List<SecondCheck.Seen> readFinishedPage(TextExtractionPort.PageText words,
+                                                    TextExtractionPort.PageText otherWords, TenantRedactionPolicy policy,
+                                                    SecondCheck.Finished finished, List<RedactionTarget> targets,
+                                                    List<Finding> dismissed,
+                                                    Map<Integer, com.securedoc.platform.domain.vision.VisionPageResult> readings,
+                                                    Set<String> own) {
+        try {
+            return SecondCheck.readItems(images, SecondCheck.sharing(vision, readings), words.pageNumber(), words.text(),
+                    words, otherWords, policy, finished, targets, dismissed, new LinkedHashSet<>(), own);
+        } catch (RuntimeException notAsked) {
+            if (Thread.currentThread().isInterrupted()) throw notAsked;
+            // The model could not be asked: the page is not delivered on the text search alone.
+            return List.of(SecondCheck.Seen.unread(SecondCheck.MODEL_NOT_ASKED));
+        }
+    }
+
+    private static boolean onlyUnread(List<SecondCheck.Seen> seen) {
+        // Task 0196: a page read in part (the answer looped) is not asked again: its page check stays.
+        return seen.size() == 1 && seen.get(0).type() == null
+                && !com.securedoc.platform.domain.vision.VisionPageResult.READ_IN_PART.equals(seen.get(0).reason());
+    }
+
+    /** The pages that were pictures in the original: routed to vision, or read by OCR for routing. */
+    private Set<Integer> picturePages(TenantId tenantId, DocumentId documentId) {
+        if (routes == null) return Set.of();
+        return routes.findByDocument(tenantId, documentId).stream()
+                .filter(r -> r.vision() || r.ocrConfidence() != null)
+                .map(com.securedoc.platform.domain.vision.PageRoute::page)
+                .collect(Collectors.toCollection(java.util.TreeSet::new));
+    }
+
+    /**
+     * Task 0119: when the check runs. {@code BEFORE_REVIEW}: before a case's first stop for a person, on a trial file in
+     * which the findings still waiting for a person are covered as proposed, so that every item for a page is shown in
+     * one review. {@code BEFORE_KEEPING}: on the finished file, before it is kept.
+     */
+    public enum Moment { BEFORE_REVIEW, BEFORE_KEEPING }
+
+    /**
+     * @param pagesToCheck       one per page, unlocated, with its kinds; never a value
+     * @param leftOnCheckedPages task 0119: pages a person finished on which a value is still found; our defect
+     * @param pagesReread        task 0119: pages read again with OCR (and the vision model where it reads them)
+     */
+    public record Result(int pagesChecked, int pagesSkipped, List<Finding> pagesToCheck,
+                         Set<Integer> leftOnCheckedPages, int pagesReread, Set<Integer> readClean) {
+        public Result(int pagesChecked, int pagesSkipped, List<Finding> pagesToCheck) {
+            this(pagesChecked, pagesSkipped, pagesToCheck, Set.of(), 0, Set.of());
+        }
+
+        public Result(int pagesChecked, int pagesSkipped, List<Finding> pagesToCheck, Set<Integer> leftOnCheckedPages,
+                      int pagesReread) {
+            this(pagesChecked, pagesSkipped, pagesToCheck, leftOnCheckedPages, pagesReread, Set.of());
+        }
+
+        /**
+         * Task 0316: {@code readClean} is the pages read again (OCR, and vision where it reads them) on which no reader
+         * held anything at all, before any held item was set aside for a waiting finding or a person's earlier word.
+         */
+        public Result {
+            pagesToCheck = List.copyOf(pagesToCheck);
+            leftOnCheckedPages = Set.copyOf(leftOnCheckedPages);
+            readClean = Set.copyOf(readClean);
+        }
+
+        public String auditDetail() {
+            return "Final check: pages=" + pagesChecked + ", checkedByAPersonBefore=" + pagesSkipped
+                    + ", pagesToCheck=" + pagesToCheck.size()
+                    + (pagesToCheck.isEmpty() ? "" : ", found=[" + pagesToCheck.stream().limit(MAX_PAGES_NAMED)
+                            .map(f -> "p" + f.location().pageNumber() + ":" + f.detectorSource().version()
+                                    .replace(',', '+'))
+                            .collect(Collectors.joining(" ")) + "]")
+                    + ", readAgain=" + pagesReread
+                    + (leftOnCheckedPages.isEmpty() ? "" : ", leftOnCheckedPages=[" + leftOnCheckedPages.stream()
+                            .sorted().limit(MAX_PAGES_NAMED).map(p -> "p" + p).collect(Collectors.joining(" ")) + "]");
+        }
+    }
+
+    /** The kinds a page was sent to a person for; null when the final check did not send it. */
+    public static List<String> kindsOf(Finding finding) {
+        if (finding.entityType() != EntityType.UNREAD_PAGE || finding.detectorSource() == null
+                || !SOURCE.equals(finding.detectorSource().detectorName())) return null;
+        return List.of(finding.detectorSource().version().split(","));
+    }
+
+    /**
+     * As before task 0119: the pages a person checked are those of a dismissed page check; on the finished file.
+     *
+     * @param dismissed    what a person decided to keep visible, and the pages a person checked
+     * @param keptByPerson the text of those that have one; in memory only
+     */
+    public Result run(TenantId tenantId, DocumentId documentId, TenantRedactionPolicy policy,
+                      SecondCheck.Finished finished, List<RedactionTarget> targets, List<Finding> dismissed,
+                      List<String> keptByPerson) {
+        Set<Integer> checked = dismissed.stream()
+                .filter(f -> f.entityType() == EntityType.UNREAD_PAGE && !f.location().hasBoundingBox()
+                        && !NotPlacedPageCheck.is(f))
+                .map(f -> f.location().pageNumber()).collect(Collectors.toSet());
+        return run(tenantId, documentId, policy, finished, targets, dismissed, keptByPerson, checked, List.of(),
+                Moment.BEFORE_KEEPING, null);
+    }
+
+    /**
+     * Task 0119 (owner, 2026-11-28): (a) the quick search of every page's stored text, always; (b) where the entity has
+     * it on (default), OCR and the vision model read again the picture pages no person looked at in this case; (c) the
+     * pages a person finished are never read again. A value the quick search still finds on a page a person finished
+     * is our defect: the page is named in {@link Result#leftOnCheckedPages()}; task 0131 (owner): it also goes back to a
+     * person in {@link Result#pagesToCheck()} instead of the document stopping.
+     *
+     * @param seenByAPerson the pages a person finished in this case (before review: also the pages a person will see)
+     * @param waiting       before review: the findings still waiting for a person (an unlocated one is no hit again)
+     * @param readings      the vision readings of this file, shared with the second check; null: none shared
+     */
+    public Result run(TenantId tenantId, DocumentId documentId, TenantRedactionPolicy policy,
+                      SecondCheck.Finished finished, List<RedactionTarget> targets, List<Finding> dismissed,
+                      List<String> keptByPerson, Set<Integer> seenByAPerson, List<Finding> waiting, Moment moment,
+                      Map<Integer, com.securedoc.platform.domain.vision.VisionPageResult> readings) {
+        // Task 0181: in the development debug trace, the final check's steps and pictures are its own.
+        String phaseBefore = DebugTrace.phase("finalCheck");
+        try {
+            return checked(tenantId, documentId, policy, finished, targets, dismissed, keptByPerson, seenByAPerson,
+                    waiting, moment, readings);
+        } finally {
+            DebugTrace.phase(phaseBefore);
+        }
+    }
+
+    private Result checked(TenantId tenantId, DocumentId documentId, TenantRedactionPolicy policy,
+                           SecondCheck.Finished finished, List<RedactionTarget> targets, List<Finding> dismissed,
+                           List<String> keptByPerson, Set<Integer> seenByAPerson, List<Finding> waiting, Moment moment,
+                           Map<Integer, com.securedoc.platform.domain.vision.VisionPageResult> readings) {
+        long started = System.nanoTime();
+        List<TextExtractionPort.PageText> stored;
+        try (InputStream in = finished.open()) {
+            stored = extraction.extractTextLayer(in, "application/pdf").pages();
+        } catch (IOException e) {
+            throw new IllegalStateException("The finished file could not be read for the final check");
+        }
+        if (DebugTrace.on()) {
+            for (TextExtractionPort.PageText page : stored) {
+                DebugTracePages.read("reading.finishedTextLayer", page, null);
+            }
+        }
+        Set<String> kept = keptByPerson.stream().map(RedactedValues::comparable)
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+        Set<String> own = ownValuesOf(tenantId, documentId);
+
+        // (a) Every page's stored text.
+        List<Held> found = new ArrayList<>(search(stored, policy, targets, dismissed, kept, own, Reader.RULES));
+
+        // (b) Picture pages no person looked at: OCR again, and the vision model where it reads them.
+        Set<Integer> pictures = picturePages(tenantId, documentId);
+        Set<Integer> reread = new java.util.TreeSet<>();
+        if (policy.finalCheckReread()) {
+            for (TextExtractionPort.PageText page : stored) {
+                boolean picture = pictures.contains(page.pageNumber()) || page.text().strip().length() < LITTLE_TEXT;
+                if (picture && !seenByAPerson.contains(page.pageNumber())) reread.add(page.pageNumber());
+            }
+        }
+        int visionPages = 0;
+        if (!reread.isEmpty()) {
+            List<TextExtractionPort.PageText> read;
+            try (InputStream in = finished.open()) {
+                // Task 0194: by OCR, never the finished page's searchable layer (the burn's own OCR: v6d-16 lost a row).
+                // Task 0218: always the standard reading; the safety net never depends on the platform's reading.
+                read = com.securedoc.platform.application.reading.ReadingScope.standard(
+                        () -> extraction.extractByOcr(in, "application/pdf", reread)).pages();
+            } catch (IOException e) {
+                throw new IllegalStateException("The finished file could not be read for the final check");
+            }
+            found.addAll(search(read, policy, targets, dismissed, kept, own, Reader.OCR_RULES));
+            boolean vision = this.vision != null && policy.vision().enabled() && !visionOffForTests.getAsBoolean();
+            // Task 0232 (design chat 5 Dec 22:33): with the Python reading on, every page read again is read with it too,
+            // and its rules hold what either reading finds left readable (a value held twice at one place is held once).
+            // Never fewer holds than the standard reading alone: its holds above stand whatever this reading says.
+            Map<Integer, TextExtractionPort.PageText> other = otherReading(finished, reread);
+            if (!other.isEmpty()) {
+                List<Held> byOther = search(new ArrayList<>(other.values()), policy, targets, dismissed, kept, own,
+                        Reader.OCR_RULES);
+                if (DebugTrace.on()) {
+                    for (Held h : byOther) {
+                        DebugTrace.record(h.page(), "otherReading.held", DebugTrace.data("kind", h.code(),
+                                "reason", h.reason()));
+                    }
+                }
+                found.addAll(byOther);
+            }
+            for (TextExtractionPort.PageText page : read) {
+                if (!vision || !pictures.contains(page.pageNumber())) continue;
+                visionPages++;
+                TextExtractionPort.PageText otherWords = other.get(page.pageNumber());
+                List<SecondCheck.Seen> seen = readFinishedPage(page, otherWords, policy, finished, targets, dismissed,
+                        readings, own);
+                // The model now and then gives an answer that can't be used (seen on handwritten pages); asked once more.
+                if (onlyUnread(seen)) {
+                    seen = readFinishedPage(page, otherWords, policy, finished, targets, dismissed, null, own);
+                }
+                for (SecondCheck.Seen item : seen) {
+                    // Task 0210: a page check keeps its cause (READ_IN_PART, ITEMS_NOT_PLACED, ...) for the log and finding.
+                    found.add(item.type() == null || item.box() == null
+                            ? new Held(page.pageNumber(), null, item.code(), null, item.reason(), null, Reader.VISION,
+                                    false)
+                            : new Held(page.pageNumber(), item.type(), item.code(), item.box(),
+                                    item.reason() == null ? FindingPlacement.LEFT_READABLE : item.reason(),
+                                    item.labelWords(), Reader.VISION, false));
+                }
+            }
+        }
+
+        List<Finding> toCheck = new ArrayList<>();
+        Set<Integer> leftOnChecked = new java.util.TreeSet<>();
+        Map<Reader, Integer> byReader = new java.util.EnumMap<>(Reader.class);
+        int[] wideHeld = {0};
+        Map<Integer, List<Held>> byPage = once(found).stream()
+                .collect(Collectors.groupingBy(Held::page, TreeMap::new, Collectors.toList()));
+        byPage.forEach((page, values) -> {
+            // The kinds a person was shown on a page check of this page and let stand are kept, as a dismissed value.
+            Set<String> letStand = new java.util.HashSet<>();
+            dismissed.stream().filter(f -> f.location().pageNumber() == page && !f.location().hasBoundingBox())
+                    .map(f -> kindsOf(f) != null ? kindsOf(f) : SecondCheck.kindsOf(f)).filter(Objects::nonNull)
+                    .forEach(letStand::addAll);
+            // Task 0225 (ii): a dismissed "not placed" page check (detection's too) lets its own cause stand on a re-read.
+            if (dismissed.stream().anyMatch(f -> f.location().pageNumber() == page && NotPlacedPageCheck.is(f))) {
+                letStand.add(SecondCheck.UNREAD_CODE);
+            }
+            List<Held> left = new ArrayList<>(values.stream().filter(h -> !letStand.contains(h.code())).toList());
+            if (moment == Moment.BEFORE_REVIEW) {
+                // A value a waiting finding has no place for yet is shown with that finding already; one at the place
+                // of a waiting finding of its kind is that finding.
+                Set<String> shown = waiting.stream().filter(f -> f.location().pageNumber() == page
+                                && !f.location().hasBoundingBox())
+                        .map(f -> CODES.get(f.entityType())).filter(Objects::nonNull).collect(Collectors.toSet());
+                left.removeIf(h -> shown.contains(h.code()) || (h.box() != null && waiting.stream().anyMatch(f ->
+                        f.entityType() == h.type() && f.location().pageNumber() == page && f.location().hasBoundingBox()
+                                && overlap(f.location().boundingBox(), h.box()) >= SAME_PLACE)));
+            } else if (!left.isEmpty() && seenByAPerson.contains(page)) {
+                // Task 0131 (owner): still our defect and named as such, but the page goes back to a person instead of
+                // the whole document failing (was LV-RED-002).
+                leftOnChecked.add(page);
+            }
+            if (left.isEmpty()) return;
+            // Task 0165 (DET-22): a value with a place is held as itself: its kind, its box and the reason a person
+            // decides. Without a place (no word positions, a page the model could not read) the page is held.
+            Set<String> unplaced = new LinkedHashSet<>();
+            String[] cause = {null};
+            for (Held h : left) {
+                if (h.wide()) wideHeld[0]++;
+                else byReader.merge(h.reader(), 1, Integer::sum);
+                if (DebugTrace.on()) {
+                    DebugTrace.record(page, "held", DebugTrace.data("kind", h.code(), "reason", h.reason(),
+                            "reader", h.logged(), "labelWords", h.labelWords(), "moment", String.valueOf(moment),
+                            "box", h.box() == null ? null : List.of(h.box().left(), h.box().top(), h.box().width(),
+                                    h.box().height())));
+                    if (h.box() != null) {
+                        DebugTrace.box(page, "final-check", h.code() + " " + h.reason(), h.box().left(), h.box().top(),
+                                h.box().width(), h.box().height());
+                    }
+                }
+                // Codes only, never a value.
+                log.warn("FINAL_CHECK_HELD document={} moment={} page={} kind={} reason={} reader={} place={}",
+                        documentId, moment, page, h.code(), h.reason(), h.logged(), h.box() == null ? "PAGE" : "BOX");
+                if (h.box() == null) {
+                    unplaced.add(h.code());
+                    if (cause[0] == null) cause[0] = h.reason();
+                }
+                else toCheck.add(heldValue(tenantId, documentId, h));
+            }
+            if (!unplaced.isEmpty()) {
+                Finding pageCheck = Finding.create(tenantId, documentId, EntityType.UNREAD_PAGE,
+                        FindingLocation.unlocated(page), Confidence.of(0.0), new DetectorSource(SOURCE, inOrder(unplaced)),
+                        FindingOrigin.of(DetectionPath.PAGE_CHECK, List.of()));
+                // Task 0210 (design chat 14:10): the page check names its cause for the person, as detection's do.
+                if (cause[0] != null) {
+                    pageCheck.applyPlacement(FindingPlacement.forPerson(FindingPlacement.Reader.PAGE_CHECK,
+                            FindingPlacement.Method.CHECK, FindingPlacement.How.PAGE, cause[0]));
+                }
+                toCheck.add(pageCheck);
+            }
+        });
+        int skipped = (int) stored.stream().filter(p -> seenByAPerson.contains(p.pageNumber())).count();
+        if (DebugTrace.on()) {
+            for (TextExtractionPort.PageText page : stored) {
+                DebugTrace.record(page.pageNumber(), "result", DebugTrace.data("moment", String.valueOf(moment),
+                        "held", byPage.getOrDefault(page.pageNumber(), List.of()).size(),
+                        "readAgain", reread.contains(page.pageNumber()),
+                        "checkedByAPerson", seenByAPerson.contains(page.pageNumber())));
+            }
+        }
+        // Counts only.
+        log.info("FINAL_CHECK_COMPLETED document={} moment={} pages={} checkedByAPerson={} readAgain={} visionPages={} "
+                        + "pagesToCheck={} heldByRules={} heldByOcrRules={} heldByVision={} heldByWide={} "
+                        + "leftOnCheckedPages={} durationMs={}", documentId, moment, stored.size(), skipped, reread.size(),
+                visionPages, toCheck.size(), byReader.getOrDefault(Reader.RULES, 0),
+                byReader.getOrDefault(Reader.OCR_RULES, 0), byReader.getOrDefault(Reader.VISION, 0), wideHeld[0],
+                leftOnChecked.size(),
+                (System.nanoTime() - started) / 1_000_000L);
+        // Task 0316: read again, and nothing held on the page by any reader (the strictest sense of clean).
+        Set<Integer> readClean = new java.util.TreeSet<>(reread);
+        readClean.removeAll(byPage.keySet());
+        return new Result(stored.size(), skipped, toCheck, leftOnChecked, reread.size(), readClean);
+    }
+
+    /**
+     * Task 0316: a SHA-256 of each named page's image (as the vision reading sees it) in the file; a page that cannot be
+     * drawn has none, and so counts as changed (read again). Never the page's text or a value.
+     */
+    public Map<Integer, String> imageFingerprints(SecondCheck.Finished file, Set<Integer> pages) {
+        Map<Integer, String> out = new TreeMap<>();
+        if (images == null || pages == null) return out;
+        for (int page : pages) {
+            try (InputStream in = file.open()) {
+                byte[] png = images.render(in, page, com.securedoc.platform.application.port.out.VisionModelPort
+                        .IMAGE_LONG_SIDE).png();
+                java.security.MessageDigest sha = java.security.MessageDigest.getInstance("SHA-256");
+                out.put(page, java.util.HexFormat.of().formatHex(sha.digest(png)));
+            } catch (IOException | RuntimeException | java.security.NoSuchAlgorithmException notDrawn) {
+                // Fail closed: no fingerprint, the page is read again.
+            }
+        }
+        return out;
+    }
+
+    /** Task 0165 (item 3): which reader of the finished file raised an alarm; logged as a code. */
+    public enum Reader { RULES, OCR_RULES, VISION }
+
+    /**
+     * Task 0165: one value still readable. {@code type} null: a page the vision model could not read. {@code box} null:
+     * no place known. {@code reason}: why a person decides (the rule's code, or {@code LEFT_READABLE}). No value text.
+     */
+    private record Held(int page, EntityType type, String code, BoundingBox box, String reason, String labelWords,
+                        Reader reader, boolean wide) {
+        /** Task 0180: the reader as logged; the wide net's holds log {@value #WIDE_READER}, so its cost is counted apart. */
+        String logged() {
+            return wide ? WIDE_READER : reader.name();
+        }
+    }
+
+    /** Task 0180: how the wide net's holds are logged. */
+    static final String WIDE_READER = "final-check-wide";
+
+    /**
+     * A value two readers found at one place is held once, as the first reader found it. Task 0180: the wide net comes
+     * last, so a value another reader holds (the rules, or 0176's vision reading of a last four) is held as that reader
+     * found it, and the wide net counts only what no other reader holds.
+     */
+    private static List<Held> once(List<Held> found) {
+        List<Held> out = new ArrayList<>();
+        List<Held> ordered = new ArrayList<>(found);
+        ordered.sort(Comparator.comparing(Held::wide));
+        for (Held h : ordered) {
+            boolean known = out.stream().anyMatch(o -> o.page() == h.page() && Objects.equals(o.code(), h.code())
+                    && o.type() == h.type()
+                    && (o.box() == null || h.box() == null ? o.box() == h.box() : overlap(o.box(), h.box()) >= SAME_PLACE));
+            if (!known) out.add(h);
+        }
+        return out;
+    }
+
+    /**
+     * Task 0165 (DET-22): a value left readable, as a finding of its kind with its box and no text span (so the redaction
+     * verification never reads a value for it). It waits for a person: confirmed, it is covered on the next redaction;
+     * dismissed, it is kept, as any value a person keeps.
+     */
+    private static Finding heldValue(TenantId tenantId, DocumentId documentId, Held h) {
+        Finding finding = Finding.create(tenantId, documentId, h.type(), FindingLocation.withBounds(h.page(), 0, 0,
+                        h.box()), Confidence.of(0.0), new DetectorSource(SOURCE, h.code()),
+                FindingOrigin.of(DetectionPath.PAGE_CHECK, List.of()));
+        boolean model = h.reader() == Reader.VISION;
+        finding.applyPlacement(FindingPlacement.forPerson(
+                model ? FindingPlacement.Reader.VISION : h.reader() == Reader.OCR_RULES ? FindingPlacement.Reader.OCR
+                        : FindingPlacement.Reader.PDF_TEXT,
+                model ? FindingPlacement.Method.AI_MODEL : FindingPlacement.Method.PATTERN,
+                model ? FindingPlacement.How.MODEL_BOX : FindingPlacement.How.READER_WORDS, h.reason())
+                .decided(null, h.labelWords()));
+        return finding;
+    }
+
+    /** Task 0147: the kinds a case's own number can be taken for (as in detection). */
+    private static final Set<EntityType> ID_LIKE = java.util.EnumSet.of(EntityType.BANK_ACCOUNT_NUMBER,
+            EntityType.BANK_ROUTING_NUMBER, EntityType.DRIVERS_LICENSE_NUMBER, EntityType.PASSPORT_NUMBER, EntityType.SSN,
+            EntityType.ITIN, EntityType.NATIONAL_ID_NUMBER); // ITIN: task 0165, as in detection since task 0163 (audit bug 4)
+
+    /** Less than this much stored text: the page is a picture in the finished file (a redacted page is one). */
+    private static final int LITTLE_TEXT = 20;
+
+    /**
+     * The rule reader on these pages, less what is kept on purpose. Task 0165 (E5, D9): the reader decides with 0162's
+     * own-label rule (it returns only values to cover or for a person, with the reason); nothing here decides by a
+     * number or a second shape gate (which dropped written-out dates, MRZ dates and labelled last fours, 0160 F6-F8).
+     */
+    private List<Held> search(List<TextExtractionPort.PageText> pages, TenantRedactionPolicy policy,
+                              List<RedactionTarget> targets, List<Finding> dismissed, Set<String> kept, Set<String> own,
+                              Reader reader) {
+        Map<Integer, List<int[]>> ownPlaces = new java.util.HashMap<>();
+        Map<Integer, TextExtractionPort.PageText> byNumber = new LinkedHashMap<>();
+        List<SensitiveDataDetectionPort.PageInput> inputs = new ArrayList<>();
+        for (TextExtractionPort.PageText page : pages) {
+            byNumber.put(page.pageNumber(), page);
+            if (!page.text().isBlank()) {
+                // The words' places, so a label above or a column header counts as it does on the original (D4).
+                inputs.add(new SensitiveDataDetectionPort.PageInput(page.pageNumber(), page.text(),
+                        page.spans() == null ? List.of() : page.spans()));
+            }
+        }
+        Set<EntityType> searched = java.util.EnumSet.noneOf(EntityType.class);
+        searched.addAll(policy.enabledEntityTypes());
+        searched.addAll(RedactionCatalog.lockedKinds());
+
+        List<Held> held = new ArrayList<>();
+        List<SensitiveDataDetectionPort.DetectedEntity> found = inputs.isEmpty() ? List.of()
+                : patterns.detect(inputs).entities();
+        for (SensitiveDataDetectionPort.DetectedEntity hit : found) {
+            EntityType type = type(hit.entityType());
+            if (type == null || !searched.contains(type) || !CODES.containsKey(type)) continue;
+            // E4: a labelled last four is a value only where the entity treats it as one (as in detection).
+            if (!policy.maskSsnLastFour()
+                    && SensitiveDataDetectionPort.SSN_LAST_FOUR_DETECTOR.equals(hit.detectorName())) continue;
+            TextExtractionPort.PageText page = byNumber.get(hit.pageNumber());
+            if (page == null || hit.startOffset() < 0 || hit.endOffset() > page.text().length()) continue;
+            String value = page.text().substring(hit.startOffset(), hit.endOffset());
+            // Task 0147 (D14, D15): the case's own number, wherever OCR put it, is not a value left behind.
+            if (ID_LIKE.contains(type) && !own.isEmpty() && com.securedoc.platform.application.detection.service
+                    .CaseValuePlaces.overlaps(ownPlaces.computeIfAbsent(hit.pageNumber(), n -> com.securedoc.platform
+                            .application.detection.service.CaseValuePlaces.in(page.text(), own)),
+                            hit.startOffset(), hit.endOffset())) continue;
+            String compared = RedactedValues.comparable(value);
+            if (kept.contains(compared) || targets.stream().anyMatch(t -> t.kept() != null && t.kept().are(compared))) {
+                continue;
+            }
+            Optional<BoundingBox> box = FindingLocationMapper.resolveBoundingBox(page, hit.startOffset(), hit.endOffset(),
+                    hit.detectorName());
+            if (box.isPresent() && keptByAPerson(dismissed, hit.pageNumber(), type, box.get())) continue;
+            held.add(new Held(hit.pageNumber(), type, CODES.get(type), box.orElse(null),
+                    hit.reasonCode() == null ? FindingPlacement.LEFT_READABLE : hit.reasonCode(), hit.labelWords(),
+                    reader, false));
+        }
+        // Task 0180: the wide net for SSNs and card numbers, after the rules (a value both find is held once, as the
+        // rules found it), with the same exceptions: the case's own numbers, values a person kept.
+        Set<EntityType> enabled = policy.enabledEntityTypes();
+        boolean ssn = enabled.contains(EntityType.SSN);
+        boolean card = enabled.contains(EntityType.CREDIT_CARD_NUMBER);
+        java.time.LocalDate today = java.time.LocalDate.now(java.time.ZoneOffset.UTC);
+        for (TextExtractionPort.PageText page : byNumber.values()) {
+            for (WideNet.Hit hit : WideNet.find(page, ssn, ssn && policy.maskSsnLastFour(), card,
+                    enabled.contains(EntityType.ITIN), today)) {
+                String value = page.text().substring(hit.start(), hit.end());
+                if (!own.isEmpty() && com.securedoc.platform.application.detection.service.CaseValuePlaces.overlaps(
+                        ownPlaces.computeIfAbsent(page.pageNumber(), n -> com.securedoc.platform.application.detection
+                                .service.CaseValuePlaces.in(page.text(), own)), hit.start(), hit.end())) continue;
+                String compared = RedactedValues.comparable(value);
+                if (kept.contains(compared) || targets.stream().anyMatch(t -> t.kept() != null && t.kept().are(compared))) {
+                    continue;
+                }
+                Optional<BoundingBox> box = FindingLocationMapper.resolveBoundingBox(page, hit.start(), hit.end(), SOURCE);
+                if (box.isPresent() && keptByAPerson(dismissed, page.pageNumber(), hit.type(), box.get())) continue;
+                held.add(new Held(page.pageNumber(), hit.type(), CODES.get(hit.type()), box.orElse(null),
+                        FindingPlacement.SHAPE_NEAR_KIND_WORD, hit.word(), reader, true));
+            }
+        }
+        return held;
+    }
+
+    private static boolean keptByAPerson(List<Finding> dismissed, int page, EntityType type, BoundingBox box) {
+        return dismissed.stream().anyMatch(f -> f.entityType() == type && f.location().pageNumber() == page
+                && f.location().hasBoundingBox() && overlap(f.location().boundingBox(), box) >= SAME_PLACE);
+    }
+
+    /** The shared area as a share of the smaller box. */
+    private static double overlap(BoundingBox a, BoundingBox b) {
+        double w = Math.min(a.left() + a.width(), b.left() + b.width()) - Math.max(a.left(), b.left());
+        double h = Math.min(a.top() + a.height(), b.top() + b.height()) - Math.max(a.top(), b.top());
+        if (w <= 0 || h <= 0) return 0;
+        return w * h / Math.min(a.width() * a.height(), b.width() * b.height());
+    }
+
+    private static EntityType type(String name) {
+        try {
+            return EntityType.valueOf(name);
+        } catch (IllegalArgumentException | NullPointerException unknown) {
+            return null;
+        }
+    }
+
+    private static String inOrder(Set<String> found) {
+        List<String> ordered = allKindCodes();
+        ordered.retainAll(found);
+        // Task 0150: stored as the finding's detector version; cut to fit with a mark rather than fail.
+        return com.securedoc.platform.domain.finding.DetectorSource.fitted(String.join(",", ordered));
+    }
+
+    /** Task 0150: every kind code the final check can name, in order (its longest detector version names them all). */
+    public static List<String> allKindCodes() {
+        List<String> ordered = new ArrayList<>(new LinkedHashSet<>(CODES.values()));
+        // Task 0103: what the vision model can name beyond the patterns, and a page it could not read.
+        ordered.add("FACE");
+        ordered.add(SecondCheck.UNREAD_CODE);
+        return ordered;
+    }
+
+    /** Task 0150: the detector version for these kind codes, as a final-check finding stores it. */
+    public static String versionFor(Set<String> found) {
+        return inOrder(found);
+    }
+
+    /** Every catalog kind with a pattern; several ID kinds share one name, as in the second check. */
+    private static Map<EntityType, String> codes() {
+        Map<EntityType, String> codes = new LinkedHashMap<>();
+        codes.put(EntityType.SSN, "SSN");
+        codes.put(EntityType.DATE_OF_BIRTH, "DOB");
+        codes.put(EntityType.CREDIT_CARD_NUMBER, "CARD");
+        codes.put(EntityType.CVV, "CVV");
+        codes.put(EntityType.PIN, "PIN");
+        codes.put(EntityType.CREDIT_SCORE, "SCORE");
+        codes.put(EntityType.BANK_ACCOUNT_NUMBER, "ACCOUNT");
+        codes.put(EntityType.BANK_ROUTING_NUMBER, "ROUTING");
+        codes.put(EntityType.ITIN, "ID");
+        codes.put(EntityType.EIN, "ID");
+        codes.put(EntityType.DRIVERS_LICENSE_NUMBER, "ID");
+        codes.put(EntityType.PASSPORT_NUMBER, "ID");
+        codes.put(EntityType.NATIONAL_ID_NUMBER, "ID");
+        return codes;
+    }
+}

@@ -12,4 +12,8 @@ public interface SpringDataProcessingIncidentRepository extends JpaRepository<Pr
     Optional<ProcessingIncidentEntity> findFirstByTenantIdAndPackageIdOrderByLastObservedAtDesc(UUID tenantId, UUID packageId);
     List<ProcessingIncidentEntity> findTop50ByTenantIdAndPackageIdOrderByLastObservedAtDesc(UUID tenantId, UUID packageId);
     List<ProcessingIncidentEntity> findTop100ByTenantIdOrderByLastObservedAtDesc(UUID tenantId);
+
+    /** Task 0297: one entity's incidents of one reason code since a time, oldest first (the caller cuts the list). */
+    List<ProcessingIncidentEntity> findTop1001ByTenantIdAndReasonCodeAndLastObservedAtGreaterThanEqualOrderByLastObservedAtAsc(
+            UUID tenantId, String reasonCode, java.time.Instant since);
 }

@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.27.xsd">
+
+    <!--
+        Task 0308 (R11, design chat 9 Dec 2026 12:32, Q1 schema yes, expand only): migration by pulling a work list. An
+        entity's IT Administrator uploads a list of contracts; LexaVault fetches each contract's documents from a migration
+        source, slowly, and keeps every row's state so the list survives any stop and ends with a reconciliation.
+
+        Included right after 110 in the master changelog (110 marks sources as migration ones), not at its end, so the
+        roll-back tests that count change sets from the end need no new count.
+    -->
+    <changeSet id="115-01-migration-lists" author="lexavault">
+        <createTable tableName="migration_lists"
+                     remarks="A work list an entity's IT Administrator uploaded for a migration source (task 0308): which contracts to fetch from the old system, how fast and when, and where the list stands. The rows are in migration_list_items.">
+            <column name="id" type="UUID" remarks="Unique id of the list.">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="tenant_id" type="UUID" remarks="The entity (tenant) the list belongs to; only rows for this entity are fetched.">
+                <constraints nullable="false" foreignKeyName="fk_migration_lists_tenant"
+                             referencedTableName="tenants" referencedColumnNames="id"/>
+            </column>
+            <column name="connection_id" type="UUID" remarks="The migration source (integration_connections.id, a polling source marked MIGRATION) the contracts are fetched from.">
+                <constraints nullable="false" foreignKeyName="fk_migration_lists_connection"
+                             referencedTableName="integration_connections" referencedColumnNames="id" deleteCascade="true"/>
+            </column>
+            <column name="name" type="VARCHAR(200)" remarks="The list's name as the admin gave it (by default the uploaded file's name).">
+                <constraints nullable="false"/>
+            </column>
+            <column name="state" type="VARCHAR(20)" remarks="RUNNING (rows are fetched inside the window), PAUSED (nothing is fetched until resumed), CANCELLED (stopped for good; rows not reached stay WAITING) or DONE (every row has a final state).">
+                <constraints nullable="false"/>
+            </column>
+            <column name="at_a_time" type="INT" defaultValueNumeric="2" remarks="At most this many contracts fetched at once (1 to 10; 2 by default). Halved down to 1 while the source is busy or slow, and grown back by one after 20 quick answers.">
+                <constraints nullable="false"/>
+            </column>
+            <column name="window_start" type="VARCHAR(5)" defaultValue="20:00" remarks="Start of the daily window in which contracts are fetched, HH:MM in the entity's time zone (20:00 by default). The same start and end mean all day.">
+                <constraints nullable="false"/>
+            </column>
+            <column name="window_end" type="VARCHAR(5)" defaultValue="06:00" remarks="End of the daily window, HH:MM in the entity's time zone (06:00 by default); a window may run past midnight.">
+                <constraints nullable="false"/>
+            </column>
+            <column name="slow_seconds" type="INT" defaultValueNumeric="10" remarks="An answer from the source slower than this many seconds counts as slow and halves at_a_time (10 by default).">
+                <constraints nullable="false"/>
+            </column>
+            <column name="force_refetch" type="BOOLEAN" defaultValueBoolean="false" remarks="True when the admin ticked 'Fetch again even if migrated' on upload (audited): a contract that already has a migration case is fetched again instead of skipped.">
+                <constraints nullable="false"/>
+            </column>
+            <column name="duplicate_rows" type="INT" defaultValueNumeric="0" remarks="Rows of the uploaded file that repeated a contract number already in the list; kept once and counted here.">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_by" type="UUID" remarks="The person (actor id) who uploaded the list.">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_at" type="TIMESTAMP WITH TIME ZONE" remarks="When the list was uploaded.">
+                <constraints nullable="false"/>
+            </column>
+            <column name="updated_at" type="TIMESTAMP WITH TIME ZONE" remarks="When the list's state or settings last changed.">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <sql>ALTER TABLE migration_lists ADD CONSTRAINT ck_migration_lists_state CHECK (state IN ('RUNNING', 'PAUSED', 'CANCELLED', 'DONE'))</sql>
+        <sql>ALTER TABLE migration_lists ADD CONSTRAINT ck_migration_lists_at_a_time CHECK (at_a_time BETWEEN 1 AND 10)</sql>
+        <sql>ALTER TABLE migration_lists ADD CONSTRAINT ck_migration_lists_slow_seconds CHECK (slow_seconds BETWEEN 1 AND 300)</sql>
+        <createIndex tableName="migration_lists" indexName="idx_migration_lists_tenant">
+            <column name="tenant_id"/>
+            <column name="created_at"/>
+        </createIndex>
+        <createIndex tableName="migration_lists" indexName="idx_migration_lists_connection">
+            <column name="connection_id"/>
+        </createIndex>
+        <rollback>
+            <dropTable tableName="migration_lists"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="115-02-migration-list-items" author="lexavault">
+        <createTable tableName="migration_list_items"
+                     remarks="One row of a migration work list (task 0308): a contract to fetch, with where it stands and why. Every row ends fetched, not found, skipped, refused or failed, each with a reason, so the list reconciles.">
+            <column name="id" type="UUID" remarks="Unique id of the row; logs name a row by this id, never by its contract number.">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="list_id" type="UUID" remarks="The list (migration_lists.id) the row belongs to.">
+                <constraints nullable="false" foreignKeyName="fk_migration_list_items_list"
+                             referencedTableName="migration_lists" referencedColumnNames="id" deleteCascade="true"/>
+            </column>
+            <column name="tenant_id" type="UUID" remarks="The entity (tenant) the list belongs to.">
+                <constraints nullable="false"/>
+            </column>
+            <column name="row_number" type="INT" remarks="The row's place in the uploaded file (1 first, the header row not counted).">
+                <constraints nullable="false"/>
+            </column>
+            <column name="contract_number" type="VARCHAR(200)" remarks="The contract number as the admin uploaded it: a business identifier, shown to the entity's IT only and never written to a log. Empty for a row without one (refused)."/>
+            <column name="state" type="VARCHAR(20)" remarks="WAITING (to be fetched, also after a failure until its next try), FETCHING (claimed by a worker until lease_until), FETCHED (its case was made or joined), NOT_FOUND (the source has no such contract), SKIPPED (already migrated), REFUSED (a row for another entity or without a contract number) or FAILED (still failing after its last try).">
+                <constraints nullable="false"/>
+            </column>
+            <column name="lv_code" type="VARCHAR(20)" remarks="The reason for the row's state as an LV code (for example LV-INT-046 not found, LV-INT-048 already migrated); empty while waiting and for a fetched row."/>
+            <column name="package_id" type="UUID" remarks="The case (document_packages.id) the contract's documents went into, once fetched; also the case found when the row was skipped as already migrated."/>
+            <column name="attempts" type="INT" defaultValueNumeric="0" remarks="How many times the fetch failed (a busy answer from the source is not counted). Tried again after 5 minutes, 15 minutes and 1 hour, then FAILED.">
+                <constraints nullable="false"/>
+            </column>
+            <column name="next_attempt_at" type="TIMESTAMP WITH TIME ZONE" remarks="A waiting row is not fetched before this time (after a failure or a busy answer); empty when it may be fetched now."/>
+            <column name="lease_until" type="TIMESTAMP WITH TIME ZONE" remarks="While FETCHING: the worker's claim runs out at this time; a row still FETCHING after it (a stop) goes back to WAITING."/>
+            <column name="updated_at" type="TIMESTAMP WITH TIME ZONE" remarks="When the row last changed.">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addUniqueConstraint tableName="migration_list_items" columnNames="list_id, contract_number"
+                             constraintName="uq_migration_list_items_contract"/>
+        <sql>ALTER TABLE migration_list_items ADD CONSTRAINT ck_migration_list_items_state CHECK (state IN ('WAITING', 'FETCHING', 'FETCHED', 'NOT_FOUND', 'SKIPPED', 'REFUSED', 'FAILED'))</sql>
+        <createIndex tableName="migration_list_items" indexName="idx_migration_list_items_claim">
+            <column name="list_id"/>
+            <column name="state"/>
+            <column name="row_number"/>
+        </createIndex>
+        <createIndex tableName="migration_list_items" indexName="idx_migration_list_items_contract">
+            <column name="tenant_id"/>
+            <column name="contract_number"/>
+        </createIndex>
+        <rollback>
+            <dropTable tableName="migration_list_items"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

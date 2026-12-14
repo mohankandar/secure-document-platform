@@ -1,13 +1,15 @@
 package com.securedoc.platform.infrastructure.persistence.mapper;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import com.securedoc.platform.domain.document.Document;
 import com.securedoc.platform.domain.document.DocumentPackage;
 import com.securedoc.platform.domain.document.PackageMetadata;
 import com.securedoc.platform.domain.document.PackageStatus;
 import com.securedoc.platform.domain.document.PackageType;
+import com.securedoc.platform.domain.document.SensitivityLevel;
 import com.securedoc.platform.domain.identity.ActorId;
 import com.securedoc.platform.domain.identity.BusinessRecordId;
 import com.securedoc.platform.domain.identity.PackageId;
@@ -19,7 +21,7 @@ import java.util.Map;
 
 public final class DocumentPackageMapper {
 
-    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
+    private static final ObjectMapper OBJECT_MAPPER = JsonMapper.builderWithJackson2Defaults().build();
 
     private DocumentPackageMapper() {
     }
@@ -39,7 +41,9 @@ public final class DocumentPackageMapper {
                 PackageStatus.valueOf(entity.getStatus()),
                 metadata,
                 documents,
-                entity.getUpdatedAt()
+                entity.getUpdatedAt(),
+                SensitivityLevel.valueOf(entity.getSensitivityLevel()),
+                com.securedoc.platform.domain.intake.IntakeType.fromStored(entity.getIntakeType())
         );
     }
 
@@ -53,6 +57,8 @@ public final class DocumentPackageMapper {
         entity.setSourceReference(pkg.sourceReference().orElse(null));
         entity.setStatus(pkg.status().name());
         entity.setMetadataJson(serializeMetadata(pkg.metadata()));
+        entity.setSensitivityLevel(pkg.sensitivityLevel().name());
+        entity.setIntakeType(pkg.intakeType().name());
         entity.setCreatedBy(pkg.submittedBy().value());
         entity.setCreatedAt(pkg.createdAt());
         entity.setUpdatedAt(pkg.updatedAt());
@@ -79,7 +85,7 @@ public final class DocumentPackageMapper {
         try {
             Map<String, String> map = OBJECT_MAPPER.readValue(json, new TypeReference<>() {});
             return PackageMetadata.of(map);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             return PackageMetadata.empty();
         }
     }
@@ -90,7 +96,7 @@ public final class DocumentPackageMapper {
         }
         try {
             return OBJECT_MAPPER.writeValueAsString(metadata.asMap());
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             return null;
         }
     }

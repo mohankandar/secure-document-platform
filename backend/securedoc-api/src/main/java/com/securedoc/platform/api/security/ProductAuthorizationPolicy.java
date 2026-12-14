@@ -11,16 +11,19 @@ import java.util.Set;
 @Component
 public class ProductAuthorizationPolicy {
 
+    /** Task 0028: EXPORT_RESEND, the Processor resends exports waiting for a person (the Supervisor has it from here). */
     private static final EnumSet<UserCapability> DOCUMENT_PROCESSOR_CAPABILITIES = EnumSet.of(
             UserCapability.DASHBOARD_ACCESS,
             UserCapability.DOCUMENT_INTAKE,
+            UserCapability.CASE_FIELD_SENSITIVE_VIEW,
             UserCapability.MANUAL_REVIEW,
             UserCapability.FINDING_DECISION,
             UserCapability.REDACTION_ADJUST,
             UserCapability.REVIEW_SUBMIT,
-            UserCapability.PACKAGE_APPROVE_DELIVERY);
+            UserCapability.EXPORT_RESEND);
 
     private static final EnumSet<UserCapability> DOCUMENT_SUPERVISOR_CAPABILITIES = EnumSet.of(
+            UserCapability.PACKAGE_APPROVE_DELIVERY,
             UserCapability.PACKAGE_REPROCESS,
             UserCapability.PACKAGE_REMOVE_FROM_DASHBOARD);
 
@@ -34,25 +37,21 @@ public class ProductAuthorizationPolicy {
         for (String role : roles) {
             if (role == null) continue;
             switch (role.trim().toUpperCase()) {
-                case "ADMIN" -> capabilities.addAll(EnumSet.allOf(UserCapability.class));
                 case "DOCUMENT_PROCESSOR" -> capabilities.addAll(DOCUMENT_PROCESSOR_CAPABILITIES);
                 case "DOCUMENT_SUPERVISOR" -> {
                     capabilities.addAll(DOCUMENT_PROCESSOR_CAPABILITIES);
                     capabilities.addAll(DOCUMENT_SUPERVISOR_CAPABILITIES);
                 }
                 case "BUSINESS_ADMIN" -> {
-                    capabilities.addAll(DOCUMENT_PROCESSOR_CAPABILITIES);
-                    capabilities.addAll(DOCUMENT_SUPERVISOR_CAPABILITIES);
                     capabilities.addAll(REPORT_READ_CAPABILITIES);
                     capabilities.add(UserCapability.REPORT_EXPORT);
+                    capabilities.add(UserCapability.COMPLIANCE_REPORT_SUMMARY);
+                    capabilities.add(UserCapability.REDACTION_RECORD_VIEW);
                     capabilities.add(UserCapability.TENANT_POLICY_MANAGE);
                     capabilities.add(UserCapability.TENANT_IDENTIFIER_MANAGE);
                 }
                 case "REPORT_VIEWER" -> capabilities.add(UserCapability.REPORT_EXECUTIVE_VIEW);
                 case "TENANT_IT_ADMIN" -> {
-                    capabilities.add(UserCapability.DASHBOARD_ACCESS);
-                    capabilities.addAll(REPORT_READ_CAPABILITIES);
-                    capabilities.add(UserCapability.REPORT_EXPORT);
                     capabilities.add(UserCapability.TENANT_INTEGRATION_MANAGE);
                     capabilities.add(UserCapability.TENANT_AUTH_MANAGE);
                     capabilities.add(UserCapability.TECHNICAL_EXCEPTION_VIEW);
@@ -60,16 +59,12 @@ public class ProductAuthorizationPolicy {
                     capabilities.add(UserCapability.TECHNICAL_RETRY);
                     capabilities.add(UserCapability.TECHNICAL_HOLD_MANAGE);
                     capabilities.add(UserCapability.AUDIT_VIEW);
+                    capabilities.add(UserCapability.COMPLIANCE_REPORT_FULL);
+                    capabilities.add(UserCapability.REDACTION_RECORD_VIEW);
                 }
                 case "PLATFORM_OPERATIONS_ADMIN" -> {
-                    capabilities.add(UserCapability.DASHBOARD_ACCESS);
-                    capabilities.addAll(REPORT_READ_CAPABILITIES);
-                    capabilities.add(UserCapability.REPORT_EXPORT);
-                    capabilities.add(UserCapability.TENANT_INTEGRATION_MANAGE);
                     capabilities.add(UserCapability.TECHNICAL_EXCEPTION_VIEW);
                     capabilities.add(UserCapability.TECHNICAL_ADMIN_VIEW);
-                    capabilities.add(UserCapability.TECHNICAL_RETRY);
-                    capabilities.add(UserCapability.TECHNICAL_HOLD_MANAGE);
                     capabilities.add(UserCapability.AUDIT_VIEW);
                     capabilities.add(UserCapability.PLATFORM_DIAGNOSTICS);
                     capabilities.add(UserCapability.PLATFORM_OPERATIONS);

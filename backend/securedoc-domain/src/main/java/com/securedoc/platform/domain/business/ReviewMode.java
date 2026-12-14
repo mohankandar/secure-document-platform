@@ -5,8 +5,8 @@ package com.securedoc.platform.domain.business;
  *
  * <p>UNCERTAIN_ONLY is the recommended straight-through default. REVIEW_ALL is a
  * temporary trust-building mode that routes every enabled finding to Manual Review.
- * Final-approval-after-redaction is intentionally deferred until the delivery/retention
- * lifecycle owns a proper pre-delivery hold state.
+ * Approval of the finished case before delivery is a separate lifecycle setting
+ * ({@code finalApprovalRequired}), not a review mode.
  */
 public enum ReviewMode {
     UNCERTAIN_ONLY,

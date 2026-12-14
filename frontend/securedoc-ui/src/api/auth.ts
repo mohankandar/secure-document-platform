@@ -1,9 +1,11 @@
+import { loadSignInSettings, type SignInState } from './runtimeSignIn';
 const MODE = String(import.meta.env.VITE_SECURITY_MODE || (import.meta.env.DEV ? 'LOCAL' : 'OIDC')).toUpperCase();
 const TOKEN_KEY = 'securedoc.oidc.access-token';
 const ID_TOKEN_KEY = 'securedoc.oidc.id-token';
 const REFRESH_TOKEN_KEY = 'securedoc.oidc.refresh-token';
 const ACCESS_TOKEN_EXPIRES_AT_KEY = 'securedoc.oidc.access-token-expires-at';
 const STATE_KEY = 'securedoc.oidc.state';
+const SELECTED_TENANT_KEY = 'lexavault.oidc.selected-tenant';
 const VERIFIER_KEY = 'securedoc.oidc.pkce-verifier';
 const REFRESH_SKEW_MS = 60_000;
 
@@ -12,6 +14,20 @@ function oidcDebug(message: string, details?: Record<string, unknown>): void {
   if (!OIDC_DEBUG) return;
   if (details) console.info(`[LexaVault OIDC] ${message}`, details);
   else console.info(`[LexaVault OIDC] ${message}`);
+}
+
+/**
+ * Task 0023 B6 (#277): the identity provider's error body is never put in an Error or the console, in any build (it can
+ * echo the code, client details or user names). Only the OAuth "error" code is kept (RFC 6749 5.2: a short fixed word
+ * such as "invalid_grant"), and only when it looks like one; anything else reads "unknown".
+ */
+async function idpErrorCode(response: Response): Promise<string> {
+  try {
+    const parsed = JSON.parse(await response.text()) as { error?: unknown };
+    return typeof parsed.error === 'string' && /^[a-z_]{1,64}$/.test(parsed.error) ? parsed.error : 'unknown';
+  } catch {
+    return 'unknown';
+  }
 }
 
 export function isLocalSecurityMode(): boolean {
@@ -34,6 +50,7 @@ export function clearOidcSession(): void {
   sessionStorage.removeItem(ACCESS_TOKEN_EXPIRES_AT_KEY);
   sessionStorage.removeItem(STATE_KEY);
   sessionStorage.removeItem(VERIFIER_KEY);
+  sessionStorage.removeItem(SELECTED_TENANT_KEY);
 }
 
 export const OIDC_SESSION_EXPIRED_EVENT = 'lexavault:oidc-session-expired';
@@ -108,10 +125,10 @@ async function completeOidcCallback(url: URL): Promise<boolean> {
     body,
   });
   if (!response.ok) {
-    const errorText = (await response.text()).slice(0, 500);
-    oidcDebug('Authorization-code exchange failed.', { status: response.status, statusText: response.statusText, response: errorText });
+    const idpError = await idpErrorCode(response);
+    oidcDebug('Authorization-code exchange failed.', { status: response.status, idpError });
     clearOidcSession();
-    throw new Error(`OIDC_TOKEN_EXCHANGE_FAILED HTTP ${response.status} ${response.statusText}${errorText ? `: ${errorText}` : ''}`);
+    throw new Error(`OIDC_TOKEN_EXCHANGE_FAILED HTTP ${response.status} idpError=${idpError}`);
   }
   oidcDebug('Authorization-code exchange succeeded.', { status: response.status });
   const token = await response.json() as OidcTokenResponse;
@@ -183,13 +200,13 @@ async function refreshAccessToken(refreshToken: string): Promise<string | null> 
   }
 
   if (!response.ok) {
-    const errorText = (await response.text()).slice(0, 300);
-    oidcDebug('Access-token refresh was rejected.', { status: response.status, statusText: response.statusText, response: errorText });
+    const idpError = await idpErrorCode(response);
+    oidcDebug('Access-token refresh was rejected.', { status: response.status, idpError });
     if (response.status === 400 || response.status === 401) {
       expireOidcSession();
       return null;
     }
-    throw new Error(`OIDC_TOKEN_REFRESH_FAILED HTTP ${response.status} ${response.statusText}`);
+    throw new Error(`OIDC_TOKEN_REFRESH_FAILED HTTP ${response.status} idpError=${idpError}`);
   }
 
   const token = await response.json() as OidcTokenResponse;
@@ -282,10 +299,31 @@ export async function beginOidcLogin(forceInteraction = false): Promise<void> {
   window.location.assign(authorize.toString());
 }
 
+// Task 0277: the sign-in settings set at install time (ui/config.json), read once before the first screen.
+let installedSignIn: SignInState = { kind: 'none' };
+
+/** Task 0277: reads the install-time sign-in settings; never throws. Called before the first screen (OIDC mode only). */
+export async function loadInstalledSignIn(): Promise<void> {
+  installedSignIn = await loadSignInSettings((input, init) => fetch(input, init), import.meta.env.BASE_URL || '/', window.location.origin);
+  if (installedSignIn.kind === 'invalid') console.error(`[LexaVault] UI_SIGNIN_SETTINGS_INVALID: ${installedSignIn.reason}`);
+}
+
+/** Task 0277: the error thrown when the install-time settings are wrong; the sign-in screen shows a plain message. */
+export class SignInSettingsError extends Error {
+  constructor(reason: string) {
+    super(`UI_SIGNIN_SETTINGS_INVALID ${reason}`);
+    this.name = 'SignInSettingsError';
+  }
+}
+
 function oidcConfig() {
+  // Task 0277: install-time settings first; wrong ones refuse sign-in and never fall back to the build's values.
+  if (installedSignIn.kind === 'invalid') throw new SignInSettingsError(installedSignIn.reason);
+  if (installedSignIn.kind === 'set') return { ...installedSignIn.settings };
   const issuer = String(import.meta.env.VITE_OIDC_ISSUER || '').replace(/\/$/, '');
   const clientId = String(import.meta.env.VITE_OIDC_CLIENT_ID || '');
-  if (!issuer || !clientId) throw new Error('OIDC issuer/client ID are not configured for this UI build');
+  // Task 0277: neither config.json nor the build gives them: the same plain message on the sign-in screen.
+  if (!issuer || !clientId) throw new SignInSettingsError('no sign-in settings (neither config.json nor the build)');
   return {
     issuer,
     clientId,
@@ -321,4 +359,22 @@ function toBase64Url(bytes: Uint8Array): string {
   let binary = '';
   bytes.forEach((b) => { binary += String.fromCharCode(b); });
   return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+}
+
+/**
+ * Who is signed in, for the "no access" screen only (UI task U013): the ID token's email, or its user name.
+ * Display only; nothing is decided from it, and the token is never logged or sent anywhere by this.
+ */
+export function signedInIdentity(): string | null {
+  if (!isOidcSecurityMode()) return null;
+  const idToken = sessionStorage.getItem(ID_TOKEN_KEY);
+  const payload = idToken?.split('.')[1];
+  if (!payload) return null;
+  try {
+    const json = JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(payload.length / 4) * 4, '=')));
+    const value = [json.email, json.preferred_username].find((v) => typeof v === 'string' && v.trim());
+    return value ? String(value).trim() : null;
+  } catch {
+    return null;
+  }
 }

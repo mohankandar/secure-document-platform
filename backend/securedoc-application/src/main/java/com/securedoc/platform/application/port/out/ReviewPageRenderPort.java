@@ -15,10 +15,8 @@ public interface ReviewPageRenderPort {
 
     RenderedPage render(InputStream pdfContent, int pageNumber);
 
-    default RenderedPage render(InputStream pdfContent, int pageNumber,
-                                List<FindingLocation.BoundingBox> previewMasks) {
-        return render(pdfContent, pageNumber);
-    }
+    /** Every adapter draws the masks itself: there is no default that could drop them (task 0143, CL-067). */
+    RenderedPage render(InputStream pdfContent, int pageNumber, List<FindingLocation.BoundingBox> previewMasks);
 
     record RenderedPage(byte[] content, String mimeType, int pixelWidth, int pixelHeight) {
         public RenderedPage {

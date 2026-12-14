@@ -1,10 +1,11 @@
 package com.securedoc.platform.application.service;
 
+import com.securedoc.platform.domain.error.LvErrorCode;
 import com.securedoc.platform.application.context.AuthenticatedPrincipal;
 import com.securedoc.platform.application.exception.NotFoundException;
 import com.securedoc.platform.application.exception.ValidationException;
 import com.securedoc.platform.application.intake.command.SubmitPackageCommand;
-import com.securedoc.platform.application.licensing.TenantLicensingService;
+import com.securedoc.platform.application.licensing.IntakeLicence;
 import com.securedoc.platform.application.port.in.SubmitPackageUseCase;
 import com.securedoc.platform.application.port.out.DomainEventPublisher;
 import com.securedoc.platform.application.port.out.PackageRepository;
@@ -26,19 +27,19 @@ public final class SubmitPackageService implements SubmitPackageUseCase {
     private final TenantContextService tenantContextService;
     private final CapabilityEnforcementService capabilityEnforcement;
     private final PackageRepository packageRepository;
-    private final TenantLicensingService tenantLicensingService;
+    private final IntakeLicence intakeLicence;
     private final DomainEventPublisher eventPublisher;
     private final AuditService auditService;
 
     public SubmitPackageService(TenantContextService tenantContextService,
                                  CapabilityEnforcementService capabilityEnforcement,
-                                 TenantLicensingService tenantLicensingService,
+                                 IntakeLicence intakeLicence,
                                  PackageRepository packageRepository,
                                  DomainEventPublisher eventPublisher,
                                  AuditService auditService) {
         this.tenantContextService = Objects.requireNonNull(tenantContextService);
         this.capabilityEnforcement = Objects.requireNonNull(capabilityEnforcement);
-        this.tenantLicensingService = Objects.requireNonNull(tenantLicensingService);
+        this.intakeLicence = Objects.requireNonNull(intakeLicence);
         this.packageRepository = Objects.requireNonNull(packageRepository);
         this.eventPublisher = Objects.requireNonNull(eventPublisher);
         this.auditService = Objects.requireNonNull(auditService);
@@ -52,7 +53,7 @@ public final class SubmitPackageService implements SubmitPackageUseCase {
         // 1. Validate tenant context
         Tenant tenant = tenantContextService.resolveAndValidate(principal);
         capabilityEnforcement.require(tenant, Capability.DOCUMENT_UPLOAD);
-        tenantLicensingService.requireDocumentProcessing(principal.tenantId(), principal.actorId(), command.correlationId());
+        intakeLicence.requireIntake(principal.tenantId(), principal.actorId(), command.correlationId());
 
         // 2. Validate package exists and belongs to tenant
         DocumentPackage documentPackage = packageRepository
@@ -61,12 +62,14 @@ public final class SubmitPackageService implements SubmitPackageUseCase {
 
         // 3. Validate package has documents (domain enforces this, but provide clear app-layer message)
         if (documentPackage.documentCount() == 0) {
-            throw new ValidationException("Cannot submit package with no documents");
+            throw new ValidationException(LvErrorCode.INT_026, "Cannot submit package with no documents");
         }
 
         // 4. Transition to SUBMITTED via domain lifecycle method
         //    The domain will reject if current status is not CREATED
-        documentPackage.submit();
+        // Task 0104: a delivered case's next batch goes back to SUBMITTED with only its new documents to process.
+        if (command.nextBatch()) documentPackage.submitNextBatch();
+        else documentPackage.submit();
 
         // 5. Persist
         packageRepository.save(documentPackage);

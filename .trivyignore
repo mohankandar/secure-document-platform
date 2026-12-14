@@ -1,0 +1,9 @@
+# Task 0051 (hardening): dependency advisories accepted for the CI dependency scan (Trivy and npm audit). Each one is
+# listed with its reason in SECURITY-DEPS.md.
+#
+# Task 0185: every accepted entry carries an expiry date, Trivy's "exp:" form, 90 days unless a shorter date fits:
+#   GHSA-xxxx-xxxx-xxxx exp:2027-03-03
+# Trivy takes a CVE ID, and the CI's npm audit gate reads the GHSA IDs, so list both. After its date an entry no
+# longer counts in either scan. The CI fails if a line has no expiry date.
+#
+# None today. The react-router 7 upgrade (task 0185) closed the react-router 6.30.6 advisories accepted in round 7c.

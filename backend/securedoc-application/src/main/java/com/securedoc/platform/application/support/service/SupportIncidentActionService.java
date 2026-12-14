@@ -1,8 +1,8 @@
 package com.securedoc.platform.application.support.service;
 
+import com.securedoc.platform.domain.error.LvErrorCode;
 import com.securedoc.platform.application.exception.NotFoundException;
 import com.securedoc.platform.application.exception.ValidationException;
-import com.securedoc.platform.application.lifecycle.command.ExtendTechnicalHoldCommand;
 import com.securedoc.platform.application.lifecycle.service.PackageLifecycleService;
 import com.securedoc.platform.application.technical.service.RetryTechnicalFailureService;
 import com.securedoc.platform.application.port.out.ProcessingIncidentRepository;
@@ -63,48 +63,34 @@ public final class SupportIncidentActionService {
         String normalized = action == null ? "" : action.trim().toUpperCase(Locale.ROOT);
         if (incident.status() == com.securedoc.platform.domain.processing.ProcessingIncidentStatus.RESOLVED
                 || incident.status() == com.securedoc.platform.domain.processing.ProcessingIncidentStatus.AUTO_CLOSED) {
-            throw new ValidationException("This support incident is historical/closed; active package actions are unavailable");
+            throw new ValidationException(LvErrorCode.CFG_011, "This support incident is historical/closed; active package actions are unavailable");
         }
 
         switch (normalized) {
             case "REPROCESS" -> retryUseCase.executeSupportOverride(new RetryTechnicalFailureCommand(
                     incident.packageId(), tenantId, actorId, correlationId));
-            case "PRESERVE_FOR_INVESTIGATION" -> {
-                int days = holdDays == null ? 7 : holdDays;
-                if (days != 7 && days != 14 && days != 30) {
-                    throw new ValidationException("Investigation hold must be 7, 14, or 30 days");
-                }
-                int hours = days * 24;
-                lifecycleService.execute(new ExtendTechnicalHoldCommand(
-                        incident.packageId(), tenantId, actorId, correlationId, hours));
-                incidentService.markInvestigationHold(incident.packageId(), tenantId, correlationId, hours);
-            }
-            case "RELEASE_HOLD" -> {
-                lifecycleService.restartTechnicalAttentionRetention(
-                        incident.packageId(), tenantId, actorId, correlationId);
-                incidentService.markInvestigationHoldReleased(incident.packageId(), tenantId, correlationId);
-            }
+            // Task 0141 (owner Q2): a case that is not delivered has no deletion time, so there is no hold to keep or
+            // release: PRESERVE_FOR_INVESTIGATION and RELEASE_HOLD are gone (refused below as unknown actions).
             case "RESOLVE_NO_REPROCESS" -> {
-                lifecycleService.restartTechnicalAttentionRetention(
+                lifecycleService.scheduleDeletionAfterSupportClosed(
                         incident.packageId(), tenantId, actorId, correlationId);
                 incidentService.resolveNoReprocess(incident.packageId(), tenantId, correlationId,
                         normalizeResolution(resolutionCode, "RESOLVED_NO_REPROCESS"), false);
             }
             case "SUPERSEDED", "DUPLICATE" -> {
-                lifecycleService.restartTechnicalAttentionRetention(
+                lifecycleService.scheduleDeletionAfterSupportClosed(
                         incident.packageId(), tenantId, actorId, correlationId);
                 incidentService.resolveNoReprocess(incident.packageId(), tenantId, correlationId,
                         normalizeResolution(resolutionCode, normalized), true);
             }
-            default -> throw new ValidationException("Unsupported support incident action: " + action);
+            default -> throw new ValidationException(LvErrorCode.CFG_001, "Unsupported support incident action; use one of the actions Support offers");
         }
 
         auditService.recordSuccess(tenantId, actorId, AuditAction.SUPPORT_INCIDENT_ACTION_RECORDED,
                 "ProcessingIncident", incidentId.toString(), correlationId,
                 "Support incident action recorded: action=" + normalized);
         try {
-            productTelemetryService.technicalAttentionAction(tenantId, incident.packageId(), normalized,
-                    "PRESERVE_FOR_INVESTIGATION".equals(normalized) ? (holdDays == null ? 7 : holdDays) : null);
+            productTelemetryService.technicalAttentionAction(tenantId, incident.packageId(), normalized, null);
         } catch (RuntimeException ignored) {
             // Product telemetry is non-authoritative and must never affect support actions.
         }

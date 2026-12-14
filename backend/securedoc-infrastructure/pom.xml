@@ -14,21 +14,14 @@
     <name>SecureDoc - Infrastructure</name>
     <description>Infrastructure adapters (persistence, storage, messaging). Uses Spring Data JPA, PostgreSQL, Liquibase.</description>
 
-    <properties>
-        <spring-boot.version>3.3.2</spring-boot.version>
-        <liquibase.version>4.28.0</liquibase.version>
-    </properties>
-
     <dependencyManagement>
         <dependencies>
-            <!-- Keep the Jackson family aligned on one patched line. This import must precede
-                 Spring Boot's BOM because Maven uses the first imported BOM on version conflicts. -->
+            <!-- Task 0056: Liquibase stays open source (see liquibase.version in the parent pom). Before Spring Boot's BOM, which
+                 would bring 5.x. -->
             <dependency>
-                <groupId>com.fasterxml.jackson</groupId>
-                <artifactId>jackson-bom</artifactId>
-                <version>${jackson.version}</version>
-                <type>pom</type>
-                <scope>import</scope>
+                <groupId>org.liquibase</groupId>
+                <artifactId>liquibase-core</artifactId>
+                <version>${liquibase.version}</version>
             </dependency>
             <dependency>
                 <groupId>org.springframework.boot</groupId>
@@ -42,9 +35,51 @@
 
     <dependencies>
         <dependency>
-            <groupId>com.documentplatform.identity</groupId>
-            <artifactId>enterprise-identity-core</artifactId>
-            <version>${enterprise.identity.version}</version>
+            <groupId>com.documentplatform.platform</groupId>
+            <artifactId>platform-identity-core</artifactId>
+        </dependency>
+        <!-- Task 0087: delivery to a destination through its published profile. -->
+        <dependency>
+            <groupId>com.documentplatform.platform</groupId>
+            <artifactId>platform-integration</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.documentplatform.platform</groupId>
+            <artifactId>platform-integration-testkit</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- Task 0060: stored files encrypted with the customer's keys, and the erase log with its handlers. -->
+        <dependency>
+            <groupId>com.documentplatform.platform</groupId>
+            <artifactId>platform-crypto</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.documentplatform.platform</groupId>
+            <artifactId>platform-erase-log</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.documentplatform.platform</groupId>
+            <artifactId>platform-fields</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.documentplatform.platform</groupId>
+            <artifactId>platform-fields-testkit</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.documentplatform.platform</groupId>
+            <artifactId>platform-crypto-testkit</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.documentplatform.platform</groupId>
+            <artifactId>platform-erase-log-testkit</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- Task 0037: the idn_ stores (PostgresIdentityLookup, PostgresMachineEntityBindings) behind the sign-in reads. -->
+        <dependency>
+            <groupId>com.documentplatform.platform</groupId>
+            <artifactId>platform-identity-jdbc</artifactId>
         </dependency>
         <!-- Internal modules -->
         <dependency>
@@ -77,23 +112,21 @@
             <artifactId>liquibase-core</artifactId>
             <version>${liquibase.version}</version>
         </dependency>
+        <!-- Spring Boot 4: the Liquibase run at start (LOCAL) is a module of its own. -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-liquibase</artifactId>
+        </dependency>
 
         <!-- Jackson for safe JSON serialization (outbox, metadata) -->
         <dependency>
-            <groupId>com.fasterxml.jackson.core</groupId>
+            <groupId>tools.jackson.core</groupId>
             <artifactId>jackson-databind</artifactId>
-            <version>${jackson.version}</version>
-        </dependency>
-        <dependency>
-            <groupId>com.fasterxml.jackson.datatype</groupId>
-            <artifactId>jackson-datatype-jsr310</artifactId>
-            <version>${jackson.version}</version>
         </dependency>
 
         <dependency>
             <groupId>org.junit.jupiter</groupId>
             <artifactId>junit-jupiter</artifactId>
-            <version>5.10.3</version>
             <scope>test</scope>
         </dependency>
 
@@ -102,7 +135,7 @@
         <dependency>
             <groupId>org.apache.pdfbox</groupId>
             <artifactId>pdfbox</artifactId>
-            <version>3.0.2</version>
+            <version>${pdfbox.version}</version>
         </dependency>
 
         <!-- ZXing for deterministic fixed-region barcode / QR routing markers -->

@@ -48,6 +48,60 @@ public final class ProcessingIncidentService {
                 ProductTelemetryService.noop());
     }
 
+    /** Task 0057: the same service; {@code references} logs a failure's code and gives its reference. */
+    public ProcessingIncidentService withFailureReferences(
+            java.util.function.Function<com.securedoc.platform.domain.error.LvErrorCode, String> references) {
+        Objects.requireNonNull(references);
+        this.failureReferences = (code, technical) -> references.apply(code);
+        return this;
+    }
+
+    /**
+     * Task 0150: as above; {@code references} also gets what the failure really was, safe to log
+     * ({@link #technicalDetail}), for the failure line.
+     */
+    public ProcessingIncidentService withFailureReferences(
+            java.util.function.BiFunction<com.securedoc.platform.domain.error.LvErrorCode, String, String> references) {
+        this.failureReferences = Objects.requireNonNull(references);
+        return this;
+    }
+
+    private java.util.function.BiFunction<com.securedoc.platform.domain.error.LvErrorCode, String, String> failureReferences =
+            (code, technical) -> null;
+
+    /** Task 0271: records a failure for an entity and gives its reference. */
+    @FunctionalInterface
+    public interface EntityFailureReferences {
+        String record(TenantId tenantId, com.securedoc.platform.domain.error.LvErrorCode code, String technical);
+    }
+
+    private EntityFailureReferences entityFailureReferences;
+
+    /** Task 0271: as above, with the case's entity, so Support shows the failure only to that entity. */
+    public ProcessingIncidentService withEntityFailureReferences(EntityFailureReferences references) {
+        this.entityFailureReferences = Objects.requireNonNull(references);
+        return this;
+    }
+
+    /**
+     * Task 0150 (owner: "we need proper logging"): what the failure really was, for the failure line:
+     * {@code type=<class> sqlState=<state> table=<table> correlation=<id>}; SQLSTATE and table only for a database
+     * failure, and the table only when the driver names it. The same correlation id is on the database driver's own
+     * line (logger {@code org.hibernate.orm.jdbc.error}). Never the failure's message or a value.
+     */
+    static String technicalDetail(Throwable failure, CorrelationId correlationId) {
+        StringBuilder text = new StringBuilder();
+        java.util.Optional<com.securedoc.platform.application.error.DatabaseFailure> database =
+                com.securedoc.platform.application.error.DatabaseFailure.of(failure);
+        if (database.isPresent()) {
+            text.append(database.get().logText());
+        } else if (failure != null) {
+            text.append("type=").append(failure.getClass().getSimpleName());
+        }
+        if (correlationId != null) text.append(text.isEmpty() ? "" : " ").append("correlation=").append(correlationId.value());
+        return text.isEmpty() ? null : text.toString();
+    }
+
     public ProcessingIncident recordFailure(TenantId tenantId,
                                             PackageId packageId,
                                             DocumentId documentId,
@@ -72,6 +126,15 @@ public final class ProcessingIncidentService {
         if (safeMetadata != null) metadata.putAll(safeMetadata);
         metadata.putIfAbsent("scope", documentId == null ? "PACKAGE" : "DOCUMENT");
         metadata.putIfAbsent("preferredStage", preferredStage == null ? ProcessingStage.UNKNOWN.name() : preferredStage.name());
+        // Task 0025: the LexaVault code, which can be more precise than the reason code (for example DELIVERY_IO).
+        metadata.put("lvCode", classification.lvCode().code());
+        // Task 0057: one reference for the log line, the recent failures and the incident (nothing without a source of them).
+        String reference = entityFailureReferences != null
+                ? entityFailureReferences.record(tenantId, classification.lvCode(), technicalDetail(failure, correlationId))
+                : failureReferences.apply(classification.lvCode(), technicalDetail(failure, correlationId));
+        if (reference != null) metadata.put("reference", reference);
+        // Task 0039: the page a text-reading failure happened on, as a whole number only.
+        TechnicalFailureClassifier.page(failure).ifPresent(page -> metadata.put("page", Integer.toString(page)));
 
         ProcessingIncident incident = ProcessingIncident.open(
                 tenantId, packageId, documentId, stage, component, category, reasonCode,
@@ -91,8 +154,10 @@ public final class ProcessingIncidentService {
                     "reasonCode", reasonCode, "attempt", classification.attempts(),
                     "retryable", classification.retryable(), "status", incident.status()),
                     "Structured processing incident recorded");
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException saveFailure) {
             // Incident persistence is support telemetry and must never mask the original processing failure.
+            // Task 0023 C3 (#367): but it must not be silent either.
+            logSaveFailure("RECORD_FAILURE", tenantId, packageId, reasonCode, saveFailure);
         }
         try {
             productTelemetryService.processingFailure(tenantId, packageId, stage.name(), component, category,
@@ -101,6 +166,23 @@ public final class ProcessingIncidentService {
             // Product telemetry is non-authoritative and must never mask the processing failure.
         }
         return incident;
+    }
+
+    /**
+     * Task 0151: the reference IT was given for a case's latest incident (the one the failure line and Support show),
+     * for "IT has been told (reference R-…)". Empty when there is none.
+     */
+    /** Task 0152: the LV code of a case's latest incident (for the CASE_FINISHED line of a stopped case). */
+    public java.util.Optional<String> latestLvCode(PackageId packageId, TenantId tenantId) {
+        return repository.findLatestByPackageIdAndTenantId(packageId, tenantId)
+                .map(incident -> incident.safeMetadata().get("lvCode"))
+                .filter(code -> !code.isBlank());
+    }
+
+    public java.util.Optional<String> latestReference(PackageId packageId, TenantId tenantId) {
+        return repository.findLatestByPackageIdAndTenantId(packageId, tenantId)
+                .map(incident -> incident.safeMetadata().get("reference"))
+                .filter(reference -> !reference.isBlank());
     }
 
     public ProcessingIncident recordRecoveryExhausted(TenantId tenantId,
@@ -119,7 +201,8 @@ public final class ProcessingIncidentService {
                 false, Math.max(1, attempts), correlationId,
                 "Automatic package-processing recovery attempts exhausted",
                 sanitizeMap(fingerprintProvider.currentFingerprint(tenantId, packageId)),
-                Map.of("scope", "PACKAGE", "maxAttempts", String.valueOf(maxAttempts)), now);
+                Map.of("scope", "PACKAGE", "maxAttempts", String.valueOf(maxAttempts),
+                        "lvCode", com.securedoc.platform.domain.error.LvErrorCode.PRC_008.code()), now);
         try {
             repository.save(incident);
             repository.saveEvent(ProcessingIncidentEvent.create(
@@ -131,8 +214,40 @@ public final class ProcessingIncidentService {
                     "reasonCode", reasonCode, "attempt", Math.max(1, attempts),
                     "maxAttempts", maxAttempts, "retryable", false, "status", incident.status()),
                     "Automatic package-processing recovery exhausted");
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException saveFailure) {
             // Support telemetry must never prevent the authoritative package state transition.
+            logSaveFailure("RECORD_RECOVERY_EXHAUSTED", tenantId, packageId, reasonCode, saveFailure);
+        }
+        return incident;
+    }
+
+    /**
+     * Task 0112: a staged case that would never move again (its redaction run finished, nothing is planned). The same
+     * kind of package incident as a stop after repeated failures, with its own reason and LV-PRC-011.
+     */
+    public ProcessingIncident recordNothingPlanned(TenantId tenantId, PackageId packageId,
+                                                   CorrelationId correlationId) {
+        Objects.requireNonNull(tenantId);
+        Objects.requireNonNull(packageId);
+        Objects.requireNonNull(correlationId);
+        Instant now = Instant.now();
+        String reasonCode = "NOTHING_PLANNED";
+        ProcessingIncident incident = ProcessingIncident.open(
+                tenantId, packageId, null, ProcessingStage.DOCUMENT_PROCESSING,
+                "PACKAGE_PROCESSING_COORDINATION", "NOTHING_PLANNED", reasonCode,
+                false, 1, correlationId,
+                "Processing stopped: nothing was planned for a document waiting for redaction",
+                sanitizeMap(fingerprintProvider.currentFingerprint(tenantId, packageId)),
+                Map.of("scope", "PACKAGE",
+                        "lvCode", com.securedoc.platform.domain.error.LvErrorCode.PRC_011.code()), now);
+        try {
+            repository.save(incident);
+            repository.saveEvent(ProcessingIncidentEvent.create(
+                    incident.id(), tenantId, ProcessingIncidentEventType.PROCESSING_RECOVERY_EXHAUSTED,
+                    1, "PACKAGE", reasonCode, false, correlationId, Map.of(), now));
+        } catch (RuntimeException saveFailure) {
+            // Support telemetry must never prevent the authoritative package state transition.
+            logSaveFailure("RECORD_NOTHING_PLANNED", tenantId, packageId, reasonCode, saveFailure);
         }
         return incident;
     }
@@ -266,16 +381,18 @@ public final class ProcessingIncidentService {
                                 "reasonCode", incident.reasonCode(), "status", ProcessingIncidentStatus.RESOLVED,
                                 "decision", "AUTOMATIC_RETRY_SUCCEEDED"), "Processing incident resolved after automatic recovery");
                     });
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException saveFailure) {
             // Support telemetry must never block successful business completion.
+            logSaveFailure("MARK_PROCESSING_COMPLETED", tenantId, packageId, null, saveFailure);
         }
     }
 
     private void safelyAdvance(PackageId packageId, TenantId tenantId, java.util.function.Consumer<ProcessingIncident> transition) {
         try {
             repository.findLatestByPackageIdAndTenantId(packageId, tenantId).ifPresent(transition);
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException saveFailure) {
             // Support telemetry must never block retry, business continuity, redaction or delivery.
+            logSaveFailure("ADVANCE_LATEST", tenantId, packageId, null, saveFailure);
         }
     }
 
@@ -286,8 +403,25 @@ public final class ProcessingIncidentService {
                     .filter(incident -> incident.status() != ProcessingIncidentStatus.RESOLVED
                             && incident.status() != ProcessingIncidentStatus.AUTO_CLOSED)
                     .forEach(transition);
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException saveFailure) {
             // Support telemetry must never block package lifecycle completion.
+            logSaveFailure("ADVANCE_ALL_ACTIVE", tenantId, packageId, null, saveFailure);
+        }
+    }
+
+    /**
+     * Task 0023 C3 (#367): a failed incident save leaves the case FAILED but missing from the
+     * Support list, so IT must see it. Logs ids, the operation, the incident code and the exception
+     * type only (never its message, which can hold SQL or values).
+     */
+    private void logSaveFailure(String operation, TenantId tenantId, PackageId packageId,
+                                String incidentReasonCode, RuntimeException failure) {
+        try {
+            log.error("PROCESSING_INCIDENT_SAVE_FAILED operation={} tenant={} package={} incidentReasonCode={} failureType={}",
+                    operation, tenantId, packageId, incidentReasonCode == null ? "n/a" : incidentReasonCode,
+                    failure.getClass().getSimpleName());
+        } catch (RuntimeException ignored) {
+            // Logging must never mask the processing outcome.
         }
     }
 

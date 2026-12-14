@@ -29,23 +29,22 @@ public class ExternalIntakeController {
         this.contextResolver = contextResolver;
     }
 
+    @com.securedoc.platform.api.security.OpenEndpoint("machine caller, admitted by machine admission")
     @PostMapping
     @Transactional
     public ResponseEntity<ExternalIntakeResponse> create(@RequestBody ExternalIntakeCreateRequest request,
                                                          HttpServletRequest httpRequest) {
         AuthenticatedPrincipal principal = contextResolver.resolveIntegrationPrincipal(httpRequest);
         CorrelationId correlationId = contextResolver.resolveCorrelationId(httpRequest);
-        var documents = request.documents() == null ? java.util.List.<ExternalIntakeCreateRequest.ManifestDocument>of() : request.documents();
-        var input = new PushIntakeCreateInput(request.externalSourcePackageId(), request.sourceRevision(),
-                request.businessIdentifiers(), request.metadata(), documents.stream()
-                .map(d -> new PushIntakeCreateInput.ManifestDocumentInput(
-                        d.externalSourceDocumentId(), d.fileName(), d.sha256())).toList(), Boolean.TRUE.equals(request.retry()));
+        PushIntakeCreateInput input = request.toInput();
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ExternalIntakeResponse.from(service.createPushIntake(input, principal, correlationId)));
     }
 
+    @com.securedoc.platform.api.security.OpenEndpoint("machine caller, admitted by machine admission")
     @PostMapping(value = "/{packageId}/documents/{externalSourceDocumentId}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @Transactional
+    // Task 0023 C6: a 410 keeps the expiry (state and EXTERNAL_INTAKE_EXPIRED audit) it recorded in this request.
+    @Transactional(noRollbackFor = com.securedoc.platform.application.exception.IntakeExpiredException.class)
     public ResponseEntity<ExternalDocumentReceiptResponse> uploadDocument(
             @PathVariable UUID packageId,
             @PathVariable String externalSourceDocumentId,
@@ -56,14 +55,22 @@ public class ExternalIntakeController {
         AuthenticatedPrincipal principal = contextResolver.resolveIntegrationPrincipal(httpRequest);
         CorrelationId correlationId = contextResolver.resolveCorrelationId(httpRequest);
         String contentType = file.getContentType() == null ? MediaType.APPLICATION_PDF_VALUE : file.getContentType();
+        // Task 0063: for a password-protected PDF, the multipart part "password". In memory only, cleared after use.
+        char[] password = PdfPasswordPart.read(httpRequest);
         try (MultipartUploadContent content = MultipartUploadContent.from(file)) {
-            var receipt = service.receivePushDocument(PackageId.of(packageId), externalSourceDocumentId,
-                    idempotencyKey, sourceSha256, contentType, content, principal, correlationId);
+            var receipt = password == null
+                    ? service.receivePushDocument(PackageId.of(packageId), externalSourceDocumentId,
+                            idempotencyKey, sourceSha256, contentType, content, principal, correlationId)
+                    : service.receivePushDocument(PackageId.of(packageId), externalSourceDocumentId,
+                            idempotencyKey, sourceSha256, contentType, content, password, principal, correlationId);
             return ResponseEntity.status(receipt.duplicateAcknowledgement() ? HttpStatus.OK : HttpStatus.CREATED)
                     .body(ExternalDocumentReceiptResponse.from(receipt));
+        } finally {
+            if (password != null) java.util.Arrays.fill(password, '\0');
         }
     }
 
+    @com.securedoc.platform.api.security.OpenEndpoint("machine caller, admitted by machine admission")
     @GetMapping("/{packageId}")
     @Transactional
     public ResponseEntity<ExternalIntakeResponse> status(@PathVariable UUID packageId,

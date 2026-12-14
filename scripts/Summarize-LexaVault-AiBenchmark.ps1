@@ -30,7 +30,8 @@ function Parse-KeyValues {
 
 $rows = @()
 Get-Content -LiteralPath $LogPath | ForEach-Object {
-    if ($_ -notmatch 'AI_ANALYSIS_COMPLETED provider=ollama') { return }
+    # Task 0139: the one AI connector logs provider=ai; logs of builds before 0139 say provider=ollama.
+    if ($_ -notmatch 'AI_ANALYSIS_COMPLETED provider=(ai|ollama)\b') { return }
     $v = Parse-KeyValues $_
     $rows += [pscustomobject]@{
         Model = $v.model
@@ -65,7 +66,7 @@ $callReductionRatio = if ($sumPages -gt 0) { [math]::Round($sumCalls / $sumPages
 
 Write-Host "Runs: $($rows.Count)"
 Write-Host "Total pages: $sumPages"
-Write-Host "Total Ollama calls: $sumCalls"
+Write-Host "Total AI calls: $sumCalls"
 Write-Host "Calls/page: $callReductionRatio"
 Write-Host "Average AI duration: $avgDuration ms"
 Write-Host "Average output generation rate: $avgTps tokens/sec"

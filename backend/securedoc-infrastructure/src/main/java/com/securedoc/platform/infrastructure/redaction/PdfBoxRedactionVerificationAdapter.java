@@ -1,7 +1,9 @@
 package com.securedoc.platform.infrastructure.redaction;
 
+import com.securedoc.platform.application.exception.TechnicalFailureCode;
 import com.securedoc.platform.application.port.out.PdfRedactionPort.RedactionTarget;
 import com.securedoc.platform.application.port.out.RedactionVerificationPort;
+import com.securedoc.platform.application.port.out.RedactionVerificationPort.RedactedValues;
 import com.securedoc.platform.infrastructure.pdf.PdfBoxTempFileSupport;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.rendering.PDFRenderer;
@@ -32,18 +34,50 @@ public class PdfBoxRedactionVerificationAdapter implements RedactionVerification
     private static final float VERIFY_DPI = 96f;
     private static final int DARK_CHANNEL_THRESHOLD = 45;
     private static final double REQUIRED_DARK_RATIO = 0.90;
+    private static final double REQUIRED_DARK_RATIO_WITH_DIGITS = 0.40;
     private static final double INTERIOR_MARGIN_RATIO = 0.15;
+
+    /** Task 0300: turned text in the output is read as words too (switch securedoc.reading.turned-text.enabled). */
+    private boolean turnedText = true;
+
+    @org.springframework.beans.factory.annotation.Value(com.securedoc.platform.application.settings.DetectionSettings.TURNED_TEXT_VALUE)
+    void setTurnedText(boolean enabled) {
+        this.turnedText = enabled;
+    }
+
+    /** Task 0300: the same check with turned text read as words, or not. */
+    public PdfBoxRedactionVerificationAdapter withTurnedText(boolean enabled) {
+        this.turnedText = enabled;
+        return this;
+    }
 
     @Override
     public VerificationResult verify(InputStream pdfContent,
                                      int expectedSourcePageCount,
                                      List<RedactionTarget> expectedTargets) {
+        return verify(pdfContent, expectedSourcePageCount, expectedTargets, false, RedactedValues.none());
+    }
+
+    /**
+     * Task 0044. Image-only output (searchable off): redacted pages must have no extractable text, as before. Searchable
+     * output: redacted pages hold the OCR layer. In both: the text of every output page (original text on untouched
+     * pages, the layer on redacted ones) must not contain any redacted value. Compared in memory; nothing is kept.
+     */
+    @Override
+    public VerificationResult verify(InputStream pdfContent,
+                                     int expectedSourcePageCount,
+                                     List<RedactionTarget> expectedTargets,
+                                     boolean searchableText,
+                                     RedactedValues redactedValues) {
+        RedactedValues values = redactedValues == null ? RedactedValues.none() : redactedValues;
         List<RedactionTarget> targets = expectedTargets == null ? List.of() : List.copyOf(expectedTargets);
         if (pdfContent == null) {
-            return VerificationResult.failed(0, targets.size(), 0, false, "Generated PDF is empty");
+            return VerificationResult.failed(0, targets.size(), 0, false,
+                    TechnicalFailureCode.REDACTION_OUTPUT_EMPTY, "Generated PDF is empty");
         }
         if (expectedSourcePageCount < 1) {
             return VerificationResult.failed(0, targets.size(), 0, false,
+                    TechnicalFailureCode.REDACTION_SOURCE_PAGES_UNKNOWN,
                     "Source page count is unavailable for verification");
         }
 
@@ -52,28 +86,54 @@ public class PdfBoxRedactionVerificationAdapter implements RedactionVerification
             int pageCount = document.getNumberOfPages();
             if (pageCount != expectedSourcePageCount) {
                 return VerificationResult.failed(pageCount, targets.size(), 0, false,
+                        TechnicalFailureCode.REDACTION_PAGE_COUNT_MISMATCH,
                         "Generated PDF page count does not match source");
             }
 
             Set<Integer> redactedPages = targetPages(targets);
-            if (hasExtractableTextOnPages(document, redactedPages)) {
+            if (!searchableText && hasExtractableTextOnPages(document, redactedPages)) {
                 return VerificationResult.failed(pageCount, targets.size(), 0, true,
+                        TechnicalFailureCode.REDACTION_TEXT_LAYER_REMAINS,
                         "A redacted page still contains an extractable text layer");
             }
             if (hasAnyAnnotations(document)) {
                 return VerificationResult.failed(pageCount, targets.size(), 0, false,
+                        TechnicalFailureCode.REDACTION_ANNOTATIONS_REMAIN,
                         "Generated PDF still contains annotations");
             }
 
             int covered = verifyTargetCoverage(document, targets);
             if (covered != targets.size()) {
                 return VerificationResult.failed(pageCount, targets.size(), covered, false,
+                        TechnicalFailureCode.REDACTION_REGION_NOT_COVERED,
                         "One or more expected redaction regions are not visually covered");
+            }
+
+            String inText = redactedValueInText(document, values);
+            if (inText != null) {
+                return VerificationResult.valueFound(pageCount, targets.size(), covered,
+                        "A redacted value appears in the output text", inText);
+            }
+
+            // Task 0050: the whole file, not only the text of its pages.
+            PdfWholeFileCheck.Outcome whole = PdfWholeFileCheck.check(document, values);
+            switch (whole.result()) {
+                case REDACTED_VALUE -> {
+                    return VerificationResult.valueFound(pageCount, targets.size(), covered,
+                            "A redacted value appears in the output file", found(whole.found(), null, "FILE"));
+                }
+                case HIDDEN_CONTENT -> {
+                    return VerificationResult.failed(pageCount, targets.size(), covered, false,
+                            TechnicalFailureCode.REDACTION_HIDDEN_CONTENT_REMAINS,
+                            "Generated PDF still contains hidden or active content");
+                }
+                case CLEAN -> { }
             }
 
             return VerificationResult.safe(pageCount, targets.size(), covered);
         } catch (IOException | RuntimeException e) {
             return VerificationResult.failed(0, targets.size(), 0, false,
+                    TechnicalFailureCode.REDACTION_OUTPUT_UNPARSABLE,
                     "Generated PDF could not be parsed for verification");
         }
     }
@@ -94,6 +154,34 @@ public class PdfBoxRedactionVerificationAdapter implements RedactionVerification
             if (extracted != null && !extracted.isBlank()) return true;
         }
         return false;
+    }
+
+    /** Page by page, so the text of at most one page is held at a time; the text is never kept or logged. */
+    /**
+     * Task 0165 (LV-RED-005 names what it found): null when no redacted value is in any page's text; otherwise which
+     * value (its label: kind and page it was covered on), how it matched, and the output page. Codes only.
+     */
+    private String redactedValueInText(PDDocument document, RedactedValues values) throws IOException {
+        if (values.isEmpty()) return null;
+        PDFTextStripper stripper = new PDFTextStripper();
+        for (int pageNumber = 1; pageNumber <= document.getNumberOfPages(); pageNumber++) {
+            stripper.setStartPage(pageNumber);
+            stripper.setEndPage(pageNumber);
+            String text = stripper.getText(document);
+            if (turnedText) {
+                // Task 0300: a turned copy of a covered value is found as words too, so it stops the document.
+                text = text + "\n" + com.securedoc.platform.infrastructure.extraction.TurnedText.textOf(document, pageNumber);
+            }
+            RedactedValues.Found found = values.find(text);
+            if (found != null) return found(found, pageNumber, "PAGE_TEXT");
+        }
+        return null;
+    }
+
+    private static String found(RedactedValues.Found found, Integer outputPage, String in) {
+        return "value=" + (found == null || found.label() == null ? "UNNAMED" : found.label())
+                + " form=" + (found == null ? "UNKNOWN" : found.form())
+                + (outputPage == null ? "" : " outputPage=" + outputPage) + " in=" + in;
     }
 
     private boolean hasAnyAnnotations(PDDocument document) throws IOException {
@@ -120,7 +208,12 @@ public class PdfBoxRedactionVerificationAdapter implements RedactionVerification
             BufferedImage image = renderer.renderImageWithDPI(pageIndex, VERIFY_DPI);
             try {
                 for (RedactionTarget target : entry.getValue()) {
-                    if (isRegionDark(image, target)) covered++;
+                    // Task 0062: around kept digits the cover is still mostly dark; the page's own text would not be.
+                    if (isRegionDark(image, target.solidPart(), REQUIRED_DARK_RATIO)
+                            && (target.kept() == null
+                                    || isRegionDark(image, target.keptPart(), REQUIRED_DARK_RATIO_WITH_DIGITS))) {
+                        covered++;
+                    }
                 }
             } finally {
                 image.flush();
@@ -129,7 +222,7 @@ public class PdfBoxRedactionVerificationAdapter implements RedactionVerification
         return covered;
     }
 
-    private boolean isRegionDark(BufferedImage image, RedactionTarget target) {
+    private boolean isRegionDark(BufferedImage image, RedactionTarget target, double requiredRatio) {
         int imageWidth = image.getWidth();
         int imageHeight = image.getHeight();
 
@@ -164,7 +257,7 @@ public class PdfBoxRedactionVerificationAdapter implements RedactionVerification
                 if (r <= DARK_CHANNEL_THRESHOLD && g <= DARK_CHANNEL_THRESHOLD && b <= DARK_CHANNEL_THRESHOLD) dark++;
             }
         }
-        return sampled > 0 && ((double) dark / sampled) >= REQUIRED_DARK_RATIO;
+        return sampled > 0 && ((double) dark / sampled) >= requiredRatio;
     }
 
     private int clamp(int value, int min, int max) {

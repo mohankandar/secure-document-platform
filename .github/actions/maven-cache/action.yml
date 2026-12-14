@@ -1,0 +1,46 @@
+# PR #81 (14 Dec, design chat 00:00 (b)): one Maven cache for every CI job, so a fresh runner asks Maven Central for
+# little. Central answers GitHub's runners with 429 at busy times, and a release asked for then can fail a whole job.
+#
+# mode: restore, at the start of a job: the newest cache for these poms, else the newest of any poms. (setup-java's own
+# caches can't seed it: actions/cache restores only entries saved with the same paths, and theirs differ.)
+# mode: save, at the end of a job (if: ${{ !cancelled() }}): only when the job added files, under a key of its own, so
+# the jobs' downloads add up from run to run. Maven's "missing" markers are dropped first, so an answer Central gave
+# under its 429s (kept as "not found") is never cached.
+name: Maven cache
+description: Restore or save ~/.m2/repository, shared by every CI job
+inputs:
+  mode:
+    description: restore or save
+    required: true
+runs:
+  using: composite
+  steps:
+    - if: inputs.mode == 'restore'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.m2/repository
+        key: m2-${{ runner.os }}-${{ hashFiles('**/pom.xml') }}-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}-${{ strategy.job-index }}
+        restore-keys: |
+          m2-${{ runner.os }}-${{ hashFiles('**/pom.xml') }}-
+          m2-${{ runner.os }}-
+    - if: inputs.mode == 'restore'
+      shell: bash
+      run: |
+        mkdir -p ~/.m2/repository
+        n=$(find ~/.m2/repository -type f 2>/dev/null | wc -l)
+        echo "M2_FILES_AT_START=$n" >> "$GITHUB_ENV"
+        echo "Maven cache: $n files at the start"
+    - if: inputs.mode == 'save'
+      id: grew
+      shell: bash
+      run: |
+        mkdir -p ~/.m2/repository
+        find ~/.m2/repository \( -name '*.lastUpdated' -o -name 'resolver-status.properties' \) -type f -delete 2>/dev/null || true
+        n=$(find ~/.m2/repository -type f 2>/dev/null | wc -l)
+        echo "Maven cache: ${M2_FILES_AT_START:-0} files at the start, $n now"
+        if [ "$n" -gt "${M2_FILES_AT_START:-0}" ]; then echo "save=true" >> "$GITHUB_OUTPUT"; fi
+    - if: inputs.mode == 'save' && steps.grew.outputs.save == 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.m2/repository
+        key: m2-${{ runner.os }}-${{ hashFiles('**/pom.xml') }}-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}-${{ strategy.job-index }}

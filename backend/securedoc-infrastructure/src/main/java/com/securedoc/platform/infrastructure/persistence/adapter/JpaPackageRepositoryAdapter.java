@@ -13,6 +13,7 @@ import com.securedoc.platform.infrastructure.persistence.repository.SpringDataDo
 import com.securedoc.platform.infrastructure.persistence.repository.SpringDataDocumentRepository;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.List;
 import java.util.Optional;
@@ -48,6 +49,28 @@ public class JpaPackageRepositoryAdapter implements PackageRepository {
     }
 
     @Override
+    public boolean changeStatus(DocumentPackage documentPackage, java.util.Set<PackageStatus> from) {
+        return packageRepo.changeStatus(documentPackage.id().value(), documentPackage.tenantId().value(),
+                documentPackage.status().name(), documentPackage.updatedAt(),
+                from.stream().map(Enum::name).toList()) == 1;
+    }
+
+    /**
+     * Task 0039: a row lock on the case ({@code SELECT … FOR UPDATE}), released when the transaction commits or rolls
+     * back. Taken only inside a read-write transaction: manual upload and push/scanner intake run in one. The scheduled
+     * watched folder and polling run without one; opening one for them would change what their failures roll back, so
+     * they keep their current behaviour (their own case, files counted before the case is made).
+     */
+    @Override
+    public void lockForUpdate(PackageId id, TenantId tenantId) {
+        if (!TransactionSynchronizationManager.isActualTransactionActive()
+                || TransactionSynchronizationManager.isCurrentTransactionReadOnly()) {
+            return;
+        }
+        packageRepo.lockByIdAndTenantId(id.value(), tenantId.value());
+    }
+
+    @Override
     public List<DocumentPackage> findByTenantId(TenantId tenantId, int offset, int limit) {
         int page = offset / Math.max(limit, 1);
         return packageRepo.findByTenantId(tenantId.value(), PageRequest.of(page, limit))
@@ -56,9 +79,33 @@ public class JpaPackageRepositoryAdapter implements PackageRepository {
                 .toList();
     }
 
+    /** Task 0135 (LV-001): the review statuses are chosen in SQL, so no case in Review is cut off by a page of other cases. */
     @Override
-    public long countByTenantId(TenantId tenantId) {
-        return packageRepo.countByTenantId(tenantId.value());
+    public List<DocumentPackage> findInReview(TenantId tenantId) {
+        return packageRepo.findByTenantIdAndStatusInOrderByCreatedAtAscIdAsc(tenantId.value(),
+                        List.of(PackageStatus.PENDING_REVIEW.name(), PackageStatus.IN_REVIEW.name()))
+                .stream()
+                .map(this::toDomainWithDocuments)
+                .toList();
+    }
+
+    @Override
+    public List<DocumentPackage> findEmptyCasesCreatedBefore(java.time.Instant cutoff, int limit) {
+        return packageRepo.findByStatusAndCreatedAtBeforeAndDashboardHiddenAtIsNullOrderByCreatedAtAsc(
+                        com.securedoc.platform.domain.document.PackageStatus.CREATED.name(), cutoff, PageRequest.of(0, Math.max(1, limit)))
+                .stream()
+                .map(this::toDomainWithDocuments)
+                .filter(pkg -> pkg.documentCount() == 0)
+                .toList();
+    }
+
+    @Override
+    public List<DocumentPackage> findDashboardCases(TenantId tenantId, int offset, int limit) {
+        int page = offset / Math.max(limit, 1);
+        return packageRepo.findByTenantIdAndDashboardHiddenAtIsNullOrderByCreatedAtAscIdAsc(tenantId.value(), PageRequest.of(page, limit))
+                .stream()
+                .map(this::toDomainWithDocuments)
+                .toList();
     }
 
 
@@ -72,6 +119,15 @@ public class JpaPackageRepositoryAdapter implements PackageRepository {
     public List<DocumentPackage> findByStatus(PackageStatus status, int limit) {
         return packageRepo.findByStatus(status.name(), PageRequest.of(0, limit))
                 .stream()
+                .map(this::toDomainWithDocuments)
+                .toList();
+    }
+
+    @Override
+    public List<DocumentPackage> findEmptyCasesCreatedBeforeAfter(java.time.Instant cutoff, DocumentPackage after, int limit) {
+        java.time.Instant key = after == null ? java.time.Instant.parse("1970-01-01T00:00:00Z") : after.createdAt();
+        java.util.UUID id = after == null ? new java.util.UUID(0L, 0L) : after.id().value();
+        return packageRepo.findEmptyCasesAfter(cutoff, key, id, Math.max(1, limit)).stream()
                 .map(this::toDomainWithDocuments)
                 .toList();
     }

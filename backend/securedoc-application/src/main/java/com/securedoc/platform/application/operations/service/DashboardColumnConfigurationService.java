@@ -1,12 +1,12 @@
 package com.securedoc.platform.application.operations.service;
 
+import com.securedoc.platform.domain.error.LvErrorCode;
+import com.securedoc.platform.application.casefields.CaseFieldSettings;
 import com.securedoc.platform.application.exception.ValidationException;
 import com.securedoc.platform.application.operations.model.DashboardColumnSetting;
-import com.securedoc.platform.application.port.out.BusinessIdentifierDefinitionRepository;
 import com.securedoc.platform.application.port.out.DashboardColumnSettingsRepository;
 import com.securedoc.platform.application.service.AuditService;
 import com.securedoc.platform.domain.audit.AuditAction;
-import com.securedoc.platform.domain.business.BusinessIdentifierDefinition;
 import com.securedoc.platform.domain.identity.ActorId;
 import com.securedoc.platform.domain.identity.CorrelationId;
 import com.securedoc.platform.domain.identity.TenantId;
@@ -33,14 +33,14 @@ public final class DashboardColumnConfigurationService {
             new CatalogColumn("exportCycles", "Export Cycles", "SYSTEM", false, false)
     );
 
-    private final BusinessIdentifierDefinitionRepository identifierRepository;
+    private final CaseFieldSettings caseFields;
     private final DashboardColumnSettingsRepository settingsRepository;
     private final AuditService auditService;
 
-    public DashboardColumnConfigurationService(BusinessIdentifierDefinitionRepository identifierRepository,
+    public DashboardColumnConfigurationService(CaseFieldSettings caseFields,
                                                DashboardColumnSettingsRepository settingsRepository,
                                                AuditService auditService) {
-        this.identifierRepository = Objects.requireNonNull(identifierRepository);
+        this.caseFields = Objects.requireNonNull(caseFields);
         this.settingsRepository = Objects.requireNonNull(settingsRepository);
         this.auditService = Objects.requireNonNull(auditService);
     }
@@ -50,13 +50,17 @@ public final class DashboardColumnConfigurationService {
         Map<String, DashboardColumnSetting> saved = new HashMap<>();
         for (DashboardColumnSetting setting : settingsRepository.findByTenantId(tenantId)) saved.put(setting.key(), setting);
 
+        // Task 0038: columns are kept by their stable key. A column with no saved choice yet (an identifier added after
+        // the last save) goes after every saved one, so it never takes a saved column's place; ties go by key, never by
+        // label, so a rename never reorders.
+        int unsavedBase = saved.values().stream().mapToInt(DashboardColumnSetting::displayOrder).max().orElse(-1) + 1;
         List<DashboardAdminColumn> result = new ArrayList<>();
         for (int i = 0; i < catalog.size(); i++) {
             CatalogColumn column = catalog.get(i);
             DashboardColumnSetting setting = saved.get(column.key());
             boolean allowed = setting == null || setting.allowed();
             boolean defaultVisible = setting == null ? column.defaultVisible() : setting.defaultVisible();
-            int order = setting == null ? i : setting.displayOrder();
+            int order = setting == null ? unsavedBase + i : setting.displayOrder();
             if (column.primary()) {
                 allowed = true;
                 defaultVisible = true;
@@ -65,7 +69,7 @@ public final class DashboardColumnConfigurationService {
                     allowed, allowed && defaultVisible, order));
         }
         return result.stream().sorted(Comparator.comparingInt(DashboardAdminColumn::displayOrder)
-                .thenComparing(DashboardAdminColumn::label)).toList();
+                .thenComparing(DashboardAdminColumn::key)).toList();
     }
 
     public void updateConfiguration(TenantId tenantId, ActorId actorId, CorrelationId correlationId,
@@ -73,24 +77,24 @@ public final class DashboardColumnConfigurationService {
         List<CatalogColumn> catalog = catalog(tenantId);
         Map<String, CatalogColumn> byKey = new HashMap<>();
         catalog.forEach(column -> byKey.put(column.key(), column));
-        if (requested == null || requested.isEmpty()) throw new ValidationException("Dashboard column configuration is required");
-        if (requested.size() != catalog.size()) throw new ValidationException("Dashboard column configuration must include every available column");
+        if (requested == null || requested.isEmpty()) throw new ValidationException(LvErrorCode.CFG_001, "Dashboard column configuration is required");
+        if (requested.size() != catalog.size()) throw new ValidationException(LvErrorCode.CFG_001, "Dashboard column configuration must include every available column");
 
         Set<String> seen = new HashSet<>();
         List<DashboardColumnSetting> normalized = new ArrayList<>();
         int order = 0;
         for (DashboardColumnSetting setting : requested) {
             CatalogColumn column = byKey.get(setting.key());
-            if (column == null || !seen.add(setting.key())) throw new ValidationException("Invalid or duplicate dashboard column");
-            if (setting.defaultVisible() && !setting.allowed()) throw new ValidationException("A default dashboard column must also be allowed");
+            if (column == null || !seen.add(setting.key())) throw new ValidationException(LvErrorCode.CFG_001, "Invalid or duplicate dashboard column");
+            if (setting.defaultVisible() && !setting.allowed()) throw new ValidationException(LvErrorCode.CFG_001, "A default dashboard column must also be allowed");
             if (column.primary() && (!setting.allowed() || !setting.defaultVisible())) {
-                throw new ValidationException("Primary business identifier must remain allowed and visible by default");
+                throw new ValidationException(LvErrorCode.CFG_001, "Primary business identifier must remain allowed and visible by default");
             }
             normalized.add(new DashboardColumnSetting(setting.key(), setting.allowed(), setting.defaultVisible(), order++));
         }
-        if (seen.size() != catalog.size()) throw new ValidationException("Dashboard column configuration is incomplete");
+        if (seen.size() != catalog.size()) throw new ValidationException(LvErrorCode.CFG_001, "Dashboard column configuration is incomplete");
         if (normalized.stream().noneMatch(DashboardColumnSetting::defaultVisible)) {
-            throw new ValidationException("At least one dashboard column must be visible by default");
+            throw new ValidationException(LvErrorCode.CFG_001, "At least one dashboard column must be visible by default");
         }
 
         settingsRepository.replaceForTenant(tenantId, List.copyOf(normalized));
@@ -101,10 +105,10 @@ public final class DashboardColumnConfigurationService {
 
     private List<CatalogColumn> catalog(TenantId tenantId) {
         List<CatalogColumn> result = new ArrayList<>();
-        for (BusinessIdentifierDefinition definition : identifierRepository.findActiveByTenantId(tenantId)) {
-            if (definition.displayable()) {
-                result.add(new CatalogColumn("identifier:" + definition.key(), definition.label(), "IDENTIFIER",
-                        definition.primary(), true));
+        for (var definition : caseFields.active(tenantId)) {
+            if (definition.spec().displayable()) {
+                result.add(new CatalogColumn("identifier:" + definition.key().value(), definition.spec().label(),
+                        "IDENTIFIER", definition.spec().primary(), true));
             }
         }
         result.addAll(SYSTEM_COLUMNS);

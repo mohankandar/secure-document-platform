@@ -32,17 +32,21 @@ Readable override:
 .\Start-LexaVault-Local.ps1 -LoggingFormat Readable
 ```
 
-Change the application log level:
+Change the application log level (INFO by default since task 0152):
 
 ```powershell
-.\Start-LexaVault-Local.ps1 -LogLevel INFO
+.\Start-LexaVault-Local.ps1 -LogLevel DEBUG
 ```
 
-Enable JSON console plus bounded rotating JSON files:
+Task 0152: the log is also written to a bounded rotating file by default, in `<repo>\.run\logs\`
+(`securedoc-platform.json`, or `securedoc-platform.log` with `-LoggingFormat Readable`): daily and 50 MB files, 7 days,
+1 GB in all. Console only:
 
 ```powershell
-.\Start-LexaVault-Local.ps1 -EnableRollingFileLog
+.\Start-LexaVault-Local.ps1 -NoFileLog
 ```
+
+`-EnableRollingFileLog` is still accepted and changes nothing. How to read the log: `docs/operations/PROCESSING_LOGS.md`.
 
 `start-local.cmd` forwards the same arguments.
 
@@ -51,7 +55,7 @@ Enable JSON console plus bounded rotating JSON files:
 Operational levels are externally configurable without rebuilding:
 
 - `SECUREDOC_LOG_LEVEL_ROOT` — default `INFO`
-- `SECUREDOC_LOG_LEVEL_APP` — default `INFO` in base/production, `DEBUG` in LOCAL
+- `SECUREDOC_LOG_LEVEL_APP` — default `INFO` (LOCAL too, since task 0152)
 - `SECUREDOC_LOG_LEVEL_SPRING` — default `WARN`
 
 The local launcher exposes the application level through `-LogLevel`:
@@ -124,6 +128,6 @@ Before changing status to VERIFIED / FROZEN after this hardening pass:
 4. verify default local startup emits JSON
 5. verify `-LoggingFormat Readable`
 6. verify `-LogLevel INFO` (or another valid level)
-7. verify optional rolling file creation/rollover configuration
+7. verify the rolling file in `.run\logs` (on by default) and `-NoFileLog`
 8. validate correlation/privacy behavior remains unchanged
 9. targeted independent verification only if this hardening materially warrants it

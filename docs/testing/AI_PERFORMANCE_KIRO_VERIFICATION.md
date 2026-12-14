@@ -1,5 +1,7 @@
 # Requirement 5 — Kiro Verification Contract
 
+> **Note (task 0234, 2026-12-05):** historical record. Since task 0139 LexaVault has one AI connector (the OpenAI-compatible chat format) and names no model; the AI link and the model names are set in `lexavault-ai.properties` (README.md, "AI settings"; `docs/operations/LOCAL_AI_SETUP.md`). The Ollama settings, provider value and model names below are no longer how LexaVault is configured.
+
 Kiro is reviewer/tester. ChatGPT owns implementation and architecture.
 
 Historical Requirement 5 R2 verification contract. Qwen3.5:4b subsequently passed and is now the accepted V1 LOCAL/demo reference model. Preserve this file as benchmark evidence; future model changes require an equivalent controlled speed + quality gate.
@@ -7,7 +9,7 @@ Historical Requirement 5 R2 verification contract. Qwen3.5:4b subsequently passe
 Core evidence required:
 
 - full backend/frontend build and Spring startup;
-- historical R2 comparison kept `gemma3:12b` installed/configurable while explicitly selecting `qwen3.5:4b`; Qwen subsequently passed and is now the accepted LOCAL/demo reference;
+- historical R2 comparison kept `gemma3:12b` installed/configurable while explicitly selecting `qwen3.5:4b`; Qwen subsequently passed and became the accepted LOCAL/demo reference (at the time; the shipped default is now `qwen3.5:9b`);
 - direct Spring `local` startup preload and launcher warmup both work without sending customer content; `ollama ps` confirms the selected model is resident and shows CPU/GPU placement;
 - JSON-schema structured output, `think=false`, configured context/output budgets and batching are present in real Ollama requests;
 - moderate 5-page and 10-page representative documents use fewer provider calls than page count with LOCAL batch size 2;

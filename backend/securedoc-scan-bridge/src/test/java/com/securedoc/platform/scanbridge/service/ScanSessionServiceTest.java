@@ -1,6 +1,8 @@
 package com.securedoc.platform.scanbridge.service;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import java.util.List;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import com.securedoc.platform.scanbridge.config.ScanBridgeProperties;
 import com.securedoc.platform.scanbridge.model.PreparedScan;
 import com.securedoc.platform.scanbridge.model.ScanSessionStatus;
@@ -18,6 +20,8 @@ import java.util.Map;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.spy;
 
 class ScanSessionServiceTest {
     @TempDir Path temp;
@@ -34,6 +38,50 @@ class ScanSessionServiceTest {
         assertNotNull(session.submissionId());
         assertEquals(session.sessionId(), fixture.service.activeSessionId());
         assertTrue(Files.exists(fixture.store.sessionDirectory(session.sessionId()).resolve(FileScanSessionStore.STATE_FILE)));
+    }
+
+    /** Task 0061: a sensitive case field is sent, and never in the state file, the API answer or a text form. */
+    @Test
+    void aSensitiveValueIsKeptInMemoryOnlyAndIsGoneAfterARestart() throws Exception {
+        Fixture fixture = fixture();
+        var session = fixture.service.start(new StartScanSessionRequest(
+                Map.of("contractNumber", "1", "borrower_name", "Synthetic Quill"), null, null, List.of("borrower_name")));
+        assertEquals(com.securedoc.platform.scanbridge.model.ScanSession.HIDDEN, session.businessIdentifiers().get("borrower_name"));
+        assertFalse(Files.readString(fixture.store.sessionDirectory(session.sessionId())
+                .resolve(FileScanSessionStore.STATE_FILE)).contains("Quill"));
+        assertFalse(session.toString().contains("Quill"));
+        var sending = fixture.service.withSensitiveValues(session);
+        assertEquals("Synthetic Quill", sending.businessIdentifiers().get("borrower_name"));
+        assertFalse(sending.toString().contains("Quill"));
+
+        Fixture restarted = fixture();
+        var lost = assertThrows(LexaVaultScannerDeliveryClient.DeliveryException.class,
+                () -> restarted.service.withSensitiveValues(restarted.service.get(session.sessionId())));
+        assertEquals("SENSITIVE_FIELDS_LOST", lost.safeCode());
+        assertFalse(lost.retryable());
+        assertEquals("LV-SCN-022", com.securedoc.platform.scanbridge.model.BridgeLvCodes.forDelivery("SENSITIVE_FIELDS_LOST", null,
+                ScanSessionStatus.ATTENTION_REQUIRED).code());
+    }
+
+    /** Task 0021: the New case "Sensitivity" choice is carried as sent, survives a restart and every state change. */
+    @Test
+    void carriesTheCaseLevelChosenOnNewCaseThroughRestartAndReady() throws Exception {
+        Fixture first = fixture();
+        var waiting = first.service.start(new StartScanSessionRequest(Map.of("contractNumber", "1"), "CONFIDENTIAL"));
+        assertEquals("CONFIDENTIAL", waiting.caseSensitivityLevel());
+
+        Fixture restarted = fixture();
+        Path pdf = restarted.store.sessionDirectory(waiting.sessionId()).resolve("scan.pdf");
+        Files.write(pdf, minimalPdf());
+        var ready = restarted.service.markReady(waiting.sessionId(),
+                new PreparedScan(UUID.randomUUID(), "scan.pdf", Files.size(pdf), "abc", now, waiting.sessionId() + "/scan.pdf"));
+        assertEquals("CONFIDENTIAL", ready.caseSensitivityLevel());
+    }
+
+    @Test
+    void noChoiceIsCarriedAsNothingSent() {
+        Fixture fixture = fixture();
+        assertNull(fixture.service.start(new StartScanSessionRequest(Map.of())).caseSensitivityLevel());
     }
 
     @Test
@@ -170,6 +218,26 @@ class ScanSessionServiceTest {
         assertNull(cancelled.preparedScan().workReference());
     }
 
+    /** Task 0077: the id of a request is an equal id, never the same object; cancelling left the scanner busy for ever. */
+    @Test
+    void anIdFromARequestFreesTheScannerForTheNextScan() throws Exception {
+        Fixture fixture = fixture();
+        var first = fixture.service.start(new StartScanSessionRequest(Map.of("contractNumber", "000900009901")));
+        fixture.service.cancel(UUID.fromString(first.sessionId().toString()));
+        assertNull(fixture.service.activeSessionId());
+
+        var second = fixture.service.start(new StartScanSessionRequest(Map.of("contractNumber", "000900009902")));
+        Path pdf = fixture.store.sessionDirectory(second.sessionId()).resolve("scan.pdf");
+        Files.write(pdf, minimalPdf());
+        fixture.service.markReady(second.sessionId(), new PreparedScan(UUID.randomUUID(), "scan.pdf", Files.size(pdf), "abc",
+                now, second.sessionId() + "/scan.pdf"));
+        fixture.service.queueForSubmission(UUID.fromString(second.sessionId().toString()));
+        assertNull(fixture.service.activeSessionId());
+
+        assertEquals(ScanSessionStatus.WAITING_FOR_SCAN, fixture.service
+                .start(new StartScanSessionRequest(Map.of("contractNumber", "000900009903"))).status());
+    }
+
     @Test
     void oldSubmittedTechnicalStateIsPurgedButAttentionStateIsNeverAutoPurged() throws Exception {
         Fixture fixture = fixture();
@@ -219,6 +287,7 @@ class ScanSessionServiceTest {
         assertEquals(sourceDocumentId, retried.preparedScan().sourceDocumentId());
         assertEquals("LEXAVAULT_ACCESS_DENIED", retried.lastDeliveryErrorCode());
         assertEquals(now, retried.nextDeliveryAttemptAt());
+        assertEquals(0, retried.deliveryAttemptCount(), "task 0023 D2: a person's retry restarts the capped retries");
         assertTrue(Files.exists(pdf));
         assertEquals(1, fixture.service.dueForDelivery(now).size());
     }
@@ -280,7 +349,7 @@ class ScanSessionServiceTest {
         fixture.service.markAttentionRequired(waiting.sessionId(), "DELIVERY_POLICY_REJECTED");
 
         var diagnostics = fixture.service.deliveryDiagnostics();
-        String json = new ObjectMapper().findAndRegisterModules().writeValueAsString(diagnostics);
+        String json = JsonMapper.builderWithJackson2Defaults().build().writeValueAsString(diagnostics);
 
         assertEquals(1, diagnostics.size());
         assertEquals(sourceDocumentId, diagnostics.get(0).sourceDocumentId());
@@ -291,9 +360,72 @@ class ScanSessionServiceTest {
         assertFalse(json.contains("businessIdentifiers"));
     }
 
+    /** Task 0023 B9 (#91): a failed delete used to be retried only at the next bridge start. */
+    @Test
+    void aCancelledPdfWhoseDeleteFailedIsDeletedOnALaterCycle() throws Exception {
+        Fixture fixture = fixture();
+        var waiting = fixture.service.start(new StartScanSessionRequest(Map.of()));
+        // A non-empty directory in place of the PDF makes the delete fail the way a locked file does.
+        Path pdf = fixture.store.sessionDirectory(waiting.sessionId()).resolve("scan.pdf");
+        Files.createDirectories(pdf);
+        Path blocker = pdf.resolve("lock");
+        Files.write(blocker, minimalPdf());
+        fixture.service.markReady(waiting.sessionId(), new PreparedScan(UUID.randomUUID(), "scan.pdf", 1,
+                "abc", now, waiting.sessionId() + "/scan.pdf"));
+
+        var cancelled = fixture.service.cancel(waiting.sessionId());
+        assertEquals(ScanSessionStatus.CANCELLED, cancelled.status());
+        assertNotNull(cancelled.preparedScan().workReference(), "the reference stays so the delete can be retried");
+
+        Files.delete(blocker);
+        fixture.service.purgeExpiredTerminalSessions(now);
+
+        assertFalse(Files.exists(pdf));
+        assertNull(fixture.service.get(waiting.sessionId()).preparedScan().workReference());
+    }
+
+    @Test
+    void aPurgeThatCannotDeleteOneSessionKeepsItAndCarriesOnWithTheOthers() throws Exception {
+        ScanBridgeProperties props = properties();
+        FileScanSessionStore store = spy(new FileScanSessionStore(props, JsonMapper.builderWithJackson2Defaults().build()));
+        ScanArtifactService artifacts = new ScanArtifactService(store);
+        ScanSessionService service = new ScanSessionService(props, store, artifacts, clock);
+        service.recoverDurableState();
+        var first = service.start(new StartScanSessionRequest(Map.of()));
+        service.cancel(first.sessionId());
+        var second = service.start(new StartScanSessionRequest(Map.of()));
+        service.cancel(second.sessionId());
+        doThrow(new IllegalStateException("Unable to remove expired Scanner Bridge state"))
+                .when(store).deleteSession(first.sessionId());
+
+        assertDoesNotThrow(() -> service.purgeExpiredTerminalSessions(now.plusSeconds(365L * 24 * 3600)));
+
+        assertEquals(ScanSessionStatus.CANCELLED, service.get(first.sessionId()).status(), "kept for the next cycle");
+        assertThrows(ScanBridgeException.class, () -> service.get(second.sessionId()));
+    }
+
+    /** Task 0154: the bridge counts its scans waiting for IT and the oldest wait; nothing else. */
+    @Test
+    void countsTheScansWaitingForItAndTheOldestWait() throws Exception {
+        Fixture fixture = fixture();
+        assertEquals(new ScanSessionService.AttentionSummary(0, null), fixture.service.attentionSummary());
+        var waiting = fixture.service.start(new StartScanSessionRequest(Map.of("contractNumber", "1")));
+        assertEquals(0, fixture.service.attentionSummary().count(), "a scan waiting for its operator is not for IT");
+        Path pdf = fixture.store.sessionDirectory(waiting.sessionId()).resolve("scan.pdf");
+        Files.write(pdf, minimalPdf());
+        fixture.service.markReady(waiting.sessionId(), new PreparedScan(UUID.randomUUID(), "scan.pdf", Files.size(pdf),
+                "abc", now, waiting.sessionId() + "/scan.pdf"));
+        fixture.service.queueForSubmission(waiting.sessionId());
+        fixture.service.beginDelivery(waiting.sessionId());
+        fixture.service.markAttentionRequired(waiting.sessionId(), "LEXAVAULT_ACCESS_DENIED");
+        assertEquals(new ScanSessionService.AttentionSummary(1, now), fixture.service.attentionSummary());
+        fixture.service.retryAttentionRequired(waiting.sessionId());
+        assertEquals(new ScanSessionService.AttentionSummary(0, null), fixture.service.attentionSummary(), "sent again: not waiting");
+    }
+
     private Fixture fixture() {
         ScanBridgeProperties props = properties();
-        ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
+        ObjectMapper mapper = JsonMapper.builderWithJackson2Defaults().build();
         FileScanSessionStore store = new FileScanSessionStore(props, mapper);
         ScanArtifactService artifacts = new ScanArtifactService(store);
         ScanSessionService service = new ScanSessionService(props, store, artifacts, clock);

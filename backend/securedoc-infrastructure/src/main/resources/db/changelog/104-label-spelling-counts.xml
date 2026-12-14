@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.27.xsd">
+
+    <!--
+        Task 0168 part 3a (owner 2 Dec 2026 08:10): how often a label spelling the rules do not know recurs in an entity.
+        A reviewer's Redact on an AI or vision proposal with such a label (LABEL_NOT_RECOGNISED) counts its document once.
+        The spelling is normalised (case, dots, colons and extra spaces ignored). Never a value. The count has no effect
+        on detection; round 8 offers "add this label" once a spelling has been counted in 3 different documents.
+
+        Included right after 103 in the master changelog, not at its end, so the roll-back tests that count change sets
+        from the end need no new count.
+    -->
+    <changeSet id="104-01-label-spelling-counts" author="lexavault">
+        <createTable tableName="label_spelling_counts">
+            <column name="tenant_id" type="UUID">
+                <constraints nullable="false" foreignKeyName="fk_label_spelling_counts_tenant"
+                             referencedTableName="tenants" referencedColumnNames="id" deleteCascade="true"/>
+            </column>
+            <column name="entity_type" type="VARCHAR(64)"><constraints nullable="false"/></column>
+            <column name="spelling" type="VARCHAR(120)"><constraints nullable="false"/></column>
+            <column name="documents" type="INT"><constraints nullable="false"/></column>
+            <column name="last_seen_at" type="TIMESTAMP WITH TIME ZONE"><constraints nullable="false"/></column>
+        </createTable>
+        <addPrimaryKey tableName="label_spelling_counts" columnNames="tenant_id, entity_type, spelling"
+                       constraintName="pk_label_spelling_counts"/>
+        <createTable tableName="label_spelling_documents">
+            <column name="tenant_id" type="UUID">
+                <constraints nullable="false" foreignKeyName="fk_label_spelling_documents_tenant"
+                             referencedTableName="tenants" referencedColumnNames="id" deleteCascade="true"/>
+            </column>
+            <column name="entity_type" type="VARCHAR(64)"><constraints nullable="false"/></column>
+            <column name="spelling" type="VARCHAR(120)"><constraints nullable="false"/></column>
+            <column name="document_id" type="UUID">
+                <constraints nullable="false" foreignKeyName="fk_label_spelling_documents_document"
+                             referencedTableName="documents" referencedColumnNames="id" deleteCascade="true"/>
+            </column>
+            <column name="counted_at" type="TIMESTAMP WITH TIME ZONE"><constraints nullable="false"/></column>
+        </createTable>
+        <addPrimaryKey tableName="label_spelling_documents" columnNames="tenant_id, entity_type, spelling, document_id"
+                       constraintName="pk_label_spelling_documents"/>
+        <createIndex tableName="label_spelling_documents" indexName="idx_label_spelling_documents_document">
+            <column name="document_id"/>
+        </createIndex>
+        <rollback>
+            <dropTable tableName="label_spelling_documents"/>
+            <dropTable tableName="label_spelling_counts"/>
+        </rollback>
+    </changeSet>
+
+    <!-- Task 0118's rule: every new table and column has its meaning in the schema. -->
+    <changeSet id="104-02-comments" author="lexavault" runOnChange="true">
+        <setTableRemarks tableName="label_spelling_counts" remarks="How often a label spelling the rules do not know recurs in an entity (task 0168 part 3a): the number of different documents in which a reviewer chose Redact on an AI or vision proposal with that label. No effect on detection; round 8 offers adding the label once it reaches 3 documents. Spellings and counts only, never a value."/>
+        <setColumnRemarks tableName="label_spelling_counts" columnName="tenant_id" remarks="The entity (tenant) the count belongs to."/>
+        <setColumnRemarks tableName="label_spelling_counts" columnName="entity_type" remarks="The kind proposed for the value (SSN, DATE_OF_BIRTH, ...)."/>
+        <setColumnRemarks tableName="label_spelling_counts" columnName="spelling" remarks="The label words before the value, normalised: lower case, dots and colons removed, spaces joined (Driver Lic. No. and DRIVER LIC NO are one spelling). Label words only, never a value."/>
+        <setColumnRemarks tableName="label_spelling_counts" columnName="documents" remarks="In how many different documents a reviewer chose Redact on such an item; a second item in the same document does not count."/>
+        <setColumnRemarks tableName="label_spelling_counts" columnName="last_seen_at" remarks="When the latest of those Redact decisions was counted."/>
+        <setTableRemarks tableName="label_spelling_documents" remarks="Which documents have been counted for a label spelling (task 0168 part 3a), so each document counts once. Erased with its document; the count in label_spelling_counts stays."/>
+        <setColumnRemarks tableName="label_spelling_documents" columnName="tenant_id" remarks="The entity (tenant) the document belongs to."/>
+        <setColumnRemarks tableName="label_spelling_documents" columnName="entity_type" remarks="The kind proposed for the value, as in label_spelling_counts."/>
+        <setColumnRemarks tableName="label_spelling_documents" columnName="spelling" remarks="The normalised label spelling, as in label_spelling_counts; never a value."/>
+        <setColumnRemarks tableName="label_spelling_documents" columnName="document_id" remarks="The document (documents.id) in which a reviewer chose Redact on such an item."/>
+        <setColumnRemarks tableName="label_spelling_documents" columnName="counted_at" remarks="When that document was counted."/>
+    </changeSet>
+</databaseChangeLog>

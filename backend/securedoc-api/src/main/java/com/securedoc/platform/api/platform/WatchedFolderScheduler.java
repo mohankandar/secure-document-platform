@@ -1,5 +1,6 @@
 package com.securedoc.platform.api.platform;
 
+import com.securedoc.platform.domain.error.LvErrorCode;
 import com.securedoc.platform.api.dto.WatchedFolderScanResponse;
 import com.securedoc.platform.application.context.AuthenticatedPrincipal;
 import com.securedoc.platform.application.exception.AccessDeniedException;
@@ -30,6 +31,8 @@ import java.util.concurrent.atomic.AtomicReference;
 @Component
 public class WatchedFolderScheduler {
     private static final Logger log = LoggerFactory.getLogger(WatchedFolderScheduler.class);
+    /** Task 0057: the outcome of a scan that the licence stopped. */
+    static final String LICENCE_STOPPED = "LICENCE_STOPPED";
 
     private final WatchedFolderIntakeService intakeService;
     private final WatchedFolderProperties watchedFolder;
@@ -41,6 +44,10 @@ public class WatchedFolderScheduler {
     private final AtomicReference<WatchedFolderLeasePort.LeaseSnapshot> lastLease = new AtomicReference<>();
     private final AtomicReference<String> scannerRole = new AtomicReference<>("UNKNOWN");
     private final AtomicLong takeoverCount = new AtomicLong();
+    /** Task 0067: the outcome of a scan that the safety stop kept from running. */
+    static final String BUSY = "BUSY";
+    private volatile long lastScheduledAt = System.nanoTime() - Long.MAX_VALUE / 2;
+    private final AtomicReference<String> configurationState = new AtomicReference<>("UNKNOWN");
 
     public WatchedFolderScheduler(WatchedFolderIntakeService intakeService,
                                   WatchedFolderProperties watchedFolder,
@@ -63,13 +70,27 @@ public class WatchedFolderScheduler {
             last.set(new Snapshot(Instant.now(), "NOT_CONFIGURED", null));
             return;
         }
-        scan(principal, CorrelationId.generate(), "SCHEDULED");
+        // Task 0079: a migration folder outside its window: the files wait there. A person can still check it.
+        if (!intakeService.gate().sourceOpen(principal.tenantId(), com.securedoc.platform.application.intake
+                .CasePriorityService.folder(com.securedoc.platform.application.intake.watched.WatchedFolderSettingsService
+                        .INSTALLED_FOLDER))) return;
+        // Task 0067: while the queue is long the folder is checked less often.
+        long everyNanos = Math.max(1000L, platformAdmin.getWatchedFolderScanIntervalMs()) * 1_000_000L;
+        int slowdown = intakeService.gate().slowdown();
+        if (slowdown > 1 && System.nanoTime() - lastScheduledAt < everyNanos * slowdown - everyNanos / 2) return;
+        lastScheduledAt = System.nanoTime();
+        try {
+            scan(principal, CorrelationId.generate(), "SCHEDULED");
+        } catch (RuntimeException alreadyRecorded) {
+            // Task 0023 #57: scan(...) has audited and logged the failure (code and type). Not rethrown, so Spring's
+            // scheduler does not print the exception and its cause, which can name filesystem paths.
+        }
     }
 
     public WatchedFolderScanResponse scanManual(AuthenticatedPrincipal principal, CorrelationId correlationId) {
         TenantId configuredTenant = configuredWatchedFolderTenant();
         if (configuredTenant == null || !configuredTenant.equals(principal.tenantId())) {
-            throw new AccessDeniedException("Watched-folder intake is not configured for this tenant");
+            throw new AccessDeniedException(LvErrorCode.CFG_007, "Watched-folder intake is not configured for this tenant");
         }
         return scan(principal, correlationId, "MANUAL");
     }
@@ -117,15 +138,44 @@ public class WatchedFolderScheduler {
     private WatchedFolderScanResponse scan(AuthenticatedPrincipal principal, CorrelationId correlationId, String mode) {
         Optional<WatchedFolderScanLease> scanLease = acquireScanLease(principal);
         if (scanLease.isEmpty()) {
-            WatchedFolderScanResponse response = emptyResponse();
+            // Task 0023 #340: say why nothing was scanned (STANDBY, NOT_CONFIGURED, COORDINATION_DEGRADED) instead of
+            // returning counts that look like a successful empty scan.
+            WatchedFolderScanResponse response = emptyResponse(scannerRole.get());
             last.set(new Snapshot(Instant.now(), scannerRole.get(), response));
+            if ("MANUAL".equals(mode)) {
+                log.warn("WATCHED_FOLDER_SCAN_SKIPPED mode={} nodeId={} reasonCode={}", mode, logicalNodeId(), scannerRole.get());
+            }
+            return response;
+        }
+
+        // Task 0067: the safety stop. A person who asked for the scan is told; scheduled, the files wait.
+        if (intakeService.gate().full()) {
+            WatchedFolderScanResponse response = emptyResponse(BUSY);
+            last.set(new Snapshot(Instant.now(), BUSY, response));
+            if ("MANUAL".equals(mode)) intakeService.gate().requireSpace();
+            return response;
+        }
+
+        // Task 0057: intake stopped by the licence. A person who asked for the scan is told; the schedule only notes it.
+        var stopped = intakeService.licenceRefusal(principal.tenantId());
+        if (stopped.isPresent()) {
+            Snapshot before = last.get();
+            if (before == null || !LICENCE_STOPPED.equals(before.outcome())) {
+                log.warn("WATCHED_FOLDER_SCAN_STOPPED_BY_LICENCE mode={} nodeId={} reasonCode={} code={}", mode, logicalNodeId(),
+                        stopped.get().errorCode(),
+                        com.securedoc.platform.application.error.LvErrorCodes.of(stopped.get()).code());
+            }
+            WatchedFolderScanResponse response = emptyResponse(LICENCE_STOPPED);
+            last.set(new Snapshot(Instant.now(), LICENCE_STOPPED, response));
+            if ("MANUAL".equals(mode)) intakeService.requireLicence(principal, correlationId);
             return response;
         }
 
         try {
             var result = intakeService.scan(principal, correlationId, scanLease.get());
             var response = new WatchedFolderScanResponse(result.discovered(), result.waitingForTrigger(),
-                    result.accepted(), result.rejected(), result.duplicates());
+                    result.accepted(), result.rejected(), result.duplicates(), WatchedFolderScanResponse.SCANNED);
+            Snapshot previous = last.get();
             last.set(new Snapshot(Instant.now(), "SUCCESS", response));
             boolean meaningfulActivity = result.discovered() > 0 || result.accepted() > 0
                     || result.rejected() > 0 || result.duplicates() > 0;
@@ -134,16 +184,29 @@ public class WatchedFolderScheduler {
                 auditService.recordSuccess(principal.tenantId(), principal.actorId(), AuditAction.WATCHED_FOLDER_SCAN_TRIGGERED,
                         "WatchedFolder", mode, correlationId,
                         "Watched-folder scan completed: mode=" + mode + ", discovered=" + result.discovered());
-                log.info("WATCHED_FOLDER_SCAN_COMPLETED mode={} nodeId={} fencingToken={} discovered={} accepted={} rejected={} duplicates={}",
-                        mode, logicalNodeId(), scanLease.get().fencingToken(), result.discovered(), result.accepted(), result.rejected(), result.duplicates());
+                // Task 0152: INFO only when the scan did something or saw something new; a file that only waits for its
+                // trigger is found again on every scan, and that repeat is DEBUG (it filled the console 199 times).
+                if (worthAnInfoLine(mode, response, previous == null ? null : previous.result())) {
+                    log.info("WATCHED_FOLDER_SCAN_COMPLETED mode={} nodeId={} fencingToken={} discovered={} waiting={} accepted={} rejected={} duplicates={}",
+                            mode, logicalNodeId(), scanLease.get().fencingToken(), result.discovered(), result.waitingForTrigger(),
+                            result.accepted(), result.rejected(), result.duplicates());
+                } else {
+                    log.debug("WATCHED_FOLDER_SCAN_COMPLETED mode={} nodeId={} discovered={} waiting={} unchanged=true",
+                            mode, logicalNodeId(), result.discovered(), result.waitingForTrigger());
+                }
+            } else {
+                log.debug("WATCHED_FOLDER_SCAN_COMPLETED mode={} nodeId={} discovered=0", mode, logicalNodeId());
             }
             return response;
         } catch (RuntimeException e) {
             last.set(new Snapshot(Instant.now(), "FAILED", null));
+            String exceptionType = e.getClass().getSimpleName();
             auditService.recordFailure(principal.tenantId(), principal.actorId(), AuditAction.WATCHED_FOLDER_SCAN_TRIGGERED,
-                    "WatchedFolder", mode, correlationId, "Watched-folder scan failed: mode=" + mode);
-            log.warn("WATCHED_FOLDER_SCAN_FAILED mode={} nodeId={} fencingToken={} reasonCode=SCAN_FAILED",
-                    mode, logicalNodeId(), scanLease.get().fencingToken());
+                    "WatchedFolder", mode, correlationId, "Watched-folder scan failed: " + com.securedoc.platform.application.error.LvErrorCodes.auditDetail(com.securedoc.platform.domain.error.LvErrorCode.INT_034, "SCAN_FAILED",
+                            "mode=" + mode + ", exceptionType=" + exceptionType));
+            // The type only: the message and the cause of a folder failure can name filesystem paths.
+            log.warn("WATCHED_FOLDER_SCAN_FAILED mode={} nodeId={} fencingToken={} reasonCode=SCAN_FAILED exceptionType={}",
+                    mode, logicalNodeId(), scanLease.get().fencingToken(), exceptionType);
             throw e;
         }
     }
@@ -232,24 +295,60 @@ public class WatchedFolderScheduler {
         return (logical == null ? "unconfigured" : logical) + "/" + processInstanceId;
     }
 
-    private WatchedFolderScanResponse emptyResponse() {
-        return new WatchedFolderScanResponse(0, 0, 0, 0, 0);
+    private WatchedFolderScanResponse emptyResponse(String outcome) {
+        return new WatchedFolderScanResponse(0, 0, 0, 0, 0, outcome);
     }
 
     private AuthenticatedPrincipal scheduledPrincipal() {
-        try {
-            if (platformAdmin.getWatchedFolderTenantId() == null || platformAdmin.getWatchedFolderTenantId().isBlank()
-                    || platformAdmin.getWatchedFolderActorId() == null || platformAdmin.getWatchedFolderActorId().isBlank()) {
-                return null;
-            }
-            return AuthenticatedPrincipal.of(
-                    ActorId.of(UUID.fromString(platformAdmin.getWatchedFolderActorId())),
-                    TenantId.of(UUID.fromString(platformAdmin.getWatchedFolderTenantId())),
-                    platformAdmin.getWatchedFolderActorUsername(), Set.of("PLATFORM_OPERATIONS_ADMIN"));
-        } catch (RuntimeException invalidConfiguration) {
+        String tenant = platformAdmin.getWatchedFolderTenantId();
+        String actor = platformAdmin.getWatchedFolderActorId();
+        if (tenant == null || tenant.isBlank() || actor == null || actor.isBlank()) {
+            reportConfiguration(tenant == null || tenant.isBlank() ? "watched-folder-tenant-id" : "watched-folder-actor-id",
+                    "WATCHED_FOLDER_NOT_CONFIGURED");
             return null;
+        }
+        TenantId tenantId;
+        ActorId actorId;
+        try {
+            tenantId = TenantId.of(UUID.fromString(tenant.trim()));
+        } catch (RuntimeException invalid) {
+            reportConfiguration("watched-folder-tenant-id", "WATCHED_FOLDER_CONFIGURATION_INVALID");
+            return null;
+        }
+        try {
+            actorId = ActorId.of(UUID.fromString(actor.trim()));
+        } catch (RuntimeException invalid) {
+            reportConfiguration("watched-folder-actor-id", "WATCHED_FOLDER_CONFIGURATION_INVALID");
+            return null;
+        }
+        reportConfiguration(null, null);
+        return AuthenticatedPrincipal.of(actorId, tenantId,
+                platformAdmin.getWatchedFolderActorUsername(), Set.of("PLATFORM_OPERATIONS_ADMIN"));
+    }
+
+    /**
+     * Task 0023 #296/#340: a missing or invalid scheduled identity is logged (the setting's name and a code, never its
+     * value), once per change rather than on every interval.
+     */
+    private void reportConfiguration(String setting, String reasonCode) {
+        String state = setting == null ? "OK" : reasonCode + ":" + setting;
+        String before = configurationState.getAndSet(state);
+        if (setting != null && !state.equals(before)) {
+            log.warn("{} setting=securedoc.platform-admin.{} reasonCode={}", reasonCode, setting, reasonCode);
         }
     }
 
     private record Snapshot(Instant at, String outcome, WatchedFolderScanResponse result) {}
+
+    /**
+     * Task 0152: a scan is worth an INFO line when a person asked for it, when it accepted, rejected or skipped
+     * (duplicate) a file, or when what it found differs from the scan before (a new file, or one gone). The same files
+     * waiting for their trigger scan after scan is not news.
+     */
+    static boolean worthAnInfoLine(String mode, WatchedFolderScanResponse now, WatchedFolderScanResponse before) {
+        if (!"SCHEDULED".equals(mode)) return true;
+        if (now.accepted() > 0 || now.rejected() > 0 || now.duplicates() > 0) return true;
+        if (now.discovered() == 0 && now.waitingForTrigger() == 0) return false;
+        return before == null || before.discovered() != now.discovered() || before.waitingForTrigger() != now.waitingForTrigger();
+    }
 }

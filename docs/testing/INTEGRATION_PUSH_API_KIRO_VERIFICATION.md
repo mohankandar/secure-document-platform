@@ -1,5 +1,7 @@
 # Integration Foundation + Push API — Kiro Verification Checkpoint
 
+> **Note (task 0234, 2026-12-05):** historical record. Since task 0139 LexaVault has one AI connector (the OpenAI-compatible chat format) and names no model; the AI link and the model names are set in `lexavault-ai.properties` (README.md, "AI settings"; `docs/operations/LOCAL_AI_SETUP.md`). The Ollama settings, provider value and model names below are no longer how LexaVault is configured.
+
 **Mode:** Verify only. Do not implement, refactor, rename, redesign, or clean up source.
 
 Use the current workspace exactly as provided. This checkpoint covers the common Integration Connection foundation and Requirement 1 manifest-first machine Push API. Requirements 2–4 are frozen but not implemented. Requirement 5 AI optimization is deliberately out of scope.

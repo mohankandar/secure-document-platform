@@ -1,5 +1,6 @@
 package com.securedoc.platform.infrastructure.redaction;
 
+import com.securedoc.platform.application.exception.TechnicalFailureCode;
 import com.securedoc.platform.application.port.out.PdfRedactionPort.RedactionOutput;
 import com.securedoc.platform.application.port.out.PdfRedactionPort.RedactionTarget;
 import com.securedoc.platform.infrastructure.pdf.PdfBoxTempFileSupport;
@@ -85,7 +86,7 @@ class PdfBoxSelectivePermanentRedactionTest {
     }
 
     @Test
-    void pageWithAnnotationIsRasterizedSoActiveAnnotationIsNotCopied() throws Exception {
+    void pageWithAnnotationKeepsItsTextAndTheAnnotationIsNotCopied() throws Exception {
         byte[] source = threePageTextPdf(true);
 
         RedactionOutput output = redaction.redact(new ByteArrayInputStream(source), List.of());
@@ -96,10 +97,10 @@ class PdfBoxSelectivePermanentRedactionTest {
             PDDocument document = staged.document();
             assertTrue(pageText(document, 1).contains("KEEP-ONE"));
             assertTrue(pageText(document, 2).contains("SECRET-TWO"));
-            assertTrue(pageText(document, 3).isBlank(),
-                    "annotated page should be flattened instead of copying active annotation content");
+            // Task 0050: the page keeps its text; the annotation becomes part of the page as it looks.
+            assertTrue(pageText(document, 3).contains("KEEP-THREE"));
             assertTrue(document.getPage(2).getAnnotations().isEmpty());
-            assertTrue(imageXObjectCount(document.getPage(2)) >= 1);
+            assertEquals(0, imageXObjectCount(document.getPage(2)));
         }
     }
 
@@ -124,6 +125,27 @@ class PdfBoxSelectivePermanentRedactionTest {
 
         assertFalse(result.safe());
         assertTrue(result.hasExtractableText());
+        // Task 0023 C3 (#142): the exact check is kept as a code.
+        assertEquals(
+                TechnicalFailureCode.REDACTION_TEXT_LAYER_REMAINS,
+                result.failureCode());
+    }
+
+    @Test
+    void verifierGivesEachFailedCheckItsOwnCode() throws Exception {
+        // Task 0023 C3 (#142)
+        RedactionTarget target = RedactionTarget.of(1, 0.10, 0.08, 0.36, 0.09);
+        assertEquals(TechnicalFailureCode.REDACTION_OUTPUT_EMPTY,
+                verification.verify((java.io.InputStream) null, 1, List.of(target)).failureCode());
+        assertEquals(TechnicalFailureCode.REDACTION_SOURCE_PAGES_UNKNOWN,
+                verification.verify(new byte[]{1}, 0, List.of(target)).failureCode());
+        assertEquals(TechnicalFailureCode.REDACTION_OUTPUT_UNPARSABLE,
+                verification.verify("not a pdf".getBytes(java.nio.charset.StandardCharsets.UTF_8), 1, List.of(target))
+                        .failureCode());
+        assertEquals(TechnicalFailureCode.REDACTION_PAGE_COUNT_MISMATCH,
+                verification.verify(pageWithBlackTargetAndRemainingText(), 2, List.of(target)).failureCode());
+        assertTrue(verification.verify(pageWithBlackTargetAndRemainingText(), 1, List.of(target)).failureReason()
+                .startsWith("A redacted page"), "the fixed sentence is unchanged");
     }
 
     private byte[] threePageTextPdf(boolean annotateThirdPage) throws Exception {

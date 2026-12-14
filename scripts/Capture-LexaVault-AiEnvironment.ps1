@@ -4,17 +4,10 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-if (-not $Model) {
-    if ($env:SECUREDOC_AI_MODEL) {
-        $Model = $env:SECUREDOC_AI_MODEL
-    }
-    elseif ($env:SECUREDOC_AI_OLLAMA_MODEL) {
-        $Model = $env:SECUREDOC_AI_OLLAMA_MODEL
-    }
-    else {
-        $Model = "qwen3.5:4b"
-    }
-}
+# Task 0139: no model is named here. -Model, else SECUREDOC_AI_MODEL, else lexavault-ai.properties at the repository
+# root (not committed); with none, the model details are left out.
+. (Join-Path $PSScriptRoot "lib\LexaVault-AiSettings.ps1")
+$Model = (Get-LexaVaultAiSettings -Model $Model).Model
 
 Write-Host "=== LexaVault AI environment ===" -ForegroundColor Cyan
 
@@ -33,8 +26,13 @@ if (Get-Command ollama -ErrorAction SilentlyContinue) {
     Write-Host "ollama ps:" -ForegroundColor Cyan
     & ollama ps
     Write-Host ""
-    Write-Host "Model details: $Model" -ForegroundColor Cyan
-    & ollama show $Model
+    if ($Model) {
+        Write-Host "Model details: $Model" -ForegroundColor Cyan
+        & ollama show $Model
+    }
+    else {
+        Write-Host "No model is named (-Model, SECUREDOC_AI_MODEL or lexavault-ai.properties): model details left out." -ForegroundColor Yellow
+    }
 }
 else {
     Write-Host "ollama not found in PATH" -ForegroundColor Yellow

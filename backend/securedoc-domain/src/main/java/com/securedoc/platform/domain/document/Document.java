@@ -30,11 +30,12 @@ public final class Document {
     private final Instant uploadedAt;
     private DocumentStatus status;
     private final List<Page> pages;
+    private final SensitivityLevel sensitivityLevel;
     private Instant updatedAt;
 
     private Document(DocumentId id, TenantId tenantId, PackageId packageId, FileName fileName,
                      MimeType mimeType, long sizeBytes, Checksum checksum,
-                     DocumentType documentType, Instant uploadedAt) {
+                     DocumentType documentType, Instant uploadedAt, SensitivityLevel sensitivityLevel) {
         this.id = id;
         this.tenantId = tenantId;
         this.packageId = packageId;
@@ -46,12 +47,34 @@ public final class Document {
         this.uploadedAt = uploadedAt;
         this.status = DocumentStatus.UPLOADED;
         this.pages = new ArrayList<>();
+        this.sensitivityLevel = sensitivityLevel == null ? SensitivityLevel.STANDARD : sensitivityLevel;
         this.updatedAt = uploadedAt;
     }
 
     public static Document create(TenantId tenantId, PackageId packageId, FileName fileName,
                                    MimeType mimeType, long sizeBytes, Checksum checksum,
                                    DocumentType documentType) {
+        return create(tenantId, packageId, fileName, mimeType, sizeBytes, checksum, documentType,
+                SensitivityLevel.STANDARD);
+    }
+
+    /** Creates a document with the level the source system sent for it (task 0021); kept as given. */
+    public static Document create(TenantId tenantId, PackageId packageId, FileName fileName,
+                                   MimeType mimeType, long sizeBytes, Checksum checksum,
+                                   DocumentType documentType, SensitivityLevel sensitivityLevel) {
+        return createWithId(DocumentId.generate(), tenantId, packageId, fileName, mimeType, sizeBytes, checksum,
+                documentType, sensitivityLevel);
+    }
+
+    /**
+     * Task 0104: a document of a case's next batch, under the id its batch classification gave it up front (so a later
+     * file of the same batch can name it as the version it follows). Otherwise as {@code create}.
+     */
+    public static Document createWithId(DocumentId id, TenantId tenantId, PackageId packageId, FileName fileName,
+                                        MimeType mimeType, long sizeBytes, Checksum checksum,
+                                        DocumentType documentType, SensitivityLevel sensitivityLevel) {
+        Objects.requireNonNull(id, "DocumentId must not be null");
+        Objects.requireNonNull(sensitivityLevel, "Sensitivity level must not be null");
         Objects.requireNonNull(tenantId, "TenantId must not be null");
         Objects.requireNonNull(packageId, "PackageId must not be null");
         Objects.requireNonNull(fileName, "FileName must not be null");
@@ -62,8 +85,8 @@ public final class Document {
             throw new IllegalArgumentException("Size bytes must be >= 0, got: " + sizeBytes);
         }
 
-        return new Document(DocumentId.generate(), tenantId, packageId, fileName, mimeType,
-                sizeBytes, checksum, documentType, Instant.now());
+        return new Document(id, tenantId, packageId, fileName, mimeType,
+                sizeBytes, checksum, documentType, Instant.now(), sensitivityLevel);
     }
 
     public static Document reconstitute(DocumentId id, TenantId tenantId, PackageId packageId,
@@ -71,8 +94,18 @@ public final class Document {
                                          Checksum checksum, DocumentType documentType,
                                          Instant uploadedAt, DocumentStatus status,
                                          List<Page> pages, Instant updatedAt) {
+        return reconstitute(id, tenantId, packageId, fileName, mimeType, sizeBytes, checksum, documentType,
+                uploadedAt, status, pages, updatedAt, SensitivityLevel.STANDARD);
+    }
+
+    /** Reconstitutes a document with its stored sensitivity level. */
+    public static Document reconstitute(DocumentId id, TenantId tenantId, PackageId packageId,
+                                         FileName fileName, MimeType mimeType, long sizeBytes,
+                                         Checksum checksum, DocumentType documentType,
+                                         Instant uploadedAt, DocumentStatus status,
+                                         List<Page> pages, Instant updatedAt, SensitivityLevel sensitivityLevel) {
         Document doc = new Document(id, tenantId, packageId, fileName, mimeType,
-                sizeBytes, checksum, documentType, uploadedAt);
+                sizeBytes, checksum, documentType, uploadedAt, sensitivityLevel);
         doc.status = status;
         doc.pages.addAll(pages);
         doc.updatedAt = updatedAt;
@@ -168,6 +201,25 @@ public final class Document {
      * Prepares a failed document for full-document manual redaction without discarding
      * the extraction/OCR page metadata needed for page-safe rendering and verification.
      */
+    /**
+     * Task 0151: a failed document whose pages were never read (it stopped before or while its text was read) gets
+     * them from its kept original, so a person can redact it by hand. Only while FAILED and with no known pages.
+     */
+    public void knowPagesFromOriginal(List<Page> originalPages) {
+        Objects.requireNonNull(originalPages, "Pages must not be null");
+        if (status != DocumentStatus.FAILED) {
+            throw new IllegalStateException("Only a failed document takes its pages from the original");
+        }
+        if (!pages.isEmpty()) {
+            throw new IllegalStateException("The document's pages are already known");
+        }
+        if (originalPages.isEmpty()) {
+            throw new IllegalArgumentException("The original has no pages");
+        }
+        pages.addAll(originalPages);
+        updatedAt = Instant.now();
+    }
+
     public void prepareForManualFallback() {
         if (status != DocumentStatus.FAILED) {
             throw new IllegalStateException("Only a failed document can enter manual fallback");
@@ -232,6 +284,16 @@ public final class Document {
 
     public Instant updatedAt() {
         return updatedAt;
+    }
+
+    /** The document's own level as the source system sent it; {@link SensitivityLevel#STANDARD} when none. */
+    public SensitivityLevel sensitivityLevel() {
+        return sensitivityLevel;
+    }
+
+    /** The higher of this document's level and its case's level ({@link SensitivityLevel#effective}). */
+    public SensitivityLevel effectiveSensitivityLevel(SensitivityLevel caseLevel) {
+        return SensitivityLevel.effective(sensitivityLevel, caseLevel);
     }
 
     public int pageCount() {

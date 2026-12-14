@@ -27,8 +27,4 @@ public record EvidenceRecord(
     public static EvidenceRecord create(ActorId actorId, FindingStatus from, FindingStatus to, String reason) {
         return new EvidenceRecord(actorId, from, to, reason, Instant.now());
     }
-
-    public boolean hasReason() {
-        return reason != null && !reason.isBlank();
-    }
 }

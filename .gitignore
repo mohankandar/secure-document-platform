@@ -61,3 +61,24 @@ test-results/
 *.bak
 *.orig
 *.rej
+
+# Local runtime state and delivered output
+.run/
+**/securedoc-output/
+
+# Performance and release-readiness results (required by the final release preflight)
+.gradle/
+performance-results/
+performance-logs/
+performance-cluster/
+release-readiness-results/
+
+# UI proof pictures (scratch)
+docs/work/ui/compare/
+docs/work/compare/
+
+# Task 0017 compliance report samples (end-to-end script output)
+test-tools/compliance-report/output/
+
+# Task 0139: local AI settings (link, model names); never committed.
+lexavault-ai.properties

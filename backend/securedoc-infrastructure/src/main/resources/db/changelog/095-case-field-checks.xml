@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.27.xsd">
+
+    <!--
+        Task 0107 (owner 2026-11-26, migrations allowed by the task): before export, a case's entered field values are
+        looked for in the text read from its documents. One row per case and batch: the outcome per field key, the state
+        and who decided. Never a value, never the text found: the Review screen reads those again, in memory, when it
+        opens. The reason for a decision goes to the audit trail only.
+
+        Included after 094 in the master changelog, not at its end, so the roll-back tests that count change sets from
+        the end need no new count.
+    -->
+    <changeSet id="095-01-case-field-checks" author="lexavault">
+        <createTable tableName="case_field_checks">
+            <column name="id" type="UUID"><constraints primaryKey="true" nullable="false"/></column>
+            <column name="tenant_id" type="UUID"><constraints nullable="false"/></column>
+            <column name="package_id" type="UUID">
+                <constraints nullable="false" foreignKeyName="fk_case_field_checks_package"
+                             referencedTableName="document_packages" referencedColumnNames="id" deleteCascade="true"/>
+            </column>
+            <column name="batch_number" type="INT"><constraints nullable="false"/></column>
+            <column name="state" type="VARCHAR(16)"><constraints nullable="false"/></column>
+            <column name="outcomes" type="VARCHAR(4000)"><constraints nullable="false"/></column>
+            <column name="checked_at" type="TIMESTAMP WITH TIME ZONE"><constraints nullable="false"/></column>
+            <column name="decided_at" type="TIMESTAMP WITH TIME ZONE"/>
+            <column name="decided_by" type="VARCHAR(255)"/>
+        </createTable>
+        <addUniqueConstraint tableName="case_field_checks" columnNames="package_id, batch_number"
+                             constraintName="uq_case_field_checks_batch"/>
+        <createIndex tableName="case_field_checks" indexName="idx_case_field_checks_tenant_state">
+            <column name="tenant_id"/><column name="state"/>
+        </createIndex>
+        <sql>ALTER TABLE case_field_checks ADD CONSTRAINT ck_case_field_checks_state
+             CHECK (state IN ('CLEAR', 'HELD', 'KEPT', 'CORRECTED'))</sql>
+        <rollback>
+            <dropTable tableName="case_field_checks"/>
+        </rollback>
+    </changeSet>
+
+    <!-- Task 0118's rule: every new table and column has its meaning in the schema. -->
+    <changeSet id="095-02-comments" author="lexavault" runOnChange="true">
+        <setTableRemarks tableName="case_field_checks" remarks="Before export, the case's entered field values looked for in the text read from its documents (task 0107): one row per case and batch with the outcome per field. A look-alike or a value found in no document holds the case in Review until a person saves corrected values or keeps the entered ones. Field keys and outcomes only, never a value."/>
+        <setColumnRemarks tableName="case_field_checks" columnName="id" remarks="Unique id of the check."/>
+        <setColumnRemarks tableName="case_field_checks" columnName="tenant_id" remarks="The entity (tenant) the case belongs to."/>
+        <setColumnRemarks tableName="case_field_checks" columnName="package_id" remarks="The case (document_packages.id) that was checked."/>
+        <setColumnRemarks tableName="case_field_checks" columnName="batch_number" remarks="The case's batch (case_batches.batch_number) the check was made for; 0 for a case without batches. A new batch is checked again."/>
+        <setColumnRemarks tableName="case_field_checks" columnName="state" remarks="CLEAR (every checked field found, no look-alike), HELD (waiting for a person; export blocked), KEPT (a person kept the entered values) or CORRECTED (a person saved corrected values)."/>
+        <setColumnRemarks tableName="case_field_checks" columnName="outcomes" remarks="Per field key: MATCHES, LOOKS_ALIKE, NOT_FOUND or NOT_CHECKED, written as key=OUTCOME separated by commas. Keys and outcomes only, never a value."/>
+        <setColumnRemarks tableName="case_field_checks" columnName="checked_at" remarks="When the documents were checked."/>
+        <setColumnRemarks tableName="case_field_checks" columnName="decided_at" remarks="When a person decided a held check; empty otherwise."/>
+        <setColumnRemarks tableName="case_field_checks" columnName="decided_by" remarks="The actor id of the person who decided; empty otherwise. The reason is in the audit trail."/>
+    </changeSet>
+</databaseChangeLog>

@@ -1,14 +1,10 @@
 package com.securedoc.platform.api.config;
 
-import com.securedoc.platform.application.business.service.BusinessIdentityService;
+import com.securedoc.platform.application.audit.RequestActorDisplayName;
 import com.securedoc.platform.application.storage.ProcessingStorageConfigurationService;
 import com.securedoc.platform.application.business.admin.BusinessAdminConfigurationService;
-import com.securedoc.platform.application.intelligence.service.DocumentIntelligenceConfigurationService;
-import com.securedoc.platform.application.intelligence.service.DocumentIntelligenceExecutionService;
 import com.securedoc.platform.application.port.out.ReportingConfigurationRepository;
 import com.securedoc.platform.application.port.out.ProcessingStorageConfigurationRepository;
-import com.securedoc.platform.application.port.out.BusinessIdentifierDefinitionRepository;
-import com.securedoc.platform.application.port.out.BusinessRecordRepository;
 import com.securedoc.platform.application.port.out.TenantRedactionPolicyRepository;
 import com.securedoc.platform.application.port.out.TenantLifecyclePolicyRepository;
 import com.securedoc.platform.application.port.out.PackageLifecycleRepository;
@@ -26,7 +22,7 @@ import com.securedoc.platform.application.port.out.PdfIntakeValidationPort;
 import com.securedoc.platform.application.port.out.PollingRunRepository;
 import com.securedoc.platform.application.port.out.PollingSourcePort;
 import com.securedoc.platform.application.integration.IntegrationConnectionService;
-import com.securedoc.platform.application.integration.SdvConnectionTestService;
+import com.securedoc.platform.application.integration.DocumentStoreConnectionTestService;
 import com.securedoc.platform.application.routing.service.RoutingRuleService;
 import com.securedoc.platform.application.routing.service.DerivedRoutingService;
 import com.securedoc.platform.application.routing.service.DerivedDeliveryService;
@@ -37,7 +33,7 @@ import com.securedoc.platform.application.port.out.DerivedDeliveryRepository;
 import com.securedoc.platform.application.port.out.RoutingMarkerDetectionPort;
 import com.securedoc.platform.application.port.out.DerivedPdfBuilderPort;
 import com.securedoc.platform.application.port.out.DerivedDestinationDeliveryPort;
-import com.securedoc.platform.application.port.out.SdvConnectionTestPort;
+import com.securedoc.platform.application.port.out.DocumentStoreConnectionTestPort;
 import com.securedoc.platform.infrastructure.intake.WatchedFolderProperties;
 import com.securedoc.platform.application.port.in.CreatePackageUseCase;
 import com.securedoc.platform.application.port.in.DetectSensitiveDataUseCase;
@@ -80,10 +76,9 @@ import com.securedoc.platform.application.port.out.PdfRedactionPort;
 import com.securedoc.platform.application.port.out.ProcessingLockPort;
 import com.securedoc.platform.application.port.out.ProcessingIncidentRepository;
 import com.securedoc.platform.application.port.out.SupportIncidentSearchRepository;
+import com.securedoc.platform.application.port.out.CasePrimaryIdentifierLookup;
+import com.securedoc.platform.application.routing.service.DerivedDeliveryAttentionQuery;
 import com.securedoc.platform.application.port.out.ProcessingFingerprintProvider;
-import com.securedoc.platform.application.port.out.DocumentIntelligenceBundleRepository;
-import com.securedoc.platform.application.port.out.TenantDocumentIntelligencePolicyRepository;
-import com.securedoc.platform.application.port.out.PackageProcessingIntelligenceSnapshotRepository;
 import com.securedoc.platform.application.port.out.ReviewTaskRepository;
 import com.securedoc.platform.application.port.out.SensitiveContentAnalysisPort;
 import com.securedoc.platform.application.port.out.SensitiveDataDetectionPort;
@@ -92,9 +87,7 @@ import com.securedoc.platform.application.port.out.StoragePort;
 import com.securedoc.platform.application.port.out.RedactionVerificationPort;
 import com.securedoc.platform.application.port.out.ReviewPageRenderPort;
 import com.securedoc.platform.application.port.out.TenantRepository;
-import com.securedoc.platform.application.licensing.LicenseTokenVerifier;
-import com.securedoc.platform.application.licensing.TenantLicenseRepository;
-import com.securedoc.platform.application.licensing.TenantLicensingService;
+import com.securedoc.platform.application.licensing.IntakeLicence;
 import com.securedoc.platform.application.branding.BrandingConfigurationRepository;
 import com.securedoc.platform.application.branding.BrandingService;
 import com.securedoc.platform.application.port.out.TextExtractionPort;
@@ -108,6 +101,7 @@ import com.securedoc.platform.application.resilience.TenantRoutingSensitiveConte
 import com.securedoc.platform.application.resilience.SelectiveRetryExecutor;
 import com.securedoc.platform.application.review.service.FindingReviewService;
 import com.securedoc.platform.application.review.service.FocusedReviewService;
+import com.securedoc.platform.application.review.service.ReviewFoundTextReader;
 import com.securedoc.platform.application.review.service.ReviewWorkflowService;
 import com.securedoc.platform.application.review.service.ReviewPagePreviewService;
 import com.securedoc.platform.application.manual.service.ManualFallbackService;
@@ -144,8 +138,8 @@ import com.securedoc.platform.application.service.SubmitPackageService;
 import com.securedoc.platform.application.service.TenantContextService;
 import com.securedoc.platform.application.service.UploadDocumentService;
 import com.securedoc.platform.ai.analysis.LocalHeuristicSensitiveContentAnalysisAdapter;
-import com.securedoc.platform.ai.analysis.OllamaSensitiveContentAnalysisAdapter;
-import com.securedoc.platform.ai.analysis.OllamaInferencePoolSensitiveContentAnalysisAdapter;
+import com.securedoc.platform.ai.analysis.AiNotConfiguredAnalysisAdapter;
+import com.securedoc.platform.ai.analysis.AiServerPoolSensitiveContentAnalysisAdapter;
 import com.securedoc.platform.ai.analysis.OpenAiCompatibleSensitiveContentAnalysisAdapter;
 import com.securedoc.platform.api.processing.InProcessPackageProcessingDispatcher;
 import com.securedoc.platform.api.processing.PackageProcessingDispatchLease;
@@ -153,7 +147,6 @@ import com.securedoc.platform.api.storage.ProcessingStorageNodeReadiness;
 import com.securedoc.platform.api.observability.MdcTaskDecorator;
 import com.securedoc.platform.domain.identity.TenantId;
 import com.securedoc.platform.infrastructure.resilience.TechnicalResilienceProperties;
-import com.securedoc.platform.infrastructure.licensing.Ed25519LicenseTokenVerifier;
 import com.securedoc.platform.worker.processing.ProcessingWorkCoordinator;
 import com.securedoc.platform.worker.processing.ProcessingWorker;
 import com.securedoc.platform.worker.processing.ProcessingWorkerConfig;
@@ -173,6 +166,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ThreadPoolExecutor;
+import com.securedoc.platform.api.config.roles.ReadersConfig;
+import com.securedoc.platform.api.config.roles.ClerkConfig;
+import com.securedoc.platform.api.config.roles.CaseMemoryConfig;
+import com.securedoc.platform.api.config.roles.AssistantConfig;
+import com.securedoc.platform.api.config.roles.ManagerConfig;
 
 /**
  * Wires application services with infrastructure adapters.
@@ -180,46 +178,6 @@ import java.util.concurrent.ThreadPoolExecutor;
  */
 @Configuration
 public class ApplicationServiceConfig {
-
-    @Bean
-    @ConfigurationProperties(prefix = "securedoc.licensing")
-    public LicensingProperties licensingProperties() {
-        return new LicensingProperties();
-    }
-
-    @Bean
-    public LicenseTokenVerifier licenseTokenVerifier(LicensingProperties licensingProperties,
-                                                     ResourceLoader resourceLoader) {
-        String publicKey = "";
-        if (licensingProperties.isAllowDevelopmentKeyOverride()
-                && licensingProperties.getDevelopmentPublicKey() != null
-                && !licensingProperties.getDevelopmentPublicKey().isBlank()) {
-            publicKey = licensingProperties.getDevelopmentPublicKey();
-        } else {
-            try {
-                var resource = resourceLoader.getResource(licensingProperties.getVerificationKeyResource());
-                if (resource.exists()) {
-                    try (var in = resource.getInputStream()) {
-                        publicKey = new String(in.readAllBytes(), StandardCharsets.US_ASCII);
-                    }
-                }
-            } catch (Exception ignored) {
-                // Missing/unreadable vendor key is represented as CONFIGURATION_ERROR by the verifier.
-            }
-        }
-        return new Ed25519LicenseTokenVerifier(publicKey);
-    }
-
-    @Bean
-    public TenantLicensingService tenantLicensingService(
-            TenantLicenseRepository tenantLicenseRepository,
-            TenantRepository tenantRepository,
-            LicenseTokenVerifier licenseTokenVerifier,
-            AuditService auditService,
-            LicensingProperties licensingProperties) {
-        return new TenantLicensingService(tenantLicenseRepository, tenantRepository, licenseTokenVerifier,
-                auditService, licensingProperties.enforcementEnabled());
-    }
 
     @Bean
     public BrandingService brandingService(BrandingConfigurationRepository brandingConfigurationRepository,
@@ -242,48 +200,16 @@ public class ApplicationServiceConfig {
 
     @Bean
     public ProcessingFingerprintProvider processingFingerprintProvider(
-            Environment environment,
-            PackageProcessingIntelligenceSnapshotRepository intelligenceSnapshotRepository) {
+            Environment environment) {
         return (tenantId, packageId) -> {
             Map<String, String> fingerprint = new LinkedHashMap<>();
             putIfPresent(fingerprint, "applicationVersion", environment.getProperty("securedoc.build.version", "0.1.0-SNAPSHOT"));
             putIfPresent(fingerprint, "aiProvider", environment.getProperty("securedoc.ai.provider"));
             putIfPresent(fingerprint, "aiModel", environment.getProperty("securedoc.ai.model"));
             putIfPresent(fingerprint, "profile", environment.getProperty("spring.profiles.active", "default"));
-            if (tenantId != null && packageId != null) {
-                try {
-                    intelligenceSnapshotRepository.findLatestByTenantIdAndPackageId(tenantId, packageId).ifPresent(snapshot -> {
-                        fingerprint.put("intelligenceRequestedMode", snapshot.requestedMode().name());
-                        fingerprint.put("intelligenceEffectiveMode", snapshot.effectiveMode().name());
-                        fingerprint.put("intelligenceBundleVersion", snapshot.bundleVersion());
-                        fingerprint.put("intelligencePolicyVersion", Integer.toString(snapshot.policyConfigurationVersion()));
-                        fingerprint.put("intelligenceExecutionAllowed", Boolean.toString(snapshot.intelligenceExecutionAllowed()));
-                        fingerprint.put("intelligenceInfluenceAllowed", Boolean.toString(snapshot.decisionInfluenceAllowed()));
-                        fingerprint.put("baselineDiscoveryRequired", Boolean.toString(snapshot.baselineDiscoveryRequired()));
-                        fingerprint.put("intelligenceFallbackToBaseline", Boolean.toString(snapshot.fallbackToBaseline()));
-                    });
-                } catch (RuntimeException ignored) {
-                    // Support fingerprint enrichment must never interfere with incident capture.
-                }
-            }
+            // Task 0117: the Document intelligence snapshot is retired; the fingerprint is the build and AI settings.
             return Map.copyOf(fingerprint);
         };
-    }
-
-    @Bean
-    public DocumentIntelligenceConfigurationService documentIntelligenceConfigurationService(
-            DocumentIntelligenceBundleRepository bundleRepository,
-            TenantDocumentIntelligencePolicyRepository policyRepository,
-            AuditService auditService) {
-        return new DocumentIntelligenceConfigurationService(bundleRepository, policyRepository, auditService);
-    }
-
-    @Bean
-    public DocumentIntelligenceExecutionService documentIntelligenceExecutionService(
-            TenantDocumentIntelligencePolicyRepository policyRepository,
-            DocumentIntelligenceBundleRepository bundleRepository,
-            PackageProcessingIntelligenceSnapshotRepository snapshotRepository) {
-        return new DocumentIntelligenceExecutionService(policyRepository, bundleRepository, snapshotRepository);
     }
 
     @Bean
@@ -297,9 +223,20 @@ public class ApplicationServiceConfig {
     @Bean
     public ProcessingIncidentService processingIncidentService(ProcessingIncidentRepository processingIncidentRepository,
                                                                ProcessingFingerprintProvider processingFingerprintProvider,
-                                                               ProductTelemetryService productTelemetryService) {
+                                                               ProductTelemetryService productTelemetryService,
+                                                               com.securedoc.platform.api.error.EntityFailures entityFailures) {
         return new ProcessingIncidentService(processingIncidentRepository, processingFingerprintProvider,
-                productTelemetryService);
+                productTelemetryService)
+                // Task 0150: the failure line also says what really happened (type, SQLSTATE, table, correlation).
+                // Task 0271: recorded with the case's entity, for that entity's Support page only.
+                .withEntityFailureReferences((tenant, code, technical) -> entityFailures.record(
+                        new com.securedoc.platform.api.error.LvPlatformCode(code, technical), tenant));
+    }
+
+    /** Task 0271: which entity each recorded failure belongs to (one per server, like the failure log). */
+    @Bean
+    public com.securedoc.platform.api.error.EntityFailures entityFailures() {
+        return new com.securedoc.platform.api.error.EntityFailures();
     }
 
 
@@ -320,25 +257,63 @@ public class ApplicationServiceConfig {
     public SupportIncidentQueryService supportIncidentQueryService(
             SupportIncidentSearchRepository supportIncidentSearchRepository,
             ProcessingIncidentRepository processingIncidentRepository,
-            PackageLifecycleRepository packageLifecycleRepository) {
+            PackageLifecycleRepository packageLifecycleRepository,
+            DocumentRepository documentRepository) {
         return new SupportIncidentQueryService(supportIncidentSearchRepository, processingIncidentRepository,
-                packageLifecycleRepository);
+                packageLifecycleRepository, documentRepository);
+    }
+
+    /** Task 0154: the scans waiting for IT as each Scan Bridge reports them (in memory; not known until reported). */
+    @Bean
+    public com.securedoc.platform.application.intake.external.ScannerAttentionReports scannerAttentionReports(
+            IntegrationConnectionService integrationConnectionService) {
+        return new com.securedoc.platform.application.intake.external.ScannerAttentionReports(integrationConnectionService);
     }
 
     @Bean
     public IntegrationConnectionService integrationConnectionService(
             IntegrationConnectionRepository integrationConnectionRepository,
-            AuditService auditService) {
-        return new IntegrationConnectionService(integrationConnectionRepository, auditService);
+            AuditService auditService,
+            com.securedoc.platform.application.port.out.EntityTimeZonePort entityTimeZones,
+            com.securedoc.platform.application.port.out.DestinationProfilePort destinationProfiles,
+            com.securedoc.platform.application.port.out.SecretReferenceRule secretReferences, com.securedoc.platform.infrastructure.intake.WatchedFolderPaths watchedFolderPaths) {
+        return new IntegrationConnectionService(integrationConnectionRepository, auditService).withWatchedFolderPaths(watchedFolderPaths)
+                .withEntityTimeZones(entityTimeZones)
+                .withDestinationProfiles(destinationProfiles)
+                .withSecretReferences(secretReferences);
     }
 
     @Bean
-    @ConditionalOnProperty(name = "securedoc.delivery.type", havingValue = "sdv")
-    public SdvConnectionTestService sdvConnectionTestService(
+    public com.securedoc.platform.application.integration.DraftConnectionTestService draftConnectionTestService(
             IntegrationConnectionService integrationConnectionService,
-            SdvConnectionTestPort sdvConnectionTestPort,
+            org.springframework.beans.factory.ObjectProvider<DocumentStoreConnectionTestPort> documentStoreConnectionTestPort,
+            PollingSourcePort pollingSourcePort,
+            DerivedDestinationDeliveryPort derivedDestinationDeliveryPort,
             AuditService auditService) {
-        return new SdvConnectionTestService(integrationConnectionService, sdvConnectionTestPort, auditService);
+        return new com.securedoc.platform.application.integration.DraftConnectionTestService(integrationConnectionService,
+                documentStoreConnectionTestPort.getIfAvailable(), pollingSourcePort, derivedDestinationDeliveryPort,
+                new com.securedoc.platform.application.integration.OutboundAddressGuard(), auditService);
+    }
+
+    @Bean
+    @ConditionalOnProperty(name = "securedoc.delivery.type", havingValue = "document-store")
+    public DocumentStoreConnectionTestService documentStoreConnectionTestService(
+            IntegrationConnectionService integrationConnectionService,
+            DocumentStoreConnectionTestPort documentStoreConnectionTestPort,
+            AuditService auditService) {
+        return new DocumentStoreConnectionTestService(integrationConnectionService, documentStoreConnectionTestPort, auditService);
+    }
+
+    /** Task 0111: cases without documents are closed as expired after this many days (default 7). */
+    @Bean
+    public com.securedoc.platform.application.lifecycle.service.EmptyCaseExpiryService emptyCaseExpiryService(
+            PackageRepository packageRepository, AuditService auditService,
+            PackageDashboardVisibilityPort packageDashboardVisibilityPort,
+            com.securedoc.platform.application.casepage.CasePageSettingsService casePageSettings) {
+        // Task 0108: each entity's own time (Cases page settings); securedoc.cases.empty-case-expiry-days is the default.
+        return new com.securedoc.platform.application.lifecycle.service.EmptyCaseExpiryService(packageRepository,
+                packageDashboardVisibilityPort, auditService, casePageSettings::emptyCaseExpiry,
+                casePageSettings::shortestEmptyCaseExpiry);
     }
 
     @Bean
@@ -346,14 +321,37 @@ public class ApplicationServiceConfig {
             ExternalIntakeRepository externalIntakeRepository,
             PackageRepository packageRepository,
             ArtifactRepository artifactRepository,
-            StoragePort storagePort,
-            AuditService auditService) {
+            com.securedoc.platform.application.port.out.ErasurePort erasure,
+            AuditService auditService,
+            PackageDashboardVisibilityPort packageDashboardVisibilityPort,
+            com.securedoc.platform.application.intake.batch.HeldBatchJoiner heldBatchJoiner,
+            PackageLifecycleService packageLifecycleService) {
         return new ExternalIntakeMaintenanceService(externalIntakeRepository, packageRepository,
-                artifactRepository, storagePort, auditService);
+                artifactRepository, erasure, auditService).withDashboardVisibility(packageDashboardVisibilityPort)
+                .withHeldBatches(heldBatchJoiner).withCancelledCases(packageLifecycleService::recordCancelled);
+    }
+
+    /** Task 0104: a machine intake for a contract with an open case joins it once all its documents have arrived. */
+    @Bean
+    public com.securedoc.platform.application.intake.batch.HeldBatchJoiner heldBatchJoiner(
+            com.securedoc.platform.application.port.out.CaseBatchStore caseBatchStore,
+            com.securedoc.platform.application.intake.batch.CaseBatchIntake caseBatchIntake,
+            PackageRepository packageRepository, ArtifactRepository artifactRepository,
+            com.securedoc.platform.application.port.out.StoragePort storagePort,
+            com.securedoc.platform.application.port.out.ErasurePort erasure,
+            PackageDashboardVisibilityPort packageDashboardVisibilityPort,
+            PackageProcessingDispatcher packageProcessingDispatcher,
+            PackageLifecycleService packageLifecycleService) {
+        return new com.securedoc.platform.application.intake.batch.HeldBatchJoiner(caseBatchStore, caseBatchIntake,
+                packageRepository, artifactRepository, storagePort, erasure, packageDashboardVisibilityPort,
+                packageProcessingDispatcher).withCancelledCases(packageLifecycleService::recordCancelled);
     }
 
     @Bean
     public ExternalIntakeService externalIntakeService(
+            TenantRedactionPolicyRepository tenantRedactionPolicyRepositoryForDuplicates,
+            com.securedoc.platform.application.intake.CaseInstructionsService caseInstructionsService,
+            com.securedoc.platform.application.port.out.IntakeRefusalPort intakeRefusals,
             IntegrationConnectionService integrationConnectionService,
             ExternalIntakeRepository externalIntakeRepository,
             PackageRepository packageRepository,
@@ -363,22 +361,97 @@ public class ApplicationServiceConfig {
             PackageProcessingDispatcher packageProcessingDispatcher,
             ChecksumPort checksumPort,
             PdfIntakeValidationPort pdfIntakeValidationPort,
+            com.securedoc.platform.application.port.out.PdfDecryptionPort pdfDecryptionPort,
+            com.securedoc.platform.application.casefields.CaseFieldService caseFields,
+            com.securedoc.platform.application.port.out.PackageRejectionRepository packageRejectionRepository,
             AuditService auditService,
-            ExternalIntakeMaintenanceService maintenanceService) {
+            ExternalIntakeMaintenanceService maintenanceService,
+            RequestActorDisplayName requestActorDisplayName,
+            com.securedoc.platform.application.intake.batch.CaseBatchIntake caseBatchIntake,
+            com.securedoc.platform.application.intake.batch.HeldBatchJoiner heldBatchJoiner) {
         return new ExternalIntakeService(integrationConnectionService, externalIntakeRepository, packageRepository,
                 createPackageUseCase, uploadDocumentUseCase, submitPackageUseCase, packageProcessingDispatcher,
-                checksumPort, pdfIntakeValidationPort, auditService, maintenanceService);
+                checksumPort, pdfIntakeValidationPort, auditService, maintenanceService, requestActorDisplayName)
+                .withPdfDecryption(pdfDecryptionPort).withRejections(packageRejectionRepository)
+                .withCaseFields(caseFields).withRefusals(intakeRefusals).withInstructions(caseInstructionsService)
+                .withBatches(caseBatchIntake, heldBatchJoiner,
+                        (tenant, fields) -> caseFields.resolveOrCreate(tenant, fields).businessRecordId().value(),
+                        caseFields::contractKeys)
+                .withDuplicateSetting(acceptsDuplicates(tenantRedactionPolicyRepositoryForDuplicates));
+    }
+
+    /**
+     * Task 0223: the entity's "Accept duplicate documents", read at each arrival (a Business Admin change applies to the
+     * next drop or request). No stored policy: the default, on.
+     */
+    /** Task 0227: the entity's "Accept a drop folder name used before", read at each drop. No stored policy: on. */
+    static java.util.function.Predicate<com.securedoc.platform.domain.identity.TenantId> acceptsRepeatedDropNames(
+            TenantRedactionPolicyRepository policies) {
+        return tenant -> policies.findByTenantId(tenant)
+                .map(com.securedoc.platform.domain.business.TenantRedactionPolicy::acceptRepeatedDropNames).orElse(true);
+    }
+
+    static java.util.function.Predicate<com.securedoc.platform.domain.identity.TenantId> acceptsDuplicates(
+            TenantRedactionPolicyRepository policies) {
+        return tenant -> policies.findByTenantId(tenant)
+                .map(com.securedoc.platform.domain.business.TenantRedactionPolicy::acceptDuplicateDocuments).orElse(true);
     }
 
     @Bean
     public PollingIntakeService pollingIntakeService(
+            com.securedoc.platform.application.port.out.IntakeRefusalPort intakeRefusals,
             IntegrationConnectionService integrationConnectionService,
             PollingRunRepository pollingRunRepository,
             PollingSourcePort pollingSourcePort,
             ExternalIntakeService externalIntakeService,
-            AuditService auditService) {
+            AuditService auditService,
+            IntakeLicence intakeLicence,
+            com.securedoc.platform.application.port.out.EntityTimeZonePort entityTimeZones,
+            com.securedoc.platform.application.intake.IntakeGate intakeGate) {
         return new PollingIntakeService(integrationConnectionService, pollingRunRepository, pollingSourcePort,
-                externalIntakeService, auditService);
+                externalIntakeService, auditService).withLicence(intakeLicence).withEntityTimeZones(entityTimeZones)
+                .withGate(intakeGate).withRefusals(intakeRefusals);
+    }
+
+    /** Task 0308 (R11): migration work lists, fetched on {@code migrationTaskExecutor} by {@code MigrationListScheduler}. */
+    @Bean
+    public com.securedoc.platform.application.intake.migration.MigrationListService migrationListService(
+            com.securedoc.platform.application.port.out.MigrationListRepository migrationLists,
+            IntegrationConnectionService integrationConnectionService,
+            com.securedoc.platform.application.port.out.SourceIntakeTypes sourceIntakeTypes,
+            TenantRepository tenantRepository,
+            com.securedoc.platform.application.intake.migration.WorkListReaderPort workListReader,
+            com.securedoc.platform.application.intake.watched.trigger.TriggerFileDiscoveryPort discovery,
+            PollingSourcePort pollingSourcePort,
+            PollingIntakeService pollingIntakeService,
+            AuditService auditService,
+            IntakeLicence intakeLicence,
+            com.securedoc.platform.application.port.out.EntityTimeZonePort entityTimeZones,
+            com.securedoc.platform.application.intake.IntakeGate intakeGate,
+            @org.springframework.beans.factory.annotation.Qualifier("migrationTaskExecutor")
+            org.springframework.core.task.TaskExecutor migrationTaskExecutor) {
+        return new com.securedoc.platform.application.intake.migration.MigrationListService(migrationLists,
+                integrationConnectionService, sourceIntakeTypes, tenantRepository, workListReader, discovery,
+                pollingSourcePort, pollingIntakeService, auditService, java.time.Clock.systemUTC())
+                .withExecutor(migrationTaskExecutor).withLicence(intakeLicence).withEntityTimeZones(entityTimeZones)
+                .withGate(intakeGate);
+    }
+
+    /**
+     * Task 0308: where work-list rows are fetched. Each list takes at most its own "at a time" (10 at most); a full
+     * queue runs the fetch on the scheduler's thread rather than dropping a claimed row.
+     */
+    @Bean(name = "migrationTaskExecutor")
+    public ThreadPoolTaskExecutor migrationTaskExecutor() {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(2);
+        executor.setMaxPoolSize(10);
+        executor.setQueueCapacity(50);
+        executor.setThreadNamePrefix("migration-list-");
+        executor.setRejectedExecutionHandler(new ThreadPoolExecutor.CallerRunsPolicy());
+        executor.setTaskDecorator(new MdcTaskDecorator());
+        executor.initialize();
+        return executor;
     }
 
     @Bean
@@ -386,9 +459,15 @@ public class ApplicationServiceConfig {
         return new CapabilityEnforcementService();
     }
 
+    /** The current request's display name for audit records (task 0016); filled by RequestContextResolver. */
     @Bean
-    public AuditService auditService(AuditPort auditPort) {
-        return new AuditService(auditPort);
+    public RequestActorDisplayName requestActorDisplayName() {
+        return new RequestActorDisplayName();
+    }
+
+    @Bean
+    public AuditService auditService(AuditPort auditPort, RequestActorDisplayName requestActorDisplayName) {
+        return new AuditService(auditPort, requestActorDisplayName);
     }
 
     @Bean
@@ -397,40 +476,101 @@ public class ApplicationServiceConfig {
     }
 
     @Bean
-    public BusinessIdentityService businessIdentityService(
-            BusinessIdentifierDefinitionRepository definitionRepository,
-            BusinessRecordRepository businessRecordRepository) {
-        return new BusinessIdentityService(definitionRepository, businessRecordRepository);
-    }
-
-    @Bean
     public BusinessAdminConfigurationService businessAdminConfigurationService(
-            BusinessIdentifierDefinitionRepository definitionRepository,
+            com.securedoc.platform.application.casefields.CaseFieldSettings caseFieldSettings,
             TenantRedactionPolicyRepository tenantRedactionPolicyRepository,
             TenantLifecyclePolicyRepository tenantLifecyclePolicyRepository,
             ReportingConfigurationRepository reportingConfigurationRepository,
-            AuditService auditService) {
+            AuditService auditService,
+            com.securedoc.platform.application.port.out.ListKindSettings listKindSettings,
+            AuditQueryPort auditQueryPort,
+            @org.springframework.beans.factory.annotation.Value(
+                    "${" + com.securedoc.platform.domain.kinds.KindsList.SWITCH + ":"
+                            + com.securedoc.platform.domain.kinds.KindsList.ON_UNLESS_SET + "}") boolean kindsListEnabled) {
+        // Task 0317: the data-only kinds of the kinds list are switched by key, only with the kinds-list switch on.
+        // Task 0322 Q2: the audit history tells settings kept at upgrade (changelog 121) from a person's save.
         return new BusinessAdminConfigurationService(
-                definitionRepository, tenantRedactionPolicyRepository, tenantLifecyclePolicyRepository,
-                reportingConfigurationRepository, auditService);
+                caseFieldSettings, tenantRedactionPolicyRepository, tenantLifecyclePolicyRepository,
+                reportingConfigurationRepository, auditService).withListKinds(listKindSettings, kindsListEnabled)
+                .withAuditQuery(auditQueryPort);
+    }
+
+    /** Task 0079. */
+    @Bean
+    public com.securedoc.platform.application.intake.BulkSourceService bulkSourceService(
+            com.securedoc.platform.application.port.out.BulkSourceRepository bulkSourceRepository,
+            com.securedoc.platform.application.port.out.EntityTimeZonePort entityTimeZones, AuditService auditService) {
+        return new com.securedoc.platform.application.intake.BulkSourceService(bulkSourceRepository, entityTimeZones,
+                auditService, java.time.Clock.systemUTC());
+    }
+
+    /** Task 0073. */
+    @Bean
+    public com.securedoc.platform.application.intake.CasePriorityService casePriorityService(
+            com.securedoc.platform.application.port.out.CasePriorityRepository casePriorityRepository,
+            PackageRepository packageRepository, AuditService auditService,
+            com.securedoc.platform.application.intake.BulkSourceService bulkSourceService) {
+        return new com.securedoc.platform.application.intake.CasePriorityService(casePriorityRepository, packageRepository,
+                auditService).withBulk(bulkSourceService);
+    }
+
+    /** Task 0065. */
+    @Bean
+    public com.securedoc.platform.application.intake.CaseInstructionsService caseInstructionsService(
+            com.securedoc.platform.application.port.out.CaseInstructionsRepository caseInstructionsRepository,
+            StoragePort storagePort, PackageRepository packageRepository,
+            TenantRedactionPolicyRepository tenantRedactionPolicyRepository,
+            com.securedoc.platform.application.port.out.PackageLifecycleRepository packageLifecycleRepository,
+            com.securedoc.platform.application.port.out.TransactionPort transactionPort, AuditService auditService) {
+        return new com.securedoc.platform.application.intake.CaseInstructionsService(caseInstructionsRepository, storagePort,
+                packageRepository, tenantRedactionPolicyRepository, packageLifecycleRepository, transactionPort, auditService);
+    }
+
+    /** Task 0307 (R12): each intake source is Live or Migration (Admin, Integrations; audited). */
+    @Bean
+    public com.securedoc.platform.application.intake.type.SourceIntakeTypeService sourceIntakeTypeService(
+            IntegrationConnectionRepository integrationConnectionRepository,
+            com.securedoc.platform.application.port.out.SourceIntakeTypes sourceIntakeTypes, AuditService auditService) {
+        return new com.securedoc.platform.application.intake.type.SourceIntakeTypeService(integrationConnectionRepository,
+                sourceIntakeTypes, auditService);
     }
 
     @Bean
     public CreatePackageUseCase createPackageUseCase(
+            com.securedoc.platform.application.intake.CaseInstructionsService caseInstructionsService,
+            org.springframework.transaction.PlatformTransactionManager transactionManager,
+            com.securedoc.platform.application.intake.CasePriorityService casePriorityService,
             TenantContextService tenantContextService,
             CapabilityEnforcementService capabilityEnforcementService,
-            BusinessIdentityService businessIdentityService,
-            TenantLicensingService tenantLicensingService,
+            com.securedoc.platform.application.casefields.CaseFieldService caseFields,
+            IntakeLicence intakeLicence,
             PackageRepository packageRepository,
             DomainEventPublisher eventPublisher,
-            AuditService auditService) {
+            AuditService auditService,
+            com.securedoc.platform.application.port.out.CaseBatchStore caseBatchStore,
+            com.securedoc.platform.application.port.out.SourceIntakeTypes sourceIntakeTypes) {
         return new CreatePackageService(
-                tenantContextService, capabilityEnforcementService, businessIdentityService, tenantLicensingService,
-                packageRepository, eventPublisher, auditService);
+                tenantContextService, capabilityEnforcementService, caseFields, intakeLicence,
+                packageRepository, eventPublisher, auditService).withPriorities(casePriorityService)
+                .withInstructions(caseInstructionsService)
+                // Task 0104: the contract's keyed fingerprint stays with the case after its values are erased.
+                .withContractKeys(caseBatchStore)
+                // Task 0307 (R12): the case keeps its source's intake type (LIVE or MIGRATION).
+                .withSourceIntakeTypes(sourceIntakeTypes)
+                // Task 0061: the case's values and the case are stored together or not at all.
+                .withUnit(new CreatePackageService.Unit() {
+                    private final org.springframework.transaction.support.TransactionTemplate template =
+                            new org.springframework.transaction.support.TransactionTemplate(transactionManager);
+                    @Override
+                    public <T> T run(java.util.function.Supplier<T> work) {
+                        return template.execute(status -> work.get());
+                    }
+                });
     }
 
     @Bean
     public WatchedFolderIntakeService watchedFolderIntakeService(
+            TenantRedactionPolicyRepository tenantRedactionPolicyRepositoryForDuplicates,
             WatchedFolderSourcePort sourcePort,
             WatchedFolderLeasePort watchedFolderLeasePort,
             IntakeObservationRepository observationRepository,
@@ -440,53 +580,127 @@ public class ApplicationServiceConfig {
             SubmitPackageUseCase submitPackageUseCase,
             PackageProcessingDispatcher packageProcessingDispatcher,
             AuditService auditService,
-            WatchedFolderProperties properties) {
+            WatchedFolderProperties properties,
+            com.securedoc.platform.application.casefields.CaseFieldService caseFields,
+            IntakeLicence intakeLicence,
+            com.securedoc.platform.application.intake.watched.WatchedFolderSettingsService watchedFolderSettings,
+            com.securedoc.platform.application.intake.IntakeGate intakeGate,
+            PdfIntakeValidationPort pdfIntakeValidationPort,
+            PackageDashboardVisibilityPort packageDashboardVisibilityPort,
+            com.securedoc.platform.application.intake.batch.CaseBatchIntake caseBatchIntake,
+            PackageLifecycleService packageLifecycleService) {
         return new WatchedFolderIntakeService(sourcePort, watchedFolderLeasePort, observationRepository, packageRepository,
                 createPackageUseCase, uploadDocumentUseCase, submitPackageUseCase,
                 packageProcessingDispatcher, auditService,
                 Duration.ofMinutes(Math.max(0, properties.getIncompleteVisibilityMinutes())),
-                Duration.ofMillis(Math.max(1000L, properties.getStaleClaimAfterMs())));
+                Duration.ofMillis(Math.max(1000L, properties.getStaleClaimAfterMs())),
+                tenant -> watchedFolderSettings.sensitivityLevel(tenant,
+                        com.securedoc.platform.application.intake.watched.WatchedFolderSettingsService.INSTALLED_FOLDER)).withLicence(intakeLicence)
+                .withGate(intakeGate).withCaseFields(caseFields)
+                .withFileCheck(pdfIntakeValidationPort).withDashboardVisibility(packageDashboardVisibilityPort)
+                .withCancelledCases(packageLifecycleService::recordCancelled)
+                .withBatches(caseBatchIntake,
+                        (tenant, fields) -> caseFields.resolveOrCreate(tenant, fields).businessRecordId().value(),
+                        caseFields::contractKeys)
+                .withDuplicateSetting(acceptsDuplicates(tenantRedactionPolicyRepositoryForDuplicates))
+                .withRepeatedNameSetting(acceptsRepeatedDropNames(tenantRedactionPolicyRepositoryForDuplicates));
+    }
+
+    /** Task 0104: an arrival for a contract with an open case joins it as the next batch. */
+    @Bean
+    public com.securedoc.platform.application.intake.batch.CaseBatchIntake caseBatchIntake(
+            com.securedoc.platform.application.port.out.CaseBatchStore caseBatchStore,
+            PackageRepository packageRepository,
+            com.securedoc.platform.application.port.out.PackageLifecycleRepository packageLifecycleRepository,
+            UploadDocumentUseCase uploadDocumentUseCase,
+            SubmitPackageUseCase submitPackageUseCase,
+            com.securedoc.platform.application.port.out.PdfFileIdentityPort pdfFileIdentityPort,
+            com.securedoc.platform.application.port.out.SourceIntakeTypes sourceIntakeTypes,
+            PackageDashboardVisibilityPort packageDashboardVisibilityPort,
+            com.securedoc.platform.application.port.out.PendingWrites pendingWrites) {
+        return new com.securedoc.platform.application.intake.batch.CaseBatchIntake(caseBatchStore, packageRepository,
+                packageLifecycleRepository, uploadDocumentUseCase, submitPackageUseCase, pdfFileIdentityPort,
+                java.time.Clock.systemUTC()).withVisibility(packageDashboardVisibilityPort).withPendingWrites(pendingWrites)
+                // Task 0307 (R12): an arrival never joins an open case of the other intake type.
+                .withIntakeTypes(sourceIntakeTypes);
+    }
+
+    /** Task 0124: "Link as new version" for a possible version. */
+    @Bean
+    public com.securedoc.platform.application.intake.batch.CaseVersionLinks caseVersionLinks(
+            com.securedoc.platform.application.port.out.CaseBatchStore caseBatchStore, AuditService auditService) {
+        return new com.securedoc.platform.application.intake.batch.CaseVersionLinks(caseBatchStore, auditService);
+    }
+
+    /** Task 0021: the watched folder's sensitivity level, set by Tenant IT. */
+    @Bean
+    public com.securedoc.platform.application.intake.watched.WatchedFolderSettingsService watchedFolderSettingsService(
+            com.securedoc.platform.application.port.out.WatchedFolderSettingsRepository repository,
+            AuditService auditService) {
+        return new com.securedoc.platform.application.intake.watched.WatchedFolderSettingsService(
+                repository, auditService, java.time.Clock.systemUTC());
+    }
+
+    /** Task 0293: each entity watched folder's trigger file mapping (versions, go back, Test). */
+    @Bean
+    public com.securedoc.platform.application.intake.watched.trigger.TriggerMappingService triggerMappingService(
+            com.securedoc.platform.application.port.out.TriggerMappingRepository repository,
+            com.securedoc.platform.application.intake.watched.trigger.TriggerFileReaderPort reader,
+            com.securedoc.platform.application.intake.watched.trigger.TriggerFileDiscoveryPort discovery,
+            com.securedoc.platform.application.casefields.CaseFieldService caseFieldService,
+            AuditService auditService,
+            com.securedoc.platform.infrastructure.intake.WatchedFolderProperties watchedFolderProperties) {
+        return new com.securedoc.platform.application.intake.watched.trigger.TriggerMappingService(repository, reader,
+                caseFieldService::active, auditService, java.time.Clock.systemUTC(),
+                watchedFolderProperties.getTriggerFileName(), discovery);
     }
 
     @Bean
     public UploadDocumentUseCase uploadDocumentUseCase(
             TenantContextService tenantContextService,
             CapabilityEnforcementService capabilityEnforcementService,
-            TenantLicensingService tenantLicensingService,
+            IntakeLicence intakeLicence,
             PackageRepository packageRepository,
             DocumentRepository documentRepository,
             ArtifactRepository artifactRepository,
             StoragePort storagePort,
             ChecksumPort checksumPort,
             DomainEventPublisher eventPublisher,
-            AuditService auditService) {
+            AuditService auditService,
+            PdfIntakeValidationPort pdfIntakeValidationPort) {
         return new UploadDocumentService(
-                tenantContextService, capabilityEnforcementService, tenantLicensingService,
+                tenantContextService, capabilityEnforcementService, intakeLicence,
                 packageRepository, documentRepository, artifactRepository,
-                storagePort, checksumPort, eventPublisher, auditService);
+                storagePort, checksumPort, eventPublisher, auditService, pdfIntakeValidationPort);
     }
 
     @Bean
     public SubmitPackageUseCase submitPackageUseCase(
             TenantContextService tenantContextService,
             CapabilityEnforcementService capabilityEnforcementService,
-            TenantLicensingService tenantLicensingService,
+            IntakeLicence intakeLicence,
             PackageRepository packageRepository,
             DomainEventPublisher eventPublisher,
             AuditService auditService) {
         return new SubmitPackageService(
-                tenantContextService, capabilityEnforcementService, tenantLicensingService,
+                tenantContextService, capabilityEnforcementService, intakeLicence,
                 packageRepository, eventPublisher, auditService);
     }
 
     @Bean
-    public GetPackageQuery getPackageQuery(PackageRepository packageRepository, BusinessIdentityService businessIdentityService) {
-        return new GetPackageQueryService(packageRepository, businessIdentityService);
+    public GetPackageQuery getPackageQuery(PackageRepository packageRepository,
+                                           com.securedoc.platform.application.casefields.CaseFieldService caseFields,
+                                           com.securedoc.platform.api.security.ProductAuthorizationPolicy authorization) {
+        return new GetPackageQueryService(packageRepository, caseFields).withSensitiveFor(principal -> authorization.has(
+                principal, com.securedoc.platform.api.security.UserCapability.CASE_FIELD_SENSITIVE_VIEW));
     }
 
     @Bean
-    public ListPackagesQuery listPackagesQuery(PackageRepository packageRepository, BusinessIdentityService businessIdentityService) {
-        return new ListPackagesQueryService(packageRepository, businessIdentityService);
+    public ListPackagesQuery listPackagesQuery(PackageRepository packageRepository, com.securedoc.platform.application.casefields.CaseFieldService caseFields,
+                                               ProcessingIncidentRepository processingIncidentRepository,
+            com.securedoc.platform.application.port.out.PackageRejectionRepository packageRejectionRepository) {
+        return new ListPackagesQueryService(packageRepository, caseFields, processingIncidentRepository)
+                .withRejections(packageRejectionRepository);
     }
 
     @Bean
@@ -494,13 +708,79 @@ public class ApplicationServiceConfig {
         return new OperationsQueryService(operationsReadPort);
     }
 
+    /** Task 0105: Reports › Automation. */
+    @Bean
+    public com.securedoc.platform.application.operations.automation.AutomationReportService automationReportService(
+            com.securedoc.platform.application.port.out.AutomationReportPort port,
+            com.securedoc.platform.application.port.out.EntityTimeZonePort entityTimeZones) {
+        return new com.securedoc.platform.application.operations.automation.AutomationReportService(port, entityTimeZones,
+                java.time.Clock.systemUTC());
+    }
+
+    /** Task 0081: Reports › Daily intake and delivery. */
+    @Bean
+    public com.securedoc.platform.application.operations.daily.DailyReportService dailyReportService(
+            com.securedoc.platform.application.port.out.DailyReportPort dailyReportPort,
+            com.securedoc.platform.application.port.out.EntityTimeZonePort entityTimeZones,
+            com.securedoc.platform.application.intake.BulkSourceService bulkSources,
+            com.securedoc.platform.infrastructure.intake.WatchedFolderProperties folder,
+            com.securedoc.platform.api.platform.PlatformAdminProperties platformAdmin) {
+        return new com.securedoc.platform.application.operations.daily.DailyReportService(dailyReportPort, entityTimeZones,
+                bulkSources::mayTakeIn, java.time.Clock.systemUTC()).withWatchedFolder(tenant -> folder.isEnabled()
+                && platformAdmin.isWatchedFolderSchedulingEnabled()
+                && tenant.value().toString().equalsIgnoreCase(String.valueOf(platformAdmin.getWatchedFolderTenantId()).trim()));
+    }
+
+    /** Task 0017: the compliance report PDF. */
+    @Bean
+    public com.securedoc.platform.application.compliance.ComplianceReportService complianceReportService(
+            com.securedoc.platform.application.port.out.ComplianceReportReadPort complianceReportReadPort,
+            com.securedoc.platform.application.port.out.ComplianceReportPdfPort complianceReportPdfPort,
+            OperationsQueryService operationsQueryService,
+            TenantRepository tenantRepository,
+            TenantRedactionPolicyRepository tenantRedactionPolicyRepository,
+            TenantLifecyclePolicyRepository tenantLifecyclePolicyRepository,
+            AuditService auditService,
+            RequestActorDisplayName requestActorDisplayName,
+            IntakeLicence intakeLicence,
+            com.securedoc.platform.application.port.out.EntityTimeZonePort entityTimeZones,
+            // Task 0060: checked by platform-core (30 to 90, else the app does not start).
+            @org.springframework.beans.factory.annotation.Value("${platform.erase-log.backup-retention-days:35}") int backupRetentionDays) {
+        return new com.securedoc.platform.application.compliance.ComplianceReportService(complianceReportReadPort,
+                complianceReportPdfPort, operationsQueryService, tenantRepository, tenantRedactionPolicyRepository,
+                tenantLifecyclePolicyRepository, auditService, requestActorDisplayName,
+                tenant -> intakeLicence.customerName(), java.time.Clock.systemUTC()).withEntityTimeZones(entityTimeZones)
+                .withBackupRetention(backupRetentionDays);
+    }
+
+    /** Task 0303 (R7): the trial report PDF (reads only; audited TRIAL_REPORT_CREATED). */
+    @Bean
+    public com.securedoc.platform.application.trial.TrialReportService trialReportService(
+            com.securedoc.platform.application.port.out.TrialReportReadPort trialReportReadPort,
+            com.securedoc.platform.application.port.out.TrialReportPdfPort trialReportPdfPort,
+            TenantRepository tenantRepository,
+            AuditService auditService,
+            com.securedoc.platform.application.port.out.EntityTimeZonePort entityTimeZones) {
+        return new com.securedoc.platform.application.trial.TrialReportService(trialReportReadPort, trialReportPdfPort,
+                tenantRepository, auditService, entityTimeZones, java.time.Clock.systemUTC());
+    }
+
+    /** Task 0019: the policy estimate (counts only, read-only). */
+    @Bean
+    public com.securedoc.platform.application.business.admin.PolicyEstimateService policyEstimateService(
+            TenantRedactionPolicyRepository tenantRedactionPolicyRepository,
+            com.securedoc.platform.application.port.out.PolicyEstimateReadPort policyEstimateReadPort) {
+        return new com.securedoc.platform.application.business.admin.PolicyEstimateService(
+                tenantRedactionPolicyRepository, policyEstimateReadPort, java.time.Clock.systemUTC());
+    }
+
     @Bean
     public DashboardColumnConfigurationService dashboardColumnConfigurationService(
-            BusinessIdentifierDefinitionRepository definitionRepository,
+            com.securedoc.platform.application.casefields.CaseFieldSettings caseFieldSettings,
             DashboardColumnSettingsRepository dashboardColumnSettingsRepository,
             AuditService auditService) {
         return new DashboardColumnConfigurationService(
-                definitionRepository, dashboardColumnSettingsRepository, auditService);
+                caseFieldSettings, dashboardColumnSettingsRepository, auditService);
     }
 
 
@@ -539,326 +819,6 @@ public class ApplicationServiceConfig {
         return documentProcessingService;
     }
 
-    // --- Text extraction service ---
-
-    @Bean
-    public ExtractDocumentTextUseCase extractDocumentTextUseCase(
-            DocumentRepository documentRepository,
-            PackageRepository packageRepository,
-            ArtifactRepository artifactRepository,
-            StoragePort storagePort,
-            TextExtractionPort textExtractionPort,
-            ChecksumPort checksumPort,
-            ProcessingLockPort processingLockPort,
-            DomainEventPublisher eventPublisher,
-            AuditService auditService) {
-        return new TextExtractionService(
-                documentRepository, packageRepository, artifactRepository,
-                storagePort, textExtractionPort, checksumPort,
-                processingLockPort, eventPublisher, auditService);
-    }
-
-    @Bean
-    @ConfigurationProperties(prefix = "securedoc.ai")
-    public AiRuntimeProperties aiRuntimeProperties() {
-        return new AiRuntimeProperties();
-    }
-
-    @Bean
-    public SelectiveRetryExecutor selectiveRetryExecutor(TechnicalResilienceProperties properties) {
-        return new SelectiveRetryExecutor(
-                Math.max(1, properties.getMaxAttempts()),
-                Duration.ofMillis(Math.max(0L, properties.getInitialBackoffMs())));
-    }
-
-    @Bean
-    public SensitiveContentAnalysisPort sensitiveContentAnalysisPort(
-            AiRuntimeProperties properties,
-            SelectiveRetryExecutor selectiveRetryExecutor) {
-        SensitiveContentAnalysisPort defaultProfile = buildResilientAnalysisProfile(
-                properties.getProvider(), properties.getBaseUrl(), properties.getModel(), properties.getApiKey(),
-                properties.getTimeoutSeconds(), properties.getParallelism(), properties.getPageMaxAttempts(),
-                properties.getPageRetryBackoffMs(),
-                properties.getOllamaKeepAlive(), properties.isOllamaStructuredOutput(), properties.isOllamaThinkingEnabled(),
-                properties.getOllamaContextWindowTokens(), properties.getOllamaMaxOutputTokens(),
-                properties.getOllamaPageBatchSize(), properties.getOllamaPageBatchMaxCharacters(),
-                properties.isPoolEnabled(), properties.getPoolNodeUrls(), properties.getPoolMaxConcurrentPerNode(),
-                properties.getPoolMaxNodeAttempts(), properties.getPoolHealthProbeTimeoutMs(),
-                properties.getPoolHealthCheckIntervalMs(), properties.getPoolCircuitOpenMs(), properties.getPoolQueueWaitMs(),
-                properties.isSecondaryEnabled(), properties.getSecondaryProvider(),
-                properties.getSecondaryBaseUrl(), properties.getSecondaryModel(), properties.getSecondaryApiKey(),
-                properties.getSecondaryTimeoutSeconds(),
-                selectiveRetryExecutor, true);
-
-        Map<TenantId, SensitiveContentAnalysisPort> tenantProfiles = new LinkedHashMap<>();
-        for (Map.Entry<String, AiRuntimeProperties.TenantProfile> entry : properties.getTenantProfiles().entrySet()) {
-            final TenantId tenantId;
-            try {
-                tenantId = TenantId.fromString(entry.getKey());
-            } catch (RuntimeException e) {
-                throw new IllegalArgumentException("Invalid tenant UUID in securedoc.ai.tenant-profiles: " + entry.getKey(), e);
-            }
-            AiRuntimeProperties.TenantProfile profile = entry.getValue();
-            if (profile == null) {
-                throw new IllegalArgumentException("AI tenant profile must not be null for tenant " + tenantId);
-            }
-
-            int timeoutSeconds = positiveOrDefault(profile.getTimeoutSeconds(), properties.getTimeoutSeconds());
-            int parallelism = positiveOrDefault(profile.getParallelism(), properties.getParallelism());
-            int pageMaxAttempts = positiveOrDefault(profile.getPageMaxAttempts(), properties.getPageMaxAttempts());
-            long pageBackoffMs = profile.getPageRetryBackoffMs() >= 0
-                    ? profile.getPageRetryBackoffMs()
-                    : properties.getPageRetryBackoffMs();
-            int secondaryTimeout = positiveOrDefault(profile.getSecondaryTimeoutSeconds(), timeoutSeconds);
-            String keepAlive = stringOrDefault(profile.getOllamaKeepAlive(), properties.getOllamaKeepAlive());
-            boolean structuredOutput = booleanOrDefault(profile.getOllamaStructuredOutput(), properties.isOllamaStructuredOutput());
-            boolean thinkingEnabled = booleanOrDefault(profile.getOllamaThinkingEnabled(), properties.isOllamaThinkingEnabled());
-            int contextWindowTokens = nonNegativeOrDefault(profile.getOllamaContextWindowTokens(), properties.getOllamaContextWindowTokens());
-            int maxOutputTokens = nonNegativeOrDefault(profile.getOllamaMaxOutputTokens(), properties.getOllamaMaxOutputTokens());
-            int pageBatchSize = positiveOrDefault(profile.getOllamaPageBatchSize(), properties.getOllamaPageBatchSize());
-            int pageBatchMaxCharacters = positiveOrDefault(profile.getOllamaPageBatchMaxCharacters(), properties.getOllamaPageBatchMaxCharacters());
-            boolean poolEnabled = booleanOrDefault(profile.getPoolEnabled(), properties.isPoolEnabled());
-            String poolNodeUrls = stringOrDefault(profile.getPoolNodeUrls(), properties.getPoolNodeUrls());
-            int poolMaxConcurrentPerNode = positiveOrDefault(profile.getPoolMaxConcurrentPerNode(), properties.getPoolMaxConcurrentPerNode());
-            int poolMaxNodeAttempts = positiveOrDefault(profile.getPoolMaxNodeAttempts(), properties.getPoolMaxNodeAttempts());
-            long poolHealthProbeTimeoutMs = nonNegativeOrDefault(profile.getPoolHealthProbeTimeoutMs(), properties.getPoolHealthProbeTimeoutMs());
-            long poolHealthCheckIntervalMs = nonNegativeOrDefault(profile.getPoolHealthCheckIntervalMs(), properties.getPoolHealthCheckIntervalMs());
-            long poolCircuitOpenMs = nonNegativeOrDefault(profile.getPoolCircuitOpenMs(), properties.getPoolCircuitOpenMs());
-            long poolQueueWaitMs = nonNegativeOrDefault(profile.getPoolQueueWaitMs(), properties.getPoolQueueWaitMs());
-
-            SensitiveContentAnalysisPort tenantProfile = buildResilientAnalysisProfile(
-                    profile.getProvider(), profile.getBaseUrl(), profile.getModel(), profile.getApiKey(),
-                    timeoutSeconds, parallelism, pageMaxAttempts, pageBackoffMs,
-                    keepAlive, structuredOutput, thinkingEnabled, contextWindowTokens, maxOutputTokens,
-                    pageBatchSize, pageBatchMaxCharacters,
-                    poolEnabled, poolNodeUrls, poolMaxConcurrentPerNode, poolMaxNodeAttempts,
-                    poolHealthProbeTimeoutMs, poolHealthCheckIntervalMs, poolCircuitOpenMs, poolQueueWaitMs,
-                    profile.isSecondaryEnabled(), profile.getSecondaryProvider(), profile.getSecondaryBaseUrl(),
-                    profile.getSecondaryModel(), profile.getSecondaryApiKey(), secondaryTimeout,
-                    selectiveRetryExecutor, false);
-            tenantProfiles.put(tenantId, tenantProfile);
-        }
-
-        return new TenantRoutingSensitiveContentAnalysisPort(
-                defaultProfile, tenantProfiles, properties.isRequireTenantProfile());
-    }
-
-    private SensitiveContentAnalysisPort buildResilientAnalysisProfile(
-            String provider,
-            String baseUrl,
-            String model,
-            String apiKey,
-            int timeoutSeconds,
-            int parallelism,
-            int pageMaxAttempts,
-            long pageRetryBackoffMs,
-            String ollamaKeepAlive,
-            boolean ollamaStructuredOutput,
-            boolean ollamaThinkingEnabled,
-            int ollamaContextWindowTokens,
-            int ollamaMaxOutputTokens,
-            int ollamaPageBatchSize,
-            int ollamaPageBatchMaxCharacters,
-            boolean poolEnabled,
-            String poolNodeUrls,
-            int poolMaxConcurrentPerNode,
-            int poolMaxNodeAttempts,
-            long poolHealthProbeTimeoutMs,
-            long poolHealthCheckIntervalMs,
-            long poolCircuitOpenMs,
-            long poolQueueWaitMs,
-            boolean secondaryEnabled,
-            String secondaryProvider,
-            String secondaryBaseUrl,
-            String secondaryModel,
-            String secondaryApiKey,
-            int secondaryTimeoutSeconds,
-            SelectiveRetryExecutor selectiveRetryExecutor,
-            boolean allowHeuristic) {
-        SensitiveContentAnalysisPort primary = buildPrimaryAnalysisProvider(
-                provider, baseUrl, model, apiKey, timeoutSeconds, parallelism,
-                pageMaxAttempts, pageRetryBackoffMs, ollamaKeepAlive, ollamaStructuredOutput,
-                ollamaThinkingEnabled, ollamaContextWindowTokens, ollamaMaxOutputTokens,
-                ollamaPageBatchSize, ollamaPageBatchMaxCharacters,
-                poolEnabled, poolNodeUrls, poolMaxConcurrentPerNode, poolMaxNodeAttempts,
-                poolHealthProbeTimeoutMs, poolHealthCheckIntervalMs, poolCircuitOpenMs, poolQueueWaitMs,
-                allowHeuristic);
-        SensitiveContentAnalysisPort secondary = null;
-        if (secondaryEnabled) {
-            secondary = buildAnalysisProvider(
-                    secondaryProvider, secondaryBaseUrl, secondaryModel, secondaryApiKey,
-                    secondaryTimeoutSeconds, parallelism, pageMaxAttempts, pageRetryBackoffMs,
-                    ollamaKeepAlive, ollamaStructuredOutput, ollamaThinkingEnabled,
-                    ollamaContextWindowTokens, ollamaMaxOutputTokens, ollamaPageBatchSize,
-                    ollamaPageBatchMaxCharacters, false);
-        }
-        return new ResilientSensitiveContentAnalysisPort(primary, secondary, selectiveRetryExecutor);
-    }
-
-    private SensitiveContentAnalysisPort buildPrimaryAnalysisProvider(
-            String providerValue,
-            String baseUrl,
-            String model,
-            String apiKey,
-            int timeoutSeconds,
-            int parallelism,
-            int pageMaxAttempts,
-            long pageRetryBackoffMs,
-            String ollamaKeepAlive,
-            boolean ollamaStructuredOutput,
-            boolean ollamaThinkingEnabled,
-            int ollamaContextWindowTokens,
-            int ollamaMaxOutputTokens,
-            int ollamaPageBatchSize,
-            int ollamaPageBatchMaxCharacters,
-            boolean poolEnabled,
-            String poolNodeUrls,
-            int poolMaxConcurrentPerNode,
-            int poolMaxNodeAttempts,
-            long poolHealthProbeTimeoutMs,
-            long poolHealthCheckIntervalMs,
-            long poolCircuitOpenMs,
-            long poolQueueWaitMs,
-            boolean allowHeuristic) {
-        String provider = providerValue == null ? "" : providerValue.trim().toLowerCase();
-        if (!poolEnabled) {
-            return buildAnalysisProvider(providerValue, baseUrl, model, apiKey, timeoutSeconds, parallelism,
-                    pageMaxAttempts, pageRetryBackoffMs, ollamaKeepAlive, ollamaStructuredOutput,
-                    ollamaThinkingEnabled, ollamaContextWindowTokens, ollamaMaxOutputTokens,
-                    ollamaPageBatchSize, ollamaPageBatchMaxCharacters, allowHeuristic);
-        }
-        if (!"ollama".equals(provider)) {
-            throw new IllegalArgumentException("securedoc.ai.pool-enabled is currently supported only for provider=ollama");
-        }
-
-        Duration timeout = Duration.ofSeconds(Math.max(1, timeoutSeconds));
-        int boundedParallelism = Math.max(1, Math.min(16, parallelism));
-        int boundedPageAttempts = Math.max(1, Math.min(5, pageMaxAttempts));
-        Duration pageBackoff = Duration.ofMillis(Math.max(0L, pageRetryBackoffMs));
-        int boundedMaxConcurrent = Math.max(1, Math.min(64, poolMaxConcurrentPerNode));
-        List<OllamaInferencePoolSensitiveContentAnalysisAdapter.NodeDefinition> nodes =
-                OllamaInferencePoolConfiguration.parse(poolNodeUrls).stream()
-                        .map(node -> new OllamaInferencePoolSensitiveContentAnalysisAdapter.NodeDefinition(
-                                node.id(), node.baseUrl(), boundedMaxConcurrent))
-                        .toList();
-
-        return new OllamaInferencePoolSensitiveContentAnalysisAdapter(
-                nodes, model, timeout, boundedParallelism, boundedPageAttempts, pageBackoff,
-                ollamaKeepAlive, ollamaStructuredOutput, ollamaThinkingEnabled,
-                Math.max(0, ollamaContextWindowTokens), Math.max(0, ollamaMaxOutputTokens),
-                Math.max(1, Math.min(8, ollamaPageBatchSize)),
-                Math.max(1_000, Math.min(200_000, ollamaPageBatchMaxCharacters)),
-                Duration.ofMillis(Math.max(100L, poolHealthProbeTimeoutMs)),
-                Duration.ofMillis(Math.max(0L, poolHealthCheckIntervalMs)),
-                Duration.ofMillis(Math.max(0L, poolCircuitOpenMs)),
-                Duration.ofMillis(Math.max(0L, poolQueueWaitMs)),
-                Math.max(1, Math.min(nodes.size(), poolMaxNodeAttempts)));
-    }
-
-    private SensitiveContentAnalysisPort buildAnalysisProvider(String providerValue,
-                                                               String baseUrl,
-                                                               String model,
-                                                               String apiKey,
-                                                               int timeoutSeconds,
-                                                               int parallelism,
-                                                               int pageMaxAttempts,
-                                                               long pageRetryBackoffMs,
-                                                               String ollamaKeepAlive,
-                                                               boolean ollamaStructuredOutput,
-                                                               boolean ollamaThinkingEnabled,
-                                                               int ollamaContextWindowTokens,
-                                                               int ollamaMaxOutputTokens,
-                                                               int ollamaPageBatchSize,
-                                                               int ollamaPageBatchMaxCharacters,
-                                                               boolean allowHeuristic) {
-        String provider = providerValue == null ? "" : providerValue.trim().toLowerCase();
-        Duration timeout = Duration.ofSeconds(Math.max(1, timeoutSeconds));
-        int boundedParallelism = Math.max(1, Math.min(16, parallelism));
-        int boundedPageAttempts = Math.max(1, Math.min(5, pageMaxAttempts));
-        Duration pageBackoff = Duration.ofMillis(Math.max(0L, pageRetryBackoffMs));
-
-        return switch (provider) {
-            case "ollama" -> new OllamaSensitiveContentAnalysisAdapter(
-                    baseUrl, model, timeout, boundedParallelism, boundedPageAttempts, pageBackoff,
-                    ollamaKeepAlive, ollamaStructuredOutput, ollamaThinkingEnabled,
-                    Math.max(0, ollamaContextWindowTokens), Math.max(0, ollamaMaxOutputTokens),
-                    Math.max(1, Math.min(8, ollamaPageBatchSize)),
-                    Math.max(1_000, Math.min(200_000, ollamaPageBatchMaxCharacters)));
-            case "openai-compatible", "openai_compatible", "vllm" ->
-                    new OpenAiCompatibleSensitiveContentAnalysisAdapter(
-                            baseUrl, model, apiKey, timeout, boundedParallelism, boundedPageAttempts, pageBackoff);
-            case "heuristic" -> {
-                if (!allowHeuristic) {
-                    throw new IllegalArgumentException("Heuristic adapter cannot be configured for a tenant or AI failover");
-                }
-                yield new LocalHeuristicSensitiveContentAnalysisAdapter();
-            }
-            default -> throw new IllegalArgumentException("Unsupported securedoc.ai provider: " + providerValue);
-        };
-    }
-
-    private int positiveOrDefault(int value, int fallback) {
-        return value > 0 ? value : fallback;
-    }
-
-    private int nonNegativeOrDefault(int value, int fallback) {
-        return value >= 0 ? value : fallback;
-    }
-
-    private long nonNegativeOrDefault(long value, long fallback) {
-        return value >= 0L ? value : fallback;
-    }
-
-    private String stringOrDefault(String value, String fallback) {
-        return value == null || value.isBlank() ? fallback : value.trim();
-    }
-
-    private boolean booleanOrDefault(Boolean value, boolean fallback) {
-        return value == null ? fallback : value;
-    }
-
-    // --- Detection service ---
-
-    @Bean
-    public DetectSensitiveDataUseCase detectSensitiveDataUseCase(
-            DocumentRepository documentRepository,
-            PackageRepository packageRepository,
-            ArtifactRepository artifactRepository,
-            StoragePort storagePort,
-            SensitiveContentAnalysisPort semanticAnalysisPort,
-            SensitiveDataDetectionPort detectionPort,
-            SensitiveDataValidationPort validationPort,
-            TenantRedactionPolicyRepository tenantRedactionPolicyRepository,
-            TextExtractionPort textExtractionPort,
-            FindingRepository findingRepository,
-            DomainEventPublisher eventPublisher,
-            AuditService auditService) {
-        return new SensitiveDataDetectionService(
-                documentRepository, packageRepository, artifactRepository,
-                storagePort, semanticAnalysisPort, detectionPort, validationPort, tenantRedactionPolicyRepository, textExtractionPort, findingRepository,
-                eventPublisher, auditService);
-    }
-
-    // --- Redaction service ---
-
-    @Bean
-    public RedactDocumentUseCase redactDocumentUseCase(
-            DocumentRepository documentRepository,
-            PackageRepository packageRepository,
-            ArtifactRepository artifactRepository,
-            FindingRepository findingRepository,
-            StoragePort storagePort,
-            PdfRedactionPort pdfRedactionPort,
-            RedactionVerificationPort redactionVerificationPort,
-            ChecksumPort checksumPort,
-            DomainEventPublisher eventPublisher,
-            AuditService auditService) {
-        return new DocumentRedactionService(
-                documentRepository, packageRepository, artifactRepository,
-                findingRepository, storagePort, pdfRedactionPort, redactionVerificationPort, checksumPort,
-                eventPublisher, auditService);
-    }
-
     @Bean
     public HidePackageFromDashboardUseCase hidePackageFromDashboardUseCase(
             PackageRepository packageRepository,
@@ -887,9 +847,10 @@ public class ApplicationServiceConfig {
             FindingRepository findingRepository,
             ReviewTaskRepository reviewTaskRepository,
             DocumentRepository documentRepository,
-            AuditService auditService) {
+            AuditService auditService,
+            TenantRedactionPolicyRepository tenantRedactionPolicyRepository) {
         return new FindingReviewService(findingRepository, reviewTaskRepository,
-                documentRepository, auditService);
+                documentRepository, auditService, tenantRedactionPolicyRepository);
     }
 
     @Bean
@@ -899,9 +860,22 @@ public class ApplicationServiceConfig {
             FindingRepository findingRepository,
             TenantRedactionPolicyRepository tenantRedactionPolicyRepository,
             PackageProcessingDispatcher packageProcessingDispatcher,
-            AuditService auditService) {
+            AuditService auditService,
+            ArtifactRepository artifactRepository,
+            StoragePort storagePort,
+            com.securedoc.platform.application.intake.CasePriorityService casePriorityService,
+            com.securedoc.platform.application.port.out.LabelSpellingStore labelSpellingStore) {
         return new FocusedReviewService(packageRepository, documentRepository, findingRepository,
-                tenantRedactionPolicyRepository, packageProcessingDispatcher, auditService);
+                tenantRedactionPolicyRepository, packageProcessingDispatcher, auditService,
+                new ReviewFoundTextReader(artifactRepository, storagePort)).withPriorities(casePriorityService)
+                .withLabelSpellings(labelSpellingStore); // task 0168 part 3a
+    }
+
+    /** Task 0186 (with 0158, LV-025): the cases in Review, 50 a page, counted and paged in SQL. */
+    @Bean
+    public com.securedoc.platform.application.review.service.ReviewCasesService reviewCasesService(
+            com.securedoc.platform.application.port.out.ReviewCaseQueue reviewCaseQueue) {
+        return new com.securedoc.platform.application.review.service.ReviewCasesService(reviewCaseQueue);
     }
 
     @Bean
@@ -929,10 +903,14 @@ public class ApplicationServiceConfig {
             GetTechnicalExceptionQuery technicalExceptionQuery,
             PackageProcessingDispatcher packageProcessingDispatcher,
             AuditService auditService,
-            ProcessingIncidentService processingIncidentService) {
+            ProcessingIncidentService processingIncidentService,
+            StoragePort storagePort,
+            com.securedoc.platform.application.port.out.OriginalPdfPagesPort originalPdfPagesPort) {
         return new ManualFallbackService(packageRepository, documentRepository, findingRepository,
                 artifactRepository, tenantRedactionPolicyRepository, auditQueryPort, technicalExceptionQuery,
-                packageProcessingDispatcher, auditService, processingIncidentService);
+                packageProcessingDispatcher, auditService, processingIncidentService)
+                // Task 0151: eligibility opens the kept original; pages never read come from the file.
+                .withOriginalPages(storagePort, originalPdfPagesPort);
     }
 
     @Bean
@@ -988,14 +966,77 @@ public class ApplicationServiceConfig {
             PackageDashboardVisibilityPort packageDashboardVisibilityPort,
             DocumentRepository documentRepository,
             ArtifactRepository artifactRepository,
-            StoragePort storagePort,
+            com.securedoc.platform.application.port.out.ErasurePort erasure,
             AuditService auditService,
             ProcessingIncidentService processingIncidentService,
-            ProductTelemetryService productTelemetryService) {
+            ProductTelemetryService productTelemetryService,
+            com.securedoc.platform.application.lifecycle.service.ExportRetentionService exportRetentionService,
+            com.securedoc.platform.application.port.out.CaseBatchScope caseBatchScope) {
         return new PackageLifecycleService(tenantLifecyclePolicyRepository, packageLifecycleRepository,
                 packageExportRecordRepository, packageRepository, packageDashboardVisibilityPort,
-                documentRepository, artifactRepository, storagePort, auditService, processingIncidentService,
-                productTelemetryService);
+                documentRepository, artifactRepository, erasure, auditService, processingIncidentService,
+                productTelemetryService, exportRetentionService, caseBatchScope);
+    }
+
+    /** Task 0028: retention per export destination (master and each split destination), set by the Business Admin. */
+    @Bean
+    public com.securedoc.platform.application.lifecycle.service.ExportRetentionService exportRetentionService(
+            com.securedoc.platform.application.port.out.ExportRetentionRepository exportRetentionRepository,
+            com.securedoc.platform.application.port.out.PipelineJobRepository pipelineJobRepository,
+            com.securedoc.platform.application.port.out.DerivedDeliveryRepository derivedDeliveryRepository,
+            ArtifactRepository artifactRepository,
+            com.securedoc.platform.application.port.out.SplitCopyRetentionPort splitCopyRetentionPort,
+            IntegrationConnectionRepository integrationConnectionRepository,
+            TenantLifecyclePolicyRepository tenantLifecyclePolicyRepository,
+            AuditService auditService) {
+        return new com.securedoc.platform.application.lifecycle.service.ExportRetentionService(
+                exportRetentionRepository, pipelineJobRepository, derivedDeliveryRepository, artifactRepository,
+                splitCopyRetentionPort, integrationConnectionRepository, tenantLifecyclePolicyRepository,
+                auditService);
+    }
+
+    /**
+     * Task 0034: how long finished jobs and cleared reachability alerts are kept. A value outside its range stops
+     * start-up (LV-SYS-005 by {@link StartupFailureLogger}).
+     */
+    @Bean
+    public com.securedoc.platform.application.pipeline.FinishedJobCleanupSettings finishedJobCleanupSettings(
+            @org.springframework.beans.factory.annotation.Value("${securedoc.processing.export-jobs.keep-finished-days:90}") int keepFinishedDays,
+            @org.springframework.beans.factory.annotation.Value("${securedoc.processing.export-jobs.cleanup-batch-size:1000}") int cleanupBatchSize) {
+        return new com.securedoc.platform.application.pipeline.FinishedJobCleanupSettings(keepFinishedDays,
+                cleanupBatchSize);
+    }
+
+    /** Task 0049: the sweep of stored files without a record, run by the retention purge scheduler. */
+    @Bean
+    public com.securedoc.platform.application.lifecycle.service.UnrecordedFileSweepService unrecordedFileSweepService(
+            com.securedoc.platform.application.port.out.UnrecordedFileSweepPort unrecordedFileSweepPort,
+            AuditService auditService,
+            @org.springframework.beans.factory.annotation.Value("${securedoc.lifecycle.unrecorded-files-keep-hours:24}") int keepHours) {
+        return new com.securedoc.platform.application.lifecycle.service.UnrecordedFileSweepService(
+                unrecordedFileSweepPort, auditService, keepHours);
+    }
+
+    /** Task 0097: what a killed server left of a delivery to a folder, run by the retention purge scheduler. */
+    @Bean
+    public com.securedoc.platform.application.lifecycle.service.DeliveryLeftoverService deliveryLeftoverService(
+            org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.port.out.DeliveryLeftoverPort> deliveryLeftoverPort,
+            AuditService auditService,
+            com.securedoc.platform.application.pipeline.ExportJobSettings exportJobSettings,
+            @org.springframework.beans.factory.annotation.Value("${securedoc.processing.coordination.lease-duration-ms:30000}") long processingLeaseMs) {
+        return new com.securedoc.platform.application.lifecycle.service.DeliveryLeftoverService(
+                java.util.Optional.ofNullable(deliveryLeftoverPort.getIfAvailable()), auditService,
+                java.time.Duration.ofMillis(Math.max(processingLeaseMs, exportJobSettings.claimLease().toMillis())));
+    }
+
+    /** Task 0034: the clean-up of finished jobs, run by the retention purge scheduler. */
+    @Bean
+    public com.securedoc.platform.application.pipeline.FinishedJobCleanupService finishedJobCleanupService(
+            com.securedoc.platform.application.port.out.FinishedJobCleanupPort finishedJobCleanupPort,
+            AuditService auditService,
+            com.securedoc.platform.application.pipeline.FinishedJobCleanupSettings finishedJobCleanupSettings) {
+        return new com.securedoc.platform.application.pipeline.FinishedJobCleanupService(finishedJobCleanupPort,
+                auditService, finishedJobCleanupSettings);
     }
 
     // --- Package finalization ---
@@ -1029,33 +1070,279 @@ public class ApplicationServiceConfig {
             FindingRepository findingRepository,
             ArtifactRepository artifactRepository,
             ProcessingLockPort processingLockPort,
+            PackageLifecycleService packageLifecycleService,
+            AuditService auditService,
+            ProcessingIncidentService processingIncidentService,
+            com.securedoc.platform.application.pipeline.ExportJobQueue exportJobQueue,
+            com.securedoc.platform.application.casefields.check.CaseFieldCheckService caseFieldCheck) {
+        // Task 0121: the case-level steps the staged pipeline shares; there is no inline run any more.
+        // Task 0107: with the case-field check before export.
+        return new TriggerPackageProcessingService(packageRepository, documentRepository,
+                findingRepository, artifactRepository, processingLockPort, packageLifecycleService,
+                auditService, processingIncidentService, exportJobQueue,
+                caseFieldCheck);
+    }
+
+    /**
+     * Task 0048: {@code securedoc.processing.pipeline-mode}. Task 0121: staged only (Text, Find, Vision, Redact and
+     * Export as jobs); empty means staged, and inline (or anything else) is refused at start (no silent fallback). The
+     * same for {@code export-mode}: empty or job.
+     */
+    @Bean
+    public com.securedoc.platform.application.pipeline.StagedProcessingSettings stagedProcessingSettings(
+            @org.springframework.beans.factory.annotation.Value("${securedoc.processing.pipeline-mode:}") String pipelineMode,
+            @org.springframework.beans.factory.annotation.Value("${securedoc.processing.export-mode:}") String exportMode,
+            @org.springframework.beans.factory.annotation.Value("${securedoc.processing.stage-jobs.claim-lease-ms:120000}") long claimLeaseMs,
+            @org.springframework.beans.factory.annotation.Value("${securedoc.processing.stage-jobs.max-attempts:3}") int maxAttempts,
+            @org.springframework.beans.factory.annotation.Value("${securedoc.processing.stage-jobs.poll-interval-ms:1000}") long pollIntervalMs,
+            @org.springframework.beans.factory.annotation.Value("${securedoc.processing.stage-jobs.max-claim-expiries:6}") int maxWithServer) {
+        var mode = com.securedoc.platform.application.pipeline.PipelineMode.parse(pipelineMode);
+        com.securedoc.platform.application.pipeline.ExportMode.parse(exportMode);
+        // Task 0067: the numbers of workers and of AI requests at once are ProcessingCapacity's.
+        var defaults = com.securedoc.platform.application.pipeline.StagedProcessingSettings.defaults(mode);
+        return new com.securedoc.platform.application.pipeline.StagedProcessingSettings(mode,
+                java.time.Duration.ofMillis(claimLeaseMs), maxAttempts, defaults.textWorkers(), defaults.findWorkers(),
+                defaults.redactWorkers(), java.time.Duration.ofMillis(pollIntervalMs), defaults.visionWorkers(),
+                maxWithServer);
+    }
+
+    /** Task 0048: each staged step (and each gate) is one transaction of its own. */
+    @Bean
+    public com.securedoc.platform.application.port.out.TransactionPort transactionPort(
+            org.springframework.transaction.PlatformTransactionManager transactionManager) {
+        var template = new org.springframework.transaction.support.TransactionTemplate(transactionManager);
+        template.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        return new com.securedoc.platform.application.port.out.TransactionPort() {
+            @Override
+            public <T> T inNewTransaction(java.util.function.Supplier<T> work) {
+                return template.execute(status -> work.get());
+            }
+        };
+    }
+
+    @Bean
+    public com.securedoc.platform.application.processing.service.StagedProcessingService stagedProcessingService(
+            com.securedoc.platform.application.pipeline.StagedProcessingSettings stagedProcessingSettings,
+            com.securedoc.platform.application.port.out.PipelineJobRepository pipelineJobRepository,
+            PackageRepository packageRepository,
+            DocumentRepository documentRepository,
+            ProcessingLockPort processingLockPort,
             StartPackageProcessingUseCase startPackageProcessingUseCase,
             StartDocumentProcessingUseCase startDocumentProcessingUseCase,
             ExtractDocumentTextUseCase extractDocumentTextUseCase,
             DetectSensitiveDataUseCase detectSensitiveDataUseCase,
             RedactDocumentUseCase redactDocumentUseCase,
-            ExportPackageDocumentsUseCase exportPackageDocumentsUseCase,
-            ProcessDerivedRoutingUseCase processDerivedRoutingUseCase,
-            SelectiveRetryExecutor selectiveRetryExecutor,
             PackageLifecycleService packageLifecycleService,
-            DocumentIntelligenceExecutionService documentIntelligenceExecutionService,
-            AuditService auditService,
             ProcessingIncidentService processingIncidentService,
-            TenantLicensingService tenantLicensingService,
-            ProductTelemetryService productTelemetryService) {
-        return new TriggerPackageProcessingService(packageRepository, documentRepository,
-                findingRepository, artifactRepository, processingLockPort,
-                startPackageProcessingUseCase, startDocumentProcessingUseCase,
-                extractDocumentTextUseCase, detectSensitiveDataUseCase, redactDocumentUseCase,
-                exportPackageDocumentsUseCase, processDerivedRoutingUseCase, selectiveRetryExecutor, packageLifecycleService,
-                documentIntelligenceExecutionService, auditService, processingIncidentService, tenantLicensingService,
-                productTelemetryService);
+            PackageProcessingRecoveryService packageProcessingRecoveryService,
+            AuditService auditService,
+            ProductTelemetryService productTelemetryService,
+            TriggerPackageProcessingService triggerPackageProcessingService,
+            com.securedoc.platform.application.port.out.TransactionPort transactionPort,
+            StoragePort storagePort,
+            ArtifactRepository artifactRepository,
+            com.securedoc.platform.application.port.out.PdfIntakeValidationPort pdfIntakeValidationPort,
+            TenantRedactionPolicyRepository tenantRedactionPolicyRepository,
+            SensitiveContentAnalysisPort sensitiveContentAnalysisPort,
+            AiRuntimeProperties ai,
+            @org.springframework.beans.factory.annotation.Value("${securedoc.ai.vision.base-url:}") String visionUrl,
+            @org.springframework.beans.factory.annotation.Value("${securedoc.ai.vision.model:}") String visionModel,
+            @org.springframework.beans.factory.annotation.Value("${securedoc.ai.outage.probe-seconds:60}") long outageProbeSeconds,
+            @org.springframework.beans.factory.annotation.Value(com.securedoc.platform.application.settings.DetectionSettings.READING_ENGINE_VALUE) String readingEngine,
+            @org.springframework.beans.factory.annotation.Value("${securedoc.reading.python.url:}") String readingServiceUrl, org.springframework.core.env.Environment readingSettings,
+            FindingRepository findingRepository,
+            @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.settings.DetectionSettings.OTHER_LABEL_BEATS_SHAPE_VALUE) boolean otherLabelBeatsShape,
+            org.springframework.beans.factory.ObjectProvider<CaseFieldConfig.Parts> caseFieldParts,
+            org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.port.out.DocumentReadingStore>
+                    documentReadingStore,
+            org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.port.out.CaseKindsListVersion>
+                    caseKindsListVersion,
+            @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.settings.DetectionSettings.EVIDENCE_RECORD_VALUE) boolean evidenceRecord) {
+        // Task 0049: page batches. A page count that cannot be told means one job, whose step reports the problem.
+        var batching = new com.securedoc.platform.application.processing.service.StagedProcessingService.PageBatching(
+                tenant -> tenantRedactionPolicyRepository.findByTenantId(tenant)
+                        .map(com.securedoc.platform.domain.business.TenantRedactionPolicy::pageBatches)
+                        .orElse(com.securedoc.platform.domain.business.PageBatchSettings.DEFAULTS),
+                document -> {
+                    if (!"application/pdf".equals(document.mimeType().value())) return java.util.OptionalInt.empty();
+                    var original = artifactRepository.findByDocumentIdAndTenantId(document.id(), document.tenantId())
+                            .stream().filter(a -> a.isAvailable() && a.artifactType()
+                                    == com.securedoc.platform.domain.artifact.ArtifactType.ORIGINAL).findFirst();
+                    if (original.isEmpty()) return java.util.OptionalInt.empty();
+                    try (var content = storagePort.retrieve(original.get().storageReference())) {
+                        return java.util.OptionalInt.of(pdfIntakeValidationPort.inspect(content).pageCount());
+                    } catch (java.io.IOException | RuntimeException unreadable) {
+                        return java.util.OptionalInt.empty();
+                    }
+                },
+                // Task 0052: shared pages only when one AI request may cover several pages.
+                sensitiveContentAnalysisPort::mayCoverSeveralPages);
+        return new com.securedoc.platform.application.processing.service.StagedProcessingService(
+                stagedProcessingSettings, pipelineJobRepository, packageRepository, documentRepository,
+                processingLockPort, startPackageProcessingUseCase, startDocumentProcessingUseCase,
+                extractDocumentTextUseCase, detectSensitiveDataUseCase, redactDocumentUseCase, packageLifecycleService,
+                processingIncidentService, packageProcessingRecoveryService, auditService,
+                productTelemetryService, triggerPackageProcessingService, transactionPort, storagePort, batching)
+                .withAiOutage(aiOutage(ai, visionUrl, visionModel, outageProbeSeconds))
+                // Task 0218: the platform's reading, read and logged at start-up.
+                .withReading(ReadersConfig.readingEngine(readingEngine, readingServiceUrl)).withReadingOutage(ReadersConfig.readingOutage(readingEngine, readingServiceUrl, readingSettings)) // 0270
+                .withReadingBusyWait(ReadersConfig.readingBusyWait(readingSettings)) // 0297
+                // Task 0263 part 2: which reading read each document's pages (internal only).
+                .withReadingRecord(documentReadingStore.getIfAvailable(
+                        () -> com.securedoc.platform.application.port.out.DocumentReadingStore.NONE))
+                // Task 0142: a storage outage makes the work wait too; its probe asks the storage's own checks.
+                .withStorageOutage(new com.securedoc.platform.application.processing.service.StorageOutage(
+                        storagePort::ready, java.time.Clock.systemUTC(), Duration.ofSeconds(Math.max(5, outageProbeSeconds))))
+                // Task 0313 (a): the case gate lets go of business holds; only with the switch on and keys set.
+                .withCaseBusinessNumbers(otherLabelBeatsShape && CaseMemoryConfig.valueFingerprints(caseFieldParts.getIfAvailable()) != null
+                        ? new com.securedoc.platform.application.detection.service.CaseBusinessNumbers(findingRepository)
+                        : null)
+                // Task 0318 fix: the case gate fills the evidence record's 'rep' slot; only with the record on and keys set.
+                .withCaseRepeats(evidenceRecord && CaseMemoryConfig.valueFingerprints(caseFieldParts.getIfAvailable()) != null
+                        ? new com.securedoc.platform.application.detection.service.CaseRepeats(findingRepository)
+                        : null)
+                // Task 0317: the kinds list version that searched each case (changelog 119), in both switch positions.
+                .withKindsListVersion(caseKindsListVersion.getIfAvailable(),
+                        com.securedoc.platform.domain.kinds.KindsList.builtIn().version());
+    }
+
+    /**
+     * Task 0116: an AI server outage makes the work wait. The servers are down when none of them answers the check
+     * monitoring uses (the text model's servers and the vision model's); without a model server nothing ever waits.
+     */
+    static com.securedoc.platform.application.processing.service.AiServerOutage aiOutage(AiRuntimeProperties ai,
+            String visionUrl, String visionModel, long probeSeconds) {
+        // Task 0139: no AI set up is not an outage; those pages go to a person instead of waiting.
+        if (ai.isHeuristic() || !ai.isConfigured()) {
+            return com.securedoc.platform.application.processing.service.AiServerOutage.never();
+        }
+        java.util.List<com.securedoc.platform.api.monitoring.ModelServerCheck> checks = new java.util.ArrayList<>();
+        checks.add(new com.securedoc.platform.api.monitoring.ModelServerCheck(
+                com.securedoc.platform.api.monitoring.MonitoringConfig.servers(ai), false));
+        if (visionModel != null && !visionModel.isBlank()) {
+            checks.add(new com.securedoc.platform.api.monitoring.ModelServerCheck(java.util.List.of(
+                    com.securedoc.platform.api.monitoring.MonitoringConfig.server(ClerkConfig.visionLink(visionUrl, ai), visionModel,
+                            ai.getApiKey())), false));
+        }
+        return new com.securedoc.platform.application.processing.service.AiServerOutage(
+                () -> checks.stream().anyMatch(check -> check.check().state() == com.documentplatform.monitoring.CheckState.DOWN),
+                java.time.Clock.systemUTC(), Duration.ofSeconds(Math.max(5, probeSeconds)));
+    }
+
+    /** Task 0027: export job settings. Task 0121: {@code securedoc.processing.export-mode} is empty or job. */
+    @Bean
+    public com.securedoc.platform.application.pipeline.ExportJobSettings exportJobSettings(
+            @org.springframework.beans.factory.annotation.Value("${securedoc.processing.export-mode:}") String exportMode,
+            @org.springframework.beans.factory.annotation.Value("${securedoc.processing.export-jobs.retry-delay-ms:300000}") long retryDelayMs,
+            @org.springframework.beans.factory.annotation.Value("${securedoc.processing.export-jobs.max-attempts:3}") int maxAttempts,
+            @org.springframework.beans.factory.annotation.Value("${securedoc.processing.export-jobs.pause-after-failures:3}") int pauseAfterFailures,
+            @org.springframework.beans.factory.annotation.Value("${securedoc.processing.export-jobs.probe-interval-ms:300000}") long probeIntervalMs,
+            @org.springframework.beans.factory.annotation.Value("${securedoc.processing.export-jobs.claim-lease-ms:120000}") long claimLeaseMs,
+            @org.springframework.beans.factory.annotation.Value("${securedoc.processing.export-jobs.workers-per-destination:4}") int workersPerDestination,
+            @org.springframework.beans.factory.annotation.Value("${securedoc.processing.export-jobs.retry-schedule:5m,15m,1h,4h,12h}") String retrySchedule,
+            @org.springframework.beans.factory.annotation.Value("${securedoc.processing.export-jobs.rebuild-before-retry:3}") int rebuildBeforeRetry,
+            @org.springframework.beans.factory.annotation.Value("${securedoc.processing.export-jobs.failing-cases-to-pause:3}") int failingCasesToPause,
+            @org.springframework.beans.factory.annotation.Value("${securedoc.processing.export-jobs.failing-cases-window-ms:600000}") long failingCasesWindowMs,
+            @org.springframework.beans.factory.annotation.Value("${securedoc.processing.export-jobs.rate-limit-default-wait-ms:60000}") long rateLimitDefaultWaitMs,
+            @org.springframework.beans.factory.annotation.Value("${securedoc.processing.export-jobs.rate-limit-recovery-ms:600000}") long rateLimitRecoveryMs,
+            @org.springframework.beans.factory.annotation.Value("${securedoc.processing.export-jobs.all-unreachable-window-ms:120000}") long allUnreachableWindowMs,
+            @org.springframework.beans.factory.annotation.Value("${securedoc.processing.export-jobs.max-claim-expiries:6}") int maxWithServer) {
+        // Task 0028: retry-delay-ms and pause-after-failures are still read (and checked) but no longer used.
+        return new com.securedoc.platform.application.pipeline.ExportJobSettings(
+                com.securedoc.platform.application.pipeline.ExportMode.parse(exportMode),
+                java.time.Duration.ofMillis(retryDelayMs), maxAttempts, pauseAfterFailures,
+                java.time.Duration.ofMillis(probeIntervalMs), java.time.Duration.ofMillis(claimLeaseMs),
+                // Task 0067: the number of workers is ProcessingCapacity's.
+                workersPerDestination, Math.max(8, workersPerDestination),
+                com.securedoc.platform.application.pipeline.ExportJobSettings.parseSchedule(retrySchedule),
+                rebuildBeforeRetry, failingCasesToPause, java.time.Duration.ofMillis(failingCasesWindowMs),
+                java.time.Duration.ofMillis(rateLimitDefaultWaitMs), java.time.Duration.ofMillis(rateLimitRecoveryMs),
+                java.time.Duration.ofMillis(allUnreachableWindowMs), maxWithServer);
+    }
+
+    @Bean
+    public com.securedoc.platform.application.pipeline.ExportJobQueue exportJobQueue(
+            com.securedoc.platform.application.port.out.PipelineJobRepository pipelineJobRepository,
+            DeliveryPort deliveryPort,
+            AuditService auditService,
+            com.securedoc.platform.application.pipeline.ExportJobSettings exportJobSettings) {
+        return new com.securedoc.platform.application.pipeline.ExportJobQueue(pipelineJobRepository, deliveryPort,
+                auditService, exportJobSettings, java.time.Clock.systemUTC());
+    }
+
+    /**
+     * Task 0027: a paused destination is probed with the existing connection test for its kind. Task 0028: the same
+     * check runs at once on a connection failure; the local export folder (its derived id) writes and deletes a test
+     * file.
+     */
+    @Bean
+    public com.securedoc.platform.application.port.out.ExportDestinationProbePort exportDestinationProbePort(
+            IntegrationConnectionRepository integrationConnectionRepository,
+            org.springframework.beans.factory.ObjectProvider<DocumentStoreConnectionTestPort> documentStoreConnectionTestPort,
+            DerivedDestinationDeliveryPort derivedDestinationDeliveryPort,
+            DeliveryPort deliveryPort) {
+        return (tenantId, connectionId) -> {
+            if (com.securedoc.platform.domain.pipeline.ExportDestinations.isLocalFolder(tenantId, connectionId)) {
+                deliveryPort.checkDestination(tenantId);
+                return;
+            }
+            var connection = integrationConnectionRepository.findByTenantIdAndId(tenantId, connectionId)
+                    .orElseThrow(() -> new com.securedoc.platform.application.exception.NotFoundException(
+                            "IntegrationConnection", connectionId.value().toString()));
+            switch (connection.purpose()) {
+                case DOCUMENT_STORE_DELIVERY -> {
+                    DocumentStoreConnectionTestPort store = documentStoreConnectionTestPort.getIfAvailable();
+                    if (store == null) throw new IllegalStateException("Document store delivery is not configured");
+                    store.testConnection(connection);
+                }
+                case DERIVED_DOCUMENT_DELIVERY -> derivedDestinationDeliveryPort.testConnection(connection);
+                default -> throw new IllegalStateException("Connection is not an export destination");
+            }
+        };
+    }
+
+    @Bean
+    public com.securedoc.platform.application.pipeline.ExportJobService exportJobService(
+            com.securedoc.platform.application.port.out.PipelineJobRepository pipelineJobRepository,
+            com.securedoc.platform.application.port.out.ExportDestinationStateRepository exportDestinationStateRepository,
+            ExportPackageDocumentsUseCase exportPackageDocumentsUseCase,
+            DerivedDeliveryService derivedDeliveryService,
+            PackageRepository packageRepository,
+            PackageLifecycleService packageLifecycleService,
+            ProcessDerivedRoutingUseCase processDerivedRoutingUseCase,
+            ProcessingIncidentService processingIncidentService,
+            AuditService auditService,
+            com.securedoc.platform.application.port.out.ExportDestinationProbePort exportDestinationProbePort,
+            IntegrationConnectionRepository integrationConnectionRepository,
+            com.securedoc.platform.application.pipeline.ExportJobSettings exportJobSettings,
+            com.securedoc.platform.application.port.out.ExportReachabilityAlertRepository exportReachabilityAlertRepository,
+            com.securedoc.platform.application.port.in.RebuildPackageExportUseCase rebuildPackageExportUseCase,
+            com.securedoc.platform.application.pipeline.ExportJobQueue exportJobQueue,
+            CasePrimaryIdentifierLookup casePrimaryIdentifierLookup,
+            DocumentRepository documentRepository, RoutingRuleRepository routingRuleRepository,
+            DerivedDeliveryRepository derivedDeliveryRepository, ArtifactRepository artifactRepository,
+            StoragePort storagePort, DeliveryPort deliveryPort, DeliverySubmissionRepository deliverySubmissionRepository,
+            com.securedoc.platform.application.casefields.CaseFieldService caseFields) {
+        // Task 0312 (R13): the SPLITS part (splits also sent to the document store).
+        var splitStore = new com.securedoc.platform.application.export.service.SplitStoreExportService(packageRepository,
+                documentRepository, routingRuleRepository, derivedDeliveryRepository, artifactRepository, storagePort,
+                deliveryPort, deliverySubmissionRepository, caseFields, auditService);
+        return new com.securedoc.platform.application.pipeline.ExportJobService(pipelineJobRepository,
+                exportDestinationStateRepository, exportReachabilityAlertRepository, exportPackageDocumentsUseCase,
+                rebuildPackageExportUseCase, derivedDeliveryService, packageRepository, packageLifecycleService,
+                new com.securedoc.platform.application.pipeline.MasterExportCompletion(packageRepository,
+                        processDerivedRoutingUseCase, processingIncidentService, auditService),
+                processingIncidentService, auditService, exportDestinationProbePort, integrationConnectionRepository,
+                exportJobQueue, exportJobSettings, java.time.Clock.systemUTC(), casePrimaryIdentifierLookup)
+                .withSplitStoreExport(splitStore);
     }
 
 
     /**
-     * Bounded V1 executor for post-review continuation. Keeping this separate from request threads
-     * prevents the final reviewer action from waiting on redaction, verification and export.
+     * Bounded executor for polling intake: {@code PollingScheduler} runs each due source's poll here, off the
+     * scheduler thread, so one slow source does not hold up the others.
      */
     @Bean(name = "pollingTaskExecutor")
     public ThreadPoolTaskExecutor pollingTaskExecutor() {
@@ -1089,25 +1376,75 @@ public class ApplicationServiceConfig {
             @Qualifier("reviewResumeTaskExecutor") TaskExecutor reviewResumeTaskExecutor,
             TriggerPackageProcessingUseCase triggerPackageProcessingUseCase,
             PackageProcessingDispatchLease packageProcessingDispatchLease,
-            ProcessingStorageNodeReadiness processingStorageNodeReadiness) {
+            ProcessingStorageNodeReadiness processingStorageNodeReadiness,
+            com.securedoc.platform.application.port.out.WorkGate workGate,
+            PackageProcessingRecoveryService packageProcessingRecoveryService) {
+        // Task 0023 C1: after 3 failed dispatches of the same case (at once for a licence denial),
+        // the case is stopped as FAILED with a code and a Support incident instead of looping.
         return new InProcessPackageProcessingDispatcher(
                 reviewResumeTaskExecutor, triggerPackageProcessingUseCase, packageProcessingDispatchLease,
-                processingStorageNodeReadiness::readyFor);
+                // Task 0060: nothing is dispatched while no work may be taken; the recovery takes it up afterwards.
+                tenantId -> workGate.mayTakeWork() && processingStorageNodeReadiness.readyFor(tenantId),
+                (command, failure, failedAttempts, maxAttempts) ->
+                        packageProcessingRecoveryService.stopAfterDispatchFailure(
+                                command.packageId(), command.tenantId(), failure, failedAttempts, maxAttempts,
+                                command.correlationId()),
+                3);
     }
 
     @Bean
     public ExportPackageDocumentsUseCase exportPackageDocumentsUseCase(
             DocumentRepository documentRepository,
             PackageRepository packageRepository,
-            BusinessRecordRepository businessRecordRepository,
+            com.securedoc.platform.application.casefields.CaseFieldService caseFields,
             ArtifactRepository artifactRepository,
             StoragePort storagePort,
             DeliveryPort deliveryPort,
             DeliverySubmissionRepository deliverySubmissionRepository,
             PackageLifecycleService packageLifecycleService,
-            AuditService auditService) {
-        return new PackageDocumentExportService(documentRepository, packageRepository, businessRecordRepository,
-                artifactRepository, storagePort, deliveryPort, deliverySubmissionRepository, packageLifecycleService, auditService);
+            AuditService auditService,
+            com.securedoc.platform.application.record.RedactionRecordService redactionRecordService) {
+        return new PackageDocumentExportService(documentRepository, packageRepository, caseFields,
+                artifactRepository, storagePort, deliveryPort, deliverySubmissionRepository, packageLifecycleService, auditService,
+                redactionRecordService);
+    }
+
+    /** Task 0294 (R7): the redaction record per delivered document. */
+    @Bean
+    public com.securedoc.platform.application.record.RedactionRecordService redactionRecordService(
+            com.securedoc.platform.application.port.out.RedactionRecordRepository redactionRecordRepository,
+            FindingRepository findingRepository,
+            com.securedoc.platform.application.port.out.AuditQueryPort auditQueryPort,
+            DocumentRepository documentRepository,
+            AuditService auditService,
+            com.securedoc.platform.application.port.out.RedactionRecordPdfPort redactionRecordPdfPort,
+            com.securedoc.platform.application.port.out.CaseIntakeTypes caseIntakeTypes,
+            RoutingRuleRepository routingRuleRepository,
+            org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.port.out.CaseKindsListVersion>
+                    caseKindsListVersion,
+            org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.compliance.ComplianceReportService>
+                    complianceReports) {
+        return new com.securedoc.platform.application.record.RedactionRecordService(redactionRecordRepository,
+                findingRepository, auditQueryPort, documentRepository, auditService, redactionRecordPdfPort)
+                // Task 0307 (R12): a migration case's record says when routing skips live-only rules.
+                .withRouting(caseIntakeTypes, routingRuleRepository)
+                .withKindsListVersions(caseKindsListVersion.getIfAvailable()) // task 0317
+                .withSettingsAt(settingsAt(complianceReports.getIfAvailable())); // task 0322
+    }
+
+    private static com.securedoc.platform.application.record.RedactionRecordService.SettingsAt settingsAt(
+            com.securedoc.platform.application.compliance.ComplianceReportService reports) {
+        return reports == null ? null : reports::settingsAt;
+    }
+
+    /** Task 0028: the export job's one rebuild, done by the same export service that owns the idempotency identities. */
+    @Bean
+    public com.securedoc.platform.application.port.in.RebuildPackageExportUseCase rebuildPackageExportUseCase(
+            ExportPackageDocumentsUseCase exportPackageDocumentsUseCase) {
+        if (exportPackageDocumentsUseCase instanceof com.securedoc.platform.application.port.in.RebuildPackageExportUseCase rebuild) {
+            return rebuild;
+        }
+        throw new IllegalStateException("The export service can't rebuild an export");
     }
 
 
@@ -1124,9 +1461,16 @@ public class ApplicationServiceConfig {
                                                          ArtifactRepository artifactRepository,
                                                          StoragePort storagePort,
                                                          DerivedDestinationDeliveryPort derivedDestinationDeliveryPort,
-                                                         AuditService auditService) {
+                                                         AuditService auditService,
+                                                         PackageRepository packageRepository) {
         return new DerivedDeliveryService(derivedDeliveryRepository, integrationConnectionRepository,
-                artifactRepository, storagePort, derivedDestinationDeliveryPort, auditService);
+                artifactRepository, storagePort, derivedDestinationDeliveryPort, auditService, packageRepository);
+    }
+
+    @Bean
+    public DerivedDeliveryAttentionQuery derivedDeliveryAttentionQuery(DerivedDeliveryRepository derivedDeliveryRepository,
+                                                                       CasePrimaryIdentifierLookup casePrimaryIdentifierLookup) {
+        return new DerivedDeliveryAttentionQuery(derivedDeliveryRepository, casePrimaryIdentifierLookup);
     }
 
     @Bean
@@ -1139,10 +1483,18 @@ public class ApplicationServiceConfig {
                                                                      RoutingMarkerDetectionPort routingMarkerDetectionPort,
                                                                      DerivedPdfBuilderPort derivedPdfBuilderPort,
                                                                      DerivedDeliveryService derivedDeliveryService,
-                                                                     AuditService auditService) {
+                                                                     AuditService auditService,
+                                                                     com.securedoc.platform.application.pipeline.ExportJobQueue exportJobQueue,
+                                                                     com.securedoc.platform.application.port.out.CaseBatchScope caseBatchScope,
+                                                                     com.securedoc.platform.application.port.out.CaseIntakeTypes caseIntakeTypes) {
+        // Task 0027: with export jobs on, each split document is queued as a SPLIT_EXPORT job instead of sent at once.
+        // Task 0052: after a switch back to inline, so are those of a case that its own export job exported.
         return new DerivedRoutingService(routingRuleRepository, derivedDeliveryRepository,
                 integrationConnectionRepository, documentRepository, artifactRepository, storagePort,
-                routingMarkerDetectionPort, derivedPdfBuilderPort, derivedDeliveryService, auditService);
+                routingMarkerDetectionPort, derivedPdfBuilderPort, derivedDeliveryService, auditService,
+                exportJobQueue).withBatches(caseBatchScope)
+                // Task 0307 (R12): a migration case routes only under rules that apply to it.
+                .withIntakeTypes(caseIntakeTypes);
     }
 
     @Bean
@@ -1182,16 +1534,49 @@ public class ApplicationServiceConfig {
                 processingIncidentService, processingLockPort);
     }
 
+    /** Task 0297 (4): IT retries every case stopped as too busy (LV-PRC-012) since a time, through the per-case retry. */
+    @Bean
+    public com.securedoc.platform.application.technical.service.ReadingBusyRetryService readingBusyRetryService(
+            ProcessingIncidentRepository processingIncidentRepository, PackageRepository packageRepository,
+            RetryTechnicalFailureService retryTechnicalFailureUseCase, AuditService auditService) {
+        return new com.securedoc.platform.application.technical.service.ReadingBusyRetryService(
+                processingIncidentRepository, packageRepository, retryTechnicalFailureUseCase, auditService,
+                java.time.Clock.systemUTC());
+    }
+
     @Bean
     public ReprocessPackageUseCase reprocessPackageUseCase(
             PackageRepository packageRepository, DocumentRepository documentRepository,
             FindingRepository findingRepository, ArtifactRepository artifactRepository,
             PackageLifecycleService packageLifecycleService,
             PackageProcessingDispatcher packageProcessingDispatcher, AuditService auditService,
-            TenantLicensingService tenantLicensingService) {
+            IntakeLicence intakeLicence,
+            com.securedoc.platform.application.port.out.CaseBatchScope caseBatchScope) {
+        // Task 0104: "Process again" on a case of several batches processes its current batch only.
         return new ReprocessPackageService(packageRepository, documentRepository, findingRepository,
                 artifactRepository, packageLifecycleService, packageProcessingDispatcher, auditService,
-                tenantLicensingService);
+                intakeLicence).withBatches(caseBatchScope);
+    }
+
+    /** Task 0076. */
+    @Bean
+    public com.securedoc.platform.application.lifecycle.service.BulkApprovalService bulkApprovalService(
+            ApproveFinalDeliveryUseCase approveFinalDeliveryUseCase, PackageLifecycleService packageLifecycleService,
+            com.securedoc.platform.application.port.out.CaseReviewersPort caseReviewersPort, AuditService auditService) {
+        return new com.securedoc.platform.application.lifecycle.service.BulkApprovalService(approveFinalDeliveryUseCase,
+                packageLifecycleService, caseReviewersPort, auditService);
+    }
+
+    /** Task 0071. */
+    @Bean
+    public com.securedoc.platform.application.review.service.RejectCaseService rejectCaseService(
+            PackageRepository packageRepository,
+            com.securedoc.platform.application.port.out.PackageRejectionRepository packageRejectionRepository,
+            PackageLifecycleService packageLifecycleService,
+            com.securedoc.platform.application.port.out.PipelineJobRepository pipelineJobRepository,
+            AuditService auditService) {
+        return new com.securedoc.platform.application.review.service.RejectCaseService(packageRepository,
+                packageRejectionRepository, packageLifecycleService, pipelineJobRepository, auditService);
     }
 
     @Bean
@@ -1235,6 +1620,14 @@ public class ApplicationServiceConfig {
         if (value != null && !value.isBlank()) {
             target.put(key, value.trim());
         }
+    }
+
+
+    /** Task 0274: where an entity's own watched folder may be (checked on save and before every scan). */
+    @Bean
+    public com.securedoc.platform.infrastructure.intake.WatchedFolderPaths watchedFolderPaths(WatchedFolderProperties properties,
+            IntegrationConnectionRepository integrationConnectionRepository) {
+        return new com.securedoc.platform.infrastructure.intake.WatchedFolderPaths(properties, integrationConnectionRepository);
     }
 
 }

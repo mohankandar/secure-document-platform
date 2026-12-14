@@ -1,6 +1,7 @@
 package com.securedoc.platform.api.controller;
 
 import com.securedoc.platform.api.context.RequestContextResolver;
+import com.securedoc.platform.api.csv.CsvCells;
 import com.securedoc.platform.api.dto.DashboardColumnResponse;
 import com.securedoc.platform.api.dto.DashboardIdentifierResponse;
 import com.securedoc.platform.api.dto.DashboardItemResponse;
@@ -36,17 +37,23 @@ public class OperationsController {
     private final RequestContextResolver contextResolver;
     private final AuditService auditService;
     private final ProductAuthorizationPolicy authorizationPolicy;
+    private final com.securedoc.platform.application.pipeline.ExportJobService exportJobs;
+    private final com.securedoc.platform.application.port.out.EntityTimeZonePort zones;
 
     public OperationsController(GetOperationsDashboardQuery dashboardQuery,
                                 GetOperationalReportsQuery reportsQuery,
                                 RequestContextResolver contextResolver,
                                 AuditService auditService,
-                                ProductAuthorizationPolicy authorizationPolicy) {
+                                ProductAuthorizationPolicy authorizationPolicy,
+                                com.securedoc.platform.application.pipeline.ExportJobService exportJobs,
+                                com.securedoc.platform.application.port.out.EntityTimeZonePort zones) {
+        this.zones = zones;
         this.dashboardQuery = dashboardQuery;
         this.reportsQuery = reportsQuery;
         this.contextResolver = contextResolver;
         this.auditService = auditService;
         this.authorizationPolicy = authorizationPolicy;
+        this.exportJobs = exportJobs;
     }
 
     @GetMapping("/dashboard")
@@ -70,6 +77,10 @@ public class OperationsController {
         var page = dashboardQuery.execute(principal, parsedStage, search, offset, limit, sort,
                 !"asc".equalsIgnoreCase(direction));
         var overview = page.overview();
+        // Task 0028: the page's export states in two queries (its cases' export jobs, the tenant's destination states).
+        var exportStates = exportJobs.caseExportStates(principal.tenantId(),
+                page.items().stream().map(item -> com.securedoc.platform.domain.identity.PackageId.of(item.packageId()))
+                        .toList());
         return ResponseEntity.ok(new OperationsDashboardResponse(
                 new DashboardOverviewResponse(overview.total(), overview.processing(), overview.needsReview(),
                         overview.needsApproval(), overview.exported(), overview.technicalAttention(), overview.rejected()),
@@ -80,7 +91,10 @@ public class OperationsController {
                         item.identifiers().stream().map(i -> new DashboardIdentifierResponse(
                                 i.key(), i.label(), i.value(), i.primary(), i.displayOrder())).toList(),
                         item.documentCount(), item.successfulExportCycles(), item.lastExportedAt(), item.originalDeleteAt(),
-                        item.technicalHoldUntil(), item.createdAt(), item.updatedAt())).toList(),
+                        item.technicalHoldUntil(), item.createdAt(), item.updatedAt(),
+                        exportStates.getOrDefault(com.securedoc.platform.domain.identity.PackageId.of(item.packageId()),
+                                com.securedoc.platform.application.pipeline.ExportJobService.CaseExportState.NONE).name()))
+                        .toList(),
                 page.totalItems(), page.offset(), page.limit()));
     }
 
@@ -92,9 +106,12 @@ public class OperationsController {
             @RequestParam(required = false) Instant to,
             @RequestParam(defaultValue = "ALL") String source,
             @RequestParam(defaultValue = "ALL") String outcome,
+            @RequestParam(defaultValue = "ALL") String sourceSystem,
+            @RequestParam(defaultValue = "ALL") String level,
             HttpServletRequest request) {
         var principal = contextResolver.resolvePrincipal(request);
-        var report = reportsQuery.execute(principal, from, to, source, outcome);
+        var report = reportsQuery.execute(principal, from, to, source, outcome,
+                new com.securedoc.platform.application.operations.model.ReportScope(sourceSystem, level));
         return ResponseEntity.ok(toResponse(report,
                 authorizationPolicy.has(principal, UserCapability.REPORT_OPERATIONAL_VIEW),
                 authorizationPolicy.has(principal, UserCapability.TENANT_POLICY_MANAGE)));
@@ -112,49 +129,56 @@ public class OperationsController {
         var principal = contextResolver.resolvePrincipal(request);
         var report = reportsQuery.execute(principal, from, to, source, outcome);
         String csv = "metric,value\r\n" +
-                "Generated at," + report.generatedAt() + "\r\n" +
-                "Period from," + report.period().from() + "\r\n" +
-                "Period to," + report.period().to() + "\r\n" +
-                "Source filter," + report.period().source() + "\r\n" +
-                "Outcome filter," + report.period().outcome() + "\r\n" +
-                "Period batches," + report.executive().batches() + "\r\n" +
-                "Documents," + report.executive().documents() + "\r\n" +
-                "Pages," + report.executive().pages() + "\r\n" +
-                "Manual upload packages," + report.intake().manual() + "\r\n" +
-                "API packages," + report.intake().api() + "\r\n" +
-                "Watched folder packages," + report.intake().watchedFolder() + "\r\n" +
-                "Scanner intake packages," + report.intake().scanner() + "\r\n" +
-                "Completed packages," + report.executive().completed() + "\r\n" +
-                "Delivered during period," + report.executive().delivered() + "\r\n" +
-                "Selected-period intake delivered by period end," + report.executive().periodIntakeDelivered() + "\r\n" +
-                "Completion rate," + report.executive().completionRate() + "%\r\n" +
-                "Delivery throughput vs intake," + report.executive().deliveryRate() + "%\r\n" +
-                "Selected-period intake delivery conversion," + report.executive().periodIntakeDeliveryRate() + "%\r\n" +
-                "Straight-through rate," + report.executive().straightThroughRate() + "%\r\n" +
-                "Review rate," + report.executive().reviewRate() + "%\r\n" +
-                "Median turnaround hours," + report.timing().medianTurnaroundHours() + "\r\n" +
-                "P95 turnaround hours," + report.timing().p95TurnaroundHours() + "\r\n" +
-                "Median active processing hours," + report.timing().medianActiveProcessingHours() + "\r\n" +
-                "P95 active processing hours," + report.timing().p95ActiveProcessingHours() + "\r\n" +
-                "Median review wait hours," + report.timing().medianReviewWaitHours() + "\r\n" +
-                "Median review handling hours," + report.timing().medianReviewHandlingHours() + "\r\n" +
-                "Turnaround samples," + report.timing().turnaroundSamples() + "\r\n" +
-                "Active processing samples," + report.timing().activeProcessingSamples() + "\r\n" +
-                "Current backlog," + report.executive().currentBacklog() + "\r\n" +
-                "Backlog under 1 hour," + report.backlog().underOneHour() + "\r\n" +
-                "Backlog 1-4 hours," + report.backlog().oneToFourHours() + "\r\n" +
-                "Backlog 4-24 hours," + report.backlog().fourToTwentyFourHours() + "\r\n" +
-                "Backlog 1-3 days," + report.backlog().oneToThreeDays() + "\r\n" +
-                "Backlog over 3 days," + report.backlog().overThreeDays() + "\r\n" +
-                "Current attention," + report.executive().currentAttention() + "\r\n" +
-                "Reprocessed packages," + report.usage().reprocessedPackages() + "\r\n" +
-                "Delivery SLA target minutes," + report.serviceLevel().deliveryTargetMinutes() + "\r\n" +
-                "Delivery within target rate," + report.serviceLevel().deliveryWithinTargetRate() + "%\r\n" +
-                "Delivery SLA target percent," + report.serviceLevel().deliveryTargetPercent() + "%\r\n" +
-                "Delivery SLA breaches," + report.serviceLevel().deliveryBreaches() + "\r\n" +
-                "Straight-through target percent," + report.serviceLevel().straightThroughTargetPercent() + "%\r\n" +
-                "Review wait target minutes," + report.serviceLevel().reviewWaitTargetMinutes() + "\r\n" +
-                "Review wait within target rate," + report.serviceLevel().reviewWithinTargetRate() + "%\r\n";
+                row("Generated at", report.generatedAt(), "") +
+                row("Period from", report.period().from(), "") +
+                row("Period to", report.period().to(), "") +
+                row("Time zone of the days", zones.effective(principal.tenantId()).map(java.time.ZoneId::getId).orElse("not set"), "") +
+                row("Source filter", report.period().source(), "") +
+                row("Outcome filter", report.period().outcome(), "") +
+                row("Period batches", report.executive().batches(), "") +
+                row("Documents", report.executive().documents(), "") +
+                row("Pages", report.executive().pages(), "") +
+                row("Manual upload packages", report.intake().manual(), "") +
+                row("API packages", report.intake().api(), "") +
+                row("Watched folder packages", report.intake().watchedFolder(), "") +
+                row("Scanner intake packages", report.intake().scanner(), "") +
+                row("Completed packages", report.executive().completed(), "") +
+                row("Delivered during period", report.executive().delivered(), "") +
+                row("Selected-period intake delivered by period end", report.executive().periodIntakeDelivered(), "") +
+                row("Completion rate", report.executive().completionRate(), "%") +
+                row("Delivery throughput vs intake", report.executive().deliveryRate(), "%") +
+                row("Selected-period intake delivery conversion", report.executive().periodIntakeDeliveryRate(), "%") +
+                row("Straight-through rate", report.executive().straightThroughRate(), "%") +
+                row("Review rate", report.executive().reviewRate(), "%") +
+                row("Median turnaround hours", report.timing().medianTurnaroundHours(), "") +
+                row("P95 turnaround hours", report.timing().p95TurnaroundHours(), "") +
+                row("Median active processing hours", report.timing().medianActiveProcessingHours(), "") +
+                row("P95 active processing hours", report.timing().p95ActiveProcessingHours(), "") +
+                row("Median review wait hours", report.timing().medianReviewWaitHours(), "") +
+                row("Median review handling hours", report.timing().medianReviewHandlingHours(), "") +
+                row("Turnaround samples", report.timing().turnaroundSamples(), "") +
+                row("Active processing samples", report.timing().activeProcessingSamples(), "") +
+                row("Current backlog", report.executive().currentBacklog(), "") +
+                row("Backlog under 1 hour", report.backlog().underOneHour(), "") +
+                row("Backlog 1-4 hours", report.backlog().oneToFourHours(), "") +
+                row("Backlog 4-24 hours", report.backlog().fourToTwentyFourHours(), "") +
+                row("Backlog 1-3 days", report.backlog().oneToThreeDays(), "") +
+                row("Backlog over 3 days", report.backlog().overThreeDays(), "") +
+                row("Current attention", report.executive().currentAttention(), "") +
+                row("Waiting for IT: cases", report.processing().waitingForIt(), "") +
+                row("Waiting for IT: oldest wait hours", report.processing().waitingForItOldestHours(), "") +
+                (report.processing().waitingScans() == null ? "" :
+                        row("Waiting for IT: scans", report.processing().waitingScans(), "") +
+                        row("Waiting for IT: oldest scan wait hours", report.processing().waitingScansOldestHours(), "")) +
+                row("Reprocessed packages", report.usage().reprocessedPackages(), "") +
+                row("Delivery SLA target minutes", report.serviceLevel().deliveryTargetMinutes(), "") +
+                row("Delivery within target rate", report.serviceLevel().deliveryWithinTargetRate(), "%") +
+                row("Delivery SLA target percent", report.serviceLevel().deliveryTargetPercent(), "%") +
+                row("Delivery SLA breaches", report.serviceLevel().deliveryBreaches(), "") +
+                row("Straight-through target percent", report.serviceLevel().straightThroughTargetPercent(), "%") +
+                row("Review wait target minutes", report.serviceLevel().reviewWaitTargetMinutes(), "") +
+                row("Review wait target percent", report.serviceLevel().reviewWaitTargetPercent(), "%") +
+                row("Review wait within target rate", report.serviceLevel().reviewWithinTargetRate(), "%");
         auditService.recordSuccess(principal.tenantId(), principal.actorId(), AuditAction.REPORT_CSV_EXPORTED,
                 "OperationalReport", report.period().from() + "/" + report.period().to(),
                 contextResolver.resolveCorrelationId(request), "Aggregate report CSV exported; source="
@@ -163,6 +187,11 @@ public class OperationsController {
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=secure-document-report.csv")
                 .contentType(new MediaType("text", "csv", StandardCharsets.UTF_8))
                 .body(csv.getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** One "label,value" line; the value is neutralised so a spreadsheet never reads it as a formula (task 0017). */
+    static String row(String label, Object value, String suffix) {
+        return label + "," + CsvCells.neutralise(String.valueOf(value) + suffix) + "\r\n";
     }
 
     private OperationalReportsResponse toResponse(com.securedoc.platform.application.operations.model.OperationalReportSnapshot report,
@@ -192,7 +221,12 @@ public class OperationsController {
                 new OperationalReportsResponse.Processing(includeOperations ? report.processing().processing() : 0,
                         report.processing().needsReview(),
                         report.processing().needsApproval(), report.processing().completed(), report.processing().technicalAttention(),
-                        includeOperations ? report.processing().rejected() : 0),
+                        includeOperations ? report.processing().rejected() : 0,
+                        includeOperations ? report.processing().waitingForIt() : 0,
+                        includeOperations ? report.processing().waitingForItOldestHours() : 0,
+                        includeOperations ? report.processing().waitingScans() : null,
+                        includeOperations ? report.processing().waitingScansOldestHours() : 0,
+                        !includeOperations || report.processing().scanBridge()),
                 new OperationalReportsResponse.Export(report.export().exportedPackages(),
                         includeOperations ? report.export().successfulExportCycles() : 0,
                         report.export().pendingFinalApproval()),
@@ -223,12 +257,21 @@ public class OperationsController {
                         report.serviceLevel().deliveryWithinTargetRate(), report.serviceLevel().deliveryEligible(),
                         report.serviceLevel().deliveryBreaches(), report.serviceLevel().straightThroughTargetPercent(),
                         report.serviceLevel().straightThroughActualPercent(), report.serviceLevel().reviewWaitTargetMinutes(),
-                        report.serviceLevel().reviewWithinTargetRate(), report.serviceLevel().reviewEligible(),
+                        report.serviceLevel().reviewWaitTargetPercent(), report.serviceLevel().reviewWithinTargetRate(), report.serviceLevel().reviewEligible(),
                         report.serviceLevel().reviewBreaches()),
                 includeBusiness ? report.dimensions().stream().map(d -> new OperationalReportsResponse.DimensionBreakdown(
                         d.key(), d.label(), d.values().stream().map(v -> new OperationalReportsResponse.DimensionValue(
                                 v.value(), v.packages(), v.delivered(), v.deliveryRate(), v.medianTurnaroundHours())).toList())).toList()
-                        : java.util.List.of()
+                        : java.util.List.of(),
+                timeSaved(report.timeSaved())
         );
+    }
+
+    /** Same capability as the headline (REPORT_EXECUTIVE_VIEW): counts only, never a found value or file name. */
+    static OperationalReportsResponse.TimeSaved timeSaved(
+            com.securedoc.platform.application.operations.model.OperationalReportSnapshot.TimeSaved t) {
+        return new OperationalReportsResponse.TimeSaved(t.casesDelivered(), t.casesNoPerson(), t.percentNoPerson(),
+                t.pagesChecked(), t.documentsChecked(), t.itemsRedacted(), t.itemTypes(), t.pagesNoPerson(),
+                t.minutesPerPage(), t.minutesSaved());
     }
 }

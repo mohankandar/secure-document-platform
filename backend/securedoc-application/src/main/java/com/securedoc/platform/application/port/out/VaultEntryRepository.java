@@ -21,12 +21,6 @@ public interface VaultEntryRepository {
 
     Optional<VaultEntry> findByIdAndTenantId(VaultEntryId id, TenantId tenantId);
 
-    List<VaultEntry> findByPackageIdAndTenantId(PackageId packageId, TenantId tenantId);
-
-    List<VaultEntry> findByDocumentIdAndTenantId(DocumentId documentId, TenantId tenantId);
-
-    Optional<VaultEntry> findByArtifactIdAndTenantId(ArtifactId artifactId, TenantId tenantId);
-
     Optional<VaultEntry> findByDocumentIdAndArtifactTypeAndTenantId(
             DocumentId documentId, ArtifactType artifactType, TenantId tenantId);
 }

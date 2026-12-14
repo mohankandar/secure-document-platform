@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.27.xsd">
+
+    <!--
+        Task 0318 (design chat 9 Dec 2026 17:35, Q1 A, schema change approved, expand only): a finding's evidence record,
+        everything known about the candidate when it was found (shape, proof and its check's name, words for and against,
+        layout, reader and reading quality, labeller, repeats in the case, the AI's answer), as a short versioned text of
+        names and numbers (CandidateEvidence, "e1;..."). Never a value or page text. Written with the evidence-record
+        switch on; read into Review and the redaction record as the reason.
+
+        Included right after 119 in the master changelog, not at its end, so the roll-back tests that count change sets
+        from the end need no new count.
+    -->
+    <changeSet id="120-01-finding-evidence" author="lexavault" labels="expand">
+        <addColumn tableName="findings">
+            <column name="evidence" type="VARCHAR(400)"
+                    remarks="The finding's evidence record (task 0318): names and numbers only, never a value or page text, as a versioned text such as e1;shape=MATCHED;proof=PASSED:luhn;for=OWN;... Shown as the reason in Review and the redaction record. Empty for findings saved before task 0318 or with the evidence-record switch off (not recorded)."/>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="findings" columnName="evidence"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

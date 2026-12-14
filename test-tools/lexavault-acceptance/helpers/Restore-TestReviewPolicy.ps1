@@ -14,16 +14,23 @@
 .PARAMETER OriginalPolicy
     The snapshot object returned by Set-TestReviewPolicy.ps1.
 
+.PARAMETER BaseUrl
+    The throwaway app to restore (the same -BaseUrl given to Set-TestReviewPolicy.ps1). Required, with
+    no default and no environment fallback (task 0136); checked before anything else, also for a no-op.
+
 .OUTPUTS
     $true if the policy was confirmed restored (or no-op), otherwise throws.
 #>
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory = $false)][object] $OriginalPolicy
+    [Parameter(Mandatory = $false)][object] $OriginalPolicy,
+    [string] $BaseUrl
 )
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+. (Join-Path $PSScriptRoot 'TestTargetGuard.ps1')
+$BaseUrl = Resolve-LvTestBaseUrl -BaseUrl $BaseUrl -Caller 'Restore-TestReviewPolicy'
 
 function Get-Prop([object] $obj, [string] $name) {
     if ($null -eq $obj) { return $null }
@@ -46,7 +53,7 @@ $body = @{
     maskSsnLastFour     = [bool](Get-Prop $OriginalPolicy 'maskSsnLastFour')
 }
 
-$updated = & $invokeApi -Method PUT -Path '/api/v1/business-admin/sensitive-data-policy' -Body $body
+$updated = & $invokeApi -Method PUT -Path '/api/v1/business-admin/sensitive-data-policy' -Body $body -BaseUrl $BaseUrl
 $applied = Get-Prop (Get-Prop $updated 'sensitiveDataPolicy') 'reviewMode'
 if ($applied -ne $OriginalPolicy.reviewMode) {
     throw "Restore-TestReviewPolicy: expected reviewMode=$($OriginalPolicy.reviewMode) but API reports '$applied'."

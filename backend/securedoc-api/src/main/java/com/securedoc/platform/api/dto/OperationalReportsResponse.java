@@ -5,7 +5,8 @@ import java.util.List;
 
 public record OperationalReportsResponse(Instant generatedAt, Period period, Executive executive, Intake intake, Processing processing,
                                          Export export, Retention retention, Timing timing, Backlog backlog, Usage usage,
-                                         ServiceLevel serviceLevel, List<DimensionBreakdown> dimensions) {
+                                         ServiceLevel serviceLevel, List<DimensionBreakdown> dimensions,
+                                         TimeSaved timeSaved) {
     public record Period(Instant from, Instant to, Instant previousFrom, Instant previousTo,
                          String source, String outcome) {}
     public record Executive(long batches, long previousBatches, long documents, long pages,
@@ -18,8 +19,14 @@ public record OperationalReportsResponse(Instant generatedAt, Period period, Exe
     public record TrendPoint(Instant bucket, long received, long delivered) {}
     public record Intake(long totalBatches, long manual, long api, long watchedFolder, long scanner,
                          long waitingForTrigger, long duplicateObservations, long rejectedObservations) {}
+    /**
+     * Task 0154: waitingScans is null when the scanner's count is not known. Task 0203: scanBridge is false when the
+     * entity has no scanner source at all: the report then leaves the scans out.
+     */
     public record Processing(long processing, long needsReview, long needsApproval,
-                             long completed, long technicalAttention, long rejected) {}
+                             long completed, long technicalAttention, long rejected,
+                             long waitingForIt, double waitingForItOldestHours,
+                             Long waitingScans, double waitingScansOldestHours, boolean scanBridge) {}
     public record Export(long exportedPackages, long successfulExportCycles, long pendingFinalApproval) {}
     public record Retention(long originalsDueWithin24Hours, long redactedCopiesDueWithin24Hours,
                             long technicalHoldsDueWithin24Hours, long purgedPackages,
@@ -37,9 +44,13 @@ public record OperationalReportsResponse(Instant generatedAt, Period period, Exe
     public record ServiceLevel(int deliveryTargetMinutes, double deliveryTargetPercent,
                                double deliveryWithinTargetRate, long deliveryEligible, long deliveryBreaches,
                                double straightThroughTargetPercent, double straightThroughActualPercent,
-                               int reviewWaitTargetMinutes, double reviewWithinTargetRate,
+                               int reviewWaitTargetMinutes, int reviewWaitTargetPercent, double reviewWithinTargetRate,
                                long reviewEligible, long reviewBreaches) {}
     public record DimensionBreakdown(String key, String label, List<DimensionValue> values) {}
+    /** Task 0020 B3: "What LexaVault did for you". percentNoPerson is null with no delivered cases. */
+    public record TimeSaved(long casesDelivered, long casesNoPerson, Integer percentNoPerson,
+                            long pagesChecked, long documentsChecked, long itemsRedacted, List<String> itemTypes,
+                            long pagesNoPerson, Double minutesPerPage, long minutesSaved) {}
     public record DimensionValue(String value, long packages, long delivered, double deliveryRate,
                                  double medianTurnaroundHours) {}
 

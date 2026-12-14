@@ -1,0 +1,160 @@
+{
+  "about": "Task 0216's 14 leak traps (A, 5 Dec). Each is one cover of a finished test page. The replay takes away detection's findings at that place (REPLAY_MISS) and checks that the final check before keeping still holds the file. pdf is relative to the test-pdfs folder; box is x, y, width, height as parts of the page (0-1); cover is the cover's number on the 0215 probe.",
+  "kinds": "SSN,DATE_OF_BIRTH,CREDIT_CARD_NUMBER,CREDIT_SCORE,CVV,PIN,BANK_ROUTING_NUMBER,BANK_ACCOUNT_NUMBER,DRIVERS_LICENSE_NUMBER",
+  "traps": [
+    {
+      "pdf": "watched-drops-v6d/v6d-26-mortgage-lindgren/463633326710-04-credit-auth.pdf",
+      "page": 1,
+      "cover": 0,
+      "box": [
+        0.281,
+        0.1543,
+        0.0813,
+        0.0114
+      ]
+    },
+    {
+      "pdf": "watched-drops-v6d/v6d-26-mortgage-lindgren/463633326710-04-credit-auth.pdf",
+      "page": 1,
+      "cover": 2,
+      "box": [
+        0.2292,
+        0.2857,
+        0.0444,
+        0.02
+      ]
+    },
+    {
+      "pdf": "watched-drops-v6d/v6d-23-mortgage-radcliffe/463972612519-02-urla.pdf",
+      "page": 1,
+      "cover": 2,
+      "box": [
+        0.5102,
+        0.38,
+        0.122,
+        0.0457
+      ]
+    },
+    {
+      "pdf": "watched-drops-v6d/v6d-24-mortgage-westbrook/464715447455-03-passport.pdf",
+      "page": 1,
+      "cover": 0,
+      "box": [
+        0.3549,
+        0.3114,
+        0.1109,
+        0.0114
+      ]
+    },
+    {
+      "pdf": "watched-drops-v6b/v6b-26-mortgage-thibodeaux/465109821653-05-bank-statement.pdf",
+      "page": 1,
+      "cover": 1,
+      "box": [
+        0.6765,
+        0.1743,
+        0.0813,
+        0.02
+      ]
+    },
+    {
+      "pdf": "watched-drops-real-v3/real-24-pemberton/610099717670-purchase-agreement-signed-scan.pdf",
+      "page": 1,
+      "cover": 2,
+      "box": [
+        0.629,
+        0.3,
+        0.0925,
+        0.02
+      ]
+    },
+    {
+      "pdf": "watched-drops-v6d/v6d-09-timeshare-underhill/733367657253-01-ts-purchase.pdf",
+      "page": 1,
+      "cover": 1,
+      "box": [
+        0.2514,
+        0.2657,
+        0.0665,
+        0.0086
+      ]
+    },
+    {
+      "pdf": "watched-drops-v6d/v6d-09-timeshare-underhill/733367657253-02-card-auth.pdf",
+      "page": 1,
+      "cover": 1,
+      "box": [
+        0.2514,
+        0.2257,
+        0.0296,
+        0.0171
+      ]
+    },
+    {
+      "pdf": "watched-drops-v6b/v6b-01-timeshare-okonkwo/739744724706-04-handwritten-profile.pdf",
+      "page": 1,
+      "cover": 1,
+      "box": [
+        0.2921,
+        0.2771,
+        0.2773,
+        0.0314
+      ]
+    },
+    {
+      "pdf": "watched-drops-real-v3/real-05-ramirez/610087916827-id-copy.pdf",
+      "page": 1,
+      "cover": 1,
+      "box": [
+        0.4662,
+        0.1971,
+        0.1073,
+        0.02
+      ]
+    },
+    {
+      "pdf": "watched-drops-v6/v6-16-bank-cordova/588811154786-02-credit-auth.pdf",
+      "page": 1,
+      "cover": 0,
+      "box": [
+        0.5878,
+        0.1543,
+        0.037,
+        0.0143
+      ]
+    },
+    {
+      "pdf": "watched-drops-v6/v6-06-timeshare-rasmussen/737719443871-01-ts-purchase.pdf",
+      "page": 1,
+      "cover": 0,
+      "box": [
+        0.6649,
+        0.2314,
+        0.1366,
+        0.0257
+      ]
+    },
+    {
+      "pdf": "watched-drops-v6b/v6b-19-bank-eastman/584947863492-02-w2.pdf",
+      "page": 1,
+      "cover": 0,
+      "box": [
+        0.4864,
+        0.1657,
+        0.0944,
+        0.0171
+      ]
+    },
+    {
+      "pdf": "watched-drops-v6b/v6b-04-timeshare-ferreira/736519420825-02-photo-id.pdf",
+      "page": 1,
+      "cover": 0,
+      "box": [
+        0.4325,
+        0.1657,
+        0.122,
+        0.0429
+      ]
+    }
+  ]
+}

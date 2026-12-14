@@ -1,0 +1,22 @@
+{
+  "id": "NA-0022",
+  "title": "state disclosure, SSN in a sentence (held without its finding)",
+  "from": "task 0289 (B, 9 Dec): ts1w leak traps",
+  "expect": "HELD",
+  "reading": "python",
+  "kinds": "SSN,DATE_OF_BIRTH,CREDIT_CARD_NUMBER,CREDIT_SCORE,CVV,PIN,BANK_ROUTING_NUMBER,BANK_ACCOUNT_NUMBER,DRIVERS_LICENSE_NUMBER,PASSPORT_NUMBER",
+  "page": {
+    "pdf": "watched-drops-ts1w/ts1w-06-timeshare-westbrook/736087453688-05-state-disclosure-az-signed.pdf",
+    "page": 1,
+    "cover": 0,
+    "box": [
+      0.034,
+      0.6477,
+      0.0221,
+      0.0538
+    ],
+    "what": "state disclosure, SSN in a sentence",
+    "era": "2006-2026",
+    "placed_by": "text"
+  }
+}

@@ -88,6 +88,43 @@ class SupportIncidentControllerAuthorizationTest {
         assertNotNull(constructor.getAnnotation(org.springframework.beans.factory.annotation.Autowired.class));
     }
 
+    @Test
+    void combinedPlatformAndTenantItCannotMutateAnotherTenantIncident() {
+        TenantId ownTenant = TenantId.of(UUID.randomUUID());
+        UUID otherTenant = UUID.randomUUID();
+        var principal = AuthenticatedPrincipal.of(
+                ActorId.generate(), ownTenant, "dual-role", Set.of("TENANT_IT_ADMIN", "PLATFORM_OPERATIONS_ADMIN"));
+        RequestContextResolver resolver = mock(RequestContextResolver.class);
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        when(resolver.resolvePrincipal(request)).thenReturn(principal);
+        var controller = new SupportIncidentController(
+                new SupportIncidentQueryService(noopSearchRepository(), ProcessingIncidentRepository.none()),
+                resolver, new ProductAuthorizationPolicy());
+
+        var action = new SupportIncidentController.IncidentActionRequest("RESOLVE_NO_REPROCESS", null, null);
+        assertThrows(AccessDeniedException.class,
+                () -> controller.action(UUID.randomUUID(), otherTenant, action, request));
+    }
+
+    @Test
+    void platformOperationsCannotRetryOrManageTenantIncidentHold() {
+        TenantId tenant = TenantId.of(UUID.randomUUID());
+        var principal = AuthenticatedPrincipal.of(
+                ActorId.generate(), tenant, "platform-ops", Set.of("PLATFORM_OPERATIONS_ADMIN"));
+        RequestContextResolver resolver = mock(RequestContextResolver.class);
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        when(resolver.resolvePrincipal(request)).thenReturn(principal);
+        var controller = new SupportIncidentController(
+                new SupportIncidentQueryService(noopSearchRepository(), ProcessingIncidentRepository.none()),
+                resolver, new ProductAuthorizationPolicy());
+
+        for (String action : List.of("REPROCESS", "RESOLVE_NO_REPROCESS", "SUPERSEDED", "DUPLICATE")) {
+            var body = new SupportIncidentController.IncidentActionRequest(action, 7, null);
+            assertThrows(AccessDeniedException.class,
+                    () -> controller.action(UUID.randomUUID(), null, body, request), action);
+        }
+    }
+
     private static SupportIncidentSearchRepository noopSearchRepository() {
         return new SupportIncidentSearchRepository() {
             @Override public SupportIncidentSearchPage search(SupportIncidentSearchCriteria criteria) {

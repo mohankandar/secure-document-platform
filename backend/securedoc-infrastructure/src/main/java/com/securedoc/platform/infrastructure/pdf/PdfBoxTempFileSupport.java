@@ -1,16 +1,21 @@
 package com.securedoc.platform.infrastructure.pdf;
 
 import org.apache.pdfbox.Loader;
-import org.apache.pdfbox.io.IOUtils;
 import org.apache.pdfbox.pdmodel.PDDocument;
 
+import java.io.BufferedOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 
-/** Shared bounded-memory PDFBox staging helpers for large PDF processing. */
+/**
+ * Shared bounded-memory PDFBox staging helpers for large PDF processing. PDFBox needs a plain file: the copy and the
+ * scratch files go to the {@link WorkFolder} (task 0144), live only while the step runs, and are swept after a crash.
+ */
 public final class PdfBoxTempFileSupport {
     private PdfBoxTempFileSupport() {}
 
@@ -18,26 +23,39 @@ public final class PdfBoxTempFileSupport {
         if (content == null) {
             throw new IllegalArgumentException("PDF content is required");
         }
-        Path path = Files.createTempFile(safePrefix(prefix), ".pdf");
+        Path path = WorkFolder.newFile(safePrefix(prefix), ".pdf");
         boolean success = false;
         try {
             Files.copy(content, path, StandardCopyOption.REPLACE_EXISTING);
-            PDDocument document = Loader.loadPDF(path.toFile(), IOUtils.createTempFileOnlyStreamCache());
+            PDDocument document = Loader.loadPDF(path.toFile(), WorkFolder.pdfScratch());
             success = true;
             return new StagedPdf(path, document);
         } finally {
             if (!success) {
-                Files.deleteIfExists(path);
+                // Task 0023 B9: never mask the load failure; a failed delete is logged with a temp id.
+                TempFileCleanup.deleteQuietly(path, "PDF_STAGE");
             }
         }
     }
 
     public static PDDocument newDiskBackedDocument() {
-        return new PDDocument(IOUtils.createTempFileOnlyStreamCache());
+        return new PDDocument(WorkFolder.pdfScratch());
     }
 
     public static Path newOutputPath(String prefix) throws IOException {
-        return Files.createTempFile(safePrefix(prefix), ".pdf");
+        return WorkFolder.newFile(safePrefix(prefix), ".pdf");
+    }
+
+    /**
+     * Saves the document into a file from {@link #newOutputPath} (task 0155). The file already exists: it was made
+     * empty, with a unique name and owner-only rights, and it stays that file. Writing through a stream keeps it, and
+     * PDFBox's {@code save(File)} would warn about "overwriting the existing file" for every document.
+     */
+    public static void saveInto(PDDocument document, Path output) throws IOException {
+        try (OutputStream out = new BufferedOutputStream(
+                Files.newOutputStream(output, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING))) {
+            document.save(out);
+        }
     }
 
     private static String safePrefix(String prefix) {
@@ -59,6 +77,11 @@ public final class PdfBoxTempFileSupport {
             return document;
         }
 
+        /**
+         * Closes the document and deletes the staged copy. Task 0023 B9 (#372): a failed delete no
+         * longer fails the document (the work already succeeded); it is logged with a temp id so IT
+         * can remove the copy. A failure to close the PDF document itself is still reported.
+         */
         @Override
         public void close() throws IOException {
             IOException failure = null;
@@ -66,13 +89,15 @@ public final class PdfBoxTempFileSupport {
                 document.close();
             } catch (IOException e) {
                 failure = e;
-            }
-            try {
-                Files.deleteIfExists(path);
-            } catch (IOException e) {
-                if (failure == null) failure = e; else failure.addSuppressed(e);
+            } finally {
+                TempFileCleanup.deleteQuietly(path, "PDF_STAGE");
             }
             if (failure != null) throw failure;
+        }
+
+        /** Test seam: the staged copy's location. */
+        Path path() {
+            return path;
         }
     }
 }

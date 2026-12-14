@@ -1,5 +1,6 @@
 package com.securedoc.platform.domain.intake;
 
+import com.securedoc.platform.domain.error.LvErrorCode;
 import com.securedoc.platform.domain.identity.DocumentId;
 import com.securedoc.platform.domain.identity.IntegrationConnectionId;
 import com.securedoc.platform.domain.identity.PackageId;
@@ -54,7 +55,7 @@ public final class ExternalIntake {
             Objects.requireNonNull(document);
             String key = document.externalSourceDocumentId();
             if (this.documents.putIfAbsent(key, document) != null) {
-                throw new IllegalArgumentException("Duplicate external source document id in manifest: " + key);
+                throw new IllegalArgumentException("Document manifest lists the same externalSourceDocumentId more than once");
             }
         }
         this.status = Objects.requireNonNull(status);
@@ -105,10 +106,10 @@ public final class ExternalIntake {
 
     public void ensureDocumentReceiptAllowed(String externalSourceDocumentId, String idempotencyKey, Instant now) {
         if (status != ExternalIntakeStatus.AWAITING_DOCUMENTS) {
-            throw new IllegalStateException("Cannot receive document for intake in status: " + status);
+            throw new com.securedoc.platform.domain.error.CodedStateException(LvErrorCode.INT_022, "Cannot receive document for intake in status: " + status);
         }
         Objects.requireNonNull(now, "Receipt time is required");
-        if (!now.isBefore(expiresAt)) throw new IllegalStateException("External intake completion window has expired");
+        if (!now.isBefore(expiresAt)) throw new com.securedoc.platform.domain.error.CodedStateException(LvErrorCode.INT_022, "External intake completion window has expired");
         String normalizedKey = requireText(idempotencyKey, "Idempotency key", 255);
         document(externalSourceDocumentId);
         for (ExternalManifestDocument other : documents.values()) {
@@ -137,6 +138,18 @@ public final class ExternalIntake {
         if (status != ExternalIntakeStatus.AWAITING_DOCUMENTS || now.isBefore(expiresAt)) return false;
         status = ExternalIntakeStatus.INCOMPLETE_EXPIRED;
         expiredAt = now;
+        updatedAt = now;
+        return true;
+    }
+
+    /**
+     * Task 0102: a file of this attempt was refused for good (wrong type, password, too big): the attempt ends now, as at
+     * its deadline, so it takes nothing more and its stored files are cleaned up. False when it is not waiting any more.
+     */
+    public boolean refuse(Instant now) {
+        if (status != ExternalIntakeStatus.AWAITING_DOCUMENTS) return false;
+        status = ExternalIntakeStatus.INCOMPLETE_EXPIRED;
+        expiredAt = Objects.requireNonNull(now);
         updatedAt = now;
         return true;
     }

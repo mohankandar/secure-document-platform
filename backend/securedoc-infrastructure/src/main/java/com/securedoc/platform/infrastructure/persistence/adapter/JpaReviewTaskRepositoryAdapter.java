@@ -56,14 +56,6 @@ public class JpaReviewTaskRepositoryAdapter implements ReviewTaskRepository {
     }
 
     @Override
-    public List<ReviewTask> findByStatusAndTenantId(ReviewStatus status, TenantId tenantId) {
-        return jpaRepo.findByStatusAndTenantId(status.name(), tenantId.value())
-                .stream()
-                .map(this::toDomain)
-                .toList();
-    }
-
-    @Override
     public Optional<ReviewTask> findOpenByPackageIdAndTenantId(PackageId packageId, TenantId tenantId) {
         return jpaRepo.findFirstByPackageIdAndTenantIdAndStatusIn(
                         packageId.value(), tenantId.value(), OPEN_STATUSES)

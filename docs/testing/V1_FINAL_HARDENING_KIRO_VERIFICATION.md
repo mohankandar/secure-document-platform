@@ -1,5 +1,7 @@
 # LexaVault V1 — Final Hardening & Regression Kiro Verification
 
+> **Note (task 0234, 2026-12-05):** historical record. Since task 0139 LexaVault has one AI connector (the OpenAI-compatible chat format) and names no model; the AI link and the model names are set in `lexavault-ai.properties` (README.md, "AI settings"; `docs/operations/LOCAL_AI_SETUP.md`). The Ollama settings, provider value and model names below are no longer how LexaVault is configured.
+
 Use this only after the complete hardening candidate builds successfully on the developer machine.
 
 ChatGPT is the developer/architecture owner. Kiro is the independent local reviewer/tester. Kiro may fix only obvious compile/test-compile/import/Maven/Spring-wiring blockers. Functional, security, authorization, tenant-isolation, lifecycle, AI-quality, routing, persistence-semantic, retention or delivery-contract defects must be reported without modification.
@@ -11,7 +13,7 @@ ChatGPT is the developer/architecture owner. Kiro is the independent local revie
 3. Polling run-level `documentsRetrieved` retains already successful receipts when a later document in the same source package fails; source ACK remains after final durable `ACCEPTED_FOR_PROCESSING` only.
 4. SDV static authorization contract covers Test Connection; focused SDV adapter/export-service behavior tests pass.
 5. Requirement 4 marker detector/PDF builder/HTTP receipt/FILE_SHARE durability regression tests pass.
-6. Requirement 5 accepted promotion is real: default `local` + default local launcher select `qwen3.5:4b`; `gemma3:12b` remains explicitly selectable and there is no silent fallback.
+6. Requirement 5 accepted promotion is real: default `local` + default local launcher select `qwen3.5:4b` (at the time; now `qwen3.5:9b`); `gemma3:12b` remains explicitly selectable and there is no silent fallback.
 
 ## Build / stack
 

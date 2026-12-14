@@ -1,0 +1,402 @@
+# LexaVault CI (task 0042). The single required check is `ci-passed`. See docs/install/ci.md.
+name: ci
+
+on:
+  # Task 0126: no push run on the integration branch: it only takes pull requests, whose run already checked the
+  # same merge.
+  push:
+    branches: [main]
+  pull_request:
+    branches: [feature/lexavault-r1b-tenant-identity, main]
+  # Task 0123: a full run on demand, on any branch. Not part of a round: the round PR's run is the round's CI
+  # (docs/process/ROUND-PROCESS.md). `next` is deliberately not a push branch: merges into it start no run.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# PR #81 (13 Dec): Maven Central answered 429 (too many requests) on fresh runners. Maven 3.9 reads MAVEN_ARGS for every
+# mvn call: a 429 or 503 is tried 6 more times, 10 s further apart each time (about 3.5 minutes) before the job fails.
+# setup-java adds its -ntp to this (seen in the install proof's log).
+# The runners carry Maven 3.10 (resolver 2), which reads aether.transport.http.*; Maven 3.9 reads aether.connector.http.*.
+# Both are set, so either version retries (run 49208582017 showed the default 4 attempts with only the 3.9 keys).
+env:
+  MAVEN_ARGS: -Daether.connector.http.retryHandler.count=6 -Daether.connector.http.retryHandler.interval=10000 -Daether.transport.http.retryHandler.count=6 -Daether.transport.http.retryHandler.interval=10000
+
+jobs:
+  backend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: lvtest
+          # A throwaway CI database on the job's own runner; not a secret of any real system.
+          POSTGRES_PASSWORD: lvtest-ci-only
+          POSTGRES_DB: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U lvtest -d postgres" --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      LEXAVAULT_TEST_PG_URL: jdbc:postgresql://localhost:5432/postgres
+      LEXAVAULT_TEST_PG_USER: lvtest
+      LEXAVAULT_TEST_PG_PASSWORD: lvtest-ci-only
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: ./.github/actions/maven-cache # PR #81: one Maven cache for every job (design chat 00:00 (b))
+        with:
+          mode: restore
+      # PR #81 (design chat 14 Dec 00:58): the runner image's Microsoft package source answered 403 ("no longer signed") and stopped
+      # apt; nothing here comes from it, so it is dropped first.
+      - name: OCR engine for the OCR tests
+        run: sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources && sudo apt-get update -q && sudo apt-get install -y -q tesseract-ocr
+      - name: Maven settings for GitHub Packages (platform-core)
+        env:
+          PLATFORM_CORE_READ_TOKEN: ${{ secrets.PLATFORM_CORE_READ_TOKEN }}
+        run: |
+          if [ -z "$PLATFORM_CORE_READ_TOKEN" ]; then echo "Secret PLATFORM_CORE_READ_TOKEN is not set." >&2; exit 1; fi
+          mkdir -p ~/.m2
+          # The token stays in the environment; settings.xml only names the variable.
+          cat > ~/.m2/settings.xml <<'EOF'
+          <settings xmlns="http://maven.apache.org/SETTINGS/1.0.0">
+            <servers>
+              <server>
+                <id>github-platform-core</id>
+                <username>mohankandar</username>
+                <password>${env.PLATFORM_CORE_READ_TOKEN}</password>
+              </server>
+            </servers>
+          </settings>
+          EOF
+      - name: mvn -B verify (PostgreSQL tests on)
+        working-directory: backend
+        env:
+          PLATFORM_CORE_READ_TOKEN: ${{ secrets.PLATFORM_CORE_READ_TOKEN }}
+        run: mvn -B verify
+      # Task 0118: every migration on a fresh database, then every table and column must have a comment and the
+      # committed docs/data must match the live schema (DataDictionaryPostgresTest in the verify above checks the same).
+      - name: Data dictionary is complete and up to date
+        run: |
+          jar=backend/securedoc-api/target/securedoc-api-0.1.0-SNAPSHOT.jar
+          PGPASSWORD="$LEXAVAULT_TEST_PG_PASSWORD" psql -h localhost -U lvtest -d postgres -qc 'create database lv_dictionary'
+          export LEXAVAULT_SCHEMA_DB_URL=jdbc:postgresql://localhost:5432/lv_dictionary
+          export LEXAVAULT_SCHEMA_DB_USER="$LEXAVAULT_TEST_PG_USER" LEXAVAULT_SCHEMA_DB_PASSWORD="$LEXAVAULT_TEST_PG_PASSWORD"
+          launch() { java -cp "$jar" -Dloader.main="$1" org.springframework.boot.loader.launch.PropertiesLauncher "${@:2}"; }
+          launch com.securedoc.install.SchemaStep apply > /dev/null
+          if ! launch com.securedoc.install.DataDictionary check docs/data; then
+            echo "::error::The data dictionary is incomplete or out of date: add the missing comments, run scripts/Update-LexaVault-DataDictionary.ps1 (or .sh) and commit docs/data."
+            exit 1
+          fi
+      - uses: ./.github/actions/maven-cache
+        if: ${{ !cancelled() }}
+        with:
+          mode: save
+
+  # Task 0126: the frontend suites in four parallel legs (they ran one after another in 35-40 min). Together they run
+  # exactly what `npm run test:standalone` runs; a11y, the longest, is split in two Playwright shards. fail-fast is off,
+  # so one red leg does not hide the others; ci-passed needs every leg.
+  frontend:
+    name: frontend (${{ matrix.group }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - group: auth, vocabulary, ui-framework, oidc-signin
+            browsers: chromium
+            build: true
+            suites: npm run test:auth && npm run test:vocabulary && npm run test:ui-framework && npm run test:oidc-signin
+          - group: tablet
+            browsers: webkit
+            build: false
+            suites: npm run test:tablet
+          - group: a11y 1 of 2
+            browsers: chromium
+            build: false
+            suites: npm run test:a11y -- --shard=1/2
+          - group: a11y 2 of 2
+            browsers: chromium
+            build: false
+            suites: npm run test:a11y -- --shard=2/2
+    defaults:
+      run:
+        working-directory: frontend/securedoc-ui
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/securedoc-ui/package-lock.json
+      - run: npm ci
+      - name: Typecheck and build
+        if: matrix.build
+        run: npm run build
+      # The browsers change only with the Playwright version, which is in the lock file. The install step below downloads only
+      # what the cache does not hold, and always installs the system packages.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-ubuntu-24.04-${{ matrix.browsers }}-${{ hashFiles('frontend/securedoc-ui/package-lock.json') }}
+      - name: Browsers for the mocked browser suites
+        run: sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources && npx playwright install --with-deps ${{ matrix.browsers }} # PR #81: the 403 source, as above
+      # Every suite here runs without a running app (own Vite server, API and identity provider mocked).
+      # Not here: the export E2E, which needs the local stack (backend jar, database, Ollama mock).
+      - name: ${{ matrix.group }}
+        run: ${{ matrix.suites }}
+
+  # Task 0097: the build script that people run, with its checks of the jars (tests run in the jobs above). It was broken
+  # unseen from task 0061 to 0086.
+  build-script:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: ./.github/actions/maven-cache # PR #81: one Maven cache for every job (design chat 00:00 (b))
+        with:
+          mode: restore
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/securedoc-ui/package-lock.json
+      - name: Maven settings for GitHub Packages (platform-core)
+        env:
+          PLATFORM_CORE_READ_TOKEN: ${{ secrets.PLATFORM_CORE_READ_TOKEN }}
+        run: |
+          if [ -z "$PLATFORM_CORE_READ_TOKEN" ]; then echo "Secret PLATFORM_CORE_READ_TOKEN is not set." >&2; exit 1; fi
+          mkdir -p ~/.m2
+          # The token stays in the environment; settings.xml only names the variable.
+          cat > ~/.m2/settings.xml <<'EOF'
+          <settings xmlns="http://maven.apache.org/SETTINGS/1.0.0">
+            <servers>
+              <server>
+                <id>github-platform-core</id>
+                <username>mohankandar</username>
+                <password>${env.PLATFORM_CORE_READ_TOKEN}</password>
+              </server>
+            </servers>
+          </settings>
+          EOF
+      - name: Build-LexaVault-All.sh --skip-tests
+        env:
+          PLATFORM_CORE_READ_TOKEN: ${{ secrets.PLATFORM_CORE_READ_TOKEN }}
+        run: bash Build-LexaVault-All.sh --skip-tests
+      - uses: ./.github/actions/maven-cache
+        if: ${{ !cancelled() }}
+        with:
+          mode: save
+
+  product-names:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Product-name guard (independence rule)
+        run: bash scripts/ci/check-product-names.sh
+
+  # Task 0051 (hardening): code, dependency and secret scans. The repository is public: every scan prints counts only,
+  # its reports stay on the runner (nothing is uploaded), and the details are read by running the same tools locally.
+  security-scans:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      GITLEAKS_VERSION: 8.30.1
+      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+      TRIVY_VERSION: 0.76.2
+      TRIVY_SHA256: bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf
+      SEMGREP_IMAGE: semgrep/semgrep@sha256:6e1b04340e60e910fbb4ddbf3c857ab0918f064417ad5ac530014ccb3cf8c8f1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Secret scan (gitleaks, the whole history)
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/gitleaks.tgz" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/gitleaks.tgz" | sha256sum -c - > /dev/null
+          tar -xzf "$RUNNER_TEMP/gitleaks.tgz" -C "$RUNNER_TEMP" gitleaks
+          set +e
+          "$RUNNER_TEMP/gitleaks" git . --log-opts=--all --gitleaks-ignore-path .gitleaksignore --redact --no-banner \
+            --log-level error --report-format json --report-path "$RUNNER_TEMP/gitleaks.json" > /dev/null 2>&1
+          code=$?
+          set -e
+          found=$(jq length "$RUNNER_TEMP/gitleaks.json")
+          echo "secret scan: ${found} finding(s)"
+          # Where each finding is (rule, file, line, commit). The report is redacted: no secret text is printed.
+          jq -r '.[] | "  \(.RuleID) \(.File):\(.StartLine) commit \(.Commit[0:10])"' "$RUNNER_TEMP/gitleaks.json"
+          echo "| Secret scan (gitleaks) | ${found} |" >> "$GITHUB_STEP_SUMMARY"
+          [ "$found" = 0 ] && [ "$code" = 0 ]
+      - name: Code scan (Semgrep, Java, TypeScript, React and secrets rules)
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src "$SEMGREP_IMAGE" semgrep scan --config p/java --config p/typescript \
+            --config p/react --config p/secrets --metrics=off --quiet --json -o /src/.semgrep-results.json > /dev/null 2>&1 || true
+          total=$(jq '.results | length' .semgrep-results.json)
+          errors=$(jq '[.results[] | select(.extra.severity == "ERROR")] | length' .semgrep-results.json)
+          rm -f .semgrep-results.json
+          echo "code scan: ${total} result(s), ${errors} at ERROR"
+          echo "| Code scan (Semgrep) | ${total} |" >> "$GITHUB_STEP_SUMMARY"
+          [ "$total" = 0 ]
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: ./.github/actions/maven-cache # PR #81: one Maven cache for every job (design chat 00:00 (b))
+        with:
+          mode: restore
+      - name: Maven settings for GitHub Packages (platform-core)
+        env:
+          PLATFORM_CORE_READ_TOKEN: ${{ secrets.PLATFORM_CORE_READ_TOKEN }}
+        run: |
+          if [ -z "$PLATFORM_CORE_READ_TOKEN" ]; then echo "Secret PLATFORM_CORE_READ_TOKEN is not set." >&2; exit 1; fi
+          mkdir -p ~/.m2
+          # The token stays in the environment; settings.xml only names the variable.
+          cat > ~/.m2/settings.xml <<'EOF'
+          <settings xmlns="http://maven.apache.org/SETTINGS/1.0.0">
+            <servers>
+              <server>
+                <id>github-platform-core</id>
+                <username>mohankandar</username>
+                <password>${env.PLATFORM_CORE_READ_TOKEN}</password>
+              </server>
+            </servers>
+          </settings>
+          EOF
+      - name: Build the jars (tests run in the backend job)
+        working-directory: backend
+        env:
+          PLATFORM_CORE_READ_TOKEN: ${{ secrets.PLATFORM_CORE_READ_TOKEN }}
+        run: mvn -B -q -Pdev-build install -DskipTests
+      - name: Dependency scan (Trivy on the jars and the screens' lock file; npm audit)
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/trivy.tgz" "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          echo "${TRIVY_SHA256}  $RUNNER_TEMP/trivy.tgz" | sha256sum -c - > /dev/null
+          tar -xzf "$RUNNER_TEMP/trivy.tgz" -C "$RUNNER_TEMP" trivy
+          high=0
+          for target in backend/securedoc-api/target/securedoc-api-0.1.0-SNAPSHOT.jar backend/securedoc-setup/target/securedoc-setup-0.1.0-SNAPSHOT.jar \
+                        backend/securedoc-scan-bridge/target/securedoc-scan-bridge-0.1.0-SNAPSHOT.jar frontend/securedoc-ui/package-lock.json; do
+            kind=rootfs; case "$target" in *.json) kind=fs ;; esac
+            "$RUNNER_TEMP/trivy" "$kind" "$target" --quiet --scanners vuln --severity HIGH,CRITICAL --ignorefile .trivyignore \
+              --format json -o "$RUNNER_TEMP/trivy.json"
+            n=$(jq '[.Results[]?.Vulnerabilities[]?] | length' "$RUNNER_TEMP/trivy.json")
+            echo "dependency scan $(basename "$target"): ${n} High or Critical"
+            high=$((high + n))
+          done
+          echo "| Dependency scan (Trivy), High or Critical | ${high} |" >> "$GITHUB_STEP_SUMMARY"
+          # npm audit: the screens' own dependencies gate at High; development tools are counted (accepted: SECURITY-DEPS.md).
+          # Counted per advisory (GHSA ID); a GHSA ID listed in .trivyignore is accepted and left out (round 7c), until the
+          # line's expiry date (task 0185: "exp:YYYY-MM-DD"; a line without one fails the job).
+          undated=$(grep -vE '^[[:space:]]*(#|$)' .trivyignore | grep -vcE 'exp:[0-9]{4}-[0-9]{2}-[0-9]{2}' || true)
+          if [ "$undated" != 0 ]; then echo "::error::.trivyignore: ${undated} accepted line(s) without an exp: date"; exit 1; fi
+          cd frontend/securedoc-ui
+          gate='(now | strftime("%Y-%m-%d")) as $today
+            | ($acc | split("\n") | map(select(startswith("#") | not)
+                | select(((first(scan("exp:([0-9]{4}-[0-9]{2}-[0-9]{2})")) // [null])[0]) as $d | $d != null and $d >= $today))
+              | join(" ") | [scan("GHSA-[0-9a-z]{4}-[0-9a-z]{4}-[0-9a-z]{4}")]) as $ok
+            | [.vulnerabilities[]?.via[]? | objects | select(.severity == "high" or .severity == "critical") | .url
+               | select(. as $u | any($ok[]; . as $g | $u | endswith($g)) | not)] | unique | length'
+          prod=$(npm audit --omit=dev --json 2>/dev/null | jq --rawfile acc ../../.trivyignore "$gate")
+          dev=$(npm audit --json 2>/dev/null | jq --rawfile acc ../../.trivyignore "$gate")
+          echo "npm audit: ${prod} High or Critical in the screens' dependencies, ${dev} with the development tools"
+          echo "| npm audit, High or Critical (screens / with development tools) | ${prod} / ${dev} |" >> "$GITHUB_STEP_SUMMARY"
+          [ "$high" = 0 ] && [ "$prod" = 0 ]
+      - uses: ./.github/actions/maven-cache
+        if: ${{ !cancelled() }}
+        with:
+          mode: save
+
+  # Task 0051 (hardening): OWASP ZAP's baseline and API scans against a throwaway LexaVault (LOCAL mode, throwaway database),
+  # with an API description made from the controllers. Counts only; fails on a High alert.
+  web-scan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: lvscan
+          # A throwaway CI database on the job's own runner; not a secret of any real system.
+          POSTGRES_PASSWORD: lvscan-ci-only
+          POSTGRES_DB: lvscan
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U lvscan -d lvscan" --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      ZAP_IMAGE: ghcr.io/zaproxy/zaproxy@sha256:9624669db72f54d86c4b46a7064518bd9bf79d8c61a4c31befa9923489f328af
+      LEXAVAULT_SCAN_DB_URL: jdbc:postgresql://localhost:5432/lvscan
+      LEXAVAULT_SCAN_DB_USER: lvscan
+      LEXAVAULT_SCAN_DB_PASSWORD: lvscan-ci-only
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: ./.github/actions/maven-cache # PR #81: one Maven cache for every job (design chat 00:00 (b))
+        with:
+          mode: restore
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+      - name: Maven settings for GitHub Packages (platform-core)
+        env:
+          PLATFORM_CORE_READ_TOKEN: ${{ secrets.PLATFORM_CORE_READ_TOKEN }}
+        run: |
+          if [ -z "$PLATFORM_CORE_READ_TOKEN" ]; then echo "Secret PLATFORM_CORE_READ_TOKEN is not set." >&2; exit 1; fi
+          mkdir -p ~/.m2
+          # The token stays in the environment; settings.xml only names the variable.
+          cat > ~/.m2/settings.xml <<'EOF'
+          <settings xmlns="http://maven.apache.org/SETTINGS/1.0.0">
+            <servers>
+              <server>
+                <id>github-platform-core</id>
+                <username>mohankandar</username>
+                <password>${env.PLATFORM_CORE_READ_TOKEN}</password>
+              </server>
+            </servers>
+          </settings>
+          EOF
+      - name: Build the jars and the API description
+        working-directory: backend
+        env:
+          PLATFORM_CORE_READ_TOKEN: ${{ secrets.PLATFORM_CORE_READ_TOKEN }}
+          LEXAVAULT_API_DESCRIPTION_OUT: ${{ runner.temp }}/openapi.json
+          LEXAVAULT_API_DESCRIPTION_SERVER: http://127.0.0.1:18051
+        run: |
+          mvn -B -q -Pdev-build install -DskipTests
+          mvn -B -q -Pdev-build -pl securedoc-api surefire:test -Dtest=ApiDescriptionForScanTest
+          mkdir -p "$RUNNER_TEMP/jars"
+          cp securedoc-api/target/securedoc-api-0.1.0-SNAPSHOT.jar "$RUNNER_TEMP/jars/lexavault.jar"
+          cp securedoc-setup/target/securedoc-setup-0.1.0-SNAPSHOT.jar "$RUNNER_TEMP/jars/lexavault-setup.jar"
+      - name: Web and API scan (ZAP)
+        run: node test-tools/web-scan/web-scan.mjs "$RUNNER_TEMP/jars" install/demo "$RUNNER_TEMP/openapi.json" "$RUNNER_TEMP/web-scan"
+      - uses: ./.github/actions/maven-cache
+        if: ${{ !cancelled() }}
+        with:
+          mode: save
+
+  ci-passed:
+    if: always()
+    needs: [backend, frontend, build-script, product-names, security-scans, web-scan]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: All jobs passed
+        run: |
+          echo "backend=${{ needs.backend.result }} frontend=${{ needs.frontend.result }} build-script=${{ needs.build-script.result }} product-names=${{ needs.product-names.result }} security-scans=${{ needs.security-scans.result }} web-scan=${{ needs.web-scan.result }}"
+          [ "${{ needs.backend.result }}" = success ] && [ "${{ needs.frontend.result }}" = success ] && [ "${{ needs.build-script.result }}" = success ] && [ "${{ needs.product-names.result }}" = success ] && [ "${{ needs.security-scans.result }}" = success ] && [ "${{ needs.web-scan.result }}" = success ]

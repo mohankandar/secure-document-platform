@@ -105,7 +105,7 @@ class ReviewPagePreviewServiceTest {
     private static Finding finding(TenantId tenantId, DocumentId documentId,
                                    EntityType type, FindingLocation location) {
         return Finding.create(tenantId, documentId, type, location, Confidence.of(0.95),
-                DetectorSource.of("test"), null);
+                DetectorSource.of("test"));
     }
 
     private static final class CapturingRenderer implements ReviewPageRenderPort {
@@ -161,7 +161,6 @@ class ReviewPagePreviewServiceTest {
         @Override public List<DocumentPackage> findByTenantId(TenantId tenantId, int offset, int limit) {
             return pkg.tenantId().equals(tenantId) ? List.of(pkg) : List.of();
         }
-        @Override public long countByTenantId(TenantId tenantId) { return 1; }
         @Override public Optional<DocumentPackage> findByTenantIdAndIntakeFingerprint(
                 TenantId tenantId, String fingerprint) { return Optional.empty(); }
         @Override public List<DocumentPackage> findByStatus(

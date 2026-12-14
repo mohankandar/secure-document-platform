@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.27.xsd">
+
+    <!--
+        Task 0227 (owner 5 Dec 2026 19:18, schema change approved): the Business Admin setting "Accept a drop folder name
+        used before" (on by default), and where each watched-folder drop's folder went, so a drop seen again is a new
+        case only when its earlier drop was accepted and its folder moved out of the incoming root.
+
+        Included right after 105 in the master changelog, not at its end, so the roll-back tests that count change sets
+        from the end need no new count.
+    -->
+    <changeSet id="106-01-accept-repeated-drop-names" author="lexavault">
+        <addColumn tableName="tenant_redaction_policies">
+            <column name="accept_repeated_drop_names" type="BOOLEAN" defaultValueBoolean="true"
+                    remarks="Business Admin setting Accept a drop folder name used before (task 0227, on by default): true takes a watched-folder drop with the same name and files as an earlier one as a new case when that earlier drop was accepted and its folder moved away (needs accept_duplicate_documents on); false records it as a duplicate.">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="tenant_redaction_policies" columnName="accept_repeated_drop_names"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="106-02-intake-observation-folder-disposition" author="lexavault">
+        <addColumn tableName="intake_observations">
+            <column name="folder_disposition" type="VARCHAR(30)"
+                    remarks="Where the drop's folder went after this record (task 0227): MOVED (out of the incoming root), LEFT, COPIED, NOT_APPLIED or FAILED. Null when not known (records from before 0227, or a crash between the record and the move); only MOVED lets the same drop be a new case."/>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="intake_observations" columnName="folder_disposition"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

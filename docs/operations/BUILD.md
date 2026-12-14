@@ -1,12 +1,9 @@
 # LexaVault Full Build Script
 
-Place these files in the project root beside:
+> **Note (task 0143):** the current build guide is `docs/install/BUILD.md`. This page only describes what
+> `Build-LexaVault-All.ps1` does.
 
-```text
-backend\
-frontend\
-docker\
-```
+`Build-LexaVault-All.ps1` (and `build-all.cmd`) are in the repository root, beside `backend\`, `frontend\` and `docker\`.
 
 ## Normal full build
 
@@ -24,8 +21,11 @@ This runs the whole backend Maven reactor from the single backend root:
 
 ```text
 backend\
-  mvn clean install
+  mvn clean install -Pdev-build
 ```
+
+`-Pdev-build` is the local development build (it accepts the demo licence). `Build-LexaVault-All.ps1 -Production` leaves it
+out: every jar for a customer is built that way (`docs/install/BUILD.md`).
 
 Then it verifies and builds the frontend:
 

@@ -19,6 +19,49 @@
     <include file="db/changelog/011-dashboard-reporting-indexes.xml"/>
     <include file="db/changelog/012-ssn-last-four-policy.xml"/>
     <include file="db/changelog/013-dashboard-package-visibility.xml"/>
+    <!-- Task 0102: data only; here, not at the end, so the change-set counts of the roll-back tests stay (see the file). -->
+    <include file="db/changelog/086-refused-drop-cases.xml"/>
+    <include file="db/changelog/087-finding-placement.xml"/>
+    <include file="db/changelog/088-audit-records-append-only.xml"/>
+    <include file="db/changelog/093-user-case-view.xml"/>
+    <include file="db/changelog/092-case-page-settings.xml"/>
+    <!-- Task 0104: case batches and document versions (first written as 088, renumbered when 088 was taken). -->
+    <include file="db/changelog/094-case-batches-versions.xml"/>
+    <!-- Task 0107: the case-field check before export. -->
+    <include file="db/changelog/095-case-field-checks.xml"/>
+    <!-- Task 0115: no file is kept longer than 7 days (stored keep periods and deletion times capped; first written as 096, renumbered when 096 was taken). -->
+    <include file="db/changelog/097-keep-at-most-7-days.xml"/>
+    <!-- Task 0139: after 097, not at the end (see the file). -->
+    <include file="db/changelog/098-no-model-name.xml"/>
+    <!-- Task 0141: after 097 and 098 (see its note; first written as 098, renumbered when 098 was taken). -->
+    <include file="db/changelog/100-undelivered-kept-until-it-acts.xml"/>
+    <!-- Task 0150: findings.detector_version to 120 characters; after 100, not at the end (see the file). -->
+    <include file="db/changelog/101-detector-version-120.xml"/>
+    <!-- Task 0156: each document's result in a case-field check; after 101, not at the end (see the file). -->
+    <include file="db/changelog/102-case-field-check-documents.xml"/>
+    <!-- Task 0163: findings.label_words (the own-label rule's label phrase); after 102, not at the end (see the file). -->
+    <include file="db/changelog/103-finding-label-words.xml"/>
+    <!-- Task 0168 part 3a: label spelling counts; after 103, not at the end (see the file). -->
+    <include file="db/changelog/104-label-spelling-counts.xml"/>
+    <!-- Task 0223: tenant_redaction_policies.accept_duplicate_documents; after 104, not at the end (see the file). -->
+    <include file="db/changelog/105-accept-duplicate-documents.xml"/>
+    <!-- Task 0227: accept_repeated_drop_names and intake_observations.folder_disposition; after 105, not at the end. -->
+    <include file="db/changelog/106-repeated-drop-names.xml"/>
+    <!-- Task 0263 part 2: documents.reading, reading_fallback_pages and reading_fallback_days; after 106, not at the end. -->
+    <include file="db/changelog/107-document-reading.xml"/>
+    <!-- Task 0294: document_redaction_records and findings.decided_by, decided_at, held_reason; after 107, not at the end. -->
+    <include file="db/changelog/109-redaction-records.xml"/>
+    <!-- Task 0313: findings.value_fingerprint (the case gate's check); after 109 (and 110-112 where they land), not at the end. -->
+    <include file="db/changelog/113-finding-value-fingerprint.xml"/>
+    <!-- Task 0316: before_review_page_readings (expand); after 109, not at the end. -->
+    <include file="db/changelog/116-before-review-page-readings.xml"/>
+    <!-- Task 0317: document_packages.kinds_list_version (which kinds list searched the case); after 113, not at the end. -->
+    <include file="db/changelog/119-case-kinds-list-version.xml"/>
+    <include file="db/changelog/120-finding-evidence.xml"/>
+    <!-- Task 0318 fix: findings.value_fingerprint's comment reworded (every text finding with the record on); after 120, not at the end. -->
+    <include file="db/changelog/123-finding-value-fingerprint-comment.xml"/>
+    <!-- Task 0322 Q2: data only, each entity without a stored policy keeps today's settings; after 119, not at the end (marked run on a new database). -->
+    <include file="db/changelog/121-policy-kept-at-upgrade.xml"/>
     <include file="db/changelog/014-integration-connection-foundation.xml"/>
     <include file="db/changelog/015-external-machine-intake.xml"/>
     <include file="db/changelog/016-polling-ingestion.xml"/>
@@ -40,4 +83,60 @@
     <include file="db/changelog/032-enterprise-identity-connection.xml"/>
     <include file="db/changelog/033-enterprise-identity-admin.xml"/>
     <include file="db/changelog/034-enterprise-identity-activation.xml"/>
+    <include file="db/changelog/036-r1b-tenant-oidc-group-grants.xml"/>
+    <include file="db/changelog/038-reporting-review-target-percent.xml"/>
+    <include file="db/changelog/039-findings-drop-snippet.xml"/>
+    <include file="db/changelog/040-audit-actor-name-case-id.xml"/>
+    <include file="db/changelog/041-reporting-minutes-per-page.xml"/>
+    <include file="db/changelog/042-sensitivity-levels.xml"/>
+    <!-- Task 0293: watched_folder_trigger_mappings and trigger_mapping_version (expand); right after 042, which makes
+         watched_folder_settings, and not at the end. -->
+    <include file="db/changelog/108-trigger-mappings.xml"/>
+    <!-- Task 0304: the format column's comment; right after 108, not at the end. -->
+    <include file="db/changelog/111-trigger-format-comment.xml"/>
+    <!-- Task 0309: right after 111, not at the end (the roll-back tests count change sets from the end). -->
+    <include file="db/changelog/117-connection-client-certificates.xml"/>
+    <!-- Task 0309b part 2: right after 117, not at the end (see the file). -->
+    <include file="db/changelog/122-sender-certificates.xml"/>
+    <include file="db/changelog/043-pipeline-jobs.xml"/>
+    <include file="db/changelog/089-connection-allowed-hosts.xml"/>
+    <!-- Task 0307: intake_type on sources and cases, routing_rules.applies_to; after 089 (every table it changes exists by then), not at the end (see the file). -->
+    <include file="db/changelog/110-migration-intake-type.xml"/>
+    <!-- Task 0308: migration_lists and migration_list_items (expand); right after 110, not at the end (see the file). -->
+    <include file="db/changelog/115-migration-work-lists.xml"/>
+    <include file="db/changelog/044-export-followups.xml"/>
+    <!-- Task 0141: right after 044, before 045 (see its note). -->
+    <include file="db/changelog/099-destination-keep-at-most-7-days.xml"/>
+    <include file="db/changelog/045-pipeline-job-queue-seq.xml"/>
+    <include file="db/changelog/046-document-store-names.xml"/>
+    <include file="db/changelog/047-tenant-redaction-kinds.xml"/>
+    <include file="db/changelog/048-searchable-redacted-pages.xml"/>
+    <include file="db/changelog/049-pipeline-stage-jobs.xml"/>
+    <include file="db/changelog/050-page-batches.xml"/>
+    <include file="db/changelog/060-licence-usage.xml"/>
+    <include file="db/changelog/061-person-last-entity.xml"/>
+    <include file="db/changelog/062-drop-old-identity-connections.xml"/>
+    <include file="db/changelog/063-notifications.xml"/>
+    <include file="db/changelog/064-notification-published.xml"/>
+    <include file="db/changelog/065-stored-files.xml"/>
+    <include file="db/changelog/066-case-fields.xml"/>
+    <include file="db/changelog/070-redaction-catalog.xml"/>
+    <include file="db/changelog/080-vision-routing.xml"/>
+    <!-- Task 0312: routing_rules.also_to_document_store, delivery_submissions.part, the SPLIT_STORE_EXPORT stage; right after 080, which sets the stage check, not at the end (see the file). -->
+    <include file="db/changelog/118-splits-to-document-store.xml"/>
+    <include file="db/changelog/071-package-rejections.xml"/>
+    <include file="db/changelog/081-processing-capacity.xml"/>
+    <include file="db/changelog/082-case-priority.xml"/>
+    <include file="db/changelog/083-bulk-sources.xml"/>
+    <include file="db/changelog/084-second-check.xml"/>
+    <include file="db/changelog/072-intake-refusals.xml"/>
+    <include file="db/changelog/085-document-context.xml"/>
+    <include file="db/changelog/067-destination-profiles.xml"/>
+    <include file="db/changelog/091-final-check-reread.xml"/>
+    <!-- Task 0118: last, after every table and column exists. -->
+    <include file="db/changelog/090-schema-comments.xml"/>
+    <!-- Task 0117: after 090, whose table remarks it replaces for the retired Document intelligence tables. -->
+    <include file="db/changelog/096-retired-document-intelligence.xml"/>
+    <!-- Task 0310: after 090, whose comments on derived_deliveries.status and destination_settings it replaces. -->
+    <include file="db/changelog/112-routed-delivery-comments.xml"/>
 </databaseChangeLog>

@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.27.xsd">
+
+    <!--
+        Task 0312 (R13, owner 9 Dec 2026, schema change approved 16:05): a routing rule may also send its splits to the
+        document store, with the case's documents. Expand only: nothing is renamed or dropped.
+        Included right after 080 (which sets the pipeline job stage check), not at the end: the roll-back tests count
+        change sets from the end of the master list.
+    -->
+
+    <changeSet id="118-01-routing-rule-also-to-document-store" author="lexavault">
+        <addColumn tableName="routing_rules">
+            <column name="also_to_document_store" type="BOOLEAN" defaultValueBoolean="false"
+                    remarks="Also send to the document store (task 0312): the rule's splits are sent to the document store in the same export cycle as the case's documents, as their own part (delivery_submissions.part SPLITS). Off by default, and for every rule made before 0312.">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="routing_rules" columnName="also_to_document_store"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="118-02-delivery-submission-part" author="lexavault">
+        <addColumn tableName="delivery_submissions">
+            <column name="part" type="VARCHAR(16)"
+                    remarks="Which part of the case's export cycle this submission sends (task 0312): empty for the case's documents (every submission made before 0312), SPLITS for the splits of rules that also send to the document store. One submission per case, cycle and part.">
+            </column>
+        </addColumn>
+        <sql>ALTER TABLE delivery_submissions ADD CONSTRAINT ck_delivery_submissions_part CHECK (part IS NULL OR part IN ('SPLITS'))</sql>
+        <!-- An empty part counts as one value, so a case and cycle still have at most one main submission. -->
+        <sql>CREATE UNIQUE INDEX uk_delivery_submission_package_cycle_part ON delivery_submissions (tenant_id, package_id, export_cycle, coalesce(part, ''))</sql>
+        <dropUniqueConstraint tableName="delivery_submissions" constraintName="uk_delivery_submission_package_cycle"/>
+        <rollback>
+            <sql>DELETE FROM delivery_submissions WHERE part IS NOT NULL</sql>
+            <addUniqueConstraint tableName="delivery_submissions" columnNames="tenant_id,package_id,export_cycle" constraintName="uk_delivery_submission_package_cycle"/>
+            <sql>DROP INDEX uk_delivery_submission_package_cycle_part</sql>
+            <dropColumn tableName="delivery_submissions" columnName="part"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="118-03-split-store-export-stage" author="lexavault">
+        <sql>
+            ALTER TABLE pipeline_jobs DROP CONSTRAINT ck_pipeline_jobs_stage;
+            ALTER TABLE pipeline_jobs
+                ADD CONSTRAINT ck_pipeline_jobs_stage
+                CHECK (stage IN ('TEXT', 'FIND', 'VISION', 'REDACT', 'EXPORT', 'SPLIT_EXPORT', 'SPLIT_STORE_EXPORT'));
+        </sql>
+        <rollback>
+            <sql>
+                DELETE FROM pipeline_jobs WHERE stage = 'SPLIT_STORE_EXPORT';
+                ALTER TABLE pipeline_jobs DROP CONSTRAINT ck_pipeline_jobs_stage;
+                ALTER TABLE pipeline_jobs
+                    ADD CONSTRAINT ck_pipeline_jobs_stage
+                    CHECK (stage IN ('TEXT', 'FIND', 'VISION', 'REDACT', 'EXPORT', 'SPLIT_EXPORT'));
+            </sql>
+        </rollback>
+    </changeSet>
+
+    <!-- Design chat 10 Dec 2026 01:05 (Q5 a): a SPLITS submission lists its splits, which are not documents rows. -->
+    <changeSet id="118-04-submission-split-documents" author="lexavault">
+        <dropNotNullConstraint tableName="delivery_submission_documents" columnName="document_id" columnDataType="uuid"/>
+        <addColumn tableName="delivery_submission_documents">
+            <column name="derived_delivery_id" type="uuid"
+                    remarks="In a SPLITS submission (task 0312): the split (derived delivery) this row sends; empty for a case document, which names its document_id instead. Exactly one of the two is set.">
+            </column>
+        </addColumn>
+        <addForeignKeyConstraint baseTableName="delivery_submission_documents" baseColumnNames="derived_delivery_id"
+                                 referencedTableName="derived_deliveries" referencedColumnNames="id"
+                                 constraintName="fk_delivery_document_derived_delivery" onDelete="CASCADE"/>
+        <addUniqueConstraint tableName="delivery_submission_documents" columnNames="submission_id,derived_delivery_id"
+                             constraintName="uk_delivery_document_derived_delivery"/>
+        <sql>ALTER TABLE delivery_submission_documents ADD CONSTRAINT ck_delivery_document_one_item CHECK ((document_id IS NULL) &lt;&gt; (derived_delivery_id IS NULL))</sql>
+        <rollback>
+            <sql>DELETE FROM delivery_submission_documents WHERE derived_delivery_id IS NOT NULL</sql>
+            <sql>ALTER TABLE delivery_submission_documents DROP CONSTRAINT ck_delivery_document_one_item</sql>
+            <dropUniqueConstraint tableName="delivery_submission_documents" constraintName="uk_delivery_document_derived_delivery"/>
+            <dropForeignKeyConstraint baseTableName="delivery_submission_documents" constraintName="fk_delivery_document_derived_delivery"/>
+            <dropColumn tableName="delivery_submission_documents" columnName="derived_delivery_id"/>
+            <addNotNullConstraint tableName="delivery_submission_documents" columnName="document_id" columnDataType="uuid"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

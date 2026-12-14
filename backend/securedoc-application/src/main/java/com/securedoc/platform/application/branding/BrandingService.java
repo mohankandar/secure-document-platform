@@ -1,5 +1,6 @@
 package com.securedoc.platform.application.branding;
 
+import com.securedoc.platform.domain.error.LvErrorCode;
 import com.securedoc.platform.application.exception.NotFoundException;
 import com.securedoc.platform.application.exception.ValidationException;
 import com.securedoc.platform.application.port.out.TenantRepository;
@@ -24,7 +25,6 @@ public final class BrandingService {
     public static final String DEFAULT_APPLICATION_NAME = "LexaVault";
     public static final String DEFAULT_SHORT_NAME = "LexaVault";
     public static final String DEFAULT_PAGE_TITLE = "LexaVault";
-    public static final String DEFAULT_ACCENT = "#315CF4";
     public static final String DEFAULT_SECONDARY = "#6D5AE6";
     public static final int MAX_LOGO_BYTES = 512 * 1024;
     public static final int MAX_FAVICON_BYTES = 128 * 1024;
@@ -52,7 +52,6 @@ public final class BrandingService {
                 first(tenant == null ? null : tenant.shortName(), deployment == null ? null : deployment.shortName(), DEFAULT_SHORT_NAME),
                 first(tenant == null ? null : tenant.organizationName(), deployment == null ? null : deployment.organizationName(), null),
                 first(tenant == null ? null : tenant.pageTitle(), deployment == null ? null : deployment.pageTitle(), DEFAULT_PAGE_TITLE),
-                first(tenant == null ? null : tenant.accentColor(), deployment == null ? null : deployment.accentColor(), DEFAULT_ACCENT),
                 first(tenant == null ? null : tenant.secondaryColor(), deployment == null ? null : deployment.secondaryColor(), DEFAULT_SECONDARY),
                 firstBytes(tenant == null ? null : tenant.primaryLogo(), deployment == null ? null : deployment.primaryLogo()),
                 first(tenant == null ? null : tenant.primaryLogoMediaType(), deployment == null ? null : deployment.primaryLogoMediaType(), null),
@@ -112,7 +111,6 @@ public final class BrandingService {
         String shortName = text(update.shortName(), 32, "Short name");
         String organization = text(update.organizationName(), 100, "Organization name");
         String pageTitle = text(update.pageTitle(), 100, "Page title");
-        String accent = color(update.accentColor(), "Accent color");
         String secondary = color(update.secondaryColor(), "Secondary color");
 
         Asset primary = asset(current == null ? null : current.primaryLogo(), current == null ? null : current.primaryLogoMediaType(),
@@ -124,7 +122,7 @@ public final class BrandingService {
 
         return new BrandingConfiguration(
                 current == null ? UUID.randomUUID() : current.id(), tenantId,
-                appName, shortName, organization, pageTitle, accent, secondary,
+                appName, shortName, organization, pageTitle, secondary,
                 primary.bytes(), primary.mediaType(), compact.bytes(), compact.mediaType(), favicon.bytes(), favicon.mediaType(),
                 actorId.value(), Instant.now());
     }
@@ -133,44 +131,29 @@ public final class BrandingService {
         if (value == null) return null;
         String trimmed = value.trim();
         if (trimmed.isEmpty()) return null;
-        if (trimmed.length() > max) throw new ValidationException(label + " must be " + max + " characters or fewer");
+        if (trimmed.length() > max) throw new ValidationException(LvErrorCode.CFG_001, label + " must be " + max + " characters or fewer");
         return trimmed;
     }
 
     private static String color(String value, String label) {
         if (value == null || value.isBlank()) return null;
         String normalized = value.trim().toUpperCase(Locale.ROOT);
-        if (!HEX.matcher(normalized).matches()) throw new ValidationException(label + " must be a six-digit hex color such as #315CF4");
-        if ("Accent color".equals(label) && contrastWithWhite(normalized) < 4.5d) {
-            throw new ValidationException("Accent color must provide WCAG AA contrast with white button text");
-        }
+        if (!HEX.matcher(normalized).matches()) throw new ValidationException(LvErrorCode.CFG_001, label + " must be a six-digit hex color such as #315CF4");
         return normalized;
-    }
-
-    private static double contrastWithWhite(String hex) {
-        int r = Integer.parseInt(hex.substring(1, 3), 16);
-        int g = Integer.parseInt(hex.substring(3, 5), 16);
-        int b = Integer.parseInt(hex.substring(5, 7), 16);
-        double luminance = 0.2126d * linear(r / 255d) + 0.7152d * linear(g / 255d) + 0.0722d * linear(b / 255d);
-        return 1.05d / (luminance + 0.05d);
-    }
-
-    private static double linear(double channel) {
-        return channel <= 0.03928d ? channel / 12.92d : Math.pow((channel + 0.055d) / 1.055d, 2.4d);
     }
 
     private static Asset asset(byte[] currentBytes, String currentMediaType, BrandingUpdate.BrandingAssetUpdate update,
                                int maxBytes, String label) {
         if (update == null) return new Asset(currentBytes, currentMediaType);
         if (update.clear()) return new Asset(null, null);
-        if (update.bytes() == null || update.bytes().length == 0) throw new ValidationException(label + " is empty");
-        if (update.bytes().length > maxBytes) throw new ValidationException(label + " exceeds the allowed file size");
+        if (update.bytes() == null || update.bytes().length == 0) throw new ValidationException(LvErrorCode.CFG_001, label + " is empty");
+        if (update.bytes().length > maxBytes) throw new ValidationException(LvErrorCode.CFG_001, label + " exceeds the allowed file size");
         String mediaType = update.mediaType() == null ? "" : update.mediaType().toLowerCase(Locale.ROOT);
         if (!mediaType.equals("image/png") && !mediaType.equals("image/webp")) {
-            throw new ValidationException(label + " must be PNG or WebP");
+            throw new ValidationException(LvErrorCode.CFG_001, label + " must be PNG or WebP");
         }
-        if (mediaType.equals("image/png") && !isPng(update.bytes())) throw new ValidationException(label + " content does not match PNG format");
-        if (mediaType.equals("image/webp") && !isWebp(update.bytes())) throw new ValidationException(label + " content does not match WebP format");
+        if (mediaType.equals("image/png") && !isPng(update.bytes())) throw new ValidationException(LvErrorCode.CFG_001, label + " content does not match PNG format");
+        if (mediaType.equals("image/webp") && !isWebp(update.bytes())) throw new ValidationException(LvErrorCode.CFG_001, label + " content does not match WebP format");
         return new Asset(update.bytes(), mediaType);
     }
 

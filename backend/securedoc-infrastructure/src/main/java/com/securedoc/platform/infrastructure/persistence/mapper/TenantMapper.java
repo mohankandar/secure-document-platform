@@ -40,30 +40,4 @@ public final class TenantMapper {
                 entity.getUpdatedAt()
         );
     }
-
-    public static TenantEntity toEntity(Tenant tenant) {
-        TenantEntity entity = new TenantEntity();
-        entity.setId(tenant.id().value());
-        entity.setName(tenant.name());
-        entity.setSlug(tenant.slug());
-        entity.setStatus(tenant.status().name());
-        entity.setCreatedAt(tenant.createdAt());
-        entity.setUpdatedAt(tenant.updatedAt());
-        return entity;
-    }
-
-    public static List<TenantCapabilityEntity> toCapabilityEntities(Tenant tenant) {
-        return tenant.capabilityProfile().asMap().entrySet().stream()
-                .map(e -> {
-                    TenantCapabilityEntity cap = new TenantCapabilityEntity();
-                    cap.setId(UUID.randomUUID());
-                    cap.setTenantId(tenant.id().value());
-                    cap.setCapability(e.getKey().name());
-                    cap.setStatus(e.getValue().name());
-                    cap.setCreatedAt(Instant.now());
-                    cap.setUpdatedAt(Instant.now());
-                    return cap;
-                })
-                .toList();
-    }
 }

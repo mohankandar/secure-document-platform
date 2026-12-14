@@ -1,5 +1,6 @@
 package com.securedoc.platform.application.manual.service;
 
+import com.securedoc.platform.domain.error.LvErrorCode;
 import com.securedoc.platform.application.audit.query.AuditRecordFilter;
 import com.securedoc.platform.application.exception.NotFoundException;
 import com.securedoc.platform.application.exception.ValidationException;
@@ -70,6 +71,9 @@ public final class ManualFallbackService implements StartManualFallbackUseCase, 
     private final PackageProcessingDispatcher packageProcessingDispatcher;
     private final AuditService auditService;
     private final ProcessingIncidentService processingIncidentService;
+    /** Task 0151: opens a failed document's kept original (null: a document with unknown pages is refused). */
+    private com.securedoc.platform.application.port.out.StoragePort storagePort;
+    private com.securedoc.platform.application.port.out.OriginalPdfPagesPort originalPdfPages;
 
     public ManualFallbackService(PackageRepository packageRepository,
                                  DocumentRepository documentRepository,
@@ -107,44 +111,27 @@ public final class ManualFallbackService implements StartManualFallbackUseCase, 
         this.processingIncidentService = Objects.requireNonNull(processingIncidentService);
     }
 
+    /**
+     * Task 0151: with these, eligibility opens each failed document's kept original (as the person will see it) and a
+     * document whose pages were never read gets them from the file.
+     */
+    public ManualFallbackService withOriginalPages(com.securedoc.platform.application.port.out.StoragePort storagePort,
+                                                   com.securedoc.platform.application.port.out.OriginalPdfPagesPort originalPdfPages) {
+        this.storagePort = Objects.requireNonNull(storagePort);
+        this.originalPdfPages = Objects.requireNonNull(originalPdfPages);
+        return this;
+    }
+
     @Override
     public ManualFallbackDetail execute(ManualFallbackCommand command) {
         Objects.requireNonNull(command);
+        java.util.Map<DocumentId, List<com.securedoc.platform.domain.document.Page>> originalPages = checkEligibility(command);
         DocumentPackage pkg = loadPackage(command.packageId(), command.tenantId());
-        if (pkg.status() != PackageStatus.FAILED) {
-            throw new ValidationException("Manual processing can start only after automatic processing has failed");
-        }
-
-        var technical = technicalExceptionQuery.execute(command.packageId(), command.tenantId());
-        if (!"AI_ANALYSIS".equals(technical.failedStage())) {
-            throw new ValidationException(
-                    "Manual processing is available only when sensitive-data analysis failed and the PDF remains safe to render and redact");
-        }
-
         List<Document> documents = documentRepository.findByPackageIdAndTenantId(command.packageId(), command.tenantId());
         List<Document> failed = documents.stream().filter(d -> d.status() == DocumentStatus.FAILED).toList();
-        if (failed.isEmpty()) {
-            throw new ValidationException("No failed document is available for manual processing");
-        }
-        if (documents.stream().anyMatch(d -> d.status() != DocumentStatus.FAILED && d.status() != DocumentStatus.PROCESSED)) {
-            throw new ValidationException("Package contains document work that is not safe to continue manually");
-        }
-
         for (Document document : failed) {
-            if (document.pageCount() < 1) {
-                throw new ValidationException("Manual processing requires known source pages for every failed document");
-            }
-            if (!hasAvailableOriginal(document.id(), command.tenantId())) {
-                throw new ValidationException("The retained original is unavailable for manual processing");
-            }
-            boolean unresolvedFindings = findingRepository.findByDocumentIdAndTenantId(document.id(), command.tenantId())
-                    .stream().anyMatch(f -> f.status() == FindingStatus.DETECTED);
-            if (unresolvedFindings) {
-                throw new ValidationException("Existing findings still require normal Manual Review before manual fallback can start");
-            }
-        }
-
-        for (Document document : failed) {
+            // Task 0151: stopped before its text was read: its pages come from the kept original.
+            if (document.pageCount() < 1) document.knowPagesFromOriginal(originalPages.get(document.id()));
             document.prepareForManualFallback();
             documentRepository.save(document);
         }
@@ -155,9 +142,111 @@ public final class ManualFallbackService implements StartManualFallbackUseCase, 
         auditService.recordSuccess(command.tenantId(), command.actorId(),
                 AuditAction.BUSINESS_MANUAL_FALLBACK_STARTED, "DocumentPackage", pkg.id().toString(),
                 command.correlationId(),
-                "Business manual fallback started: failedStage=AI_ANALYSIS, documents=" + failed.size()
+                "Business manual fallback started: failedStage=" + failedStage(command) + ", documents=" + failed.size()
                         + ", reviewScope=FULL_DOCUMENT");
         return buildDetail(pkg, command.tenantId());
+    }
+
+    @Override
+    public void validateEligibility(ManualFallbackCommand command) {
+        checkEligibility(command);
+    }
+
+    @Override
+    public java.util.Optional<String> itReference(ManualFallbackCommand command) {
+        Objects.requireNonNull(command);
+        return processingIncidentService.latestReference(command.packageId(), command.tenantId());
+    }
+
+    /** Task 0151: the file's own problems; the step that failed no longer matters (owner, 1 Dec 2026). */
+    static final String FILE_CANT_BE_OPENED = "This case can't be continued by hand: the document itself can't be opened";
+
+    /**
+     * Task 0151 (owner rule): a stopped case can be continued by hand whenever its documents' files are fine, whatever
+     * step stopped it. Refused only when the case isn't stopped, a step on it is still running, the file itself is the
+     * problem (the original is gone, damaged, password-protected or has no pages), or findings wait for normal Review.
+     * Returns, per failed document, the pages read from its original.
+     */
+    private java.util.Map<DocumentId, List<com.securedoc.platform.domain.document.Page>> checkEligibility(
+            ManualFallbackCommand command) {
+        Objects.requireNonNull(command);
+        DocumentPackage pkg = loadPackage(command.packageId(), command.tenantId());
+        if (pkg.status() != PackageStatus.FAILED) {
+            throw new ValidationException(LvErrorCode.REV_008, "Continuing by hand is only for a stopped case");
+        }
+
+        List<Document> documents = documentRepository.findByPackageIdAndTenantId(command.packageId(), command.tenantId());
+        List<Document> failed = documents.stream().filter(d -> d.status() == DocumentStatus.FAILED).toList();
+        if (failed.isEmpty()) {
+            throw new ValidationException(LvErrorCode.REV_008, "No stopped document is available to continue by hand");
+        }
+        if (documents.stream().anyMatch(d -> d.status() != DocumentStatus.FAILED && d.status() != DocumentStatus.PROCESSED)) {
+            throw new ValidationException(LvErrorCode.REV_008,
+                    "A step on this case is still running; it can be continued by hand once it has stopped");
+        }
+
+        java.util.Map<DocumentId, List<com.securedoc.platform.domain.document.Page>> pages = new java.util.HashMap<>();
+        for (Document document : failed) {
+            var original = availableOriginal(document.id(), command.tenantId());
+            if (original.isEmpty()) {
+                throw new ValidationException(LvErrorCode.REV_008, FILE_CANT_BE_OPENED + " (it is missing).");
+            }
+            pages.put(document.id(), openedPages(document, original.get()));
+            boolean unresolvedFindings = findingRepository.findByDocumentIdAndTenantId(document.id(), command.tenantId())
+                    .stream().anyMatch(f -> f.status() == FindingStatus.DETECTED);
+            if (unresolvedFindings) {
+                throw new ValidationException(LvErrorCode.REV_008, "Existing findings still require normal Manual Review before manual fallback can start");
+            }
+        }
+        return pages;
+    }
+
+    /** The original's pages as the file has them; refused when the file itself can't be opened. */
+    private List<com.securedoc.platform.domain.document.Page> openedPages(Document document,
+                                                                          com.securedoc.platform.domain.artifact.Artifact original) {
+        if (storagePort == null || originalPdfPages == null) {
+            // Without a way to open the file: a document whose pages are known keeps the earlier behaviour; unknown
+            // pages are refused (fail closed).
+            if (document.pageCount() < 1) {
+                throw new ValidationException(LvErrorCode.REV_008, FILE_CANT_BE_OPENED + " (it has no known pages).");
+            }
+            return document.pages();
+        }
+        com.securedoc.platform.application.port.out.OriginalPdfPagesPort.Result read;
+        java.io.InputStream content = null;
+        try {
+            content = storagePort.retrieve(original.storageReference());
+            read = originalPdfPages.read(content);
+        } catch (RuntimeException notRetrieved) {
+            // The stored file can't be read back (gone from storage, or refused by the key service).
+            throw new ValidationException(LvErrorCode.REV_008, FILE_CANT_BE_OPENED + " (it is missing).");
+        } finally {
+            if (content != null) {
+                try {
+                    content.close();
+                } catch (java.io.IOException ignored) {
+                    // nothing kept open
+                }
+            }
+        }
+        if (!read.opens()) {
+            String why = switch (read.problem()) {
+                case DAMAGED -> "it is damaged";
+                case PASSWORD_PROTECTED -> "it is password-protected";
+                case NO_PAGES -> "it has no pages";
+            };
+            throw new ValidationException(LvErrorCode.REV_008, FILE_CANT_BE_OPENED + " (" + why + ").");
+        }
+        return read.pages();
+    }
+
+    private String failedStage(ManualFallbackCommand command) {
+        try {
+            String stage = technicalExceptionQuery.execute(command.packageId(), command.tenantId()).failedStage();
+            return stage == null || stage.isBlank() ? "UNKNOWN" : stage;
+        } catch (RuntimeException notKnown) {
+            return "UNKNOWN";
+        }
     }
 
     @Override
@@ -175,32 +264,35 @@ public final class ManualFallbackService implements StartManualFallbackUseCase, 
         Document document = documentRepository.findByIdAndTenantId(command.documentId(), command.tenantId())
                 .orElseThrow(() -> new NotFoundException("Document", command.documentId().toString()));
         if (!document.packageId().equals(command.packageId()) || document.status() != DocumentStatus.REDACTING) {
-            throw new ValidationException("Document is not part of the active manual processing session");
+            throw new ValidationException(LvErrorCode.REV_006, "Document is not part of the active manual processing session");
         }
         if (command.pageNumber() < 1 || command.pageNumber() > document.pageCount()) {
-            throw new ValidationException("Page number is outside the source document");
+            throw new ValidationException(LvErrorCode.REV_006, "Page number is outside the source document");
         }
 
         TenantRedactionPolicy policy = tenantRedactionPolicyRepository.findByTenantId(command.tenantId())
                 .orElseGet(() -> TenantRedactionPolicy.defaults(command.tenantId()));
         if (!policy.isEnabled(command.entityType())) {
-            throw new ValidationException("Selected sensitive-data type is not enabled by tenant policy");
+            throw new ValidationException(LvErrorCode.REV_006, "Selected sensitive-data type is not enabled by tenant policy");
         }
 
         FindingLocation.BoundingBox box;
         try {
             box = FindingLocation.BoundingBox.of(command.left(), command.top(), command.width(), command.height());
         } catch (IllegalArgumentException ex) {
-            throw new ValidationException("Manual redaction region is outside the page bounds");
+            throw new ValidationException(LvErrorCode.REV_006, "Manual redaction region is outside the page bounds");
         }
         Finding finding = Finding.create(command.tenantId(), command.documentId(), command.entityType(),
                 FindingLocation.withBounds(command.pageNumber(), 0, 0, box), Confidence.full(),
-                DetectorSource.of(MANUAL_DETECTOR, MANUAL_DETECTOR_VERSION), null);
+                DetectorSource.of(MANUAL_DETECTOR, MANUAL_DETECTOR_VERSION));
         finding.confirm(command.actorId(), "Business user selected manual redaction region");
+        // Task 0105: drawn by a person: LexaVault missed it.
+        finding.applyPlacement(com.securedoc.platform.domain.finding.FindingPlacement.drawnBy(command.actorId(),
+                java.time.Instant.now()));
         findingRepository.save(finding);
 
         auditService.recordSuccess(command.tenantId(), command.actorId(),
-                AuditAction.BUSINESS_MANUAL_FALLBACK_REGION_ADDED, "Finding", finding.id().toString(),
+                AuditAction.BUSINESS_MANUAL_FALLBACK_REGION_ADDED, "Finding", finding.id().toString(), command.packageId(),
                 command.correlationId(), "Manual fallback region added: page=" + command.pageNumber()
                         + ", type=" + command.entityType());
         return toRegion(finding);
@@ -218,12 +310,12 @@ public final class ManualFallbackService implements StartManualFallbackUseCase, 
         if (!document.packageId().equals(command.packageId())
                 || !MANUAL_DETECTOR.equals(finding.detectorSource().detectorName())
                 || finding.status() != FindingStatus.CONFIRMED) {
-            throw new ValidationException("Manual redaction region is not active for this package");
+            throw new ValidationException(LvErrorCode.REV_006, "Manual redaction region is not active for this package");
         }
         finding.override(command.actorId(), "Business user removed manual redaction region");
         findingRepository.save(finding);
         auditService.recordSuccess(command.tenantId(), command.actorId(),
-                AuditAction.BUSINESS_MANUAL_FALLBACK_REGION_REMOVED, "Finding", finding.id().toString(),
+                AuditAction.BUSINESS_MANUAL_FALLBACK_REGION_REMOVED, "Finding", finding.id().toString(), command.packageId(),
                 command.correlationId(), "Manual fallback region removed: page=" + finding.location().pageNumber()
                         + ", type=" + finding.entityType());
     }
@@ -232,26 +324,26 @@ public final class ManualFallbackService implements StartManualFallbackUseCase, 
     public void execute(SubmitManualFallbackCommand command) {
         Objects.requireNonNull(command);
         if (!command.reviewAttested()) {
-            throw new ValidationException("Confirm that the document was reviewed as necessary and all required sensitive information was marked before submitting manual processing");
+            throw new ValidationException(LvErrorCode.REV_004, "Confirm that the document was reviewed as necessary and all required sensitive information was marked before submitting manual processing");
         }
         DocumentPackage pkg = loadPackage(command.packageId(), command.tenantId());
         requireActiveManualFallback(pkg, command.tenantId());
         List<Document> manualDocuments = manualDocuments(command.packageId(), command.tenantId());
         if (manualDocuments.isEmpty()) {
-            throw new ValidationException("No document is active for manual processing");
+            throw new ValidationException(LvErrorCode.REV_008, "No document is active for manual processing");
         }
 
         int activeRegions = 0;
         for (Document document : manualDocuments) {
             if (!hasAvailableOriginal(document.id(), command.tenantId())) {
-                throw new ValidationException("The retained original is unavailable for manual processing");
+                throw new ValidationException(LvErrorCode.REV_007, "The retained original is unavailable for manual processing");
             }
             List<Finding> findings = findingRepository.findByDocumentIdAndTenantId(document.id(), command.tenantId());
             if (findings.stream().anyMatch(f -> f.status() == FindingStatus.DETECTED)) {
-                throw new ValidationException("Document still contains unresolved findings");
+                throw new ValidationException(LvErrorCode.REV_003, "Document still contains unresolved findings");
             }
             if (findings.stream().anyMatch(f -> f.status() == FindingStatus.CONFIRMED && !f.location().hasBoundingBox())) {
-                throw new ValidationException("A confirmed redaction does not have a safe page location");
+                throw new ValidationException(LvErrorCode.REV_006, "A confirmed redaction does not have a safe page location");
             }
             activeRegions += (int) findings.stream()
                     .filter(f -> f.status() == FindingStatus.CONFIRMED
@@ -260,7 +352,10 @@ public final class ManualFallbackService implements StartManualFallbackUseCase, 
         }
 
         pkg.resumeProcessingAfterReview();
-        packageRepository.save(pkg);
+        if (!packageRepository.changeStatus(pkg, java.util.Set.of(PackageStatus.IN_REVIEW))) {
+            // Task 0071: rejected meanwhile. The rejection stands.
+            throw new ValidationException(LvErrorCode.REV_002, "Package is not in business manual processing");
+        }
         processingIncidentService.markBusinessContinuitySubmitted(command.packageId(), command.tenantId(), command.correlationId());
         auditService.recordSuccess(command.tenantId(), command.actorId(),
                 AuditAction.BUSINESS_MANUAL_FALLBACK_SUBMITTED, "DocumentPackage", pkg.id().toString(),
@@ -310,7 +405,7 @@ public final class ManualFallbackService implements StartManualFallbackUseCase, 
 
     private void requireActiveManualFallback(DocumentPackage pkg, TenantId tenantId) {
         if (pkg.status() != PackageStatus.IN_REVIEW || !manualFallbackStarted(pkg.id(), tenantId)) {
-            throw new ValidationException("Package is not in business manual processing");
+            throw new ValidationException(LvErrorCode.REV_002, "Package is not in business manual processing");
         }
     }
 
@@ -321,9 +416,15 @@ public final class ManualFallbackService implements StartManualFallbackUseCase, 
     }
 
     private boolean hasAvailableOriginal(DocumentId documentId, TenantId tenantId) {
+        return availableOriginal(documentId, tenantId).isPresent();
+    }
+
+    private java.util.Optional<com.securedoc.platform.domain.artifact.Artifact> availableOriginal(DocumentId documentId,
+                                                                                                    TenantId tenantId) {
         return artifactRepository.findByDocumentIdAndTenantId(documentId, tenantId).stream()
-                .anyMatch(a -> a.artifactType() == ArtifactType.ORIGINAL
+                .filter(a -> a.artifactType() == ArtifactType.ORIGINAL
                         && a.status() != ArtifactStatus.DELETED
-                        && a.isAvailable() && a.storageReference() != null);
+                        && a.isAvailable() && a.storageReference() != null)
+                .findFirst();
     }
 }

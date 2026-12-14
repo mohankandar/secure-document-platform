@@ -15,14 +15,22 @@
       packageId, status, ownerId, fencingToken (int|null), attemptCount (int|null),
       leaseExpiresAt, heartbeatAt, hasLease (bool)
     Returns $null if the package row does not exist.
+
+.PARAMETER Container
+    The throwaway PostgreSQL container (or SECUREDOC_DB_CONTAINER). Required; protected containers are
+    refused (task 0136).
 #>
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory = $true)][string] $PackageId
+    [Parameter(Mandatory = $true)][string] $PackageId,
+    [string] $Container
 )
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+
+. (Join-Path $PSScriptRoot 'TestTargetGuard.ps1')
+$Container = Resolve-LvTestDbContainer -Container $Container -Caller 'Get-PackageProcessingLease'
 
 # Guard against SQL injection / malformed ids: enforce UUID shape.
 if ($PackageId -notmatch '^[0-9a-fA-F-]{36}$') {
@@ -37,7 +45,7 @@ WHERE p.id = '$PackageId';
 "@
 
 $columns = @('packageId', 'status', 'ownerId', 'fencingToken', 'attemptCount', 'leaseExpiresAt', 'heartbeatAt')
-$rows = @(& (Join-Path $PSScriptRoot 'Invoke-TestDbQuery.ps1') -Sql $sql -AsObjects -Columns $columns)
+$rows = @(& (Join-Path $PSScriptRoot 'Invoke-TestDbQuery.ps1') -Sql $sql -AsObjects -Columns $columns -Container $Container)
 
 if ($rows.Count -eq 0) {
     return $null

@@ -1,5 +1,6 @@
 package com.securedoc.platform.infrastructure.persistence.adapter;
 
+import com.securedoc.platform.domain.error.LvErrorCode;
 import com.securedoc.platform.application.port.out.IntegrationConnectionRepository;
 import com.securedoc.platform.domain.identity.IntegrationConnectionId;
 import com.securedoc.platform.domain.identity.TenantId;
@@ -13,6 +14,8 @@ import java.util.Optional;
 
 @Component
 public class JpaIntegrationConnectionRepositoryAdapter implements IntegrationConnectionRepository {
+    private static final tools.jackson.databind.json.JsonMapper JSON = tools.jackson.databind.json.JsonMapper.builder().build();
+
     private final SpringDataIntegrationConnectionRepository repository;
 
     public JpaIntegrationConnectionRepositoryAdapter(SpringDataIntegrationConnectionRepository repository) {
@@ -42,12 +45,12 @@ public class JpaIntegrationConnectionRepositoryAdapter implements IntegrationCon
     }
 
     @Override
-    public Optional<IntegrationConnection> findEnabledSdvDeliveryByTenantId(TenantId tenantId) {
+    public Optional<IntegrationConnection> findEnabledDocumentStoreByTenantId(TenantId tenantId) {
         List<IntegrationConnectionEntity> matches = repository.findByTenantIdAndPurposeAndDirectionAndProviderTypeAndEnabledTrueOrderByNameAsc(
-                tenantId.value(), IntegrationPurpose.SDV_DELIVERY.name(), IntegrationDirection.OUTBOUND.name(),
+                tenantId.value(), IntegrationPurpose.DOCUMENT_STORE_DELIVERY.name(), IntegrationDirection.OUTBOUND.name(),
                 IntegrationProviderType.HTTP_API.name());
         if (matches.size() > 1) {
-            throw new IllegalStateException("Tenant has more than one enabled SDV delivery connection");
+            throw new com.securedoc.platform.domain.error.CodedStateException(LvErrorCode.CFG_005, "Tenant has more than one enabled document store delivery connection");
         }
         return matches.stream().findFirst().map(this::toDomain);
     }
@@ -88,7 +91,10 @@ public class JpaIntegrationConnectionRepositoryAdapter implements IntegrationCon
         entity.setAuthenticationType(connection.authenticationType().name());
         entity.setClientPrincipal(connection.clientPrincipal());
         entity.setEndpoint(connection.endpoint());
+        entity.setAllowedHosts(connection.allowedHosts().isEmpty() ? null
+                : String.join(",", new java.util.TreeSet<>(connection.allowedHosts())));
         entity.setFileShareRoot(connection.fileShareRoot());
+        entity.setClientCertificateAlso(connection.clientCertificateAlso());
         entity.setSecretReference(connection.secretReference());
         entity.setTimeoutSeconds(connection.timeoutSeconds());
         entity.setRetryMaxAttempts(connection.retryMaxAttempts());
@@ -108,6 +114,9 @@ public class JpaIntegrationConnectionRepositoryAdapter implements IntegrationCon
         entity.setLastSuccessAt(connection.lastSuccessAt());
         entity.setLastFailureAt(connection.lastFailureAt());
         entity.setLastFailureCategory(connection.lastFailureCategory());
+        // Task 0310: a routed-document destination keeps its delivery checks in the same column, wrapped (no schema change).
+        entity.setDestinationSettings(connection.destination() != null ? JSON.writeValueAsString(connection.destination())
+                : connection.derivedChecks() != null ? JSON.writeValueAsString(new StoredDerivedChecks(connection.derivedChecks())) : null);
         entity.setCreatedAt(connection.createdAt());
         entity.setUpdatedAt(connection.updatedAt());
         repository.save(entity);
@@ -126,6 +135,28 @@ public class JpaIntegrationConnectionRepositoryAdapter implements IntegrationCon
                 IntegrationAcknowledgementMode.valueOf(entity.getAcknowledgementMode()),
                 entity.isEnabled(), entity.getConfigurationVersion(), IntegrationHealthStatus.valueOf(entity.getHealthStatus()),
                 entity.getLastSuccessAt(), entity.getLastFailureAt(), entity.getLastFailureCategory(),
-                entity.getCreatedAt(), entity.getUpdatedAt());
+                entity.getCreatedAt(), entity.getUpdatedAt(),
+                entity.getDestinationSettings() == null || derived(entity) ? null
+                        : JSON.readValue(entity.getDestinationSettings(), com.securedoc.platform.domain.integration.DestinationSettings.class),
+                entity.getAllowedHosts() == null ? java.util.Set.of()
+                        : java.util.Set.of(entity.getAllowedHosts().split(",")),
+                entity.isClientCertificateAlso(),
+                entity.getDestinationSettings() == null || !derived(entity) ? null
+                        : JSON.readValue(entity.getDestinationSettings(), StoredDerivedChecks.class).derivedChecks());
+    }
+
+    private static boolean derived(IntegrationConnectionEntity entity) {
+        return IntegrationPurpose.DERIVED_DOCUMENT_DELIVERY.name().equals(entity.getPurpose());
+    }
+
+    /** Task 0310: how a routed-document destination's checks are stored in {@code destination_settings}. */
+    record StoredDerivedChecks(com.securedoc.platform.domain.integration.DerivedDeliveryChecks derivedChecks) { }
+
+    /** Task 0274: every entity's enabled watched folder source. */
+    @Override
+    public List<IntegrationConnection> findEnabledWatchedFolders() {
+        return repository.findByPurposeAndDirectionAndProviderTypeAndEnabledTrueOrderByNameAsc(
+                IntegrationPurpose.INGESTION_SOURCE.name(), IntegrationDirection.INBOUND.name(),
+                IntegrationProviderType.WATCHED_FOLDER.name()).stream().map(this::toDomain).toList();
     }
 }

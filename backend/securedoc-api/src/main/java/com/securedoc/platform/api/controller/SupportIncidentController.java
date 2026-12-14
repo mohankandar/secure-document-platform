@@ -10,6 +10,7 @@ import com.securedoc.platform.application.support.model.SupportIncidentSearchPag
 import com.securedoc.platform.application.support.service.SupportIncidentQueryService;
 import com.securedoc.platform.application.support.service.SupportIncidentActionService;
 import com.securedoc.platform.application.exception.AccessDeniedException;
+import com.securedoc.platform.application.exception.TenantBoundaryDeniedException;
 import com.securedoc.platform.domain.identity.TenantId;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -88,7 +89,7 @@ public class SupportIncidentController {
     }
 
     @PostMapping("/{incidentId}/actions")
-    @RequireCapability(UserCapability.TECHNICAL_HOLD_MANAGE)
+    @RequireCapability(UserCapability.TECHNICAL_EXCEPTION_VIEW)
     public ResponseEntity<SupportIncidentActionService.ActionResult> action(
             @PathVariable UUID incidentId,
             @RequestParam(required = false) UUID tenantId,
@@ -98,10 +99,11 @@ public class SupportIncidentController {
             throw new IllegalArgumentException("Support incident action is required");
         }
         var principal = contextResolver.resolvePrincipal(request);
-        TenantId effectiveTenant = resolveTenant(principal.tenantId(), tenantId, principal);
-        if ("REPROCESS".equalsIgnoreCase(body.action())
-                && !authorizationPolicy.has(principal, UserCapability.TECHNICAL_RETRY)) {
-            throw new AccessDeniedException("Reprocess requires Technical Retry capability");
+        TenantId effectiveTenant = resolveTenantForMutation(principal.tenantId(), tenantId);
+        UserCapability actionCapability = "REPROCESS".equalsIgnoreCase(body.action().trim())
+                ? UserCapability.TECHNICAL_RETRY : UserCapability.TECHNICAL_HOLD_MANAGE;
+        if (!authorizationPolicy.has(principal, actionCapability)) {
+            throw new AccessDeniedException("Insufficient permissions for this support incident action");
         }
         if (actionService == null) {
             throw new IllegalStateException("Support incident actions are not configured");
@@ -113,12 +115,17 @@ public class SupportIncidentController {
 
     public record IncidentActionRequest(String action, Integer holdDays, String resolutionCode) {}
 
+    private TenantId resolveTenantForMutation(TenantId principalTenant, UUID requestedTenant) {
+        if (requestedTenant == null || requestedTenant.equals(principalTenant.value())) return principalTenant;
+        throw new TenantBoundaryDeniedException(com.securedoc.platform.domain.error.LvErrorCode.AUT_006, "Cross-tenant support incident actions are not permitted");
+    }
+
     private TenantId resolveTenant(TenantId principalTenant,
                                    UUID requestedTenant,
                                    com.securedoc.platform.application.context.AuthenticatedPrincipal principal) {
         if (requestedTenant == null || requestedTenant.equals(principalTenant.value())) return principalTenant;
         if (!authorizationPolicy.has(principal, UserCapability.PLATFORM_OPERATIONS)) {
-            throw new AccessDeniedException("Cross-tenant support search requires Platform Operations capability");
+            throw new TenantBoundaryDeniedException(com.securedoc.platform.domain.error.LvErrorCode.AUT_006, "Cross-tenant support search requires Platform Operations capability");
         }
         return TenantId.of(requestedTenant);
     }

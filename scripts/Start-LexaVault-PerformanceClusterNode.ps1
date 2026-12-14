@@ -42,7 +42,12 @@ if (-not $tesseractPath) { throw "Tesseract was not found." }
 $tessDir = Split-Path -Parent $tesseractPath
 $tessdata = Join-Path $tessDir "tessdata"
 
+# Task 0139: the model names and the AI link come from the cluster's manifest (written by
+# Start-LexaVault-PerformanceCluster.ps1 from lexavault-ai.properties / SECUREDOC_AI_*); none is named here.
 $model = [string]$manifest.model
+if (-not $model) { throw "The cluster manifest names no AI model: start the cluster again with Start-LexaVault-PerformanceCluster.ps1." }
+$aiLink = if ($manifest.PSObject.Properties['sharedAiEndpoint'] -and $manifest.sharedAiEndpoint) { [string]$manifest.sharedAiEndpoint } else { 'http://localhost:11434' }
+$visionModel = if ($manifest.PSObject.Properties['visionModel']) { [string]$manifest.visionModel } else { '' }
 $parallelism = [string]$manifest.aiParallelism
 $pageBatch = [string]$manifest.aiPageBatchSize
 $maxChars = [string]$manifest.aiPageBatchMaxCharacters
@@ -58,6 +63,9 @@ $logEscaped = Escape-SingleQuote $logDir
 $storageEscaped = Escape-SingleQuote ([string]$manifest.sharedStorageRoot)
 $deliveryEscaped = Escape-SingleQuote ([string]$manifest.sharedDeliveryRoot)
 $watchedEscaped = Escape-SingleQuote ([string]$manifest.sharedWatchedRoot)
+$aiLinkEscaped = Escape-SingleQuote $aiLink
+$modelEscaped = Escape-SingleQuote $model
+$visionModelLine = if ($visionModel) { '$env:SECUREDOC_AI_VISION_MODEL = ''' + (Escape-SingleQuote $visionModel) + "'" } else { "# no vision model named: pages routed to vision go to a person" }
 
 $command = @"
 `$Host.UI.RawUI.WindowTitle = 'LexaVault Performance $NodeId :$port'
@@ -73,15 +81,15 @@ Set-Location -LiteralPath '$backendEscaped'
 `$env:SECUREDOC_WATCHED_FOLDER_ENABLED = 'false'
 `$env:SECUREDOC_WATCHED_FOLDER_SCHEDULING_ENABLED = 'false'
 `$env:SECUREDOC_LIFECYCLE_PURGE_SCHEDULER_ENABLED = 'false'
-`$env:SECUREDOC_AI_PROVIDER = 'ollama'
-`$env:SECUREDOC_AI_OLLAMA_BASE_URL = 'http://localhost:11434'
-`$env:SECUREDOC_AI_OLLAMA_MODEL = '$model'
-`$env:SECUREDOC_AI_OLLAMA_KEEP_ALIVE = '30m'
+`$env:SECUREDOC_AI_PROVIDER = 'openai-compatible'
+`$env:SECUREDOC_AI_BASE_URL = '$aiLinkEscaped'
+`$env:SECUREDOC_AI_MODEL = '$modelEscaped'
+$visionModelLine
 `$env:SECUREDOC_AI_PARALLELISM = '$parallelism'
-`$env:SECUREDOC_AI_OLLAMA_PAGE_BATCH_SIZE = '$pageBatch'
-`$env:SECUREDOC_AI_OLLAMA_PAGE_BATCH_MAX_CHARACTERS = '$maxChars'
+`$env:SECUREDOC_AI_PAGE_BATCH_SIZE = '$pageBatch'
+`$env:SECUREDOC_AI_PAGE_BATCH_MAX_CHARACTERS = '$maxChars'
 `$env:SECUREDOC_AI_POOL_ENABLED = 'false'
-`$env:SECUREDOC_AI_OLLAMA_PRELOAD_ENABLED = 'false'
+`$env:SECUREDOC_AI_WARMUP_ENABLED = 'false'
 `$env:SECUREDOC_LOG_DIR = '$logEscaped'
 `$env:SECUREDOC_LOGGING_CONFIG = 'classpath:logback-json-rolling.xml'
 `$env:SECUREDOC_LOG_LEVEL_APP = '$LogLevel'

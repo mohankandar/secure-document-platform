@@ -35,4 +35,17 @@ public final class ResilientOcrPort implements OcrPort {
             return retryExecutor.execute(() -> secondary.recognize(input));
         }
     }
+
+    /** Task 0177: as {@link #recognize}, with the same retry and fail-over. */
+    @Override
+    public OcrPageOutput recognizeWithSparseText(OcrPageInput input) {
+        try {
+            return retryExecutor.execute(() -> primary.recognizeWithSparseText(input));
+        } catch (TechnicalDependencyException primaryFailure) {
+            if (secondary == null) {
+                throw primaryFailure;
+            }
+            return retryExecutor.execute(() -> secondary.recognizeWithSparseText(input));
+        }
+    }
 }

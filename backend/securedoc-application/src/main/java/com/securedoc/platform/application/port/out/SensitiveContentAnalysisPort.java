@@ -26,6 +26,15 @@ public interface SensitiveContentAnalysisPort {
     AnalysisOutput analyze(AnalysisRequest request);
 
     /**
+     * Task 0052: whether one request to the AI provider may cover several pages for this tenant, with any provider the
+     * tenant may use (failover included). Page batches share pages only then. An implementation that does not say is
+     * taken to send several pages (the batches keep their shared pages).
+     */
+    default boolean mayCoverSeveralPages(TenantId tenantId) {
+        return true;
+    }
+
+    /**
      * Compatibility helper for focused adapter tests and development utilities. Production
      * document processing always supplies tenant identity and policy through {@link AnalysisRequest}.
      */
@@ -47,19 +56,63 @@ public interface SensitiveContentAnalysisPort {
         }
     }
 
-    /** Tenant-controlled semantic categories/options; independent of AI provider/model. */
-    record AnalysisPolicy(Set<EntityType> enabledEntityTypes, boolean maskSsnLastFour) {
+    /**
+     * Tenant-controlled semantic categories/options; independent of AI provider/model.
+     *
+     * @param ask what is asked: the kinds (Find), or one of the other questions, each with its own prompt
+     */
+    record AnalysisPolicy(Set<EntityType> enabledEntityTypes, boolean maskSsnLastFour, Ask ask) {
+        public enum Ask {
+            KINDS,
+            /**
+             * Task 0083: the page is of a finished file; one page at a time, and the kinds are the names of
+             * {@code VisionPageResult.Kind}.
+             */
+            SECOND_CHECK,
+            /** Task 0065: the one page is the beginning of a document; its people and their other names are asked for. */
+            SUMMARY,
+            /**
+             * Task 0065: each "page" is one sentence with the word asked about; a finding (kind PERSON_NAME, the page's
+             * number) means it names a person there, or was not answered.
+             */
+            KNOWN_NAMES
+        }
+
+        /** Task 0065: a person of the summary, and another name of the person before it. */
+        public static final String SUMMARY_PERSON = "SUMMARY_PERSON";
+        public static final String SUMMARY_ALSO_CALLED = "SUMMARY_ALSO_CALLED";
+
+        public boolean secondCheck() {
+            return ask == Ask.SECOND_CHECK;
+        }
+
+        public static AnalysisPolicy of(Ask ask) {
+            return new AnalysisPolicy(Set.of(), false, ask);
+        }
+
+        public AnalysisPolicy(Set<EntityType> enabledEntityTypes, boolean maskSsnLastFour) {
+            this(enabledEntityTypes, maskSsnLastFour, Ask.KINDS);
+        }
+
+        public static AnalysisPolicy ofSecondCheck() {
+            return new AnalysisPolicy(V1_TYPES, true, Ask.SECOND_CHECK);
+        }
+
         private static final Set<EntityType> V1_TYPES = Set.of(
                 EntityType.SSN,
                 EntityType.DATE_OF_BIRTH,
                 EntityType.CREDIT_CARD_NUMBER,
                 EntityType.CREDIT_SCORE);
 
+        /** Task 0072: asked for only where the entity turned it on. Task 0103: every kind found in text. */
+        private static final Set<EntityType> KNOWN = com.securedoc.platform.domain.business.RedactionCatalog.askedOfAi();
+
         public AnalysisPolicy {
             Objects.requireNonNull(enabledEntityTypes, "enabledEntityTypes must not be null");
-            if (!V1_TYPES.containsAll(enabledEntityTypes)) {
-                throw new IllegalArgumentException("Analysis policy contains an unsupported V1 entity type");
+            if (!KNOWN.containsAll(enabledEntityTypes)) {
+                throw new IllegalArgumentException("Analysis policy contains an unsupported entity type");
             }
+            Objects.requireNonNull(ask, "ask must not be null");
             enabledEntityTypes = Set.copyOf(enabledEntityTypes);
         }
 
@@ -77,6 +130,12 @@ public interface SensitiveContentAnalysisPort {
             if (text == null) {
                 text = "";
             }
+        }
+
+        /** Page number and length only: page text holds the values being redacted (task 0015). */
+        @Override
+        public String toString() {
+            return "PageContent[pageNumber=" + pageNumber + ", characters=" + text.length() + "]";
         }
     }
 
@@ -120,11 +179,24 @@ public interface SensitiveContentAnalysisPort {
                 analyzerName = "semantic-analyzer";
             }
         }
+
+        /** Type and page only: a stray log line must never print the found value (task 0015). */
+        @Override
+        public String toString() {
+            return "DiscoveredSensitiveContent[entityType=" + entityType + ", pageNumber=" + pageNumber + "]";
+        }
     }
 
-    record AnalysisOutput(List<DiscoveredSensitiveContent> findings) {
+    /** @param models task 0064: the AI model(s) that answered; empty where none did (no text, the heuristic) */
+    record AnalysisOutput(List<DiscoveredSensitiveContent> findings,
+                          List<com.securedoc.platform.domain.finding.AiModel> models) {
         public AnalysisOutput {
             findings = findings == null ? List.of() : List.copyOf(findings);
+            models = models == null ? List.of() : List.copyOf(models);
+        }
+
+        public AnalysisOutput(List<DiscoveredSensitiveContent> findings) {
+            this(findings, List.of());
         }
     }
 }

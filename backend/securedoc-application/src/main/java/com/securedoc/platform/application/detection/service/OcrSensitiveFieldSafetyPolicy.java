@@ -7,6 +7,7 @@ import com.securedoc.platform.application.port.out.TextExtractionPort.TextSpan;
 import com.securedoc.platform.application.port.out.TextExtractionPort.VisualRegion;
 import com.securedoc.platform.application.port.out.TextExtractionPort.VisualRegionType;
 import com.securedoc.platform.domain.finding.EntityType;
+import com.securedoc.platform.domain.finding.FindingLocation;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -36,7 +37,7 @@ import java.util.regex.Pattern;
 final class OcrSensitiveFieldSafetyPolicy {
 
     private static final String DETECTOR_NAME = "ocr-sensitive-field-guard";
-    private static final String DETECTOR_VERSION = "1.4.0";
+    private static final String DETECTOR_VERSION = "1.6.0";
     private static final double LOCATED_SCORE_CONFIDENCE = 0.94;
     private static final double REVIEW_SIGNAL_CONFIDENCE = 0.50;
 
@@ -48,10 +49,6 @@ final class OcrSensitiveFieldSafetyPolicy {
                     + "[ \\t]*([:#-])[ \\t]*(.*?)[ \\t]*$");
 
     private static final Pattern EXACT_CREDIT_SCORE = Pattern.compile("^(\\d{3})$");
-    private static final Pattern FULL_SSN = Pattern.compile("^\\d{3}[- ]\\d{2}[- ]\\d{4}$");
-    private static final Pattern DOB = Pattern.compile(
-            "^(?:0?[1-9]|1[0-2])[/-](?:0?[1-9]|[12]\\d|3[01])[/-](?:19|20)\\d{2}$");
-    private static final Pattern FULL_PAN = Pattern.compile("^(?:\\d[ -]?){13,19}$");
     private static final Pattern MASKED_CARD = Pattern.compile(
             "(?i)^(?=.*[x*])(?:[x*0-9][ -]?){4,25}$");
     private static final Pattern SAFE_EMPTY_VALUE = Pattern.compile(
@@ -73,13 +70,25 @@ final class OcrSensitiveFieldSafetyPolicy {
         Set<ReviewSignal> reviewSignals = new LinkedHashSet<>();
         int strongLabelCount = 0;
         int spatialScoreCandidateCount = 0;
+        int blankFields = 0;
 
         for (PageText page : pagesByNumber.values()) {
             if (page.source() != ExtractionSource.OCR || page.text().isBlank()) {
                 continue;
             }
 
+            // Task 0131: a value bound to its own label on its row (any separator or none, table cells, a card's
+            // label column, the ID-card layout) is a located finding with the label evidence typed text has.
+            for (DetectedEntity bound : OcrLabelBinding.find(page, enabledTypes, today())) {
+                if (!hasNewCoverage(located, parseType(bound.entityType()), page.pageNumber(), bound.startOffset(),
+                        bound.endOffset())) {
+                    located.add(bound);
+                }
+            }
+
             Set<EntityType> unresolvedBlankLabels = new LinkedHashSet<>();
+            // Task 0105: where each unresolved label stands, so its field area can be covered.
+            java.util.Map<EntityType, int[]> labelPlaces = new java.util.EnumMap<>(EntityType.class);
 
             // First use the normalized textual representation. This remains the preferred path
             // for ordinary OCR forms where label and value were reconstructed onto one line.
@@ -108,6 +117,7 @@ final class OcrSensitiveFieldSafetyPolicy {
                     // fallback has a chance to recover it; otherwise create a review signal below.
                     if (!hasTypeOnPage(existingEntities, located, type, page.pageNumber())) {
                         unresolvedBlankLabels.add(type);
+                        labelPlaces.putIfAbsent(type, new int[] {matcher.start(1), matcher.end(1)});
                     }
                     continue;
                 }
@@ -116,7 +126,8 @@ final class OcrSensitiveFieldSafetyPolicy {
                 }
 
                 int valueStart = matcher.start(3);
-                int valueEnd = matcher.end(3);
+                // Task 0131 (D8): the value is the first words after the label, not the rest of the row.
+                int valueEnd = valueStart + valueLength(rawValue);
                 if (isAlreadyMaskedOcrArtifact(page, rawValue, valueStart, valueEnd, type)) {
                     // A pre-masked/redacted source value is already safe. OCR commonly renders a
                     // solid black rectangle as '|', '_' or a very low-confidence short token.
@@ -154,7 +165,8 @@ final class OcrSensitiveFieldSafetyPolicy {
                 }
 
                 // Any explicit non-empty sensitive field that is not safely resolved must pause.
-                reviewSignals.add(new ReviewSignal(type, page.pageNumber(), REVIEW_SIGNAL_CONFIDENCE));
+                reviewSignals.add(new ReviewSignal(type, page.pageNumber(), REVIEW_SIGNAL_CONFIDENCE, valueStart, valueEnd,
+                        matcher.start(1), matcher.end(1)));
             }
 
             // Second, resolve a credit-score field from OCR geometry. This intentionally does not
@@ -175,8 +187,9 @@ final class OcrSensitiveFieldSafetyPolicy {
                     }
                     unresolvedBlankLabels.remove(EntityType.CREDIT_SCORE);
                 } else if (spatial.requiresReview()) {
-                    reviewSignals.add(new ReviewSignal(
-                            EntityType.CREDIT_SCORE, page.pageNumber(), REVIEW_SIGNAL_CONFIDENCE));
+                    // Task 0131 (D8): at the unsure value's own place, so its box covers the value, not the row.
+                    reviewSignals.add(new ReviewSignal(EntityType.CREDIT_SCORE, page.pageNumber(),
+                            REVIEW_SIGNAL_CONFIDENCE, spatial.valueStart(), spatial.valueEnd(), -1, -1));
                     unresolvedBlankLabels.remove(EntityType.CREDIT_SCORE);
                 }
             }
@@ -186,13 +199,21 @@ final class OcrSensitiveFieldSafetyPolicy {
             // entity type anywhere on this page, force Manual Review instead of allowing export.
             for (EntityType unresolvedType : unresolvedBlankLabels) {
                 if (!hasTypeOnPage(existingEntities, located, unresolvedType, page.pageNumber())) {
-                    reviewSignals.add(new ReviewSignal(
-                            unresolvedType, page.pageNumber(), REVIEW_SIGNAL_CONFIDENCE));
+                    int[] label = labelPlaces.getOrDefault(unresolvedType, new int[] {-1, -1});
+                    // E6: a truly blank field raises nothing; marks no reader could read go to a person.
+                    FieldState field = blankField(page, label[0], label[1]);
+                    if (field.field() == Field.BLANK) {
+                        blankFields++;
+                        continue;
+                    }
+                    reviewSignals.add(new ReviewSignal(unresolvedType, page.pageNumber(), REVIEW_SIGNAL_CONFIDENCE,
+                            -1, -1, label[0], label[1], field.box()));
                 }
             }
         }
 
-        return new Evaluation(located, List.copyOf(reviewSignals), strongLabelCount, spatialScoreCandidateCount);
+        return new Evaluation(located, List.copyOf(reviewSignals), strongLabelCount, spatialScoreCandidateCount,
+                blankFields);
     }
 
     private DetectedEntity exactScoreEntity(int pageNumber, String rawValue, int valueStart) {
@@ -209,7 +230,7 @@ final class OcrSensitiveFieldSafetyPolicy {
         return new DetectedEntity(
                 EntityType.CREDIT_SCORE.name(), pageNumber,
                 scoreStart, scoreEnd, LOCATED_SCORE_CONFIDENCE,
-                "***", DETECTOR_NAME, DETECTOR_VERSION);
+                DETECTOR_NAME, DETECTOR_VERSION);
     }
 
     /**
@@ -233,6 +254,8 @@ final class OcrSensitiveFieldSafetyPolicy {
         boolean strongLabelSeen = false;
         boolean candidateSeen = false;
         boolean unresolvedCandidate = false;
+        int unsureStart = -1;
+        int unsureEnd = -1;
 
         for (int i = 0; i < tokens.size() - 1; i++) {
             OcrToken credit = tokens.get(i);
@@ -267,8 +290,8 @@ final class OcrSensitiveFieldSafetyPolicy {
                                         candidate.startOffset() + digits.start(),
                                         candidate.startOffset() + digits.end(),
                                         LOCATED_SCORE_CONFIDENCE,
-                                        "***", DETECTOR_NAME, DETECTOR_VERSION),
-                                true, true, false);
+                                        DETECTOR_NAME, DETECTOR_VERSION),
+                                true, true, false, -1, -1);
                     }
                 }
             }
@@ -280,10 +303,15 @@ final class OcrSensitiveFieldSafetyPolicy {
             // OCR ambiguity such as 76B / 7B8 / an out-of-range 3-digit token.
             if (looksLikeAmbiguousCreditScoreValue(candidate)) {
                 unresolvedCandidate = true;
+                if (unsureStart < 0) {
+                    unsureStart = candidate.startOffset();
+                    unsureEnd = candidate.endOffset();
+                }
             }
         }
 
-        return new SpatialScoreResult(null, strongLabelSeen, candidateSeen, unresolvedCandidate);
+        return new SpatialScoreResult(null, strongLabelSeen, candidateSeen, unresolvedCandidate, unsureStart,
+                unsureEnd);
     }
 
     private boolean looksLikeAmbiguousCreditScoreValue(OcrToken candidate) {
@@ -595,27 +623,122 @@ final class OcrSensitiveFieldSafetyPolicy {
         double verticalCenter() {
             return top + (height / 2.0);
         }
+
+        /** Offsets only: the token text may be a found value (task 0015). */
+        @Override
+        public String toString() {
+            return "OcrToken[startOffset=" + startOffset + ", endOffset=" + endOffset + "]";
+        }
     }
 
     private record SpatialScoreResult(DetectedEntity locatedEntity,
                                       boolean strongLabelSeen,
                                       boolean candidateSeen,
-                                      boolean requiresReview) {
+                                      boolean requiresReview,
+                                      int valueStart,
+                                      int valueEnd) {
         static SpatialScoreResult none() {
-            return new SpatialScoreResult(null, false, false, false);
+            return new SpatialScoreResult(null, false, false, false, -1, -1);
         }
     }
 
-    record ReviewSignal(EntityType entityType, int pageNumber, double confidence) {
+    private static final Pattern WORD = Pattern.compile("\\S+");
+
+    /**
+     * Task 0131 (D8): how much of the text after a label is the value: its first word and the words right after it that
+     * carry digits or a mask ("123 45 6789", "XXXX 1005"); never the rest of the row.
+     */
+    static int valueLength(String rawValue) {
+        Matcher word = WORD.matcher(rawValue);
+        int end = 0;
+        int words = 0;
+        while (word.find()) {
+            boolean valueLike = word.group().chars()
+                    .anyMatch(c -> Character.isDigit(c) || c == 'X' || c == 'x' || c == '*');
+            if (words > 0 && (!valueLike || word.start() - end > 1)) break;
+            end = word.end();
+            words++;
+            if (!valueLike) break;
+        }
+        return end == 0 ? rawValue.length() : end;
+    }
+
+    /** Today, for the date checks of the label binding. */
+    private static java.time.LocalDate today() {
+        return java.time.LocalDate.now(java.time.ZoneOffset.UTC);
+    }
+
+    /**
+     * Task 0105: with the value's place when OCR read one, and the label's; -1 where unknown. Offsets only.
+     */
+    record ReviewSignal(EntityType entityType, int pageNumber, double confidence, int valueStart, int valueEnd,
+                        int labelStart, int labelEnd, FindingLocation.BoundingBox marks) {
+        ReviewSignal(EntityType entityType, int pageNumber, double confidence, int valueStart, int valueEnd,
+                     int labelStart, int labelEnd) {
+            this(entityType, pageNumber, confidence, valueStart, valueEnd, labelStart, labelEnd, null);
+        }
+
+        ReviewSignal(EntityType entityType, int pageNumber, double confidence) {
+            this(entityType, pageNumber, confidence, -1, -1, -1, -1);
+        }
+    }
+
+    /** E6: what is in a blank label's field area. */
+    enum Field { BLANK, MARKS, UNKNOWN }
+
+    /** E6: the field's state, and the box over its field area and the marks in it (marks only). */
+    record FieldState(Field field, FindingLocation.BoundingBox box) { }
+
+    /**
+     * E6 (owner, after task 0164): a strong label whose value OCR read as nothing. The field area is the one a person
+     * would get ({@link FindingPlacements#fieldArea}). Ink no OCR word explains in it: marks no reader could read, so a
+     * person ({@code UNREADABLE_AFTER_LABEL}). Neither ink nor any OCR word in it, on a page whose ink was checked: a
+     * truly blank field, nothing to find. Otherwise (a word OCR put elsewhere in the text, no ink check, no place for
+     * the label): unknown, held as before ({@code LABEL_WITHOUT_VALUE}).
+     */
+    static FieldState blankField(PageText page, int labelStart, int labelEnd) {
+        if (page == null || labelStart < 0 || labelEnd <= labelStart) return new FieldState(Field.UNKNOWN, null);
+        boolean inkChecked = page.visualRegions().stream().anyMatch(r -> r.type() == VisualRegionType.INK_CHECKED);
+        if (!inkChecked) return new FieldState(Field.UNKNOWN, null);
+        var label = FindingLocationMapper.resolveBoundingBox(page, labelStart, labelEnd);
+        if (label.isEmpty()) return new FieldState(Field.UNKNOWN, null);
+        FindingLocation.BoundingBox area = FindingPlacements.fieldArea(label.get());
+        double al = area.left(), at = area.top(), ar = al + area.width(), ab = at + area.height();
+        for (TextSpan span : page.spans()) {
+            if (span.startOffset() < labelEnd && labelStart < span.endOffset()) continue;
+            double cx = span.left() + span.width() / 2, cy = span.top() + span.height() / 2;
+            if (cx >= al && cx <= ar && cy >= at && cy <= ab) return new FieldState(Field.UNKNOWN, null);
+        }
+        double ml = al, mt = at, mr = ar, mb = ab;
+        boolean marks = false;
+        for (VisualRegion r : page.visualRegions()) {
+            if (r.type() != VisualRegionType.UNEXPLAINED_INK) continue;
+            double rl = r.left(), rt = r.top(), rr = rl + r.width(), rb = rt + r.height();
+            if (rr <= al || rl >= ar || rb <= at || rt >= ab) continue;
+            marks = true;
+            ml = Math.min(ml, rl);
+            mt = Math.min(mt, rt);
+            mr = Math.max(mr, rr);
+            mb = Math.max(mb, rb);
+        }
+        if (!marks) return new FieldState(Field.BLANK, null);
+        return new FieldState(Field.MARKS, FindingLocation.BoundingBox.of(ml, mt, Math.min(mr, 1) - ml,
+                Math.min(mb, 1) - mt));
     }
 
     record Evaluation(List<DetectedEntity> locatedEntities,
                       List<ReviewSignal> reviewSignals,
                       int strongLabelCount,
-                      int spatialScoreCandidateCount) {
+                      int spatialScoreCandidateCount,
+                      int blankFields) {
         Evaluation {
             locatedEntities = List.copyOf(locatedEntities == null ? List.of() : locatedEntities);
             reviewSignals = List.copyOf(reviewSignals == null ? List.of() : reviewSignals);
+        }
+
+        Evaluation(List<DetectedEntity> locatedEntities, List<ReviewSignal> reviewSignals, int strongLabelCount,
+                   int spatialScoreCandidateCount) {
+            this(locatedEntities, reviewSignals, strongLabelCount, spatialScoreCandidateCount, 0);
         }
     }
 }

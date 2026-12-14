@@ -1,5 +1,7 @@
 # LexaVault Continuity — Current State
 
+> **Note (task 0143, 2026-11-30):** this file records the V1 state of 2026-10-06 and is kept as history. The current state is in `CLAUDE.md`, the code maps (`docs/architecture/maps`) and the task reports in `docs/work`.
+
 **Authoritative date:** 2026-10-06  
 **Product:** LexaVault  
 **Repository/code namespace:** `secure-document-platform` / `com.securedoc.platform.*`

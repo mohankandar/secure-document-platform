@@ -24,9 +24,8 @@ public final class StructuredLogContext {
             "businessOutcome", "pageCount", "batchCount", "providerCalls", "pageRetries", "findingCount",
             "parallelism", "pageBatchSize", "pageBatchMaxCharacters",
             "providerLoadMs", "promptEvalTokens", "providerPromptEvalMs", "outputEvalTokens", "providerEvalMs",
-            "processingCycle", "intelligenceRequestedMode", "intelligenceEffectiveMode", "intelligenceBundleVersion",
-            "intelligencePolicyVersion", "intelligenceExecutionAllowed", "intelligenceInfluenceAllowed",
-            "baselineDiscoveryRequired", "intelligenceFallbackToBaseline",
+            // Task 0117: the Document intelligence version fields are retired with it.
+            "processingCycle",
             "queueWaitMs", "activeWorkers", "workerPoolSize", "workerCorePoolSize", "recovery",
             "workerMaxPoolSize", "workerQueueDepth", "workerQueueRemaining",
             "exportCycle", "enabledRules", "documents", "matchedRules", "ambiguousPages",
@@ -101,14 +100,6 @@ public final class StructuredLogContext {
         MDC.remove("outputEvalTokens");
         MDC.remove("providerEvalMs");
         MDC.remove("processingCycle");
-        MDC.remove("intelligenceRequestedMode");
-        MDC.remove("intelligenceEffectiveMode");
-        MDC.remove("intelligenceBundleVersion");
-        MDC.remove("intelligencePolicyVersion");
-        MDC.remove("intelligenceExecutionAllowed");
-        MDC.remove("intelligenceInfluenceAllowed");
-        MDC.remove("baselineDiscoveryRequired");
-        MDC.remove("intelligenceFallbackToBaseline");
         MDC.remove("queueWaitMs");
         MDC.remove("recovery");
         MDC.remove("activeWorkers");

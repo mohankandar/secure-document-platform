@@ -1,5 +1,7 @@
 # LexaVault V1 Final Release-Readiness Verification
 
+> **Note (task 0234, 2026-12-05):** historical record. Since task 0139 LexaVault has one AI connector (the OpenAI-compatible chat format) and names no model; the AI link and the model names are set in `lexavault-ai.properties` (README.md, "AI settings"; `docs/operations/LOCAL_AI_SETUP.md`). The Ollama settings, provider value and model names below are no longer how LexaVault is configured.
+
 ## Purpose
 
 This is the final V1 software release gate after all construction/performance work. It is a verification phase, not a new implementation unit.
@@ -38,7 +40,7 @@ With the final candidate running through `start-local.cmd`:
 1. `/actuator/health` returns `UP`.
 2. `/api/v1/me` resolves a canonical LOCAL `DOCUMENT_PROCESSOR` identity and capability set.
 3. An unprovisioned tenant identifier is rejected (expected HTTP 403).
-4. `qwen3.5:4b` is installed and available through the local Ollama endpoint.
+4. `qwen3.5:4b` (the model at the time; now `qwen3.5:9b`) is installed and available through the local Ollama endpoint.
 5. Scanner Bridge health is `UP` and configuration endpoint responds.
 6. No startup migration checksum error, bean ambiguity, or dependency-preload failure appears.
 

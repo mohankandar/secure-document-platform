@@ -63,7 +63,7 @@ class PackageLifecycleDashboardRetentionTest {
 
         PackageLifecycleService service = new PackageLifecycleService(
                 policies, lifecycles, new CapturingExportRepository(), packages, visibility,
-                documents, artifacts, storage, new AuditService(audit));
+                documents, artifacts, new com.securedoc.platform.application.port.out.DirectErasure(artifacts, storage), new AuditService(audit));
 
         service.recordSuccessfulExport(
                 pkg.id(), tenantId, 1, "LOCAL_FOLDER",
@@ -99,8 +99,59 @@ class PackageLifecycleDashboardRetentionTest {
         assertSame(pkg, packages.pkg, "durable package metadata must remain; retention only changes visibility/artifacts");
     }
 
+    /**
+     * Task 0154 (owner 30 Nov 2026): a rejected, Support-closed or cancelled case deletes each file at its own keep
+     * setting, counted from the close (original; redacted copy): 24 h / 5 days, 5 days / 24 h, 7 days / 7 days.
+     */
     @Test
-    void neverExportedTechnicalAttentionPurgeHidesOperationalDashboardButKeepsDurablePackage() {
+    void rejectedSupportClosedAndCancelledCasesDeleteEachFileAtItsOwnKeepSettingAfterTheClose() {
+        int[][] settings = {{24, 120}, {120, 24}, {168, 168}};
+        for (int[] keep : settings) {
+            for (String closedBy : java.util.List.of("REJECTED", "SUPPORT", "CANCELLED")) {
+                TenantId tenantId = TenantId.generate();
+                ActorId actorId = ActorId.generate();
+                DocumentPackage pkg = DocumentPackage.create(tenantId, PackageType.MANUAL_UPLOAD, actorId,
+                        PackageMetadata.empty());
+                pkg.addDocument(Document.create(tenantId, pkg.id(), FileName.of("closed.pdf"), MimeType.pdf(), 64,
+                        Checksum.sha256("closed-" + closedBy), DocumentType.PDF));
+                pkg.submit();
+                pkg.startProcessing();
+                if ("SUPPORT".equals(closedBy)) pkg.fail();
+                if ("CANCELLED".equals(closedBy)) pkg.cancel();
+                MutableLifecycleRepository lifecycles = new MutableLifecycleRepository();
+                PackageLifecycleService service = new PackageLifecycleService(
+                        new FixedPolicyRepository(tenantId, keep[0], keep[1]), lifecycles, new CapturingExportRepository(),
+                        new MutablePackageRepository(pkg), new CapturingVisibility(), new EmptyDocumentRepository(),
+                        new MutableArtifactRepository(), new com.securedoc.platform.application.port.out.DirectErasure(
+                                new MutableArtifactRepository(), new CapturingStorage()), new AuditService(new CapturingAudit()));
+
+                Instant before = Instant.now();
+                switch (closedBy) {
+                    case "REJECTED" -> service.recordRejection(pkg.id(), tenantId, CorrelationId.generate());
+                    case "SUPPORT" -> service.scheduleDeletionAfterSupportClosed(pkg.id(), tenantId, actorId,
+                            CorrelationId.generate());
+                    default -> service.recordCancelled(pkg.id(), tenantId, actorId, CorrelationId.generate());
+                }
+                Instant after = Instant.now();
+
+                PackageLifecycle lifecycle = lifecycles.lifecycle.orElseThrow();
+                String what = closedBy + " " + keep[0] + "h/" + keep[1] + "h";
+                assertBetween(before.plus(Duration.ofHours(keep[0])), after.plus(Duration.ofHours(keep[0])),
+                        lifecycle.technicalHoldUntil().orElseThrow(), what + ": original");
+                assertBetween(before.plus(Duration.ofHours(keep[1])), after.plus(Duration.ofHours(keep[1])),
+                        lifecycle.redactedDeleteAt().orElseThrow(), what + ": redacted copy");
+                assertTrue(lifecycle.originalDeleteAt().isEmpty(), what + ": not marked as delivered");
+            }
+        }
+    }
+
+    private static void assertBetween(Instant from, Instant to, Instant actual, String what) {
+        assertFalse(actual.isBefore(from), what + " not before " + from + ": " + actual);
+        assertFalse(actual.isAfter(to), what + " not after " + to + ": " + actual);
+    }
+
+    @Test
+    void aFailedCaseClosedBySupportIsPurgedAfterTheKeepSettingAndLeavesTheDashboardButKeepsDurablePackage() {
         TenantId tenantId = TenantId.generate();
         ActorId actorId = ActorId.generate();
         DocumentPackage pkg = DocumentPackage.create(
@@ -119,12 +170,17 @@ class PackageLifecycleDashboardRetentionTest {
         CapturingAudit audit = new CapturingAudit();
         PackageLifecycleService service = new PackageLifecycleService(
                 new FixedPolicyRepository(tenantId, 24), lifecycles, new CapturingExportRepository(), packages, visibility,
-                new EmptyDocumentRepository(), new MutableArtifactRepository(), new CapturingStorage(), new AuditService(audit));
+                new EmptyDocumentRepository(), new MutableArtifactRepository(), new com.securedoc.platform.application.port.out.DirectErasure(new MutableArtifactRepository(), new CapturingStorage()), new AuditService(audit));
 
         CorrelationId correlationId = CorrelationId.generate();
-        service.recordTechnicalFailure(pkg.id(), tenantId, correlationId);
+        // Task 0141 (owner Q2): a failed case has no deletion time until Support closes it. Task 0154: then the keep
+        // setting for originals (24 h here), counted from the close (it was a fixed 7 days in 0141).
+        Instant before = Instant.now();
+        service.scheduleDeletionAfterSupportClosed(pkg.id(), tenantId, actorId, correlationId);
         PackageLifecycle lifecycle = lifecycles.lifecycle.orElseThrow();
         Instant holdUntil = lifecycle.technicalHoldUntil().orElseThrow();
+        assertFalse(holdUntil.isBefore(before.plus(Duration.ofHours(24))), "24 hours after closing");
+        assertTrue(holdUntil.isBefore(Instant.now().plus(Duration.ofHours(24)).plusSeconds(1)), "not later");
 
         var result = service.execute(new PurgeDueRetentionCommand(
                 holdUntil, 100, actorId, CorrelationId.generate()));
@@ -165,7 +221,7 @@ class PackageLifecycleDashboardRetentionTest {
         CapturingAudit audit = new CapturingAudit();
         PackageLifecycleService service = new PackageLifecycleService(
                 new FixedPolicyRepository(tenantId, 24), lifecycles, new CapturingExportRepository(), packages, visibility,
-                documents, artifacts, new CapturingStorage(), new AuditService(audit));
+                documents, artifacts, new com.securedoc.platform.application.port.out.DirectErasure(artifacts, new CapturingStorage()), new AuditService(audit));
 
         service.recordSuccessfulExport(
                 pkg.id(), tenantId, 1, "LOCAL_FOLDER",
@@ -184,8 +240,12 @@ class PackageLifecycleDashboardRetentionTest {
                 "final lifecycle state must stay retryable when Dashboard visibility persistence fails");
 
         visibility.fail = false;
+        // Task 0137 (X-15): a failing row backs off; it is not tried again before the back-off ends.
+        assertEquals(0, service.execute(new PurgeDueRetentionCommand(
+                dueAt.plusSeconds(1), 100, actorId, CorrelationId.generate())).packagesFullyPurged());
+        assertEquals(1, visibility.attempts, "not tried again while backing off");
         var retry = service.execute(new PurgeDueRetentionCommand(
-                dueAt.plusSeconds(1), 100, actorId, CorrelationId.generate()));
+                dueAt.plus(PackageLifecycleService.FIRST_BACK_OFF), 100, actorId, CorrelationId.generate()));
 
         assertEquals(1, retry.packagesFullyPurged());
         assertEquals(2, visibility.attempts);
@@ -230,7 +290,7 @@ class PackageLifecycleDashboardRetentionTest {
         PackageLifecycleService service = new PackageLifecycleService(
                 new FixedPolicyRepository(tenantId, 24), lifecycles, new CapturingExportRepository(),
                 new MutablePackageRepository(pkg), visibility, new MutableDocumentRepository(document),
-                artifacts, storage, new AuditService(audit));
+                artifacts, new com.securedoc.platform.application.port.out.DirectErasure(artifacts, storage), new AuditService(audit));
 
         var result = service.execute(new PurgeDueRetentionCommand(
                 Instant.parse("2026-09-21T12:00:00Z"), 100, actorId, CorrelationId.generate()));
@@ -281,7 +341,7 @@ class PackageLifecycleDashboardRetentionTest {
         PackageLifecycleService service = new PackageLifecycleService(
                 new FixedPolicyRepository(tenantId, 24), lifecycles, new CapturingExportRepository(),
                 new MutablePackageRepository(pkg), visibility, new MutableDocumentRepository(document),
-                artifacts, storage, new AuditService(new CapturingAudit()));
+                artifacts, new com.securedoc.platform.application.port.out.DirectErasure(artifacts, storage), new AuditService(new CapturingAudit()));
 
         var result = service.execute(new PurgeDueRetentionCommand(
                 Instant.parse("2026-09-21T12:00:00Z"), 100, actorId, CorrelationId.generate()));
@@ -329,7 +389,7 @@ class PackageLifecycleDashboardRetentionTest {
         PackageLifecycleService service = new PackageLifecycleService(
                 new FixedPolicyRepository(tenantId, 24), lifecycles, new CapturingExportRepository(),
                 new MutablePackageRepository(pkg), visibility, new MutableDocumentRepository(document),
-                new MutableArtifactRepository(), storage, new AuditService(new CapturingAudit()));
+                new MutableArtifactRepository(), new com.securedoc.platform.application.port.out.DirectErasure(new MutableArtifactRepository(), storage), new AuditService(new CapturingAudit()));
 
         service.execute(new PurgeDueRetentionCommand(
                 Instant.parse("2026-09-21T12:00:00Z"), 100, actorId, CorrelationId.generate()));
@@ -348,6 +408,84 @@ class PackageLifecycleDashboardRetentionTest {
         assertTrue(storage.deleted.isEmpty());
     }
 
+    /**
+     * Task 0017 A5 (0015 answer 1): the final purge deletes the stored extracted text and OCR text together with
+     * the original, artifacts and stored files alike, and not before the original is due.
+     */
+    @Test
+    void finalPurgeDeletesExtractedTextAndOcrTextTogetherWithTheOriginal() {
+        TenantId tenantId = TenantId.generate();
+        ActorId actorId = ActorId.generate();
+        DocumentPackage pkg = DocumentPackage.create(
+                tenantId, PackageType.MANUAL_UPLOAD, actorId, PackageMetadata.empty());
+        Document document = Document.create(
+                tenantId, pkg.id(), FileName.of("text-purge.pdf"), MimeType.pdf(), 128,
+                Checksum.sha256("text-purge-document"), DocumentType.PDF);
+        pkg.addDocument(document);
+        pkg.submit();
+        pkg.startProcessing();
+        document.startExtraction();
+        document.completeExtraction(List.of(Page.withText(1, 612, 792, "synthetic")));
+        document.startRedaction();
+        document.completeProcessing();
+        pkg.completeSuccessfully();
+
+        MutableArtifactRepository artifacts = new MutableArtifactRepository();
+        Artifact original = availableArtifact(tenantId, document.id(), ArtifactType.ORIGINAL, "a5/original.pdf");
+        Artifact extracted = availableArtifact(tenantId, document.id(), ArtifactType.EXTRACTED_TEXT, "a5/extracted.txt");
+        Artifact ocr = availableArtifact(tenantId, document.id(), ArtifactType.OCR_TEXT, "a5/ocr.txt");
+        artifacts.values.addAll(List.of(original, extracted, ocr));
+        MutableLifecycleRepository lifecycles = new MutableLifecycleRepository();
+        CapturingStorage storage = new CapturingStorage();
+        CapturingAudit audit = new CapturingAudit();
+        var erasure = new com.securedoc.platform.application.port.out.DirectErasure(artifacts, storage);
+        PackageLifecycleService service = new PackageLifecycleService(
+                new FixedPolicyRepository(tenantId, 72), lifecycles, new CapturingExportRepository(),
+                new MutablePackageRepository(pkg), new CapturingVisibility(), new MutableDocumentRepository(document),
+                artifacts, erasure, new AuditService(audit));
+
+        service.recordSuccessfulExport(pkg.id(), tenantId, 1, "LOCAL_FOLDER",
+                List.of(new PackageExportRecord.ExportedDocument(
+                        document.id(), "text-purge.pdf", 128, Checksum.sha256("x"), "local/text-purge.pdf")),
+                CorrelationId.generate());
+        Instant dueAt = lifecycles.lifecycle.orElseThrow().originalDeleteAt().orElseThrow();
+
+        service.execute(new PurgeDueRetentionCommand(dueAt.minusSeconds(1), 100, actorId, CorrelationId.generate()));
+        assertEquals(ArtifactStatus.AVAILABLE, original.status());
+        assertEquals(ArtifactStatus.AVAILABLE, extracted.status(), "extracted text is kept while the original is");
+        assertEquals(ArtifactStatus.AVAILABLE, ocr.status(), "OCR text is kept while the original is");
+        assertFalse(storage.deleted.contains(ArtifactStorageReference.local("a5/extracted.txt")));
+        assertFalse(storage.deleted.contains(ArtifactStorageReference.local("a5/ocr.txt")));
+
+        // Task 0060: the erase log can't be written: nothing is erased or marked, the failure has its code; done at the next run.
+        erasure.refuse = new com.securedoc.platform.application.exception.TechnicalDependencyException(
+                com.securedoc.platform.application.exception.TechnicalDependency.ERASE_LOG,
+                com.securedoc.platform.application.exception.TechnicalFailureCode.ERASE_LOG_UNAVAILABLE, true, "synthetic");
+        assertEquals(0, service.execute(new PurgeDueRetentionCommand(dueAt, 100, actorId, CorrelationId.generate())).packagesFullyPurged());
+        assertEquals(ArtifactStatus.AVAILABLE, original.status());
+        assertFalse(storage.deleted.contains(ArtifactStorageReference.local("a5/original.pdf")));
+        assertTrue(lifecycles.lifecycle.orElseThrow().purgedAt().isEmpty());
+        assertTrue(audit.records.stream().anyMatch(r -> r.action() == com.securedoc.platform.domain.audit.AuditAction.PACKAGE_PURGED
+                && r.outcome() == com.securedoc.platform.domain.audit.AuditOutcome.FAILURE && r.detail().contains("code=LV-SYS-014")));
+        erasure.refuse = null;
+
+        // Task 0137 (X-15): tried again once the failing row's back-off has ended.
+        var result = service.execute(new PurgeDueRetentionCommand(dueAt.plus(PackageLifecycleService.FIRST_BACK_OFF), 100,
+                actorId, CorrelationId.generate()));
+
+        assertEquals(1, result.packagesFullyPurged());
+        assertTrue(erasure.asked.contains("CASE retention-case"), "the whole case as one entry: " + erasure.asked);
+        assertEquals(ArtifactStatus.DELETED, original.status());
+        assertEquals(ArtifactStatus.DELETED, extracted.status());
+        assertEquals(ArtifactStatus.DELETED, ocr.status());
+        assertTrue(storage.deleted.containsAll(List.of(
+                ArtifactStorageReference.local("a5/original.pdf"),
+                ArtifactStorageReference.local("a5/extracted.txt"),
+                ArtifactStorageReference.local("a5/ocr.txt"))), "every stored file is deleted: " + storage.deleted);
+        assertTrue(audit.records.stream().anyMatch(r -> r.action() == com.securedoc.platform.domain.audit.AuditAction.ORIGINAL_ARTIFACT_PURGED
+                && r.outcome() == com.securedoc.platform.domain.audit.AuditOutcome.SUCCESS));
+    }
+
     private static Artifact availableArtifact(TenantId tenantId, DocumentId documentId,
                                               ArtifactType type, String path) {
         Artifact artifact = Artifact.create(tenantId, documentId, type, MimeType.pdf(), 64, Checksum.sha256(path));
@@ -355,21 +493,98 @@ class PackageLifecycleDashboardRetentionTest {
         return artifact;
     }
 
+    /**
+     * Task 0115 (owner 2026-11-28): a case waiting to deliver after a failure (its export keeps failing) is stopped and its
+     * files deleted 7 days after the first failure; before that nothing is deleted, and the case record says why.
+     */
+    @Test
+    void aCaseNotDeliveredIsNeverDeletedAutomaticallyEvenAfterSevenDays() {
+        TenantId tenantId = TenantId.generate();
+        ActorId actorId = ActorId.generate();
+        DocumentPackage pkg = DocumentPackage.create(tenantId, PackageType.MANUAL_UPLOAD, actorId, PackageMetadata.empty());
+        Document document = Document.create(tenantId, pkg.id(), FileName.of("waiting.pdf"), MimeType.pdf(), 64,
+                Checksum.sha256("waiting-document"), DocumentType.PDF);
+        pkg.addDocument(document);
+        pkg.submit();
+        pkg.startProcessing();
+        pkg.completeSuccessfully(); // processed; its delivery keeps failing (it waits for IT)
+
+        MutablePackageRepository packages = new MutablePackageRepository(pkg);
+        MutableDocumentRepository documents = new MutableDocumentRepository(document);
+        MutableLifecycleRepository lifecycles = new MutableLifecycleRepository();
+        MutableArtifactRepository artifacts = new MutableArtifactRepository();
+        Artifact original = availableArtifact(tenantId, document.id(), ArtifactType.ORIGINAL, "waiting-original.pdf");
+        artifacts.values.add(original);
+        CapturingAudit audit = new CapturingAudit();
+        PackageLifecycleService service = new PackageLifecycleService(
+                new FixedPolicyRepository(tenantId, 24), lifecycles, new CapturingExportRepository(), packages,
+                new CapturingVisibility(), documents, artifacts,
+                new com.securedoc.platform.application.port.out.DirectErasure(artifacts, new CapturingStorage()),
+                new AuditService(audit));
+        Instant failedAt = Instant.parse("2026-11-20T08:00:00Z");
+
+        for (int days : new int[] {1, 7, 8, 30, 365}) {
+            var sweep = service.execute(new PurgeDueRetentionCommand(failedAt.plus(Duration.ofDays(days)), 100, actorId,
+                    CorrelationId.generate()));
+            assertEquals(0, sweep.packagesFullyPurged(), "not deleted after " + days + " days");
+        }
+        assertEquals(PackageStatus.COMPLETED, pkg.status(), "not stopped either");
+        assertEquals(ArtifactStatus.AVAILABLE, original.status());
+        assertNull(service.execute(pkg.id(), tenantId).filesDeleted());
+        assertTrue(audit.records.stream().noneMatch(r -> r.action() == com.securedoc.platform.domain.audit.AuditAction.UNDELIVERED_CASE_STOPPED
+                || r.action() == com.securedoc.platform.domain.audit.AuditAction.PACKAGE_PURGED));
+    }
+
+    @Test
+    void aDeliveredCaseSaysDeliveredFilesDeletedAfterItsKeepPeriod() {
+        TenantId tenantId = TenantId.generate();
+        ActorId actorId = ActorId.generate();
+        DocumentPackage pkg = DocumentPackage.create(tenantId, PackageType.MANUAL_UPLOAD, actorId, PackageMetadata.empty());
+        Document delivered = Document.create(tenantId, pkg.id(), FileName.of("delivered.pdf"), MimeType.pdf(), 64,
+                Checksum.sha256("delivered-document"), DocumentType.PDF);
+        pkg.addDocument(delivered);
+        pkg.submit();
+        pkg.startProcessing();
+        pkg.completeSuccessfully();
+        MutableLifecycleRepository lifecycles = new MutableLifecycleRepository();
+        PackageLifecycleService service = new PackageLifecycleService(
+                new FixedPolicyRepository(tenantId, 168), lifecycles, new CapturingExportRepository(),
+                new MutablePackageRepository(pkg), new CapturingVisibility(), new EmptyDocumentRepository(),
+                new MutableArtifactRepository(),
+                new com.securedoc.platform.application.port.out.DirectErasure(new MutableArtifactRepository(), new CapturingStorage()),
+                new AuditService(new CapturingAudit()));
+        service.recordSuccessfulExport(pkg.id(), tenantId, 1, "LOCAL_FOLDER",
+                List.of(new PackageExportRecord.ExportedDocument(delivered.id(), "delivered.pdf", 64,
+                        Checksum.sha256("exported"), "local/delivered.pdf")), CorrelationId.generate());
+        Instant deleteAt = lifecycles.lifecycle.orElseThrow().originalDeleteAt().orElseThrow();
+        assertEquals(Duration.ofDays(7), Duration.between(lifecycles.lifecycle.orElseThrow().lastExportedAt().orElseThrow(), deleteAt));
+
+        service.execute(new PurgeDueRetentionCommand(deleteAt, 100, actorId, CorrelationId.generate()));
+        var summary = service.execute(pkg.id(), tenantId);
+        assertEquals("DELIVERED", summary.filesDeleted());
+        assertEquals("KEEP_PERIOD_ENDED", summary.filesDeletedReason());
+    }
+
     private static final class FixedPolicyRepository implements TenantLifecyclePolicyRepository {
         private final TenantId tenantId;
         private final int originalRetentionHours;
+        private final int redactedCacheHours;
 
         private FixedPolicyRepository(TenantId tenantId, int originalRetentionHours) {
+            this(tenantId, originalRetentionHours, TenantLifecyclePolicy.DEFAULT_REDACTED_CACHE_HOURS);
+        }
+
+        private FixedPolicyRepository(TenantId tenantId, int originalRetentionHours, int redactedCacheHours) {
             this.tenantId = tenantId;
             this.originalRetentionHours = originalRetentionHours;
+            this.redactedCacheHours = redactedCacheHours;
         }
 
         @Override
         public Optional<TenantLifecyclePolicy> findByTenantId(TenantId requestedTenantId) {
             return requestedTenantId.equals(tenantId)
                     ? Optional.of(new TenantLifecyclePolicy(
-                    tenantId, originalRetentionHours,
-                    TenantLifecyclePolicy.DEFAULT_REDACTED_CACHE_HOURS,
+                    tenantId, originalRetentionHours, redactedCacheHours,
                     TenantLifecyclePolicy.DEFAULT_NEVER_EXPORTED_HOLD_HOURS,
                     false, Instant.now()))
                     : Optional.empty();
@@ -417,7 +632,6 @@ class PackageLifecycleDashboardRetentionTest {
             return pkg.id().equals(id) && pkg.tenantId().equals(tenantId) ? Optional.of(pkg) : Optional.empty();
         }
         @Override public List<DocumentPackage> findByTenantId(TenantId tenantId, int offset, int limit) { return List.of(pkg); }
-        @Override public long countByTenantId(TenantId tenantId) { return 1; }
         @Override public Optional<DocumentPackage> findByTenantIdAndIntakeFingerprint(TenantId tenantId, String fingerprint) { return Optional.empty(); }
         @Override public List<DocumentPackage> findByStatus(PackageStatus status, int limit) { return pkg.status() == status ? List.of(pkg) : List.of(); }
     }

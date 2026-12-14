@@ -16,6 +16,8 @@ import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
 
 /**
  * Local/demo PDF text extraction using Apache PDFBox.
@@ -26,7 +28,7 @@ import java.util.List;
  * <ul>
  *   <li>Only extracts embedded/digital text (not scanned images)</li>
  *   <li>If a PDF has no embedded text, returns empty result with hasEmbeddedText=false</li>
- *   <li>Cloud OCR for scanned documents is deferred to a future unit</li>
+ *   <li>Scanned pages are read by OCR elsewhere ({@code HybridPdfTextExtractionAdapter} with Tesseract), not here</li>
  * </ul>
  *
  * <p>PDFBox types are NOT exposed outside this class.
@@ -37,6 +39,20 @@ public class PdfBoxTextExtractionAdapter implements TextExtractionPort {
 
     private static final Logger log = LoggerFactory.getLogger(PdfBoxTextExtractionAdapter.class);
 
+    /** Task 0300: turned text (a margin note at 90°) is read again as words and added to the page (switch). */
+    private boolean turnedText = true;
+
+    @org.springframework.beans.factory.annotation.Value(com.securedoc.platform.application.settings.DetectionSettings.TURNED_TEXT_VALUE)
+    void setTurnedText(boolean enabled) {
+        this.turnedText = enabled;
+    }
+
+    /** Task 0300: the same reader with turned text read as words, or not. */
+    public PdfBoxTextExtractionAdapter withTurnedText(boolean enabled) {
+        this.turnedText = enabled;
+        return this;
+    }
+
     @Override
     public TextExtractionOutput extract(InputStream content, String mimeType) {
         if (!"application/pdf".equals(mimeType)) {
@@ -44,10 +60,25 @@ public class PdfBoxTextExtractionAdapter implements TextExtractionPort {
             return new TextExtractionOutput(List.of(), 0, false);
         }
 
-        try (PdfBoxTempFileSupport.StagedPdf staged = PdfBoxTempFileSupport.stage(content, "lexavault-native-text-")) {
-            return extractDocument(staged.document());
+        try (PdfBoxTempFileSupport.StagedPdf staged = stageForProcessing(content, "lexavault-native-text-")) {
+            refuseUnreadableForm(staged.document());
+            TextExtractionOutput pages = extractDocument(staged.document());
+            return withFields(staged.document(), pages);
         } catch (IOException e) {
             throw new UncheckedIOException("Failed to extract text from PDF", e);
+        }
+    }
+
+    /**
+     * Task 0026 (#113): stages the PDF for processing; a PDF that can't be opened is {@code LV-PRC-001}
+     * ({@link PdfUnreadableException}). Shared with the hybrid adapter.
+     */
+    static PdfBoxTempFileSupport.StagedPdf stageForProcessing(InputStream content, String prefix) {
+        try {
+            return PdfBoxTempFileSupport.stage(content, prefix);
+        } catch (IOException e) {
+            throw com.securedoc.platform.infrastructure.pdf.PdfUnreadableException.forStageFailure(e,
+                    "Failed to extract text from PDF");
         }
     }
 
@@ -63,24 +94,9 @@ public class PdfBoxTextExtractionAdapter implements TextExtractionPort {
         long totalChars = 0;
 
         for (int i = 1; i <= pageCount; i++) {
-            PDPage pdPage = document.getPage(i - 1);
-            PDRectangle mediaBox = pdPage.getMediaBox();
-            float pageWidth = mediaBox.getWidth();
-            float pageHeight = mediaBox.getHeight();
-
-            PositionCapturingStripper stripper = new PositionCapturingStripper(pageWidth, pageHeight);
-            stripper.setStartPage(i);
-            stripper.setEndPage(i);
-            stripper.getText(document);
-
-            String pageText = stripper.getCapturedText();
-            pages.add(new PageText(
-                    i,
-                    Math.round(pageWidth),
-                    Math.round(pageHeight),
-                    pageText,
-                    stripper.getSpans()));
-            totalChars += pageText.length();
+            PageText page = extractPage(document, i);
+            pages.add(page);
+            totalChars += page.text().length();
         }
 
         boolean hasEmbeddedText = totalChars > 0;
@@ -88,6 +104,103 @@ public class PdfBoxTextExtractionAdapter implements TextExtractionPort {
             log.info("PDF has no extractable embedded text ({} pages). OCR provider required for scanned documents.", pageCount);
         }
         return new TextExtractionOutput(pages, totalChars, hasEmbeddedText);
+    }
+
+    /** Task 0047: only the given pages, each exactly as {@link #extract} gives it. */
+    @Override
+    public TextExtractionOutput extractPages(InputStream content, String mimeType, Set<Integer> pageNumbers) {
+        if (!"application/pdf".equals(mimeType)) {
+            return extract(content, mimeType);
+        }
+        try (PdfBoxTempFileSupport.StagedPdf staged = stageForProcessing(content, "lexavault-native-text-")) {
+            PDDocument document = staged.document();
+            refuseUnreadableForm(document);
+            List<PageText> pages = new ArrayList<>();
+            long totalChars = 0;
+            for (int i : new TreeSet<>(pageNumbers)) {
+                if (i < 1 || i > document.getNumberOfPages()) continue;
+                PageText page = extractPage(document, i);
+                pages.add(page);
+                totalChars += page.text().length();
+            }
+            return withFields(document, new TextExtractionOutput(pages, totalChars, totalChars > 0));
+        } catch (IOException e) {
+            throw new UncheckedIOException("Failed to extract text from PDF", e);
+        }
+    }
+
+    /** Task 0053: the same pages with their form fields' text (the routing to OCR looks at the page's own text only). */
+    private static TextExtractionOutput withFields(PDDocument document, TextExtractionOutput output) throws IOException {
+        List<PageText> pages = new ArrayList<>(output.pages().size());
+        long totalChars = 0;
+        for (PageText page : output.pages()) {
+            PageText withFields = PdfFormFieldText.with(document, document.getPage(page.pageNumber() - 1), page);
+            pages.add(withFields);
+            totalChars += withFields.text().length();
+        }
+        return new TextExtractionOutput(pages, totalChars, totalChars > 0, output.usedOcr());
+    }
+
+    /**
+     * Task 0053: a form that exists only as XFA (made by the viewer, not drawn on the pages) can't be read here: the
+     * document stops with LV-PRC-010. A form that has both XFA and ordinary fields is read by its fields; its XFA part
+     * is not shown on a page and never reaches the output.
+     */
+    static void refuseUnreadableForm(PDDocument document) {
+        var catalog = document.getDocumentCatalog();
+        var form = catalog.getAcroForm(null);
+        if (form == null || form.getXFA() == null) return;
+        boolean shownField = false;
+        for (PDPage page : document.getPages()) {
+            try {
+                shownField |= page.getAnnotations().stream().anyMatch(
+                        org.apache.pdfbox.pdmodel.interactive.annotation.PDAnnotationWidget.class::isInstance);
+            } catch (IOException unreadable) {
+                throw new com.securedoc.platform.infrastructure.pdf.PdfFormUnreadableException();
+            }
+        }
+        boolean madeByTheViewer = catalog.getCOSObject().getBoolean(
+                org.apache.pdfbox.cos.COSName.getPDFName("NeedsRendering"), false);
+        if (madeByTheViewer || !shownField) {
+            throw new com.securedoc.platform.infrastructure.pdf.PdfFormUnreadableException();
+        }
+    }
+
+    /** One page's embedded text and spans (1-based page number); package-private reuse for the hybrid adapter. */
+    PageText extractPage(PDDocument document, int i) throws IOException {
+        PDPage pdPage = document.getPage(i - 1);
+        PDRectangle mediaBox = pdPage.getMediaBox();
+        float pageWidth = mediaBox.getWidth();
+        float pageHeight = mediaBox.getHeight();
+
+        // Task 0324 part 2: with turned text on, the turned glyphs are read once, by TurnedText, as lines; the ordinary
+        // reading (one or two characters a line, or pieces at 270°) leaves them out, so no unlabelled copy of a value stays.
+        PositionCapturingStripper stripper = new PositionCapturingStripper(pageWidth, pageHeight, turnedText);
+        stripper.setStartPage(i);
+        stripper.setEndPage(i);
+        stripper.getText(document);
+
+        String pageText = stripper.getCapturedText();
+        List<TextSpan> spans = stripper.getSpans();
+        if (turnedText) {
+            // Task 0300: the turned lines after the page's own text, each character with its box where it is printed.
+            TurnedText.Lines turned = TurnedText.read(document, i);
+            if (!turned.isEmpty()) {
+                int base = pageText.length() + 1;
+                pageText = pageText + "\n" + turned.text();
+                spans = new ArrayList<>(spans);
+                for (TextSpan span : turned.spans()) {
+                    spans.add(new TextSpan(base + span.startOffset(), base + span.endOffset(), span.left(), span.top(),
+                            span.width(), span.height()));
+                }
+            }
+        }
+        return new PageText(
+                i,
+                Math.round(pageWidth),
+                Math.round(pageHeight),
+                pageText,
+                spans);
     }
 
     /**
@@ -102,9 +215,26 @@ public class PdfBoxTextExtractionAdapter implements TextExtractionPort {
         private final List<TextSpan> spans = new ArrayList<>();
         private final StringBuilder captured = new StringBuilder();
 
-        PositionCapturingStripper(float pageWidth, float pageHeight) throws IOException {
+        private final boolean leaveTurned;
+        private int pageTurn;
+
+        PositionCapturingStripper(float pageWidth, float pageHeight, boolean leaveTurned) throws IOException {
             this.pageWidth = pageWidth;
             this.pageHeight = pageHeight;
+            this.leaveTurned = leaveTurned;
+        }
+
+        @Override
+        protected void startPage(org.apache.pdfbox.pdmodel.PDPage page) throws IOException {
+            pageTurn = page.getRotation();
+            super.startPage(page);
+        }
+
+        @Override
+        protected void processTextPosition(TextPosition text) {
+            // Task 0324 part 2: a turned glyph is TurnedText's (read there as a line, its box where it is printed).
+            if (leaveTurned && TurnedText.turned(text, pageTurn)) return;
+            super.processTextPosition(text);
         }
 
         @Override

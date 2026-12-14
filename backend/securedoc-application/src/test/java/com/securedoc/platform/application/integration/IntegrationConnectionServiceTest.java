@@ -27,7 +27,26 @@ class IntegrationConnectionServiceTest {
     private final List<AuditRecord> audits = new ArrayList<>();
     private final AuditPort auditPort = audits::add;
     private final IntegrationConnectionService service = new IntegrationConnectionService(repository,
-            new AuditService(auditPort), Clock.fixed(Instant.parse("2026-09-02T20:00:00Z"), ZoneOffset.UTC));
+            new AuditService(auditPort), Clock.fixed(Instant.parse("2026-09-02T20:00:00Z"), ZoneOffset.UTC))
+            // Hardening: secret references limited to approved names; this test's own approved name (the app's rule is
+            // tested in securedoc-api).
+            .withSecretReferences((entity, reference) -> {
+                if (!reference.equals("vault://tenant-a/title-secret")) throw new IllegalArgumentException("refused");
+            });
+
+    /** Hardening: secret references limited to approved names. */
+    @Test
+    void aSecretNameTheRuleRefusesIsNotSavedAndTheErrorNamesOnlyTheField() {
+        var refused = assertThrows(ValidationException.class, () -> service.create(tenantA, actor, correlation,
+                new IntegrationConnectionService.ConnectionInput("Title API", null, IntegrationPurpose.DERIVED_DOCUMENT_DELIVERY,
+                        IntegrationDirection.OUTBOUND, IntegrationProviderType.HTTP_API, IntegrationAuthenticationType.JWT, null,
+                        "https://title.example.test", null, "sys:user.home", false, 60, 2, 24, 50, 262144000L, 500,
+                        IntegrationAcknowledgementMode.DESTINATION_RECEIPT, true)));
+        assertEquals(com.securedoc.platform.domain.error.LvErrorCode.CFG_003, refused.lvCode());
+        assertEquals(com.securedoc.platform.application.port.out.SecretReferenceRule.REFUSED, refused.getMessage());
+        assertTrue(repository.findByTenantId(tenantA).isEmpty());
+        assertTrue(audits.isEmpty());
+    }
 
     @Test
     void tenantScopeIsAppliedToListAndGet() {
@@ -35,6 +54,21 @@ class IntegrationConnectionServiceTest {
         service.create(tenantB, actor, correlation, input("Source B"));
         assertEquals(List.of(a), service.list(tenantA));
         assertThrows(NotFoundException.class, () -> service.get(tenantB, a.id()));
+    }
+
+    /** Task 0058: a daily schedule without a zone is taken only for an entity that has one; nothing is guessed. */
+    @Test
+    void aDailyScheduleWithoutAZoneNeedsAnEntityThatHasOne() {
+        var daily = new IntegrationConnectionService.ConnectionInput("Daily source", null, IntegrationPurpose.INGESTION_SOURCE,
+                IntegrationDirection.OUTBOUND, IntegrationProviderType.HTTP_API, IntegrationAuthenticationType.NONE, null,
+                "https://source.example.test", null, null, false, 60, 2, 24, 50, 262144000L, 500,
+                com.securedoc.platform.domain.integration.IntegrationPollingScheduleType.DAILY, null, java.time.LocalTime.of(1, 0), " ", 100,
+                IntegrationAcknowledgementMode.SOURCE_PICKUP_ACK, true);
+        var refused = assertThrows(ValidationException.class, () -> service.create(tenantA, actor, correlation, daily));
+        assertEquals("Daily polling requires a time zone", refused.getMessage());
+        service.withEntityTimeZones(entity -> entity.equals(tenantA) ? java.util.Optional.of(java.time.ZoneId.of("Europe/London")) : java.util.Optional.empty());
+        assertNull(service.create(tenantA, actor, correlation, daily).pollingTimeZone(), "it follows the entity's, also when that changes");
+        assertThrows(ValidationException.class, () -> service.create(tenantB, actor, correlation, daily));
     }
 
     @Test
@@ -49,12 +83,12 @@ class IntegrationConnectionServiceTest {
         var created = service.create(tenantA, actor, correlation, new IntegrationConnectionService.ConnectionInput(
                 "Title API", null, IntegrationPurpose.DERIVED_DOCUMENT_DELIVERY, IntegrationDirection.OUTBOUND,
                 IntegrationProviderType.HTTP_API, IntegrationAuthenticationType.JWT, null, "https://title.example.test", null,
-                "vault://tenant-a/title-secret", false, 60, 2, 24, 100, 262144000L, 2000,
+                "vault://tenant-a/title-secret", false, 60, 2, 24, 50, 262144000L, 500,
                 IntegrationAcknowledgementMode.DESTINATION_RECEIPT, true));
         var updated = service.update(tenantA, created.id(), actor, correlation,
                 new IntegrationConnectionService.ConnectionInput("Title API", "Updated", IntegrationPurpose.DERIVED_DOCUMENT_DELIVERY,
                         IntegrationDirection.OUTBOUND, IntegrationProviderType.HTTP_API, IntegrationAuthenticationType.JWT, null,
-                        "https://title2.example.test", null, null, true, 90, 3, 24, 100, 262144000L, 2000,
+                        "https://title2.example.test", null, null, true, 90, 3, 24, 50, 262144000L, 500,
                         IntegrationAcknowledgementMode.DESTINATION_RECEIPT, false));
         service.setEnabled(tenantA, updated.id(), false, actor, correlation);
 
@@ -64,10 +98,103 @@ class IntegrationConnectionServiceTest {
         assertTrue(audits.stream().allMatch(a -> a.detail() == null || !a.detail().contains("vault://")));
     }
 
+    /** Task 0039: more than a case holds is refused on save, create or update, as LV-CFG-001 with the reason. */
+    @Test
+    void sourceLimitsAboveTheCaseLimitsAreRefusedAsLvCfg001() {
+        ValidationException pages = assertThrows(ValidationException.class,
+                () -> service.create(tenantA, actor, correlation, input("Too many pages", 50, 501)));
+        assertEquals(com.securedoc.platform.domain.error.LvErrorCode.CFG_001, pages.lvCode());
+        assertEquals("Maximum PDF pages must be between 1 and 500: a case takes files of up to 500 pages", pages.getMessage());
+        ValidationException files = assertThrows(ValidationException.class,
+                () -> service.create(tenantA, actor, correlation, input("Too many files", 1000, 500)));
+        assertEquals(com.securedoc.platform.domain.error.LvErrorCode.CFG_001, files.lvCode());
+        assertEquals("Maximum documents per intake must be between 1 and 50: a case holds up to 50 files", files.getMessage());
+
+        var saved = service.create(tenantA, actor, correlation, input("At the limit", 50, 500));
+        ValidationException update = assertThrows(ValidationException.class,
+                () -> service.update(tenantA, saved.id(), actor, correlation, input("At the limit", 50, 2000)));
+        assertEquals(com.securedoc.platform.domain.error.LvErrorCode.CFG_001, update.lvCode());
+        assertEquals(500, service.get(tenantA, saved.id()).maxPdfPages(), "nothing changed");
+        // The draft test goes through the same checks, so a draft over the limit is refused too.
+        assertThrows(ValidationException.class, () -> service.draft(tenantA, null, input("Draft", 51, 500)));
+    }
+
+    /** Hardening: outbound addresses limited, checked on save; an internal host only by name in the allowed hosts. */
+    @Test
+    void anInternalOrPlainHttpAddressIsSavedOnlyWithItsHostNameAllowed() {
+        for (String address : List.of("http://169.254.169.254/latest", "http://localhost:8080", "https://127.0.0.1",
+                "http://source.example.test")) {
+            var refused = assertThrows(ValidationException.class,
+                    () -> service.create(tenantA, actor, correlation, polling("Source", address, null)), address);
+            assertEquals(com.securedoc.platform.domain.error.LvErrorCode.CFG_003, refused.lvCode());
+            assertTrue(refused.getMessage().startsWith("endpoint: "), refused.getMessage());
+            assertFalse(refused.getMessage().contains("169.254") || refused.getMessage().contains("localhost"),
+                    "the message names the field, not the address");
+        }
+        assertTrue(repository.findByTenantId(tenantA).isEmpty());
+
+        // Task 0145: a listed host still needs https, unless IT wrote it as http://host.
+        assertThrows(ValidationException.class, () -> service.create(tenantA, actor, correlation,
+                polling("Source", "http://localhost:8080", Set.of(" LocalHost "))), "listed, but plain http not allowed");
+        var allowed = service.create(tenantA, actor, correlation,
+                polling("Source", "http://localhost:8080", Set.of(" HTTP://LocalHost ")));
+        assertEquals(Set.of("http://localhost"), allowed.allowedHosts());
+        assertEquals(Set.of("http://localhost"), service.update(tenantA, allowed.id(), actor, correlation,
+                polling("Source", "http://localhost:9090", null)).allowedHosts(), "null keeps the stored hosts");
+        assertThrows(ValidationException.class, () -> service.update(tenantA, allowed.id(), actor, correlation,
+                polling("Source", "http://localhost:9090", Set.of())), "emptied: refused again");
+
+        for (Set<String> bad : List.of(Set.of("127.0.0.1"), Set.of("http://127.0.0.1"), Set.of("https://host"), Set.of("host:80"), Set.of("http://host/x"))) {
+            var refused = assertThrows(ValidationException.class,
+                    () -> service.create(tenantA, actor, correlation, polling("Other", "https://example.test", bad)));
+            assertTrue(refused.getMessage().startsWith("allowedHosts: "), refused.getMessage());
+        }
+    }
+
+    /** Task 0309: a polling source signing in with OAuth 2.0 is switched on only with its token address and client ID. */
+    @Test
+    void aPollingSourceWithOAuth2IsSwitchedOnOnlyWithItsTokenSettings() {
+        var refused = assertThrows(ValidationException.class,
+                () -> service.create(tenantA, actor, correlation, oauthPolling("OAuth source", true, null)));
+        assertEquals(com.securedoc.platform.domain.error.LvErrorCode.CFG_003, refused.lvCode());
+        assertTrue(repository.findByTenantId(tenantA).isEmpty());
+
+        var token = new com.securedoc.platform.domain.integration.DestinationSettings(null, null, null,
+                "https://login.example.test/token", "lexavault", "pickups.read", null, false, false,
+                Map.of(), List.of(), null, List.of(), Map.of());
+        var saved = service.create(tenantA, actor, correlation, oauthPolling("OAuth source", true, token));
+        assertEquals("https://login.example.test/token", saved.destination().tokenAddress());
+        assertTrue(saved.enabled());
+        // A draft may wait for its settings.
+        assertDoesNotThrow(() -> service.create(tenantA, actor, correlation, oauthPolling("OAuth draft", false, null)));
+    }
+
+    private IntegrationConnectionService.ConnectionInput oauthPolling(String name, boolean enabled,
+                                                                      com.securedoc.platform.domain.integration.DestinationSettings token) {
+        return new IntegrationConnectionService.ConnectionInput(name, null, IntegrationPurpose.INGESTION_SOURCE,
+                IntegrationDirection.OUTBOUND, IntegrationProviderType.HTTP_API,
+                IntegrationAuthenticationType.OAUTH2_CLIENT_CREDENTIALS, null,
+                "https://source.example.test", null, "vault://tenant-a/title-secret", false, 60, 2, 24, 50, 262144000L, 500,
+                com.securedoc.platform.domain.integration.IntegrationPollingScheduleType.INTERVAL, 15, null, null, 100,
+                IntegrationAcknowledgementMode.SOURCE_PICKUP_ACK, enabled, token, null);
+    }
+
+    private IntegrationConnectionService.ConnectionInput polling(String name, String endpoint, Set<String> allowedHosts) {
+        return new IntegrationConnectionService.ConnectionInput(name, null, IntegrationPurpose.INGESTION_SOURCE,
+                IntegrationDirection.OUTBOUND, IntegrationProviderType.HTTP_API, IntegrationAuthenticationType.NONE, null,
+                endpoint, null, null, false, 60, 2, 24, 50, 262144000L, 500,
+                com.securedoc.platform.domain.integration.IntegrationPollingScheduleType.INTERVAL, 15, null, null, 100,
+                IntegrationAcknowledgementMode.SOURCE_PICKUP_ACK, false, null, allowedHosts);
+    }
+
     private IntegrationConnectionService.ConnectionInput input(String name) {
+        return input(name, 50, 500);
+    }
+
+    private IntegrationConnectionService.ConnectionInput input(String name, int files, int pages) {
         return new IntegrationConnectionService.ConnectionInput(name, null, IntegrationPurpose.INGESTION_SOURCE,
                 IntegrationDirection.INBOUND, IntegrationProviderType.PUSH_API, IntegrationAuthenticationType.NONE,
-                null, null, null, null, false, 60, 2, 24, 100, 262144000L, 2000,
+                null, null, null, null, false, 60, 2, 24, files, 262144000L, pages,
                 IntegrationAcknowledgementMode.NONE, false);
     }
 

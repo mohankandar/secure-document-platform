@@ -11,7 +11,9 @@ public class DeliverySubmissionDocumentEntity {
     @Column(name="submission_id", nullable=false) private UUID submissionId;
     @Column(name="tenant_id", nullable=false) private UUID tenantId;
     @Column(name="package_id", nullable=false) private UUID packageId;
-    @Column(name="document_id", nullable=false) private UUID documentId;
+    /** Null in a SPLITS submission (task 0312), whose rows name derived_delivery_id instead. */
+    @Column(name="document_id") private UUID documentId;
+    @Column(name="derived_delivery_id") private UUID derivedDeliveryId;
     @Column(name="source_document_id", nullable=false, length=120) private String sourceDocumentId;
     @Column(name="file_name", nullable=false, length=512) private String fileName;
     @Column(name="size_bytes", nullable=false) private long sizeBytes;
@@ -26,6 +28,7 @@ public class DeliverySubmissionDocumentEntity {
     public UUID getTenantId(){return tenantId;} public void setTenantId(UUID v){tenantId=v;}
     public UUID getPackageId(){return packageId;} public void setPackageId(UUID v){packageId=v;}
     public UUID getDocumentId(){return documentId;} public void setDocumentId(UUID v){documentId=v;}
+    public UUID getDerivedDeliveryId(){return derivedDeliveryId;} public void setDerivedDeliveryId(UUID v){derivedDeliveryId=v;}
     public String getSourceDocumentId(){return sourceDocumentId;} public void setSourceDocumentId(String v){sourceDocumentId=v;}
     public String getFileName(){return fileName;} public void setFileName(String v){fileName=v;}
     public long getSizeBytes(){return sizeBytes;} public void setSizeBytes(long v){sizeBytes=v;}

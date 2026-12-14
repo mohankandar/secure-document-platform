@@ -26,7 +26,7 @@ Common concerns include:
 - configuration version for historical audit;
 - intake limits where applicable.
 
-`TENANT_IT_ADMIN` / `PLATFORM_OPERATIONS_ADMIN` own technical connection configuration. Business administrators may reference named destinations from business routing rules but do not manage credentials or transport details.
+`TENANT_IT_ADMIN` owns connections and the rules of "Sending by barcode" (Admin › Integrations). Business Admin and Platform Operations have neither (checked 2026-11-25, task 0095).
 
 Environment-specific endpoint/credential bindings must not silently fall back across profiles. Disabling a connection must preserve queued/pending work. Connectivity tests must not send real customer documents.
 
@@ -134,7 +134,7 @@ LexaVault must not scan the entire page for routing markers and must not use AI 
 
 A source document may produce multiple derived PDFs for different marker groups/destinations. The full master SDV export is independent (Option A): master may be `EXPORTED` after SDV acknowledgement while a derived delivery is still pending/retrying/attention-required.
 
-Business Admin maps marker values to named destinations. Tenant IT Admin configures the destination's technical connection/authentication/health. Initial derived-delivery providers are typed `HTTP_API` and secure `FILE_SHARE`; the provider architecture remains extensible.
+The IT Admin maps marker values to named destinations (Admin › Integrations › Sending by barcode › Rules) and configures the destination's technical connection/authentication/health. Initial derived-delivery providers are typed `HTTP_API` and secure `FILE_SHARE`; the provider architecture remains extensible.
 
 Normal document-workflow users may perform approved normal send/resend actions. Authentication/connection/protocol failures are Technical Attention items handled by technical administrators. Delivery retries resend the already-created redacted derived artifact and never rerun redaction.
 
@@ -155,6 +155,6 @@ The accepted provider path includes:
 - controlled concurrency and localized batch retry;
 - provider timing/token/call-count metrics for repeatable benchmarking.
 
-The V1 LOCAL/demo reference model is `qwen3.5:4b`. On the current RTX 1000 Ada 6 GB demo laptop it remained 100% GPU-resident and passed the controlled 5-page/10-page benchmark with full expected finding coverage, correct page attribution, no false positives in the benchmark set, and zero retries/timeouts. LOCAL defaults use batch size 2, 14,000 max batch characters, 8,192 context tokens, 2,048 max output tokens, parallelism 2 and 30-minute keep-alive.
+The V1 LOCAL/demo reference model was `qwen3.5:4b` (at the time; the shipped default is now `qwen3.5:9b`). On the then-current RTX 1000 Ada 6 GB demo laptop it remained 100% GPU-resident and passed the controlled 5-page/10-page benchmark with full expected finding coverage, correct page attribution, no false positives in the benchmark set, and zero retries/timeouts. LOCAL defaults use batch size 2, 14,000 max batch characters, 8,192 context tokens, 2,048 max output tokens, parallelism 2 and 30-minute keep-alive.
 
 `gemma3:12b` remains an explicitly configurable larger-hardware model; it is never an automatic fallback. Provider/model/inference settings remain profile/deployment configurable and production remains explicit/fail-closed. Any future model change still requires benchmark + accuracy evidence.

@@ -17,6 +17,8 @@ class DeterministicContextPrecisionTest {
         var output = detector.detect(List.of(new PageInput(1,
                 "Servicing Reference Number: 123-45-6789")));
 
+        // Task 0130 (D7, owner 2026-11-29; task 0103 sent it to a person): a business label owns it and no SSN wording
+        // is on its line, so it is not an SSN.
         assertThat(output.entities()).noneMatch(entity -> entity.entityType().equals("SSN"));
     }
 
@@ -31,9 +33,14 @@ class DeterministicContextPrecisionTest {
     @Test
     void clearlyLabeledSyntheticSsnIsProtectedEvenWhenNumberIsNonAssignable() {
         var output = detector.detect(List.of(new PageInput(1,
-                "Applicant: Jordan Avery  Social Security Number: 987-65-4321")));
+                "Applicant: Jordan Avery  Social Security Number: 666-65-4321")));
 
         assertThat(output.entities()).anyMatch(entity -> entity.entityType().equals("SSN"));
+        // Task 0188 (owner 3 Dec 15:25): a 9xx value is an ITIN, never an SSN, even under an SSN label.
+        var itin = detector.detect(List.of(new PageInput(1,
+                "Applicant: Jordan Avery  Social Security Number: 987-65-4321")));
+        assertThat(itin.entities()).noneMatch(entity -> entity.entityType().equals("SSN"));
+        assertThat(itin.entities()).anyMatch(entity -> entity.entityType().equals("ITIN"));
     }
 
     @Test
@@ -42,6 +49,7 @@ class DeterministicContextPrecisionTest {
                 "Form Reference: 123-45-6789. This is a synthetic document reference in this notice, "
                         + "not a Social Security Number.")));
 
+        // Task 0130 (D7: the owner's precision page): the business label owns it; the SSN wording is not on its line.
         assertThat(output.entities()).noneMatch(entity -> entity.entityType().equals("SSN"));
     }
 
@@ -50,7 +58,9 @@ class DeterministicContextPrecisionTest {
         var output = detector.detect(List.of(new PageInput(1,
                 "Contract Number: 4111111111111111")));
 
-        assertThat(output.entities()).noneMatch(entity -> entity.entityType().equals("CREDIT_CARD_NUMBER"));
+        // Task 0103 (was: not found): a valid card number the document names otherwise goes to a person.
+        assertThat(output.entities()).filteredOn(entity -> entity.entityType().equals("CREDIT_CARD_NUMBER"))
+                .allMatch(entity -> entity.confidence() < 0.80).isNotEmpty();
     }
 
     @Test

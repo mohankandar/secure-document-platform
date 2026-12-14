@@ -1,0 +1,12 @@
+{
+  "nginx": {
+    "exe": "C:\\nginx\\nginx.exe",
+    "prefix": "C:\\nginx",
+    "conf": "C:\\nginx\\conf\\conf.d\\nginx-lexavault.conf"
+  },
+  "servers": [
+    { "name": "api-1", "address": "127.0.0.1:8081", "service": "LexaVault1", "jar": "C:\\LexaVault\\api-1\\lexavault.jar" },
+    { "name": "api-2", "address": "127.0.0.1:8082", "service": "LexaVault2", "jar": "C:\\LexaVault\\api-2\\lexavault.jar" },
+    { "name": "api-3", "address": "127.0.0.1:8083", "service": "LexaVault3", "jar": "C:\\LexaVault\\api-3\\lexavault.jar" }
+  ]
+}

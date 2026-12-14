@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.27.xsd">
+
+    <!--
+        Task 0316 (LV-077, owner 9 Dec 2026 15:47, schema change approved, expand only): one Review stop per case. Before a
+        case's first stop for a person, the final check reads its picture pages on a trial file; a page it read clean is
+        stored here with a fingerprint of its page image. After the review, a page with no burned box whose finished image
+        has the same fingerprint counts as checked and is not read again (so it cannot stop the case a second time).
+        Every page with a burned box is read again, and a page with no row here is read again (fail closed). Page numbers
+        and image fingerprints only, never page text or a value. Erased with the case's files.
+
+        Included right after 109 in the master changelog, not at its end, so the roll-back tests that count change sets
+        from the end need no new count. Number 116 posted in QUEUE-A (9 Dec 15:48): 113 to 115 are other tasks'.
+    -->
+    <changeSet id="116-01-before-review-page-readings" author="lexavault" labels="expand">
+        <createTable tableName="before_review_page_readings"
+                     remarks="Pages the final check read clean before a case's first Review stop, on the trial file, with a fingerprint of the page image (task 0316, LV-077). After the review a page with no burned box and the same image is not read again. Page numbers and fingerprints only; erased with the case's files.">
+            <column name="document_id" type="UUID" remarks="The document the page belongs to.">
+                <constraints nullable="false" foreignKeyName="fk_before_review_page_readings_document"
+                             referencedTableName="documents" referencedColumnNames="id" deleteCascade="true"/>
+            </column>
+            <column name="tenant_id" type="UUID" remarks="The entity (tenant) the document belongs to.">
+                <constraints nullable="false"/>
+            </column>
+            <column name="page_number" type="INT" remarks="The page, counted from 1.">
+                <constraints nullable="false"/>
+            </column>
+            <column name="image_fingerprint" type="VARCHAR(100)"
+                    remarks="SHA-256 of the page image the final check read clean on the trial file (hex); not the page text and no value.">
+                <constraints nullable="false"/>
+            </column>
+            <column name="read_at" type="TIMESTAMP WITH TIME ZONE" remarks="When the page was read clean.">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addPrimaryKey tableName="before_review_page_readings" columnNames="document_id, page_number"
+                       constraintName="pk_before_review_page_readings"/>
+        <rollback>
+            <dropTable tableName="before_review_page_readings"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

@@ -29,4 +29,9 @@ public class ResilientOcrAdapter implements OcrPort {
     public OcrPageOutput recognize(OcrPageInput input) {
         return delegate.recognize(input);
     }
+
+    @Override
+    public OcrPageOutput recognizeWithSparseText(OcrPageInput input) {
+        return delegate.recognizeWithSparseText(input);
+    }
 }

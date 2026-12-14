@@ -1,0 +1,64 @@
+// Task 0235 (design chat 5 Dec 23:18; A's v6e analysis 22:52): how the scorer judges a must-not value (a value that must
+// stay readable). Three changes from B's overnight benchmark:
+//  - look-alike folding: OCR of the delivered page reads a generated VIN's 0 as O, 1 as I or l, 5 as S; a must-not value
+//    is read and placed with those folded (must-not only: a value to cover is never read more loosely, so no leak hides);
+//  - one place per occurrence: two must-not values with the same characters on one page (two signing dates) are judged
+//    each at its own place, in reading order, never both at the first;
+//  - 'reading differs': a value OCR places nowhere on the original page, that no reader reads on the delivered page and
+//    that no finding covers is not "wrongly covered"; it has its own count in the scorecard (never counted as kept).
+import { placeNear } from './review-cost.mjs';
+
+const condense = (s) => String(s ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
+
+/** Letters and digits only, lower case, with OCR's look-alikes made one: o → 0, i and l → 1, s → 5. */
+export function foldLookAlikes(s) {
+  return condense(s).replace(/o/g, '0').replace(/[il]/g, '1').replace(/s/g, '5');
+}
+
+/** The must-not value is in the text, look-alikes folded. Values under 4 letters and digits are never matched so. */
+export function readableFolded(value, text) {
+  const v = foldLookAlikes(value);
+  return v.length >= 4 && foldLookAlikes(text).includes(v);
+}
+
+const overlaps = (a, b) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3];
+
+/**
+ * The places of a value among the page's OCR words ({text, box}, in reading order), each once: the first place, then the
+ * next among the words that place does not touch, and so on. With no place read exactly, the same with look-alikes
+ * folded in both the words and the value.
+ */
+export function placesOf(words, value) {
+  const all = (list, v) => {
+    const out = [];
+    let left = list ?? [];
+    for (let guard = 0; guard < 20 && left.length; guard++) {
+      const p = placeNear(left, v);
+      if (!p) break;
+      out.push(p);
+      left = left.filter((w) => !overlaps(w.box, p));
+    }
+    return out;
+  };
+  const exact = all(words, value);
+  if (exact.length) return exact;
+  const folded = (words ?? []).map((w) => ({ ...w, text: foldLookAlikes(w.text) }));
+  return all(folded, foldLookAlikes(value));
+}
+
+/** The place of the {@code k}-th (0-based) must-not value with these characters on the page, or null. */
+export function placeOfOccurrence(words, value, k) {
+  return placesOf(words, value)[k] ?? null;
+}
+
+/**
+ * The state of one must-not value. {@code there}/{@code still}: read on the original / delivered page; {@code place}: its
+ * place on the original (null: none); {@code coveredThere}: a delivered cover lies over that place; {@code finding}: the
+ * finding at its place (only asked when it has none).
+ */
+export function mustNotState({ there, still, place, coveredThere, finding }) {
+  if (place) return coveredThere ? 'wrongly covered' : 'kept';
+  if (still) return 'kept';
+  if (!there) return 'unknown';
+  return finding ? 'wrongly covered' : 'reading differs';
+}

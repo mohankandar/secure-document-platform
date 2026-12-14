@@ -1,0 +1,141 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.27.xsd">
+
+    <!--
+        Task 0309 (owner 9 Dec 2026 21:28, R2 (a); design chat 16:05 Q5): client certificates (mutual TLS) on
+        connections. platform-core's credential model (IntegrationCredentials) keeps them through its CredentialStore
+        interface; LexaVault implements it over these two tables, shaped like the library's int_credential and
+        int_credential_change, without a sealed value: LexaVault never stores a certificate, a key or a password. IT
+        places the keystore file in the secret folder and names it, and names the secret holding its password.
+
+        Expand only. Included right after 111 in the master changelog, not at its end, so the roll-back tests that count
+        change sets from the end need no new count.
+    -->
+    <changeSet id="117-01-connection-client-certificate-also" author="lexavault" labels="expand">
+        <addColumn tableName="integration_connections">
+            <column name="client_certificate_also" type="BOOLEAN" defaultValueBoolean="false"
+                    remarks="Task 0309: also present the connection's client certificate (mutual TLS) together with its other sign-in type. False for every existing connection.">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="integration_connections" columnName="client_certificate_also"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="117-02-connection-client-certificates" author="lexavault" labels="expand">
+        <createTable tableName="integration_client_certificates"
+                     remarks="Task 0309: a connection's client certificates (mutual TLS), current, next and retired, as platform-core's credential model keeps them. Only what is shown to people and where the keystore is: never the certificate, its key or a password.">
+            <column name="id" type="UUID" remarks="The certificate's own id.">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="connection_id" type="UUID" remarks="The connection that presents it.">
+                <constraints nullable="false" foreignKeyName="fk_client_certificates_connection"
+                             references="integration_connections(id)"/>
+            </column>
+            <column name="tenant_id" type="UUID" remarks="The connection's entity.">
+                <constraints nullable="false"/>
+            </column>
+            <column name="product" type="VARCHAR(32)" remarks="Always LEXAVAULT (the library's product code).">
+                <constraints nullable="false"/>
+            </column>
+            <column name="state" type="VARCHAR(16)" remarks="CURRENT (presented now), NEXT (added, waiting for its switch) or RETIRED (no longer used; never changes again).">
+                <constraints nullable="false"/>
+            </column>
+            <column name="subject" type="VARCHAR(1000)" remarks="The certificate's subject, as shown on the screen.">
+                <constraints nullable="false"/>
+            </column>
+            <column name="issuer" type="VARCHAR(1000)" remarks="The certificate's issuer, as shown on the screen.">
+                <constraints nullable="false"/>
+            </column>
+            <column name="serial" type="VARCHAR(100)" remarks="The certificate's serial number (hexadecimal).">
+                <constraints nullable="false"/>
+            </column>
+            <column name="sha256" type="VARCHAR(64)" remarks="The certificate's SHA-256 fingerprint, lowercase hexadecimal (a public value).">
+                <constraints nullable="false"/>
+            </column>
+            <column name="valid_from" type="TIMESTAMP WITH TIME ZONE" remarks="The certificate is not valid before this time.">
+                <constraints nullable="false"/>
+            </column>
+            <column name="valid_to" type="TIMESTAMP WITH TIME ZONE" remarks="The certificate is not valid after this time.">
+                <constraints nullable="false"/>
+            </column>
+            <column name="keystore_path" type="VARCHAR(1000)" remarks="Where the keystore file is: a file of this entity's secret names in the installation's secret folder (absolute path).">
+                <constraints nullable="false"/>
+            </column>
+            <column name="keystore_password_ref" type="VARCHAR(600)" remarks="The reference of the secret holding the keystore's password, under the entity (never the password).">
+                <constraints nullable="false"/>
+            </column>
+            <column name="keystore_alias" type="VARCHAR(200)" remarks="The alias of the key entry in the keystore.">
+                <constraints nullable="false"/>
+            </column>
+            <column name="switch_at" type="TIMESTAMP WITH TIME ZONE" remarks="NEXT only: when the scheduled job makes it the current one; null to switch by hand.">
+                <constraints nullable="true"/>
+            </column>
+            <column name="added_by" type="VARCHAR(200)" remarks="Who added it (the user's actor id).">
+                <constraints nullable="false"/>
+            </column>
+            <column name="added_at" type="TIMESTAMP WITH TIME ZONE" remarks="When it was added.">
+                <constraints nullable="false"/>
+            </column>
+            <column name="retired_at" type="TIMESTAMP WITH TIME ZONE" remarks="RETIRED only: when it stopped being used.">
+                <constraints nullable="true"/>
+            </column>
+        </createTable>
+        <sql>
+            alter table integration_client_certificates add constraint ck_client_certificates_state
+                check (state in ('CURRENT', 'NEXT', 'RETIRED'));
+            alter table integration_client_certificates add constraint ck_client_certificates_sha256
+                check (sha256 ~ '^[0-9a-f]{64}$');
+            alter table integration_client_certificates add constraint ck_client_certificates_switch
+                check (switch_at is null or state = 'NEXT');
+            alter table integration_client_certificates add constraint ck_client_certificates_retired
+                check ((state = 'RETIRED') = (retired_at is not null));
+            create unique index ux_client_certificates_one_current on integration_client_certificates (connection_id)
+                where state = 'CURRENT';
+            create unique index ux_client_certificates_one_next on integration_client_certificates (connection_id)
+                where state = 'NEXT';
+            create index ix_client_certificates_active on integration_client_certificates (state)
+                where state in ('CURRENT', 'NEXT');
+        </sql>
+        <rollback>
+            <dropTable tableName="integration_client_certificates"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="117-03-connection-client-certificate-changes" author="lexavault" labels="expand">
+        <createTable tableName="integration_client_certificate_changes"
+                     remarks="Task 0309: every change of a connection's client certificates, numbered per connection, with who and when (platform-core's credential change history). Never changed or removed.">
+            <column name="connection_id" type="UUID" remarks="The connection whose certificates changed.">
+                <constraints nullable="false" foreignKeyName="fk_client_certificate_changes_connection"
+                             references="integration_connections(id)"/>
+            </column>
+            <column name="version" type="INTEGER" remarks="The change's number for this connection, from 1; two changes at once cannot take the same number.">
+                <constraints nullable="false"/>
+            </column>
+            <column name="change" type="VARCHAR(32)" remarks="KEYSTORE_SET (added), KEYSTORE_RENEWED (the file now holds another certificate), SWITCH_SCHEDULED, SWITCHED (by hand), SWITCHED_AT_TIME (by the job) or NEXT_DISCARDED.">
+                <constraints nullable="false"/>
+            </column>
+            <column name="certificate_id" type="UUID" remarks="The certificate the change is about.">
+                <constraints nullable="false" foreignKeyName="fk_client_certificate_changes_certificate"
+                             references="integration_client_certificates(id)"/>
+            </column>
+            <column name="sha256" type="VARCHAR(64)" remarks="That certificate's SHA-256 fingerprint at the change.">
+                <constraints nullable="false"/>
+            </column>
+            <column name="changed_by" type="VARCHAR(200)" remarks="Who made the change: the user's actor id, scheduled-switch (the job) or keystore-file (a renewed file found at a call).">
+                <constraints nullable="false"/>
+            </column>
+            <column name="changed_at" type="TIMESTAMP WITH TIME ZONE" remarks="When.">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addPrimaryKey tableName="integration_client_certificate_changes" columnNames="connection_id, version"
+                       constraintName="pk_client_certificate_changes"/>
+        <rollback>
+            <dropTable tableName="integration_client_certificate_changes"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

@@ -19,12 +19,16 @@ import java.util.UUID;
 @Repository
 public class JdbcPackageProcessingLeaseAdapter implements PackageProcessingLeasePort {
 
+    // Hardening (task 0051): a lease is only ever made for a case of the entity named (OWN_CASE).
+    private static final String OWN_CASE = "EXISTS (SELECT 1 FROM document_packages p WHERE p.id = :packageId AND p.tenant_id = :tenantId)";
+
     private static final String ACQUIRE_OR_RENEW_SQL = """
             INSERT INTO package_processing_leases
                 (package_id, tenant_id, owner_id, fencing_token, attempt_count, acquired_at, heartbeat_at, lease_expires_at)
-            VALUES
-                (:packageId, :tenantId, :ownerId, 1, 1, clock_timestamp(), clock_timestamp(),
-                 clock_timestamp() + (:leaseMillis * interval '1 millisecond'))
+            SELECT
+                :packageId, :tenantId, :ownerId, 1, 1, clock_timestamp(), clock_timestamp(),
+                clock_timestamp() + (:leaseMillis * interval '1 millisecond')
+            WHERE %s
             ON CONFLICT (package_id) DO UPDATE SET
                 tenant_id = EXCLUDED.tenant_id,
                 owner_id = EXCLUDED.owner_id,
@@ -44,7 +48,7 @@ public class JdbcPackageProcessingLeaseAdapter implements PackageProcessingLease
               AND (package_processing_leases.owner_id = EXCLUDED.owner_id
                    OR package_processing_leases.lease_expires_at <= clock_timestamp())
             RETURNING package_id, tenant_id, owner_id, fencing_token, attempt_count, acquired_at, heartbeat_at, lease_expires_at
-            """;
+            """.formatted(OWN_CASE);
 
     private static final String ACQUIRE_PROCESSING_ATTEMPT_SQL = """
             INSERT INTO package_processing_leases
@@ -54,7 +58,7 @@ public class JdbcPackageProcessingLeaseAdapter implements PackageProcessingLease
                 CASE WHEN :recovery THEN 2 ELSE 1 END,
                 clock_timestamp(), clock_timestamp(),
                 clock_timestamp() + (:leaseMillis * interval '1 millisecond')
-            WHERE (:recovery = FALSE OR :maxAttempts >= 2)
+            WHERE (:recovery = FALSE OR :maxAttempts >= 2) AND %s
             ON CONFLICT (package_id) DO UPDATE SET
                 tenant_id = EXCLUDED.tenant_id,
                 owner_id = EXCLUDED.owner_id,
@@ -75,7 +79,7 @@ public class JdbcPackageProcessingLeaseAdapter implements PackageProcessingLease
               AND package_processing_leases.lease_expires_at <= clock_timestamp()
               AND (:recovery = FALSE OR package_processing_leases.attempt_count < :maxAttempts)
             RETURNING package_id, tenant_id, owner_id, fencing_token, attempt_count, acquired_at, heartbeat_at, lease_expires_at
-            """;
+            """.formatted(OWN_CASE);
 
     private static final String EXHAUSTION_CLAIM_SQL = """
             UPDATE package_processing_leases
@@ -99,6 +103,26 @@ public class JdbcPackageProcessingLeaseAdapter implements PackageProcessingLease
             """;
 
 
+    /**
+     * Task 0027: a case whose processing is done and that waits for its EXPORT job (export-mode job) stays PROCESSING
+     * as "Ready for export". It is not interrupted work: recovery leaves it alone, so it is never re-run or stopped
+     * after 3 recoveries while its destination is paused. Its job finishes it (task 0052; since task 0121 every case
+     * exports through a job).
+     */
+    static final String WAITING_FOR_EXPORT_JOB_EXCLUSION = """
+               AND NOT EXISTS (SELECT 1 FROM pipeline_jobs j
+                                WHERE j.package_id = p.id AND j.stage = 'EXPORT'
+                                  AND j.status NOT IN ('DONE', 'STOPPED'))
+            """
+            // Task 0048: a case processed by the staged pipeline (it has Text, Find or Redact jobs) is recovered by
+            // its jobs (a claim that runs out goes back to the queue), never by re-running the whole case here: that
+            // would rewind documents that are only waiting for their next job. Cases without such jobs (inline, and
+            // every case processed before the switch) are recovered as before.
+            + """
+               AND NOT EXISTS (SELECT 1 FROM pipeline_jobs s
+                                WHERE s.package_id = p.id AND s.stage IN ('TEXT', 'FIND', 'REDACT'))
+            """;
+
     private static final String EXPIRED_SQL = """
             SELECT l.package_id, l.tenant_id, l.owner_id, l.fencing_token, l.attempt_count,
                    l.acquired_at, l.heartbeat_at, l.lease_expires_at
@@ -107,6 +131,7 @@ public class JdbcPackageProcessingLeaseAdapter implements PackageProcessingLease
                 ON p.id = l.package_id AND p.tenant_id = l.tenant_id
              WHERE l.lease_expires_at <= clock_timestamp()
                AND p.status = 'PROCESSING'
+            """ + WAITING_FOR_EXPORT_JOB_EXCLUSION + """
              ORDER BY l.lease_expires_at ASC
              LIMIT :limit
             """;
@@ -118,6 +143,7 @@ public class JdbcPackageProcessingLeaseAdapter implements PackageProcessingLease
              WHERE p.status = 'PROCESSING'
                AND l.package_id IS NULL
                AND p.updated_at <= clock_timestamp() - (:staleMillis * interval '1 millisecond')
+            """ + WAITING_FOR_EXPORT_JOB_EXCLUSION + """
              ORDER BY p.updated_at ASC
              LIMIT :limit
             """;

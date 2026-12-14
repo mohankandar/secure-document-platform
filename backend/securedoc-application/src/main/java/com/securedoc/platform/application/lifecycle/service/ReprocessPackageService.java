@@ -1,10 +1,11 @@
 package com.securedoc.platform.application.lifecycle.service;
 
+import com.securedoc.platform.domain.error.LvErrorCode;
 import com.securedoc.platform.application.exception.NotFoundException;
 import com.securedoc.platform.application.exception.ValidationException;
 import com.securedoc.platform.application.lifecycle.command.ReprocessPackageCommand;
 import com.securedoc.platform.application.lifecycle.result.ReprocessPackageResult;
-import com.securedoc.platform.application.licensing.TenantLicensingService;
+import com.securedoc.platform.application.licensing.IntakeLicence;
 import com.securedoc.platform.application.port.in.ReprocessPackageUseCase;
 import com.securedoc.platform.application.port.out.ArtifactRepository;
 import com.securedoc.platform.application.port.out.DocumentRepository;
@@ -34,7 +35,7 @@ public final class ReprocessPackageService implements ReprocessPackageUseCase {
     private final PackageLifecycleService lifecycleService;
     private final PackageProcessingDispatcher packageProcessingDispatcher;
     private final AuditService auditService;
-    private final TenantLicensingService tenantLicensingService;
+    private final IntakeLicence intakeLicence;
 
     public ReprocessPackageService(PackageRepository packageRepository,
                                    DocumentRepository documentRepository,
@@ -43,7 +44,7 @@ public final class ReprocessPackageService implements ReprocessPackageUseCase {
                                    PackageLifecycleService lifecycleService,
                                    PackageProcessingDispatcher packageProcessingDispatcher,
                                    AuditService auditService,
-                                   TenantLicensingService tenantLicensingService) {
+                                   IntakeLicence intakeLicence) {
         this.packageRepository = Objects.requireNonNull(packageRepository);
         this.documentRepository = Objects.requireNonNull(documentRepository);
         this.findingRepository = Objects.requireNonNull(findingRepository);
@@ -51,36 +52,55 @@ public final class ReprocessPackageService implements ReprocessPackageUseCase {
         this.lifecycleService = Objects.requireNonNull(lifecycleService);
         this.packageProcessingDispatcher = Objects.requireNonNull(packageProcessingDispatcher);
         this.auditService = Objects.requireNonNull(auditService);
-        this.tenantLicensingService = Objects.requireNonNull(tenantLicensingService);
+        this.intakeLicence = Objects.requireNonNull(intakeLicence);
+    }
+
+    private com.securedoc.platform.application.port.out.CaseBatchScope batches =
+            com.securedoc.platform.application.port.out.CaseBatchScope.singleBatch();
+
+    /**
+     * Task 0104: "Process again" on a case of several batches processes the current batch only; the documents of the
+     * batches before stay as they were delivered (their files may be deleted already). A case of one batch: every
+     * document, as before.
+     */
+    public ReprocessPackageService withBatches(com.securedoc.platform.application.port.out.CaseBatchScope batches) {
+        this.batches = Objects.requireNonNull(batches);
+        return this;
     }
 
     @Override
     public ReprocessPackageResult execute(ReprocessPackageCommand command) {
-        tenantLicensingService.requireDocumentProcessing(command.tenantId(), command.actorId(), command.correlationId());
+        intakeLicence.requireIntake(command.tenantId(), command.actorId(), command.correlationId());
         DocumentPackage pkg = packageRepository.findByIdAndTenantId(command.packageId(), command.tenantId())
                 .orElseThrow(() -> new NotFoundException("DocumentPackage", command.packageId().toString()));
         if (pkg.status() != PackageStatus.COMPLETED) {
-            throw new ValidationException("Only a completed package can be reprocessed");
+            throw new ValidationException(LvErrorCode.REV_002, "Only a completed package can be reprocessed");
         }
         if (!lifecycleService.canReprocess(command.packageId(), command.tenantId())) {
-            throw new ValidationException("Reprocessing is unavailable because the original expired, was purged, or the maximum export cycles were reached");
+            throw new ValidationException(LvErrorCode.REV_007, "Reprocessing is unavailable because the original expired, was purged, or the maximum export cycles were reached");
         }
         int nextCycle = lifecycleService.nextExportCycle(command.packageId(), command.tenantId());
         List<Document> documents = documentRepository.findByPackageIdAndTenantId(command.packageId(), command.tenantId());
-        if (documents.isEmpty()) throw new ValidationException("Package has no documents to reprocess");
+        java.util.Optional<java.util.Set<java.util.UUID>> currentBatch =
+                batches.currentBatchDocuments(command.tenantId(), command.packageId());
+        if (currentBatch.isPresent()) {
+            documents = documents.stream().filter(d -> currentBatch.get().contains(d.id().value())).toList();
+        }
+        if (documents.isEmpty()) throw new ValidationException(LvErrorCode.REV_007, "Package has no documents to reprocess");
 
         // Remove transient outputs/findings from the prior run. The ORIGINAL is intentionally retained.
         for (Document document : documents) {
             for (Artifact artifact : artifactRepository.findByDocumentIdAndTenantId(document.id(), command.tenantId())) {
                 if (artifact.artifactType() != ArtifactType.ORIGINAL && artifact.status() != ArtifactStatus.DELETED) {
-                    lifecycleService.deleteArtifact(artifact);
+                    lifecycleService.deleteArtifact(artifact,
+                            com.securedoc.platform.application.port.out.ErasurePort.Reason.by(command.actorId(), "reprocess"));
                 }
             }
             findingRepository.deleteByDocumentIdAndTenantId(document.id(), command.tenantId());
             try {
                 document.prepareForReprocessing();
             } catch (IllegalStateException e) {
-                throw new ValidationException(e.getMessage());
+                throw new ValidationException(LvErrorCode.REV_002, e.getMessage());
             }
             documentRepository.save(document);
         }
@@ -89,7 +109,7 @@ public final class ReprocessPackageService implements ReprocessPackageUseCase {
         try {
             pkg.prepareForReprocessing();
         } catch (IllegalStateException e) {
-            throw new ValidationException(e.getMessage());
+            throw new ValidationException(LvErrorCode.REV_002, e.getMessage());
         }
         packageRepository.save(pkg);
         auditService.recordSuccess(command.tenantId(), command.actorId(), AuditAction.PACKAGE_REPROCESS_REQUESTED,

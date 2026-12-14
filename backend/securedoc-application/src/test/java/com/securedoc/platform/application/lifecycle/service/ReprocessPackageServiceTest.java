@@ -2,9 +2,7 @@ package com.securedoc.platform.application.lifecycle.service;
 
 import com.securedoc.platform.application.exception.ValidationException;
 import com.securedoc.platform.application.lifecycle.command.ReprocessPackageCommand;
-import com.securedoc.platform.application.licensing.LicenseTokenVerifier;
-import com.securedoc.platform.application.licensing.TenantLicenseRepository;
-import com.securedoc.platform.application.licensing.TenantLicensingService;
+import com.securedoc.platform.application.licensing.IntakeLicence;
 import com.securedoc.platform.application.port.out.*;
 import com.securedoc.platform.application.processing.command.TriggerPackageProcessingCommand;
 import com.securedoc.platform.application.service.AuditService;
@@ -20,8 +18,6 @@ import com.securedoc.platform.domain.identity.*;
 import com.securedoc.platform.domain.lifecycle.PackageExportRecord;
 import com.securedoc.platform.domain.lifecycle.PackageLifecycle;
 import com.securedoc.platform.domain.lifecycle.TenantLifecyclePolicy;
-import com.securedoc.platform.domain.licensing.LicenseVerificationResult;
-import com.securedoc.platform.domain.licensing.TenantLicenseRecord;
 import com.securedoc.platform.domain.tenant.Tenant;
 import com.securedoc.platform.domain.vo.Checksum;
 import com.securedoc.platform.domain.vo.FileName;
@@ -79,11 +75,12 @@ class ReprocessPackageServiceTest {
 
         PackageLifecycleService lifecycleService = new PackageLifecycleService(
                 new DefaultPolicyRepository(), lifecycles, new EmptyExportRepository(), packages,
-                (packageId, tenant, actor, hiddenAt) -> { }, documents, artifacts, storage, new AuditService(audit));
+                (packageId, tenant, actor, hiddenAt) -> { }, documents, artifacts,
+                new com.securedoc.platform.application.port.out.DirectErasure(artifacts, storage), new AuditService(audit));
         AuditService auditService = new AuditService(audit);
         ReprocessPackageService service = new ReprocessPackageService(
                 packages, documents, new EmptyFindingRepository(), artifacts,
-                lifecycleService, dispatcher, auditService, disabledLicensing(auditService));
+                lifecycleService, dispatcher, auditService, licence(null));
 
         assertTrue(lifecycleService.execute(pkg.id(), tenantId).canReprocess());
 
@@ -109,23 +106,74 @@ class ReprocessPackageServiceTest {
     }
 
 
-    private static TenantLicensingService disabledLicensing(AuditService auditService) {
-        TenantLicenseRepository licenses = new TenantLicenseRepository() {
-            @Override public TenantLicenseRecord save(TenantLicenseRecord record) { return record; }
-            @Override public void activate(TenantId tenantId, java.util.UUID licenseRecordId, java.util.UUID actorId) { }
-            @Override public Optional<TenantLicenseRecord> findActive(TenantId tenantId) { return Optional.empty(); }
-            @Override public List<TenantLicenseRecord> findHistory(TenantId tenantId) { return List.of(); }
+
+    /**
+     * Task 0104: on a case of several batches "Process again" resets the current batch only. A document of an earlier
+     * batch (its files may be deleted already) is never reset, its output never removed; in its own batch it is.
+     */
+    @Test
+    void processAgainOnACaseOfSeveralBatchesResetsTheCurrentBatchOnly() {
+        TenantId tenantId = TenantId.generate();
+        ActorId actorId = ActorId.generate();
+        DocumentPackage pkg = DocumentPackage.create(tenantId, PackageType.MANUAL_UPLOAD, actorId, PackageMetadata.empty());
+        Document earlier = Document.create(tenantId, pkg.id(), FileName.of("earlier.pdf"), MimeType.pdf(), 128,
+                Checksum.sha256("earlier"), DocumentType.PDF);
+        pkg.addDocument(earlier);
+        pkg.submit();
+        pkg.startProcessing();
+        earlier.startExtraction();
+        earlier.completeExtraction(List.of(Page.withText(1, 612, 792, "synthetic")));
+        earlier.startRedaction();
+        earlier.completeProcessing();
+        pkg.completeSuccessfully();
+        Instant now = Instant.now();
+        PackageLifecycle lifecycle = PackageLifecycle.reconstitute(pkg.id(), tenantId, 1, now.minus(1, ChronoUnit.HOURS),
+                now.plus(48, ChronoUnit.HOURS), now.plus(12, ChronoUnit.HOURS), null, null, null, null, false, now);
+        MutablePackageRepository packages = new MutablePackageRepository(pkg);
+        MutableDocumentRepository documents = new MutableDocumentRepository(earlier);
+        MutableLifecycleRepository lifecycles = new MutableLifecycleRepository(lifecycle);
+        MutableArtifactRepository artifacts = new MutableArtifactRepository();
+        artifacts.values.add(availableArtifact(tenantId, earlier.id(), ArtifactType.ORIGINAL, "earlier-original.pdf"));
+        Artifact redacted = availableArtifact(tenantId, earlier.id(), ArtifactType.REDACTED, "earlier-redacted.pdf");
+        artifacts.values.add(redacted);
+        CapturingStorage storage = new CapturingStorage();
+        CapturingAudit audit = new CapturingAudit();
+        CapturingDispatcher dispatcher = new CapturingDispatcher();
+        PackageLifecycleService lifecycleService = new PackageLifecycleService(
+                new DefaultPolicyRepository(), lifecycles, new EmptyExportRepository(), packages,
+                (packageId, tenant, actor, hiddenAt) -> { }, documents, artifacts,
+                new com.securedoc.platform.application.port.out.DirectErasure(artifacts, storage), new AuditService(audit));
+        java.util.Set<java.util.UUID> currentBatch = new java.util.HashSet<>(java.util.Set.of(java.util.UUID.randomUUID()));
+        ReprocessPackageService service = new ReprocessPackageService(packages, documents, new EmptyFindingRepository(),
+                artifacts, lifecycleService, dispatcher, new AuditService(audit), licence(null))
+                .withBatches(new com.securedoc.platform.application.port.out.CaseBatchScope() {
+                    @Override public int cyclesBeforeCurrentBatch(TenantId t, PackageId p) { return 0; }
+                    @Override public Optional<java.util.Set<java.util.UUID>> currentBatchDocuments(TenantId t, PackageId p) {
+                        return Optional.of(currentBatch);
+                    }
+                    @Override public void currentBatchDelivered(TenantId t, PackageId p, int cycle) { }
+                });
+
+        assertThrows(ValidationException.class, () -> service.execute(new ReprocessPackageCommand(
+                pkg.id(), tenantId, actorId, CorrelationId.generate())), "nothing of the current batch to process again");
+        assertEquals(DocumentStatus.PROCESSED, earlier.status(), "the earlier batch's document is not reset");
+        assertEquals(ArtifactStatus.AVAILABLE, redacted.status(), "its delivered output is not removed");
+        assertTrue(dispatcher.commands.isEmpty());
+
+        currentBatch.add(earlier.id().value());
+        service.execute(new ReprocessPackageCommand(pkg.id(), tenantId, actorId, CorrelationId.generate()));
+        assertEquals(DocumentStatus.UPLOADED, earlier.status(), "a document of the current batch is processed again");
+        assertEquals(ArtifactStatus.DELETED, redacted.status());
+        assertEquals(1, dispatcher.commands.size());
+    }
+    private static IntakeLicence licence(com.securedoc.platform.application.licensing.LicenseEnforcementException refusal) {
+        return new IntakeLicence() {
+            @Override public Optional<com.securedoc.platform.application.licensing.LicenseEnforcementException> refusal(TenantId t) {
+                return Optional.ofNullable(refusal);
+            }
+            @Override public void requireIntake(TenantId t, ActorId a, CorrelationId c) { if (refusal != null) throw refusal; }
+            @Override public Optional<String> customerName() { return Optional.empty(); }
         };
-        TenantRepository tenants = new TenantRepository() {
-            @Override public Optional<Tenant> findById(TenantId tenantId) { return Optional.empty(); }
-            @Override public Optional<Tenant> findBySlug(String slug) { return Optional.empty(); }
-            @Override public List<Tenant> findAll() { return List.of(); }
-        };
-        LicenseTokenVerifier verifier = new LicenseTokenVerifier() {
-            @Override public LicenseVerificationResult verify(String signedToken, TenantId expectedTenantId, Instant now) { throw new AssertionError("not used"); }
-            @Override public boolean isVerificationKeyConfigured() { return false; }
-        };
-        return new TenantLicensingService(licenses, tenants, verifier, auditService, false);
     }
 
     private static Artifact availableArtifact(TenantId tenantId, DocumentId documentId,
@@ -143,7 +191,6 @@ class ReprocessPackageServiceTest {
             return pkg.id().equals(id) && pkg.tenantId().equals(tenantId) ? Optional.of(pkg) : Optional.empty();
         }
         @Override public List<DocumentPackage> findByTenantId(TenantId tenantId, int offset, int limit) { return List.of(pkg); }
-        @Override public long countByTenantId(TenantId tenantId) { return 1; }
         @Override public Optional<DocumentPackage> findByTenantIdAndIntakeFingerprint(TenantId tenantId, String fingerprint) { return Optional.empty(); }
         @Override public List<DocumentPackage> findByStatus(PackageStatus status, int limit) { return pkg.status() == status ? List.of(pkg) : List.of(); }
     }

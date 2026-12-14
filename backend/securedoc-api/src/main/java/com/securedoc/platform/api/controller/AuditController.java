@@ -1,6 +1,8 @@
 package com.securedoc.platform.api.controller;
 
+import com.securedoc.platform.domain.error.LvErrorCode;
 import com.securedoc.platform.api.context.RequestContextResolver;
+import com.securedoc.platform.api.csv.CsvCells;
 import com.securedoc.platform.api.security.RequireCapability;
 import com.securedoc.platform.api.security.UserCapability;
 import com.securedoc.platform.application.audit.query.AuditRecordFilter;
@@ -36,41 +38,51 @@ public class AuditController {
     private static final int EXPORT_MAX_LIMIT = 5000;
 
     private static final Set<String> SECURITY_ACTIONS = Set.of(
-            "AUTHORIZATION_FAILED", "SECURITY_CONTEXT_INVALID", "CAPABILITY_CHANGED",
+            "AUTHORIZATION_FAILED", "SECURITY_CONTEXT_INVALID", "CAPABILITY_CHANGED", "ENTITY_SWITCHED",
             "ENTERPRISE_IDENTITY_DRAFT_SAVED", "ENTERPRISE_IDENTITY_CONNECTION_TESTED",
             "ENTERPRISE_IDENTITY_CONNECTION_ACTIVATED", "ENTERPRISE_IDENTITY_CONNECTION_ACTIVATION_FAILED",
             "ENTERPRISE_IDENTITY_CONNECTION_ROLLED_BACK", "ENTERPRISE_IDENTITY_CONNECTION_ROLLBACK_FAILED",
             "LICENSE_VALIDATION_FAILED", "LICENSE_ENFORCEMENT_DENIED");
     private static final Set<String> ADMINISTRATION_ACTIONS = Set.of(
             "TENANT_CREATED", "TENANT_ACTIVATED", "TENANT_SUSPENDED", "TENANT_DEACTIVATED", "CAPABILITY_CHANGED",
-            "BUSINESS_IDENTIFIER_CONFIGURATION_CHANGED", "SENSITIVE_DATA_POLICY_CHANGED",
+            "ENTITY_ACTIVATED", "ENTITY_RENAMED", "ENTITY_SUSPENDED", "ENTITY_RESUMED", "ENTITY_TIME_ZONE_CHANGED",
+            "BUSINESS_IDENTIFIER_CONFIGURATION_CHANGED", "SENSITIVE_DATA_POLICY_CHANGED", "INTAKE_SETTINGS_CHANGED",
             "DOCUMENT_INTELLIGENCE_CONFIGURATION_CHANGED", "DOCUMENT_INTELLIGENCE_LAST_KNOWN_GOOD_CHANGED",
             "DOCUMENT_INTELLIGENCE_ROLLED_BACK", "DASHBOARD_CONFIGURATION_CHANGED", "LIFECYCLE_POLICY_CHANGED",
             "POLICY_CREATED", "POLICY_VERSION_PUBLISHED", "POLICY_DEACTIVATED", "REPORTING_CONFIGURATION_CHANGED",
-            "INTEGRATION_CONNECTION_CREATED", "INTEGRATION_CONNECTION_UPDATED", "INTEGRATION_CONNECTION_ENABLED",
-            "INTEGRATION_CONNECTION_DISABLED", "INTEGRATION_CONNECTION_TESTED", "PROCESSING_STORAGE_PROVIDER_CREATED",
+            "INTEGRATION_CONNECTION_CREATED", "INTEGRATION_CONNECTION_UPDATED", "INTEGRATION_CONNECTION_ENABLED", "SOURCE_INTAKE_TYPE_CHANGED",
+            "MIGRATION_LIST_UPLOADED", "MIGRATION_LIST_PAUSED", "MIGRATION_LIST_RESUMED", "MIGRATION_LIST_CANCELLED",
+            "MIGRATION_LIST_FINISHED",
+            "INTEGRATION_CONNECTION_DISABLED", "INTEGRATION_CONNECTION_TESTED", "INTEGRATION_CLIENT_CERTIFICATE_CHANGED",
+            "INTEGRATION_CLIENT_CERTIFICATE_EXPIRING", "PROCESSING_STORAGE_PROVIDER_CREATED",
             "PROCESSING_STORAGE_PROVIDER_TESTED", "PROCESSING_STORAGE_PROVIDER_ACTIVATED", "PROCESSING_STORAGE_PROVIDER_RETIRED",
             "PROCESSING_STORAGE_TENANT_OVERRIDE_CHANGED", "LICENSE_INSTALLED", "BRANDING_CONFIGURATION_CHANGED",
-            "ROUTING_RULE_CREATED", "ROUTING_RULE_UPDATED", "ROUTING_RULE_DELETED");
+            "ROUTING_RULE_CREATED", "ROUTING_RULE_UPDATED", "ROUTING_RULE_DELETED", "READING_BUSY_RETRY_REQUESTED");
     private static final Set<String> DOCUMENT_ACTIONS = Set.of(
             "PACKAGE_CREATED", "PACKAGE_SUBMITTED", "PACKAGE_PROCESSING_STARTED", "PACKAGE_PROCESSING_RECOVERED",
             "PACKAGE_PROCESSING_RECOVERY_EXHAUSTED", "PACKAGE_PROCESSING_COMPLETED", "PACKAGE_APPROVED", "PACKAGE_REJECTED",
             "PACKAGE_VAULTED", "PACKAGE_CANCELLED", "PACKAGE_FINAL_APPROVAL_REQUIRED", "PACKAGE_FINAL_APPROVED",
+            "CASE_FIELD_CHECK_CLEAR", "CASE_FIELD_CHECK_HELD", "CASE_FIELD_CHECK_DECIDED", "DOCUMENT_LINKED_AS_VERSION",
             "PACKAGE_REPROCESS_REQUESTED", "PACKAGE_TECHNICAL_RETRY_REQUESTED", "DOCUMENT_UPLOADED",
             "DOCUMENT_EXTRACTION_STARTED", "DOCUMENT_EXTRACTION_COMPLETED", "DOCUMENT_DETECTION_COMPLETED",
-            "DOCUMENT_REDACTION_COMPLETED", "DOCUMENT_REDACTION_VERIFIED", "DOCUMENT_PROCESSING_FAILED",
+            "DOCUMENT_REDACTION_COMPLETED", "DOCUMENT_REDACTION_VERIFIED", "DOCUMENT_SIGNATURE_REMOVED",
+            "DOCUMENT_SECOND_CHECK", "DOCUMENT_FINAL_CHECK",
+            "DOCUMENT_PROCESSING_FAILED",
             "FINDING_DETECTED", "FINDING_CONFIRMED", "FINDING_DISMISSED", "FINDING_REDACTED", "FINDING_OVERRIDDEN",
             "FINDING_BOUNDING_BOX_UPDATED", "REVIEW_TASK_CREATED", "REVIEW_TASK_ASSIGNED", "REVIEW_STARTED",
-            "REVIEW_APPROVED", "REVIEW_REJECTED", "REVIEW_ESCALATED", "BUSINESS_MANUAL_FALLBACK_STARTED",
+            "REVIEW_PAGE_CHECKED", "REVIEW_PAGE_FINISHED", "REVIEW_APPROVED", "REVIEW_REJECTED", "REVIEW_ESCALATED", "BUSINESS_MANUAL_FALLBACK_STARTED",
             "BUSINESS_MANUAL_FALLBACK_REGION_ADDED", "BUSINESS_MANUAL_FALLBACK_REGION_REMOVED", "BUSINESS_MANUAL_FALLBACK_SUBMITTED");
     private static final Set<String> EXPORT_ACTIONS = Set.of(
             "DOCUMENT_DOWNLOADED", "DOCUMENT_EXPORTED", "DOCUMENT_EXPORT_FAILED", "PACKAGE_EXPORT_RECORDED",
-            "REPORT_CSV_EXPORTED", "AUDIT_EXPORTED", "DERIVED_DOCUMENT_DELIVERED", "DERIVED_DOCUMENT_DELIVERY_FAILED");
+            "REPORT_CSV_EXPORTED", "AUDIT_EXPORTED", "DERIVED_DOCUMENT_DELIVERED", "DERIVED_DOCUMENT_DELIVERY_FAILED",
+            "DERIVED_DOCUMENT_UNCONFIRMED", "DERIVED_DOCUMENT_RECONCILED", "DERIVED_DOCUMENT_PRESENCE_CHECKED");
     private static final Set<String> SYSTEM_ACTIONS = Set.of(
             "RETENTION_SCHEDULED", "REDACTED_ARTIFACT_PURGED", "ORIGINAL_ARTIFACT_PURGED", "PACKAGE_PURGED",
-            "PACKAGE_HIDDEN_FROM_DASHBOARD", "TECHNICAL_ATTENTION_AUTO_CLOSED", "POLLING_RUN_STARTED",
-            "POLLING_RUN_COMPLETED", "POLLING_RUN_FAILED", "POLLING_SOURCE_ACKNOWLEDGED", "ROUTING_ATTENTION_REQUIRED",
-            "DERIVED_DOCUMENT_CREATED", "DERIVED_DOCUMENT_DELIVERED", "DERIVED_DOCUMENT_DELIVERY_FAILED");
+            "PACKAGE_HIDDEN_FROM_DASHBOARD", "TECHNICAL_ATTENTION_AUTO_CLOSED", "UNDELIVERED_CASE_STOPPED", "POLLING_RUN_STARTED",
+            "POLLING_RUN_COMPLETED", "POLLING_RUN_FAILED", "POLLING_SOURCE_ACKNOWLEDGED", "ROUTING_ATTENTION_REQUIRED", "ROUTING_SKIPPED_MIGRATION",
+            "SPLIT_STORE_EXPORT_QUEUED", "SPLIT_STORE_EXPORTED",
+            "DERIVED_DOCUMENT_CREATED", "DERIVED_DOCUMENT_DELIVERED", "DERIVED_DOCUMENT_DELIVERY_FAILED",
+            "DERIVED_DOCUMENT_UNCONFIRMED", "DERIVED_DOCUMENT_PRESENCE_CHECKED");
 
     private final ListAuditRecordsQuery listAuditRecordsQuery;
     private final RequestContextResolver contextResolver;
@@ -124,7 +136,7 @@ public class AuditController {
 
         String normalizedFormat = format.trim().toLowerCase(Locale.ROOT);
         if (!normalizedFormat.equals("csv") && !normalizedFormat.equals("json")) {
-            throw new ValidationException("Audit export format must be 'csv' or 'json'");
+            throw new ValidationException(LvErrorCode.CFG_001, "Audit export format must be 'csv' or 'json'");
         }
         AuthenticatedPrincipal principal = contextResolver.resolvePrincipal(httpRequest);
         AuditRecordFilter filter = buildFilter(principal, category, action, outcome, resourceType, resourceId,
@@ -158,7 +170,7 @@ public class AuditController {
         Instant fromInstant = parseInstantParam(from, "from");
         Instant toInstant = parseInstantParam(to, "to");
         if (fromInstant != null && toInstant != null && fromInstant.isAfter(toInstant)) {
-            throw new ValidationException("'from' must not be after 'to'");
+            throw new ValidationException(LvErrorCode.CFG_001, "'from' must not be after 'to'");
         }
         Set<String> categoryActions = categoryActions(category);
         Set<String> categoryOutcomes = "FAILURES_DENIED".equals(normalizeCategory(category)) ? Set.of("FAILURE", "DENIED") : Set.of();
@@ -177,7 +189,7 @@ public class AuditController {
             case "EXPORTS" -> EXPORT_ACTIONS;
             case "FAILURES_DENIED" -> Set.of();
             case "SYSTEM" -> SYSTEM_ACTIONS;
-            default -> throw new ValidationException("Unknown audit category");
+            default -> throw new ValidationException(LvErrorCode.CFG_001, "Unknown audit category");
         };
     }
 
@@ -196,23 +208,29 @@ public class AuditController {
         map.put("correlationId", record.correlationId());
         if (record.detail() != null) map.put("detail", record.detail());
         map.put("occurredAt", record.occurredAt().toString());
+        // Task 0016: recorded at the time of the action; null for system work, records not about a case, and
+        // records written before the change.
+        map.put("actorDisplayName", record.actorDisplayName());
+        map.put("caseId", record.caseId());
         return map;
     }
 
     private String toCsv(List<AuditRecordSummary> records) {
-        StringBuilder csv = new StringBuilder("occurredAt,action,outcome,actorId,resourceType,resourceId,correlationId,detail\r\n");
+        // The original columns keep their order; task 0016 appends actorDisplayName and caseId.
+        StringBuilder csv = new StringBuilder(
+                "occurredAt,action,outcome,actorId,resourceType,resourceId,correlationId,detail,actorDisplayName,caseId\r\n");
         for (AuditRecordSummary r : records) {
             csv.append(csv(r.occurredAt().toString())).append(',').append(csv(r.action())).append(',')
                     .append(csv(r.outcome())).append(',').append(csv(r.actorId())).append(',')
                     .append(csv(r.resourceType())).append(',').append(csv(r.resourceId())).append(',')
-                    .append(csv(r.correlationId())).append(',').append(csv(r.detail())).append("\r\n");
+                    .append(csv(r.correlationId())).append(',').append(csv(r.detail())).append(',')
+                    .append(csv(r.actorDisplayName())).append(',').append(csv(r.caseId())).append("\r\n");
         }
         return csv.toString();
     }
 
     private String csv(String value) {
-        if (value == null) return "";
-        return "\"" + value.replace("\"", "\"\"") + "\"";
+        return CsvCells.quoted(value);
     }
 
     private String safe(String value) { return value == null || value.isBlank() ? "ALL" : value.trim(); }
@@ -221,12 +239,12 @@ public class AuditController {
     private UUID parseUuidParam(String value, String paramName) {
         if (value == null || value.isBlank()) return null;
         try { return UUID.fromString(value.trim()); }
-        catch (IllegalArgumentException e) { throw new ValidationException("Invalid UUID for parameter '" + paramName + "'"); }
+        catch (IllegalArgumentException e) { throw new ValidationException(LvErrorCode.CFG_001, "Invalid UUID for parameter '" + paramName + "'"); }
     }
 
     private Instant parseInstantParam(String value, String paramName) {
         if (value == null || value.isBlank()) return null;
         try { return Instant.parse(value.trim()); }
-        catch (DateTimeParseException e) { throw new ValidationException("Invalid ISO-8601 timestamp for parameter '" + paramName + "'"); }
+        catch (DateTimeParseException e) { throw new ValidationException(LvErrorCode.CFG_001, "Invalid ISO-8601 timestamp for parameter '" + paramName + "'"); }
     }
 }

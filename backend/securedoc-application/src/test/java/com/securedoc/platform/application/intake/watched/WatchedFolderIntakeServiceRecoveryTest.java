@@ -2,6 +2,7 @@ package com.securedoc.platform.application.intake.watched;
 
 import com.securedoc.platform.application.context.AuthenticatedPrincipal;
 import com.securedoc.platform.application.intake.command.*;
+import com.securedoc.platform.application.intake.model.IntakeRejectionCode;
 import com.securedoc.platform.application.port.in.*;
 import com.securedoc.platform.application.port.out.*;
 import com.securedoc.platform.application.processing.command.TriggerPackageProcessingCommand;
@@ -104,9 +105,11 @@ class WatchedFolderIntakeServiceRecoveryTest {
 
         assertEquals(1, result.rejected());
         assertEquals(0, result.duplicates());
-        assertEquals(PackageStatus.CREATED, repository.current.status());
+        // Task 0102: the refused drop leaves no open case; the half-made one is closed (CANCELLED) and kept.
+        assertEquals(PackageStatus.CANCELLED, repository.current.status());
         assertEquals(IntakeDisposition.REJECTED, harness.source.disposition);
         assertEquals(IntakeObservationStatus.REJECTED, harness.observations.latest.status());
+        assertEquals(IntakeRejectionCode.RECOVERY_CONFLICT, harness.observations.latest.reasonCode(), "task 0023 C2");
     }
 
     @Test
@@ -120,7 +123,8 @@ class WatchedFolderIntakeServiceRecoveryTest {
         assertEquals(1, result.accepted());
         assertEquals(0, result.duplicates());
         assertNotNull(repository.current);
-        assertEquals("case-race", repository.current.sourceReference().orElseThrow());
+        // Task 0023 B3: the case holds the drop reference, not the drop folder's name.
+        assertEquals(WatchedFolderDropReference.of("case-race"), repository.current.sourceReference().orElseThrow());
         assertEquals(PackageStatus.SUBMITTED, repository.current.status());
         assertEquals(1, repository.current.documentCount());
     }
@@ -137,6 +141,336 @@ class WatchedFolderIntakeServiceRecoveryTest {
         assertEquals(0, result.accepted());
         assertEquals(IntakeDisposition.DUPLICATE, harness.source.disposition);
         assertEquals(IntakeObservationStatus.DUPLICATE, harness.observations.latest.status());
+    }
+
+    /** Task 0021: every file picked up from the folder gets the level Tenant IT set for it (default Standard). */
+    @Test
+    void everyFilePickedUpGetsTheFolderLevel() {
+        for (SensitivityLevel folderLevel : SensitivityLevel.values()) {
+            var candidate = candidate("case-level-" + folderLevel, doc("one.pdf", "one"), doc("two.pdf", "two"));
+            var repository = new MemoryPackageRepository(null);
+            List<CreatePackageCommand> creates = new ArrayList<>();
+            List<SensitivityLevel> uploadLevels = new ArrayList<>();
+            CreatePackageUseCase create = (command, p) -> {
+                creates.add(command);
+                DocumentPackage pkg = DocumentPackage.createIntake(tenantId, PackageType.FOLDER_INTAKE,
+                        BusinessRecordId.generate(), command.intakeFingerprint(), command.sourceReference(), actorId,
+                        PackageMetadata.empty(), command.caseSensitivity().level());
+                repository.current = pkg;
+                return CreatePackageResult.of(pkg.id(), BusinessRecordId.generate(), pkg.status(), pkg.createdAt());
+            };
+            UploadDocumentUseCase upload = (command, p) -> {
+                uploadLevels.add(command.sensitivityLevel());
+                DocumentPackage pkg = repository.findByIdAndTenantId(command.packageId(), tenantId).orElseThrow();
+                Document document = persisted(pkg.id(), new WatchedFolderDocument(command.fileName(), command.mimeType(), command.content()));
+                pkg.addDocument(document);
+                return UploadDocumentResult.of(document.id(), ArtifactId.generate(), document.status());
+            };
+            SubmitPackageUseCase submit = (command, p) -> repository.current.submit();
+            WatchedFolderIntakeService service = new WatchedFolderIntakeService(new SourceStub(candidate), new LeaseStub(),
+                    new ObservationStub(), repository, create, upload, submit, command -> { }, new AuditService(r -> { }),
+                    Duration.ofMinutes(15), Duration.ofSeconds(10), tenant -> folderLevel);
+
+            assertEquals(1, service.scan(principal, correlationId).accepted());
+            assertEquals(folderLevel, creates.get(0).caseSensitivity().level());
+            assertFalse(creates.get(0).caseSensitivity().unknown());
+            assertEquals(List.of(folderLevel, folderLevel), uploadLevels);
+        }
+    }
+
+    @Test
+    void withoutAFolderSettingFilesAreStandard() {
+        WatchedFolderSettingsService settings = new WatchedFolderSettingsService(new MemorySettings(),
+                new AuditService(r -> { }), null);
+        assertEquals(SensitivityLevel.STANDARD, settings.sensitivityLevel(tenantId, WatchedFolderSettingsService.INSTALLED_FOLDER));
+    }
+
+    @Test
+    void tenantItChangesTheFolderLevelAndItIsAuditedAsCodes() {
+        List<com.securedoc.platform.domain.audit.AuditRecord> audits = new ArrayList<>();
+        MemorySettings store = new MemorySettings();
+        WatchedFolderSettingsService settings = new WatchedFolderSettingsService(store, new AuditService(audits::add), null);
+        settings.changeSensitivityLevel(tenantId, actorId, WatchedFolderSettingsService.INSTALLED_FOLDER,
+                SensitivityLevel.HIGHLY_CONFIDENTIAL, correlationId);
+        assertEquals(SensitivityLevel.HIGHLY_CONFIDENTIAL,
+                settings.sensitivityLevel(tenantId, WatchedFolderSettingsService.INSTALLED_FOLDER));
+        assertEquals(SensitivityLevel.STANDARD, settings.sensitivityLevel(TenantId.generate(),
+                WatchedFolderSettingsService.INSTALLED_FOLDER), "a setting belongs to one tenant");
+        assertEquals(1, audits.size());
+        assertEquals(com.securedoc.platform.domain.audit.AuditAction.WATCHED_FOLDER_SETTINGS_CHANGED, audits.get(0).action());
+        assertEquals("sensitivityLevel=STANDARD->HIGHLY_CONFIDENTIAL", audits.get(0).detail());
+    }
+
+    private static final class MemorySettings implements WatchedFolderSettingsRepository {
+        private final Map<String, SensitivityLevel> values = new HashMap<>();
+        @Override public Optional<SensitivityLevel> findSensitivityLevel(TenantId tenantId, String folderKey) {
+            return Optional.ofNullable(values.get(tenantId + "|" + folderKey));
+        }
+        @Override public void saveSensitivityLevel(TenantId tenantId, String folderKey, SensitivityLevel level,
+                                                   ActorId updatedBy, Instant updatedAt) {
+            values.put(tenantId + "|" + folderKey, level);
+        }
+    }
+
+    /* Task 0023 B3: no drop folder name on screen, in audit records or in the case; the folder key plus a short id. */
+
+    @Test
+    void theObservationTheCaseAndTheAuditNameTheDropByReferenceNeverByFolderName() {
+        String folderName = "Jane Doe - loan 42";
+        Fresh fresh = fresh(candidate(folderName, doc("Jane Doe payslip.pdf", "one")), (command, p) -> null);
+
+        assertEquals(1, fresh.service.scan(principal, correlationId).accepted());
+
+        String expected = "installed/" + sha256Hex(folderName).substring(0, 12);
+        assertEquals(expected, WatchedFolderDropReference.of(folderName));
+        assertEquals(expected, fresh.observations.latest.sourceReference());
+        assertEquals(expected, fresh.repository.current.sourceReference().orElseThrow());
+        assertTrue(fresh.audits.stream().anyMatch(r -> r.detail() != null && r.detail().contains("drop=" + expected)));
+        fresh.audits.forEach(r -> assertFalse(r.detail() != null && r.detail().contains("Jane"), r.action().name()));
+    }
+
+    @Test
+    void aCaseMadeBeforeTheDropReferenceStillResumesUnderTheFolderName() {
+        // existingPackage(...) holds the raw folder name, as cases made before task 0023 do.
+        var candidate = candidate("case-legacy", doc("one.pdf", "one"));
+        var repository = new MemoryPackageRepository(existingPackage("case-legacy"));
+        var harness = harness(repository, candidate, false);
+        assertEquals(1, harness.service.scan(principal, correlationId).accepted());
+        assertEquals(WatchedFolderDropReference.of("case-legacy"), harness.observations.latest.sourceReference());
+    }
+
+    /* Task 0067: while the queue is long a check takes a few drops; while space is short none. The rest stays there. */
+
+    private static com.securedoc.platform.application.intake.IntakeGate gate(int slowdown, boolean full) {
+        return new com.securedoc.platform.application.intake.IntakeGate() {
+            @Override public int slowdown() { return slowdown; }
+            @Override public boolean full() { return full; }
+            @Override public int retryAfterSeconds() { return 60; }
+        };
+    }
+
+    @Test
+    void whileTheQueueIsLongACheckTakesAFewDropsAndWhileSpaceIsShortNone() {
+        var candidate = candidate("case-many", doc("one.pdf", "one"));
+        var harness = harness(new MemoryPackageRepository(existingPackage("case-many")), candidate, false);
+        harness.source.copies = 100;
+        harness.service.withGate(gate(1, true)).scan(principal, correlationId);
+        assertEquals(0, harness.source.claims);
+        harness.service.withGate(gate(8, false)).scan(principal, correlationId);
+        assertEquals(WatchedFolderIntakeService.DROPS_PER_CHECK / 8, harness.source.claims);
+        harness.source.claims = 0;
+        harness.service.withGate(gate(1, false)).scan(principal, correlationId);
+        assertEquals(100, harness.source.claims);
+    }
+
+    /* Task 0038: a drop with more files than a case holds is refused before a case is made. */
+
+    @Test
+    void aDropOfMoreThanFiftyFilesIsRefusedBeforeACaseIsMade() {
+        WatchedFolderDocument[] files = new WatchedFolderDocument[51];
+        for (int i = 0; i < files.length; i++) files[i] = doc("f" + i + ".pdf", "c" + i);
+        Fresh fresh = fresh(candidate("drop-51", files), (command, p) -> null);
+
+        assertEquals(1, fresh.service.scan(principal, correlationId).rejected());
+        assertTrue(fresh.creates.isEmpty(), "no case is made");
+        assertEquals(IntakeRejectionCode.INVALID_FILE, fresh.observations.latest.reasonCode());
+        var rejected = fresh.audits.stream().filter(r -> r.action()
+                == com.securedoc.platform.domain.audit.AuditAction.INTAKE_REJECTED).findFirst().orElseThrow();
+        assertTrue(rejected.detail().startsWith("code=LV-INT-029, "), rejected.detail());
+
+        Fresh fifty = fresh(candidate("drop-50", java.util.Arrays.copyOf(files, 50)), (command, p) -> null);
+        assertEquals(1, fifty.service.scan(principal, correlationId).accepted(), "fifty files are taken in");
+    }
+
+    /* Task 0057: the licence stops intake; a drop is never refused for it. */
+
+    private static com.securedoc.platform.application.licensing.LicenseEnforcementException licenceOver() {
+        return new com.securedoc.platform.application.licensing.LicenseEnforcementException("LICENSE_EXPIRED",
+                "Intake is stopped by the licence", com.securedoc.platform.domain.licensing.LicenseValidationStatus.EXPIRED,
+                "EXPIRED_GRACE_OVER");
+    }
+
+    @Test
+    void withIntakeStoppedNoDropIsClaimedMovedOrRecorded() {
+        Fresh fresh = fresh(candidate("drop", doc("one.pdf", "one")), (command, p) -> {
+            throw new AssertionError("no case is made");
+        });
+        var stopped = new com.securedoc.platform.application.licensing.IntakeLicence() {
+            boolean over = true;
+            @Override public java.util.Optional<com.securedoc.platform.application.licensing.LicenseEnforcementException> refusal(
+                    TenantId tenant) { return over ? java.util.Optional.of(licenceOver()) : java.util.Optional.empty(); }
+            @Override public void requireIntake(TenantId t, com.securedoc.platform.domain.identity.ActorId a, CorrelationId c) {
+                if (over) throw licenceOver();
+            }
+            @Override public java.util.Optional<String> customerName() { return java.util.Optional.empty(); }
+        };
+        fresh.service.withLicence(stopped);
+
+        org.junit.jupiter.api.Assertions.assertThrows(
+                com.securedoc.platform.application.licensing.LicenseEnforcementException.class,
+                () -> fresh.service.scan(principal, correlationId));
+
+        org.junit.jupiter.api.Assertions.assertNull(fresh.observations.latest, "nothing recorded");
+        assertEquals(0, fresh.audits.size());
+    }
+
+    @Test
+    void aDropCaughtByALicenceStopIsLeftForALaterScan() {
+        Fresh fresh = fresh(candidate("drop", doc("one.pdf", "one")), (command, p) -> { throw licenceOver(); });
+
+        var result = fresh.service.scan(principal, correlationId);
+
+        assertEquals(0, result.rejected());
+        assertEquals(0, result.accepted());
+        org.junit.jupiter.api.Assertions.assertNull(fresh.observations.latest, "not refused");
+    }
+
+    /* Task 0023 C2: the real reason for each refused drop, as a code in the observation and the audit. */
+
+    @Test
+    void eachRefusedDropRecordsItsRealReasonNotAnIoError() {
+        record Case(RuntimeException thrown, IntakeRejectionCode reason, String causeCode) {}
+        List<Case> cases = List.of(
+                new Case(new com.securedoc.platform.application.exception.IntakeValidationException(
+                        IntakeRejectionCode.UNKNOWN_IDENTIFIER, "Unknown identifier key Secret-Key"),
+                        IntakeRejectionCode.UNKNOWN_IDENTIFIER, "INTAKE_UNKNOWN_IDENTIFIER"),
+                new Case(new com.securedoc.platform.application.exception.CapabilityNotEnabledException(
+                        com.securedoc.platform.domain.tenant.Capability.DOCUMENT_UPLOAD),
+                        IntakeRejectionCode.CAPABILITY_DISABLED, "CAPABILITY_DISABLED"),
+                new Case(new com.securedoc.platform.application.exception.TenantInactiveException(
+                        "Tenant is not active: " + tenantId), IntakeRejectionCode.TENANT_INACTIVE, "TENANT_INACTIVE"),
+                new Case(new com.securedoc.platform.application.exception.TechnicalDependencyException(
+                        com.securedoc.platform.application.exception.TechnicalDependency.STORAGE,
+                        com.securedoc.platform.application.exception.TechnicalFailureCode.STORAGE_IO, true,
+                        "Failed to store artifact"), IntakeRejectionCode.STORAGE_UNAVAILABLE, "STORAGE_IO"),
+                new Case(new com.securedoc.platform.application.exception.ValidationException(
+                        "Uploaded content is not a valid readable PDF"), IntakeRejectionCode.INVALID_FILE, "VALIDATION_ERROR"),
+                new Case(new java.io.UncheckedIOException(new java.io.IOException("C:\\drops\\Jane Doe\\a.pdf")),
+                        IntakeRejectionCode.SOURCE_IO_ERROR, "SOURCE_IO_ERROR"),
+                new Case(new NullPointerException("Jane Doe"), IntakeRejectionCode.INTERNAL_ERROR, "INTERNAL_ERROR"));
+        for (Case c : cases) {
+            Fresh fresh = fresh(candidate("Jane Doe drop", doc("one.pdf", "one")), (command, p) -> { throw c.thrown(); });
+
+            assertEquals(1, fresh.service.scan(principal, correlationId).rejected(), c.reason().name());
+
+            assertEquals(IntakeObservationStatus.REJECTED, fresh.observations.latest.status());
+            assertEquals(c.reason(), fresh.observations.latest.reasonCode(), c.thrown().getClass().getSimpleName());
+            var rejected = fresh.audits.stream().filter(r -> r.action()
+                    == com.securedoc.platform.domain.audit.AuditAction.INTAKE_REJECTED).findFirst().orElseThrow();
+            // Task 0025: the LexaVault code and the detail come first; the rest of the record is as before.
+            String lvCode = com.securedoc.platform.application.error.LvErrorCodes.optional(c.thrown())
+                    .filter(code -> code != com.securedoc.platform.domain.error.LvErrorCode.SYS_001)
+                    .orElse(com.securedoc.platform.application.error.LvErrorCodes.forIntakeRejection(c.reason())).code();
+            assertEquals("code=" + lvCode + ", detail=" + c.reason() + ", "
+                    + "Intake status=REJECTED, reasonCode=" + c.reason() + ", causeCode=" + c.causeCode()
+                    + ", exceptionType=" + c.thrown().getClass().getSimpleName()
+                    + ", drop=" + WatchedFolderDropReference.of("Jane Doe drop"), rejected.detail());
+            fresh.audits.forEach(r -> assertFalse(r.detail() != null
+                    && (r.detail().contains("Jane") || r.detail().contains("Secret-Key") || r.detail().contains("expired")),
+                    r.detail()));
+        }
+    }
+
+    @Test
+    void aDropThatCannotBeReadWhileHashingIsAnIoErrorWithItsType() {
+        UploadContent unreadable = new UploadContent() {
+            @Override public InputStream openStream() { throw new java.io.UncheckedIOException(new java.io.IOException("C:\\drops\\x")); }
+            @Override public long contentLength() { return 3; }
+        };
+        var candidate = candidate("drop-unreadable", new WatchedFolderDocument("one.pdf", "application/pdf", unreadable));
+        Fresh fresh = fresh(candidate, (command, p) -> fail("not created"));
+
+        assertEquals(1, fresh.service.scan(principal, correlationId).rejected());
+        assertEquals(IntakeRejectionCode.SOURCE_IO_ERROR, fresh.observations.latest.reasonCode());
+        assertTrue(fresh.audits.get(fresh.audits.size() - 1).detail()
+                .contains("causeCode=SOURCE_IO_ERROR, exceptionType=UncheckedIOException"));
+    }
+
+    /* Task 0023 C2 / #41: a duplicate drop always writes a record. */
+
+    @Test
+    void theSameContentDroppedAgainIsRecordedAsADuplicateOnce() {
+        Fresh fresh = fresh(candidate("drop-again", doc("one.pdf", "one")), (command, p) -> null);
+        assertEquals(1, fresh.service.scan(principal, correlationId).accepted());
+        PackageId accepted = fresh.observations.latest.packageId();
+
+        ScanWatchedFolderResult again = fresh.service.scan(principal, correlationId);
+        assertEquals(1, again.duplicates());
+        assertEquals(IntakeObservationStatus.DUPLICATE, fresh.observations.latest.status());
+        assertEquals(IntakeRejectionCode.DUPLICATE_INTAKE, fresh.observations.latest.reasonCode());
+        assertEquals(accepted, fresh.observations.latest.packageId(), "the duplicate points at the case already made");
+        long duplicateAudits = fresh.audits.stream().filter(r -> r.action()
+                == com.securedoc.platform.domain.audit.AuditAction.INTAKE_DUPLICATE).count();
+        assertEquals(1, duplicateAudits);
+
+        // A drop left in place is seen on every scan: counted, but not recorded again.
+        assertEquals(1, fresh.service.scan(principal, correlationId).duplicates());
+        assertEquals(1, fresh.audits.stream().filter(r -> r.action()
+                == com.securedoc.platform.domain.audit.AuditAction.INTAKE_DUPLICATE).count());
+    }
+
+    /* Task 0023 A4: a watched folder with no setting row saved gives Standard, end to end. */
+
+    @Test
+    void aFolderWithNoSettingSavedTakesFilesInAsStandard() {
+        WatchedFolderSettingsService settings = new WatchedFolderSettingsService(new MemorySettings(),
+                new AuditService(r -> { }), null);
+        Fresh fresh = fresh(candidate("drop-standard", doc("one.pdf", "one"), doc("two.pdf", "two")), (command, p) -> null,
+                tenant -> settings.sensitivityLevel(tenant, WatchedFolderSettingsService.INSTALLED_FOLDER));
+
+        assertEquals(1, fresh.service.scan(principal, correlationId).accepted());
+        assertEquals(SensitivityLevel.STANDARD, fresh.creates.get(0).caseSensitivity().level());
+        assertFalse(fresh.creates.get(0).caseSensitivity().unknown());
+        assertEquals(List.of(SensitivityLevel.STANDARD, SensitivityLevel.STANDARD), fresh.uploadLevels);
+    }
+
+    private final class Fresh {
+        final MemoryPackageRepository repository = new MemoryPackageRepository(null);
+        final ObservationStub observations = new ObservationStub();
+        final List<com.securedoc.platform.domain.audit.AuditRecord> audits = new ArrayList<>();
+        final List<CreatePackageCommand> creates = new ArrayList<>();
+        final List<SensitivityLevel> uploadLevels = new ArrayList<>();
+        WatchedFolderIntakeService service;
+    }
+
+    /** A harness with no package yet; {@code failure} may throw from create, or return null to create normally. */
+    private Fresh fresh(WatchedFolderCandidate candidate, CreatePackageUseCase failure) {
+        return fresh(candidate, failure, tenant -> SensitivityLevel.STANDARD);
+    }
+
+    private Fresh fresh(WatchedFolderCandidate candidate, CreatePackageUseCase failure,
+                        java.util.function.Function<TenantId, SensitivityLevel> folderLevel) {
+        Fresh fresh = new Fresh();
+        CreatePackageUseCase create = (command, p) -> {
+            fresh.creates.add(command);
+            failure.execute(command, p);
+            DocumentPackage pkg = DocumentPackage.createIntake(tenantId, PackageType.FOLDER_INTAKE,
+                    BusinessRecordId.generate(), command.intakeFingerprint(), command.sourceReference(), actorId,
+                    PackageMetadata.empty(), command.caseSensitivity().level());
+            fresh.repository.current = pkg;
+            return CreatePackageResult.of(pkg.id(), BusinessRecordId.generate(), pkg.status(), pkg.createdAt());
+        };
+        UploadDocumentUseCase upload = (command, p) -> {
+            fresh.uploadLevels.add(command.sensitivityLevel());
+            DocumentPackage pkg = fresh.repository.findByIdAndTenantId(command.packageId(), tenantId).orElseThrow();
+            Document document = persisted(pkg.id(), new WatchedFolderDocument(command.fileName(), command.mimeType(), command.content()));
+            pkg.addDocument(document);
+            return UploadDocumentResult.of(document.id(), ArtifactId.generate(), document.status());
+        };
+        SubmitPackageUseCase submit = (command, p) -> fresh.repository.current.submit();
+        fresh.service = new WatchedFolderIntakeService(new SourceStub(candidate), new LeaseStub(), fresh.observations,
+                fresh.repository, create, upload, submit, command -> { }, new AuditService(fresh.audits::add),
+                Duration.ofMinutes(15), Duration.ofSeconds(10), folderLevel);
+        return fresh;
+    }
+
+    private static String sha256Hex(String value) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                    .digest(value.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
     }
 
     private Harness harness(MemoryPackageRepository repository,
@@ -236,7 +570,6 @@ class WatchedFolderIntakeServiceRecoveryTest {
         @Override public List<DocumentPackage> findByTenantId(TenantId tenantId, int offset, int limit) {
             return current == null ? List.of() : List.of(current);
         }
-        @Override public long countByTenantId(TenantId tenantId) { return current == null ? 0 : 1; }
         @Override public Optional<DocumentPackage> findByTenantIdAndIntakeFingerprint(TenantId tenantId, String fingerprint) {
             return current == null ? Optional.empty() : Optional.of(current);
         }
@@ -249,8 +582,11 @@ class WatchedFolderIntakeServiceRecoveryTest {
         private final WatchedFolderCandidate candidate;
         private IntakeDisposition disposition;
         private SourceStub(WatchedFolderCandidate candidate) { this.candidate = candidate; }
-        @Override public List<WatchedFolderCandidate> discover() { return List.of(candidate); }
+        private int copies = 1;
+        private int claims;
+        @Override public List<WatchedFolderCandidate> discover() { return Collections.nCopies(copies, candidate); }
         @Override public Optional<WatchedFolderCandidate> claim(String sourceReference, WatchedFolderScanLease lease, Instant claimedAt) {
+            claims++;
             return Optional.of(candidate);
         }
         @Override public int recoverStaleClaims(WatchedFolderScanLease lease, Duration staleAfter, Instant currentTime) { return 0; }
@@ -294,5 +630,47 @@ class WatchedFolderIntakeServiceRecoveryTest {
         private int uploads() { return uploadsRef[0]; }
         private int submits() { return submitsRef[0]; }
         private int triggers() { return triggersRef[0]; }
+    }
+
+    // ------------------------------------------------------------------ task 0274: an entity's own folder
+
+    @Test
+    void task0274_anEntitysFolderReadsItsOwnFilesUnderItsOwnKey_theInstalledServiceIsUnchanged() {
+        var harness = harness(new MemoryPackageRepository(null), candidate("installed-drop", doc("one.pdf", "x")), false);
+        var refused = new WatchedFolderCandidate("entity-drop", true, false,
+                com.securedoc.platform.application.intake.model.IntakeRejectionCode.MALFORMED_TRIGGER, Map.of(), Map.of(), List.of());
+        SourceStub own = new SourceStub(refused);
+        WatchedFolderIntakeService entity = harness.service.forFolder("connection:abc", own, tenant -> SensitivityLevel.CONFIDENTIAL);
+
+        assertEquals("connection:abc", entity.folderKey());
+        assertEquals(WatchedFolderSettingsService.INSTALLED_FOLDER, harness.service.folderKey());
+        assertEquals(1, entity.scan(principal, correlationId).rejected());
+        assertEquals(WatchedFolderDropReference.of("connection:abc", "entity-drop"), harness.observations.latest.sourceReference(),
+                "the drop is named under the entity's folder, never by its folder name");
+        assertEquals(IntakeDisposition.REJECTED, own.disposition);
+        assertNull(harness.source.disposition, "the installed folder's files are not touched");
+    }
+
+    @Test
+    void task0274_theCopyKeepsEverySettingButItsFolder() throws Exception {
+        var harness = harness(new MemoryPackageRepository(null), candidate("d", doc("one.pdf", "x")), false);
+        WatchedFolderIntakeService installed = harness.service
+                .withDuplicateSetting(t -> true).withRepeatedNameSetting(t -> true);
+        WatchedFolderIntakeService copy = installed.forFolder("connection:x", new SourceStub(null), t -> SensitivityLevel.STANDARD);
+        java.util.Set<String> own = java.util.Set.of("sourcePort", "folderSensitivityLevel", "folderKey");
+        for (var field : WatchedFolderIntakeService.class.getDeclaredFields()) {
+            if (java.lang.reflect.Modifier.isStatic(field.getModifiers())) continue;
+            field.setAccessible(true);
+            if (own.contains(field.getName())) {
+                assertNotSame(field.get(installed), field.get(copy), field.getName() + " is the folder's own");
+            } else {
+                assertSame(field.get(installed), field.get(copy), field.getName() + " must be copied (a new setting added to the"
+                        + " service must be added to forFolder too)");
+            }
+        }
+        assertThrows(IllegalArgumentException.class, () -> installed.forFolder("a/b", new SourceStub(null), t -> SensitivityLevel.STANDARD));
+        assertThrows(IllegalArgumentException.class, () -> installed.forFolder(" ", new SourceStub(null), t -> SensitivityLevel.STANDARD));
+        assertEquals("folder:installed", WatchedFolderIntakeService.prioritySource(WatchedFolderSettingsService.INSTALLED_FOLDER));
+        assertEquals("abc", WatchedFolderIntakeService.prioritySource("connection:abc"), "an entity's folder is its connection");
     }
 }

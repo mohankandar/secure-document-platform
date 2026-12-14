@@ -102,7 +102,7 @@ For production/on-prem HA, keep **at least three application nodes** behind a he
 
 The AI tier must be sized separately from the application tier. The local R3 harness intentionally shares one RTX 1000 Ada endpoint across all app nodes to expose the AI saturation knee. Production should use the already-frozen AI inference-pool architecture and add independent inference capacity when AI latency/GPU saturation, rather than app CPU/queues, becomes the limiting stage.
 
-Use the accepted R2 settings as the starting profile for qwen3.5:4b: page batch **4**, AI parallelism **2**, 14,000-character batch ceiling. Do not increase package-worker or AI concurrency merely because more app nodes are added; require measured evidence.
+Use the accepted R2 settings as the starting profile for the local text model they were measured with (the model is named in the run's environment capture, not in the product; task 0139): page batch **4** (``SECUREDOC_AI_PAGE_BATCH_SIZE``), AI parallelism **2**, 14,000-character batch ceiling. Do not increase package-worker or AI concurrency merely because more app nodes are added; require measured evidence.
 
 $targetSection
 

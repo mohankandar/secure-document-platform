@@ -9,6 +9,4 @@ import java.util.UUID;
 public interface SpringDataTenantCapabilityRepository extends JpaRepository<TenantCapabilityEntity, UUID> {
 
     List<TenantCapabilityEntity> findByTenantId(UUID tenantId);
-
-    void deleteByTenantId(UUID tenantId);
 }

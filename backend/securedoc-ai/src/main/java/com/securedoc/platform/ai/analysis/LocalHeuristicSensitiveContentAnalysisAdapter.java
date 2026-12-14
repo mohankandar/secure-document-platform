@@ -14,12 +14,12 @@ import java.util.regex.Pattern;
  * Development fallback that exercises the AI-first application path without pretending
  * to be a language model. It independently scans every page and emits semantic discoveries
  * from full-page context. Production/V1 AI acceptance should use a real local model adapter
- * such as {@link OllamaSensitiveContentAnalysisAdapter}.
+ * such as {@link OpenAiCompatibleSensitiveContentAnalysisAdapter} (the one connector, task 0139).
  */
 public final class LocalHeuristicSensitiveContentAnalysisAdapter implements SensitiveContentAnalysisPort {
 
     private static final String NAME = "local-semantic-heuristic";
-    private static final String VERSION = "1.1.0";
+    public static final String VERSION = "1.1.0";
 
     private static final Pattern LABELED_SSN = Pattern.compile(
             "(?i)(?:social\\s+security(?:\\s+number)?|ssn)\\s*[:#-]?\\s*(\\d{3}[- ]?\\d{2}[- ]?\\d{4})");
@@ -35,6 +35,12 @@ public final class LocalHeuristicSensitiveContentAnalysisAdapter implements Sens
             "(?i)\\b(?:what\\s+you\\s+should\\s+know|the\\s+range\\s+of\\s+scores|key\\s+factors|"
                     + "how\\s+can\\s+you\\s+get\\s+more\\s+information)\\b");
     private static final Pattern THREE_DIGIT_NUMBER = Pattern.compile("(?<!\\d)(\\d{3})(?!\\d)");
+
+    /** Each page is searched by itself. */
+    @Override
+    public boolean mayCoverSeveralPages(com.securedoc.platform.domain.identity.TenantId tenantId) {
+        return false;
+    }
 
     @Override
     public AnalysisOutput analyze(AnalysisRequest request) {

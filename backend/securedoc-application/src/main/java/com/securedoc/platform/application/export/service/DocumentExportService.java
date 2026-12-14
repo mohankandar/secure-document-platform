@@ -1,5 +1,6 @@
 package com.securedoc.platform.application.export.service;
 
+import com.securedoc.platform.domain.error.LvErrorCode;
 import com.securedoc.platform.application.exception.NotFoundException;
 import com.securedoc.platform.application.exception.ValidationException;
 import com.securedoc.platform.application.export.command.ExportRedactedDocumentCommand;
@@ -30,7 +31,7 @@ import java.util.UUID;
  * destination (local output folder in V1), preserving the customer's original filename.
  *
  * <p>Only documents with an available REDACTED artifact are exported. No sensitive
- * values are recorded in audit — only IDs, filename, and destination metadata.
+ * values are recorded in audit — only IDs and destination metadata (no file name, task 0023 A1).
  */
 @Deprecated
 public final class DocumentExportService implements ExportRedactedDocumentUseCase {
@@ -65,7 +66,7 @@ public final class DocumentExportService implements ExportRedactedDocumentUseCas
                 .orElseThrow(() -> new NotFoundException("Document", command.documentId().toString()));
 
         if (!document.packageId().equals(command.packageId())) {
-            throw new ValidationException("Document does not belong to the specified package");
+            throw new ValidationException(LvErrorCode.DLV_011, "Document does not belong to the specified package");
         }
 
         // Locate the available REDACTED artifact.
@@ -87,17 +88,17 @@ public final class DocumentExportService implements ExportRedactedDocumentUseCas
         } catch (Exception e) {
             auditService.recordFailure(
                     command.tenantId(), SYSTEM_ACTOR,
-                    AuditAction.DOCUMENT_EXPORT_FAILED, "Document", command.documentId().toString(),
+                    AuditAction.DOCUMENT_EXPORT_FAILED, "Document", command.documentId().toString(), command.packageId(),
                     command.correlationId(), "Export failed");
             throw new RuntimeException("Failed to export redacted document", e);
         }
 
         auditService.recordSuccess(
                 command.tenantId(), SYSTEM_ACTOR,
-                AuditAction.DOCUMENT_EXPORTED, "Document", command.documentId().toString(),
+                AuditAction.DOCUMENT_EXPORTED, "Document", command.documentId().toString(), command.packageId(),
                 command.correlationId(),
-                "Document exported: destination=" + reference.destinationType()
-                        + ", filename=" + originalFileName);
+                // Task 0023 (A1): no file name in the audit detail; the record names the document by its id.
+                "Document exported: destination=" + reference.destinationType());
 
         return ExportRedactedDocumentResult.of(command.documentId(), true, reference.destinationType());
     }

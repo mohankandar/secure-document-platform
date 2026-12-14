@@ -5,11 +5,11 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-if (-not $Model) {
-    if ($env:SECUREDOC_AI_MODEL) { $Model = $env:SECUREDOC_AI_MODEL }
-    elseif ($env:SECUREDOC_AI_OLLAMA_MODEL) { $Model = $env:SECUREDOC_AI_OLLAMA_MODEL }
-    else { $Model = "qwen3.5:4b" }
-}
+# Task 0139: no model is named here. -Model, else SECUREDOC_AI_MODEL, else lexavault-ai.properties at the repository
+# root (not committed); with none, "not named" is recorded.
+. (Join-Path $PSScriptRoot "lib\LexaVault-AiSettings.ps1")
+$Model = (Get-LexaVaultAiSettings -Model $Model).Model
+if (-not $Model) { $Model = "not named" }
 
 function Try-CommandOutput {
     param([scriptblock]$Command)

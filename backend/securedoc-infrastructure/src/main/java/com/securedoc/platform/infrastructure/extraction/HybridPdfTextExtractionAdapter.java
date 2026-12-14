@@ -1,7 +1,11 @@
 package com.securedoc.platform.infrastructure.extraction;
 
+import com.securedoc.platform.application.debug.DebugTrace;
+import com.securedoc.platform.application.debug.DebugTracePages;
+import com.securedoc.platform.application.exception.TechnicalDependencyException;
 import com.securedoc.platform.application.exception.TechnicalFailureCode;
 import com.securedoc.platform.application.port.out.OcrPort;
+import com.securedoc.platform.domain.vision.PageRoute;
 import com.securedoc.platform.application.port.out.TextExtractionPort;
 import com.securedoc.platform.infrastructure.ocr.OcrProcessingException;
 import com.securedoc.platform.infrastructure.ocr.TesseractOcrProperties;
@@ -23,6 +27,7 @@ import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * Unit 17 normalization adapter for PDFs.
@@ -52,70 +57,226 @@ public class HybridPdfTextExtractionAdapter implements TextExtractionPort {
 
     @Override
     public TextExtractionOutput extract(InputStream content, String mimeType) {
+        return extract(content, mimeType, null, null, false).text();
+    }
+
+    /**
+     * Task 0047: only the given pages, so the redaction step's final check does not OCR pages without findings again.
+     * Each page goes through the same steps as in {@link #extract(InputStream, String)} (native text, the sparse-page
+     * image check, OCR), so its text and offsets are the ones detection used.
+     */
+    @Override
+    public TextExtractionOutput extractPages(InputStream content, String mimeType, Set<Integer> pageNumbers) {
+        return extract(content, mimeType, Set.copyOf(pageNumbers), null, false).text();
+    }
+
+    @Override
+    public RoutedOutput extractRouted(InputStream content, String mimeType, Set<Integer> pageNumbers,
+                                      double ocrThreshold) {
+        return extract(content, mimeType, pageNumbers == null ? null : Set.copyOf(pageNumbers), ocrThreshold, true);
+    }
+
+    @Override
+    public TextExtractionOutput extractReadable(InputStream content, String mimeType, Set<Integer> pageNumbers) {
+        return extract(content, mimeType, pageNumbers == null ? null : Set.copyOf(pageNumbers), null, true).text();
+    }
+
+    /** Task 0209: as {@link #extractReadable}, for our own finished file: its invisible layer is our own reading. */
+    @Override
+    public TextExtractionOutput extractFinished(InputStream content, String mimeType, Set<Integer> pageNumbers) {
+        return extract(content, mimeType, pageNumbers == null ? null : Set.copyOf(pageNumbers), null, true, false, true)
+                .text();
+    }
+
+    /**
+     * Task 0194: as {@link #extractReadable}, and every page is read by OCR, even one that carries a text layer. For the
+     * final check's second reading of a picture page: the finished page's searchable layer is the burn step's own OCR of
+     * the redacted image (it lost a whole row on v6d-16), so reading it again is no second reading.
+     */
+    @Override
+    public TextExtractionOutput extractByOcr(InputStream content, String mimeType, Set<Integer> pageNumbers) {
+        return extract(content, mimeType, pageNumbers == null ? null : Set.copyOf(pageNumbers), null, true, true).text();
+    }
+
+    /** Task 0119: the stored text of every page with its form fields; no OCR. */
+    @Override
+    public TextExtractionOutput extractTextLayer(InputStream content, String mimeType) {
+        if (!PDF_MIME_TYPE.equals(mimeType)) return nativeExtractor.extract(content, mimeType);
+        try (PdfBoxTempFileSupport.StagedPdf staged = PdfBoxTextExtractionAdapter.stageForProcessing(content,
+                "lexavault-text-layer-")) {
+            PDDocument document = staged.document();
+            PdfBoxTextExtractionAdapter.refuseUnreadableForm(document);
+            TextExtractionOutput stored = nativeExtractor.extractDocument(document);
+            List<PageText> pages = new ArrayList<>(stored.pages().size());
+            long characters = 0;
+            for (PageText page : stored.pages()) {
+                PageText withFields = PdfFormFieldText.with(document, document.getPage(page.pageNumber() - 1), page);
+                pages.add(withFields);
+                characters += withFields.text().length();
+            }
+            return new TextExtractionOutput(pages, characters, stored.hasEmbeddedText(), false);
+        } catch (IOException e) {
+            throw new UncheckedIOException("Failed to read the PDF's text", e);
+        }
+    }
+
+    /**
+     * @param onlyPages      null: every page
+     * @param routeThreshold task 0064: null routes no page
+     * @param lenient        task 0064: a page OCR cannot read (no text, or too poor) fails nothing: it is kept with what
+     *                       was read. Every other failure (OCR missing, timed out, ...) stops the document as before.
+     */
+    private RoutedOutput extract(InputStream content, String mimeType, Set<Integer> onlyPages, Double routeThreshold,
+                                 boolean lenient) {
+        return extract(content, mimeType, onlyPages, routeThreshold, lenient, false);
+    }
+
+    /** As above; {@code byOcr} (task 0194): a page's text layer never stands in for OCR. */
+    private RoutedOutput extract(InputStream content, String mimeType, Set<Integer> onlyPages, Double routeThreshold,
+                                 boolean lenient, boolean byOcr) {
+        return extract(content, mimeType, onlyPages, routeThreshold, lenient, byOcr, false);
+    }
+
+    /**
+     * As above; {@code ourLayer} (task 0209): the file is our own finished file, whose invisible layer over a picture is
+     * our own reading of the redacted page, so it stands for the page as before. Otherwise such a page (a sender's
+     * scan with its own searchable layer, {@link ScanTextLayer}) is read by our OCR.
+     */
+    private RoutedOutput extract(InputStream content, String mimeType, Set<Integer> onlyPages, Double routeThreshold,
+                                 boolean lenient, boolean byOcr, boolean ourLayer) {
         if (!PDF_MIME_TYPE.equals(mimeType)) {
-            return nativeExtractor.extract(content, mimeType);
+            return new RoutedOutput(onlyPages == null ? nativeExtractor.extract(content, mimeType)
+                    : nativeExtractor.extractPages(content, mimeType, onlyPages), List.of());
         }
 
-        try (PdfBoxTempFileSupport.StagedPdf staged = PdfBoxTempFileSupport.stage(content, "lexavault-hybrid-text-")) {
+        try (PdfBoxTempFileSupport.StagedPdf staged = PdfBoxTextExtractionAdapter.stageForProcessing(content, "lexavault-hybrid-text-")) {
             PDDocument document = staged.document();
-            TextExtractionOutput nativeOutput = nativeExtractor.extractDocument(document);
+            PdfBoxTextExtractionAdapter.refuseUnreadableForm(document);
+            TextExtractionOutput nativeOutput = onlyPages == null ? nativeExtractor.extractDocument(document) : null;
             PDFRenderer renderer = new PDFRenderer(document);
             List<PageText> normalizedPages = new ArrayList<>(document.getNumberOfPages());
             boolean hasEmbeddedText = false;
             boolean usedOcr = false;
             long totalChars = 0;
+            PageRouter router = routeThreshold == null ? null : new PageRouter(ocrPort, properties);
+            List<PageRoute> routes = new ArrayList<>();
 
             for (int index = 0; index < document.getNumberOfPages(); index++) {
                 int pageNumber = index + 1;
-                PageText nativePage = nativePage(nativeOutput.pages(), pageNumber);
+                if (onlyPages != null && !onlyPages.contains(pageNumber)) continue;
+                PageText nativePage = nativeOutput != null
+                        ? nativePage(nativeOutput.pages(), pageNumber)
+                        : nativeExtractor.extractPage(document, pageNumber);
 
                 if (nativePage != null && !nativePage.text().isBlank()) {
                     hasEmbeddedText = true;
                 }
 
-                if (hasMeaningfulNativeText(nativePage)
+                // Task 0209: a sender's scan with its own searchable layer is read by our OCR.
+                boolean sendersScan = !byOcr && !ourLayer && hasMeaningfulNativeText(nativePage)
+                        && ScanTextLayer.onlyInvisibleOverPicture(document.getPage(index));
+                if (!byOcr && !sendersScan && hasMeaningfulNativeText(nativePage)
                         && !shouldOcrSparseNativePage(renderer, index, nativePage)) {
-                    normalizedPages.add(nativePage);
-                    totalChars += nativePage.text().length();
+                    // Task 0053: with the form fields; whether the page needs OCR was decided by its own text.
+                    PageText withFields = PdfFormFieldText.with(document, document.getPage(index), nativePage);
+                    normalizedPages.add(withFields);
+                    totalChars += withFields.text().length();
+                    if (DebugTrace.on()) traceTextPage(renderer, index, withFields);
+                    if (router != null) routes.add(traced(router.route(document, renderer, index, null, true, routeThreshold)));
                     continue;
                 }
 
-                PageText ocrPage = recognizePage(document.getPage(index), renderer, index, pageNumber);
-                normalizedPages.add(ocrPage);
-                totalChars += ocrPage.text().length();
+                Recognized ocrPage;
+                try {
+                    ocrPage = recognizePage(document.getPage(index), renderer, index, pageNumber, lenient);
+                } catch (TechnicalDependencyException failure) {
+                    // Task 0039: the failure carries the page number (only the number) up to Support. The code,
+                    // retry and outcome are unchanged.
+                    throw failure.page() != null ? failure : failure.withPage(pageNumber);
+                }
+                // Task 0099: with the page's own text that OCR did not see (white, tiny, covered). Task 0208: never for
+                // the final check's second reading by OCR: a finished file's own text is the burn step's searchable
+                // layer, lying on top of the OCR words (each row read twice, so a label of several words was no longer
+                // found); the final check searches that text on its own (extractTextLayer, with its form fields).
+                // Task 0209: on a sender's scan, its layer only where OCR read nothing (one reading per place).
+                PageText withFields = byOcr ? ocrPage.page() : PdfFormFieldText.with(document, document.getPage(index),
+                        sendersScan ? HiddenNativeText.onlyWhereOcrReadNothing(ocrPage.page(), nativePage)
+                                : HiddenNativeText.with(ocrPage.page(), nativePage));
+                normalizedPages.add(withFields);
+                totalChars += withFields.text().length();
                 usedOcr = true;
+                DebugTracePages.read("reading.ocr", withFields, nativePage);
+                if (router != null) {
+                    routes.add(traced(router.route(document, renderer, index, ocrPage.output(), ocrPage.readable(),
+                            routeThreshold)));
+                }
             }
 
-            return new TextExtractionOutput(normalizedPages, totalChars, hasEmbeddedText, usedOcr);
+            return new RoutedOutput(new TextExtractionOutput(normalizedPages, totalChars, hasEmbeddedText, usedOcr),
+                    routes);
         } catch (IOException e) {
             throw new UncheckedIOException("Failed to normalize PDF text", e);
         }
     }
 
-    private PageText recognizePage(PDPage page, PDFRenderer renderer,
-                                   int pageIndex, int pageNumber) throws IOException {
+    /** Task 0181: a page read from its own text, in the debug trace: its picture and its words. */
+    private void traceTextPage(PDFRenderer renderer, int index, PageText page) {
+        try {
+            BufferedImage image = renderer.renderImageWithDPI(index, Math.max(72, properties.getRenderDpi()) / 2f,
+                    ImageType.RGB);
+            ByteArrayOutputStream png = new ByteArrayOutputStream();
+            if (ImageIO.write(image, "png", png)) DebugTrace.image(page.pageNumber(), "routed", png.toByteArray());
+            image.flush();
+        } catch (IOException | RuntimeException notDrawn) {
+            // The trace is for development; a picture it can't draw changes nothing.
+        }
+        DebugTracePages.read("reading.textLayer", page, null);
+    }
+
+    /** Task 0181: the page's route, in the debug trace. */
+    private static PageRoute traced(PageRoute route) {
+        DebugTrace.record(route.page(), "route", DebugTrace.data(
+                "path", route.path().name(), "reasons", route.reasons().stream().map(Enum::name).toList(),
+                "ocrConfidence", route.ocrConfidence(), "signatures", route.signatures().size()));
+        return route;
+    }
+
+    /** @param readable false only when lenient: OCR could not read the page (no text, or too poor) */
+    private record Recognized(PageText page, OcrPort.OcrPageOutput output, boolean readable) { }
+
+    private Recognized recognizePage(PDPage page, PDFRenderer renderer,
+                                     int pageIndex, int pageNumber, boolean lenient) throws IOException {
         int dpi = Math.max(72, properties.getRenderDpi());
         BufferedImage image = renderer.renderImageWithDPI(pageIndex, dpi, ImageType.RGB);
         try {
             ByteArrayOutputStream png = new ByteArrayOutputStream();
             if (!ImageIO.write(image, "png", png)) {
-                throw new OcrProcessingException(TechnicalFailureCode.OCR_PROCESS_FAILED, false, "Unable to render PDF page for OCR");
+                throw new OcrProcessingException(TechnicalFailureCode.OCR_PROCESS_FAILED, false, "Unable to render PDF page for OCR", com.securedoc.platform.domain.error.LvErrorCode.PRC_006);
             }
 
-            OcrPort.OcrPageOutput output = ocrPort.recognize(new OcrPort.OcrPageInput(
-                    pageNumber, png.toByteArray(), "image/png", image.getWidth(), image.getHeight()));
+            if (DebugTrace.on()) DebugTrace.image(pageNumber, "routed", png.toByteArray());
+            // Task 0177: a page with a picture (an ID card's photo, PageRouter's picture test) is read a second time as
+            // sparse text, for the small field codes and labels beside the photo that a page-layout reading leaves out.
+            OcrPort.OcrPageInput ocrInput = new OcrPort.OcrPageInput(
+                    pageNumber, png.toByteArray(), "image/png", image.getWidth(), image.getHeight());
+            boolean picture = !PageRouter.pictureRegions(renderer.renderImageWithDPI(pageIndex, PageRouter.PICTURE_DPI,
+                    ImageType.RGB)).isEmpty();
+            OcrPort.OcrPageOutput output = picture ? ocrPort.recognizeWithSparseText(ocrInput)
+                    : ocrPort.recognize(ocrInput);
 
             boolean visuallyBlank = isVisuallyBlank(image);
-            if (output.text().isBlank() && !visuallyBlank) {
+            boolean noText = output.text().isBlank() && !visuallyBlank;
+            boolean tooPoor = !output.text().isBlank()
+                    && output.confidence() < clamp01(properties.getMinimumPageConfidence());
+            if (noText && !lenient) {
                 throw new OcrProcessingException(
                         TechnicalFailureCode.OCR_PROCESS_FAILED, false,
-                        "OCR produced no readable text for a non-blank page");
+                        "OCR produced no readable text for a non-blank page", com.securedoc.platform.domain.error.LvErrorCode.PRC_002);
             }
-            if (!output.text().isBlank()
-                    && output.confidence() < clamp01(properties.getMinimumPageConfidence())) {
+            if (tooPoor && !lenient) {
                 throw new OcrProcessingException(
                         TechnicalFailureCode.OCR_PROCESS_FAILED, false,
-                        "OCR confidence is below the configured minimum");
+                        "OCR confidence is below the configured minimum", com.securedoc.platform.domain.error.LvErrorCode.PRC_003);
             }
 
             PDRectangle mediaBox = page.getMediaBox();
@@ -127,9 +288,12 @@ public class HybridPdfTextExtractionAdapter implements TextExtractionPort {
                             span.left(), span.top(), span.width(), span.height(), span.confidence()))
                     .toList();
 
-            var visualRegions = SolidDarkRectangleDetector.detect(image);
-            return new PageText(pageNumber, pageWidth, pageHeight,
-                    output.text(), spans, visualRegions, ExtractionSource.OCR, output.confidence());
+            List<VisualRegion> visualRegions = new ArrayList<>(SolidDarkRectangleDetector.detect(image));
+            visualRegions.addAll(FieldInk.regions(renderer.renderImageWithDPI(pageIndex, PageRouter.INK_DPI,
+                    ImageType.GRAY), output));
+            return new Recognized(new PageText(pageNumber, pageWidth, pageHeight,
+                    output.text(), spans, visualRegions, ExtractionSource.OCR, output.confidence()), output,
+                    !noText && !tooPoor);
         } finally {
             image.flush();
         }
@@ -180,7 +344,7 @@ public class HybridPdfTextExtractionAdapter implements TextExtractionPort {
         return darkPixelRatio(image) <= Math.max(0.0, properties.getBlankPageDarkPixelRatio());
     }
 
-    private double darkPixelRatio(BufferedImage image) {
+    static double darkPixelRatio(BufferedImage image) {
         long sampled = 0;
         long dark = 0;
         int step = Math.max(1, Math.min(image.getWidth(), image.getHeight()) / 500);

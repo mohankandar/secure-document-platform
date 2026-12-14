@@ -14,20 +14,14 @@
     <name>SecureDoc - API</name>
     <description>REST API layer with Spring Boot. Runnable local/demo entry point.</description>
 
-    <properties>
-        <spring-boot.version>3.3.2</spring-boot.version>
-    </properties>
-
     <dependencyManagement>
         <dependencies>
-            <!-- Keep the Jackson family aligned on one patched line. This import must precede
-                 Spring Boot's BOM because Maven uses the first imported BOM on version conflicts. -->
+            <!-- Task 0056: Liquibase stays open source (see liquibase.version in the parent pom). Before Spring Boot's BOM, which
+                 would bring 5.x. -->
             <dependency>
-                <groupId>com.fasterxml.jackson</groupId>
-                <artifactId>jackson-bom</artifactId>
-                <version>${jackson.version}</version>
-                <type>pom</type>
-                <scope>import</scope>
+                <groupId>org.liquibase</groupId>
+                <artifactId>liquibase-core</artifactId>
+                <version>${liquibase.version}</version>
             </dependency>
             <dependency>
                 <groupId>org.springframework.boot</groupId>
@@ -62,24 +56,114 @@
             <version>${project.version}</version>
         </dependency>
 
-        <!-- Shared enterprise identity foundation (product-neutral OIDC identity normalization). -->
+        <!-- Shared identity (platform-core platform-identity-spring: OIDC identity normalization, entity admission). -->
         <dependency>
-            <groupId>com.documentplatform.identity</groupId>
-            <artifactId>enterprise-identity-spring</artifactId>
-            <version>${enterprise.identity.version}</version>
+            <groupId>com.documentplatform.platform</groupId>
+            <artifactId>platform-identity-spring</artifactId>
+        </dependency>
+
+        <!-- Task 0037: the idn_ stores. platform-licensing (the licence, read only for identity: slots and the
+             development-licence check; nothing counted or enforced; task 0041) comes with identity-jdbc and is named
+             here because the demo step reads the licence. -->
+        <dependency>
+            <groupId>com.documentplatform.platform</groupId>
+            <artifactId>platform-identity-jdbc</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.documentplatform.platform</groupId>
+            <artifactId>platform-licensing</artifactId>
+        </dependency>
+        <!-- Task 0057: the stored licence checked at start, enforced at intake (PlatformLicence) and metered. -->
+        <dependency>
+            <groupId>com.documentplatform.platform</groupId>
+            <artifactId>platform-licensing-spring</artifactId>
+        </dependency>
+        <!-- Task 0057: the dependency checks, the start-up refusal, references and the diagnostic bundle. -->
+        <dependency>
+            <groupId>com.documentplatform.platform</groupId>
+            <artifactId>platform-monitoring-spring</artifactId>
+        </dependency>
+        <!-- Task 0059: notifications and the one-click approval links. Its mail sender needs the mail library that task
+             0057 left out: angus-mail with jakarta.mail-api, and their activation libraries. -->
+        <dependency>
+            <groupId>com.documentplatform.platform</groupId>
+            <artifactId>platform-notifications-spring</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.documentplatform.platform</groupId>
+            <artifactId>platform-notifications</artifactId>
+        </dependency>
+        <!-- Task 0060: the key service and the stream cipher (platform.crypto.*), the erase log and its start-up guard
+             (platform.erase-log.*). -->
+        <dependency>
+            <groupId>com.documentplatform.platform</groupId>
+            <artifactId>platform-crypto-spring</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.documentplatform.platform</groupId>
+            <artifactId>platform-erase-log-spring</artifactId>
+        </dependency>
+        <!-- Task 0061: case fields (the app builds the field objects itself; there is no Spring module). -->
+        <dependency>
+            <groupId>com.documentplatform.platform</groupId>
+            <artifactId>platform-fields</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.documentplatform.platform</groupId>
+            <artifactId>platform-fields-testkit</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.documentplatform.platform</groupId>
+            <artifactId>platform-crypto-testkit</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.documentplatform.platform</groupId>
+            <artifactId>platform-erase-log-testkit</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.documentplatform.platform</groupId>
+            <artifactId>platform-integration-testkit</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- Task 0041: the setup command runs from its own jar (securedoc-setup), which the app's classpath may not carry (task 0041). Here only for the tests that
+             run setup before the demo step. -->
+        <dependency>
+            <groupId>com.documentplatform.platform</groupId>
+            <artifactId>platform-setup</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- Task 0054: the mock login server for the test sign-in, and the in-memory identity store. Tests only. -->
+        <dependency>
+            <groupId>com.documentplatform.platform</groupId>
+            <artifactId>platform-identity-testkit</artifactId>
+            <scope>test</scope>
+        </dependency>
+
+        <!-- Task 0037: the schema step runs the platform Flyway runs (db/platform/identity, db/platform/licensing), each
+             with its own history table. Never at startup: spring.flyway.enabled is false in application.yml. -->
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-core</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-database-postgresql</artifactId>
         </dependency>
 
         <!-- Spring Boot Web -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-web</artifactId>
+            <artifactId>spring-boot-starter-webmvc</artifactId>
         </dependency>
 
         <!-- Structured JSON console logging for SaaS/production. -->
         <dependency>
             <groupId>net.logstash.logback</groupId>
             <artifactId>logstash-logback-encoder</artifactId>
-            <version>8.0</version>
+            <version>9.0</version>
         </dependency>
 
         <!-- Production identity / API security (Unit 25) -->
@@ -89,7 +173,7 @@
         </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-oauth2-resource-server</artifactId>
+            <artifactId>spring-boot-starter-security-oauth2-resource-server</artifactId>
         </dependency>
 
         <!-- Validation -->
@@ -118,6 +202,20 @@
     </dependencies>
 
     <build>
+        <resources>
+            <resource>
+                <directory>src/main/resources</directory>
+            </resource>
+            <!-- Task 0054: the licence keys this build trusts (SEC-12; see licence.build in the parent pom). -->
+            <resource>
+                <directory>${project.basedir}/../licence-build/${licence.build}</directory>
+                <filtering>true</filtering>
+                <includes>
+                    <include>META-INF/platform/licence-keys.json</include>
+                    <include>META-INF/platform/licence-build.properties</include>
+                </includes>
+            </resource>
+        </resources>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>

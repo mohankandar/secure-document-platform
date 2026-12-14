@@ -70,6 +70,10 @@ export interface ScanSession {
   captureMode: ScannerCaptureMode;
   status: ScanSessionStatus;
   businessIdentifiers: Record<string, string>;
+  /** Task 0021: the New case "Sensitivity" choice the session was started with (null when none). */
+  caseSensitivityLevel?: string | null;
+  /** Task 0073: the New case "Priority" choice the session was started with (null when none). */
+  casePriority?: string | null;
   createdAt: string;
   updatedAt: string;
   preparedScan?: PreparedScan | null;
@@ -78,31 +82,16 @@ export interface ScanSession {
   queuedAt?: string | null;
   nextDeliveryAttemptAt?: string | null;
   lastDeliveryErrorCode?: string | null;
-  lastDeliveryErrorAt?: string | null;
-  submittedAt?: string | null;
-}
-
-export interface ScannerDeliveryItem {
-  sessionId: string;
-  submissionId: string;
-  sourceDocumentId?: string | null;
-  status: ScanSessionStatus;
-  captureMode: ScannerCaptureMode;
-  bridgeId: string;
-  siteId: string;
-  scannerId: string;
-  lexavaultPackageId?: string | null;
-  sizeBytes: number;
-  deliveryAttemptCount: number;
-  queuedAt?: string | null;
-  nextDeliveryAttemptAt?: string | null;
-  lastDeliveryErrorCode?: string | null;
+  /** Task 0025: the LV code for lastDeliveryErrorCode, when the bridge sends it. */
+  lastDeliveryLvCode?: string | null;
   lastDeliveryErrorAt?: string | null;
   submittedAt?: string | null;
 }
 
 export interface ScanBridgeError {
   errorCode?: string;
+  /** Task 0025: the LexaVault error code, for example "LV-SCN-006". */
+  code?: string;
   message: string;
   source?: 'scanBridge';
   httpStatus?: number;
@@ -120,6 +109,7 @@ function isMutating(init?: RequestInit): boolean {
 function networkUnavailable(): ScanBridgeError {
   return {
     message: 'Local Scanner Bridge is unavailable. Start the bridge service and try again.',
+    code: 'LV-SCN-011',
     source: 'scanBridge',
   };
 }
@@ -143,6 +133,7 @@ async function execute<T>(path: string, init?: RequestInit, allowTokenRefresh = 
         if (probe.ok) {
           throw {
             errorCode: 'BRIDGE_BROWSER_REQUEST_BLOCKED',
+            code: 'LV-SCN-012',
             message: 'Scanner Bridge is reachable, but the browser blocked the state-changing request. Restart the Scanner Bridge and reload this page.',
             source: 'scanBridge',
           } satisfies ScanBridgeError;
@@ -193,18 +184,15 @@ async function refreshConfigurationToken(): Promise<ScanBridgeConfiguration> {
 }
 
 export const scanBridgeClient = {
-  getConfiguration: () => refreshConfigurationToken(),
   getScannerStatus: () => execute<ScannerStatus>('/scanner-status'),
-  startSession: (businessIdentifiers: Record<string, string>) => execute<ScanSession>('/scan-sessions', {
+  /** Task 0021: caseSensitivityLevel is the New case "Sensitivity" choice; the bridge carries it to LexaVault. */
+  startSession: (businessIdentifiers: Record<string, string>, caseSensitivityLevel?: string, casePriority?: string, sensitiveFields?: string[]) => execute<ScanSession>('/scan-sessions', {
     method: 'POST',
-    body: JSON.stringify({ businessIdentifiers }),
+    body: JSON.stringify({ businessIdentifiers, caseSensitivityLevel, casePriority, ...(sensitiveFields?.length ? { sensitiveFields } : {}) }),
   }),
   getCurrentSession: () => execute<ScanSession | undefined>('/scan-sessions/current'),
-  getSession: (sessionId: string) => execute<ScanSession>(`/scan-sessions/${encodeURIComponent(sessionId)}`),
   cancelSession: (sessionId: string) => execute<ScanSession>(`/scan-sessions/${encodeURIComponent(sessionId)}/cancel`, { method: 'POST' }),
   submitSession: (sessionId: string) => execute<ScanSession>(`/scan-sessions/${encodeURIComponent(sessionId)}/submit`, { method: 'POST' }),
-  listDeliveryItems: () => execute<ScannerDeliveryItem[]>('/delivery-items'),
-  retryDelivery: (sessionId: string) => execute<ScanSession>(`/delivery-items/${encodeURIComponent(sessionId)}/retry`, { method: 'POST' }),
   stageSimulatorPdf: (sessionId: string, file: File) => {
     const form = new FormData();
     form.append('file', file);

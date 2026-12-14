@@ -1,19 +1,28 @@
 package com.securedoc.platform.application.extraction.service;
 
+import com.securedoc.platform.domain.error.LvErrorCode;
 import com.securedoc.platform.application.exception.ApplicationException;
 import com.securedoc.platform.application.exception.NotFoundException;
 import com.securedoc.platform.application.exception.ValidationException;
 import com.securedoc.platform.application.extraction.command.ExtractDocumentTextCommand;
 import com.securedoc.platform.application.extraction.result.ExtractDocumentTextResult;
+import com.securedoc.platform.application.pipeline.PageBatch;
+import com.securedoc.platform.application.pipeline.PageBatchCommand;
+import com.securedoc.platform.application.pipeline.PageBatchFiles;
 import com.securedoc.platform.application.port.in.ExtractDocumentTextUseCase;
 import com.securedoc.platform.application.port.out.ArtifactRepository;
 import com.securedoc.platform.application.port.out.ChecksumPort;
 import com.securedoc.platform.application.port.out.DocumentRepository;
 import com.securedoc.platform.application.port.out.DomainEventPublisher;
 import com.securedoc.platform.application.port.out.PackageRepository;
+import com.securedoc.platform.application.port.out.PageRouteRepository;
+import com.securedoc.platform.application.port.out.TenantRedactionPolicyRepository;
+import com.securedoc.platform.domain.business.TenantRedactionPolicy;
+import com.securedoc.platform.domain.business.VisionSettings;
 import com.securedoc.platform.application.port.out.ProcessingLockPort;
 import com.securedoc.platform.application.port.out.StoragePort;
 import com.securedoc.platform.application.port.out.TextExtractionPort;
+import com.securedoc.platform.application.port.out.TextExtractionPort.ExtractionSource;
 import com.securedoc.platform.application.port.out.TextExtractionPort.PageText;
 import com.securedoc.platform.application.port.out.TextExtractionPort.TextExtractionOutput;
 import com.securedoc.platform.application.processing.service.FailureReasonSanitizer;
@@ -36,8 +45,11 @@ import com.securedoc.platform.domain.vo.Checksum;
 import com.securedoc.platform.domain.vo.MimeType;
 
 import java.io.ByteArrayInputStream;
+import java.io.DataInputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -59,6 +71,8 @@ public final class TextExtractionService implements ExtractDocumentTextUseCase {
     private static final Logger log = LoggerFactory.getLogger(TextExtractionService.class);
     private static final ActorId SYSTEM_ACTOR = ActorId.of(UUID.fromString("00000000-0000-0000-0000-000000000000"));
     private static final String TEXT_MIME_TYPE = "text/plain";
+    /** Joins page texts in the EXTRACTED_TEXT artifact. Finding offsets are relative to each page. */
+    public static final String PAGE_SEPARATOR = "\n\n--- Page Break ---\n\n";
     private static final String NO_READABLE_TEXT_REASON = "No readable text could be normalized from a non-blank document";
 
     private final DocumentRepository documentRepository;
@@ -70,6 +84,17 @@ public final class TextExtractionService implements ExtractDocumentTextUseCase {
     private final ProcessingLockPort processingLockPort;
     private final DomainEventPublisher eventPublisher;
     private final AuditService auditService;
+    private final PageBatchFiles batchFiles;
+    /** Task 0064: null where pages are not routed (then a page that cannot be read stops the document, as before). */
+    private final PageRouting routing;
+
+    /** Task 0064: where the pages' routes are kept, and the entity's routing threshold. */
+    public record PageRouting(PageRouteRepository routes, TenantRedactionPolicyRepository policies) {
+        public PageRouting {
+            Objects.requireNonNull(routes);
+            Objects.requireNonNull(policies);
+        }
+    }
 
     public TextExtractionService(DocumentRepository documentRepository,
                                   PackageRepository packageRepository,
@@ -80,6 +105,22 @@ public final class TextExtractionService implements ExtractDocumentTextUseCase {
                                   ProcessingLockPort processingLockPort,
                                   DomainEventPublisher eventPublisher,
                                   AuditService auditService) {
+        this(documentRepository, packageRepository, artifactRepository, storagePort, textExtractionPort, checksumPort,
+                processingLockPort, eventPublisher, auditService, null);
+    }
+
+    /** Task 0064: with page routing. */
+    public TextExtractionService(DocumentRepository documentRepository,
+                                  PackageRepository packageRepository,
+                                  ArtifactRepository artifactRepository,
+                                  StoragePort storagePort,
+                                  TextExtractionPort textExtractionPort,
+                                  ChecksumPort checksumPort,
+                                  ProcessingLockPort processingLockPort,
+                                  DomainEventPublisher eventPublisher,
+                                  AuditService auditService,
+                                  PageRouting routing) {
+        this.routing = routing;
         this.documentRepository = Objects.requireNonNull(documentRepository);
         this.packageRepository = Objects.requireNonNull(packageRepository);
         this.artifactRepository = Objects.requireNonNull(artifactRepository);
@@ -89,6 +130,7 @@ public final class TextExtractionService implements ExtractDocumentTextUseCase {
         this.processingLockPort = Objects.requireNonNull(processingLockPort);
         this.eventPublisher = Objects.requireNonNull(eventPublisher);
         this.auditService = Objects.requireNonNull(auditService);
+        this.batchFiles = new PageBatchFiles(artifactRepository, storagePort, checksumPort);
     }
 
     @Override
@@ -111,13 +153,120 @@ public final class TextExtractionService implements ExtractDocumentTextUseCase {
         }
     }
 
+    /**
+     * Task 0049: the same page reading as {@link #execute}, for one batch's pages. The document keeps its status; its
+     * state, text artifact, event and audit are written once, when the batches are gathered.
+     */
+    @Override
+    public void extractBatch(PageBatchCommand command) {
+        Objects.requireNonNull(command, "Command must not be null");
+        Document document = documentRepository
+                .findByIdAndTenantId(command.documentId(), command.tenantId())
+                .orElseThrow(() -> new NotFoundException("Document", command.documentId().toString()));
+        if (!document.packageId().equals(command.packageId())) {
+            throw new ValidationException(LvErrorCode.PRC_009, "Document does not belong to the specified package");
+        }
+        if (document.status() != DocumentStatus.UPLOADED) {
+            throw new ValidationException(LvErrorCode.PRC_009, "Document is not waiting for its text to be read");
+        }
+        try {
+            long startedNanos = System.nanoTime();
+            TextExtractionOutput output;
+            try (InputStream content = storagePort.retrieve(originalArtifact(document).storageReference())) {
+                output = read(document, content, command.batch().pages());
+            } catch (ApplicationException e) {
+                throw e;
+            } catch (Exception e) {
+                throw new ExtractionProcessingException("Text extraction failed", e);
+            }
+            batchFiles.save(ArtifactType.EXTRACTED_TEXT_BATCH, command, out -> {
+                out.writeBoolean(output.hasEmbeddedText());
+                out.writeBoolean(output.usedOcr());
+                out.writeInt(output.pages().size());
+                for (PageText page : output.pages()) {
+                    out.writeInt(page.pageNumber());
+                    out.writeInt(page.width());
+                    out.writeInt(page.height());
+                    PageBatchFiles.writeText(out, page.source().name());
+                    out.writeDouble(page.sourceConfidence());
+                    PageBatchFiles.writeText(out, page.text());
+                }
+            });
+            log.info("DOCUMENT_TEXT_BATCH_READ document={} package={} pages={}-{} ocrPages={} durationMs={}",
+                    command.documentId(), command.packageId(), command.batch().from(), command.batch().to(),
+                    output.ocrPageCount(), elapsedMillis(startedNanos));
+        } catch (RuntimeException e) {
+            recordProcessingFailure(command.documentId(), command.packageId(), command.tenantId(),
+                    command.correlationId(), document, e);
+            throw e;
+        }
+    }
+
+    @Override
+    public ExtractDocumentTextResult completeFromBatches(ExtractDocumentTextCommand command, List<PageBatch> batches) {
+        Objects.requireNonNull(command, "Command must not be null");
+        ExtractionContext context;
+        try {
+            context = loadAndValidate(command);
+        } catch (RuntimeException e) {
+            releaseLockQuietly(command);
+            throw e;
+        }
+        try {
+            long startedNanos = System.nanoTime();
+            TextExtractionOutput gathered = gather(batchFiles.load(ArtifactType.EXTRACTED_TEXT_BATCH,
+                    command.documentId(), command.tenantId(), batches, TextExtractionService::readBatch));
+            if (batches.isEmpty() || gathered.pages().size()
+                    != batches.stream().mapToInt(PageBatch::to).max().getAsInt()) {
+                throw new IllegalStateException("The page batches do not cover every page once");
+            }
+            ExtractDocumentTextResult result = complete(command, context.document(), gathered, startedNanos);
+            batchFiles.discard(ArtifactType.EXTRACTED_TEXT_BATCH, command.documentId(), command.tenantId());
+            return result;
+        } catch (RuntimeException e) {
+            handleProcessingFailure(command, context.document(), e);
+            throw e;
+        }
+    }
+
+    private static TextExtractionOutput readBatch(DataInputStream in) throws IOException {
+        boolean embedded = in.readBoolean();
+        boolean ocr = in.readBoolean();
+        int count = in.readInt();
+        List<PageText> pages = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            int number = in.readInt();
+            int width = in.readInt();
+            int height = in.readInt();
+            ExtractionSource source = ExtractionSource.valueOf(PageBatchFiles.readText(in));
+            double confidence = in.readDouble();
+            pages.add(new PageText(number, width, height, PageBatchFiles.readText(in), List.of(), source, confidence));
+        }
+        return new TextExtractionOutput(pages, pages.stream().mapToLong(p -> p.text().length()).sum(), embedded, ocr);
+    }
+
+    /** Every page exactly once, in order; a gap or a double page refuses the document (fail closed). */
+    private static TextExtractionOutput gather(List<TextExtractionOutput> batches) {
+        List<PageText> pages = new ArrayList<>();
+        for (TextExtractionOutput batch : batches) pages.addAll(batch.pages());
+        for (int i = 0; i < pages.size(); i++) {
+            if (pages.get(i).pageNumber() != i + 1) {
+                throw new IllegalStateException("The page batches do not cover every page once");
+            }
+        }
+        return new TextExtractionOutput(pages,
+                batches.stream().mapToLong(TextExtractionOutput::totalCharacterCount).sum(),
+                batches.stream().anyMatch(TextExtractionOutput::hasEmbeddedText),
+                batches.stream().anyMatch(TextExtractionOutput::usedOcr));
+    }
+
     private ExtractionContext loadAndValidate(ExtractDocumentTextCommand command) {
         Document document = documentRepository
                 .findByIdAndTenantId(command.documentId(), command.tenantId())
                 .orElseThrow(() -> new NotFoundException("Document", command.documentId().toString()));
 
         if (!document.packageId().equals(command.packageId())) {
-            throw new ValidationException("Document does not belong to the specified package");
+            throw new ValidationException(LvErrorCode.PRC_009, "Document does not belong to the specified package");
         }
 
         DocumentPackage parentPackage = packageRepository
@@ -125,22 +274,25 @@ public final class TextExtractionService implements ExtractDocumentTextUseCase {
                 .orElseThrow(() -> new NotFoundException("DocumentPackage", command.packageId().toString()));
 
         if (parentPackage.status() != PackageStatus.PROCESSING) {
-            throw new ValidationException("Package is not in PROCESSING status");
+            throw new ValidationException(LvErrorCode.PRC_009, "Package is not in PROCESSING status");
         }
 
         if (document.status() != DocumentStatus.EXTRACTING) {
-            throw new ValidationException("Document is not in EXTRACTING status");
+            throw new ValidationException(LvErrorCode.PRC_009, "Document is not in EXTRACTING status");
         }
 
-        Artifact originalArtifact = artifactRepository
-                .findByDocumentIdAndTenantId(document.id(), command.tenantId())
+        return new ExtractionContext(document, originalArtifact(document));
+    }
+
+    private Artifact originalArtifact(Document document) {
+        return artifactRepository
+                .findByDocumentIdAndTenantId(document.id(), document.tenantId())
                 .stream()
                 .filter(a -> a.artifactType() == ArtifactType.ORIGINAL && a.isAvailable())
                 .findFirst()
+                // Task 0026 (#355): the original is missing from storage, LV-PRC-007.
                 .orElseThrow(() -> new NotFoundException("Original artifact for document",
-                        command.documentId().toString()));
-
-        return new ExtractionContext(document, originalArtifact);
+                        document.id().toString(), com.securedoc.platform.domain.error.LvErrorCode.PRC_007));
     }
 
     private ExtractDocumentTextResult extractAndComplete(ExtractDocumentTextCommand command,
@@ -150,13 +302,32 @@ public final class TextExtractionService implements ExtractDocumentTextUseCase {
 
         TextExtractionOutput extractionOutput;
         try (InputStream pdfContent = storagePort.retrieve(context.originalArtifact().storageReference())) {
-            extractionOutput = textExtractionPort.extract(pdfContent, document.mimeType().value());
+            extractionOutput = read(document, pdfContent, null);
         } catch (ApplicationException e) {
             throw e;
         } catch (Exception e) {
             throw new ExtractionProcessingException("Text extraction failed", e);
         }
+        return complete(command, document, extractionOutput, startedNanos);
+    }
 
+    /** The pages' text ({@code null}: all); task 0064: and their routes, saved in this step. */
+    private TextExtractionOutput read(Document document, InputStream content, java.util.Set<Integer> pages) {
+        String mimeType = document.mimeType().value();
+        if (routing == null) {
+            return pages == null ? textExtractionPort.extract(content, mimeType)
+                    : textExtractionPort.extractPages(content, mimeType, pages);
+        }
+        double threshold = routing.policies().findByTenantId(document.tenantId())
+                .map(TenantRedactionPolicy::vision).orElse(VisionSettings.DEFAULTS).ocrThreshold();
+        TextExtractionPort.RoutedOutput routed = textExtractionPort.extractRouted(content, mimeType, pages, threshold);
+        routing.routes().save(document.tenantId(), document.id(), routed.routes());
+        return routed.text();
+    }
+
+    /** Writes the document's pages, text artifact, state, event and audit (whole document or gathered batches). */
+    private ExtractDocumentTextResult complete(ExtractDocumentTextCommand command, Document document,
+                                               TextExtractionOutput extractionOutput, long startedNanos) {
         if (extractionOutput.pages().isEmpty()) {
             return handleNoReadableText(command, document, extractionOutput);
         }
@@ -169,7 +340,7 @@ public final class TextExtractionService implements ExtractDocumentTextUseCase {
 
         String fullText = extractionOutput.pages().stream()
                 .map(PageText::text)
-                .reduce((a, b) -> a + "\n\n--- Page Break ---\n\n" + b)
+                .reduce((a, b) -> a + PAGE_SEPARATOR + b)
                 .orElse("");
 
         byte[] textBytes = fullText.getBytes(StandardCharsets.UTF_8);
@@ -218,7 +389,7 @@ public final class TextExtractionService implements ExtractDocumentTextUseCase {
                 SYSTEM_ACTOR,
                 AuditAction.DOCUMENT_EXTRACTION_COMPLETED,
                 "Document",
-                command.documentId().toString(),
+                command.documentId().toString(), command.packageId(),
                 command.correlationId(),
                 "Extraction completed: pages=" + extractionOutput.pageCount()
                         + ", chars=" + extractionOutput.totalCharacterCount()
@@ -258,7 +429,7 @@ public final class TextExtractionService implements ExtractDocumentTextUseCase {
                 SYSTEM_ACTOR,
                 AuditAction.DOCUMENT_PROCESSING_FAILED,
                 "Document",
-                command.documentId().toString(),
+                command.documentId().toString(), command.packageId(),
                 command.correlationId(),
                 "Text extraction failed: " + NO_READABLE_TEXT_REASON
         );
@@ -274,6 +445,15 @@ public final class TextExtractionService implements ExtractDocumentTextUseCase {
     private void handleProcessingFailure(ExtractDocumentTextCommand command,
                                           Document document,
                                           RuntimeException failure) {
+        recordProcessingFailure(command.documentId(), command.packageId(), command.tenantId(),
+                command.correlationId(), document, failure);
+        releaseLockQuietly(command);
+    }
+
+    private void recordProcessingFailure(com.securedoc.platform.domain.identity.DocumentId documentId,
+                                         com.securedoc.platform.domain.identity.PackageId packageId,
+                                         com.securedoc.platform.domain.identity.TenantId tenantId,
+                                         CorrelationId correlationId, Document document, RuntimeException failure) {
         String safeReason = TechnicalFailureClassifier.safeAuditDetail(failure, FailureReasonSanitizer.textExtractionFailed());
 
         try {
@@ -285,8 +465,8 @@ public final class TextExtractionService implements ExtractDocumentTextUseCase {
 
         try {
             TextExtractionFailedEvent event = TextExtractionFailedEvent.of(
-                    command.documentId(), command.packageId(), command.tenantId(),
-                    safeReason, command.correlationId());
+                    documentId, packageId, tenantId,
+                    safeReason, correlationId);
             eventPublisher.publish(event);
         } catch (RuntimeException ignored) {
             // Best-effort — do not mask the original processing failure.
@@ -294,19 +474,17 @@ public final class TextExtractionService implements ExtractDocumentTextUseCase {
 
         try {
             auditService.recordFailure(
-                    command.tenantId(),
+                    tenantId,
                     SYSTEM_ACTOR,
                     AuditAction.DOCUMENT_PROCESSING_FAILED,
                     "Document",
-                    command.documentId().toString(),
-                    command.correlationId(),
+                    documentId.toString(), packageId,
+                    correlationId,
                     safeReason
             );
         } catch (RuntimeException ignored) {
             // Best-effort — do not mask the original processing failure.
         }
-
-        releaseLockQuietly(command);
     }
 
     private void releaseLockQuietly(ExtractDocumentTextCommand command) {

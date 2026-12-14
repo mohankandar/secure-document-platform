@@ -53,22 +53,37 @@ public final class PackageLifecycle {
     }
 
     public int nextExportCycle() {
+        return nextExportCycle(0);
+    }
+
+    /**
+     * Task 0104: the limit of successful export cycles counts per batch. {@code cyclesBeforeBatch} is the number of
+     * cycles that delivered the case's earlier batches (0 for a case of one batch). Only the current batch's cycles count
+     * against the limit, so a new batch is never refused, while re-exports of one batch stay limited.
+     */
+    public int nextExportCycle(int cyclesBeforeBatch) {
         if (purgedAt != null || originalPurgedAt != null) {
             throw new IllegalStateException("Original artifacts have already been purged");
         }
-        if (successfulExportCycles >= TenantLifecyclePolicy.MAX_SUCCESSFUL_EXPORT_CYCLES) {
+        if (cyclesOfBatch(cyclesBeforeBatch) >= TenantLifecyclePolicy.MAX_SUCCESSFUL_EXPORT_CYCLES) {
             throw new IllegalStateException("Maximum successful export cycles reached");
         }
         return successfulExportCycles + 1;
     }
 
     public void recordSuccessfulExport(int cycleNumber, Instant exportedAt, TenantLifecyclePolicy policy) {
+        recordSuccessfulExport(cycleNumber, exportedAt, policy, 0);
+    }
+
+    /** Task 0104: as {@link #recordSuccessfulExport(int, Instant, TenantLifecyclePolicy)}, the limit counted per batch. */
+    public void recordSuccessfulExport(int cycleNumber, Instant exportedAt, TenantLifecyclePolicy policy,
+                                       int cyclesBeforeBatch) {
         Objects.requireNonNull(exportedAt);
         Objects.requireNonNull(policy);
         if (cycleNumber != successfulExportCycles + 1) {
             throw new IllegalStateException("Export cycle is not the next successful cycle");
         }
-        if (cycleNumber > TenantLifecyclePolicy.MAX_SUCCESSFUL_EXPORT_CYCLES) {
+        if (cyclesOfBatch(cyclesBeforeBatch) + 1 > TenantLifecyclePolicy.MAX_SUCCESSFUL_EXPORT_CYCLES) {
             throw new IllegalStateException("Maximum successful export cycles reached");
         }
         successfulExportCycles = cycleNumber;
@@ -81,49 +96,41 @@ public final class PackageLifecycle {
         updatedAt = exportedAt;
     }
 
-    /** Starts the safety hold only for packages that never completed a successful export. */
-    public boolean ensureNeverExportedTechnicalHold(Instant now, TenantLifecyclePolicy policy) {
-        Objects.requireNonNull(now);
+    /**
+     * Task 0141 (owner Q2): a case that was not delivered has no deletion time of its own; it waits for the IT Admin.
+     * Task 0154 (owner 30 Nov 2026): a case a person closed without delivering it (rejected, closed by Support,
+     * cancelled) follows the keep settings, counted from the close, like a delivered case from its delivery: the original
+     * at close + {@link TenantLifecyclePolicy#originalRetentionHours()}, the redacted copy (if one is still kept) at close
+     * + {@link TenantLifecyclePolicy#redactedCacheHours()}. Never later than a deletion time already set. The original's
+     * time is kept in {@code technicalHoldUntil}, because {@code originalDeleteAt} means "delivered"
+     * ({@link #currentBatchDelivered()}).
+     *
+     * @return true when a deletion time changed
+     */
+    public boolean deleteAfterClosing(Instant closedAt, TenantLifecyclePolicy policy) {
+        Objects.requireNonNull(closedAt);
         Objects.requireNonNull(policy);
-        if (successfulExportCycles > 0 || purgedAt != null || technicalHoldUntil != null) {
-            return false;
+        if (currentBatchDelivered() || purgedAt != null) return false;
+        boolean changed = false;
+        Instant original = closedAt.plus(policy.originalRetentionHours(), ChronoUnit.HOURS);
+        if (technicalHoldUntil == null || technicalHoldUntil.isAfter(original)) {
+            technicalHoldUntil = original;
+            changed = true;
         }
-        technicalHoldUntil = now.plus(policy.neverExportedHoldHours(), ChronoUnit.HOURS);
-        updatedAt = now;
-        return true;
+        if (redactedPurgedAt == null) {
+            Instant redacted = closedAt.plus(policy.redactedCacheHours(), ChronoUnit.HOURS);
+            if (redactedDeleteAt == null || redactedDeleteAt.isAfter(redacted)) {
+                redactedDeleteAt = redacted;
+                changed = true;
+            }
+        }
+        if (changed) updatedAt = closedAt;
+        return changed;
     }
 
-    public void extendTechnicalHold(Instant now, Instant requestedUntil) {
-        Objects.requireNonNull(now);
-        Objects.requireNonNull(requestedUntil);
-        if (successfulExportCycles > 0) {
-            throw new IllegalStateException("Technical hold extension applies only before the first successful export");
-        }
-        if (purgedAt != null) {
-            throw new IllegalStateException("Package lifecycle has already been purged");
-        }
-        if (!requestedUntil.isAfter(now)) {
-            throw new IllegalArgumentException("Technical hold must end in the future");
-        }
-        if (technicalHoldUntil != null && !requestedUntil.isAfter(technicalHoldUntil)) {
-            throw new IllegalArgumentException("Extended technical hold must be later than the current hold");
-        }
-        technicalHoldUntil = requestedUntil;
-        updatedAt = now;
-    }
-
-    /** Replaces an investigation extension with a fresh normal technical-attention retention window. */
-    public void restartTechnicalHold(Instant now, TenantLifecyclePolicy policy) {
-        Objects.requireNonNull(now);
-        Objects.requireNonNull(policy);
-        if (successfulExportCycles > 0) {
-            throw new IllegalStateException("Technical hold applies only before the first successful export");
-        }
-        if (purgedAt != null) {
-            throw new IllegalStateException("Package lifecycle has already been purged");
-        }
-        technicalHoldUntil = now.plus(policy.neverExportedHoldHours(), ChronoUnit.HOURS);
-        updatedAt = now;
+    /** Task 0115: the files of the case's current batch were delivered (its keep period after delivery is running). */
+    public boolean currentBatchDelivered() {
+        return successfulExportCycles > 0 && originalDeleteAt != null;
     }
 
     public void grantFinalApproval(Instant now) {
@@ -146,6 +153,31 @@ public final class PackageLifecycle {
                 && now.isBefore(originalDeleteAt);
     }
 
+    /**
+     * Task 0104: a delivered case takes its next batch. The delete times set by the last delivery stop, so the new
+     * batch's files are not purged while it is processing or in Review; its own delivery sets them again (the keep
+     * period runs from the last delivery).
+     *
+     * <p>Owner 2026-11-28: a case whose files were already deleted still takes its next batch (one case per contract).
+     * The purge marks are cleared, so the new batch's files get their own keep period and are deleted after its own
+     * delivery; the earlier deletion stays in the audit trail and in the batch history.
+     *
+     * @return true when the files of the earlier batches had been deleted
+     */
+    public boolean startNextBatch(Instant now) {
+        Objects.requireNonNull(now);
+        boolean earlierFilesDeleted = purgedAt != null || originalPurgedAt != null;
+        purgedAt = null;
+        originalPurgedAt = null;
+        redactedPurgedAt = null;
+        originalDeleteAt = null;
+        redactedDeleteAt = null;
+        // Task 0115: an earlier batch's failure hold does not carry over; the new batch's own failure starts its own.
+        technicalHoldUntil = null;
+        updatedAt = now;
+        return earlierFilesDeleted;
+    }
+
     public boolean isRedactedPurgeDue(Instant now) {
         return purgedAt == null && redactedPurgedAt == null && redactedDeleteAt != null
                 && !now.isBefore(redactedDeleteAt);
@@ -153,9 +185,10 @@ public final class PackageLifecycle {
 
     public boolean isFinalPurgeDue(Instant now) {
         if (purgedAt != null || originalPurgedAt != null) return false;
-        if (successfulExportCycles > 0) {
-            return originalDeleteAt != null && !now.isBefore(originalDeleteAt);
+        if (currentBatchDelivered()) {
+            return !now.isBefore(originalDeleteAt);
         }
+        // Task 0115: also a later batch of a delivered case that failed (its earlier delivery's delete time was cleared).
         return technicalHoldUntil != null && !now.isBefore(technicalHoldUntil);
     }
 
@@ -184,4 +217,11 @@ public final class PackageLifecycle {
     public Optional<Instant> purgedAt() { return Optional.ofNullable(purgedAt); }
     public boolean finalApprovalGranted() { return finalApprovalGranted; }
     public Instant updatedAt() { return updatedAt; }
+
+    private int cyclesOfBatch(int cyclesBeforeBatch) {
+        if (cyclesBeforeBatch < 0 || cyclesBeforeBatch > successfulExportCycles) {
+            throw new IllegalStateException("Cycles before the batch must be between 0 and the case's successful cycles");
+        }
+        return successfulExportCycles - cyclesBeforeBatch;
+    }
 }

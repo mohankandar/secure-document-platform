@@ -16,6 +16,10 @@ The configured base endpoint exposes the LexaVault V1 pickup contract below it:
 
 Discovery returns the source package identity, source revision, optional retry indicator, tenant-required business identifiers, safe metadata, and expected document manifest.
 
+Optional `priority` on the package (task 0073): as in the push API ("Priority"); a wrong one fails that package.
+
+Optional sensitivity levels (task 0021): `caseSensitivityLevel` on the package and `sensitivityLevel` on each document, with the same values and rules as the push API (`EXTERNAL_INGESTION_V1.md`, "Sensitivity levels"). An unknown value is taken as `STANDARD` with the audit warning `LV-INT-005`; it is never refused.
+
 ## Scheduling
 
 Tenant IT Admin configures either:
@@ -42,4 +46,4 @@ Source acknowledgement occurs only after the intake reaches `ACCEPTED_FOR_PROCES
 
 ## Operations and security
 
-Polling status and `Run Now` require `TENANT_INTEGRATION_MANAGE`. Source credentials are referenced through protected secret references. The connector refuses redirects and arbitrary per-document URLs; all request paths are derived beneath the IT-configured trusted base endpoint. Polling run history records safe counts/status/failure categories for Technical Attention/reporting without credential material.
+Polling status and `Run Now` require `TENANT_INTEGRATION_MANAGE`. Source credentials are referenced through protected secret references, with the same names as every other secret of the entity: `env:LEXAVAULT_SECRET_<entity id, 32 characters>_<NAME>` or `file:` with the same name (`docs/install/NOTIFICATIONS.md`, "Secrets"). Any other name is refused on save (LV-CFG-003, naming the field) and a saved connection with one does not run. The connector refuses redirects and arbitrary per-document URLs; all request paths are derived beneath the IT-configured trusted base endpoint. Polling run history records safe counts/status/failure categories for Technical Attention/reporting without credential material.

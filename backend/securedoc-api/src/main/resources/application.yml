@@ -1,30 +1,138 @@
 server:
   port: 8080
+  # Task 0055: this machine only, unless an installation says which address it serves (behind its own TLS proxy).
+  address: ${SECUREDOC_SERVER_ADDRESS:127.0.0.1}
+  # Task 0275 (design chat 7 Dec 03:20): a stop waits for the requests in progress, at most the time in
+  # spring.lifecycle.timeout-per-shutdown-phase (30 s), so a server taken out of a load balancer drops none;
+  # the readiness address (task 0273) says OUT_OF_SERVICE from the start of the stop. immediate: as task 0056 kept it (Spring
+  # Boot 3.3's behaviour), requests in progress are cut. Any other value: the app does not start.
+  shutdown: ${SECUREDOC_SERVER_SHUTDOWN:graceful}
 
 spring:
   application:
     name: securedoc-platform
+  lifecycle:
+    # Task 0275: the longest a graceful stop waits for requests in progress.
+    timeout-per-shutdown-phase: ${SECUREDOC_SERVER_SHUTDOWN_TIMEOUT:30s}
+  config:
+    # Task 0057: setup's platform-tenant.properties (platform.licensing.tenant-id), beside the app unless named.
+    # Task 0139: the AI settings (link, model names, key), beside the app unless named: set at install, changed by IT.
+    import:
+      - "${PLATFORM_TENANT_CONFIG:optional:file:./platform-tenant.properties}"
+      - "optional:file:${SECUREDOC_AI_SETTINGS:./lexavault-ai.properties}"
+  # Task 0114: an installed LexaVault changes no table at start: the schema step does that, with the owner account
+  # (docs/install/SCHEMA_STEP.md), and the everyday account could not. Spring's default would run Liquibase. The local
+  # development start turns it on (application-local.yml).
+  liquibase:
+    enabled: false
+    change-log: classpath:db/changelog/db.changelog-master.xml
+  # Task 0067: the workers of all stages together stay below these connections (10 are kept for requests). With several
+  # servers, the database must allow this many for each.
+  datasource:
+    hikari:
+      maximum-pool-size: ${SECUREDOC_DB_CONNECTIONS:40}
+      minimum-idle: 10
+  # Task 0056: Spring Boot 4 uses Jackson 3, whose defaults differ. These keep the JSON byte for byte as with Spring Boot 3
+  # (property order, dates, enums, unknown and null values, characters outside the basic plane) and its text size limit.
+  jackson:
+    use-jackson2-defaults: true
+    mapper:
+      detect-parameter-names: true
+    json:
+      write:
+        combine-unicode-surrogates-in-utf8: false
+    factory:
+      constraints:
+        read:
+          max-string-length: 20000000
   jpa:
     open-in-view: false
+  # Task 0037: the platform Flyway runs (idn_, lic_) belong to the schema step (com.securedoc.install.SchemaStep),
+  # never to startup. Flyway is on the classpath only for that step.
+  flyway:
+    enabled: false
   servlet:
     multipart:
       max-file-size: 50MB
       max-request-size: 55MB
+      # Task 0063: small parts (a PDF password) stay in memory and are never written to a temporary file.
+      file-size-threshold: 4KB
+
+# Task 0056: as with Spring Boot 3, the liveness and readiness addresses exist under Kubernetes only.
+management:
+  endpoint:
+    health:
+      # Task 0057: the checks' names, codes and causes are on Support, never on the open health address.
+      show-details: never
+      # Task 0273: /actuator/health/readiness for a load balancer (UP while this server takes requests; it says
+      # OUT_OF_SERVICE once it starts to stop) and /actuator/health/liveness. Open like /actuator/health, status only.
+      probes:
+        enabled: true
+
+# Task 0054: the platform's outbound rules, used by the test sign-in on Admin > Sign-in only (it calls the stored login
+# system's issuer, nothing else). Internal addresses stay off unless the customer's login system is on an internal address.
+# The http login system of a local development start needs nothing here (it is allowed by the development licence alone).
+platform:
+  # Task 0057: the licence. The product code is fixed; the customer ID (TEN-...) is the one setup wrote into
+  # platform-tenant.properties (docs/install/SETUP.md). Without it, or without a valid stored licence, the app does not start.
+  licensing:
+    product-code: LEXAVAULT
+    notifications:
+      link: /admin/licensing
+  # Task 0057: the dependency checks (docs/install/MONITORING.md). product-code: for the login-system check.
+  monitoring:
+    product-code: LEXAVAULT
+    bundle-properties:
+      - securedoc.processing.
+      - securedoc.resilience.
+      - securedoc.lifecycle.
+  # Task 0059: notifications (docs/install/NOTIFICATIONS.md). platform.notifications.mail.* and .teams/.slack are not used:
+  # each entity's mail server is set on Admin > Notifications. Approval links are on when
+  # platform.notifications.approvals.link-key-secret names the key (env:LEXAVAULT_SECRET_INSTALL_...).
+  outbound:
+    installation: ${PLATFORM_OUTBOUND_INSTALLATION:ON_PREMISES}
+    allow-internal-addresses: ${PLATFORM_OUTBOUND_ALLOW_INTERNAL_ADDRESSES:false}
 
 securedoc:
+  # Task 0111: a case that still has no documents this many days after it was opened is closed as expired (cancelled,
+  # off the dashboard, kept in Reports). Checked every hour.
+  cases:
+    empty-case-expiry-days: ${SECUREDOC_EMPTY_CASE_EXPIRY_DAYS:7}
+  intake:
+    space:
+      # Task 0067: the safety stop. Below stop-below-percent free on a document storage disk, or of database-size-gb, intake
+      # answers busy (LV-INT-027, Retry-After) until everything is above resume-above-percent. PostgreSQL does not tell its
+      # free disk: set database-size-gb to the size the database may have (0: not checked).
+      stop-below-percent: ${SECUREDOC_INTAKE_SPACE_STOP_BELOW_PERCENT:10}
+      resume-above-percent: ${SECUREDOC_INTAKE_SPACE_RESUME_ABOVE_PERCENT:15}
+      retry-after-seconds: ${SECUREDOC_INTAKE_SPACE_RETRY_AFTER_SECONDS:300}
+      database-size-gb: ${SECUREDOC_INTAKE_SPACE_DATABASE_SIZE_GB:0}
+    pacing:
+      # From this many waiting jobs the watched folder and polling check half as often and take half as much; from twice as
+      # many a quarter, from four times as many an eighth.
+      long-queue: ${SECUREDOC_INTAKE_PACING_LONG_QUEUE:200}
+    client-certificate:
+      # Task 0309b: the front end (proxy) checks a sender's client certificate and passes it on, URL-escaped PEM, in this
+      # header, on the two sender paths only. LexaVault reads the header only from these proxy addresses (single
+      # addresses or ranges such as 10.0.0.0/24, written as numbers, not names). Empty, the default: never read, and a
+      # request carrying the header is refused (LV-AUT-011).
+      trusted-proxies: ${SECUREDOC_INTAKE_CLIENT_CERTIFICATE_TRUSTED_PROXIES:}
+      header: ${SECUREDOC_INTAKE_CLIENT_CERTIFICATE_HEADER:X-Client-Cert}
   logging:
     environment: ${SECUREDOC_ENVIRONMENT:production}
-    node-id: ${SECUREDOC_NODE_ID:unknown}
+    # Task 0273: this server's name. Empty: the host name and the port (host-8080), so servers on one machine differ.
+    node-id: ${SECUREDOC_NODE_ID:}
+  # Task 0144 (REGISTER LV-002): every working copy of customer content (PDF staging, PDFBox scratch, decrypted copies,
+  # OCR page images, upload and polling copies, Tomcat's upload parts) goes here, never to the OS temp folder. Put it
+  # inside the protected storage area; the app makes it readable by its own account only. Each server uses its own
+  # subfolder and empties it at start; every sweep-interval-ms anything older than max-age-hours is deleted.
+  work-folder:
+    path: ${SECUREDOC_WORK_FOLDER:${securedoc.storage.local.root-path:./securedoc-storage}/.work}
+    max-age-hours: ${SECUREDOC_WORK_FOLDER_MAX_AGE_HOURS:12}
+    sweep-interval-ms: ${SECUREDOC_WORK_FOLDER_SWEEP_INTERVAL_MS:900000}
   demo:
-    tenant-id: "00000000-0000-0000-0000-000000000001"
+    tenant-id: "30216241-b724-5a3a-aef3-3034fd546d17"
     actor-id: "00000000-0000-0000-0000-000000000099"
-  licensing:
-    # On-prem/SaaS tenant licensing foundation. Production defaults fail closed.
-    # Production trusts only the vendor public key packaged with the application; the private signing key never ships.
-    enforcement: ${SECUREDOC_LICENSING_ENFORCEMENT:ENFORCED}
-    verification-key-resource: classpath:licensing/lexavault-license-public-key.pem
-    allow-development-key-override: false
-    development-public-key: ""
   security:
     # Unit 25: secure default. The explicit local profile overrides this to LOCAL.
     mode: ${SECUREDOC_SECURITY_MODE:OIDC}
@@ -34,53 +142,64 @@ securedoc:
       issuer-uri: ${SECUREDOC_SECURITY_OIDC_ISSUER_URI:}
       audience: ${SECUREDOC_SECURITY_OIDC_AUDIENCE:}
       provider-id: ${SECUREDOC_SECURITY_OIDC_PROVIDER_ID:customer-oidc}
-      # Internal tenant mapping owned by this OIDC connection. Customer IdP does not need to emit it.
-      tenant-id: ${SECUREDOC_SECURITY_OIDC_TENANT_ID:}
-      # Backward-compatible fallback only for older deployments.
-      tenant-claim: ${SECUREDOC_SECURITY_OIDC_TENANT_CLAIM:tenant_id}
       username-claim: ${SECUREDOC_SECURITY_OIDC_USERNAME_CLAIM:preferred_username}
       email-claim: ${SECUREDOC_SECURITY_OIDC_EMAIL_CLAIM:email}
       display-name-claim: ${SECUREDOC_SECURITY_OIDC_DISPLAY_NAME_CLAIM:name}
-      # External customer groups are normalized by the shared identity module; LexaVault owns role mapping.
+      # The claim that carries a person's groups. Which group gives which role in which entity is in platform-identity's
+      # grants, loaded by setup (task 0058: the configured role mapping is gone).
       roles-claim: ${SECUREDOC_SECURITY_OIDC_ROLES_CLAIM:groups}
-      role-mappings:
-        DOCUMENT_PROCESSOR: ${SECUREDOC_SECURITY_ROLE_DOCUMENT_PROCESSOR:securedoc-document-processor}
-        DOCUMENT_SUPERVISOR: ${SECUREDOC_SECURITY_ROLE_DOCUMENT_SUPERVISOR:securedoc-document-supervisor}
-        BUSINESS_ADMIN: ${SECUREDOC_SECURITY_ROLE_BUSINESS_ADMIN:securedoc-business-admin}
-        REPORT_VIEWER: ${SECUREDOC_SECURITY_ROLE_REPORT_VIEWER:securedoc-report-viewer}
-        TENANT_IT_ADMIN: ${SECUREDOC_SECURITY_ROLE_TENANT_IT_ADMIN:securedoc-tenant-it-admin}
-        PLATFORM_OPERATIONS_ADMIN: ${SECUREDOC_SECURITY_ROLE_PLATFORM_OPERATIONS_ADMIN:securedoc-platform-operations-admin}
-        ADMIN: ${SECUREDOC_SECURITY_ROLE_ADMIN:}
-        # Narrow transition aliases for existing IdP groups. Remove after tenant IdP assignments migrate.
-        USER: ${SECUREDOC_SECURITY_LEGACY_ROLE_USER:securedoc-user}
-        REVIEWER: ${SECUREDOC_SECURITY_LEGACY_ROLE_REVIEWER:securedoc-reviewer}
-        APPROVER: ${SECUREDOC_SECURITY_LEGACY_ROLE_APPROVER:securedoc-approver}
+      # Task 0054 (SEC-7): the claims only a person's token carries; a token with one of them is refused on the machine
+      # paths (push and scanner intake). Empty keeps platform-identity's list. Name your own when your login system puts
+      # one of those into its machine tokens.
+      machine-user-claims: ${SECUREDOC_SECURITY_OIDC_MACHINE_USER_CLAIMS:}
+  # Task 0057: which of LexaVault's own checks refuse a start while down (and make the app not ready).
+  monitoring:
+    storage-required: ${SECUREDOC_MONITORING_STORAGE_REQUIRED:true}
+    model-server-required: ${SECUREDOC_MONITORING_MODEL_SERVER_REQUIRED:false}
   ai:
-    # AI-first discovery is part of the active V1 pipeline. Use "heuristic" only as an
-    # explicit development fallback when no local model is available.
-    provider: ${SECUREDOC_AI_PROVIDER:ollama}
-    # Generic provider/model settings. Legacy OLLAMA_* env names remain supported as fallback.
-    base-url: ${SECUREDOC_AI_BASE_URL:${SECUREDOC_AI_OLLAMA_BASE_URL:http://localhost:11434}}
-    model: ${SECUREDOC_AI_MODEL:${SECUREDOC_AI_OLLAMA_MODEL:qwen2.5:7b}}
+    # Task 0139 (owner Q1, Q15, Q18): one AI connector, the OpenAI-compatible chat format ({link}/v1/chat/completions),
+    # for text and images. One AI link and two model names, set at install (lexavault-ai.properties or these
+    # variables). The product names no model: with no link or no text model the app starts, the AI is "not
+    # configured", and the pages that need it go to a person. "heuristic" (rules only) is for tests and tools.
+    # Server tuning (context length, how long a model stays loaded) is set on the AI server itself.
+    provider: ${SECUREDOC_AI_PROVIDER:openai-compatible}
+    base-url: ${SECUREDOC_AI_BASE_URL:}
+    model: ${SECUREDOC_AI_MODEL:}
     api-key: ${SECUREDOC_AI_API_KEY:}
     timeout-seconds: ${SECUREDOC_AI_TIMEOUT_SECONDS:60}
+    # Task 0110, an install option since task 0139 (off by default): on, every AI server must be on this machine or a
+    # private network (LV-AI-006) and must offer the named model (LV-AI-008), or the start is refused.
+    pin-enabled: ${SECUREDOC_AI_PIN_ENABLED:false}
+    # Task 0064: the vision model that reads routed pages, through the same connector. Its link is the AI link unless it
+    # has its own. No vision model: the routed pages go to a person.
+    vision:
+      base-url: ${SECUREDOC_AI_VISION_BASE_URL:}
+      model: ${SECUREDOC_AI_VISION_MODEL:}
+      timeout-seconds: ${SECUREDOC_AI_VISION_TIMEOUT_SECONDS:180}
+      # Task 0153: the vision answer's limit (tokens). A page whose answer is still cut short is read in two halves.
+      max-output-tokens: ${SECUREDOC_AI_VISION_MAX_OUTPUT_TOKENS:4096}
     # Page-level execution is bounded and configurable. Transient failures retry only the
     # affected page; successful pages are not replayed.
     parallelism: ${SECUREDOC_AI_PARALLELISM:2}
+    # Task 0049: IT's own maximum of requests at once per AI server, with pipeline-mode staged (1 to 64; empty: none). The
+    # local start scripts give the AI server the same number. Task 0067: below it the number is learned: one more
+    # at a time while requests wait, one less when the server refuses or only queues; tried again after recheck-ms.
+    requests-at-once: ${SECUREDOC_AI_REQUESTS_AT_ONCE:}
+    learn:
+      up-every-ms: ${SECUREDOC_AI_LEARN_UP_EVERY_MS:120000}
+      recheck-ms: ${SECUREDOC_AI_LEARN_RECHECK_MS:3600000}
     page-max-attempts: ${SECUREDOC_AI_PAGE_MAX_ATTEMPTS:2}
     page-retry-backoff-ms: ${SECUREDOC_AI_PAGE_RETRY_BACKOFF_MS:500}
-    # Requirement 5 Ollama inference tuning. These are deployment/profile settings; tenant profiles
-    # may override them when a tenant uses an explicitly assigned Ollama profile.
-    ollama-keep-alive: ${SECUREDOC_AI_OLLAMA_KEEP_ALIVE:5m}
-    ollama-structured-output: ${SECUREDOC_AI_OLLAMA_STRUCTURED_OUTPUT:true}
-    ollama-thinking-enabled: ${SECUREDOC_AI_OLLAMA_THINKING_ENABLED:false}
-    # 0 keeps the model/provider default outside explicitly tuned profiles.
-    ollama-context-window-tokens: ${SECUREDOC_AI_OLLAMA_CONTEXT_WINDOW_TOKENS:0}
-    ollama-max-output-tokens: ${SECUREDOC_AI_OLLAMA_MAX_OUTPUT_TOKENS:0}
-    ollama-page-batch-size: ${SECUREDOC_AI_OLLAMA_PAGE_BATCH_SIZE:1}
-    ollama-page-batch-max-characters: ${SECUREDOC_AI_OLLAMA_PAGE_BATCH_MAX_CHARACTERS:14000}
-    # Production inference pool. Disabled preserves the single-endpoint behavior.
-    # Entries may be comma-separated URLs or stableId=URL (for example ai-1=http://ai01:11434).
+    # Ask for the answer's JSON shape (response_format json_schema); 0 output tokens: the server's default.
+    structured-output: ${SECUREDOC_AI_STRUCTURED_OUTPUT:true}
+    max-output-tokens: ${SECUREDOC_AI_MAX_OUTPUT_TOKENS:0}
+    # Task 0149: the standard reasoning_effort sent on every AI request when set (empty: not sent). An AI that thinks
+    # before it answers may use the whole answer room; "none" turns thinking off on servers that support it.
+    reasoning-effort: ${SECUREDOC_AI_REASONING_EFFORT:}
+    page-batch-size: ${SECUREDOC_AI_PAGE_BATCH_SIZE:1}
+    page-batch-max-characters: ${SECUREDOC_AI_PAGE_BATCH_MAX_CHARACTERS:14000}
+    # Production server pool. Disabled: the one AI link.
+    # Entries may be comma-separated links or stableId=link (for example ai-1=http://ai01:8000).
     pool-enabled: ${SECUREDOC_AI_POOL_ENABLED:false}
     pool-node-urls: ${SECUREDOC_AI_POOL_NODE_URLS:}
     pool-max-concurrent-per-node: ${SECUREDOC_AI_POOL_MAX_CONCURRENT_PER_NODE:1}
@@ -89,15 +208,19 @@ securedoc:
     pool-health-check-interval-ms: ${SECUREDOC_AI_POOL_HEALTH_CHECK_INTERVAL_MS:5000}
     pool-circuit-open-ms: ${SECUREDOC_AI_POOL_CIRCUIT_OPEN_MS:10000}
     pool-queue-wait-ms: ${SECUREDOC_AI_POOL_QUEUE_WAIT_MS:5000}
-    # Optional startup preload for the default Ollama model. Disabled in secure base config; explicit local/demo profiles enable it.
-    ollama-preload-enabled: ${SECUREDOC_AI_OLLAMA_PRELOAD_ENABLED:false}
-    ollama-preload-fail-on-error: ${SECUREDOC_AI_OLLAMA_PRELOAD_FAIL_ON_ERROR:false}
-    ollama-preload-timeout-seconds: ${SECUREDOC_AI_OLLAMA_PRELOAD_TIMEOUT_SECONDS:300}
+    # Task 0140 (prompt injection): the AI's "nothing found" on a page with at least this many characters of text, or
+    # with words written to a model ("ignore the previous instructions"), sends the page to a person. 0: only the words.
+    empty-answer:
+      long-page-characters: ${SECUREDOC_AI_EMPTY_ANSWER_LONG_PAGE_CHARACTERS:8000}
+    # Optional warm-up of the default text model at start (one one-word request per server; no customer content).
+    warmup-enabled: ${SECUREDOC_AI_WARMUP_ENABLED:false}
+    warmup-fail-on-error: ${SECUREDOC_AI_WARMUP_FAIL_ON_ERROR:false}
+    warmup-timeout-seconds: ${SECUREDOC_AI_WARMUP_TIMEOUT_SECONDS:300}
     # Set true in multi-tenant deployments where each tenant must use an explicitly assigned AI endpoint.
     require-tenant-profile: ${SECUREDOC_AI_REQUIRE_TENANT_PROFILE:false}
     secondary-enabled: ${SECUREDOC_AI_SECONDARY_ENABLED:false}
-    secondary-provider: ${SECUREDOC_AI_SECONDARY_PROVIDER:ollama}
-    secondary-base-url: ${SECUREDOC_AI_SECONDARY_BASE_URL:http://localhost:11434}
+    secondary-provider: ${SECUREDOC_AI_SECONDARY_PROVIDER:openai-compatible}
+    secondary-base-url: ${SECUREDOC_AI_SECONDARY_BASE_URL:}
     secondary-model: ${SECUREDOC_AI_SECONDARY_MODEL:}
     secondary-api-key: ${SECUREDOC_AI_SECONDARY_API_KEY:}
     secondary-timeout-seconds: ${SECUREDOC_AI_SECONDARY_TIMEOUT_SECONDS:60}
@@ -121,10 +244,24 @@ securedoc:
       sparse-native-image-dark-pixel-ratio: ${SECUREDOC_OCR_SPARSE_IMAGE_DARK_PIXEL_RATIO:0.006}
       minimum-page-confidence: ${SECUREDOC_OCR_MIN_PAGE_CONFIDENCE:0.55}
       blank-page-dark-pixel-ratio: ${SECUREDOC_OCR_BLANK_DARK_PIXEL_RATIO:0.0015}
+  reading:
+    # Task 0218 (owner 4 Dec 20:40): how pages are read for finding values, for the whole platform; ours, not a customer
+    # setting. STANDARD (LexaVault's own reading) or PYTHON (the reading service beside the app,
+    # docs/install/READING-SERVICE.md). Logged at start-up (READING_ENGINE). The burn check and the final check always
+    # read standard. Under PYTHON a page the service does not read is read the standard way (READING_FALLBACK); with no
+    # url every page is. Waiting for a page is limited by the OCR timeout above.
+    # Task 0230 (owner 5 Dec 22:25): PYTHON by default, at the service's own address on this machine; a page it does not
+    # read (not running, busy) is read the standard way. SECUREDOC_READING_ENGINE=STANDARD turns it off.
+    engine: ${SECUREDOC_READING_ENGINE:PYTHON}
+    python:
+      url: ${SECUREDOC_READING_PYTHON_URL:http://127.0.0.1:8765}
+      connect-timeout-ms: ${SECUREDOC_READING_PYTHON_CONNECT_TIMEOUT_MS:2000}
   delivery:
     # Unit 22: one active final-delivery provider per deployment. Business Admin owns
     # retention/approval policy; provider connection details remain IT/Platform configuration.
-    type: ${SECUREDOC_DELIVERY_TYPE:sdv}
+    type: ${SECUREDOC_DELIVERY_TYPE:document-store}
+    # Task 0087: the folder with the destinations' published profiles (docs/install/DESTINATIONS.md). Blank: none.
+    profile-folder: ${SECUREDOC_DELIVERY_PROFILE_FOLDER:}
     local:
       output-path: ${SECUREDOC_DELIVERY_LOCAL_OUTPUT_PATH:./securedoc-output}
   product-telemetry:
@@ -138,6 +275,8 @@ securedoc:
     # Unit 22 in-process V1 retention maintenance. Can be replaced with durable scheduling later.
     purge-scheduler-enabled: ${SECUREDOC_LIFECYCLE_PURGE_SCHEDULER_ENABLED:true}
     purge-interval-ms: ${SECUREDOC_LIFECYCLE_PURGE_INTERVAL_MS:900000}
+    # Task 0049: stored text and redacted files that no record points to are removed after this many hours (1 to 8760).
+    unrecorded-files-keep-hours: ${SECUREDOC_LIFECYCLE_UNRECORDED_FILES_KEEP_HOURS:24}
   resilience:
     # Unit 18: retry only explicitly transient dependency failures. Business/content review is never retried.
     max-attempts: ${SECUREDOC_RETRY_MAX_ATTEMPTS:2}
@@ -156,6 +295,84 @@ securedoc:
       max-processing-attempts: ${SECUREDOC_PROCESSING_MAX_ATTEMPTS:3}
       # Legacy/pre-HA PROCESSING rows without any lease are eligible for safe recovery after this grace.
       orphan-without-lease-grace-ms: ${SECUREDOC_PROCESSING_ORPHAN_WITHOUT_LEASE_GRACE_MS:60000}
+    # Task 0121 (owner 2026-11-28): staged only. Text, Find, Vision, Redact and Export run as their own jobs with
+    # their own workers; a case moves stage by stage, and export is always an export job with retries by code. Both
+    # settings may be left empty (or staged / job); inline was removed and is refused at start.
+    export-mode: ${SECUREDOC_PROCESSING_EXPORT_MODE:}
+    pipeline-mode: ${SECUREDOC_PROCESSING_PIPELINE_MODE:}
+    stage-jobs:
+      # A claim lasts this long without renewal (renewed every third of it); then the job goes back to the queue.
+      claim-lease-ms: ${SECUREDOC_STAGE_JOBS_CLAIM_LEASE_MS:120000}
+      # Claims that may run out (a server stopping mid-job) before the case stops with LV-PRC-008.
+      max-attempts: ${SECUREDOC_STAGE_JOBS_MAX_ATTEMPTS:3}
+      # Task 0301: claims that ran out together with the rest of their server (the server stopped), in a row, before
+      # LV-PRC-008. These use no attempt; max-attempts counts a claim that ran out alone (a job that hung).
+      max-claim-expiries: ${SECUREDOC_STAGE_JOBS_MAX_CLAIM_EXPIRIES:6}
+      # Task 0067: the most workers per stage on this server (1 to 64). Empty: measured when the app starts.
+      text-workers: ${SECUREDOC_STAGE_JOBS_TEXT_WORKERS:}
+      find-workers: ${SECUREDOC_STAGE_JOBS_FIND_WORKERS:}
+      redact-workers: ${SECUREDOC_STAGE_JOBS_REDACT_WORKERS:}
+      # Task 0064: pages read by the vision model at once.
+      vision-workers: ${SECUREDOC_STAGE_JOBS_VISION_WORKERS:}
+      poll-interval-ms: ${SECUREDOC_STAGE_JOBS_POLL_INTERVAL_MS:1000}
+    capacity:
+      # Task 0067: how often the number of workers is set from the queue, and the memory counted per Text or Redact worker.
+      scale-every-ms: ${SECUREDOC_CAPACITY_SCALE_EVERY_MS:5000}
+      memory-per-worker-mb: ${SECUREDOC_CAPACITY_MEMORY_PER_WORKER_MB:512}
+    export-jobs:
+      # Task 0028: retry-delay-ms and pause-after-failures are still read but no longer used (destinations are
+      # paused by their own check; a single failing case follows retry-schedule).
+      retry-delay-ms: ${SECUREDOC_EXPORT_JOBS_RETRY_DELAY_MS:300000}
+      # Claims that may run out (a server stopping mid-job) before LV-PRC-008.
+      max-attempts: ${SECUREDOC_EXPORT_JOBS_MAX_ATTEMPTS:3}
+      # Task 0301: as stage-jobs.max-claim-expiries, for export jobs.
+      max-claim-expiries: ${SECUREDOC_EXPORT_JOBS_MAX_CLAIM_EXPIRIES:6}
+      pause-after-failures: ${SECUREDOC_EXPORT_JOBS_PAUSE_AFTER_FAILURES:3}
+      # A single failing case: the delays between tries (s, m, h), then IT. Rebuilt once before this retry.
+      retry-schedule: ${SECUREDOC_EXPORT_JOBS_RETRY_SCHEDULE:5m,15m,1h,4h,12h}
+      rebuild-before-retry: ${SECUREDOC_EXPORT_JOBS_REBUILD_BEFORE_RETRY:3}
+      # "Answering but failing": failures from this many different cases within the window pause the destination.
+      failing-cases-to-pause: ${SECUREDOC_EXPORT_JOBS_FAILING_CASES_TO_PAUSE:3}
+      failing-cases-window-ms: ${SECUREDOC_EXPORT_JOBS_FAILING_CASES_WINDOW_MS:600000}
+      # 429: the wait without Retry-After, and the quiet time before a destination gets a worker back.
+      rate-limit-default-wait-ms: ${SECUREDOC_EXPORT_JOBS_RATE_LIMIT_DEFAULT_WAIT_MS:60000}
+      rate-limit-recovery-ms: ${SECUREDOC_EXPORT_JOBS_RATE_LIMIT_RECOVERY_MS:600000}
+      # Every destination failing its check within this window: one "can't reach its destinations" alert.
+      all-unreachable-window-ms: ${SECUREDOC_EXPORT_JOBS_ALL_UNREACHABLE_WINDOW_MS:120000}
+      probe-interval-ms: ${SECUREDOC_EXPORT_JOBS_PROBE_INTERVAL_MS:300000}
+      claim-lease-ms: ${SECUREDOC_EXPORT_JOBS_CLAIM_LEASE_MS:120000}
+      workers-per-destination: ${SECUREDOC_EXPORT_JOBS_WORKERS_PER_DESTINATION:4}
+      # Task 0067: the most export workers on this server. Empty: measured when the app starts.
+      workers-total: ${SECUREDOC_EXPORT_JOBS_WORKERS_TOTAL:}
+      poll-interval-ms: ${SECUREDOC_EXPORT_JOBS_POLL_INTERVAL_MS:2000}
+      # Task 0034: DONE and STOPPED jobs (and cleared reachability alerts) are removed by the retention purge after
+      # this many days (7 to 3650; outside that LexaVault stops at start with LV-SYS-005). Rows per delete batch.
+      keep-finished-days: ${SECUREDOC_EXPORT_JOBS_KEEP_FINISHED_DAYS:90}
+      cleanup-batch-size: ${SECUREDOC_EXPORT_JOBS_CLEANUP_BATCH_SIZE:1000}
+  notifications:
+    # Task 0059: where people reach the app (https://...). Links in messages start with it; without it nothing is sent.
+    app-base-url: ${SECUREDOC_NOTIFICATIONS_APP_BASE_URL:}
+    # Messages go to people who signed in within this time, with the roles that sign-in gave.
+    people-seen-within: ${SECUREDOC_NOTIFICATIONS_PEOPLE_SEEN_WITHIN:14d}
+    mail-ports: ${SECUREDOC_NOTIFICATIONS_MAIL_PORTS:25,465,587,2525}
+    check-interval-ms: ${SECUREDOC_NOTIFICATIONS_CHECK_INTERVAL_MS:60000}
+  schema:
+    # Task 0276: at start the app refuses a database whose app tables do not fit this release: older (run the schema
+    # step) or newer by a contract step; newer by expand steps only is accepted (docs/install/SCHEMA_STEP.md). It reads
+    # the changelog history, which the schema step's --runtime-user lets the app's account read. Off: no check.
+    app-check: ${SECUREDOC_SCHEMA_APP_CHECK:true}
+    # Task 0284 (rolling patch): this release also starts when the only changesets it lacks are labelled contract (run
+    # once every server runs it). Off: those refuse, exactly as task 0276.
+    contract-pending: ${SECUREDOC_SCHEMA_CONTRACT_PENDING:true}
+  secrets:
+    # Task 0059: the folder of secrets named file:LEXAVAULT_SECRET_... (empty: only env: secrets).
+    directory: ${SECUREDOC_SECRETS_DIRECTORY:}
+  cluster:
+    # Task 0273: the retention purge and the empty-case and external-intake expiry run on one server at a time: each
+    # round takes a PostgreSQL session lock named after its job (RunOnce), on a connection of its own, and gives it back
+    # at the end; a server that finds it taken skips that round, and a stopped server's lock goes with its session. The
+    # approvals clean-up still runs on every server (it only deletes old rows). Off: every server runs every job.
+    run-once: ${SECUREDOC_CLUSTER_RUN_ONCE:true}
   platform-admin:
     # Unit 24. Provider credentials remain deployment-managed and are never returned by the admin API.
     watched-folder-scheduling-enabled: ${SECUREDOC_WATCHED_FOLDER_SCHEDULING_ENABLED:false}
@@ -163,10 +380,24 @@ securedoc:
     watched-folder-tenant-id: ${SECUREDOC_WATCHED_FOLDER_TENANT_ID:}
     watched-folder-actor-id: ${SECUREDOC_WATCHED_FOLDER_ACTOR_ID:}
     watched-folder-actor-username: ${SECUREDOC_WATCHED_FOLDER_ACTOR_USERNAME:watched-folder-service}
+    # Task 0273: one server at a time scans the folder (a lease in the database), also when only one server runs. Off:
+    # every server scans on its own (one server only). The node id is securedoc.logging.node-id unless set here.
+    watched-folder-coordination-enabled: ${SECUREDOC_WATCHED_FOLDER_COORDINATION_ENABLED:true}
+    watched-folder-node-id: ${SECUREDOC_WATCHED_FOLDER_NODE_ID:}
   worker:
     enabled: false
     poll-interval-seconds: 30
     batch-size: 5
+
+# Task 0181 (owner 09:40): the development debug trace. On, every page of a test-set case (its drop's manifest names
+# metadata.test_source) is written with its text, values, images, AI and vision answers and every decision to trace-dir.
+# Local profile only: on in any other profile, the app refuses to start (LV-CFG-001). Off by default; normal logs keep
+# codes only either way. trace-other-cases also traces cases not from a test set (still local only).
+lexavault:
+  debug:
+    trace: ${LEXAVAULT_DEBUG_TRACE:false}
+    trace-other-cases: ${LEXAVAULT_DEBUG_TRACE_OTHER_CASES:false}
+    trace-dir: ${LEXAVAULT_DEBUG_TRACE_DIR:.run/debug}
 
 logging:
   config: ${SECUREDOC_LOGGING_CONFIG:classpath:logback-json.xml}
@@ -174,3 +405,15 @@ logging:
     root: ${SECUREDOC_LOG_LEVEL_ROOT:INFO}
     com.securedoc.platform: ${SECUREDOC_LOG_LEVEL_APP:INFO}
     org.springframework: ${SECUREDOC_LOG_LEVEL_SPRING:WARN}
+    # Task 0056: Hibernate 7 logs the database address at each start; LexaVault did not log it before.
+    org.hibernate.orm.connections.pooling: WARN
+---
+spring:
+  config:
+    activate:
+      on-cloud-platform: kubernetes
+management:
+  endpoint:
+    health:
+      probes:
+        enabled: true

@@ -23,10 +23,6 @@ public record Checksum(String algorithm, String value) {
         return new Checksum("SHA-256", value);
     }
 
-    public static Checksum md5(String value) {
-        return new Checksum("MD5", value);
-    }
-
     public static Checksum of(String algorithm, String value) {
         return new Checksum(algorithm, value);
     }

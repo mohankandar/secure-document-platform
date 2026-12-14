@@ -21,6 +21,70 @@ public interface TextExtractionPort {
      */
     TextExtractionOutput extract(InputStream content, String mimeType);
 
+    /**
+     * Task 0047: extracts only the given pages (1-based; numbers outside the document are ignored). Each returned page
+     * is exactly what {@link #extract} returns for that page (same text, so the same offsets), because every page is
+     * normalized on its own. This default extracts everything and keeps the given pages; an adapter that can skip pages
+     * (and their OCR) overrides it.
+     */
+    default TextExtractionOutput extractPages(InputStream content, String mimeType, java.util.Set<Integer> pageNumbers) {
+        TextExtractionOutput all = extract(content, mimeType);
+        List<PageText> kept = all.pages().stream().filter(page -> pageNumbers.contains(page.pageNumber())).toList();
+        long characters = kept.stream().mapToLong(page -> page.text().length()).sum();
+        return new TextExtractionOutput(kept, characters, all.hasEmbeddedText(),
+                kept.stream().anyMatch(page -> page.source() == ExtractionSource.OCR));
+    }
+
+    /**
+     * Task 0064: the same pages ({@code null}: all), and how each is to be read (see {@link
+     * com.securedoc.platform.domain.vision.PageRoute}). A page the text reader cannot read (no text, or too poor) does
+     * not fail the document: it comes back with what was read and is routed to vision. This default routes nothing.
+     */
+    default RoutedOutput extractRouted(InputStream content, String mimeType, java.util.Set<Integer> pageNumbers,
+                                       double ocrThreshold) {
+        return new RoutedOutput(pageNumbers == null ? extract(content, mimeType)
+                : extractPages(content, mimeType, pageNumbers), List.of());
+    }
+
+    /** Task 0064: as {@link #extractRouted}, without the routing checks. This default reads as {@link #extract} does. */
+    default TextExtractionOutput extractReadable(InputStream content, String mimeType,
+                                                 java.util.Set<Integer> pageNumbers) {
+        return pageNumbers == null ? extract(content, mimeType) : extractPages(content, mimeType, pageNumbers);
+    }
+
+    /**
+     * Task 0209: as {@link #extractReadable}, for our own finished file. A page drawn as a picture with invisible text
+     * over it is read from that text, which is our own reading of the redacted page; a sender's file with such pages is
+     * read by OCR instead ({@link #extractReadable}). This default reads as {@link #extractReadable} does.
+     */
+    default TextExtractionOutput extractFinished(InputStream content, String mimeType,
+                                                 java.util.Set<Integer> pageNumbers) {
+        return extractReadable(content, mimeType, pageNumbers);
+    }
+
+    /**
+     * Task 0194: as {@link #extractReadable}, every page read by OCR even when it carries a text layer (the final check's
+     * second reading of a picture page). This default reads as {@link #extractReadable} does.
+     */
+    default TextExtractionOutput extractByOcr(InputStream content, String mimeType, java.util.Set<Integer> pageNumbers) {
+        return extractReadable(content, mimeType, pageNumbers);
+    }
+
+    /**
+     * Task 0119: every page's own text (and its form fields) as stored in the file, without OCR: the final check's quick
+     * search. This default reads as {@link #extract} does (more, never less); an adapter that can skip OCR overrides it.
+     */
+    default TextExtractionOutput extractTextLayer(InputStream content, String mimeType) {
+        return extract(content, mimeType);
+    }
+
+    /** Task 0064: the pages' text and their routes. */
+    record RoutedOutput(TextExtractionOutput text, List<com.securedoc.platform.domain.vision.PageRoute> routes) {
+        public RoutedOutput {
+            routes = List.copyOf(routes);
+        }
+    }
+
     /** Source used to normalize a page into text + coordinates. */
     enum ExtractionSource {
         NATIVE_PDF_TEXT,
@@ -29,7 +93,17 @@ public interface TextExtractionPort {
 
     /** Provider-neutral non-text page evidence used only for safe spatial reasoning. */
     enum VisualRegionType {
-        SOLID_DARK_RECTANGLE
+        SOLID_DARK_RECTANGLE,
+        /**
+         * E6 (owner, after task 0164): ink on an OCR page that no OCR word with a letter or digit explains, form lines
+         * and table rules apart. Marks a reader could not read.
+         */
+        UNEXPLAINED_INK,
+        /**
+         * E6: the whole page; says the page's ink was checked, so a field with neither a word nor unexplained ink in it
+         * is truly blank. Without it nothing is known about the ink, and a blank field stays held (fail closed).
+         */
+        INK_CHECKED
     }
 
     /**
@@ -130,6 +204,13 @@ public interface TextExtractionPort {
         public PageText(int pageNumber, int width, int height, String text) {
             this(pageNumber, width, height, text, List.of());
         }
+
+        /** No page text: it holds the values being redacted (task 0015). */
+        @Override
+        public String toString() {
+            return "PageText[pageNumber=" + pageNumber + ", source=" + source
+                    + ", characters=" + text.length() + ", spans=" + spans.size() + "]";
+        }
     }
 
     /**
@@ -171,8 +252,15 @@ public interface TextExtractionPort {
             double top,
             double width,
             double height,
-            double confidence
+            double confidence,
+            boolean fromField
     ) {
+        /** Task 0105: {@code fromField} true for a form field's or annotation's value, placed by its box (task 0053). */
+        public TextSpan(int startOffset, int endOffset, double left, double top, double width, double height,
+                        double confidence) {
+            this(startOffset, endOffset, left, top, width, height, confidence, false);
+        }
+
         public TextSpan {
             if (startOffset < 0 || endOffset < startOffset) {
                 throw new IllegalArgumentException("Invalid span offsets");

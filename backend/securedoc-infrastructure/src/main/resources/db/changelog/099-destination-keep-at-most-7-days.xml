@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.27.xsd">
+
+    <!--
+        Task 0141 (owner Q17): a copy kept for an export destination may be kept up to 7 days (168 hours), like the
+        Business Admin's keep times (100); it was 1 to 72 hours. No new table or column; the remarks are in 090.
+        Included right after 044 (which makes the table) and before 045, so the roll-back tests that count change sets
+        from the end (down to 045 at most) need no new count.
+    -->
+    <changeSet id="099-01-destination-keep-at-most-7-days" author="lexavault">
+        <sql>
+            ALTER TABLE export_retention_periods
+                DROP CONSTRAINT IF EXISTS ck_export_retention_periods_hours,
+                ADD CONSTRAINT ck_export_retention_periods_hours CHECK (retention_hours BETWEEN 1 AND 168)
+        </sql>
+        <rollback>
+            <sql>
+                UPDATE export_retention_periods SET retention_hours = 72 WHERE retention_hours > 72;
+                ALTER TABLE export_retention_periods
+                    DROP CONSTRAINT IF EXISTS ck_export_retention_periods_hours,
+                    ADD CONSTRAINT ck_export_retention_periods_hours CHECK (retention_hours BETWEEN 1 AND 72)
+            </sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

@@ -31,6 +31,8 @@ public interface ProcessingStorageConfigurationRepository {
     UUID pinProvider(TenantId tenantId, PackageId packageId, int processingCycle, UUID providerId, Instant now);
 
     void heartbeatNode(String nodeId, UUID processInstanceId, Instant now);
+    /** Task 0125: a server that stops cleanly no longer counts as running. */
+    void removeNode(String nodeId, UUID processInstanceId);
     void saveNodeValidation(ProcessingStorageNodeValidation validation);
     List<ProcessingStorageNodeValidation> findActiveNodeValidations(UUID providerId, Instant heartbeatCutoff);
     long countActiveNodes(Instant heartbeatCutoff);

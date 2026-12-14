@@ -69,7 +69,10 @@ public class FocusedReviewController {
                 ? Optional.empty()
                 : Optional.of(PackageId.of(UUID.fromString(packageId)));
         ReviewQueueResult queue = listReviewItemsQuery.execute(principal.tenantId(), packageScope, limit);
-        return ResponseEntity.ok(ReviewQueueResponse.from(queue));
+        // Items carry the found text: never let a browser or proxy keep a copy.
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(ReviewQueueResponse.from(queue));
     }
 
     @GetMapping(value = "/{findingId}/page-preview", produces = MediaType.IMAGE_PNG_VALUE)
@@ -98,7 +101,7 @@ public class FocusedReviewController {
             @RequestBody(required = false) ConfirmRequest body,
             HttpServletRequest request) {
         ConfirmRequest safeBody = body == null ? new ConfirmRequest(null, null) : body;
-        return resolve(findingId, ReviewResolution.CONFIRM, safeBody.reason(), safeBody.boundingBox(), request);
+        return resolve(findingId, ReviewResolution.CONFIRM, safeBody.reason(), safeBody.boundingBox(), false, request);
     }
 
     @PostMapping("/{findingId}/dismiss")
@@ -108,7 +111,8 @@ public class FocusedReviewController {
             @RequestBody(required = false) DismissRequest body,
             HttpServletRequest request) {
         String reason = body == null ? null : body.reason();
-        return resolve(findingId, ReviewResolution.DISMISS, reason, null, request);
+        boolean checkedNoValue = body != null && Boolean.TRUE.equals(body.checkedNoValue());
+        return resolve(findingId, ReviewResolution.DISMISS, reason, null, checkedNoValue, request);
     }
 
     private ResponseEntity<Map<String, Object>> resolve(
@@ -116,6 +120,7 @@ public class FocusedReviewController {
             ReviewResolution resolution,
             String reason,
             BoundingBoxRequest box,
+            boolean checkedNoValue,
             HttpServletRequest request) {
         AuthenticatedPrincipal principal = contextResolver.resolvePrincipal(request);
         CorrelationId correlationId = contextResolver.resolveCorrelationId(request);
@@ -127,7 +132,7 @@ public class FocusedReviewController {
                 box == null ? null : box.top(),
                 box == null ? null : box.width(),
                 box == null ? null : box.height(),
-                correlationId);
+                correlationId, checkedNoValue);
         ResolveReviewItemResult result = resolveReviewItemUseCase.execute(command);
 
         return ResponseEntity.ok(Map.of(
@@ -143,11 +148,17 @@ public class FocusedReviewController {
      * Returning FindingId/PackageId/DocumentId records directly causes Jackson to serialize
      * them as {"value":"..."}; the browser then interpolates [object Object] into review URLs.
      */
-    public record ReviewQueueResponse(List<ReviewItemResponse> items, int totalItems) {
+    public record ReviewQueueResponse(List<ReviewItemResponse> items, int totalItems, Double autoRedactThreshold) {
         static ReviewQueueResponse from(ReviewQueueResult queue) {
             return new ReviewQueueResponse(
                     queue.items().stream().map(ReviewItemResponse::from).toList(),
-                    queue.totalItems());
+                    queue.totalItems(),
+                    queue.autoRedactThreshold());
+        }
+
+        @Override
+        public String toString() {
+            return "ReviewQueueResponse[items=" + items.size() + ", totalItems=" + totalItems + "]";
         }
     }
 
@@ -161,24 +172,62 @@ public class FocusedReviewController {
             int pageNumber,
             boolean hasBoundingBox,
             ReviewBoundingBoxSummary boundingBox,
-            String reason
+            String reason,
+            FoundTextResponse foundText,
+            /* Task 0064: TEXT, SIGNATURE, VISION, PAGE_CHECK; empty for findings saved before. */
+            java.util.List<String> foundBy,
+            /* Task 0083: kinds only, never a value; null unless the second check asks for this page. */
+            java.util.List<String> secondCheck,
+            /* Task 0131: the vision page check's reason code; null for every other item. */
+            String pageCheck,
+            /* Task 0163 (D1): why a person decides (NO_OWN_LABEL, SHAPE_NOT_VALID, ...); null when none. */
+            String reasonCode,
+            /* Task 0163 (D1): the label phrase the rule saw, as printed; never a value. */
+            String labelWords,
+            /* Task 0186: the reader that placed it (PDF_TEXT, OCR, VISION, ...): typed, scan or photo on screen. */
+            String reader,
+            /* Task 0318: the evidence record's codes and its reason sentence (names only); null when not recorded. */
+            String evidence,
+            String because,
+            /* Task 0295: TRUE_REVIEW (nothing readable at the place) or SYSTEM_REVIEW (readable, not decided). */
+            String reviewKind
     ) {
+        /** Redacted so the sensitive text cannot reach a log line through this DTO. */
+        @Override
+        public String toString() {
+            return "ReviewItemResponse[findingId=" + findingId + ", foundText="
+                    + (foundText == null ? "absent" : "redacted") + "]";
+        }
+
         static ReviewItemResponse from(ReviewItemSummary item) {
             return new ReviewItemResponse(
                     item.findingId().toString(),
                     item.packageId().toString(),
                     item.documentId().toString(),
                     item.fileName(),
-                    item.entityType().name(),
+                    item.kind(),
                     item.confidence(),
                     item.pageNumber(),
                     item.hasBoundingBox(),
                     item.boundingBox(),
-                    item.reason().name());
+                    item.reason().name(),
+                    item.foundText() == null ? null : new FoundTextResponse(
+                            item.foundText().text(), item.foundText().before(), item.foundText().after()),
+                    item.foundBy(), item.secondCheck(), item.pageCheck(), item.reasonCode(), item.labelWords(),
+                    item.reader(), item.evidence(), item.because(), item.reviewKind().name());
+        }
+    }
+
+    /** The text the finding covers and the same line around it. Sensitive; see ReviewFoundText. */
+    public record FoundTextResponse(String text, String before, String after) {
+        @Override
+        public String toString() {
+            return "FoundTextResponse[redacted]";
         }
     }
 
     public record ConfirmRequest(String reason, BoundingBoxRequest boundingBox) {}
-    public record DismissRequest(String reason) {}
+    /** Task 0258: {@code checkedNoValue} is the tick "I checked, there is no &lt;kind&gt; here" for a finding with no place. */
+    public record DismissRequest(String reason, Boolean checkedNoValue) {}
     public record BoundingBoxRequest(double left, double top, double width, double height) {}
 }

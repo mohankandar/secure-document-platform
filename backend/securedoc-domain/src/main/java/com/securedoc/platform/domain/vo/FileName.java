@@ -1,7 +1,6 @@
 package com.securedoc.platform.domain.vo;
 
 import java.util.Objects;
-import java.util.Optional;
 
 /**
  * Represents a validated file name.
@@ -21,34 +20,12 @@ public record FileName(String value) {
                     "FileName must not exceed " + MAX_LENGTH + " characters, got: " + value.length());
         }
         if (value.contains("/") || value.contains("\\")) {
-            throw new IllegalArgumentException("FileName must not contain path separators: " + value);
+            throw new IllegalArgumentException("FileName must not contain path separators");
         }
     }
 
     public static FileName of(String value) {
         return new FileName(value);
-    }
-
-    /**
-     * Returns the file extension (without the dot), or empty if none.
-     */
-    public Optional<String> extension() {
-        int lastDot = value.lastIndexOf('.');
-        if (lastDot < 0 || lastDot == value.length() - 1) {
-            return Optional.empty();
-        }
-        return Optional.of(value.substring(lastDot + 1));
-    }
-
-    /**
-     * Returns the base name without extension.
-     */
-    public String baseName() {
-        int lastDot = value.lastIndexOf('.');
-        if (lastDot < 0) {
-            return value;
-        }
-        return value.substring(0, lastDot);
     }
 
     @Override

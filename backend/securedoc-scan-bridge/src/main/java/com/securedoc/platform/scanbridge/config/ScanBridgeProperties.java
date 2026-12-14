@@ -9,7 +9,7 @@ import java.util.List;
 @ConfigurationProperties(prefix = "securedoc.scan-bridge")
 public class ScanBridgeProperties {
     private boolean enabled = true;
-    private String tenantId = "00000000-0000-0000-0000-000000000001";
+    private String tenantId = "30216241-b724-5a3a-aef3-3034fd546d17";
     private String bridgeId = "BRIDGE-LOCAL-01";
     private String siteId = "HOME-LAB";
     private String scannerId = "SCANNER-SIM-01";
@@ -20,11 +20,16 @@ public class ScanBridgeProperties {
     private String authorizationBearerToken;
     private String workPath = "./scanner-bridge/work";
     private String problemPath = "./scanner-bridge/problem";
+    /** Task 0144: work-folder entries no session owns are deleted once older than this. */
+    private long workSweepMaxAgeHours = 12;
+    /** Task 0144: rejected simulator files in the problem folder are deleted after this many days (owner's 7-day rule). */
+    private long problemRetentionDays = 7;
     private List<String> allowedOrigins = new ArrayList<>(List.of("http://localhost:5173", "http://127.0.0.1:5173"));
     private Simulator simulator = new Simulator();
     private Physical physical = new Physical();
     private Storage storage = new Storage();
     private Delivery delivery = new Delivery();
+    private Oidc oidc = new Oidc();
 
     public boolean isEnabled() { return enabled; }
     public void setEnabled(boolean enabled) { this.enabled = enabled; }
@@ -49,6 +54,10 @@ public class ScanBridgeProperties {
     public String getWorkPath() { return workPath; }
     public void setWorkPath(String workPath) { this.workPath = workPath; }
     public String getProblemPath() { return problemPath; }
+    public long getWorkSweepMaxAgeHours() { return workSweepMaxAgeHours; }
+    public void setWorkSweepMaxAgeHours(long hours) { this.workSweepMaxAgeHours = hours; }
+    public long getProblemRetentionDays() { return problemRetentionDays; }
+    public void setProblemRetentionDays(long days) { this.problemRetentionDays = days; }
     public void setProblemPath(String problemPath) { this.problemPath = problemPath; }
     public List<String> getAllowedOrigins() { return allowedOrigins; }
     public void setAllowedOrigins(List<String> allowedOrigins) { this.allowedOrigins = allowedOrigins == null ? new ArrayList<>() : new ArrayList<>(allowedOrigins); }
@@ -60,6 +69,26 @@ public class ScanBridgeProperties {
     public void setStorage(Storage storage) { this.storage = storage == null ? new Storage() : storage; }
     public Delivery getDelivery() { return delivery; }
     public void setDelivery(Delivery delivery) { this.delivery = delivery == null ? new Delivery() : delivery; }
+
+    public Oidc getOidc() { return oidc; }
+    public void setOidc(Oidc oidc) { this.oidc = oidc == null ? new Oidc() : oidc; }
+
+    /** Task 0075: the bridge's own sign-in (client credentials) for a LexaVault that runs with sign-in. */
+    public static class Oidc {
+        private String tokenUri;
+        private String clientId;
+        private String clientSecret;
+        private String scope;
+
+        public String getTokenUri() { return tokenUri; }
+        public void setTokenUri(String tokenUri) { this.tokenUri = tokenUri; }
+        public String getClientId() { return clientId; }
+        public void setClientId(String clientId) { this.clientId = clientId; }
+        public String getClientSecret() { return clientSecret; }
+        public void setClientSecret(String clientSecret) { this.clientSecret = clientSecret; }
+        public String getScope() { return scope; }
+        public void setScope(String scope) { this.scope = scope; }
+    }
 
     public static class Simulator {
         private String inboxPath = "./scanner-bridge/inbox";
@@ -124,7 +153,15 @@ public class ScanBridgeProperties {
         private int requestTimeoutSeconds = 600;
         private boolean cleanupAcceptedPdf = true;
         private long terminalStateRetentionHours = 72;
+        /** Task 0024: longest wait a LexaVault {@code Retry-After} (on 429) is honoured for. */
+        private long retryAfterMaxSeconds = 300;
+        /** Task 0024: how long an uploaded item may wait for LexaVault's acceptance before it needs a person. */
+        private long acceptanceWaitLimitSeconds = 600;
 
+        public long getRetryAfterMaxSeconds() { return retryAfterMaxSeconds; }
+        public void setRetryAfterMaxSeconds(long retryAfterMaxSeconds) { this.retryAfterMaxSeconds = retryAfterMaxSeconds; }
+        public long getAcceptanceWaitLimitSeconds() { return acceptanceWaitLimitSeconds; }
+        public void setAcceptanceWaitLimitSeconds(long acceptanceWaitLimitSeconds) { this.acceptanceWaitLimitSeconds = acceptanceWaitLimitSeconds; }
         public long getPollIntervalMs() { return pollIntervalMs; }
         public void setPollIntervalMs(long pollIntervalMs) { this.pollIntervalMs = pollIntervalMs; }
         public long getRetryInitialDelayMs() { return retryInitialDelayMs; }

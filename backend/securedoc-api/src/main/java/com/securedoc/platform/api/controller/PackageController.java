@@ -32,6 +32,8 @@ import com.securedoc.platform.domain.identity.PackageId;
 import com.securedoc.platform.domain.identity.CorrelationId;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import com.securedoc.platform.application.pipeline.ExportJobService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -46,6 +48,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @RestController
@@ -59,6 +62,9 @@ public class PackageController {
     private final GetPackageQuery getPackageQuery;
     private final ListPackagesQuery listPackagesQuery;
     private final RequestContextResolver contextResolver;
+    private com.securedoc.platform.application.port.out.AuditQueryPort auditQuery;
+    /** Task 0029: the Cases list shows each case's export state; null in tests that do not need it (all NONE). */
+    private final ExportJobService exportJobs;
 
     public PackageController(CreatePackageUseCase createPackageUseCase,
                               UploadDocumentUseCase uploadDocumentUseCase,
@@ -67,6 +73,20 @@ public class PackageController {
                               GetPackageQuery getPackageQuery,
                               ListPackagesQuery listPackagesQuery,
                               RequestContextResolver contextResolver) {
+        this(createPackageUseCase, uploadDocumentUseCase, submitPackageUseCase, packageProcessingDispatcher,
+                getPackageQuery, listPackagesQuery, contextResolver, null);
+    }
+
+    @Autowired
+    public PackageController(CreatePackageUseCase createPackageUseCase,
+                              UploadDocumentUseCase uploadDocumentUseCase,
+                              SubmitPackageUseCase submitPackageUseCase,
+                              PackageProcessingDispatcher packageProcessingDispatcher,
+                              GetPackageQuery getPackageQuery,
+                              ListPackagesQuery listPackagesQuery,
+                              RequestContextResolver contextResolver,
+                              ExportJobService exportJobs) {
+        this.exportJobs = exportJobs;
         this.createPackageUseCase = createPackageUseCase;
         this.uploadDocumentUseCase = uploadDocumentUseCase;
         this.submitPackageUseCase = submitPackageUseCase;
@@ -92,7 +112,11 @@ public class PackageController {
                     source + " batches must be created through their trusted intake boundary");
         }
 
-        CreatePackageCommand command = CreatePackageCommand.of(packageType, request.businessIdentifiers(), request.metadata(), correlationId);
+        CreatePackageCommand command = CreatePackageCommand.of(packageType, request.businessIdentifiers(), request.metadata(), correlationId)
+                .withCaseSensitivity(com.securedoc.platform.domain.document.SensitivityLevel.fromSource(
+                        request.sentSensitivityLevel()))
+                .withPriority(com.securedoc.platform.application.intake.CasePriorityService.read(request.priority()), null)
+                .withInstructions(request.caseInstructions());
         CreatePackageResult result = createPackageUseCase.execute(command, principal);
 
         CreatePackageResponse response = new CreatePackageResponse(
@@ -161,6 +185,57 @@ public class PackageController {
         return ResponseEntity.ok(response);
     }
 
+    /** Task 0050: read from the case's audit (ids only); nothing else of the record is used. */
+    private boolean signatureRemoved(AuthenticatedPrincipal principal, PackageId packageId) {
+        if (auditQuery == null) return false;
+        return !auditQuery.findByFilter(new com.securedoc.platform.application.audit.query.AuditRecordFilter(
+                principal.tenantId(), "DOCUMENT_SIGNATURE_REMOVED", null, "DocumentPackage", packageId.toString(),
+                null, null, null, null, 1, true)).isEmpty();
+    }
+
+    private com.securedoc.platform.application.intake.CasePriorityService priorities;
+
+    private com.securedoc.platform.application.port.out.CaseBatchStore batches;
+
+    private com.securedoc.platform.application.port.out.ReviewCaseQueue reviewCases;
+
+    /** Task 0186 (0158): each case's open findings, counted in SQL. Optional so the controller's tests need none (then 0). */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setReviewCases(com.securedoc.platform.application.port.out.ReviewCaseQueue reviewCases) {
+        this.reviewCases = reviewCases;
+    }
+
+    /** Task 0124: the rows' "New version" mark. Optional so the controller's tests need no store (then no mark). */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setBatches(com.securedoc.platform.application.port.out.CaseBatchStore batches) {
+        this.batches = batches;
+    }
+
+    /** Task 0073. Optional so that the controller's tests need no store (then every case shows Normal). */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setPriorities(com.securedoc.platform.application.intake.CasePriorityService priorities) {
+        this.priorities = priorities;
+    }
+
+    private Map<PackageId, com.securedoc.platform.domain.pipeline.PipelinePriority> prioritiesOf(
+            AuthenticatedPrincipal principal, List<PackageId> ids) {
+        return priorities == null ? Map.of() : priorities.find(principal.tenantId(), ids);
+    }
+
+    private com.securedoc.platform.application.port.out.PackageRejectionRepository rejections;
+
+    /** Task 0071. Optional, as below. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setRejections(com.securedoc.platform.application.port.out.PackageRejectionRepository rejections) {
+        this.rejections = rejections;
+    }
+
+    /** Optional so that the controller's tests need no audit store. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setAuditQuery(com.securedoc.platform.application.port.out.AuditQueryPort auditQuery) {
+        this.auditQuery = auditQuery;
+    }
+
     @GetMapping("/{packageId}")
     @RequireCapability(UserCapability.DASHBOARD_ACCESS)
     @Transactional(readOnly = true)
@@ -180,7 +255,10 @@ public class PackageController {
                         d.mimeType(),
                         d.sizeBytes(),
                         d.documentType().name(),
-                        d.status().name()
+                        d.status().name(),
+                        d.sensitivityLevel().name(),
+                        com.securedoc.platform.domain.document.SensitivityLevel
+                                .effective(d.sensitivityLevel(), detail.sensitivityLevel()).name()
                 ))
                 .toList();
 
@@ -188,11 +266,16 @@ public class PackageController {
                 detail.packageId().toString(),
                 detail.packageType().name(),
                 detail.status().name(),
-                detail.businessIdentifiers().stream().map(i -> new BusinessIdentifierResponse(i.key(), i.label(), i.value(), i.primary(), i.searchable(), i.displayable(), i.displayOrder())).toList(),
+                detail.businessIdentifiers().stream().map(BusinessIdentifierResponse::of).toList(),
                 detail.metadata(),
                 docs,
                 detail.createdAt(),
-                detail.updatedAt()
+                detail.updatedAt(),
+                detail.sensitivityLevel().name(),
+                detail.effectiveSensitivityLevel().name(),
+                signatureRemoved(principal, pkgId),
+                rejections == null ? null : rejections.find(principal.tenantId(), pkgId).map(r -> r.code().code()).orElse(null),
+                prioritiesOf(principal, List.of(pkgId)).getOrDefault(pkgId, com.securedoc.platform.domain.pipeline.PipelinePriority.NORMAL).name()
         );
         return ResponseEntity.ok(response);
     }
@@ -203,21 +286,45 @@ public class PackageController {
     public ResponseEntity<List<PackageSummaryResponse>> listPackages(
             @RequestParam(defaultValue = "0") int offset,
             @RequestParam(defaultValue = "20") int limit,
+            // Task 0111: the Case File dashboard pages through every case it shows; the ones it hides are left out.
+            @RequestParam(defaultValue = "false") boolean dashboard,
             HttpServletRequest httpRequest) {
 
         AuthenticatedPrincipal principal = contextResolver.resolvePrincipal(httpRequest);
 
-        List<PackageSummary> summaries = listPackagesQuery.execute(principal, offset, limit);
+        List<PackageSummary> summaries = dashboard ? listPackagesQuery.executeForDashboard(principal, offset, limit)
+                : listPackagesQuery.execute(principal, offset, limit);
 
+        // Task 0029: the page's export states in two queries, as the dashboard (OperationsController) does.
+        // Task 0038: with the reason it waits and the destination's name.
+        Map<PackageId, ExportJobService.CaseExportRow> exportRows = exportJobs == null ? Map.of()
+                : exportJobs.caseExportRows(principal.tenantId(),
+                        summaries.stream().map(PackageSummary::packageId).toList());
+        ExportJobService.CaseExportRow none = new ExportJobService.CaseExportRow(ExportJobService.CaseExportState.NONE,
+                null, null);
+        var casePriorities = prioritiesOf(principal, summaries.stream().map(PackageSummary::packageId).toList());
+        java.util.Set<PackageId> newVersions = batches == null ? java.util.Set.of()
+                : batches.withNewVersion(principal.tenantId(), summaries.stream().map(PackageSummary::packageId).toList());
+        // Task 0186 (0158): the open findings of each case in Review, from SQL, not from the Review list.
+        Map<PackageId, Integer> openFindings = reviewCases == null ? Map.of()
+                : reviewCases.openFindings(principal.tenantId(), summaries.stream().map(PackageSummary::packageId).toList());
         List<PackageSummaryResponse> response = summaries.stream()
                 .map(s -> new PackageSummaryResponse(
                         s.packageId().toString(),
                         s.packageType().name(),
                         s.status().name(),
-                        s.businessIdentifiers().stream().map(i -> new BusinessIdentifierResponse(i.key(), i.label(), i.value(), i.primary(), i.searchable(), i.displayable(), i.displayOrder())).toList(),
+                        s.businessIdentifiers().stream().map(BusinessIdentifierResponse::of).toList(),
                         s.documentCount(),
                         s.createdAt(),
-                        s.updatedAt()
+                        s.updatedAt(),
+                        exportRows.getOrDefault(s.packageId(), none).state().name(),
+                        s.stopReasonCode() != null ? s.stopReasonCode()
+                                : exportRows.getOrDefault(s.packageId(), none).reasonCode(),
+                        exportRows.getOrDefault(s.packageId(), none).destinationName(),
+                        casePriorities.getOrDefault(s.packageId(), com.securedoc.platform.domain.pipeline.PipelinePriority.NORMAL).name(),
+                        s.uploadedAt(),
+                        newVersions.contains(s.packageId()),
+                        openFindings.getOrDefault(s.packageId(), 0)
                 ))
                 .toList();
         return ResponseEntity.ok(response);

@@ -1,5 +1,6 @@
 package com.securedoc.platform.infrastructure.intake;
 
+import com.securedoc.platform.application.intake.watched.FolderDisposition;
 import com.securedoc.platform.application.intake.watched.IntakeDisposition;
 import com.securedoc.platform.application.intake.watched.WatchedFolderScanLease;
 import org.junit.jupiter.api.Test;
@@ -163,6 +164,192 @@ class LocalWatchedFolderSourceAdapterTest {
         assertThrows(IllegalStateException.class, () -> adapter.claim("candidate", lease, dbNow));
 
         assertFalse(Files.exists(configured));
+    }
+
+    /* Task 0023 C2/#61: a bad trigger is MALFORMED_TRIGGER, a real read fault is SOURCE_IO_ERROR. */
+
+    @Test
+    void aTriggerThatIsNotJsonIsMalformed() throws Exception {
+        var adapter = adapter("LEAVE", "LEAVE");
+        Path source = candidate("Jane Doe drop");
+        Files.writeString(source.resolve("manifest.json"), "{not json");
+
+        var discovered = adapter.discover();
+
+        assertEquals(1, discovered.size());
+        assertFalse(discovered.get(0).manifestValid());
+        assertEquals(com.securedoc.platform.application.intake.model.IntakeRejectionCode.MALFORMED_TRIGGER,
+                discovered.get(0).rejectionCode());
+    }
+
+    @Test
+    void aListedFileOutsideTheDropIsMalformed() throws Exception {
+        var adapter = adapter("LEAVE", "LEAVE");
+        Path source = candidate("escape-drop");
+        Files.writeString(source.resolve("manifest.json"), """
+                {"files":["../other/document.pdf"]}
+                """);
+        assertEquals(com.securedoc.platform.application.intake.model.IntakeRejectionCode.MALFORMED_TRIGGER,
+                adapter.discover().get(0).rejectionCode());
+    }
+
+    @Test
+    void aReadFaultIsAnIoErrorNotAMalformedTrigger() {
+        assertEquals(com.securedoc.platform.application.intake.model.IntakeRejectionCode.SOURCE_IO_ERROR,
+                LocalWatchedFolderSourceAdapter.readFailureCode(new java.nio.file.AccessDeniedException("C:\\drops\\x")));
+        assertEquals(com.securedoc.platform.application.intake.model.IntakeRejectionCode.SOURCE_IO_ERROR,
+                LocalWatchedFolderSourceAdapter.readFailureCode(new java.io.UncheckedIOException(new java.io.IOException())));
+        assertEquals(com.securedoc.platform.application.intake.model.IntakeRejectionCode.MALFORMED_TRIGGER,
+                LocalWatchedFolderSourceAdapter.readFailureCode(new tools.jackson.core.exc.StreamReadException(null, "x")));
+    }
+
+    @TempDir
+    Path elsewhere;
+
+    private static final com.securedoc.platform.application.intake.model.IntakeRejectionCode UNSUPPORTED =
+            com.securedoc.platform.application.intake.model.IntakeRejectionCode.UNSUPPORTED_FILE;
+
+    @Test
+    void hardeningAListedFileWithAnAbsolutePathIsMalformed() throws Exception {
+        var adapter = adapter("LEAVE", "LEAVE");
+        Path outsideFile = Files.writeString(elsewhere.resolve("document.pdf"), "synthetic");
+        Path source = candidate("absolute-drop");
+        Files.writeString(source.resolve("manifest.json"), "{\"files\":[\"" + outsideFile.toString().replace("\\", "\\\\") + "\"]}");
+        assertEquals(com.securedoc.platform.application.intake.model.IntakeRejectionCode.MALFORMED_TRIGGER,
+                adapter.discover().get(0).rejectionCode());
+    }
+
+    @Test
+    void hardeningAFileInADropThatIsALinkIsNeverFollowed() throws Exception {
+        var adapter = adapter("LEAVE", "LEAVE");
+        Path target = Files.writeString(elsewhere.resolve("other.pdf"), "someone else's");
+        Path listed = Files.createDirectories(tempDir.resolve("listed-link"));
+        org.junit.jupiter.api.Assumptions.assumeTrue(link(listed.resolve("document.pdf"), target), "links can't be made here");
+        Files.writeString(listed.resolve("manifest.json"), "{\"files\":[\"document.pdf\"]}");
+        Path unlisted = Files.createDirectories(tempDir.resolve("unlisted-link"));
+        link(unlisted.resolve("document.pdf"), target);
+        Files.writeString(unlisted.resolve("manifest.json"), "{}");
+        Path manifest = Files.createDirectories(tempDir.resolve("manifest-link"));
+        Files.writeString(manifest.resolve("document.pdf"), "synthetic");
+        link(manifest.resolve("manifest.json"), Files.writeString(elsewhere.resolve("m.json"), "{}"));
+        for (var drop : adapter.discover()) {
+            assertEquals(UNSUPPORTED, drop.rejectionCode(), drop.sourceReference());
+            assertTrue(drop.documents().isEmpty(), drop.sourceReference());
+        }
+        assertEquals(3, adapter.discover().size());
+    }
+
+    @Test
+    void hardeningADropOrSubFolderThatIsALinkIsNeverFollowed() throws Exception {
+        var adapter = adapter("LEAVE", "LEAVE");
+        Path other = Files.createDirectories(elsewhere.resolve("other-drop"));
+        Files.writeString(other.resolve("document.pdf"), "someone else's");
+        Files.writeString(other.resolve("manifest.json"), "{\"files\":[\"document.pdf\"]}");
+        org.junit.jupiter.api.Assumptions.assumeTrue(link(tempDir.resolve("linked-drop"), other), "links can't be made here");
+        Path nested = Files.createDirectories(tempDir.resolve("nested-link"));
+        link(nested.resolve("sub"), other);
+        Files.writeString(nested.resolve("manifest.json"), "{\"files\":[\"sub/document.pdf\"]}");
+        var drops = adapter.discover();
+        assertEquals(2, drops.size());
+        for (var drop : drops) {
+            assertEquals(UNSUPPORTED, drop.rejectionCode(), drop.sourceReference());
+            assertTrue(drop.documents().isEmpty(), drop.sourceReference());
+        }
+    }
+
+    @Test
+    void hardeningACopiedDropNeverCopiesWhatALinkPointsAt() throws Exception {
+        var adapter = adapter("LEAVE", "COPY_TO_PROBLEM");
+        Path target = Files.writeString(elsewhere.resolve("other.pdf"), "someone else" + "'s only");
+        Path source = readyCandidate("copied-link");
+        org.junit.jupiter.api.Assumptions.assumeTrue(link(source.resolve("linked.pdf"), target), "links can't be made here");
+        adapter.applyDisposition("copied-link", IntakeDisposition.REJECTED, lease);
+        try (var all = Files.walk(tempDir.resolve("_problem"))) {
+            for (Path p : all.filter(Files::isRegularFile).toList()) {
+                assertFalse(Files.readString(p).contains("only"), "copied what a link points at: " + p.getFileName());
+            }
+        }
+        assertTrue(Files.exists(tempDir.resolve("_problem")), "the drop was copied");
+    }
+
+    private static boolean link(Path link, Path target) {
+        try {
+            Files.createSymbolicLink(link, target);
+            return true;
+        } catch (Exception notAllowed) {
+            return false;
+        }
+    }
+
+    /**
+     * Task 0104: a manifest's file entry may be an object naming the sender's id for the file and the document it
+     * replaces; plain names still work; an object without a name is a malformed trigger.
+     */
+    @Test
+    void aManifestFileEntryMayNameTheSendersIdAndWhatItReplaces() throws Exception {
+        var adapter = adapter("MOVE_TO_ARCHIVE", "MOVE_TO_PROBLEM");
+        Path source = candidate("versioned");
+        Files.writeString(source.resolve("second.pdf"), "synthetic two");
+        Files.writeString(source.resolve("manifest.json"), """
+                {"businessIdentifiers":{"Contract Number":"000900000001"},
+                 "files":[{"name":"document.pdf","documentId":"LOS-DOC-1","replaces":"contract-old.pdf"}, "second.pdf"]}
+                """);
+
+        var claimed = adapter.claim("versioned", lease, dbNow).orElseThrow();
+
+        assertTrue(claimed.manifestValid());
+        var first = claimed.documents().stream().filter(d -> d.fileName().equals("document.pdf")).findFirst().orElseThrow();
+        assertEquals("LOS-DOC-1", first.sourceDocumentId());
+        assertEquals("contract-old.pdf", first.replaces());
+        var second = claimed.documents().stream().filter(d -> d.fileName().equals("second.pdf")).findFirst().orElseThrow();
+        assertNull(second.sourceDocumentId());
+        assertNull(second.replaces());
+
+        Path nameless = candidate("nameless");
+        Files.writeString(nameless.resolve("manifest.json"), """
+                {"businessIdentifiers":{"Contract Number":"000900000001"},"files":[{"documentId":"LOS-DOC-2"}]}
+                """);
+        var refused = adapter.claim("nameless", lease, dbNow).orElseThrow();
+        assertFalse(refused.manifestValid());
+        assertEquals(com.securedoc.platform.application.intake.model.IntakeRejectionCode.MALFORMED_TRIGGER, refused.rejectionCode());
+    }
+
+    /** Task 0227: the adapter says where each folder went; only a move takes it out of the incoming root. */
+    @Test
+    void task0227TheDispositionSaysWhereTheFolderWent() throws Exception {
+        candidate("moved-case");
+        assertEquals(FolderDisposition.MOVED, adapter("MOVE_TO_ARCHIVE", "MOVE_TO_PROBLEM")
+                .applyDispositionReporting("moved-case", IntakeDisposition.ACCEPTED, lease));
+        assertFalse(Files.exists(tempDir.resolve("moved-case")));
+
+        var leave = adapter("LEAVE", "LEAVE");
+        candidate("left-case");
+        assertTrue(leave.claim("left-case", lease, dbNow).isPresent());
+        assertEquals(FolderDisposition.LEFT, leave.applyDispositionReporting("left-case", IntakeDisposition.ACCEPTED, lease));
+        assertTrue(Files.isDirectory(tempDir.resolve("left-case")), "back in the incoming root");
+
+        var copy = adapter("COPY_TO_ARCHIVE", "COPY_TO_PROBLEM");
+        candidate("copied-case");
+        assertTrue(copy.claim("copied-case", lease, dbNow).isPresent());
+        assertEquals(FolderDisposition.COPIED, copy.applyDispositionReporting("copied-case", IntakeDisposition.ACCEPTED, lease));
+        assertTrue(Files.isDirectory(tempDir.resolve("copied-case")), "back in the incoming root");
+        assertTrue(Files.isDirectory(tempDir.resolve("_archive/copied-case")));
+
+        assertEquals(FolderDisposition.NOT_APPLIED, adapter("MOVE_TO_ARCHIVE", "MOVE_TO_PROBLEM")
+                .applyDispositionReporting("gone-case", IntakeDisposition.ACCEPTED, lease), "no folder");
+    }
+
+    /** Task 0227: a claim that is another owner's is not moved, and says so. */
+    @Test
+    void task0227AFencedClaimIsNotApplied() throws Exception {
+        var adapter = adapter("MOVE_TO_ARCHIVE", "MOVE_TO_PROBLEM");
+        readyCandidate("fenced-0227");
+        WatchedFolderScanLease newer = new WatchedFolderScanLease("watched-folder-intake", "APP-02/test", 2L);
+        assertTrue(adapter.claim("fenced-0227", newer, dbNow).isPresent());
+
+        assertEquals(FolderDisposition.NOT_APPLIED,
+                adapter.applyDispositionReporting("fenced-0227", IntakeDisposition.ACCEPTED, lease));
+        assertTrue(Files.isDirectory(tempDir.resolve("_processing/fenced-0227")));
     }
 
     private LocalWatchedFolderSourceAdapter adapter(String acceptedBehavior, String rejectedBehavior) {

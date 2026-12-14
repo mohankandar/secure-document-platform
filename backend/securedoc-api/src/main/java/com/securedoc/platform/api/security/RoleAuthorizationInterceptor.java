@@ -11,7 +11,7 @@ import org.springframework.web.servlet.HandlerInterceptor;
 
 /**
  * Interceptor that enforces role-based access control on endpoints annotated with @RequireRole.
- * ADMIN role always passes. Other roles must match at least one required role.
+ * Every role must match an explicitly required role; no administrator bypass.
  */
 @Component
 public class RoleAuthorizationInterceptor implements HandlerInterceptor {
@@ -36,9 +36,9 @@ public class RoleAuthorizationInterceptor implements HandlerInterceptor {
 
         AuthenticatedPrincipal principal = contextResolver.resolvePrincipal(request);
 
-        // ADMIN always has access
+        // Retired legacy role must never satisfy a role gate, even if a stale endpoint names it.
         if (principal.hasRole("ADMIN")) {
-            return true;
+            throw new AccessDeniedException("Retired administrator role is not permitted");
         }
 
         // Check if actor has at least one of the required roles

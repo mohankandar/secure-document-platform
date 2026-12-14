@@ -1,0 +1,16 @@
+# Task 0295 (owner 9 Dec 08:50): only for `--regions docling` (the context layer's table cells, Source A). Docling's
+# layout model and TableFormer; its OCR is never used (do_ocr off; its OCR models, PaddleOCR-derived, are never fetched).
+# It may run in the reading service's own environment or in a separate one (a second service, --engine
+# tesseract-passthrough --regions docling, on its own port; LexaVault's securedoc.detection.context-layer.regions-url).
+# CPU build (torch as in requirements-doctr.txt):
+#   python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.15.0 torchvision==0.29.2
+#   python -m pip install -r requirements-docling.txt
+# Weights, once, at install (never at run time): python reading_service.py --fetch-regions-models --regions-models DIR
+# docling-slim with only what the layout model and TableFormer need on a PDF: not `docling`, whose standard set
+# installs rapidocr (Docling's OCR). Checked: the converter runs with every OCR package blocked (task 0295).
+# Versions as measured in task 0290 (C:\dev\lexavault\docling-trialenv\freeze.txt); licences: docling-slim,
+# docling-core, docling-ibm-models, docling-parse MIT.
+docling-slim[convert-core,format-pdf,models-local]==2.157.0
+docling-core==2.110.0
+docling-ibm-models==4.0.5
+docling-parse==7.29.0

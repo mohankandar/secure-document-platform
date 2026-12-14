@@ -23,6 +23,11 @@ import java.nio.file.StandardOpenOption;
 public class ScannerBridgeInstanceLock {
     private static final String LOCK_FILE = ".scanner-bridge.lock";
 
+    /** Task 0144: the work-folder sweep leaves the lock alone. */
+    static boolean isLockFile(String name) {
+        return LOCK_FILE.equals(name);
+    }
+
     private final ScanBridgeProperties properties;
     private FileChannel channel;
     private FileLock lock;

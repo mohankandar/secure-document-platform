@@ -1,0 +1,247 @@
+package com.securedoc.platform.api.observability;
+
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.LoggerContext;
+import ch.qos.logback.core.Appender;
+import ch.qos.logback.core.FileAppender;
+import com.securedoc.platform.ai.analysis.AiRequestLog;
+import com.securedoc.platform.application.port.out.PipelineJobRepository;
+import com.securedoc.platform.domain.kinds.KindsList;
+import com.securedoc.platform.domain.pipeline.PipelineJobStatus;
+import com.securedoc.platform.domain.pipeline.PipelineStage;
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
+import org.springframework.core.env.Environment;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+
+import java.net.URI;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+import java.util.OptionalLong;
+
+/**
+ * Task 0152: two log lines that answer "what is this server set to?" and "stuck or slow?". Codes, counts, names of
+ * settings and times only: never a document value, a key, a password or a path of the AI link.
+ * <ul>
+ *   <li>{@code STARTUP_SETTINGS} once, when the app is ready: the AI link's host (no path, no key), the text and vision
+ *   model names, reasoning effort, parallelism, page batch, the reading clean-up switch (task 0266), work folder, log
+ *   file, log level.</li>
+ *   <li>{@code PIPELINE_STATUS} every 2 minutes, only while there is work: per stage the jobs waiting and running, AI
+ *   requests in flight on this server, and the average AI answer time over the last 2 minutes, text and vision apart.</li>
+ * </ul>
+ */
+@Component
+@ConditionalOnProperty(name = "securedoc.logging.operations-lines-enabled", havingValue = "true", matchIfMissing = true)
+public class OperationsLogLines {
+
+    static final Duration STATUS_WINDOW = Duration.ofMinutes(2);
+    /** The stages PIPELINE_STATUS names, in order. */
+    static final List<PipelineStage> STAGES = List.of(PipelineStage.TEXT, PipelineStage.FIND, PipelineStage.VISION,
+            PipelineStage.REDACT, PipelineStage.EXPORT);
+
+    private static final org.slf4j.Logger log = LoggerFactory.getLogger(OperationsLogLines.class);
+
+    private final Environment environment;
+    private final PipelineJobRepository jobs;
+
+    public OperationsLogLines(Environment environment, PipelineJobRepository jobs) {
+        this.environment = environment;
+        this.jobs = jobs;
+    }
+
+    @EventListener(ApplicationReadyEvent.class)
+    public void startupSettings() {
+        log.info(startupSettingsLine());
+    }
+
+    String startupSettingsLine() {
+        String effort = environment.getProperty("securedoc.ai.reasoning-effort", "");
+        String visionModel = environment.getProperty("securedoc.ai.vision.model", "");
+        return "STARTUP_SETTINGS aiProvider=" + word(environment.getProperty("securedoc.ai.provider", ""), "none")
+                + " aiHost=" + host(environment.getProperty("securedoc.ai.base-url", ""))
+                + " textModel=" + word(environment.getProperty("securedoc.ai.model", ""), "none")
+                + " visionHost=" + host(environment.getProperty("securedoc.ai.vision.base-url", "").isBlank()
+                        ? environment.getProperty("securedoc.ai.base-url", "")
+                        : environment.getProperty("securedoc.ai.vision.base-url", ""))
+                + " visionModel=" + word(visionModel, "none")
+                + " reasoningEffort=" + word(effort, "not-set")
+                + " parallelism=" + word(environment.getProperty("securedoc.ai.parallelism", ""), "default")
+                + " requestsAtOnce=" + word(environment.getProperty("securedoc.ai.requests-at-once", ""), "learned")
+                + " pageBatch=" + word(environment.getProperty("securedoc.ai.page-batch-size", ""), "default")
+                + "/" + word(environment.getProperty("securedoc.ai.page-batch-max-characters", ""), "default")
+                + " readingCleanUp=" + (Boolean.parseBoolean(environment.getProperty(
+                        "securedoc.reading.python.clean-up", "false").strip()) ? "on" : "off")
+                + " workFolder=" + path(environment.getProperty("securedoc.work-folder.path", ""))
+                + " nameComparison=" + word(environment.getProperty("securedoc.casefields.name-comparison", ""), "false")
+                + " logFile=" + logFile()
+                + " logLevel=" + logLevel()
+                // Task 0273: this server's name and the two cluster switches.
+                + " nodeId=" + word(environment.getProperty("securedoc.logging.node-id", ""), "none")
+                + " watchedFolderCoordination=" + onOff(environment.getProperty(
+                        "securedoc.platform-admin.watched-folder-coordination-enabled", "true"))
+                + " runOnce=" + onOff(environment.getProperty("securedoc.cluster.run-once", "true"))
+                + " watchedFolderPerEntity=" + onOff(environment.getProperty("securedoc.intake.watched-folder.per-entity", "false")) // 0274
+                // Task 0275: how this server stops (graceful waits for requests in progress, up to the timeout).
+                + " stop=" + word(environment.getProperty("server.shutdown", ""), "graceful")
+                + "/" + word(environment.getProperty("spring.lifecycle.timeout-per-shutdown-phase", ""), "30s")
+                // Task 0276: whether the start checks that this release fits the database's app tables.
+                + " appSchemaCheck=" + (Boolean.parseBoolean(environment.getProperty("securedoc.schema.app-check", "true").strip())
+                        ? "on" : "off")
+                // Task 0284: whether this release also starts before its contract step (rolling patch).
+                + " contractPending=" + (Boolean.parseBoolean(environment.getProperty(
+                        "securedoc.schema.contract-pending", "true").strip()) ? "on" : "off")
+                // Task 0279: the own-label rule's spaced licence candidates (internal switch, default on).
+                + " spacedLicence=" + (Boolean.parseBoolean(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.SPACED_LICENCE, com.securedoc.platform.application.settings.DetectionSettings.SPACED_LICENCE_DEFAULT)) ? "on" : "off")
+                // Task 0298: every other copy of a found value is covered with it (default off).
+                + " sameValue=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.SAME_VALUE, com.securedoc.platform.application.settings.DetectionSettings.SAME_VALUE_DEFAULT))
+                // Task 0291: the machine-readable zone check (default on since task 0327).
+                + " mrzCheck=" + onOff(environment.getProperty(com.securedoc.platform.application.detection.ownlabel.MrzCheckSetting.KEY,
+                        com.securedoc.platform.application.detection.ownlabel.MrzCheckSetting.DEFAULT))
+                // Task 0313: a business's own number beats the SSN shape (a); a date's role decides its kind (b). Default off.
+                + " otherLabelBeatsShape=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.OTHER_LABEL_BEATS_SHAPE, com.securedoc.platform.application.settings.DetectionSettings.OTHER_LABEL_BEATS_SHAPE_DEFAULT))
+                + " dateRole=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.DATE_ROLE, com.securedoc.platform.application.settings.DetectionSettings.DATE_ROLE_DEFAULT))
+                // Task 0325: a date of birth takes its label only from its own place (default off).
+                + " dateOfBirthPlace=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.DATE_OF_BIRTH_PLACE, com.securedoc.platform.application.settings.DetectionSettings.DATE_OF_BIRTH_PLACE_DEFAULT))
+                // Task 0317: the rules read their kind facts from the kinds list; the list's version. Task 0334: on by default.
+                + " kindsList=" + onOff(environment.getProperty(com.securedoc.platform.domain.kinds.KindsList.SWITCH,
+                        com.securedoc.platform.domain.kinds.KindsList.ON_UNLESS_SET))
+                + "/" + kindsListVersion()
+                + " evidenceRecord=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.EVIDENCE_RECORD, com.securedoc.platform.application.settings.DetectionSettings.EVIDENCE_RECORD_DEFAULT))
+                // Task 0316 (LV-077): pages read clean before review and unchanged are not read again (default off).
+                + " beforeReviewReading=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.BEFORE_REVIEW_READING, com.securedoc.platform.application.settings.DetectionSettings.BEFORE_REVIEW_READING_DEFAULT))
+                // Task 0328: a turned copy of a covered value is covered too (default off).
+                + " turnedLineCopies=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.TURNED_LINE_COPIES, com.securedoc.platform.application.settings.DetectionSettings.TURNED_LINE_COPIES_DEFAULT))
+                // Task 0338: test runs only: the vision model kept off the finished file (only under a licence for tests).
+                + " finalCheckVision=" + (Boolean.parseBoolean(environment.getProperty(
+                        com.securedoc.platform.application.settings.DetectionSettings.FINAL_CHECK_VISION,
+                        com.securedoc.platform.application.settings.DetectionSettings.FINAL_CHECK_VISION_DEFAULT).strip())
+                        ? "on" : "off-for-tests")
+                // Task 0295: the context layer's confirm step (default off).
+                + " contextLayer=" + (Boolean.parseBoolean(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.CONTEXT_LAYER, com.securedoc.platform.application.settings.DetectionSettings.CONTEXT_LAYER_DEFAULT).strip()) ? "on" : "off")
+                // Task 0295 (Source A): where its table cells come from (reader-lines by default, or docling).
+                + " contextRegions=" + environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.CONTEXT_REGIONS, com.securedoc.platform.application.settings.DetectionSettings.CONTEXT_REGIONS_DEFAULT)
+                        .strip().toUpperCase(java.util.Locale.ROOT).replace('-', '_')
+                // Task 0302: the zone check reads OCR's filler misreadings back as fillers (default on since task 0327).
+                + " mrzOcrTolerant=" + onOff(environment.getProperty(
+                        com.securedoc.platform.application.detection.ownlabel.MrzCheckSetting.OCR_TOLERANT_KEY, com.securedoc.platform.application.detection.ownlabel.MrzCheckSetting.DEFAULT))
+                + switches(); // 0269a and the reading switches, last
+    }
+
+    private static String kindsListVersion() {
+        try {
+            return KindsList.builtIn().version();
+        } catch (RuntimeException refused) {
+            return "refused";
+        }
+    }
+
+    private static String onOff(String value) {
+        return Boolean.parseBoolean(value == null ? "" : value.strip()) ? "on" : "off";
+    }
+
+    @Scheduled(initialDelayString = "${securedoc.logging.pipeline-status-interval-ms:120000}",
+            fixedDelayString = "${securedoc.logging.pipeline-status-interval-ms:120000}")
+    public void pipelineStatus() {
+        try {
+            String line = pipelineStatusLine(jobs.countOpenByStage(), AiRequestLog.inFlight(),
+                    AiRequestLog.averageMillis(AiRequestLog.Kind.TEXT, STATUS_WINDOW),
+                    AiRequestLog.averageMillis(AiRequestLog.Kind.VISION, STATUS_WINDOW));
+            if (line != null) log.info(line);
+        } catch (RuntimeException notCounted) {
+            log.debug("PIPELINE_STATUS_NOT_COUNTED type={}", notCounted.getClass().getSimpleName());
+        }
+    }
+
+    /** The line, or null when there is no work (nothing waiting, running or in flight): an idle server writes nothing. */
+    static String pipelineStatusLine(Map<PipelineStage, Map<PipelineJobStatus, Integer>> open, int aiInFlight,
+                                     OptionalLong textAverageMs, OptionalLong visionAverageMs) {
+        StringBuilder stages = new StringBuilder();
+        int total = 0;
+        for (PipelineStage stage : STAGES) {
+            Map<PipelineJobStatus, Integer> counts = open.getOrDefault(stage, Map.of());
+            int running = counts.getOrDefault(PipelineJobStatus.RUNNING, 0);
+            int waiting = counts.getOrDefault(PipelineJobStatus.READY, 0) + counts.getOrDefault(PipelineJobStatus.WAITING_RETRY, 0)
+                    + counts.getOrDefault(PipelineJobStatus.PAUSED, 0);
+            total += running + waiting;
+            stages.append(' ').append(stage.name()).append("=waiting:").append(waiting).append("/running:").append(running);
+        }
+        if (total == 0 && aiInFlight == 0) return null;
+        return "PIPELINE_STATUS" + stages + " aiInFlight=" + aiInFlight
+                + " aiTextAvgMs=" + (textAverageMs.isPresent() ? textAverageMs.getAsLong() : "none")
+                + " aiVisionAvgMs=" + (visionAverageMs.isPresent() ? visionAverageMs.getAsLong() : "none")
+                + " windowMinutes=" + STATUS_WINDOW.toMinutes();
+    }
+
+    /** Host and port of a link, never its path, query or user part; "none" when unset, "not-a-link" when unreadable. */
+    static String host(String link) {
+        if (link == null || link.isBlank()) return "none";
+        try {
+            URI uri = URI.create(link.trim());
+            if (uri.getHost() == null) return "not-a-link";
+            return uri.getHost() + (uri.getPort() > 0 ? ":" + uri.getPort() : "");
+        } catch (IllegalArgumentException notALink) {
+            return "not-a-link";
+        }
+    }
+
+    /** A setting's plain value (a model name, a number); anything with spaces or odd characters is not printed. */
+    static String word(String value, String fallback) {
+        if (value == null || value.isBlank()) return fallback;
+        String v = value.trim();
+        return v.matches("[A-Za-z0-9._:/@+\\-]{1,128}") ? v : "set";
+    }
+
+    private static String path(String value) {
+        if (value == null || value.isBlank()) return "none";
+        try {
+            return Path.of(value.trim()).toAbsolutePath().normalize().toString().replace(' ', '_');
+        } catch (RuntimeException notAPath) {
+            return "set";
+        }
+    }
+
+    /** The file the log is written to, from the logging set-up itself; "none" for console only. */
+    static String logFile() {
+        if (!(LoggerFactory.getILoggerFactory() instanceof LoggerContext context)) return "unknown";
+        for (Logger logger : context.getLoggerList()) {
+            for (Iterator<Appender<ch.qos.logback.classic.spi.ILoggingEvent>> it = logger.iteratorForAppenders(); it.hasNext(); ) {
+                if (it.next() instanceof FileAppender<?> file && file.getFile() != null) {
+                    return path(file.getFile());
+                }
+            }
+        }
+        return "none";
+    }
+
+    private static String logLevel() {
+        if (!(LoggerFactory.getILoggerFactory() instanceof LoggerContext context)) return "unknown";
+        return String.valueOf(context.getLogger("com.securedoc.platform").getEffectiveLevel());
+    }
+
+    /**
+     * Owner's standing rule (6 Dec 19:17): every internal technique switch is named in this line, in both positions. Ours,
+     * never a customer setting: {@code reading} is {@code securedoc.reading.engine} (task 0218; blank is STANDARD),
+     * {@code readingServiceEngine} is {@code securedoc.reading.python.engine} (task C1; doctr unless set),
+     * {@code labeller} is {@code securedoc.labeller.engine} (task 0259; OFF unless set) and {@code eitherReader} is
+     * {@code securedoc.casefields.either-reader} (task 0269a; on unless set to false).
+     */
+    String switches() {
+        return " reading=" + word(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.READING_ENGINE, com.securedoc.platform.application.settings.DetectionSettings.READING_ENGINE_DEFAULT).strip()
+                .toUpperCase(java.util.Locale.ROOT), "STANDARD")
+                // Task C1: the engine the reading service must run (securedoc.reading.python.engine; doctr unless set).
+                + " readingServiceEngine=" + word(environment.getProperty("securedoc.reading.python.engine", "").strip(),
+                "doctr")
+                + " labeller=" + word(environment.getProperty("securedoc.labeller.engine", "").strip()
+                .toUpperCase(java.util.Locale.ROOT), "OFF")
+                + " eitherReader=" + !"false".equalsIgnoreCase(environment.getProperty("securedoc.casefields.either-reader",
+                "true").strip())
+                // Task 0300: turned text read as words, in detection and in the verification of the redacted copy.
+                + " turnedText=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.TURNED_TEXT, com.securedoc.platform.application.settings.DetectionSettings.TURNED_TEXT_DEFAULT));
+    }
+}

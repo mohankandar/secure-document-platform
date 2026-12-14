@@ -1,10 +1,12 @@
 package com.securedoc.platform.application.service;
 
+import com.securedoc.platform.domain.document.CaseLimits;
+import com.securedoc.platform.domain.error.LvErrorCode;
 import com.securedoc.platform.application.context.AuthenticatedPrincipal;
 import com.securedoc.platform.application.exception.NotFoundException;
 import com.securedoc.platform.application.exception.ValidationException;
 import com.securedoc.platform.application.intake.command.UploadDocumentCommand;
-import com.securedoc.platform.application.licensing.TenantLicensingService;
+import com.securedoc.platform.application.licensing.IntakeLicence;
 import com.securedoc.platform.application.intake.command.UploadDocumentResult;
 import com.securedoc.platform.application.port.in.UploadDocumentUseCase;
 import com.securedoc.platform.application.port.out.ArtifactRepository;
@@ -12,6 +14,8 @@ import com.securedoc.platform.application.port.out.ChecksumPort;
 import com.securedoc.platform.application.port.out.DocumentRepository;
 import com.securedoc.platform.application.port.out.DomainEventPublisher;
 import com.securedoc.platform.application.port.out.PackageRepository;
+import com.securedoc.platform.application.port.out.PdfIntakeValidationPort;
+import com.securedoc.platform.domain.document.PackageType;
 import com.securedoc.platform.application.port.out.StoragePort;
 import com.securedoc.platform.domain.artifact.Artifact;
 import com.securedoc.platform.domain.artifact.ArtifactStorageReference;
@@ -48,27 +52,31 @@ public final class UploadDocumentService implements UploadDocumentUseCase {
     private final TenantContextService tenantContextService;
     private final CapabilityEnforcementService capabilityEnforcement;
     private final PackageRepository packageRepository;
-    private final TenantLicensingService tenantLicensingService;
+    private final IntakeLicence intakeLicence;
     private final DocumentRepository documentRepository;
     private final ArtifactRepository artifactRepository;
     private final StoragePort storagePort;
     private final ChecksumPort checksumPort;
     private final DomainEventPublisher eventPublisher;
     private final AuditService auditService;
+    /** Task 0023 D4: the readable-PDF check machine intake uses. */
+    private final PdfIntakeValidationPort pdfValidationPort;
 
     public UploadDocumentService(TenantContextService tenantContextService,
                                   CapabilityEnforcementService capabilityEnforcement,
-                                  TenantLicensingService tenantLicensingService,
+                                  IntakeLicence intakeLicence,
                                   PackageRepository packageRepository,
                                   DocumentRepository documentRepository,
                                   ArtifactRepository artifactRepository,
                                   StoragePort storagePort,
                                   ChecksumPort checksumPort,
                                   DomainEventPublisher eventPublisher,
-                                  AuditService auditService) {
+                                  AuditService auditService,
+                                  PdfIntakeValidationPort pdfValidationPort) {
+        this.pdfValidationPort = Objects.requireNonNull(pdfValidationPort);
         this.tenantContextService = Objects.requireNonNull(tenantContextService);
         this.capabilityEnforcement = Objects.requireNonNull(capabilityEnforcement);
-        this.tenantLicensingService = Objects.requireNonNull(tenantLicensingService);
+        this.intakeLicence = Objects.requireNonNull(intakeLicence);
         this.packageRepository = Objects.requireNonNull(packageRepository);
         this.documentRepository = Objects.requireNonNull(documentRepository);
         this.artifactRepository = Objects.requireNonNull(artifactRepository);
@@ -86,17 +94,57 @@ public final class UploadDocumentService implements UploadDocumentUseCase {
         // 1. Validate tenant context
         Tenant tenant = tenantContextService.resolveAndValidate(principal);
         capabilityEnforcement.require(tenant, Capability.DOCUMENT_UPLOAD);
-        tenantLicensingService.requireDocumentProcessing(principal.tenantId(), principal.actorId(), command.correlationId());
+        intakeLicence.requireIntake(principal.tenantId(), principal.actorId(), command.correlationId());
 
-        // 2. Validate package exists and belongs to tenant
+        // 2. Validate package exists and belongs to tenant.
+        // Task 0039: lock the case first, so the file count below and the file added after it can't interleave with
+        // another upload to the same case (two uploads at 49 files would otherwise both pass). Held until commit.
+        packageRepository.lockForUpdate(command.packageId(), principal.tenantId());
         DocumentPackage documentPackage = packageRepository
                 .findByIdAndTenantId(command.packageId(), principal.tenantId())
                 .orElseThrow(() -> new NotFoundException("DocumentPackage", command.packageId().toString()));
 
-        // 3. Validate MIME type and file name
+        // 3. Validate MIME type and file name (task 0023 #55: the messages never repeat the name or type sent)
         validateMimeType(command.mimeType());
-        FileName fileName = FileName.of(command.fileName());
-        MimeType mimeType = MimeType.of(command.mimeType());
+        FileName fileName;
+        MimeType mimeType;
+        try {
+            fileName = FileName.of(command.fileName());
+            mimeType = MimeType.of(command.mimeType());
+        } catch (IllegalArgumentException invalid) {
+            throw new ValidationException(LvErrorCode.INT_003, invalid.getMessage());
+        }
+        if (command.contentLength() < 1) {
+            throw new ValidationException(LvErrorCode.INT_006, "The file is empty");
+        }
+
+        // 3a. Task 0038: a case holds up to 50 files, however it is filled. Task 0104: a later batch counts only its own
+        // files (those not yet processed), so a long-lived contract is never refused for its earlier batches.
+        long held = command.isForNextBatch()
+                ? documentPackage.documents().stream()
+                        .filter(d -> d.status() == com.securedoc.platform.domain.document.DocumentStatus.UPLOADED).count()
+                : documentPackage.documents().size();
+        if (held >= CaseLimits.MAX_FILES_PER_CASE) {
+            throw new ValidationException(LvErrorCode.INT_029,
+                    "The case already holds " + CaseLimits.MAX_FILES_PER_CASE + " files");
+        }
+
+        // 3b. Task 0023 D4 (#45): a manual or watched-folder file must be a PDF the server can open, the same check
+        // machine intake makes before acknowledging (push, scanner and polling files were checked before this point).
+        if (documentPackage.packageType() == PackageType.MANUAL_UPLOAD
+                || documentPackage.packageType() == PackageType.FOLDER_INTAKE) {
+            int pages;
+            try (InputStream pdfStream = command.content().openStream()) {
+                pages = pdfValidationPort.inspect(pdfStream).pageCount();
+            } catch (IOException e) {
+                throw new UncheckedIOException("Failed to read uploaded content", e);
+            }
+            // Task 0038: up to 500 pages per file (machine intake checks it where it counts the pages).
+            if (pages > CaseLimits.MAX_PAGES_PER_FILE) {
+                throw new ValidationException(LvErrorCode.INT_028,
+                        "The PDF has more than " + CaseLimits.MAX_PAGES_PER_FILE + " pages");
+            }
+        }
 
         // 4. Compute checksum from a fresh stream (stream 1) — safely closed
         Checksum checksum;
@@ -108,14 +156,24 @@ public final class UploadDocumentService implements UploadDocumentUseCase {
 
         // 5. Create Document entity (generates DocumentId) — includes tenantId
         DocumentType documentType = resolveDocumentType(mimeType);
-        Document document = Document.create(
+        // Task 0104: a file of a delivered case's next batch keeps the id its batch classification gave it, and the case
+        // must be between batches before anything is stored.
+        if (command.isForNextBatch() && !documentPackage.takesNextBatchNow()) {
+            throw new com.securedoc.platform.domain.error.CodedStateException(LvErrorCode.INT_026,
+                    "The case can't take a new batch in status: " + documentPackage.status());
+        }
+        Document document = command.isForNextBatch()
+                ? Document.createWithId(command.nextBatchDocumentId(), principal.tenantId(), command.packageId(), fileName,
+                        mimeType, command.contentLength(), checksum, documentType, command.sensitivityLevel())
+                : Document.create(
                 principal.tenantId(),
                 command.packageId(),
                 fileName,
                 mimeType,
                 command.contentLength(),
                 checksum,
-                documentType
+                documentType,
+                command.sensitivityLevel()
         );
 
         // 6. Create Artifact entity before storage so artifact.id() is available for the path
@@ -154,7 +212,8 @@ public final class UploadDocumentService implements UploadDocumentUseCase {
         artifact.markAvailable(storageRef);
 
         // 9. Add document to package
-        documentPackage.addDocument(document);
+        if (command.isForNextBatch()) documentPackage.addBatchDocument(document);
+        else documentPackage.addDocument(document);
 
         // 10. Persist all
         packageRepository.save(documentPackage);
@@ -178,9 +237,10 @@ public final class UploadDocumentService implements UploadDocumentUseCase {
                 principal.actorId(),
                 AuditAction.DOCUMENT_UPLOADED,
                 "Document",
-                document.id().toString(),
+                document.id().toString(), document.packageId(),
                 correlationId,
                 "Document uploaded: mimeType=" + command.mimeType() + ", sizeBytes=" + command.contentLength()
+                        + ", sensitivityLevel=" + document.sensitivityLevel().name()
         );
 
         // 13. Return result
@@ -189,8 +249,8 @@ public final class UploadDocumentService implements UploadDocumentUseCase {
 
     private void validateMimeType(String mimeType) {
         if (!ALLOWED_MIME_TYPES.contains(mimeType)) {
-            throw new ValidationException("Unsupported MIME type: " + mimeType
-                    + ". V1 supports PDF uploads only: application/pdf");
+            // Task 0023 #45/#55: the type sent is not repeated.
+            throw new ValidationException(LvErrorCode.INT_007, "Only PDF files can be uploaded (application/pdf)");
         }
     }
 

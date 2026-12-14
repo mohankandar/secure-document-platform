@@ -16,7 +16,7 @@
     Absolute path to the PDF fixture.
 
 .PARAMETER Roles
-    X-Actor-Roles header. Defaults to ADMIN.
+    X-Actor-Roles header. Defaults to every product role (ProductRole names); the retired ADMIN name is refused.
 
 .OUTPUTS
     PSCustomObject with the parsed JSON response (documentId, artifactId, status) when available.
@@ -28,7 +28,7 @@
 param(
     [Parameter(Mandatory = $true)][string] $PackageId,
     [Parameter(Mandatory = $true)][string] $FilePath,
-    [string] $Roles = 'ADMIN'
+    [string] $Roles = 'DOCUMENT_SUPERVISOR,BUSINESS_ADMIN,REPORT_VIEWER,TENANT_IT_ADMIN,PLATFORM_OPERATIONS_ADMIN'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -37,7 +37,7 @@ Set-StrictMode -Version Latest
 if (-not (Test-Path -LiteralPath $FilePath)) { throw "Send-TestDocument: file not found: $FilePath" }
 
 $backend  = if ($env:SECUREDOC_BACKEND_URL) { $env:SECUREDOC_BACKEND_URL.TrimEnd('/') } else { 'http://localhost:8080' }
-$tenantId = if ($env:SECUREDOC_TENANT_ID)   { $env:SECUREDOC_TENANT_ID }   else { '00000000-0000-0000-0000-000000000001' }
+$tenantId = if ($env:SECUREDOC_TENANT_ID)   { $env:SECUREDOC_TENANT_ID }   else { '30216241-b724-5a3a-aef3-3034fd546d17' }
 $actorId  = if ($env:SECUREDOC_ACTOR_ID)    { $env:SECUREDOC_ACTOR_ID }    else { '00000000-0000-0000-0000-000000000099' }
 
 $uri = "$backend/api/v1/packages/$PackageId/documents"

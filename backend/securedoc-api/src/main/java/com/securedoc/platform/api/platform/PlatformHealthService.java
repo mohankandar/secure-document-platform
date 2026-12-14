@@ -1,7 +1,9 @@
 package com.securedoc.platform.api.platform;
 
 import com.securedoc.platform.api.config.AiRuntimeProperties;
-import com.securedoc.platform.api.config.OllamaInferencePoolConfiguration;
+import com.securedoc.platform.domain.error.LvErrorCode;
+import com.securedoc.platform.api.config.AiServerPoolConfiguration;
+import com.securedoc.platform.ai.analysis.OpenAiCompatibleSensitiveContentAnalysisAdapter;
 import com.securedoc.platform.application.port.out.PackageLifecycleRepository;
 import com.securedoc.platform.application.port.out.IntegrationConnectionRepository;
 import com.securedoc.platform.application.port.out.PackageRepository;
@@ -45,6 +47,18 @@ import java.util.UUID;
  */
 @Service
 public class PlatformHealthService {
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(PlatformHealthService.class);
+
+    /**
+     * Task 0023 C7 (#336-#338): a failed health probe is logged with the component, a code and the exception type
+     * only (never a message, URL or key): {@code PLATFORM_HEALTH_CHECK_FAILED component=<c> code=<CODE> type=<T>}.
+     */
+    private static void logProbeFailure(String component, String code, Exception cause) {
+        // Task 0026: and the LexaVault code, LV-SYS-006 "Health check failed".
+        log.warn("PLATFORM_HEALTH_CHECK_FAILED component={} code={} type={} lvCode={}", component, code,
+                cause == null ? "none" : cause.getClass().getSimpleName(), LvErrorCode.SYS_006.code());
+    }
+
     private final DataSource dataSource;
     private final AiRuntimeProperties ai;
     private final TesseractOcrProperties ocr;
@@ -110,9 +124,10 @@ public class PlatformHealthService {
                 ai.isSecondaryEnabled(), ai.getSecondaryProvider(), safe(ai.getSecondaryModel()));
         String deliveryType = environment.getProperty("securedoc.delivery.type", "local");
         String identityMode = environment.getProperty("securedoc.security.mode", "OIDC").trim().toUpperCase();
-        boolean sdvConfigured = integrationConnections.findEnabledSdvDeliveryByTenantId(tenantId).isPresent();
+        boolean documentStoreConfigured = integrationConnections.findEnabledDocumentStoreByTenantId(tenantId)
+                .filter(c -> c.destination() != null).isPresent(); // task 0087: without its profile nothing is sent
         var integrationSummary = new PlatformAdminOverviewResponse.IntegrationSummary(
-                deliveryType, sdvConfigured, identityMode, "OIDC".equals(identityMode));
+                deliveryType, documentStoreConfigured, identityMode, "OIDC".equals(identityMode));
 
         Map<String, TechnicalExceptionItem> exceptionByPackage = new LinkedHashMap<>();
 
@@ -184,91 +199,74 @@ public class PlatformHealthService {
                 "Datasource configured");
         try (var connection = dataSource.getConnection()) {
             boolean ok = connection.isValid(2);
+            if (!ok) logProbeFailure("database", "CONNECTION_INVALID", null);
             return item("database", "PostgreSQL", "Database", "postgresql", ok ? "HEALTHY" : "UNHEALTHY", true,
                     ok ? "Connection valid" : "Connection validation failed");
         } catch (Exception e) {
+            logProbeFailure("database", "CONNECTION_UNAVAILABLE", e);
             return item("database", "PostgreSQL", "Database", "postgresql", "UNHEALTHY", true,
                     "Connection unavailable");
         }
     }
 
+    /**
+     * Task 0139: the one connector. NOT_CONFIGURED when no AI link or text model is set (the pages that need the AI then
+     * go to a person); otherwise each server is asked for its models ({@code GET /v1/models}) and must offer the model.
+     */
     private PlatformHealthItem aiHealth(boolean probe) {
         String provider = safe(ai.getProvider()).toLowerCase();
-        boolean heuristic = "heuristic".equals(provider);
-        boolean poolConfigured = ai.isPoolEnabled() && notBlank(ai.getPoolNodeUrls());
-        boolean configured = notBlank(ai.getProvider())
-                && (heuristic || (notBlank(ai.getModel()) && (poolConfigured || notBlank(ai.getBaseUrl()))));
+        boolean heuristic = ai.isHeuristic();
+        boolean configured = heuristic || ai.isConfigured();
         if (!probe || heuristic || !configured) {
             return item("ai", "Sensitive-content AI", "AI", provider, configured ? "CONFIGURED" : "NOT_CONFIGURED",
                     configured, aiDetail());
         }
         try {
             var client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
-            if ("ollama".equals(provider) && ai.isPoolEnabled()) {
-                return ollamaPoolHealth(client, configured);
-            }
-
-            HttpRequest.Builder requestBuilder;
-            if ("ollama".equals(provider)) {
-                String base = ai.getBaseUrl().replaceAll("/+$", "");
-                requestBuilder = HttpRequest.newBuilder(URI.create(base + "/api/tags"));
-            } else if ("openai-compatible".equals(provider) || "openai_compatible".equals(provider) || "vllm".equals(provider)) {
-                requestBuilder = HttpRequest.newBuilder(openAiModelsEndpoint(ai.getBaseUrl()));
-                if (notBlank(ai.getApiKey())) {
-                    requestBuilder.header("Authorization", "Bearer " + ai.getApiKey());
+            List<String> links = ai.isPoolEnabled()
+                    ? AiServerPoolConfiguration.parse(ai.getPoolNodeUrls()).stream()
+                            .map(AiServerPoolConfiguration.NodeTarget::baseUrl).toList()
+                    : List.of(ai.getBaseUrl());
+            int ready = 0;
+            int reachable = 0;
+            for (String link : links) {
+                try {
+                    HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(
+                            OpenAiCompatibleSensitiveContentAnalysisAdapter.serverRoot(link) + "/v1/models"));
+                    if (notBlank(ai.getApiKey())) request.header("Authorization", "Bearer " + ai.getApiKey());
+                    var response = client.send(request.timeout(Duration.ofSeconds(3)).GET().build(),
+                            HttpResponse.BodyHandlers.ofString());
+                    if (response.statusCode() >= 200 && response.statusCode() < 300) {
+                        reachable++;
+                        if (offersModel(response.body(), ai.getModel())) ready++;
+                        else logProbeFailure("ai", "MODEL_MISSING", null);
+                    } else {
+                        logProbeFailure("ai", "HTTP_" + response.statusCode(), null);
+                    }
+                } catch (Exception failure) {
+                    // Aggregate health deliberately tolerates individual-server failure; the reason is logged.
+                    logProbeFailure("ai", failure instanceof IllegalArgumentException ? "CONFIGURATION_INVALID"
+                            : "UNREACHABLE", failure);
                 }
-            } else {
-                return item("ai", "Sensitive-content AI", "AI", provider, "NOT_CONFIGURED", false, aiDetail());
             }
-            var request = requestBuilder.timeout(Duration.ofSeconds(3)).GET().build();
-            int status = client.send(request, HttpResponse.BodyHandlers.discarding()).statusCode();
-            boolean ok = status >= 200 && status < 300;
-            return item("ai", "Sensitive-content AI", "AI", provider, ok ? "HEALTHY" : "UNHEALTHY", configured,
-                    aiDetail());
+            String detail = ai.isPoolEnabled() ? aiDetail() + "; ready nodes: " + ready + "/" + links.size()
+                    + "; reachable nodes: " + reachable + "/" + links.size() : aiDetail();
+            return item("ai", "Sensitive-content AI", "AI", provider, ready > 0 ? "HEALTHY" : "UNHEALTHY", configured,
+                    detail);
         } catch (Exception e) {
+            logProbeFailure("ai", e instanceof IllegalArgumentException ? "CONFIGURATION_INVALID" : "UNREACHABLE", e);
             return item("ai", "Sensitive-content AI", "AI", provider, "UNHEALTHY", configured, aiDetail());
         }
     }
 
-    private PlatformHealthItem ollamaPoolHealth(HttpClient client, boolean configured) {
-        List<OllamaInferencePoolConfiguration.NodeTarget> nodes =
-                OllamaInferencePoolConfiguration.parse(ai.getPoolNodeUrls());
-        int ready = 0;
-        int reachable = 0;
-        for (OllamaInferencePoolConfiguration.NodeTarget node : nodes) {
-            try {
-                String base = node.baseUrl().replaceAll("/+$", "");
-                var request = HttpRequest.newBuilder(URI.create(base + "/api/tags"))
-                        .timeout(Duration.ofSeconds(3)).GET().build();
-                var response = client.send(request, HttpResponse.BodyHandlers.ofString());
-                if (response.statusCode() >= 200 && response.statusCode() < 300) {
-                    reachable++;
-                    if (ollamaResponseContainsModel(response.body(), ai.getModel())) {
-                        ready++;
-                    }
-                }
-            } catch (Exception ignored) {
-                // Aggregate health deliberately tolerates individual-node failure.
-            }
-        }
-        boolean ok = ready > 0;
-        String detail = aiDetail() + "; ready nodes: " + ready + "/" + nodes.size()
-                + "; reachable nodes: " + reachable + "/" + nodes.size();
-        return item("ai", "Sensitive-content AI", "AI", "ollama",
-                ok ? "HEALTHY" : "UNHEALTHY", configured, detail);
-    }
-
-    private boolean ollamaResponseContainsModel(String responseBody, String requiredModel) {
+    private static boolean offersModel(String responseBody, String requiredModel) {
         if (responseBody == null || responseBody.isBlank() || requiredModel == null || requiredModel.isBlank()) {
             return false;
         }
         try {
-            com.fasterxml.jackson.databind.JsonNode root = new com.fasterxml.jackson.databind.ObjectMapper().readTree(responseBody);
-            for (com.fasterxml.jackson.databind.JsonNode candidate : root.path("models")) {
-                if (requiredModel.equals(candidate.path("name").asText(""))
-                        || requiredModel.equals(candidate.path("model").asText(""))) {
-                    return true;
-                }
+            tools.jackson.databind.JsonNode root = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build().readTree(responseBody);
+            for (tools.jackson.databind.JsonNode candidate : root.path("data")) {
+                if (requiredModel.equals(candidate.path("id").asString(""))) return true;
             }
         } catch (Exception ignored) {
             return false;
@@ -279,31 +277,22 @@ public class PlatformHealthService {
     private String aiDetail() {
         String model = safe(ai.getModel());
         int tenantProfiles = ai.getTenantProfiles().size();
-        String base = model.isBlank() ? "Provider selected" : "Default model: " + model;
+        String base = model.isBlank() ? "No AI model set" : "Default model: " + model;
         if (ai.isPoolEnabled()) {
             int configuredNodes;
             try {
-                configuredNodes = OllamaInferencePoolConfiguration.parse(ai.getPoolNodeUrls()).size();
-            } catch (RuntimeException ignored) {
+                configuredNodes = AiServerPoolConfiguration.parse(ai.getPoolNodeUrls()).size();
+            } catch (RuntimeException invalid) {
+                // The pool parser writes its own fixed messages (no raw entry or URL user info, task 0023 B8).
+                log.warn("AI_POOL_CONFIGURATION_INVALID type={} detail={}", invalid.getClass().getSimpleName(),
+                        com.securedoc.platform.application.exception.AuthoredMessages.messageOr(invalid, "none"));
                 configuredNodes = 0;
             }
-            base += "; inference pool: enabled; configured nodes: " + configuredNodes;
+            base += "; server pool: enabled; configured nodes: " + configuredNodes;
         } else {
-            base += "; inference pool: disabled";
+            base += "; server pool: disabled";
         }
         return base + "; tenant profiles: " + tenantProfiles;
-    }
-
-    private URI openAiModelsEndpoint(String baseUrl) {
-        String normalized = safe(baseUrl).replaceAll("/+$", "");
-        if (normalized.endsWith("/v1")) {
-            return URI.create(normalized + "/models");
-        }
-        if (normalized.endsWith("/chat/completions")) {
-            int index = normalized.lastIndexOf("/chat/completions");
-            return URI.create(normalized.substring(0, index) + "/models");
-        }
-        return URI.create(normalized + "/v1/models");
     }
 
     private PlatformHealthItem ocrHealth(boolean probe) {
@@ -315,9 +304,11 @@ public class PlatformHealthService {
             boolean finished = process.waitFor(3, TimeUnit.SECONDS);
             boolean ok = finished && process.exitValue() == 0;
             if (!finished) process.destroyForcibly();
+            if (!ok) logProbeFailure("ocr", finished ? "EXIT_" + process.exitValue() : "TIMEOUT", null);
             return item("ocr", "OCR", "OCR", "tesseract", ok ? "HEALTHY" : "UNHEALTHY", configured,
                     "Language: " + safe(ocr.getLanguage()));
         } catch (Exception e) {
+            logProbeFailure("ocr", "EXECUTABLE_UNAVAILABLE", e);
             return item("ocr", "OCR", "OCR", "tesseract", "UNHEALTHY", configured,
                     "Tesseract executable unavailable");
         }
@@ -345,23 +336,28 @@ public class PlatformHealthService {
                         : "Configured but not healthy on every active node";
             return item("storage", "Processing storage", "Storage", providerType, status, true, detail);
         } catch (Exception e) {
+            logProbeFailure("storage", "CONFIGURATION_UNAVAILABLE", e);
             return item("storage", "Processing storage", "Storage", "managed", "UNHEALTHY", false,
                     "Processing storage configuration unavailable");
         }
     }
 
     private PlatformHealthItem deliveryHealth(TenantId tenantId, boolean probe) {
-        String type = environment.getProperty("securedoc.delivery.type", "sdv").trim().toLowerCase();
-        if ("sdv".equals(type)) {
-            var configured = integrationConnections.findEnabledSdvDeliveryByTenantId(tenantId);
+        String type = environment.getProperty("securedoc.delivery.type", "document-store").trim().toLowerCase();
+        if ("document-store".equals(type)) {
+            var configured = integrationConnections.findEnabledDocumentStoreByTenantId(tenantId);
             if (configured.isEmpty()) {
-                return item("delivery", "Final delivery", "Delivery", "sdv", "NOT_CONFIGURED", false,
-                        "No enabled tenant SDV delivery connection");
+                return item("delivery", "Final delivery", "Delivery", "document-store", "NOT_CONFIGURED", false,
+                        "No enabled tenant document store connection");
             }
             var c = configured.get();
+            if (c.destination() == null) {
+                return item("delivery", "Final delivery", "Delivery", "document-store", "NOT_CONFIGURED", false,
+                        "The destination's profile is not chosen; nothing is sent (Integrations)");
+            }
             String status = c.healthStatus().name();
-            return item("delivery", "Final delivery", "Delivery", "sdv", status, true,
-                    "Tenant SDV connection configured; secrets are protected");
+            return item("delivery", "Final delivery", "Delivery", "document-store", status, true,
+                    "Tenant document store connection configured; secrets are protected");
         }
         Path output = Path.of(localDelivery.getOutputPath()).toAbsolutePath().normalize();
         if (!probe) return item("delivery", "Final delivery", "Delivery", "local", "CONFIGURED", true,
@@ -372,6 +368,7 @@ public class PlatformHealthService {
             return item("delivery", "Final delivery", "Delivery", "local", ok ? "HEALTHY" : "UNHEALTHY", true,
                     "Local filesystem destination");
         } catch (Exception e) {
+            logProbeFailure("delivery", "LOCAL_DESTINATION_UNAVAILABLE", e);
             return item("delivery", "Final delivery", "Delivery", "local", "UNHEALTHY", true,
                     "Local destination unavailable");
         }
@@ -379,7 +376,9 @@ public class PlatformHealthService {
 
     private static PlatformHealthItem item(String key, String label, String category, String provider,
                                            String status, boolean configured, String detail) {
-        return new PlatformHealthItem(key, label, category, safe(provider), status, configured, detail);
+        // Task 0026: a failed check shows its code, LV-SYS-006.
+        String lvCode = "UNHEALTHY".equals(status) ? LvErrorCode.SYS_006.code() : null;
+        return new PlatformHealthItem(key, label, category, safe(provider), status, configured, detail, lvCode);
     }
 
     private static boolean notBlank(String value) { return value != null && !value.isBlank(); }

@@ -14,6 +14,9 @@ public interface SpringDataFindingRepository extends JpaRepository<FindingEntity
 
     List<FindingEntity> findByDocumentIdAndTenantId(UUID documentId, UUID tenantId);
 
+    /** Task 0186: the findings of these documents in one status (index idx_findings_tenant_document, migration 003). */
+    List<FindingEntity> findByTenantIdAndStatusAndDocumentIdIn(UUID tenantId, String status, java.util.Collection<UUID> documentIds);
+
     @Transactional
     long deleteByDocumentIdAndTenantId(UUID documentId, UUID tenantId);
 }

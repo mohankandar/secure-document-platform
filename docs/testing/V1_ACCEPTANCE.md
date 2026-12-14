@@ -1,5 +1,7 @@
 # LexaVault V1 Acceptance and Regression Baseline
 
+> **Note (task 0234, 2026-12-05):** historical record. Since task 0139 LexaVault has one AI connector (the OpenAI-compatible chat format) and names no model; the AI link and the model names are set in `lexavault-ai.properties` (README.md, "AI settings"; `docs/operations/LOCAL_AI_SETUP.md`). The Ollama settings, provider value and model names below are no longer how LexaVault is configured.
+
 ## Current acceptance evidence
 
 The current accepted development baseline includes the Common Integration Connection foundation and Requirements 1–5: Push API, scheduled polling/pull ingestion, SDV master delivery, derived redacted-document routing, and the Qwen3.5:4b LOCAL/demo AI performance profile. The current workstream is final V1 hardening/regression only.
@@ -56,7 +58,7 @@ Detailed historical per-unit verification evidence is retained under `../archive
 - Requirement 2 — Scheduled polling / pull ingestion: ACCEPTED after full Kiro runtime verification; the verified Spring constructor-selection fix is part of the baseline.
 - Requirement 3 — Redacted master delivery to SDV: ACCEPTED after live local-sdv delivery, partial/failure/retry, retention-clock, authorization and no-reprocessing verification.
 - Requirement 4 — Derived document split/routing: ACCEPTED after deterministic marker/routing, authorization, persistence, HTTP receipt, FILE_SHARE durability and master-SDV-independence verification. One full runtime marker → derived PDF → HTTP/FILE_SHARE path remains a required final-regression exercise before V1 freeze.
-- Requirement 5 — High-performance local AI: ACCEPTED. `qwen3.5:4b` is the V1 LOCAL/demo reference model after successful speed + quality benchmark on the current demo laptop; `gemma3:12b` remains optional for larger hardware only.
+- Requirement 5 — High-performance local AI: ACCEPTED. `qwen3.5:4b` was the V1 LOCAL/demo reference model (at the time; the shipped default is now `qwen3.5:9b`) after successful speed + quality benchmark on the current demo laptop; `gemma3:12b` remains optional for larger hardware only.
 
 ## Final V1 hardening gate
 
