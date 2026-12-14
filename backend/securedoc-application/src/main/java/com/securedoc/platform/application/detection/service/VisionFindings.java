@@ -339,9 +339,13 @@ public final class VisionFindings {
         return (labelWords != null && !labelWords.isBlank()) || (page != null && checkOnPage(page.text()));
     }
 
-    /** A check on the page: "VOID", "pay to the order of", MICR symbols, or a check's number caption. */
+    /**
+     * A check on the page: "VOID" in capitals as its own word (C's second look: "null and void", "void where prohibited"
+     * on a contract are no check), "pay to the order of", MICR symbols, or a check's number caption.
+     */
     private static final java.util.regex.Pattern CHECK_WORDS = java.util.regex.Pattern.compile(
-            "(?i)(?<![a-z])(?:void|pay\\s+to\\s+the\\s+order|check\\s+(?:no|number|#)|cheque)(?![a-z])|[\\u2446-\\u2449]");
+            "(?<![A-Za-z])VOID(?![A-Za-z])|(?i)(?<![a-z])(?:pay\\s+to\\s+the\\s+order|check\\s+(?:no|number|#)|cheque)(?![a-z])"
+                    + "|[\\u2446-\\u2449]");
 
     static boolean checkOnPage(String text) {
         return text != null && CHECK_WORDS.matcher(text).find();

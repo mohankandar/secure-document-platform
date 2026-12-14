@@ -104,6 +104,17 @@ class Task0365FinalCheckHoldsUnlabelledTest {
     }
 
     @Test
+    void aContractSayingNullAndVoidIsNoCheck() {
+        // C's second look (21:14): "void" in a contract's text is no check; a lone number there is not held.
+        PageText page = new Page().word("This", 0.10, 0.10, 0.9).word("agreement", 0.15, 0.10, 0.9).word("is", 0.24, 0.10, 0.9)
+                .word("null", 0.27, 0.10, 0.9).word("and", 0.32, 0.10, 0.9).word("void", 0.36, 0.10, 0.9)
+                .word("Monthly", 0.60, 0.15, 0.9).word("checking", 0.67, 0.15, 0.9)
+                .word("40817263519", 0.32, 0.505, 0.9).build();
+        List<SecondCheck.Seen> seen = read(page, List.of(), account());
+        assertTrue(seen.isEmpty(), seen.toString());
+    }
+
+    @Test
     void theSameLoneNumberOnAVoidedCheckIsHeld() {
         // NA-0034's page: a voided check; the account number's check line broken by OCR, no label words before it.
         List<SecondCheck.Seen> seen = read(checkWith("40817263519||'"), List.of(), account());

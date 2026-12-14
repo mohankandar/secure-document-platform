@@ -48,6 +48,9 @@ The debug trace shows the words in the box were the number with OCR's stray mark
 - `mvn -o -q -Pdev-build -pl securedoc-application -am test`: domain 238, application 1363, 0 failures.
 - `mvn -o -q -Pdev-build -pl securedoc-api -am test "-Dtest=<the 17 API test classes that use SecondCheck, FinalPatternCheck, decideModelBox or VisionFindings>"`: 200 tests, 0 failures.
 
+
+**C's second look on (a) (21:14):** "void" matched case-blind anywhere ("null and void", "void where prohibited" on contracts), so every lone number on such a page went back to Review. Now "VOID" counts only in capitals as its own word. Test `aContractSayingNullAndVoidIsNoCheck` fails with the old pattern (checked). Application 1364, the 17 API classes 200: 0 failures.
+
 **Map.** `01-detection/04-ocr-vision.md`, the final-check sentence of item "The rule decides each box".
 
 No other product's name or behaviour in code.
