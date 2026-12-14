@@ -141,6 +141,7 @@ Inventory row numbers (`#n`) show where each code comes from.
 | LV-RED-003 | Redaction couldn't be applied | The PDF engine couldn't apply the redactions. | Stopped | IT Admin | — | 141 |
 | LV-RED-004 | Redacted copy couldn't be stored | Storing the redacted copy failed. | System | IT Admin | — | 364 |
 | LV-RED-005 | A redacted value is in the output text | The final check found a value that was redacted in the text of the redacted copy (for example in the searchable text layer). It was not exported. | Stopped | IT Admin | — | task 0044 |
+| LV-RED-006 | The test mark couldn't be checked | Under a licence for tests, the mark stamped on the finished copy changed more than the mark itself. It was not exported. | Stopped | IT Admin | — | task 0343 |
 
 ### REV: review and approval (001–019)
 
@@ -256,8 +257,9 @@ Inventory row numbers (`#n`) show where each code comes from.
 | LV-SYS-015 | Request too large | The request's data (not a file) is larger than LexaVault takes, so it was not read. | Refused | Source system, IT Admin | 413 | 0055 |
 | LV-SYS-016 | Server just started | A LexaVault server started or stopped a moment ago, so documents are not stored for a few seconds. | Waiting | Nobody | 503 | 0125 |
 | LV-SYS-017 | Saving the work failed | The database refused to save part of the work. This is a LexaVault fault, not an outage. IT has the details. | Stopped | IT Admin | 500 | 0150 |
+| LV-SYS-018 | Work waiting, nobody taking it | A processing stage has had work waiting for some minutes and no server is working on it. Cases wait at that stage. The log and Support › Status name the stage. | System | IT Admin | — | 0345 |
 
-**Totals:** INT 50 · SCN 21 · PRC 12 · AI 8 · RED 5 · REV 9 · DLV 15 · AUT 12 · LIC 4 · CFG 11 · SYS 9 = **156 codes** (none reserved: LV-DLV-009 and LV-DLV-015 are given by the export jobs, task 0143 corrected their marks; LV-INT-027 is in use since task 0067). *(The first version said 124; the tables then held 129. Eight codes were added on 2026-11-21 after task 0025; LV-INT-028 and LV-INT-029 on 2026-11-22 by task 0038, for the case limits; LV-RED-005 by task 0044; LV-PRC-010 by task 0053; LV-PRC-011 by task 0112; LV-INT-045 by task 0110; LV-INT-036 and 037 by task 0063; LV-AI-008 by task 0064; LV-SYS-010 to 014 by task 0060; LV-SCN-022 and LV-CFG-012 to 015 by task 0061; LV-INT-038 and 039 by task 0293; LV-PRC-012 by task 0297; LV-DLV-017 by task 0310; LV-INT-046 to 050 by task 0308; LV-DLV-018 by task 0361.)*
+**Totals:** INT 50 · SCN 21 · PRC 12 · AI 8 · RED 6 · REV 9 · DLV 15 · AUT 12 · LIC 4 · CFG 11 · SYS 9 = **156 codes** (none reserved: LV-DLV-009 and LV-DLV-015 are given by the export jobs, task 0143 corrected their marks; LV-INT-027 is in use since task 0067). *(The first version said 124; the tables then held 129. Eight codes were added on 2026-11-21 after task 0025; LV-INT-028 and LV-INT-029 on 2026-11-22 by task 0038, for the case limits; LV-RED-005 by task 0044; LV-RED-006 by task 0343; LV-PRC-010 by task 0053; LV-PRC-011 by task 0112; LV-INT-045 by task 0110; LV-INT-036 and 037 by task 0063; LV-AI-008 by task 0064; LV-SYS-010 to 014 by task 0060; LV-SCN-022 and LV-CFG-012 to 015 by task 0061; LV-INT-038 and 039 by task 0293; LV-PRC-012 by task 0297; LV-DLV-017 by task 0310; LV-INT-046 to 050 by task 0308; LV-DLV-018 by task 0361.)*
 
 ## 3. Rows with no code on purpose
 

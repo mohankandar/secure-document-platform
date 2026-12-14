@@ -271,6 +271,26 @@ public interface PipelineJobRepository {
         return Map.of();
     }
 
+    /**
+     * Task 0345: per stage, across every entity and server, the work a worker could claim now and nobody does.
+     *
+     * @param waiting          jobs due and claimable now: READY, or WAITING_RETRY past its time; a Bulk job only while its
+     *                         source's window is open (the claim's own rule), an export only to an open destination
+     * @param oldestWaitingSince the oldest of those became due: READY since its {@code updated_at}, a retry since its
+     *                         {@code next_attempt_at}; null when none
+     * @param running          jobs RUNNING under a claim that has not run out (a dead server's run-out claims are not work)
+     */
+    record StageWait(int waiting, java.time.Instant oldestWaitingSince, int running) {
+    }
+
+    /**
+     * Task 0345: {@link StageWait} per stage that has any; the open Bulk sources as the claim takes them
+     * ({@link #EVERY_BULK_SOURCE} for every one; empty for none). Empty where the store can't count.
+     */
+    default Map<PipelineStage, StageWait> stageWaits(Set<String> openBulkSources) {
+        return Map.of();
+    }
+
     /** Task 0116: the entity's cases with a job waiting for this reason (its detail), e.g. the AI servers. */
     default int countCasesWaiting(TenantId tenantId, String detail) {
         return 0;

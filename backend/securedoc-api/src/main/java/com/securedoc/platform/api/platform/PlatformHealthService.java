@@ -73,6 +73,13 @@ public class PlatformHealthService {
     private final AuditQueryPort auditQueryPort;
     private final ProcessingIncidentRepository processingIncidentRepository;
     private final WatchedFolderScheduler watchedFolderScheduler;
+    /** Task 0345: the stages' work and this server's workers; absent in contexts without the stage workers. */
+    private org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.api.processing.StageWorkCheck> stageWork;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void stageWork(org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.api.processing.StageWorkCheck> stageWork) {
+        this.stageWork = stageWork;
+    }
 
     public PlatformHealthService(DataSource dataSource,
                                  AiRuntimeProperties ai,
@@ -111,6 +118,8 @@ public class PlatformHealthService {
         providers.add(ocrHealth(probe));
         providers.add(storageHealth(probe));
         providers.add(deliveryHealth(tenantId, probe));
+        var stages = stageWork == null ? null : stageWork.getIfAvailable();
+        if (stages != null) providers.add(stageHealth(stages));
 
         int packageProcessingMaxAttempts;
         try {
@@ -372,6 +381,23 @@ public class PlatformHealthService {
             return item("delivery", "Final delivery", "Delivery", "local", "UNHEALTHY", true,
                     "Local destination unavailable");
         }
+    }
+
+    /**
+     * Task 0345: the processing stages: this server's workers per stage (alive/set), and the stages not taking work
+     * (LV-SYS-018) from the check's last look.
+     */
+    public static PlatformHealthItem stageHealth(com.securedoc.platform.api.processing.StageWorkCheck stages) {
+        var found = stages.lastFindings();
+        String workers = stages.lastWorkers().entrySet().stream().map(e -> e.getKey() + " " + e.getValue())
+                .collect(java.util.stream.Collectors.joining(", "));
+        String detail = "Workers on this server, alive/set: " + (workers.isEmpty() ? "none yet" : workers)
+                + (found.isEmpty() ? "" : ". Not taking work: " + found.stream()
+                        .map(f -> f.stage() + " (" + f.reason() + ", " + f.waiting() + " waiting"
+                                + (f.oldestWaitMinutes() == null ? "" : ", oldest " + f.oldestWaitMinutes() + " min") + ")")
+                        .collect(java.util.stream.Collectors.joining(", ")));
+        return new PlatformHealthItem("processing-stages", "Processing stages", "Processing", "lexavault",
+                found.isEmpty() ? "HEALTHY" : "UNHEALTHY", true, detail, found.isEmpty() ? null : LvErrorCode.SYS_018.code());
     }
 
     private static PlatformHealthItem item(String key, String label, String category, String provider,
