@@ -28,7 +28,7 @@ Task 0368 (design chat 13 Dec 17:45; plan accepted 18:45, with a third open bran
 - 0 must-not changes.
 
 **Tests.**
-- New `Task0368NearLabelAfterTest` (4):
+- New `Task0368NearLabelAfterTest` (4, then 5 after C's look):
   - `theNextColumnsHeaderFarRightIsNoLabelOfTheValueSoItsOwnLabelAboveCovers` (the points contract's word places, a made-up date): off → DROP `OTHER_LABEL`, on → COVER "Date of Birth". **It fails without the fix**: with the `farRight` line removed, `switch on: Outcome[decision=DROP, …, dropReason=OTHER_LABEL]`.
   - `aLabelRightAfterTheValueStillCounts` (both switch states cover).
   - `farRightIsMeasuredInTheValuesHeights`.
@@ -43,6 +43,10 @@ Task 0368 (design chat 13 Dec 17:45; plan accepted 18:45, with a third open bran
 - `mvn -o -q -Pdev-build -pl securedoc-application test`: exit 0, **1360 tests, 0 failures, 0 errors**.
 - `mvn -o -q -Pdev-build -pl securedoc-api -am test "-Dtest=*OwnLabel*,TaskC3*,*Detection*,*WorkerTrace*,*DateRole*,Task0313*,Task0325*,*SecondCheck*,*FinalCheck*,*Vision*" -Dsurefire.failIfNoSpecifiedTests=false`: exit 0, **57 suites, 433 tests, 0 failures**.
 - `python docs/architecture/maps/check-refs.py .`: 0 broken.
+
+**C's second look (18:57), fixed.** With the first word far right, `afterOnRow` threw away the value's **own** label too, so a weak value labelled only by a right-aligned own label ("447100982231 ...... Account Number") dropped (`NO_LABEL`) where it was covered before. Now only another kind's label far right is ignored (`afterOnRow(kind, …)`: `if (far && !phrase.kinds().contains(kind))`). New test `theValuesOwnLabelFarRightStillCovers` (5 heights away; covered with the switch off and on). **It fails without this fix**: `switch true: Outcome[decision=DROP, reason=null, labelWords=null, dropReason=NO_LABEL]`. The PoC's 2 changes are unaffected (both far labels are another kind's).
+- `mvn -o -q -Pdev-build -pl securedoc-application -am test "-Dtest=Task0368NearLabelAfterTest,OwnLabelRule*Test,Task0235*Test,Task0167*Test,Task0169*Test" -Dsurefire.failIfNoSpecifiedTests=false`: exit 0 (Task0368 5/5, OwnLabelRuleEvaluate 28/28, OwnLabelRuleDecide 11/11, Task0235 suites 16/16).
+- `mvn -o -q -Pdev-build -pl securedoc-application -am test`: exit 0, **domain 238, application 1361, 0 failures, 0 errors**.
 
 **Bar (plan), still to run.**
 - The ts1w-02 date of birth covered (b1 rerun with the switch on: b1 fixes + 0368 + 0363, traced).

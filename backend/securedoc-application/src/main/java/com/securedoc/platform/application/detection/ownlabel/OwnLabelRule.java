@@ -1018,13 +1018,13 @@ public final class OwnLabelRule {
         }
         Found found = sameRowBefore(kind, page, value);
         if (found.labels.isEmpty()) {
-            Found after = afterOnRow(page, value);
+            Found after = afterOnRow(kind, page, value);
             if (!after.labels.isEmpty()) found = after;
         } else if (found.labels.stream().noneMatch(m -> m.kinds().contains(kind))) {
             // Task 0169 (design chat 12:06): a label in brackets right after the value that names its kind decides when
             // the value cannot be what the label before names ("Verified by phone: 2022 (last four of SSN)": four digits
             // are no phone number). When it could be both, both labels stand and a person decides (TWO_LABELS_CLAIM).
-            Found after = afterOnRow(page, value);
+            Found after = afterOnRow(kind, page, value);
             Match bracket = after.labels.stream().filter(m -> m.place() == LabelPlace.AFTER_IN_BRACKETS
                     && m.kinds().contains(kind)).findFirst().orElse(null);
             if (bracket != null) {
@@ -1194,14 +1194,16 @@ public final class OwnLabelRule {
      * brackets, "last four of"). It counts when it closes a bracket or no number follows it on the row; a label followed
      * by a number starts the next field ("123-45-6789 Date of Birth 01/02/1980").
      */
-    private static Found afterOnRow(PageWords page, List<PageWord> value) {
+    private static Found afterOnRow(EntityType kind, PageWords page, List<PageWord> value) {
         PageWord last = value.get(value.size() - 1);
         // Never across a sentence end: "range 300 to 850. Your credit score can change" (the label is the next sentence's).
         if (SENTENCE_END.matcher(last.text()).find()) return new Found(List.of(), false);
         List<PageWord> right = rowRightOf(page, last, new HashSet<>(value));
         // Task 0368 (switch): a word that starts far right of the value heads another column ("Mobile" over the phone
-        // below it, beside a date of birth under its own "Date of Birth"): no label after this value.
-        if (nearLabelAfter && !right.isEmpty() && farRight(last, right.get(0))) return new Found(List.of(), false);
+        // below it, beside a date of birth under its own "Date of Birth"): another kind's label there is no label after
+        // this value. The value's own label far right still counts (C's second look: a right-aligned "Account Number"
+        // must not turn a weak value's cover into a drop; an own label never covers a value as another kind).
+        boolean far = nearLabelAfter && !right.isEmpty() && farRight(last, right.get(0));
         int j = 0;
         while (j < right.size() && KindLabels.FILLER.contains(KindLabels.key(right.get(j)))
                 && (!right.get(j).hasDigit() || KindLabels.key(right.get(j)).equals("4"))) { // "last 4 of SSN"
@@ -1214,6 +1216,7 @@ public final class OwnLabelRule {
         boolean bracket = right.get(0).text().startsWith("(") && right.get(end).text().contains(")");
         boolean numberAfter = right.subList(end + 1, right.size()).stream().anyMatch(PageWord::hasDigit);
         if (!bracket && numberAfter) return new Found(List.of(), false);
+        if (far && !phrase.kinds().contains(kind)) return new Found(List.of(), false);
         LabelPlace place = bracket ? LabelPlace.AFTER_IN_BRACKETS : LabelPlace.AFTER_ON_ROW;
         return new Found(List.of(new Match(right.subList(j, end + 1), place, phrase.kinds())), false);
     }

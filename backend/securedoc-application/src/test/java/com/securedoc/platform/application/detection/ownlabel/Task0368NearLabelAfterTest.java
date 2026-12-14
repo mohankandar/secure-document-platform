@@ -76,6 +76,26 @@ class Task0368NearLabelAfterTest {
     }
 
     @Test
+    void theValuesOwnLabelFarRightStillCovers() {
+        // C's second look (18:57): a right-aligned row, "447100982231 ...... Account Number" 5 heights to the right.
+        // A weak shape with only that label: covered with the switch off and on (the far rule ignores only another
+        // kind's label there).
+        String value = "447100982231";
+        PageText page = new Page().line().word(value, 0.10, 0.30, 0.11, 0.015)
+                .word("Account", 0.285, 0.30, 0.06, 0.015).word("Number", 0.35, 0.30, 0.06, 0.015).build();
+        int start = page.text().indexOf(value);
+        PageWords words = PageWords.fromPageText(page);
+        assertTrue(OwnLabelRule.farRight(words.words().get(0), words.words().get(1)), "the label starts 5 heights away");
+        for (boolean on : new boolean[] {false, true}) {
+            OwnLabelRule.nearLabelAfter(on);
+            Outcome o = OwnLabelRule.evaluate(EntityType.BANK_ACCOUNT_NUMBER, words,
+                    ValuePlace.ofText(start, start + value.length()), TODAY);
+            assertTrue(o.covers(), "switch " + on + ": " + o);
+            assertEquals("Account Number", o.labelWords());
+        }
+    }
+
+    @Test
     void farRightIsMeasuredInTheValuesHeights() {
         PageWords words = PageWords.fromPageText(new Page().line().word("12345", 0.10, 0.30, 0.05, 0.02)
                 .word("near", 0.20, 0.30, 0.04, 0.02).word("far", 0.40, 0.30, 0.03, 0.02).build());
