@@ -64,6 +64,22 @@ public final class LanguagePack {
         return contains(words(text), CARD_TITLE);
     }
 
+    /** W10 cause 3: a date-of-birth label phrase ({@code kind.DATE_OF_BIRTH.words-for}) anywhere in the words. */
+    public static boolean namesBirth(String text) {
+        List<List<String>> phrases = birthLabels;
+        if (phrases == null) {
+            List<List<String>> folded = new ArrayList<>();
+            for (List<String> phrase : kindLabels("DATE_OF_BIRTH")) {
+                List<String> w = words(String.join(" ", phrase));
+                if (!w.isEmpty()) folded.add(w);
+            }
+            birthLabels = phrases = List.copyOf(folded);
+        }
+        return contains(words(text), phrases);
+    }
+
+    private static volatile List<List<String>> birthLabels;
+
     /** The first card-context phrase the words hold, in order and whole (as the pack compares them), or empty. */
     public static java.util.Optional<String> cardContextPhrase(String text) {
         List<String> w = words(text);

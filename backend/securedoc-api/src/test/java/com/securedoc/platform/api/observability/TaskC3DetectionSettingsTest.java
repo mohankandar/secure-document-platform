@@ -49,8 +49,8 @@ class TaskC3DetectionSettingsTest {
     @Test
     void noSourceWritesItsOwnDefaultForTheseSettings() throws Exception {
         Map<String, String> settings = settings();
-        // Task 0344: + securedoc.detection.checksum-run.enabled (13 before). W10: + card-context-words.
-        assertEquals(16, settings.size(), settings.keySet().toString());
+        // Task 0344: + securedoc.detection.checksum-run.enabled (13 before). W10: + card-context-words, card-row-date.
+        assertEquals(17, settings.size(), settings.keySet().toString());
         Path backend = Path.of("").toAbsolutePath().getParent();
         List<String> found = new ArrayList<>();
         try (Stream<Path> files = Files.walk(backend)) {
@@ -73,6 +73,7 @@ class TaskC3DetectionSettingsTest {
         assertTrue(line.contains(" sameValue=off"), line);
         assertTrue(line.contains(" otherLabelBeatsShape=off"), line);
         assertTrue(line.contains(" cardContextWords=off"), line);
+        assertTrue(line.contains(" cardRowDate=off"), line);
         assertTrue(line.contains(" dateRole=off"), line);
         assertTrue(line.contains(" dateOfBirthPlace=off"), line);
         assertTrue(line.contains(" checksumRun=off"), line);
@@ -100,7 +101,7 @@ class TaskC3DetectionSettingsTest {
         }
         String other = new OperationsLogLines(flipped, mock(PipelineJobRepository.class)).startupSettingsLine();
         for (String part : List.of(" sameValue=on", " otherLabelBeatsShape=on", " dateRole=on", " dateOfBirthPlace=on",
-                " evidenceRecord=on", " contextLayer=on", " contextRegions=DOCLING", " spacedLicence=off", " cardContextWords=on",
+                " evidenceRecord=on", " contextLayer=on", " contextRegions=DOCLING", " spacedLicence=off", " cardContextWords=on", " cardRowDate=on",
                 " beforeReviewReading=on", " turnedLineCopies=on", " zoneRowGuard=on", " turnedText=off", " reading=PYTHON",
                 " finalCheckVision=off-for-tests")) {
             assertTrue(other.contains(part), part + " in " + other);

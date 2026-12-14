@@ -242,6 +242,14 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
      */
     private boolean dateOfBirthPlace;
 
+    /** W10 cause 3 ({@code securedoc.detection.card-row-date.enabled}, default off): {@link CardRowDates}. */
+    private boolean cardRowDate;
+
+    public SensitiveDataDetectionService withCardRowDate(boolean on) {
+        this.cardRowDate = on;
+        return this;
+    }
+
     public SensitiveDataDetectionService withDateOfBirthPlace(boolean on) {
         this.dateOfBirthPlace = on;
         VisionFindings.dateOfBirthPlace(on);
@@ -1273,6 +1281,11 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                     com.securedoc.platform.application.detection.ownlabel.PageWords.fromPageText(page),
                     com.securedoc.platform.application.detection.ownlabel.ValuePlace.ofText(offsets[0], offsets[1]))) {
                 plausibility = SensitiveCandidatePlausibilityPolicy.Evaluation.reject("DATE_ROLE");
+            }
+            // W10 cause 3: a date the AI alone calls a date of birth, on a card row and nowhere under a birth label.
+            if (cardRowDate && plausibility.plausible() && type == EntityType.DATE_OF_BIRTH
+                    && CardRowDates.cardRowDate(page.text(), matchedText)) {
+                plausibility = SensitiveCandidatePlausibilityPolicy.Evaluation.reject("CARD_ROW_DATE");
             }
             // Task 0325 (b): the same date printed elsewhere under a label of something else is no date of birth here.
             // A proposal the page holds more than once with no context to tell the copies apart is judged at each.
