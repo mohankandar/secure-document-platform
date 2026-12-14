@@ -1,8 +1,8 @@
 # PR #81 (14 Dec, design chat 00:00 (b)): one Maven cache for every CI job, so a fresh runner asks Maven Central for
 # little. Central answers GitHub's runners with 429 at busy times, and a release asked for then can fail a whole job.
 #
-# mode: restore, at the start of a job: the newest cache for these poms, else the newest of any poms, else (first run)
-# the cache setup-java's own `cache: maven` left.
+# mode: restore, at the start of a job: the newest cache for these poms, else the newest of any poms. (setup-java's own
+# caches can't seed it: actions/cache restores only entries saved with the same paths, and theirs differ.)
 # mode: save, at the end of a job (if: ${{ !cancelled() }}): only when the job added files, under a key of its own, so
 # the jobs' downloads add up from run to run. Maven's "missing" markers are dropped first, so an answer Central gave
 # under its 429s (kept as "not found") is never cached.
@@ -23,7 +23,6 @@ runs:
         restore-keys: |
           m2-${{ runner.os }}-${{ hashFiles('**/pom.xml') }}-
           m2-${{ runner.os }}-
-          setup-java-${{ runner.os }}-
     - if: inputs.mode == 'restore'
       shell: bash
       run: |
