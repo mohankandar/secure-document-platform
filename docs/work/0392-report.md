@@ -33,3 +33,8 @@
 **Map.** `01-detection/03-orchestration.md` 7d (0392 sub-item). REGISTER LV-332. `queue/docs/trial-switches.md`: the 0313 (a) row gets this bar.
 
 No other product's name or behaviour in code.
+
+**Widened (design chat 14 Dec 00:00 (2)): round 000103's 9 + 9 look-alike wrong covers.** The replay is fixed (a hold's box from its merge line; a text page's words from its text layer) and re-run over the 6 rounds: 19 look-alike holds, **19 let go, the 1 true SSN hold stays**.
+- 17 of the 18 are OTHER_LABEL_CLAIMS holds, let go by 0313 (a) with this package's phrase. No new code.
+- 1 (ts1w-50's maintenance-fee statement) is STRONG_SHAPE_NO_LABEL: "Statement reference" ends the line above the value. It needs 0387 part 2's wrapped-label rule to name another kind's label. Proposed as commit 3 once 0387 is merged.
+- Details: `queue/docs/0392-poc/result.md`.
