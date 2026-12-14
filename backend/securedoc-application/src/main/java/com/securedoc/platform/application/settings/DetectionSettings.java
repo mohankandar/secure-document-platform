@@ -215,6 +215,15 @@ public final class DetectionSettings {
     public static final String BEFORE_REVIEW_READING_VALUE =
             "${" + BEFORE_REVIEW_READING + ":" + BEFORE_REVIEW_READING_DEFAULT + "}";
 
+    /**
+     * Owner guardrail 14 Dec 15:52 (partial-page hold): after review, the final check reads every picture page again
+     * before the finished file is kept, the pages a person finished included; the before-review reuse is not used.
+     */
+    public static final String FINAL_CHECK_EVERY_PAGE = "securedoc.redaction.final-check-every-page.enabled";
+    public static final String FINAL_CHECK_EVERY_PAGE_DEFAULT = "false";
+    public static final String FINAL_CHECK_EVERY_PAGE_VALUE =
+            "${" + FINAL_CHECK_EVERY_PAGE + ":" + FINAL_CHECK_EVERY_PAGE_DEFAULT + "}";
+
     /** Task 0328: a turned copy of a covered value is covered too. */
     public static final String TURNED_LINE_COPIES = "securedoc.redaction.turned-line-copies.enabled";
     public static final String TURNED_LINE_COPIES_DEFAULT = "false";

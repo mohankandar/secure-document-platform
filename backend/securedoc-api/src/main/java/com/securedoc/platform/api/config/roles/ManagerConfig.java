@@ -83,6 +83,10 @@ public class ManagerConfig {
                     com.securedoc.platform.application.settings.DetectionSettings.BEFORE_REVIEW_READING_VALUE) boolean beforeReviewReading,
             org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.port.out.BeforeReviewReadings>
                     beforeReviewReadings,
+            // Owner guardrail 14 Dec 15:52: after review, every picture page is read again before keeping (default off).
+            @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.settings.DetectionSettings.FINAL_CHECK_EVERY_PAGE_VALUE)
+            boolean finalCheckEveryPage,
             // Task 0327b: the same setting and default as detection's (MrzCheckSetting); was its own copy, default off.
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.detection.ownlabel.MrzCheckSetting.VALUE) boolean mrzCheck,
@@ -148,6 +152,8 @@ public class ManagerConfig {
                         .withOtherLabelBeatsShape(otherLabelBeatsShape)
                         .withPageBeforeFromOriginal(spentLabel)
                         .withNamedKindRelease(ssnNamedKindQuote)
+                        // Owner guardrail 14 Dec 15:52: the pages a person finished are read again before keeping.
+                        .withEveryPage(finalCheckEveryPage)
                         .withVisionOffForTests(finalCheckVisionOff)
                         // Task 0379 (stopgap until 0376): an ID page whose barcode still decodes is held.
                         .withIdPages((tenant, document) -> findingRepository
@@ -174,6 +180,8 @@ public class ManagerConfig {
                 .withEvidenceRecord(evidenceRecord)
                 // Task 0316 (LV-077): one Review stop; pages read clean before review and unchanged are not read again.
                 .withBeforeReviewReadings(beforeReviewReading ? beforeReviewReadings.getIfAvailable() : null)
+                // Owner guardrail 14 Dec 15:52: and with it on, the pages read clean before review are read again too.
+                .withFinalCheckEveryPage(finalCheckEveryPage)
                 // Task 0323: a cover in a confirmed machine-readable zone carries the zone's known lines (zone check on).
                 .withMrzZone(mrzCheck, mrzOcrTolerant)
                 .withZoneRowGuard(zoneRowGuard)
