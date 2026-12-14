@@ -189,6 +189,11 @@ const SETS = {
   // shipping label's barcode to keep.
   dob1: { folder: 'watched-drops-dob1', prefix: /^$/, expected: '../queue/test-sets/watched-drops-dob1-expected.json', format: 'v6',
     kindsOn: [] },
+  // 0382 (design chat 13 Dec 20:04, card spec LV-ARCH-003 v1.1): made-up card pages (never-again/pages/card_pages.py):
+  // a labelled card failing Luhn by one digit, one with an unknown prefix, one split by a stray mark (to cover) and a
+  // Luhn-passing reference number with an unknown prefix (to keep).
+  card1: { folder: 'watched-drops-card1', prefix: /^$/, expected: '../queue/test-sets/watched-drops-card1-expected.json', format: 'v6',
+    kindsOn: [] },
   fs1w: { folder: 'watched-drops-fs1w', prefix: /^$/, expected: '../queue/test-sets/watched-drops-fs1w-expected.json', format: 'v6',
     kindsOn: ['BANK_ROUTING_NUMBER', 'BANK_ACCOUNT_NUMBER', 'DRIVERS_LICENSE_NUMBER', 'PASSPORT_NUMBER', 'EIN', 'CREDIT_SCORE',
       'NATIONAL_ID_NUMBER'] },

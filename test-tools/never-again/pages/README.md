@@ -18,3 +18,9 @@ repository, and prints names and counts only.
   - owner-run scores the set as `--set dob1`; its key is `queue/test-sets/watched-drops-dob1-expected.json`.
   - The four values to cover are cases NA-0039 to NA-0042 (expect HELD).
   - Probe on 13 Dec: OCR words place every readable value and every value to keep; they don't place the smudged date.
+- `card_pages.py` (A 20:05 for 0382; card spec LV-ARCH-003 v1.1): `watched-drops-card1`, two made-up cases, four
+  pages. To cover: a labelled card failing the Luhn check by one digit, a labelled card with an unknown prefix, and a
+  labelled card split by a stray mark. To keep: a "Ref" number that passes Luhn, with an unknown prefix.
+  - The three cards to cover are NA-0043 to NA-0045. owner-run scores the set as `--set card1`.
+  - It reuses `dob_pages.py`'s page drawing (`field(..., shown=)` prints a value with a stray mark).
+  - Probe on 13 Dec: OCR words place every value.

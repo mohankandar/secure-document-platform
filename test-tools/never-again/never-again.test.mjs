@@ -85,3 +85,12 @@ test('B18 (design chat 19:41): NA-0039 to NA-0042, made-up partial and smudged b
     assert.equal(c.expect, 'HELD');
   }
 });
+
+test('0382 (A 20:05): NA-0043 to NA-0045, made-up labelled card numbers the Luhn or prefix check would reject, all held', () => {
+  const cases = loadCases(join(here, 'cases')).filter((x) => ['NA-0043', 'NA-0044', 'NA-0045'].includes(x.id));
+  assert.equal(cases.length, 3);
+  for (const c of cases) {
+    assert.match(c.page.pdf, /^watched-drops-card1\/card1-0[12]-timeshare-[a-z-]+\/\d+-0[12]-[a-z-]+\.pdf$/);
+    assert.equal(c.expect, 'HELD');
+  }
+});

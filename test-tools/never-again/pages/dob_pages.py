@@ -76,13 +76,14 @@ class Page:
         self._add(kind, value, box, label, None, keep)
         self.y += 60
 
-    def field(self, label, value, kind, keep=False, smudge=False):
-        """A label with its value below it; smudge: the value is blurred and struck like a bad fax (no one reads it)."""
+    def field(self, label, value, kind, keep=False, smudge=False, shown=None):
+        """A label with its value below it; smudge: the value is blurred and struck like a bad fax (no one reads it);
+        shown: what is printed when it differs from the key's value (a stray mark inside the number)."""
         lf, vf = F(SANS, 30), F(MONO, 38)
         self.d.text((150, self.y), label, font=lf, fill=0)
         lb = self.d.textbbox((150, self.y), label, font=lf)
-        self.d.text((150, self.y + 45), value, font=vf, fill=0)
-        vb = self.d.textbbox((150, self.y + 45), value, font=vf)
+        self.d.text((150, self.y + 45), shown or value, font=vf, fill=0)
+        vb = self.d.textbbox((150, self.y + 45), shown or value, font=vf)
         if smudge:
             region = (vb[0] - 6, vb[1] - 6, vb[2] + 6, vb[3] + 6)
             part = self.im.crop(region).filter(ImageFilter.GaussianBlur(7))
