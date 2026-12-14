@@ -32,13 +32,17 @@ With it on:
 
 ## Proof
 
-- `FinalCheckEveryPageTest` (application, 6, made-up values, one picture page):
+- `FinalCheckEveryPageTest` (application, 8, made-up values, one picture page):
   - off, a page a person finished is not read again (as before);
   - on, it is read again by OCR and a value left there goes to a person, named in `leftOnCheckedPages`;
   - on, the check before review is unchanged;
   - on, a cleared unreadable page that the check cannot read either does not come back;
   - the control: the same answer on a page a person finished without clearing a page check comes back as a page check;
-  - on, a value the check reads on the cleared page still goes to a person.
+  - on, a value the check reads on the cleared page still goes to a person;
+  - A's look 16:34: on, a value a person kept visible (dismissed with its box) is not held again when the re-read box
+    drifts a little (still sharing at least 0.3 of the smaller box, `SecondCheck.keptByAPerson`); the control, a kept
+    value at another place of the page, does not let the one read here go.
+- Rerun after A's test: `mvn -o -B -q -T1 -Pdev-build -pl securedoc-application -am test -Dtest=FinalCheckEveryPageTest -Dsurefire.failIfNoSpecifiedTests=false`: 8, 0 failures.
 - `Task0316OneReviewStopTest.withEveryPageOnTheCleanPageIsReadAgainEvenWithItsReadingKept` (API): the clean page's
   reading is kept before review, yet with the switch on it is read again after review, and what it finds goes to a
   person: nothing is kept unchecked.

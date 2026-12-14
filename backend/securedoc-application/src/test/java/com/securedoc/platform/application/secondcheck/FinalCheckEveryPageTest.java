@@ -113,6 +113,37 @@ class FinalCheckEveryPageTest {
         assertEquals(Set.of(1), result.leftOnCheckedPages());
     }
 
+    // ------------------------------------------------- A's look 16:34: a value a person kept visible, its box drifted
+
+    @Test
+    void aValueAPersonKeptVisibleIsNotHeldAgainWhenTheReReadBoxDriftsALittle() {
+        // The person dismissed (kept visible) the value with the review's box; the re-read finds it a little to the
+        // right and lower, still sharing well over 0.3 of the smaller box: the person's word stands.
+        BoundingBox reviewBox = BoundingBox.of(0.640, 0.276, 0.096, 0.014);
+        FinalPatternCheck.Result result = check(true, FinalPatternCheck.Moment.BEFORE_KEEPING,
+                List.of(keptVisible(reviewBox)), valueLeft());
+        assertTrue(readBy.contains("ocr"), "the page is read again: " + readBy);
+        assertTrue(result.pagesToCheck().isEmpty(), "the kept value does not go back to the person");
+    }
+
+    @Test
+    void aValueOfTheSameKindElsewhereOnThatPageStillGoesToAPerson() {
+        // The control: the person kept a value at another place of the page; the value read here is not theirs.
+        BoundingBox elsewhere = BoundingBox.of(0.100, 0.700, 0.096, 0.014);
+        FinalPatternCheck.Result result = check(true, FinalPatternCheck.Moment.BEFORE_KEEPING,
+                List.of(keptVisible(elsewhere)), valueLeft());
+        assertEquals(1, result.pagesToCheck().size(), "held for a person");
+    }
+
+    /** A bank account a person kept visible on page 1 (dismissed, with its box). */
+    private static Finding keptVisible(BoundingBox box) {
+        Finding f = Finding.create(TenantId.generate(), DocumentId.generate(), EntityType.BANK_ACCOUNT_NUMBER,
+                FindingLocation.withBounds(1, 0, 0, box), Confidence.of(0.9),
+                new DetectorSource("vision", "v1"), FindingOrigin.of(DetectionPath.PAGE_CHECK, List.of()));
+        f.dismiss(ActorId.of(UUID.randomUUID()), "kept visible");
+        return f;
+    }
+
     // ------------------------------------------------------------------------------------------------- wiring
 
     private static VisionModelPort valueLeft() {
