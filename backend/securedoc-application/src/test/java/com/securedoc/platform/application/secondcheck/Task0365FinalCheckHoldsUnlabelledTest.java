@@ -94,6 +94,24 @@ class Task0365FinalCheckHoldsUnlabelledTest {
     }
 
     @Test
+    void aLoneNumberWithNoLabelWordsOnABankPageIsNoHold() {
+        // 0386 q6 (BANK-ADR-003): no Review from unlabelled numeric evidence. A statement's number with nothing before it
+        // on its row and no check on the page is let go, as before 0365.
+        PageText page = new Page().word("Monthly", 0.60, 0.10, 0.9).word("checking", 0.67, 0.10, 0.9)
+                .word("summary", 0.76, 0.10, 0.9).word("40817263519", 0.32, 0.505, 0.9).build();
+        List<SecondCheck.Seen> seen = read(page, List.of(), account());
+        assertTrue(seen.isEmpty(), seen.toString());
+    }
+
+    @Test
+    void theSameLoneNumberOnAVoidedCheckIsHeld() {
+        // NA-0034's page: a voided check; the account number's check line broken by OCR, no label words before it.
+        List<SecondCheck.Seen> seen = read(checkWith("40817263519||'"), List.of(), account());
+        assertEquals(1, seen.size(), seen.toString());
+        assertEquals("LABEL_NOT_RECOGNISED", seen.get(0).reason());
+    }
+
+    @Test
     void anItinShapedNumberIsNoHoldAsAnotherKind() {
         // Lambda 233456 (v6d bank application, ITIN off): nine digits starting with 9 proposed as a licence.
         PageText page = new Page().word("Feld", 0.10, 0.505, 0.9).word("A:", 0.145, 0.505, 0.9)

@@ -38,6 +38,16 @@ The debug trace shows the words in the box were the number with OCR's stray mark
 - v6e's passport MRZ number as a licence was on the round-18 laptop too, with no 0365 (the v6e-06/0366 class): not 0365's.
 - `mvn -o -q -Pdev-build -pl securedoc-application -am test`: domain 238, application 1361, 0 failures.
 
+
+**Narrowed again: option (a) (0386 q6; design chat 20:58; owner's bank spec BANK-ADR-003).**
+- Before this, 0365 held any final-check vision proposal of a valid shape with no known label, even with no label words at all (an account: any 5-17 digits on a page with bank words; ID kinds anywhere). The spec allows no Review from unlabelled numeric evidence.
+- Now (`VisionFindings.holdsUnrecognised(type, box, page, labelWords)`), a number is held only with label-like words before it on its row, or a check on the page ("VOID", "pay to the order", "check no.", "cheque", MICR symbols). A date of birth stays held (0168).
+- Tests:
+  - `aLoneNumberWithNoLabelWordsOnABankPageIsNoHold` fails without it (checked by turning the condition off);
+  - `theSameLoneNumberOnAVoidedCheckIsHeld` is NA-0034's page with no label words.
+- `mvn -o -q -Pdev-build -pl securedoc-application -am test`: domain 238, application 1363, 0 failures.
+- `mvn -o -q -Pdev-build -pl securedoc-api -am test "-Dtest=<the 17 API test classes that use SecondCheck, FinalPatternCheck, decideModelBox or VisionFindings>"`: 200 tests, 0 failures.
+
 **Map.** `01-detection/04-ocr-vision.md`, the final-check sentence of item "The rule decides each box".
 
 No other product's name or behaviour in code.

@@ -310,7 +310,7 @@ public final class VisionFindings {
         BoundingBox wide = widened(box);
         Decision decision = decide(type, wide, page, checkLine, today, OwnLabelRule.LastFour.finalCheck(maskSsnLastFour));
         if (decision != null && ReasonCode.LABEL_NOT_RECOGNISED.name().equals(decision.reason())
-                && !holdsUnrecognised(type, wide, page)) {
+                && !holdsUnrecognised(type, wide, page, decision.labelWords())) {
             return null;
         }
         return decision;
@@ -325,6 +325,26 @@ public final class VisionFindings {
     static boolean holdsUnrecognised(EntityType type, BoundingBox box, PageText page) {
         String words = page == null ? "" : OcrLabelBinding.textIn(page, box).text();
         return type == EntityType.ITIN || !OwnLabelRule.itinValue(words == null ? "" : words.strip());
+    }
+
+    /**
+     * Task 0386 q6 (BANK-ADR-003: no Review from unlabelled numeric evidence): a number is held only with some evidence
+     * beyond its shape: label-like words before it on its row ({@code labelWords}: they end like a label, 0168) or a
+     * check on the page (NA-0034: a voided check's account number, its check line broken by OCR's stray marks). A lone
+     * number proposed by the model is let go, as before 0365. A date of birth stays held (0168's ID card).
+     */
+    static boolean holdsUnrecognised(EntityType type, BoundingBox box, PageText page, String labelWords) {
+        if (!holdsUnrecognised(type, box, page)) return false;
+        if (type == EntityType.DATE_OF_BIRTH) return true;
+        return (labelWords != null && !labelWords.isBlank()) || (page != null && checkOnPage(page.text()));
+    }
+
+    /** A check on the page: "VOID", "pay to the order of", MICR symbols, or a check's number caption. */
+    private static final java.util.regex.Pattern CHECK_WORDS = java.util.regex.Pattern.compile(
+            "(?i)(?<![a-z])(?:void|pay\\s+to\\s+the\\s+order|check\\s+(?:no|number|#)|cheque)(?![a-z])|[\\u2446-\\u2449]");
+
+    static boolean checkOnPage(String text) {
+        return text != null && CHECK_WORDS.matcher(text).find();
     }
 
     /**
