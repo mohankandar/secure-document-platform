@@ -102,6 +102,8 @@ public class OperationsLogLines {
                 + " sameValue=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.SAME_VALUE, com.securedoc.platform.application.settings.DetectionSettings.SAME_VALUE_DEFAULT))
                 // Task 0378: a partial date under its own date-of-birth label is covered (default off).
                 + " partialDateOfBirth=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.PARTIAL_DATE_OF_BIRTH, com.securedoc.platform.application.settings.DetectionSettings.PARTIAL_DATE_OF_BIRTH_DEFAULT))
+                // Task 0377: an unreadable date of birth under its clear label is covered at its box (default off).
+                + " unreadableDateOfBirth=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.UNREADABLE_DATE_OF_BIRTH, com.securedoc.platform.application.settings.DetectionSettings.UNREADABLE_DATE_OF_BIRTH_DEFAULT))
                 // Task 0291: the machine-readable zone check (default on since task 0327).
                 + " mrzCheck=" + onOff(environment.getProperty(com.securedoc.platform.application.detection.ownlabel.MrzCheckSetting.KEY,
                         com.securedoc.platform.application.detection.ownlabel.MrzCheckSetting.DEFAULT))

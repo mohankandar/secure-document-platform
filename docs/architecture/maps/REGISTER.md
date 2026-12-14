@@ -3369,3 +3369,13 @@ Every suspect id from the maps and every review id is either in an entry above o
 - Cause: the date-of-birth shape needs a whole calendar date; the reader proposes whole dates only.
 - Fix: behind `securedoc.detection.partial-date-of-birth.enabled`, a partial date under its own date-of-birth label is covered as read (`OwnLabelRule.partialDateUnderItsLabel`), and the reader proposes such runs.
 - Proof: report 0378 (`Task0378PartialDateOfBirthTest`).
+
+### LV-330
+
+**A date of birth under a clear label that OCR could not read, boxed at its own words or ink, always went to a person (spec DOB-ADR-003)**
+
+- Severity: low (Review cost, never a leak: the item is boxed and held). Status: FIXED behind a switch (0377), off; not for a round before Wednesday (design chat 21:25). Area: 01 detection (the OCR field guard).
+- Sources: A's PoC `queue/docs/0377-poc/result.md` (2 of 2 measured boxes hold the true value whole, 0 touch a must-not), the design chat 13 Dec 21:43 (pkg/DOB-1).
+- Cause: every field-guard item is placed for a person, whatever its place proves.
+- Fix: behind `securedoc.detection.unreadable-date-of-birth.enabled`, a date-of-birth item placed by `UNREADABLE_AFTER_LABEL` is covered at that box (`SensitiveDataDetectionService.unreadableDateOfBirthCovered`).
+- Proof: report 0377 (`Task0377UnreadableDateOfBirthTest`).

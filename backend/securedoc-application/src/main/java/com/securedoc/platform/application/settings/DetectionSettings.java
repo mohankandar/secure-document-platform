@@ -15,6 +15,12 @@ public final class DetectionSettings {
     public static final String SAME_VALUE_DEFAULT = "false";
     public static final String SAME_VALUE_VALUE = "${" + SAME_VALUE + ":" + SAME_VALUE_DEFAULT + "}";
 
+    /** Task 0377: a date of birth OCR could not read under its clear label, boxed at its words or ink, is covered. */
+    public static final String UNREADABLE_DATE_OF_BIRTH = "securedoc.detection.unreadable-date-of-birth.enabled";
+    public static final String UNREADABLE_DATE_OF_BIRTH_DEFAULT = "false";
+    public static final String UNREADABLE_DATE_OF_BIRTH_VALUE =
+            "${" + UNREADABLE_DATE_OF_BIRTH + ":" + UNREADABLE_DATE_OF_BIRTH_DEFAULT + "}";
+
     /** Task 0378: a partial date ("May 1985", "XX/XX/1985", a year) under its own date-of-birth label is covered. */
     public static final String PARTIAL_DATE_OF_BIRTH = "securedoc.detection.partial-date-of-birth.enabled";
     public static final String PARTIAL_DATE_OF_BIRTH_DEFAULT = "false";

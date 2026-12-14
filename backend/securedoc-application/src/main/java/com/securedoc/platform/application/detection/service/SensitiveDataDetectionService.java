@@ -1632,10 +1632,38 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                     Confidence.of(signal.confidence()),
                     new DetectorSource("ocr-sensitive-field-guard", "1.4.0;unresolved-field"),
                     FindingOrigin.of(DetectionPath.TEXT, List.of()));
-            finding.applyPlacement(placed.placement());
+            finding.applyPlacement(unreadableDateOfBirthCovered(unreadableDateOfBirth, signal.entityType(), placed));
+            if (finding.placement().reason() == null) {
+                log.info("OCR_FIELD_COVERED type={} page={} reason={}", signal.entityType(), signal.pageNumber(),
+                        com.securedoc.platform.domain.finding.FindingPlacement.UNREADABLE_AFTER_LABEL);
+            }
             findings.add(finding);
         }
         return findings;
+    }
+
+    /**
+     * Task 0377 ({@code securedoc.detection.unreadable-date-of-birth.enabled}, default off; spec DOB-ADR-003; PoC
+     * {@code queue/docs/0377-poc}): a date of birth under its clear label that OCR could not read, boxed at the value's own
+     * words or at the ink of the field ({@code UNREADABLE_AFTER_LABEL}), is covered at that box without a person. The
+     * guessed field area ({@code LABEL_WITHOUT_VALUE}) and a field with no place stay with a person; other kinds as before.
+     */
+    static com.securedoc.platform.domain.finding.FindingPlacement unreadableDateOfBirthCovered(
+            boolean on, EntityType type, FindingPlacements.Placed placed) {
+        com.securedoc.platform.domain.finding.FindingPlacement p = placed.placement();
+        if (!on || type != EntityType.DATE_OF_BIRTH || !placed.location().hasBoundingBox()
+                || !com.securedoc.platform.domain.finding.FindingPlacement.UNREADABLE_AFTER_LABEL.equals(p.reason())) {
+            return p;
+        }
+        return com.securedoc.platform.domain.finding.FindingPlacement.automatic(p.reader(), p.method(), p.how());
+    }
+
+    /** Task 0377: see {@link #unreadableDateOfBirthCovered}. */
+    private boolean unreadableDateOfBirth;
+
+    public SensitiveDataDetectionService withUnreadableDateOfBirth(boolean on) {
+        this.unreadableDateOfBirth = on;
+        return this;
     }
 
     /** {@code droppedByRule}: task 0163, AI values the own-label rule dropped (neither own label nor valid shape). */
