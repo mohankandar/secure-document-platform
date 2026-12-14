@@ -76,6 +76,26 @@ public class TesseractTurnedLines implements TurnedLinesPort {
         return out;
     }
 
+    /**
+     * Task 0358: the turned lines of one page (1-based) of a document already open, read as {@link #turnedLines} reads
+     * them; empty when the page has none or cannot be read. Never throws.
+     */
+    public List<List<Word>> turnedLines(org.apache.pdfbox.pdmodel.PDDocument document, int page) {
+        if (document == null || page < 1 || page > document.getNumberOfPages()) return List.of();
+        Path dir = null;
+        try {
+            dir = Files.createTempDirectory("lexavault-turned-lines-");
+            PDFRenderer renderer = new PDFRenderer(document);
+            renderer.setAnnotationsFilter(PdfOutputCleaner::drawnIntoThePage);
+            return read(renderer, page, dir);
+        } catch (Exception e) {
+            log.warn("TURNED_LINES_PAGE_NOT_READ page={} type={}", page, e.getClass().getSimpleName());
+            return List.of();
+        } finally {
+            deleteQuietly(dir);
+        }
+    }
+
     private List<List<Word>> read(PDFRenderer renderer, int page, Path dir) throws Exception {
         BufferedImage image = renderer.renderImageWithDPI(page - 1, PdfBoxBurnFlatRedactionAdapter.RENDER_DPI);
         int w = image.getWidth() * PdfBoxBurnFlatRedactionAdapter.OCR_UPSCALE;

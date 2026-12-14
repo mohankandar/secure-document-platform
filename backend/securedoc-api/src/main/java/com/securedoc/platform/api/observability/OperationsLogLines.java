@@ -130,6 +130,8 @@ public class OperationsLogLines {
                 + " wrappedLabel=" + onOff(environment.getProperty(
                         com.securedoc.platform.application.settings.DetectionSettings.WRAPPED_LABEL,
                         com.securedoc.platform.application.settings.DetectionSettings.WRAPPED_LABEL_DEFAULT))
+                // Task 0358: each page's turned lines are read and added after its text (default off).
+                + " sidewaysText=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.SIDEWAYS_TEXT, com.securedoc.platform.application.settings.DetectionSettings.SIDEWAYS_TEXT_DEFAULT))
                 // Task 0317: the rules read their kind facts from the kinds list; the list's version. Task 0334: on by default.
                 + " kindsList=" + onOff(environment.getProperty(com.securedoc.platform.domain.kinds.KindsList.SWITCH,
                         com.securedoc.platform.domain.kinds.KindsList.ON_UNLESS_SET))

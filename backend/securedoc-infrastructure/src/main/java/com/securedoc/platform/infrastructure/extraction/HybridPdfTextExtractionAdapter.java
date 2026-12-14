@@ -46,6 +46,8 @@ public class HybridPdfTextExtractionAdapter implements TextExtractionPort {
     private final PdfBoxTextExtractionAdapter nativeExtractor;
     private final OcrPort ocrPort;
     private final TesseractOcrProperties properties;
+    /** Task 0358: made when the sideways-text trial first reads a page. */
+    private volatile com.securedoc.platform.infrastructure.redaction.TesseractTurnedLines turnedLines;
 
     public HybridPdfTextExtractionAdapter(PdfBoxTextExtractionAdapter nativeExtractor,
                                           OcrPort ocrPort,
@@ -53,6 +55,16 @@ public class HybridPdfTextExtractionAdapter implements TextExtractionPort {
         this.nativeExtractor = Objects.requireNonNull(nativeExtractor);
         this.ocrPort = Objects.requireNonNull(ocrPort);
         this.properties = Objects.requireNonNull(properties);
+    }
+
+    /**
+     * Task 0358: the sideways-text trial ({@code securedoc.detection.sideways-text.enabled}, off by default), set where
+     * pages are read, so the extraction step and Find's re-reading of page places read the same text.
+     */
+    @org.springframework.beans.factory.annotation.Autowired
+    public void sidewaysText(@org.springframework.beans.factory.annotation.Value(
+            com.securedoc.platform.application.settings.DetectionSettings.SIDEWAYS_TEXT_VALUE) boolean enabled) {
+        SidewaysText.enabled(enabled);
     }
 
     @Override
@@ -178,7 +190,8 @@ public class HybridPdfTextExtractionAdapter implements TextExtractionPort {
                 if (!byOcr && !sendersScan && hasMeaningfulNativeText(nativePage)
                         && !shouldOcrSparseNativePage(renderer, index, nativePage)) {
                     // Task 0053: with the form fields; whether the page needs OCR was decided by its own text.
-                    PageText withFields = PdfFormFieldText.with(document, document.getPage(index), nativePage);
+                    PageText withFields = sideways(document, pageNumber,
+                            PdfFormFieldText.with(document, document.getPage(index), nativePage), byOcr || ourLayer);
                     normalizedPages.add(withFields);
                     totalChars += withFields.text().length();
                     if (DebugTrace.on()) traceTextPage(renderer, index, withFields);
@@ -202,6 +215,7 @@ public class HybridPdfTextExtractionAdapter implements TextExtractionPort {
                 PageText withFields = byOcr ? ocrPage.page() : PdfFormFieldText.with(document, document.getPage(index),
                         sendersScan ? HiddenNativeText.onlyWhereOcrReadNothing(ocrPage.page(), nativePage)
                                 : HiddenNativeText.with(ocrPage.page(), nativePage));
+                withFields = sideways(document, pageNumber, withFields, byOcr || ourLayer);
                 normalizedPages.add(withFields);
                 totalChars += withFields.text().length();
                 usedOcr = true;
@@ -217,6 +231,30 @@ public class HybridPdfTextExtractionAdapter implements TextExtractionPort {
         } catch (IOException e) {
             throw new UncheckedIOException("Failed to normalize PDF text", e);
         }
+    }
+
+    /**
+     * Task 0358 (trial, off by default): the page with its turned lines (a note printed sideways in a margin) added after
+     * its text ({@link SidewaysText}). Never for the final check's own readings ({@code checkReading}: our finished
+     * file, or the second reading by OCR). A page whose turned lines cannot be read keeps its text as it was.
+     */
+    private PageText sideways(PDDocument document, int pageNumber, PageText page, boolean checkReading) {
+        if (!SidewaysText.on() || checkReading) return page;
+        long started = System.nanoTime();
+        java.util.List<java.util.List<com.securedoc.platform.application.port.out.TurnedLinesPort.Word>> lines =
+                turnedLines().turnedLines(document, pageNumber);
+        PageText with = SidewaysText.with(page, lines);
+        org.slf4j.LoggerFactory.getLogger(HybridPdfTextExtractionAdapter.class).info(
+                "SIDEWAYS_READ page={} lines={} added={} durationMs={}", pageNumber, lines.size(),
+                SidewaysText.added(page, with), (System.nanoTime() - started) / 1_000_000);
+        return with;
+    }
+
+    private com.securedoc.platform.infrastructure.redaction.TesseractTurnedLines turnedLines() {
+        if (turnedLines == null) {
+            turnedLines = new com.securedoc.platform.infrastructure.redaction.TesseractTurnedLines(properties);
+        }
+        return turnedLines;
     }
 
     /** Task 0181: a page read from its own text, in the debug trace: its picture and its words. */

@@ -63,6 +63,14 @@ public final class DetectionSettings {
     public static final String CHECKSUM_RUN_DEFAULT = "false";
     public static final String CHECKSUM_RUN_VALUE = "${" + CHECKSUM_RUN + ":" + CHECKSUM_RUN_DEFAULT + "}";
 
+    /**
+     * Task 0358 (trial): each page's turned lines (a note printed sideways in a margin) are read and added after its text,
+     * so Find reads them as any line.
+     */
+    public static final String SIDEWAYS_TEXT = "securedoc.detection.sideways-text.enabled";
+    public static final String SIDEWAYS_TEXT_DEFAULT = "false";
+    public static final String SIDEWAYS_TEXT_VALUE = "${" + SIDEWAYS_TEXT + ":" + SIDEWAYS_TEXT_DEFAULT + "}";
+
     /** Task 0318: every finding carries its evidence record. */
     public static final String EVIDENCE_RECORD = "securedoc.detection.evidence-record.enabled";
     public static final String EVIDENCE_RECORD_DEFAULT = "false";

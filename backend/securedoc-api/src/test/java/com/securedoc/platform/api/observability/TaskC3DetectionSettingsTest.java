@@ -57,7 +57,8 @@ class TaskC3DetectionSettingsTest {
         // Task 0380: + securedoc.detection.near-card-copy.enabled.
         // Task 0382: + securedoc.detection.labelled-card-fails-luhn.enabled.
         // Owner 14 Dec: + securedoc.detection.id-pages-to-person.enabled.
-        assertEquals(23, settings.size(), settings.keySet().toString());
+        // Task 0358: + securedoc.detection.sideways-text.enabled.
+        assertEquals(24, settings.size(), settings.keySet().toString());
         Path backend = Path.of("").toAbsolutePath().getParent();
         List<String> found = new ArrayList<>();
         try (Stream<Path> files = Files.walk(backend)) {
@@ -87,6 +88,7 @@ class TaskC3DetectionSettingsTest {
         assertTrue(line.contains(" nearLabelAfter=off"), line);
         assertTrue(line.contains(" nearLabelBefore=off"), line);
         assertTrue(line.contains(" wrappedLabel=off"), line);
+        assertTrue(line.contains(" sidewaysText=off"), line);
         assertTrue(line.contains(" evidenceRecord=off"), line);
         assertTrue(line.contains(" contextLayer=off"), line);
         assertTrue(line.contains(" contextRegions=READER_LINES"), line);
