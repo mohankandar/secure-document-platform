@@ -8,6 +8,8 @@
 - The general fix exists: 0313 (a), switch `securedoc.detection.other-label-beats-shape.enabled` (off, never trialled). It recognises both labels already.
 - This commit adds "statement reference" (and "statement reference number") to the language pack's business identifiers (`en.properties`), for the same pattern on ts1w-02 and ts1w-33's maintenance-fee statements.
 - Data only, read only with the switch on. No code change.
+- **No switch of its own (C's review 22:54, design chat 22:57):** it rides on 0313 (a)'s `other-label-beats-shape`, the only reader of the business identifiers. Turning that switch off removes both 0313 (a) and this phrase; neither can be turned off alone.
+- **Dash guard (design chat 22:57 (3)): not built, question open.** All 14 look-alike holds in the replay are 3-2-4 dashed, because only a strong shape gets OTHER_LABEL_CLAIMS. Keeping every dashed run held would let go none of them. Options are with the design chat (QUEUE-A).
 
 **PoC** (`queue/docs/0392-poc/result.md`): every traced round on disk (6). Own-label SSN holds under another label:
 - 14 must-not look-alikes: all let go with the switch on and the phrase (12 without it).
