@@ -37,6 +37,11 @@ public final class DetectionSettings {
     public static final String CHECKSUM_RUN_DEFAULT = "false";
     public static final String CHECKSUM_RUN_VALUE = "${" + CHECKSUM_RUN + ":" + CHECKSUM_RUN_DEFAULT + "}";
 
+    /** Task 0356: a numeric date written with spaces ("19 10 1949", day or month first, four-digit year) is a date. */
+    public static final String SPACED_DATE = "securedoc.detection.spaced-date.enabled";
+    public static final String SPACED_DATE_DEFAULT = "false";
+    public static final String SPACED_DATE_VALUE = "${" + SPACED_DATE + ":" + SPACED_DATE_DEFAULT + "}";
+
     /** Task 0318: every finding carries its evidence record. */
     public static final String EVIDENCE_RECORD = "securedoc.detection.evidence-record.enabled";
     public static final String EVIDENCE_RECORD_DEFAULT = "false";

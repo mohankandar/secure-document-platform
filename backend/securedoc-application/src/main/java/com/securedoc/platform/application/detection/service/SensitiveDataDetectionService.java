@@ -259,6 +259,15 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return this;
     }
 
+    /**
+     * Task 0356 ({@code securedoc.detection.spaced-date.enabled}, default off): a numeric date written with spaces
+     * ("19 10 1949", as passports and ID cards print it) is a date to the own-label rule ({@code OwnLabelRule#date}).
+     */
+    public SensitiveDataDetectionService withSpacedDate(boolean on) {
+        com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.spacedDates(on);
+        return this;
+    }
+
     /** Task 0313 (b): the kinds a dated value is never. */
     static boolean datedKind(EntityType type) {
         return type == EntityType.DATE_OF_BIRTH || type == EntityType.DRIVERS_LICENSE_NUMBER;

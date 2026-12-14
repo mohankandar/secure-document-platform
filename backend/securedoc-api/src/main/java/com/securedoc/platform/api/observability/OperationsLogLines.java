@@ -112,6 +112,8 @@ public class OperationsLogLines {
                 + " checksumRun=" + onOff(environment.getProperty(
                         com.securedoc.platform.application.settings.DetectionSettings.CHECKSUM_RUN,
                         com.securedoc.platform.application.settings.DetectionSettings.CHECKSUM_RUN_DEFAULT))
+                // Task 0356: a numeric date written with spaces is a date (default off).
+                + " spacedDate=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.SPACED_DATE, com.securedoc.platform.application.settings.DetectionSettings.SPACED_DATE_DEFAULT))
                 // Task 0317: the rules read their kind facts from the kinds list; the list's version. Task 0334: on by default.
                 + " kindsList=" + onOff(environment.getProperty(com.securedoc.platform.domain.kinds.KindsList.SWITCH,
                         com.securedoc.platform.domain.kinds.KindsList.ON_UNLESS_SET))
