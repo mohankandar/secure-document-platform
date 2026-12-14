@@ -135,6 +135,28 @@ public final class FinalPatternCheck {
         return this;
     }
 
+    /**
+     * Owner guardrail 14 Dec 15:52 (partial-page hold; design chat 15:59): before the finished file is kept, every
+     * picture page is read again, the pages a person finished (task 0119) and a page whose page check a person cleared
+     * included ({@code securedoc.redaction.final-check-every-page.enabled}, default off). A person's word stands: what
+     * they dismissed or kept, the kinds they let stand on a page check, and, on a page whose page check they cleared,
+     * this check's own "could not read" (UNREAD), as task 0225 does for a "not placed" page, so the page never comes back
+     * for that alone. Anything else read there goes to a person, and the page is named as left on a checked page.
+     * Before review ({@link Moment#BEFORE_REVIEW}) nothing changes.
+     */
+    private boolean everyPage;
+
+    public FinalPatternCheck withEveryPage(boolean on) {
+        this.everyPage = on;
+        return this;
+    }
+
+    /** The page has a page check (no box) a person cleared: detection's, the second check's or this check's own. */
+    private static boolean clearedPageCheck(List<Finding> dismissed, int page) {
+        return dismissed.stream().anyMatch(f -> f.entityType() == EntityType.UNREAD_PAGE
+                && f.location().pageNumber() == page && !f.location().hasBoundingBox());
+    }
+
     private Set<String> ownValuesOf(TenantId tenantId, DocumentId documentId) {
         if (ownValues == null) return Set.of();
         try {
@@ -399,13 +421,15 @@ public final class FinalPatternCheck {
         // (a) Every page's stored text.
         List<Held> found = new ArrayList<>(search(stored, policy, targets, dismissed, kept, own, Reader.RULES));
 
-        // (b) Picture pages no person looked at: OCR again, and the vision model where it reads them.
+        // (b) Picture pages no person looked at: OCR again, and the vision model where it reads them. Owner guardrail
+        // 14 Dec 15:52 (switch on): before keeping, the pages a person looked at too.
+        boolean personPagesToo = everyPage && moment == Moment.BEFORE_KEEPING;
         Set<Integer> pictures = picturePages(tenantId, documentId);
         Set<Integer> reread = new java.util.TreeSet<>();
         if (policy.finalCheckReread()) {
             for (TextExtractionPort.PageText page : stored) {
                 boolean picture = pictures.contains(page.pageNumber()) || page.text().strip().length() < LITTLE_TEXT;
-                if (picture && !seenByAPerson.contains(page.pageNumber())) reread.add(page.pageNumber());
+                if (picture && (personPagesToo || !seenByAPerson.contains(page.pageNumber()))) reread.add(page.pageNumber());
             }
         }
         int visionPages = 0;
@@ -480,6 +504,9 @@ public final class FinalPatternCheck {
             if (dismissed.stream().anyMatch(f -> f.location().pageNumber() == page && NotPlacedPageCheck.is(f))) {
                 letStand.add(SecondCheck.UNREAD_CODE);
             }
+            // Owner guardrail 14 Dec 15:52: a page whose page check a person cleared, read again before keeping, does
+            // not come back only because this check could not read it either (the person read it); its values still do.
+            if (personPagesToo && clearedPageCheck(dismissed, page)) letStand.add(SecondCheck.UNREAD_CODE);
             List<Held> left = new ArrayList<>(values.stream().filter(h -> !letStand.contains(h.code())).toList());
             if (moment == Moment.BEFORE_REVIEW) {
                 // A value a waiting finding has no place for yet is shown with that finding already; one at the place

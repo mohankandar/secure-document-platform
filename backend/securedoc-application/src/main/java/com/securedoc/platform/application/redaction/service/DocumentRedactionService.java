@@ -295,6 +295,19 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
     private boolean samePageCopies;
 
     /**
+     * Owner guardrail 14 Dec 15:52 (partial-page hold; design chat 15:59): after review, the final check reads every
+     * page of the document before it is kept ({@code securedoc.redaction.final-check-every-page.enabled}, default off).
+     * The pages read clean before review (task 0316) are then not taken as read; the final check itself reads the pages
+     * a person finished again ({@link com.securedoc.platform.application.secondcheck.FinalPatternCheck#withEveryPage}).
+     */
+    private boolean finalCheckEveryPage;
+
+    public DocumentRedactionService withFinalCheckEveryPage(boolean on) {
+        this.finalCheckEveryPage = on;
+        return this;
+    }
+
+    /**
      * Task 0395 (group A; design chat 14 Dec 02:00): the original's covered pages read again with the standard reading,
      * the one the check of the redacted copy reads with, and a run of words equal to a value covered on its page covered
      * too ({@code securedoc.redaction.same-page-copies.enabled}, default off). Catches a printed copy the platform's
@@ -733,7 +746,8 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
             java.util.Set<Integer> donePages = new java.util.TreeSet<>(
                     finishedByAPerson(command.tenantId(), command.packageId(), allFindings));
             // Task 0316 (LV-077): and the pages read clean before review, unchanged and with no box (switch on).
-            donePages.addAll(unchangedCleanPages(command, targets, redactedContent::openStream));
+            // Owner guardrail 14 Dec 15:52: not while every page is read again after review.
+            if (!finalCheckEveryPage) donePages.addAll(unchangedCleanPages(command, targets, redactedContent::openStream));
             java.util.Map<Integer, com.securedoc.platform.domain.vision.VisionPageResult> readings =
                     new java.util.concurrent.ConcurrentHashMap<>();
             if (finalCheckAsksForAPerson(command, originalArtifact, allFindings, targets, redactedContent::openStream,

@@ -117,6 +117,8 @@ class Task0316OneReviewStopTest {
     private byte[] source;
     private boolean secondCheck;
     private boolean reread = true;
+    /** Owner guardrail 14 Dec 15:52: securedoc.redaction.final-check-every-page.enabled. */
+    private boolean everyPage;
 
     private final com.securedoc.platform.application.port.out.BeforeReviewReadings readings =
             new com.securedoc.platform.application.port.out.BeforeReviewReadings() {
@@ -218,6 +220,23 @@ class Task0316OneReviewStopTest {
 
         assertEquals(List.of(), outputs, "LV-077 as before: a second stop");
         assertTrue(visionAsked.contains(2));
+        assertEquals(1, stored.stream().filter(f -> f.entityType() == EntityType.UNREAD_PAGE).count());
+    }
+
+    /**
+     * Owner guardrail 14 Dec 15:52 (partial-page hold): with every page read again after review, the page read clean
+     * before review is read again too, even with its reading kept; what it finds goes to a person.
+     */
+    @Test
+    void withEveryPageOnTheCleanPageIsReadAgainEvenWithItsReadingKept() {
+        everyPage = true;
+        reviewWithACleanPicturePage();
+        assertEquals(Set.of(2), kept.keySet(), "page 2 kept as read clean before review");
+
+        service().execute(command());
+
+        assertTrue(visionAsked.contains(2), "read again after review: " + visionAsked);
+        assertEquals(List.of(), outputs, "held for a person, never kept unchecked");
         assertEquals(1, stored.stream().filter(f -> f.entityType() == EntityType.UNREAD_PAGE).count());
     }
 
@@ -400,10 +419,11 @@ class Task0316OneReviewStopTest {
                 new PdfBoxBurnFlatRedactionAdapter(), new PdfBoxRedactionVerificationAdapter(), checksum,
                 mock(DomainEventPublisher.class), new AuditService(audits::add), policies, reading)
                 .withFinalCheck(new FinalPatternCheck(reading, new LocalRuleBasedDetectionAdapter())
-                        .withVision(routes, new PdfPageImageAdapter(), vision))
+                        .withVision(routes, new PdfPageImageAdapter(), vision).withEveryPage(everyPage))
                 .withSecondCheck(new SecondCheck(reading, text, new PdfPageImageAdapter(), vision))
                 .withPersonDecisions(decisions)
                 .withBeforeReviewReadings(keepReadings ? readings : null)
+                .withFinalCheckEveryPage(everyPage)
                 .withNonProductionMark(() -> testLicence)
                 .withTestMark(new com.securedoc.platform.application.port.out.TestMarkPort() {
                     private final com.securedoc.platform.infrastructure.redaction.PdfBoxTestMark real =
