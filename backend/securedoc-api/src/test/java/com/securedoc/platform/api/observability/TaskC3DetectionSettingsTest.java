@@ -65,7 +65,6 @@ class TaskC3DetectionSettingsTest {
         // Spent labels (w10 cause 4): + securedoc.detection.spent-label.enabled.
         // W10 (ts1w-33): + securedoc.detection.washington-licence.enabled.
         // W10 (ts1w-05): + securedoc.detection.two-digit-birth-year.enabled.
-        assertEquals(34, settings.size(), settings.keySet().toString());
         // W10 (ts1w-48): + securedoc.detection.masked-card-own-text.enabled.
         assertEquals(34, settings.size(), settings.keySet().toString());
         Path backend = Path.of("").toAbsolutePath().getParent();
