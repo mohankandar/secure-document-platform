@@ -32,6 +32,13 @@ public final class DetectionSettings {
     public static final String DATE_OF_BIRTH_PLACE_VALUE =
             "${" + DATE_OF_BIRTH_PLACE + ":" + DATE_OF_BIRTH_PLACE_DEFAULT + "}";
 
+    /** W10 cause 4: the final check reads the page before as the original, so a spent label does not cross a page. */
+    public static final String FINAL_CHECK_PAGE_BEFORE_ORIGINAL =
+            "securedoc.redaction.final-check-page-before-original.enabled";
+    public static final String FINAL_CHECK_PAGE_BEFORE_ORIGINAL_DEFAULT = "false";
+    public static final String FINAL_CHECK_PAGE_BEFORE_ORIGINAL_VALUE =
+            "${" + FINAL_CHECK_PAGE_BEFORE_ORIGINAL + ":" + FINAL_CHECK_PAGE_BEFORE_ORIGINAL_DEFAULT + "}";
+
     /** Task 0344: card and routing numbers proven by their checksum in vision's reading. */
     public static final String CHECKSUM_RUN = "securedoc.detection.checksum-run.enabled";
     public static final String CHECKSUM_RUN_DEFAULT = "false";
