@@ -1860,7 +1860,9 @@ public final class VisionFindings {
      * words and the vision model's box for the same card ran on over "on <date>"; the union covered the date. With the
      * switch on, a card the reader placed on its words (13 to 19 digits at its text place) keeps its merged box only as
      * wide as those words and {@link #MARGIN}. Fail closed: the box stays whole when a word with a digit lies across the
-     * new edge, or the words cut away hold more than {@link #TRIM_MAX_CUT_DIGITS} digits together. Top and bottom are
+     * new edge, or the words cut away hold more than {@link #TRIM_MAX_CUT_DIGITS} digits together; a card-like word
+     * ({@link #cardLikeWord}, a misread card group) counts its look-alikes as digits, and one lying across the edge or
+     * right beside the card's words on their row keeps the whole box. Top and bottom are
      * {@link #inReaderWordsBand}'s. Replay (all 14 Dec traces): 7 boxes over a must-not value, none over a true one.
      */
     static BoundingBox cardOnItsWords(BoundingBox both, Candidate a, Candidate b, PageText page) {
@@ -1887,14 +1889,35 @@ public final class VisionFindings {
             if (w.top() + w.height() <= both.top() || w.top() >= both.top() + both.height()) continue;
             if (w.right() <= both.left() || w.left() >= bothRight) continue;
             if (w.left() >= left && w.right() <= right) continue;
-            int d = w.raw().replaceAll("\\D", "").length();
+            boolean cardLike = cardLikeWord(w.raw());
+            int d = cardLike ? w.raw().replaceAll("[^0-9OoIl|SB]", "").length() : w.raw().replaceAll("\\D", "").length();
             if (d == 0) continue;
             boolean across = w.left() < right && w.right() > left;
             if (across) return both;
+            if (cardLike && besideOnItsRow(w, words)) return both;
             cutDigits += d;
         }
         if (cutDigits > TRIM_MAX_CUT_DIGITS) return both;
         return box(left, both.top(), right, both.top() + both.height());
+    }
+
+    /**
+     * C's look of 9576846a: a word made only of digits and OCR's digit look-alikes (the rules' own {@code [0-9OoIl|SB]},
+     * dashes allowed, end punctuation ignored), two or more of them: a card group OCR misread ("lll1", "S0l2"). Dates
+     * ("02/11/2026") and words ("on", "Exp") are not.
+     */
+    static boolean cardLikeWord(String raw) {
+        String w = raw.replaceAll("[.,;:]+$", "");
+        return w.replace("-", "").length() >= 2 && w.matches("[0-9OoIl|SB-]+");
+    }
+
+    /** Next to the reader's card words on their own row: a gap of at most two word heights, the centre in their band. */
+    private static boolean besideOnItsRow(OcrLabelBinding.Word w, BoundingBox words) {
+        double c = w.centre();
+        if (c < words.top() || c > words.top() + words.height()) return false;
+        double gap = w.left() >= words.left() + words.width() ? w.left() - (words.left() + words.width())
+                : words.left() - w.right();
+        return gap <= 2 * words.height();
     }
 
     private static boolean readerWords(Candidate c) {

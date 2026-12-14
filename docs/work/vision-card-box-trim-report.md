@@ -29,4 +29,20 @@ card can never be cut). Top and bottom are as before (`inReaderWordsBand`).
   (6 card deposit/sale/signing dates, 1 card expiry)**, none a true value or a 12+ digit run. So 7 wrong covers freed and
   0 true values lost.
 
+## C's look (14 Dec 13:14): a misread card group
+
+The first version counted real digits only, so a card group OCR misread as letters ("lll1", "S0l2") next to the
+reader's 13 or more good digits could be cut away and its ink shown. Now a word made only of digits and OCR's digit
+look-alikes (`[0-9OoIl|SB]`, dashes allowed, end punctuation ignored, two or more) counts its look-alikes as digits.
+Such a word lying across the new edge, **or beside the card's words on their own row** (a gap of at most two word
+heights), keeps the whole box. The second condition is needed because a misread end group lies wholly outside the
+new edge: counted as digits it adds only 4 to the cut part, under the 11 limit, so it would still be cut.
+
+- Tests (3 more, `VisionCardBoxTrimTest` 6): a misread last group "S0l2" and a misread first group "4lll" keep the whole
+  box; `cardLikeWord` takes "lll1", "S0l2.", "4444-" and not "on", a date with slashes, "Exp" or "I".
+- Targeted: `mvn -o -q -Pdev-build -pl securedoc-application -am test "-Dtest=VisionCardBoxTrimTest,VisionFindings*Test,*VisionMerge*Test" -Dsurefire.failIfNoSpecifiedTests=false`:
+  application 41, 0 failures.
+- Replay: the guard only keeps a box whole, so it cannot uncover anything. On the 14 Dec OCR rows none of the 36
+  four-group cards has a card-like word beside it, so the replay above stands (7 wrong covers freed, 0 true lost).
+
 No other product's name or behaviour in code.
