@@ -3369,3 +3369,13 @@ Every suspect id from the maps and every review id is either in an entry above o
 - Cause: the detection reading read the margin copy with one digit wrong and a colon, so the exact-copy rule (0298) never matched it; the output check's own reading read it right and found the card's digits in the output.
 - Fix: behind `securedoc.detection.near-card-copy.enabled`, a run of digits on the page with a proven card's digit count and exactly one digit different is that card, covered with it (`NearCardCopies`).
 - Proof: report 0380 (`NearCardCopiesTest` 9, `NearCardCopiesDetectionTest` 2, the switch-on one red without the call).
+
+### LV-328
+
+**A card number under its own card label whose check digit fails (one misread digit, or an issuer the rules don't know) went to a person, or was not read at all (spec PAN-ADR-002 and ADR-005; 0381 PAN-0 audit (c))**
+
+- Severity: medium (Review cost and an unread card when the issuer is unknown; the output check stops a delivered copy). Status: FIXED behind a switch (0382), off until its trial. Area: 01 detection (own-label rule, the rules' reader).
+- Sources: A's PAN-0 audit (`queue/docs/0381-pan-audit.md`, row (c)), the design chat 13 Dec 20:04 and 21:20.
+- Cause: the card shape needs a passing check digit; under its own label a failing one is SHAPE_NOT_VALID (a person), and the rules' reader skipped a failing run with no known issuer.
+- Fix: behind `securedoc.detection.labelled-card-fails-luhn.enabled`, such a run of 13-19 digits under its own card label is covered as read (`OwnLabelRule.cardUnderItsLabel`), and the reader reads it when a card label is on the page.
+- Proof: report 0382 (`Task0382CardUnderItsLabelTest`, `Task0382LabelledCardFailsLuhnTest`).

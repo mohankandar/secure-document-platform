@@ -20,6 +20,12 @@ public final class DetectionSettings {
     public static final String NEAR_CARD_COPY_DEFAULT = "false";
     public static final String NEAR_CARD_COPY_VALUE = "${" + NEAR_CARD_COPY + ":" + NEAR_CARD_COPY_DEFAULT + "}";
 
+    /** Task 0382: a card under its own label whose check digit fails is covered (a misread digit), not held. */
+    public static final String LABELLED_CARD_FAILS_LUHN = "securedoc.detection.labelled-card-fails-luhn.enabled";
+    public static final String LABELLED_CARD_FAILS_LUHN_DEFAULT = "false";
+    public static final String LABELLED_CARD_FAILS_LUHN_VALUE =
+            "${" + LABELLED_CARD_FAILS_LUHN + ":" + LABELLED_CARD_FAILS_LUHN_DEFAULT + "}";
+
     /** Task 0313 (a): a business's own number beats the SSN shape. */
     public static final String OTHER_LABEL_BEATS_SHAPE = "securedoc.detection.other-label-beats-shape.enabled";
     public static final String OTHER_LABEL_BEATS_SHAPE_DEFAULT = "false";

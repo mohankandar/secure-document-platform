@@ -385,6 +385,8 @@ public class AssistantConfig {
                     com.securedoc.platform.application.settings.DetectionSettings.SAME_VALUE_VALUE) boolean sameValueCopies,
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.NEAR_CARD_COPY_VALUE) boolean nearCardCopies,
+            @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.settings.DetectionSettings.LABELLED_CARD_FAILS_LUHN_VALUE) boolean labelledCardFailsLuhn,
             // Task 0295 (R3): the context layer's confirm step (default off; named on STARTUP_SETTINGS).
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.CONTEXT_LAYER_VALUE) boolean contextLayer,
@@ -416,6 +418,8 @@ public class AssistantConfig {
                 .withSameValueCopies(sameValueCopies)
                 // Task 0380: a run of digits one digit from a proven card on its page is covered with it (default off).
                 .withNearCardCopies(nearCardCopies)
+                // Task 0382: a card under its own label whose check digit fails is covered (default off).
+                .withLabelledCardFailsLuhn(labelledCardFailsLuhn)
                 // Task 0130 (owner decision 6): the case's own field values; a Sensitive one is never opened here.
                 .withOwnCaseValues((tenantId, packageId) -> packageRepository.findByIdAndTenantId(packageId, tenantId)
                         .flatMap(com.securedoc.platform.domain.document.DocumentPackage::businessRecordId)

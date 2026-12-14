@@ -402,6 +402,15 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return this;
     }
 
+    /**
+     * Task 0382 ({@code securedoc.detection.labelled-card-fails-luhn.enabled}, default off): a card under its own label
+     * whose check digit fails is covered ({@code OwnLabelRule.cardUnderItsLabel}).
+     */
+    public SensitiveDataDetectionService withLabelledCardFailsLuhn(boolean on) {
+        com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.labelledCardFailsLuhn(on);
+        return this;
+    }
+
     @Override
     public void prepareBatch(DetectSensitiveDataCommand command) {
         if (context == null) return;

@@ -486,7 +486,12 @@ final class OwnLabelRuleReader {
             String clean = raw.chars().mapToObj(c -> Character.isDigit(c) || c == ' ' || c == '-'
                     ? String.valueOf((char) c) : String.valueOf(digitsOf(String.valueOf((char) c)))).reduce("", String::concat);
             ValueShape shape = OwnLabelRule.shapeOf(EntityType.CREDIT_CARD_NUMBER, clean, p.today());
-            if (shape == ValueShape.NONE && !OwnLabelRule.issuerPrefix(digits)) continue; // no card at all
+            // Task 0382 (switch): under a card label on the page, a run whose check digit fails is still read (a card
+            // with a misread digit, an unknown prefix); its own label decides it (OwnLabelRule.cardUnderItsLabel).
+            if (shape == ValueShape.NONE && !OwnLabelRule.issuerPrefix(digits)
+                    && !(OwnLabelRule.labelledCardFailsLuhn() && p.mayBeLabelled(EntityType.CREDIT_CARD_NUMBER))) {
+                continue; // no card at all
+            }
             decide(p, EntityType.CREDIT_CARD_NUMBER, m.start(), m.end(), shape, misread(raw), DETECTOR_NAME);
         }
     }
@@ -725,6 +730,9 @@ final class OwnLabelRuleReader {
         // Task 0229 (a): a value its own label's misreading stands over ("Dare of Hirth") goes to a person, not dropped.
         Outcome outcome = OwnLabelRule.nearMiss(kind, p.words(), ValuePlace.ofText(start, end), evidence,
                 OwnLabelRule.decide(kind, evidence));
+        // Task 0382 (switch): a card under its own label whose check digit fails is covered as read.
+        outcome = OwnLabelRule.cardUnderItsLabel(kind, p.text().substring(start, Math.min(end, p.text().length())),
+                p.words(), outcome);
         // Task 0313 (b): a date with a role label beside it (expiry, issue, validity; 4a/4b on a card) is never a date of
         // birth or a licence number.
         if (dateRole && (kind == EntityType.DATE_OF_BIRTH || kind == EntityType.DRIVERS_LICENSE_NUMBER)
