@@ -125,7 +125,7 @@ public final class ValueShapes {
     }
 
     private static Shape dateOfBirth(String t, String digits, LocalDate today) {
-        LocalDate date = date(t);
+        LocalDate date = birthCentury(date(t), t, today);
         if (date != null) {
             return plausibleBirth(date, today) ? Shape.VALID : Shape.NONE;
         }
@@ -142,6 +142,26 @@ public final class ValueShapes {
             if (y > today.getYear()) return Shape.NONE;
         }
         return digits.length() >= 6 && digits.length() <= 8 ? Shape.DAMAGED : Shape.NONE;
+    }
+
+    /** W10 (ts1w-05's handwritten DOB): {@code securedoc.detection.two-digit-birth-year.enabled}, default off. */
+    private static volatile boolean twoDigitBirthYear;
+
+    /** A date written with a 2-digit year at its end ("03/14/29", "3-14-29."). */
+    private static final Pattern TWO_DIGIT_YEAR = Pattern.compile("(?<!\\d)\\d{1,2}[/.\\-]\\d{1,2}[/.\\-]\\d{2}\\.?");
+
+    public static void twoDigitBirthYear(boolean on) {
+        twoDigitBirthYear = on;
+    }
+
+    /**
+     * W10 (ts1w-05, round 20261214-162642): a date of birth written with a 2-digit year that the reading puts in the
+     * future ("29" read as 2029) is of the century before (1929): nobody is born in the future. Only with the switch on,
+     * only for a 2-digit year; the 120-year bound still applies after it. Any other date: unchanged.
+     */
+    public static LocalDate birthCentury(LocalDate date, String text, LocalDate today) {
+        if (!twoDigitBirthYear || date == null || text == null || !date.isAfter(today)) return date;
+        return TWO_DIGIT_YEAR.matcher(text.strip()).matches() ? date.minusYears(100) : date;
     }
 
     /** A date someone alive was born on: not in the future, at most 120 years ago. */
