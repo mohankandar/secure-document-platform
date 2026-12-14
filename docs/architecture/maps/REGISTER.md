@@ -3359,3 +3359,12 @@ Every suspect id from the maps and every review id is either in an entry above o
 - Cause and fix: the final check held the item with the model's own box, which may start left of the label or run on over a neighbouring value; confirmed, the whole box is covered. The held box is now cut back at its left and right edges past label words and, for an item with real characters, past confidently read words that share nothing with them (`OcrLabelBinding.heldBoxCut`, `SecondCheck.heldBox`); never into the value, never smaller than it (fail closed).
 - Proof: report 0265 (`Task0265HeldBoxCutTest` 4, 2 red on the old code).
 
+### LV-333
+
+**A licence's document discriminator covered as the licence number (ts1w-50 Kansas "5 DD" by vision, 4 of 4 b1 rounds; ts1w-25 Michigan "AUDIT" by the clerk; ts1w-39 Oregon "DD" under the date of birth's cover)**
+
+- Severity: medium (wrong covers as proposed; no leak). Status: Kansas FIXED behind a switch (0393, `vision-label-in-box`, off); Michigan and Oregon proposed (`queue/docs/0393-poc/result.md`). Area: 01 detection (vision decision), the clerk, covers.
+- Sources: b1 round 20261214-000103 (3 discriminator wrong covers); design chat 22:37 (0393).
+- Cause and fix (Kansas): OCR read the field code inside the picture AI's box, so 0194's rule-out by the model's own label (only for a box holding exactly the value) never applied. It now applies when the box holds the model's label and then the value.
+- Proof: report 0393 (`Task0393VisionLabelInBoxTest` 3; replay 510 proposals, 4 change, 0 true).
+

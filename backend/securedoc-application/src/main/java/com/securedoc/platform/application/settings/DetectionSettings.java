@@ -37,6 +37,15 @@ public final class DetectionSettings {
     public static final String CHECKSUM_RUN_DEFAULT = "false";
     public static final String CHECKSUM_RUN_VALUE = "${" + CHECKSUM_RUN + ":" + CHECKSUM_RUN_DEFAULT + "}";
 
+    /**
+     * Task 0393: a vision item whose box holds the model's own label (an ID card's field code, "5 DD") before its value
+     * is judged by that label as one whose label OCR missed (0194's rule-out by own words).
+     */
+    public static final String VISION_LABEL_IN_BOX = "securedoc.detection.vision-label-in-box.enabled";
+    public static final String VISION_LABEL_IN_BOX_DEFAULT = "false";
+    public static final String VISION_LABEL_IN_BOX_VALUE =
+            "${" + VISION_LABEL_IN_BOX + ":" + VISION_LABEL_IN_BOX_DEFAULT + "}";
+
     /** Task 0318: every finding carries its evidence record. */
     public static final String EVIDENCE_RECORD = "securedoc.detection.evidence-record.enabled";
     public static final String EVIDENCE_RECORD_DEFAULT = "false";

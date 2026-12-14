@@ -112,6 +112,10 @@ public class OperationsLogLines {
                 + " checksumRun=" + onOff(environment.getProperty(
                         com.securedoc.platform.application.settings.DetectionSettings.CHECKSUM_RUN,
                         com.securedoc.platform.application.settings.DetectionSettings.CHECKSUM_RUN_DEFAULT))
+                // Task 0393: a vision item's own label read inside its box (default off).
+                + " visionLabelInBox=" + onOff(environment.getProperty(
+                        com.securedoc.platform.application.settings.DetectionSettings.VISION_LABEL_IN_BOX,
+                        com.securedoc.platform.application.settings.DetectionSettings.VISION_LABEL_IN_BOX_DEFAULT))
                 // Task 0317: the rules read their kind facts from the kinds list; the list's version. Task 0334: on by default.
                 + " kindsList=" + onOff(environment.getProperty(com.securedoc.platform.domain.kinds.KindsList.SWITCH,
                         com.securedoc.platform.domain.kinds.KindsList.ON_UNLESS_SET))

@@ -259,6 +259,16 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return this;
     }
 
+    /**
+     * Task 0393 ({@code securedoc.detection.vision-label-in-box.enabled}, default off): a vision item whose box holds the
+     * model's own label before its value is ruled out by that label as when OCR missed it
+     * ({@link VisionFindings#ruledOutByOwnWords}).
+     */
+    public SensitiveDataDetectionService withVisionLabelInBox(boolean on) {
+        VisionFindings.labelInBox(on);
+        return this;
+    }
+
     /** Task 0313 (b): the kinds a dated value is never. */
     static boolean datedKind(EntityType type) {
         return type == EntityType.DATE_OF_BIRTH || type == EntityType.DRIVERS_LICENSE_NUMBER;

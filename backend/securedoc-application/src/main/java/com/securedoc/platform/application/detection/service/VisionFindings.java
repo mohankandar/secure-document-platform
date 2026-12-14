@@ -602,12 +602,37 @@ public final class VisionFindings {
                 || PICTURES.contains(type)) {
             return false;
         }
-        if (!sameCharacters(OcrLabelBinding.textIn(page, box).text(), item.text())) return false;
+        String inBox = OcrLabelBinding.textIn(page, box).text();
+        if (!sameCharacters(inBox, item.text()) && !(labelInBox && labelThenValue(inBox, item))) return false;
         String row = item.labelWords() + " " + item.text();
         ValuePlace place = ValuePlace.ofText(row.length() - item.text().length(), row.length());
         Outcome own = OwnLabelRule.evaluateProposal(type, PageWords.fromText(row), place, today, lastFour);
         return own.dropped()
                 && "OTHER_LABEL".equals(OwnLabelRule.proposalDropReason(type, PageWords.fromText(row), place, today));
+    }
+
+    /** Task 0393: see {@link #labelThenValue}; set at start from {@code securedoc.detection.vision-label-in-box.enabled}. */
+    private static volatile boolean labelInBox;
+
+    /** Task 0393: switches it (the detection service's wiring at start; tests set and reset it). */
+    static void labelInBox(boolean on) {
+        labelInBox = on;
+    }
+
+    /**
+     * Task 0393 (design chat 13 Dec 22:37; ts1w-50's Kansas licence, b1 rounds 192415 to 000103): the page's characters
+     * in the box are the model's own label and then exactly its value: OCR read the field code inside the box
+     * ("51DD1503849256" for label "5 DD", value "1503849256"), so 0194's "only where the box holds exactly the model's
+     * characters" never let the label speak. The characters before the value must hold the label's letters and no other
+     * (its field number may be read otherwise: "5" as "51"), and the label must have letters. Anything else: false.
+     */
+    static boolean labelThenValue(String inBox, VisionPageResult.Item item) {
+        String all = characters(inBox);
+        String value = characters(item.text());
+        if (value.isEmpty() || all.length() <= value.length() || !all.endsWith(value)) return false;
+        String before = all.substring(0, all.length() - value.length()).replaceAll("[0-9]", "");
+        String label = characters(item.labelWords()).replaceAll("[0-9]", "");
+        return !label.isEmpty() && before.equals(label);
     }
 
     /** Task 0195: the kinds whose value always holds a digit (not a date of birth, which can be written out, nor a picture). */
