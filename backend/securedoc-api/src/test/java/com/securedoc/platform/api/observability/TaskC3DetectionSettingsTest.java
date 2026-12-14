@@ -51,8 +51,8 @@ class TaskC3DetectionSettingsTest {
         Map<String, String> settings = settings();
         // Task 0344: + securedoc.detection.checksum-run.enabled (13 before).
         // Task 0378: + securedoc.detection.partial-date-of-birth.enabled.
-        // Task 0377: + securedoc.detection.unreadable-date-of-birth.enabled.
-        assertEquals(18, settings.size(), settings.keySet().toString());
+        // Task 0377: + securedoc.detection.unreadable-date-of-birth.enabled; task 0390: + zone-row-guard (main).
+        assertEquals(19, settings.size(), settings.keySet().toString());
         Path backend = Path.of("").toAbsolutePath().getParent();
         List<String> found = new ArrayList<>();
         try (Stream<Path> files = Files.walk(backend)) {
@@ -87,6 +87,7 @@ class TaskC3DetectionSettingsTest {
         assertTrue(line.contains(" spacedLicence=on"), line);
         assertTrue(line.contains(" beforeReviewReading=off"), line);
         assertTrue(line.contains(" turnedLineCopies=off"), line);
+        assertTrue(line.contains(" zoneRowGuard=off"), line);
         assertTrue(line.contains(" turnedText=on"), line);
         assertTrue(line.contains(" reading=STANDARD"), line);
         assertTrue(line.contains(" finalCheckVision=on"), line);
@@ -105,7 +106,7 @@ class TaskC3DetectionSettingsTest {
         String other = new OperationsLogLines(flipped, mock(PipelineJobRepository.class)).startupSettingsLine();
         for (String part : List.of(" sameValue=on", " otherLabelBeatsShape=on", " dateRole=on", " dateOfBirthPlace=on",
                 " evidenceRecord=on", " contextLayer=on", " contextRegions=DOCLING", " spacedLicence=off",
-                " beforeReviewReading=on", " turnedLineCopies=on", " coverMarginTrim=on", " nearMissProse=on", " turnedText=off", " reading=PYTHON",
+                " beforeReviewReading=on", " turnedLineCopies=on", " coverMarginTrim=on", " nearMissProse=on", " zoneRowGuard=on", " turnedText=off", " reading=PYTHON",
                 " finalCheckVision=off-for-tests")) {
             assertTrue(other.contains(part), part + " in " + other);
         }

@@ -99,7 +99,14 @@ class RunOncePostgresTest {
             assertTrue(r.next() && r.getBoolean(1));
         }
 
-        assertTrue(b.run("external-intake-expiry", () -> { }));
+        // pg_terminate_backend only signals the session: its lock goes when that backend has exited, a moment later
+        // (CI run 49210030140 tried once, too soon). The other server takes the job at one of its next rounds.
+        boolean took = false;
+        for (long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(20); !took && System.nanoTime() < until; ) {
+            took = b.run("external-intake-expiry", () -> { });
+            if (!took) Thread.sleep(100);
+        }
+        assertTrue(took);
         never.countDown();
         stopped.handle((ran, failure) -> null).get(20, TimeUnit.SECONDS);
     }

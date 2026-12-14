@@ -94,6 +94,14 @@ public final class DetectionSettings {
     public static final String TURNED_LINE_COPIES_VALUE =
             "${" + TURNED_LINE_COPIES + ":" + TURNED_LINE_COPIES_DEFAULT + "}";
 
+    /**
+     * Task 0390: in a confirmed machine-readable zone, the document-number field counts as covered only where a cover
+     * really holds it (its kind on); with that kind off, the final check reads it as the zone's own position (0323).
+     */
+    public static final String ZONE_ROW_GUARD = "securedoc.redaction.zone-row-guard.enabled";
+    public static final String ZONE_ROW_GUARD_DEFAULT = "false";
+    public static final String ZONE_ROW_GUARD_VALUE = "${" + ZONE_ROW_GUARD + ":" + ZONE_ROW_GUARD_DEFAULT + "}";
+
     /** Task 0300: turned text read as words, in detection and in the verification of the redacted copy. */
     public static final String TURNED_TEXT = "securedoc.reading.turned-text.enabled";
     public static final String TURNED_TEXT_DEFAULT = "true";

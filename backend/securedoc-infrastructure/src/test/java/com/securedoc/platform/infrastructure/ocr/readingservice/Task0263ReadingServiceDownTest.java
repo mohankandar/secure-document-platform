@@ -63,6 +63,7 @@ class Task0263ReadingServiceDownTest {
     }
 
     private ServerSocket server;
+    private Thread loop;
     private final AtomicInteger reads = new AtomicInteger();
     private final AtomicInteger healths = new AtomicInteger();
     private volatile String healthBody = "{\"status\":\"ok\",\"contract\":\"1\"}";
@@ -80,7 +81,7 @@ class Task0263ReadingServiceDownTest {
         server = new ServerSocket();
         server.setReuseAddress(true);
         server.bind(new java.net.InetSocketAddress(InetAddress.getLoopbackAddress(), port), 50);
-        Thread loop = new Thread(() -> {
+        loop = new Thread(() -> {
             while (!server.isClosed()) {
                 try (Socket s = server.accept()) {
                     String path = readRequest(s.getInputStream());
@@ -106,8 +107,32 @@ class Task0263ReadingServiceDownTest {
         loop.start();
     }
 
+    /**
+     * Closes the fake service and waits for its loop to end. CI flake (C 14 Dec 03:44, run 49245487097, and 2 of A's
+     * 6 runs at 04:30; Linux only): on Linux the JDK's close of a listening socket whose thread is blocked in accept
+     * only signals that thread, and the socket keeps listening until the thread leaves accept, so a connect right after
+     * the close could still be served. Proved on Linux (JDK 21): a connect right after the close was answered in 35 of
+     * 3000 tries without the join, 0 of 3000 with it. The check after the close keeps that visible.
+     */
     private void stopService() throws IOException {
         if (server != null) server.close();
+        if (loop != null) {
+            try {
+                loop.join(2000);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
+    }
+
+    /** True when a plain connect to {@code port} is refused (nothing listens there). */
+    private static boolean refused(int port) {
+        try (Socket s = new Socket()) {
+            s.connect(new java.net.InetSocketAddress(InetAddress.getLoopbackAddress(), port), 1000);
+            return false;
+        } catch (IOException e) {
+            return true;
+        }
     }
 
     /** The request's path; its body is read and dropped. */
@@ -211,7 +236,9 @@ class Task0263ReadingServiceDownTest {
         assertFalse(client.down());
 
         stopService();
-        assertEquals("CONNECT_FAILED", assertThrows(ReadingServiceClient.Unavailable.class, () -> read(client)).reason());
+        assertTrue(refused(port), "after the close something else listens on the port (CI flake 49245487097)");
+        assertEquals("CONNECT_FAILED", assertThrows(ReadingServiceClient.Unavailable.class, () -> read(client),
+                "a plain connect was refused, so the client reused a connection (CI flake 49245487097)").reason());
         assertTrue(client.down());
         assertEquals("SERVICE_DOWN", assertThrows(ReadingServiceClient.Unavailable.class, () -> read(client)).reason());
     }
