@@ -990,7 +990,8 @@ async function scoreV6Page(v6, expected, mustNot, file, page, before, methods, i
     // Task 0183: the finding that covered it (detector, reason), for the benchmark report.
     v6.mustNot.push({ what: m.what, page: page.page, state, byPlace: place != null,
       ...(state === 'wrongly covered' ? (place
-        ? { placed: true, finding: attribute(findings, { file, page: page.page, kind: null, box: place }) }
+        // B 14 Dec (design chat 12:10): the place too (a box, never a value), so work10-report can name the cover's step.
+        ? { placed: true, box: place, finding: attribute(findings, { file, page: page.page, kind: null, box: place }) }
         : unplaced) : {}) });
   }
 }

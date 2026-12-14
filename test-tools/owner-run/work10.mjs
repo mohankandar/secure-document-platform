@@ -40,7 +40,9 @@ export function workTen(before, proposed, idFiles) {
   for (const f of proposed?.files ?? []) {
     if (idFiles.has(f.file)) continue;
     for (const v of f.v6?.values ?? []) if (v.state === 'missed') leaks.push({ file: f.file, page: v.page, kind: v.kind });
-    for (const m of f.v6?.mustNot ?? []) if (m.state === 'wrongly covered') wrong.push({ file: f.file, page: m.page, kind: m.what });
+    for (const m of f.v6?.mustNot ?? []) {
+      if (m.state === 'wrongly covered') wrong.push({ file: f.file, page: m.page, kind: m.what, box: m.box ?? null, finding: m.finding ?? null });
+    }
     // Fail closed: a value or must-not the scorer could not judge (the file was not delivered as proposed, the reading
     // was unknown or differs) hides what it would have counted. Listed, never read as clean (B 14 Dec: run 1 hid
     // ts1w-25's 3 wrong covers by not delivering it).
@@ -90,4 +92,28 @@ export function workTenBlock(w, markdown = false) {
   ];
   return markdown ? ['| Measure (goal 0, 0, 0) | Result |', '|---|---|', ...rows.map(([a, b]) => `| ${a} | ${b} |`)]
     : rows.map(([a, b]) => `  ${a.padEnd(56)} ${b}`);
+}
+
+/**
+ * Design chat 14 Dec 12:10: the page trace's cover list (A's `redaction.targets`, one section per cover: moment, kind, box,
+ * kept digits, step). Returns [{ moment, kind, step, box }]; never a value (the section holds none).
+ */
+export function coversOf(traceMd) {
+  const out = [];
+  for (const section of String(traceMd ?? '').split(/^## /m).slice(1)) {
+    if (!/^redaction\.targets\b/.test(section)) continue;
+    const field = (k) => (section.match(new RegExp(`^- \\*\\*${k}\\*\\*: (.*)$`, 'm')) ?? [])[1]?.trim() ?? null;
+    const nums = (field('box') ?? '').match(/-?\d+(\.\d+)?(e-?\d+)?/gi)?.map(Number) ?? [];
+    out.push({ moment: field('moment'), kind: field('kind'), step: field('step'), box: nums.length === 4 ? nums : null });
+  }
+  return out;
+}
+
+const overlap = (a, b) => a && b && a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3];
+
+/** The steps of the covers over a place, at the last moment the trace has (FINAL before BEFORE_REVIEW). */
+export function stepsAt(covers, box) {
+  if (!box) return [];
+  const last = covers.some((c) => c.moment === 'FINAL') ? 'FINAL' : covers.at(-1)?.moment;
+  return [...new Set(covers.filter((c) => c.moment === last && overlap(c.box, box)).map((c) => `${c.step} (${c.kind})`))];
 }

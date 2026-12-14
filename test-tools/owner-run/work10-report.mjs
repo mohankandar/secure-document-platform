@@ -10,7 +10,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { idFilesOf, workTen, workTenBlock } from './work10.mjs';
+import { coversOf, idFilesOf, stepsAt, workTen, workTenBlock } from './work10.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
@@ -37,6 +37,16 @@ function traceOf(file, page) {
   }
   return '-';
 }
+// Design chat 12:10: the step that made each wrong cover, from the page trace's cover list (A's redaction.targets).
+function coverSteps(x) {
+  const t = traceOf(x.file, x.page);
+  if (t === '-') return 'no trace';
+  if (!x.box) return 'no place (scorer)';
+  const covers = coversOf(readFileSync(t, 'utf8'));
+  if (!covers.length) return 'no cover list in the trace';
+  return stepsAt(covers, x.box).join('; ') || 'no cover over its place';
+}
+const findingOf = (x) => (x.finding ? `${x.finding.kind} · ${x.finding.detector}${x.finding.reason ? ` · ${x.finding.reason}` : ''}` : '-');
 const row = (cells) => `| ${cells.join(' | ')} |`;
 const lines = [
   `# Working 10, round ${proposed.round} · set ${proposed.set} · commit \`${proposed.commit ?? '?'}\``, '',
@@ -46,8 +56,8 @@ const lines = [
   row(['File', 'Page', 'Kind', 'Trace']), row(['---', '---', '---', '---']),
   ...w.leaks.map((x) => row([x.file, x.page, x.kind, traceOf(x.file, x.page)])), '',
   `## Non-ID wrong covers as proposed (${w.wrong.length})`, '',
-  row(['File', 'Page', 'What', 'Trace']), row(['---', '---', '---', '---']),
-  ...w.wrong.map((x) => row([x.file, x.page, x.kind, traceOf(x.file, x.page)])), '',
+  row(['File', 'Page', 'What', 'Finding there (scorer)', 'Cover step (trace)', 'Trace']), row(['---', '---', '---', '---', '---', '---']),
+  ...w.wrong.map((x) => row([x.file, x.page, x.kind, findingOf(x), coverSteps(x), traceOf(x.file, x.page)])), '',
   `## Non-ID Review items, before review (${w.review.length} items in ${w.nonIdReviewContracts} contracts)`, '',
   row(['Contract', 'File', 'Page', 'Kind', 'Reason (detector · code)', 'Trace']), row(['---', '---', '---', '---', '---', '---']),
   ...w.review.map((x) => row([x.contract, x.file, x.page, x.kind, x.reason, x.file === '-' ? '-' : traceOf(x.file, x.page)])), '',

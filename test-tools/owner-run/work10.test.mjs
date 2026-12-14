@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { idFilesOf, isIdType, workTen, workTenBlock } from './work10.mjs';
+import { coversOf, idFilesOf, isIdType, stepsAt, workTen, workTenBlock } from './work10.mjs';
 
 test('ID card pages are licences, passport data pages and national ID cards; a form with ID pictures is not one', () => {
   assert.ok(isIdType('US driver license copy, AK (image)'));
@@ -84,4 +84,25 @@ test('a contract that stops after its proposals were accepted is a stop too', ()
   const w = workTen({ drops: [{ name: 'c7', packageId: 'p7', status: 'PENDING_REVIEW', findings: { list: [] } }] },
     { files: [], drops: [{ name: 'c7', packageId: 'p7', status: 'FAILED' }] }, new Set());
   assert.deepEqual(w.stops, ['c7']);
+});
+
+test('the cover list from the page trace: the step of each cover at its place, at the last moment', () => {
+  const md = ['# page', '## reading.ocr  ', '- **box**: [0,0,1,1]',
+    '## redaction.targets  ', '`t`', '', '- **moment**: BEFORE_REVIEW', '- **kind**: SSN', '- **step**: finding:own-label-rule', '- **box**: [0.1,0.1,0.2,0.02]',
+    '## redaction.targets  ', '- **moment**: FINAL', '- **kind**: SSN', '- **step**: finding:own-label-rule', '- **box**: [0.1,0.1,0.2,0.02]',
+    '## redaction.targets  ', '- **moment**: FINAL', '- **kind**: CREDIT_CARD_NUMBER', '- **step**: turnedLineCopy', '- **box**: [0.5,0.5,0.1,0.3]',
+  ].join('\n');
+  const covers = coversOf(md);
+  assert.equal(covers.length, 3);
+  assert.deepEqual(stepsAt(covers, [0.55, 0.6, 0.05, 0.02]), ['turnedLineCopy (CREDIT_CARD_NUMBER)']);
+  assert.deepEqual(stepsAt(covers, [0.15, 0.105, 0.05, 0.01]), ['finding:own-label-rule (SSN)']);
+  assert.deepEqual(stepsAt(covers, [0.9, 0.9, 0.05, 0.01]), []);
+  assert.deepEqual(stepsAt(covers, null), []);
+});
+
+test('a wrong cover keeps the place and finding from the scorer', () => {
+  const p = { files: [{ file: 'a-01.pdf', v6: { values: [], mustNot: [{ what: 'phone', page: 1, state: 'wrongly covered', box: [0.1, 0.2, 0.1, 0.01], finding: { kind: 'DRIVERS_LICENSE_NUMBER', detector: 'own-label-rule' } }] } }] };
+  const w = workTen({ drops: [] }, p, new Set());
+  assert.deepEqual(w.wrong[0].box, [0.1, 0.2, 0.1, 0.01]);
+  assert.equal(w.wrong[0].finding.detector, 'own-label-rule');
 });
