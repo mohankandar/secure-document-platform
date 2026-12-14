@@ -32,3 +32,37 @@
 **Map.** `01-detection/04-ocr-vision.md` (0393 under 0194). REGISTER LV-333. Trial-switches row.
 
 No other product's name or behaviour in code.
+
+## Commit 2: Michigan "AUDIT" as another field's label (design chat 14 Dec 00:00 (3a))
+
+**Cause (trace, corrected).** In 0379 I put this on the clerk; that was wrong. In 5 of 5 rounds the labeller drops the number (NO_LABEL), and the **final check's rules** hold it (`HOLD worker=manager-rules kind=ID reason=LEFT_READABLE`). The finished file's text layer reads the card's small-caps "AUDIT" as "aupiT", which is no label. So the rule took the title "DRIVER LICENSE" on the line above as the number's own label (LINE_ABOVE) and covered it. OCR reads the same word as "auolt", and the python reading as "AUDIT".
+
+**Fix, behind `securedoc.detection.id-discriminator-label.enabled` (default off).**
+- The language pack's new `id-discriminator-label` line is: audit, aupit, auolt (the card's readings, seen in 5 of 5 rounds), document discriminator, doc discriminator, discriminator, discrim.
+- With the switch on, these phrases join the other-label table (`KindLabels.other`), so the number after them on its row is another field's value. This holds on every path that uses the own-label rule, including the final check's.
+- Wiring: `DetectionSettings.ID_DISCRIMINATOR_LABEL` → `AssistantConfig` → `SensitiveDataDetectionService.withIdDiscriminatorLabel` → `OwnLabelRule.idDiscriminatorLabels` → `KindLabels.idDiscriminatorLabels`. The startup line shows `idDiscriminatorLabel`.
+- The page-replay tool gets `REPLAY_ID_DISCRIMINATOR_LABEL` (test scope).
+- (b) "DD" alone (other states' "5DD") is not added (design chat: no for now).
+
+**PoC on replay** (page-replay tool, AI off, ts1w-25 p8 `-08-us-dl`, page 1):
+- off: `FINAL_CHECK_HELD kind=ID reason=LEFT_READABLE` (BEFORE_REVIEW and BEFORE_KEEPING), `REPLAY_KEEPING kept=false held=1`. This is the round's hold.
+- on: the rules decide the number as OTHER_LABEL in detection and in both final checks; `kept=true held=0`. The date of birth is still covered, and the licence number's own decision is unchanged.
+- The traces: "audit"/"discrim" stand on 5 traced licence pages, always on a must-not discriminator's row and never before a true value. "aupit"/"auolt" occur only on this card.
+
+**Tests.** `Task0393AuditLabelTest` (3, the card's words placed as the text layer places them, a synthetic number):
+- off: covered under "DRIVER LICENSE" (today's behaviour);
+- on: dropped after "AUDIT", "aupiT", "auolt", "DOCUMENT DISCRIMINATOR" or "Audit";
+- on: a licence number under "DL" or "LIC NO" is still covered.
+- Red check: with `KindLabels.idDiscriminatorLabels` ignoring the switch, the on test fails (expected DROP, was COVER).
+- `TaskC3DetectionSettingsTest`: 17 settings, `idDiscriminatorLabel` off/on.
+
+**Commands** (single classes; the overnight runs):
+- `mvn -o -q -Pdev-build -pl securedoc-api -am test "-Dtest=Task0393AuditLabelTest,Task0317LabelTablesTest,Task0168LabelSpellingsTest,Task0247AddressStateNoLicenceLabelTest,OwnLabelRuleEvaluateTest,OwnLabelRuleDecideTest,Task0177IdCardLabelsTest,Task0174OtherLabelFitsKindTest,LicNoFieldCode0237Test,TaskC3DetectionSettingsTest,Task0375IdBarcodeCoverDetectionTest,Task0313LanguagePackDateRoleTest" -Dsurefire.failIfNoSpecifiedTests=false`: 12 classes, 89 tests, 0 failures.
+- Replay: `REPLAY_FILE=<ts1w-25 -08-us-dl.pdf> REPLAY_PAGES=1 REPLAY_AI=off REPLAY_ID_DISCRIMINATOR_LABEL=off|on mvn -o -q -Pdev-build -pl securedoc-api -am test -Dtest=PageReplayTool`.
+- `check-refs.py`: 0 broken. Full build: after the overnight.
+
+**Bar (B):** ts1w-b1 with the switch on: ts1w-25's AUDIT number neither held nor covered; every licence number covered as before; 0 new leaks or wrong covers.
+
+**Map.** `01-detection/01-rules.md` (after 0325). REGISTER LV-333 (Michigan fixed behind the switch). Trial-switches row.
+
+No other product's name or behaviour in code.

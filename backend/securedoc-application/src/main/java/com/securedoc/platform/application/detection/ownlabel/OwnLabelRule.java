@@ -1442,6 +1442,11 @@ public final class OwnLabelRule {
         headerInItsOwnCell = on;
     }
 
+    /** Task 0393 (Michigan "AUDIT"): a licence's document discriminator under another name is another field's label. */
+    public static void idDiscriminatorLabels(boolean on) {
+        KindLabels.idDiscriminatorLabels(on);
+    }
+
     /** Task 0325 (a): a run of this many words or more around a label, holding an ordinary word, is running text. */
     static final int RUNNING_TEXT_WORDS = 6;
 

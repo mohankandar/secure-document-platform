@@ -54,6 +54,15 @@ public final class DetectionSettings {
     public static final String ID_BARCODE_COVER_DEFAULT = "false";
     public static final String ID_BARCODE_COVER_VALUE = "${" + ID_BARCODE_COVER + ":" + ID_BARCODE_COVER_DEFAULT + "}";
 
+    /**
+     * Task 0393 (Michigan "AUDIT", design chat 14 Dec): "audit" and "document discriminator" are labels of another field,
+     * so a number under them is not taken as the licence number.
+     */
+    public static final String ID_DISCRIMINATOR_LABEL = "securedoc.detection.id-discriminator-label.enabled";
+    public static final String ID_DISCRIMINATOR_LABEL_DEFAULT = "false";
+    public static final String ID_DISCRIMINATOR_LABEL_VALUE =
+            "${" + ID_DISCRIMINATOR_LABEL + ":" + ID_DISCRIMINATOR_LABEL_DEFAULT + "}";
+
     /** Task 0318: every finding carries its evidence record. */
     public static final String EVIDENCE_RECORD = "securedoc.detection.evidence-record.enabled";
     public static final String EVIDENCE_RECORD_DEFAULT = "false";

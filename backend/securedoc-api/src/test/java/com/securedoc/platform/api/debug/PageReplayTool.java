@@ -115,7 +115,8 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
  * the rules) or {@code off} (default), with {@code REPLAY_CONTEXT_REGIONS} {@code docling} (table cells from
  * {@code REPLAY_CONTEXT_REGIONS_URL}, default {@code http://127.0.0.1:8786}) or {@code reader-lines} (default);
  * task 0300: {@code REPLAY_TURNED_TEXT} {@code on} (default, as the app; turned text read as words, in detection's reading and in
- * the verification of the redacted copy) or {@code off}. Test-set documents only.</p>
+ * the verification of the redacted copy) or {@code off}; task 0393: {@code REPLAY_ID_DISCRIMINATOR_LABEL} {@code on} or
+ * {@code off} (default). Test-set documents only.</p>
  */
 class PageReplayTool {
 
@@ -179,6 +180,9 @@ class PageReplayTool {
         }
         // Task 0300: REPLAY_TURNED_TEXT=on reads turned text as words, as the app's switch does.
         turnedText = env("REPLAY_TURNED_TEXT", "on").equalsIgnoreCase("on");
+        // Task 0393: REPLAY_ID_DISCRIMINATOR_LABEL=on: "audit" / document discriminator as another field's label (off: default).
+        com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.idDiscriminatorLabels(
+                env("REPLAY_ID_DISCRIMINATOR_LABEL", "off").equalsIgnoreCase("on"));
         HybridPdfTextExtractionAdapter reader = new HybridPdfTextExtractionAdapter(
                 new PdfBoxTextExtractionAdapter().withTurnedText(turnedText), tesseract, ocrSettings);
         TextExtractionPort onlyThesePages = new OnlyPages(reader, pages);

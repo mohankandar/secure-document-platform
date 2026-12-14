@@ -103,10 +103,20 @@ final class KindLabels {
 
     static final Map<EntityType, List<List<String>>> OWN = own();
 
-    static final List<List<String>> OTHER = other();
+    static volatile List<List<String>> OTHER = other(false);
 
     /** Every phrase, longest first, so the longest label wins ("account holder" before "account"). */
-    static final List<Phrase> ALL = all();
+    static volatile List<Phrase> ALL = all();
+
+    /**
+     * Task 0393 (Michigan "AUDIT"; {@code securedoc.detection.id-discriminator-label.enabled}, default off): a licence's
+     * document discriminator under another name ({@code id-discriminator-label} in the language pack) is a label of
+     * something else too. Set at start (the detection service's wiring); tests set and reset it.
+     */
+    static synchronized void idDiscriminatorLabels(boolean on) {
+        OTHER = other(on);
+        ALL = all();
+    }
 
     private KindLabels() {
     }
@@ -146,10 +156,15 @@ final class KindLabels {
      * and trace numbers, an ID card's document discriminator and issue/expiry fields, vehicle, parcel and loan numbers,
      * phones, addresses, other dates.
      */
-    private static List<List<String>> other() {
+    private static List<List<String>> other(boolean idDiscriminator) {
         List<List<String>> other = LanguagePack.asWritten("other-label");
         if (other.isEmpty()) throw new IllegalStateException("Language pack has no other-label list");
-        return other;
+        if (!idDiscriminator) return other;
+        List<List<String>> with = new ArrayList<>(other);
+        for (List<String> words : LanguagePack.asWritten("id-discriminator-label")) {
+            if (!with.contains(words)) with.add(words);
+        }
+        return List.copyOf(with);
     }
 
     private static List<Phrase> all() {

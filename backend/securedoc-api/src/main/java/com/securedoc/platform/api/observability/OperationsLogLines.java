@@ -120,6 +120,10 @@ public class OperationsLogLines {
                 + " idBarcodeCover=" + onOff(environment.getProperty(
                         com.securedoc.platform.application.settings.DetectionSettings.ID_BARCODE_COVER,
                         com.securedoc.platform.application.settings.DetectionSettings.ID_BARCODE_COVER_DEFAULT))
+                // Task 0393: "audit" / document discriminator as another field's label (default off).
+                + " idDiscriminatorLabel=" + onOff(environment.getProperty(
+                        com.securedoc.platform.application.settings.DetectionSettings.ID_DISCRIMINATOR_LABEL,
+                        com.securedoc.platform.application.settings.DetectionSettings.ID_DISCRIMINATOR_LABEL_DEFAULT))
                 // Task 0317: the rules read their kind facts from the kinds list; the list's version. Task 0334: on by default.
                 + " kindsList=" + onOff(environment.getProperty(com.securedoc.platform.domain.kinds.KindsList.SWITCH,
                         com.securedoc.platform.domain.kinds.KindsList.ON_UNLESS_SET))

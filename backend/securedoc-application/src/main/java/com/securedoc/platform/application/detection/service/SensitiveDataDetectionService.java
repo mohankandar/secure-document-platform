@@ -395,6 +395,15 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return this;
     }
 
+    /**
+     * Task 0393 ({@code securedoc.detection.id-discriminator-label.enabled}): a licence's "AUDIT" or document
+     * discriminator line is another field's label, so the number on it is no licence number (default off).
+     */
+    public SensitiveDataDetectionService withIdDiscriminatorLabel(boolean on) {
+        com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.idDiscriminatorLabels(on);
+        return this;
+    }
+
     public SensitiveDataDetectionService withPageRegions(com.securedoc.platform.application.port.out.PageRegionsPort regions) {
         this.pageRegions = regions;
         return this;

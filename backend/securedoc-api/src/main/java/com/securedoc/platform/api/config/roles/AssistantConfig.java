@@ -380,6 +380,9 @@ public class AssistantConfig {
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.ID_BARCODE_COVER_VALUE) boolean idBarcodeCover,
             com.securedoc.platform.application.port.out.IdBarcodePort idBarcodePort,
+            // Task 0393: "audit" / document discriminator as another field's label (default off).
+            @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.settings.DetectionSettings.ID_DISCRIMINATOR_LABEL_VALUE) boolean idDiscriminatorLabel,
             org.springframework.beans.factory.ObjectProvider<CaseFieldConfig.Parts> caseFieldParts,
             @org.springframework.beans.factory.annotation.Value(
                     "${" + com.securedoc.platform.domain.kinds.KindsList.SWITCH + ":"
@@ -441,6 +444,7 @@ public class AssistantConfig {
                 .withChecksumRun(checksumRun)
                 .withVisionLabelInBox(visionLabelInBox)
                 .withIdBarcodes(idBarcodeCover ? idBarcodePort : null)
+                .withIdDiscriminatorLabel(idDiscriminatorLabel)
                 // Task 0317: with the kinds-list switch on, the data-only kinds an entity has on are looked for.
                 .withListKindsWhen(kindsListEnabled, com.securedoc.platform.domain.kinds.KindsList.builtIn(),
                         listKindSettings.getIfAvailable())

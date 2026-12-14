@@ -3363,10 +3363,11 @@ Every suspect id from the maps and every review id is either in an entry above o
 
 **A licence's document discriminator covered as the licence number (ts1w-50 Kansas "5 DD" by vision, 4 of 4 b1 rounds; ts1w-25 Michigan "AUDIT" by the clerk; ts1w-39 Oregon "DD" under the date of birth's cover)**
 
-- Severity: medium (wrong covers as proposed; no leak). Status: Kansas FIXED behind a switch (0393, `vision-label-in-box`, off); Michigan and Oregon proposed (`queue/docs/0393-poc/result.md`). Area: 01 detection (vision decision), the clerk, covers.
+- Severity: medium (wrong covers as proposed; no leak). Status: Kansas FIXED behind a switch (0393, `vision-label-in-box`, off); Michigan FIXED behind a switch (0393, `id-discriminator-label`, off); Oregon proposed (`queue/docs/0393-poc/result.md`). Area: 01 detection (vision decision), the clerk, covers.
 - Sources: b1 round 20261214-000103 (3 discriminator wrong covers); design chat 22:37 (0393).
 - Cause and fix (Kansas): OCR read the field code inside the picture AI's box, so 0194's rule-out by the model's own label (only for a box holding exactly the value) never applied. It now applies when the box holds the model's label and then the value.
 - Proof: report 0393 (`Task0393VisionLabelInBoxTest` 3; replay 510 proposals, 4 change, 0 true).
+- Michigan (0393 commit 2): not the clerk. The final check's rules took the title "DRIVER LICENSE" on the line above as the number's own label, because "AUDIT" (read "aupiT" in the finished file's text layer, "auolt" by OCR) was no label at all. With `id-discriminator-label` on, those words are another field's label. Proof: `Task0393AuditLabelTest` 3 (red without the switch's effect); page replay of ts1w-25 p8 off: held LEFT_READABLE, on: kept, held 0.
 
 
 ### LV-335
