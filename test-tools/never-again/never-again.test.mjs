@@ -94,3 +94,12 @@ test('0382 (A 20:05): NA-0043 to NA-0045, made-up labelled card numbers the Luhn
     assert.equal(c.expect, 'HELD');
   }
 });
+
+test('the fs1w CVV check (A 20:21) leak is a case: NA-0046, a labelled CVV the labeller dropped as another label', () => {
+  const c = loadCases(join(here, 'cases')).find((x) => x.id === 'NA-0046');
+  assert.ok(c);
+  assert.equal(c.reading, 'python');
+  assert.equal(c.expect, 'HELD');
+  assert.equal(c.page.pdf, 'watched-drops-fs1w/fs1w-34-financial-whitlock/619195820553-05-card-authorization.pdf');
+  assert.match(c.from, /20261214-012543/);
+});
