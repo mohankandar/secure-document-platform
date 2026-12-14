@@ -3368,3 +3368,35 @@ Every suspect id from the maps and every review id is either in an entry above o
 - Cause and fix: `MrzZone.knownLines` marked the number field as covered even when nothing covered it, so 0323 could not explain an item reading the row's start, and the hold then depended on the digits under the vision box (0199/0366). With the switch on, the field is marked only where a confirmed finding reaches it.
 - Proof: report 0390 (`Task0390ZoneNumberFieldTest` 2, `Task0390ZoneRowGuardTest` 4; 2 red without the fix).
 
+### LV-323
+
+**The labeller dropped a date of birth under its own "Date of Birth": the next column's header far right on its row ("Mobile") was read as a label after it; and the drop said no reason (ts1w-02 points contract, b1 rerun 215952)**
+
+- Severity: high (a leak as proposed: the value let go). Status: FIXED behind a switch (0368), off until its trial. Area: 01 detection (own-label rule).
+- Sources: A's read of the b1 rerun (QUEUE-A 13 Dec 17:33, the trace of round 215952), the design chat's tasks 0367/0368 (17:45), plan accepted 18:45.
+- Cause: `OwnLabelRule.afterOnRow` takes the first label word right of the value on its row, however far. "Mobile" stands 0.39 page widths right as the header of the phone below; it became the value's other label, nearer than "Date of Birth" on the line above, and `decide` dropped the weak-shape date. `Outcome.drop()` carried no reason, so the trace showed `reason=null`.
+- Fix: (1) behind `securedoc.detection.near-label-after.enabled`, a label after the value counts only within 3 of the value's heights past its right edge (`OwnLabelRule.farRight`). (2) every drop names a `DropReason` (fourth component of `Outcome`; a drop without one is refused).
+- Proof: report 0368 (`Task0368NearLabelAfterTest` 4, the main one red without the fix; PoC on 643 cases in `queue/docs/gap-poc/result.md`).
+
+
+### LV-324
+
+**A CVV under its own "Security code" on a two-column card form was dropped: the left column's "Expiration", far left on its row, was read as its label (fs1w-34, NA-0046)**
+
+- Severity: high (a locked value delivered readable as proposed, with default settings). Status: FIXED behind a switch (0387), off until its trial. Area: 01 detection (own-label rule).
+- Sources: B's rerun 13 Dec 20:31 (round 20261214-012543, manager's vision ON), A's cause 20:36, the design chat's task 0387 (20:40).
+- Cause: `OwnLabelRule.sameRowBefore` takes the first label phrase left of the value on its row, however far. "Expiration" (another kind's label) stands about 0.4 page widths left; it claimed the CVV (`DROP OTHER_LABEL`) on the rules' and the vision path, and the final check skips a page a person checks.
+- Fix: behind `securedoc.detection.near-label-before.enabled`, such a label more than 3 of the value's heights left (0368's `farRight`) yields to the value's own label right above it.
+- Proof: report 0387 (`Task0387CvvFarLeftLabelTest` 5, LINE_ABOVE only after C's second look, the main one red without the fix; PoC on 644 cases in `queue/docs/near-before-poc/result.md`).
+
+
+### LV-325
+
+**A bank account number on the line after its label word, in running text wrapped before the value, was dropped (fs1w 175145: a payoff letter, two customer letters; NA-0047)**
+
+- Severity: high (delivered readable as proposed; the payoff letter's also before review). Status: FIXED behind a switch (0387 part 2), off until its trial. Area: 01 detection (own-label rule).
+- Sources: A's read of B's fs1w round 175145 (QUEUE-A 13 Dec 20:40-20:45), the design chat's 0387 scope (20:58).
+- Cause: `OwnLabelRule.evidence` reads the value's row before and after, straight above and below it; a label ending the line above, far right of a value that starts its line, is never read (`DROP NO_LABEL`).
+- Fix: behind `securedoc.detection.wrapped-label.enabled`, a value starting its line takes its own kind's label ending the line right above it.
+- Proof: report 0387 (`Task0387WrappedLabelTest` 5, the main one red without the fix; replay 0 of 644 changed, `queue/docs/near-before-poc/result.md`).
+

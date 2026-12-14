@@ -32,6 +32,21 @@ public final class DetectionSettings {
     public static final String DATE_OF_BIRTH_PLACE_VALUE =
             "${" + DATE_OF_BIRTH_PLACE + ":" + DATE_OF_BIRTH_PLACE_DEFAULT + "}";
 
+    /** Task 0368: a label after the value on its row is the value's only when it is near. */
+    public static final String NEAR_LABEL_AFTER = "securedoc.detection.near-label-after.enabled";
+    public static final String NEAR_LABEL_AFTER_DEFAULT = "false";
+    public static final String NEAR_LABEL_AFTER_VALUE = "${" + NEAR_LABEL_AFTER + ":" + NEAR_LABEL_AFTER_DEFAULT + "}";
+
+    /** Task 0387: a label of another kind far left of the value yields to the value's own label right above it. */
+    public static final String NEAR_LABEL_BEFORE = "securedoc.detection.near-label-before.enabled";
+    public static final String NEAR_LABEL_BEFORE_DEFAULT = "false";
+    public static final String NEAR_LABEL_BEFORE_VALUE = "${" + NEAR_LABEL_BEFORE + ":" + NEAR_LABEL_BEFORE_DEFAULT + "}";
+
+    /** Task 0387 part 2: a value starting its line takes its own kind's label ending the line above (wrapped text). */
+    public static final String WRAPPED_LABEL = "securedoc.detection.wrapped-label.enabled";
+    public static final String WRAPPED_LABEL_DEFAULT = "false";
+    public static final String WRAPPED_LABEL_VALUE = "${" + WRAPPED_LABEL + ":" + WRAPPED_LABEL_DEFAULT + "}";
+
     /** Task 0344: card and routing numbers proven by their checksum in vision's reading. */
     public static final String CHECKSUM_RUN = "securedoc.detection.checksum-run.enabled";
     public static final String CHECKSUM_RUN_DEFAULT = "false";

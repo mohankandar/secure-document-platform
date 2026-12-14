@@ -50,7 +50,9 @@ class TaskC3DetectionSettingsTest {
     void noSourceWritesItsOwnDefaultForTheseSettings() throws Exception {
         Map<String, String> settings = settings();
         // Task 0344: + securedoc.detection.checksum-run.enabled (13 before).
-        assertEquals(15, settings.size(), settings.keySet().toString());
+        // Task 0387: + securedoc.detection.near-label-before.enabled and wrapped-label.enabled.
+        // Task 0390: + securedoc.detection.zone-row-guard.enabled.
+        assertEquals(18, settings.size(), settings.keySet().toString());
         Path backend = Path.of("").toAbsolutePath().getParent();
         List<String> found = new ArrayList<>();
         try (Stream<Path> files = Files.walk(backend)) {
@@ -75,6 +77,9 @@ class TaskC3DetectionSettingsTest {
         assertTrue(line.contains(" dateRole=off"), line);
         assertTrue(line.contains(" dateOfBirthPlace=off"), line);
         assertTrue(line.contains(" checksumRun=off"), line);
+        assertTrue(line.contains(" nearLabelAfter=off"), line);
+        assertTrue(line.contains(" nearLabelBefore=off"), line);
+        assertTrue(line.contains(" wrappedLabel=off"), line);
         assertTrue(line.contains(" evidenceRecord=off"), line);
         assertTrue(line.contains(" contextLayer=off"), line);
         assertTrue(line.contains(" contextRegions=READER_LINES"), line);
