@@ -46,15 +46,30 @@ All commands were run from `backend/`, in the worktree `lv-c-0379`. Per the desi
 | `python docs/architecture/maps/check-refs.py .` | 0 broken |
 | `bash scripts/ci/check-product-names.sh` | clean |
 
+**After A's look (13 Dec 23:11), two leak-side gaps in `MrzDates`, closed:**
+- A row OCR gave in short pieces on separate lines (B's 0390 trace) was never read. Runs of consecutive zone-like lines are now joined (the last 200 characters are kept) and read as well as each line alone.
+- OCR's digit look-alikes (O, I, L, Z, S, B) in the birth date or the expiry hid a date a person still reads. They are now read as digits.
+- Both changes only ever find more.
+
+| Command | Result |
+|---|---|
+| `… -pl securedoc-application -am test -Dtest='Task0379BarcodeMrzStopgapTest'` | 9/9 pass |
+| The same, on the old `MrzDates` | **2 of 9 fail** (`aZoneRowInPiecesOnSeparateLinesIsStillRead`, `digitLookAlikesStillReadAsADate`). Code restored |
+| `… -Dtest='com.securedoc.platform.application.secondcheck.**'` | 198 run, 0 failures |
+
 **Not yet run:** the full verify. It runs after the overnight run (about 02:30), or on GitHub's CI.
 
 New tests:
-- `Task0379BarcodeMrzStopgapTest` (7): ID page decodes → held; nothing decodes → not held; a page with no ID finding is not decoded; decoding fails → held; ID pages unknown → every page decoded; MRZ rows (TD3, TD1, OCR with spaces) held; a covered birth date, a month 13 or no zone → not held; 29 February.
+- `Task0379BarcodeMrzStopgapTest` (9; 2 added after A's look: a row in pieces, digit look-alikes): ID page decodes → held; nothing decodes → not held; a page with no ID finding is not decoded; decoding fails → held; ID pages unknown → every page decoded; MRZ rows (TD3, TD1, OCR with spaces) held; a covered birth date, a month 13 or no zone → not held; 29 February.
 - `BarcodeFormatsTest` (2).
 
 ## Open points
 
 - **Bar for B:** a made-up licence with a PDF417 and a passport page with a readable MRZ are both held; on b1/v6, new holds appear only on ID pages.
+- **Known, from A's look:**
+  - A licence where detection found no ID-kind value at all never has its barcode checked. Widening later: also decode a page with a DOB or address finding and a card-shaped picture.
+  - A page stamp or routing QR on an ID page holds that page every time: a known wrong hold, fail closed.
+  - When the ID pages can't be read, every page re-stages the whole PDF. That is O(pages²) I/O; stage once per document if it shows.
 - **0383 (a)** extends this: a code holding a card number, on any page.
 - **0375 and 0376 (A, C)** remain the real fix, removing the barcode itself.
 

@@ -102,6 +102,26 @@ class Task0379BarcodeMrzStopgapTest {
         assertFalse(MrzDates.date("010229"));
     }
 
+    /** A's look, 2(a): OCR gave row 2 in short pieces on separate lines (B's 0390 trace). */
+    @Test
+    void aZoneRowInPiecesOnSeparateLinesIsStillRead() {
+        assertTrue(MrzDates.readable("P<UTOERIKSSON<<ANNA<MARIA\nL898902C3\n6UTO7408\n122F120\n4159ZE184226B<<<<<10"));
+        assertTrue(MrzDates.readable("Name\n7408122F\n1204159UTO\n<<<<<<<<<<<6"), "an ID card's row in pieces");
+        assertFalse(MrzDates.readable("L898902C3\n6UTO<<<<\n<<2F120\n4159ZE184226B<<<<<10"), "birth covered, in pieces");
+        assertFalse(MrzDates.readable("L898902C3\nThe date was covered.\n6UTO7408\n122F1204159ZE184226B<<<<<10"),
+                "a line of ordinary words breaks the run, and each part alone is too short");
+    }
+
+    /** A's look, 2(b): OCR's digit look-alikes in the birth date and the expiry. */
+    @Test
+    void digitLookAlikesStillReadAsADate() {
+        assertTrue(MrzDates.readable("L898902C36UTO8O0115<F1204159ZE184226B<<<<<10"), "8O0115: O for 0");
+        assertTrue(MrzDates.readable("L898902C36UTO74O8I22F12O4I59ZE184226B<<<<<10"), "birth and expiry misread");
+        assertTrue(MrzDates.readable("7408122F12O4IS9UTO<<<<<<<<<<<6"), "an ID card's misread expiry");
+        assertTrue(MrzDates.date("74O8I2"));
+        assertFalse(MrzDates.date("7413B2"), "month 13 stays no date");
+    }
+
     // ------------------------------------------------------------------------------------------------- helpers
 
     private interface Barcodes {
