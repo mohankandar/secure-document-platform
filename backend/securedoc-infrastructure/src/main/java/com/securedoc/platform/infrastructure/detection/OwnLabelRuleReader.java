@@ -92,7 +92,8 @@ final class OwnLabelRuleReader {
     private static final Pattern ITIN = Pattern.compile("(?<![\\w-])(9\\d{2})([- ]?)(\\d{2})\\2(\\d{4})(?![\\w-])");
     private static final Pattern EIN = Pattern.compile("(?<![\\w-])(\\d{2})(-?)(\\d{7})(?![\\w-])");
     private static final Pattern LICENCE = Pattern.compile(
-            "(?<![A-Za-z0-9-])([A-Z]{0,3}\\d[A-Z0-9\\-]{3,18}[A-Z0-9])(?![A-Za-z0-9-])");
+            "(?<![A-Za-z0-9*-])([A-Z]{0,3}\\d[A-Z0-9\\-]{3,18}[A-Z0-9]|[A-Z][A-Z*]{4}[A-Z][A-Z*]\\d{3}[A-Z0-9]{2}"
+                    + "|WDL[A-Z0-9]{9})(?![A-Za-z0-9*-])");
     /**
      * Task 0279 (v6e-20 leak, 7 Dec): a licence number printed in digit groups with single spaces ("123 456 789",
      * "D12 345 678"), the groups 2-4 digits; never part of a longer run of groups.
