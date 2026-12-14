@@ -128,6 +128,11 @@ public final class DetectionSettings {
     public static final String HYPHEN_LABEL_WORDS_DEFAULT = "false";
     public static final String HYPHEN_LABEL_WORDS_VALUE = "${" + HYPHEN_LABEL_WORDS + ":" + HYPHEN_LABEL_WORDS_DEFAULT + "}";
 
+    /** W10 (3b): the burn writes a turned OCR word turned in the finished page's hidden text. */
+    public static final String BURN_TURNED_WORDS = "securedoc.redaction.burn-turned-words.enabled";
+    public static final String BURN_TURNED_WORDS_DEFAULT = "false";
+    public static final String BURN_TURNED_WORDS_VALUE = "${" + BURN_TURNED_WORDS + ":" + BURN_TURNED_WORDS_DEFAULT + "}";
+
     /** Task 0313 (b): a date's role decides its kind. */
     public static final String DATE_ROLE = "securedoc.detection.date-role.enabled";
     public static final String DATE_ROLE_DEFAULT = "false";

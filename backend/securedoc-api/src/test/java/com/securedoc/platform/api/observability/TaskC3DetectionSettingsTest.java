@@ -72,7 +72,7 @@ class TaskC3DetectionSettingsTest {
         // W10 (ts1w-02): + securedoc.detection.wrapped-label-stray-letter.enabled.
         // W10 (owner 14 Dec 14:30): + securedoc.detection.ssn-named-kind-quote.enabled.
         // W10 (ts1w-39): + securedoc.detection.hyphen-label-words.enabled.
-        assertEquals(42, settings.size(), settings.keySet().toString());
+        assertEquals(43, settings.size(), settings.keySet().toString());
         Path backend = Path.of("").toAbsolutePath().getParent();
         List<String> found = new ArrayList<>();
         try (Stream<Path> files = Files.walk(backend)) {
@@ -113,6 +113,7 @@ class TaskC3DetectionSettingsTest {
         assertTrue(line.contains(" wrappedLabelStrayLetter=off"), line);
         assertTrue(line.contains(" visionCardBoxTrim=off"), line);
         assertTrue(line.contains(" hyphenLabelWords=off"), line);
+        assertTrue(line.contains(" burnTurnedWords=off"), line);
         assertTrue(line.contains(" dateRole=off"), line);
         assertTrue(line.contains(" dateOfBirthPlace=off"), line);
         assertTrue(line.contains(" checksumRun=off"), line);
@@ -148,7 +149,7 @@ class TaskC3DetectionSettingsTest {
         }
         String other = new OperationsLogLines(flipped, mock(PipelineJobRepository.class)).startupSettingsLine();
         for (String part : List.of(" sameValue=on", " otherLabelBeatsShape=on", " dateRole=on", " dateOfBirthPlace=on",
-                " evidenceRecord=on", " contextLayer=on", " contextRegions=DOCLING", " spacedLicence=off", " idPagesToPerson=off", " cardContextWords=on", " cardRowDate=on", " maskedCardOwnText=on", " twoDigitBirthYear=on", " washingtonLicence=on", " fieldLabelDoubleMark=on", " cardDigitsAgree=on", " cardContextProposals=on", " visionCardBoxTrim=on", " labelFieldWord=on", " wrappedLabelStrayLetter=on", " ssnNamedKindQuote=on", " hyphenLabelWords=on",
+                " evidenceRecord=on", " contextLayer=on", " contextRegions=DOCLING", " spacedLicence=off", " idPagesToPerson=off", " cardContextWords=on", " cardRowDate=on", " maskedCardOwnText=on", " twoDigitBirthYear=on", " washingtonLicence=on", " fieldLabelDoubleMark=on", " cardDigitsAgree=on", " cardContextProposals=on", " visionCardBoxTrim=on", " labelFieldWord=on", " wrappedLabelStrayLetter=on", " ssnNamedKindQuote=on", " hyphenLabelWords=on", " burnTurnedWords=on",
                 " beforeReviewReading=on", " turnedLineCopies=on", " coverMarginTrim=on", " nearMissProse=on", " zoneRowGuard=on", " spentLabel=on", " turnedText=off", " reading=PYTHON", " mrzZoneRepair=on", " samePageCopies=on",
                 " finalCheckVision=off-for-tests")) {
             assertTrue(other.contains(part), part + " in " + other);

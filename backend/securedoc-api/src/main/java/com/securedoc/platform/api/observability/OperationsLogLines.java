@@ -166,6 +166,8 @@ public class OperationsLogLines {
                 + " visionCardBoxTrim=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.VISION_CARD_BOX_TRIM, com.securedoc.platform.application.settings.DetectionSettings.VISION_CARD_BOX_TRIM_DEFAULT))
                 // W10 (ts1w-39): "Social-Security" is read as two label words (default off).
                 + " hyphenLabelWords=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.HYPHEN_LABEL_WORDS, com.securedoc.platform.application.settings.DetectionSettings.HYPHEN_LABEL_WORDS_DEFAULT))
+                // W10 (3b): the burn writes a turned OCR word turned (default off).
+                + " burnTurnedWords=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.BURN_TURNED_WORDS, com.securedoc.platform.application.settings.DetectionSettings.BURN_TURNED_WORDS_DEFAULT))
                 // Spent labels (design chat 11:52): a label owning a value on its row labels no other (default off).
                 + " spentLabel=" + onOff(environment.getProperty(
                         com.securedoc.platform.application.settings.DetectionSettings.SPENT_LABEL,
