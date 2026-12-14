@@ -116,6 +116,8 @@ public class OperationsLogLines {
                 + " spacedDate=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.SPACED_DATE, com.securedoc.platform.application.settings.DetectionSettings.SPACED_DATE_DEFAULT))
                 // Task 0358: each page's turned lines are read and added after its text (default off).
                 + " sidewaysText=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.SIDEWAYS_TEXT, com.securedoc.platform.application.settings.DetectionSettings.SIDEWAYS_TEXT_DEFAULT))
+                // Task 0360: a licence or passport number of mostly letters is plausible (default off).
+                + " dlLetterFormats=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.DL_LETTER_FORMATS, com.securedoc.platform.application.settings.DetectionSettings.DL_LETTER_FORMATS_DEFAULT))
                 // Task 0317: the rules read their kind facts from the kinds list; the list's version. Task 0334: on by default.
                 + " kindsList=" + onOff(environment.getProperty(com.securedoc.platform.domain.kinds.KindsList.SWITCH,
                         com.securedoc.platform.domain.kinds.KindsList.ON_UNLESS_SET))

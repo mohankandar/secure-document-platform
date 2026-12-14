@@ -48,6 +48,10 @@ public final class DetectionSettings {
     public static final String SIDEWAYS_TEXT = "securedoc.detection.sideways-text.enabled";
     public static final String SIDEWAYS_TEXT_DEFAULT = "false";
     public static final String SIDEWAYS_TEXT_VALUE = "${" + SIDEWAYS_TEXT + ":" + SIDEWAYS_TEXT_DEFAULT + "}";
+    /** Task 0360 (trial): a licence or passport number of mostly letters (at least 3 digits, 8 characters) is plausible. */
+    public static final String DL_LETTER_FORMATS = "securedoc.detection.dl-letter-formats.enabled";
+    public static final String DL_LETTER_FORMATS_DEFAULT = "false";
+    public static final String DL_LETTER_FORMATS_VALUE = "${" + DL_LETTER_FORMATS + ":" + DL_LETTER_FORMATS_DEFAULT + "}";
 
     /** Task 0318: every finding carries its evidence record. */
     public static final String EVIDENCE_RECORD = "securedoc.detection.evidence-record.enabled";

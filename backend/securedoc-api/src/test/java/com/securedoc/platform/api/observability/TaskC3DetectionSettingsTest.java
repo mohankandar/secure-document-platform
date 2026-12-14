@@ -49,8 +49,8 @@ class TaskC3DetectionSettingsTest {
     @Test
     void noSourceWritesItsOwnDefaultForTheseSettings() throws Exception {
         Map<String, String> settings = settings();
-        // Task 0344: + securedoc.detection.checksum-run.enabled (13 before). Task 0356: + spaced-date. Task 0358: + sideways-text.
-        assertEquals(16, settings.size(), settings.keySet().toString());
+        // Task 0344: + securedoc.detection.checksum-run.enabled (13 before). Task 0356: + spaced-date. Task 0358: + sideways-text. Task 0360: + dl-letter-formats.
+        assertEquals(17, settings.size(), settings.keySet().toString());
         Path backend = Path.of("").toAbsolutePath().getParent();
         List<String> found = new ArrayList<>();
         try (Stream<Path> files = Files.walk(backend)) {
@@ -77,6 +77,7 @@ class TaskC3DetectionSettingsTest {
         assertTrue(line.contains(" checksumRun=off"), line);
         assertTrue(line.contains(" spacedDate=off"), line);
         assertTrue(line.contains(" sidewaysText=off"), line);
+        assertTrue(line.contains(" dlLetterFormats=off"), line);
         assertTrue(line.contains(" evidenceRecord=off"), line);
         assertTrue(line.contains(" contextLayer=off"), line);
         assertTrue(line.contains(" contextRegions=READER_LINES"), line);
