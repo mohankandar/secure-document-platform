@@ -114,7 +114,8 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
  * (default); task 0295: {@code REPLAY_CONTEXT_LAYER} {@code on} (the context layer's confirm step, in detection and
  * the rules) or {@code off} (default), with {@code REPLAY_CONTEXT_REGIONS} {@code docling} (table cells from
  * {@code REPLAY_CONTEXT_REGIONS_URL}, default {@code http://127.0.0.1:8786}) or {@code reader-lines} (default);
- * task 0300: {@code REPLAY_TURNED_TEXT} {@code on} (default, as the app; turned text read as words, in detection's reading and in
+ * task 0300: {@code REPLAY_LENIENT} {@code true} (a page below the OCR confidence minimum is read with its words, as the app reads it
+ * with vision on) or {@code false} (default: refused, as the app without vision); {@code REPLAY_TURNED_TEXT} {@code on} (default, as the app; turned text read as words, in detection's reading and in
  * the verification of the redacted copy) or {@code off}; task 0390: {@code REPLAY_MRZ_CHECK} {@code on} (default, as the
  * app) or {@code off}, {@code REPLAY_ZONE_ROW_GUARD} {@code on} or {@code off} (default); task 0398: {@code REPLAY_MRZ_ZONE_REPAIR} {@code on} or
  * {@code off} (default); task 0395: {@code REPLAY_SAME_PAGE_COPIES} {@code on} or
@@ -187,7 +188,12 @@ class PageReplayTool {
         turnedText = env("REPLAY_TURNED_TEXT", "on").equalsIgnoreCase("on");
         HybridPdfTextExtractionAdapter reader = new HybridPdfTextExtractionAdapter(
                 new PdfBoxTextExtractionAdapter().withTurnedText(turnedText), tesseract, ocrSettings);
-        TextExtractionPort onlyThesePages = new OnlyPages(reader, pages);
+        // REPLAY_LENIENT=true (default false): a page whose OCR confidence is below the minimum is read with its words, as
+        // the app reads it when vision is on, instead of failing the whole replay. Without vision (REPLAY_AI=off) the app
+        // refuses such a page; the readability check needs its words (A, 14 Dec 18:2x: the damage ladder's pages).
+        boolean lenient = env("REPLAY_LENIENT", "false").equalsIgnoreCase("true");
+        if (lenient) System.out.println("REPLAY_NOTE lenient reading: low-confidence pages are read, not refused");
+        TextExtractionPort onlyThesePages = new OnlyPages(reader, pages, lenient);
         LocalRuleBasedDetectionAdapter rules = new LocalRuleBasedDetectionAdapter();
         // Tasks 0390 and 0398: the machine-readable zone check as the app sets it (REPLAY_MRZ_CHECK on|off, default on, as the
         // app), and the zone repair (REPLAY_MRZ_ZONE_REPAIR on|off, default off, as the app).
@@ -571,10 +577,12 @@ class PageReplayTool {
     private static final class OnlyPages implements TextExtractionPort {
         private final HybridPdfTextExtractionAdapter reader;
         private final Set<Integer> pages;
+        private final boolean lenient;
 
-        OnlyPages(HybridPdfTextExtractionAdapter reader, Set<Integer> pages) {
+        OnlyPages(HybridPdfTextExtractionAdapter reader, Set<Integer> pages, boolean lenient) {
             this.reader = reader;
             this.pages = pages;
+            this.lenient = lenient;
         }
 
         private Set<Integer> asked(Set<Integer> wanted) {
@@ -590,10 +598,12 @@ class PageReplayTool {
         }
 
         @Override public TextExtractionOutput extract(InputStream content, String mimeType) {
-            return reader.extractPages(content, mimeType, pages);
+            return lenient ? reader.extractReadable(content, mimeType, pages)
+                    : reader.extractPages(content, mimeType, pages);
         }
         @Override public TextExtractionOutput extractPages(InputStream content, String mimeType, Set<Integer> wanted) {
-            return reader.extractPages(content, mimeType, asked(wanted));
+            return lenient ? reader.extractReadable(content, mimeType, asked(wanted))
+                    : reader.extractPages(content, mimeType, asked(wanted));
         }
         @Override public RoutedOutput extractRouted(InputStream content, String mimeType, Set<Integer> wanted,
                                                     double threshold) {
