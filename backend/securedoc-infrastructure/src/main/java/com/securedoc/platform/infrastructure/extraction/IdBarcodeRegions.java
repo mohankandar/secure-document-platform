@@ -34,6 +34,13 @@ final class IdBarcodeRegions {
     static final double SQUARE_MARGIN = 0.25;
     /** The least margin, as a share of the page's side. */
     static final double LEAST_MARGIN = 0.005;
+    /**
+     * A PDF417 found only in part (one edge pattern) smaller than this, as a share of the page's width and height, is the
+     * detector's noise, not a barcode: on ts1w and fs1w (no PDF417 at all) it found 6 such, each about 0.012 by 0.005 of
+     * the page, on statement pages. A licence's PDF417, even on a copy reduced to a third, is wider than 0.1.
+     */
+    static final double PART_MIN_WIDTH = 0.05;
+    static final double PART_MIN_HEIGHT = 0.01;
 
     private IdBarcodeRegions() {
     }
@@ -60,7 +67,7 @@ final class IdBarcodeRegions {
             boolean whole = points.length >= 4 && points[0] != null && points[1] != null && points[2] != null
                     && points[3] != null;
             Region region = box(points, width, height, PDF417_MARGIN, "PDF_417", whole, false);
-            if (region != null) found.add(region);
+            if (region != null && !noise(region)) found.add(region);
         }
         return found;
     }
@@ -86,6 +93,11 @@ final class IdBarcodeRegions {
             if (region != null) found.add(region);
         }
         return found;
+    }
+
+    /** A region placed only in part and too small for any ID's barcode (its quiet zone included). */
+    static boolean noise(Region region) {
+        return !region.whole() && (region.width() < PART_MIN_WIDTH || region.height() < PART_MIN_HEIGHT);
     }
 
     /**

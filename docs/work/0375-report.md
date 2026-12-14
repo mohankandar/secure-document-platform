@@ -9,6 +9,12 @@
 - So: 2D formats only, a PDF417 placed by its detector, the page drawn at 3300 px (the size 0379's final check decodes at).
 - Found for B: id1w-08's key box looks wrong. The code is at (0.2604, 0.4347, 0.4031, 0.0852), like the other three.
 
+**Replay of the built adapter** (`PdfIdBarcodeAdapter.regions` on every page of the three sets, not only ID pages):
+- id1w 56 pages: 4 whole, 0 part. Each region holds its key box.
+- ts1w 628 pages and fs1w 332 pages: 0 whole, 0 part.
+- Before the noise rule, the detector's 6 tiny part hits (about 0.012 by 0.005 of the page, on statement pages) would have gone to a person wherever such a page had an ID finding. A part hit under 0.05 wide or 0.01 tall is now dropped. A whole symbol is always kept.
+- Paint check: the 4 regions painted black, the page drawn at 1650, 3300 and 6600 px, and decoded again: nothing decodes.
+
 **Fix, behind `securedoc.detection.id-barcode-cover.enabled` (default off).**
 - Part 1 (`4903ed1b`): `IdBarcodePort` and `PdfIdBarcodeAdapter`, which draws the asked pages at 3300 px. `IdBarcodeRegions` places a PDF417 by its start and stop patterns, and QR, Data Matrix and Aztec by decoding. A quiet zone is added: 0.15 of a PDF417's height, 0.25 of a square code's side, at least 0.005 of the page. A region with an edge missing, or past the page's edge, is `whole=false`. A code's text is never returned, kept or logged.
 - Part 2: `IdBarcodeFindings`, called from `SensitiveDataDetectionService.complete` before the per-finding loop:
@@ -21,12 +27,13 @@
 - Stored names for now: path PAGE_CHECK and reader PAGE_CHECK, which already exist and already carry box-drawn findings (`FocusedReviewService`'s page boxes). The detector is `id-barcode` with the format as its version, so no schema, comment or frontend change.
 
 **Tests.**
-- `Task0375IdBarcodeRegionsTest` (6, made-up codes from ZXing's own writers):
+- `Task0375IdBarcodeRegionsTest` (7, made-up codes from ZXing's own writers):
   - a PDF417 placed whole with its quiet zone;
   - one with a band wiped (no longer decodes) still placed whole;
   - a QR placed;
   - text and a Code 128 not taken;
   - a box past the page's edge not whole;
+  - a tiny part hit (the size of the ts1w/fs1w strays) is noise, a large part hit and a tiny whole one are kept;
   - the adapter looks only at the asked pages and refuses a missing one.
   - Red: with CODE_128 allowed, the text test fails.
 - `Task0375IdBarcodeCoverDetectionTest` (5, the detection service with a fake finder):
@@ -38,7 +45,7 @@
 - `TaskC3DetectionSettingsTest`: 16 settings, `idBarcodeCover`.
 
 **Commands** (single classes; the overnight 60 runs):
-- `mvn -o -q -Pdev-build -pl securedoc-api -am test "-Dtest=Task0375*,TaskC3DetectionSettingsTest" -Dsurefire.failIfNoSpecifiedTests=false`: 6 + 5 + 2 passed.
+- `mvn -o -q -Pdev-build -pl securedoc-api -am test "-Dtest=Task0375*,TaskC3DetectionSettingsTest" -Dsurefire.failIfNoSpecifiedTests=false`: 7 + 5 + 2 passed.
 - Full build: after the overnight.
 - `check-refs.py`: 0 broken.
 

@@ -124,6 +124,18 @@ class Task0375IdBarcodeRegionsTest {
     }
 
     @Test
+    void aTinyPartFoundByTheDetectorIsNoiseButALargePartIsKept() {
+        // The size of the 6 strays the detector found on ts1w and fs1w statement pages (no PDF417 there), at 3300 px.
+        Region tiny = new Region("PDF_417", false, 0.78, 0.286, 0.0118 + 0.01, 0.0039 + 0.01);
+        Region large = new Region("PDF_417", false, 0.26, 0.43, 0.40, 0.08);
+        Region tinyButWhole = new Region("PDF_417", true, 0.78, 0.286, 0.02, 0.008);
+
+        assertTrue(IdBarcodeRegions.noise(tiny));
+        assertFalse(IdBarcodeRegions.noise(large));
+        assertFalse(IdBarcodeRegions.noise(tinyButWhole), "a whole symbol is always covered, whatever its size");
+    }
+
+    @Test
     void theAdapterLooksOnlyAtTheAskedPagesAndRefusesAPageThatIsNotThere() throws IOException {
         BufferedImage page = blankPage();
         draw(page, BarcodeFormat.PDF_417, 1000, 240, 660, 1450);
