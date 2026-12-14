@@ -56,3 +56,18 @@ The approval is per case and per cycle: `recordSuccessfulExport` clears it when 
 - GAP 1a/1b (stop by kind, platform-wide stop), 2b and 4 stay with the leak playbook (design chat).
 
 No other product's name or behaviour in code.
+
+## Full verify on round 18 (13 Dec, design chat 18:10)
+
+- `merge/round18` `73dfb763` merged in, with no conflicts.
+- `mvn -o -B -fae -T1 -Pdev-build verify` (throwaway PostgreSQL): **BUILD SUCCESS**.
+
+  | Module | Tests |
+  |---|---|
+  | Domain | 238 |
+  | Application | 1356 |
+  | Scan bridge | 149 |
+  | Infrastructure | 574 (6 skipped) |
+  | API | 1692 (11 skipped) |
+
+- No frontend change in 0357.
