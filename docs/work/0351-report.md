@@ -122,6 +122,31 @@ Built in steps, each pushed with its tests. This report grows with each step.
   JVM). This is an order dependence between those two test classes, not this change: without the app-start class, 0
   failures; the full verify runs them in its own order (green in steps 1-3 and 6). Noted for the cleanup round.
 
+## Full verify with step 4, on round 18 (13 Dec, design chat 18:10)
+
+- `merge/round18` `73dfb763` merged in. One map conflict (`01-detection/05-redaction.md` item 5b/6) was resolved by keeping both texts.
+- `mvn -o -B -fae -T1 -Pdev-build verify` (throwaway PostgreSQL): **BUILD SUCCESS**.
+
+  | Module | Tests |
+  |---|---|
+  | Domain | 238 |
+  | Application | 1373 |
+  | Scan bridge | 149 |
+  | Infrastructure | 578 (6 skipped) |
+  | API | 1693 (11 skipped) |
+
+  - The first run had 1 red test: `JdbcExportFollowupsPostgresTest.a429…`, "expected 3 workers, was 2", with the machine loaded by the GPU runs. It is green 3 of 3 alone and green in the second full run. It is not this change; it was posted to B as a timing flake.
+- Frontend `npm run test:standalone` (`LV_E2E_PORT_BASE=15375`): **all green**.
+
+  | Suite | Tests |
+  |---|---|
+  | `test:auth` | 19 |
+  | `test:vocabulary` | 373 |
+  | `test:ui-framework` | 8 |
+  | `test:oidc-signin` | 279 |
+  | `test:tablet` | 110 |
+  | `test:a11y` | 532 (rerun alone after the combined run hit my 25-min limit) |
+
 ## Still to do
 
 3. The clerk reads the case's profile (after 0336 is in `next`).
