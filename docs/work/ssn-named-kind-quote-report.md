@@ -42,4 +42,12 @@ Switch `securedoc.detection.ssn-named-kind-quote.enabled` (default off; STARTUP_
 - Known difference from the PoC: the PoC matched the pack's phrases on its own word split; the build uses the pack's
   `words()`. The run on B's set is the proof of the built check.
 
+## C's look (15:05): the quote at this value's place
+
+`releases` checked only that the quote stood somewhere on the page. With the same 9 digits twice on a page (a sentence
+and a "Reference No." row), a quote about the row's copy could release the sentence's copy too. Now the quote is found
+in the page with any run of spaces matching any other, case ignored, and one place of it must hold this value's span.
+`SsnNamedKindQuoteTest` 8 (one more: the sentence's copy holds, the row's copy is released).
+Targeted: `mvn -o -q -Pdev-build -pl securedoc-api -am test "-Dtest=SsnNamedKindQuoteTest,NamedKindAnswerTest,TaskC3DetectionSettingsTest" -Dsurefire.failIfNoSpecifiedTests=false`, 0 failures.
+
 No other product's name or behaviour in code.

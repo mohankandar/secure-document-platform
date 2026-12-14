@@ -34,25 +34,44 @@ class SsnNamedKindQuoteTest {
 
     @Test
     void aQuoteNamingABusinessNumberOnThePageReleases() {
-        assertTrue(NamedKindQuote.releases("OTHER", "Statement reference 123-45-6789", REF, PAGE));
-        assertTrue(NamedKindQuote.releases("OTHER", "statement   reference\n123-45-6789", REF, PAGE), "spaces folded");
+        assertTrue(rel("OTHER", "Statement reference 123-45-6789", REF, PAGE));
+        assertTrue(rel("OTHER", "statement   reference\n123-45-6789", REF, PAGE), "spaces folded");
     }
 
     @Test
     void anythingElseHolds() {
-        assertFalse(NamedKindQuote.releases("SSN", "Statement reference 123-45-6789", REF, PAGE), "the model says SSN");
-        assertFalse(NamedKindQuote.releases("UNSURE", "Statement reference 123-45-6789", REF, PAGE), "unsure");
-        assertFalse(NamedKindQuote.releases("OTHER", "Service reference 123-45-6789", REF, PAGE), "quote not on the page");
-        assertFalse(NamedKindQuote.releases("OTHER", "Statement reference", REF, PAGE), "quote without the value");
-        assertFalse(NamedKindQuote.releases("OTHER", "Member: Pat Q. Sample", REF, PAGE), "no value, no business kind");
-        assertFalse(NamedKindQuote.releases("OTHER", "Taxpayer ID 234-56-7891", "234-56-7891", PAGE), "a tax-ID word");
-        assertFalse(NamedKindQuote.releases("OTHER", "", REF, PAGE), "empty quote");
+        assertFalse(rel("SSN", "Statement reference 123-45-6789", REF, PAGE), "the model says SSN");
+        assertFalse(rel("UNSURE", "Statement reference 123-45-6789", REF, PAGE), "unsure");
+        assertFalse(rel("OTHER", "Service reference 123-45-6789", REF, PAGE), "quote not on the page");
+        assertFalse(rel("OTHER", "Statement reference", REF, PAGE), "quote without the value");
+        assertFalse(rel("OTHER", "Member: Pat Q. Sample", REF, PAGE), "no value, no business kind");
+        assertFalse(rel("OTHER", "Taxpayer ID 234-56-7891", "234-56-7891", PAGE), "a tax-ID word");
+        assertFalse(rel("OTHER", "", REF, PAGE), "empty quote");
     }
 
     @Test
     void aQuoteWithAnSsnWordHoldsEvenWhenItNamesABusinessNumber() {
         String page = "Reference number 123-45-6789 (your SSN)\n";
-        assertFalse(NamedKindQuote.releases("OTHER", "Reference number 123-45-6789 (your SSN)", REF, page));
+        assertFalse(rel("OTHER", "Reference number 123-45-6789 (your SSN)", REF, page));
+    }
+
+    /** The value's first place on the page (the tests' pages hold each value once, except where said). */
+    private static boolean rel(String what, String quote, String value, String page) {
+        int at = page.indexOf(value);
+        return NamedKindQuote.releases(what, quote, page, at, at + value.length());
+    }
+
+    /** C's look 15:05: a quote about another copy of the same digits releases nothing at this place. */
+    @Test
+    void aQuoteAboutAnotherCopyReleasesNothingHere() {
+        String page = "Please keep 123-45-6789 for your records.\nReference No. 123-45-6789\n";
+        String quote = "Reference No. 123-45-6789";
+        int first = page.indexOf(REF);
+        int second = page.indexOf(REF, first + 1);
+        assertFalse(NamedKindQuote.releases("OTHER", quote, page, first, first + REF.length()), "the sentence's copy");
+        assertTrue(NamedKindQuote.releases("OTHER", quote, page, second, second + REF.length()), "the row's copy");
+        assertTrue(NamedKindQuote.releases("OTHER", "reference  no.\n123-45-6789", page, second, second + REF.length()),
+                "spaces and case folded");
     }
 
     @Test

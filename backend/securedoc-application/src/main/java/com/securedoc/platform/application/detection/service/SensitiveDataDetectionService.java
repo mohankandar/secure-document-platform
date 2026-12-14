@@ -1126,8 +1126,8 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
             if (i < 0 || i >= held.size()) continue;
             DetectedEntity e = held.get(i);
             String pageText = pages.get(e.pageNumber()).text();
-            String value = pageText.substring(e.startOffset(), e.endOffset());
-            if (!NamedKindQuote.releases(answer.entityType(), answer.matchedText(), value, pageText)) continue;
+            if (!NamedKindQuote.releases(answer.entityType(), answer.matchedText(), pageText, e.startOffset(),
+                    e.endOffset())) continue;
             released.add(e);
             // The quote with its digits masked; never the value.
             log.info("SSN_NAMED_KIND_RELEASED document={} page={} kind={} quote=\"{}\"", documentId, e.pageNumber(),
