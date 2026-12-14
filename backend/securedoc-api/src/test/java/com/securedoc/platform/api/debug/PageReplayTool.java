@@ -118,7 +118,8 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
  * the verification of the redacted copy) or {@code off}; task 0390: {@code REPLAY_MRZ_CHECK} {@code on} (default, as the
  * app) or {@code off}, {@code REPLAY_ZONE_ROW_GUARD} {@code on} or {@code off} (default); task 0398: {@code REPLAY_MRZ_ZONE_REPAIR} {@code on} or
  * {@code off} (default); task 0395: {@code REPLAY_SAME_PAGE_COPIES} {@code on} or
- * {@code off} (default). Test-set documents only.</p>
+ * {@code off} (default); owner 14 Dec 08:51: {@code REPLAY_ID_PAGES} {@code on} (default, as the app: every identity
+ * document's page gets a page check for a person) or {@code off}. Test-set documents only.</p>
  */
 class PageReplayTool {
 
@@ -240,6 +241,8 @@ class PageReplayTool {
                         new VisionPageReader(new Artifacts(), new Storage(), images, visionModel)));
         // Task 0325: a date of birth takes its label only from its own place (REPLAY_DOB_PLACE on|off, default off).
         detection.withDateOfBirthPlace(env("REPLAY_DOB_PLACE", "off").equalsIgnoreCase("on"));
+        // Owner 14 Dec 08:51: every identity document's page to a person (REPLAY_ID_PAGES on|off, default on, as the app).
+        detection.withIdPagesToPerson(!env("REPLAY_ID_PAGES", "on").equalsIgnoreCase("off"));
         detection.withContextLayer(contextLayer).withPageRegions(contextLayer && doclingCells
                 ? new com.securedoc.platform.infrastructure.regions.ReadingServicePageRegions(
                         env("REPLAY_CONTEXT_REGIONS_URL", "http://127.0.0.1:8786"), Duration.ofSeconds(5),
