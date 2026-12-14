@@ -383,6 +383,8 @@ public class AssistantConfig {
                     com.securedoc.platform.application.settings.DetectionSettings.EVIDENCE_RECORD_VALUE) boolean evidenceRecord,
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.SAME_VALUE_VALUE) boolean sameValueCopies,
+            @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.settings.DetectionSettings.PARTIAL_DATE_OF_BIRTH_VALUE) boolean partialDateOfBirth,
             // Task 0295 (R3): the context layer's confirm step (default off; named on STARTUP_SETTINGS).
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.CONTEXT_LAYER_VALUE) boolean contextLayer,
@@ -412,6 +414,8 @@ public class AssistantConfig {
                         Math.max(0, emptyAnswerLongPage)))
                 // Task 0298: every other copy of a found value (same letters and digits) is covered with it.
                 .withSameValueCopies(sameValueCopies)
+                // Task 0378: a partial date under its own date-of-birth label is covered (default off).
+                .withPartialDateOfBirth(partialDateOfBirth)
                 // Task 0130 (owner decision 6): the case's own field values; a Sensitive one is never opened here.
                 .withOwnCaseValues((tenantId, packageId) -> packageRepository.findByIdAndTenantId(packageId, tenantId)
                         .flatMap(com.securedoc.platform.domain.document.DocumentPackage::businessRecordId)

@@ -15,6 +15,12 @@ public final class DetectionSettings {
     public static final String SAME_VALUE_DEFAULT = "false";
     public static final String SAME_VALUE_VALUE = "${" + SAME_VALUE + ":" + SAME_VALUE_DEFAULT + "}";
 
+    /** Task 0378: a partial date ("May 1985", "XX/XX/1985", a year) under its own date-of-birth label is covered. */
+    public static final String PARTIAL_DATE_OF_BIRTH = "securedoc.detection.partial-date-of-birth.enabled";
+    public static final String PARTIAL_DATE_OF_BIRTH_DEFAULT = "false";
+    public static final String PARTIAL_DATE_OF_BIRTH_VALUE =
+            "${" + PARTIAL_DATE_OF_BIRTH + ":" + PARTIAL_DATE_OF_BIRTH_DEFAULT + "}";
+
     /** Task 0313 (a): a business's own number beats the SSN shape. */
     public static final String OTHER_LABEL_BEATS_SHAPE = "securedoc.detection.other-label-beats-shape.enabled";
     public static final String OTHER_LABEL_BEATS_SHAPE_DEFAULT = "false";

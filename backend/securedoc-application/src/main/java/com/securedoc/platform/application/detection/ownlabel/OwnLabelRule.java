@@ -113,7 +113,7 @@ public final class OwnLabelRule {
         String text = place.isBox() ? joined(value) : page.text().substring(place.start(), place.end());
         if (notThisKind(kind, text)) return Outcome.drop();
         Evidence evidence = evidence(kind, shapeOf(kind, text, today), page, place, READ_WORDS_UNSURE);
-        return nearMiss(kind, page, place, evidence, oneDigitOff(kind, text, page, decide(kind, evidence)));
+        return nearMiss(kind, page, place, evidence, oneDigitOff(kind, text, page, decide(kind, evidence), today));
     }
 
     /**
@@ -541,9 +541,51 @@ public final class OwnLabelRule {
      * 9 (an ITIN); a rule-out or another kind's label never reaches here (no own label). Only on a page read with word
      * places (the box as read): a vision model's own words alone never settle it (0184: a person).
      */
-    static Outcome oneDigitOff(EntityType kind, String text, PageWords page, Outcome outcome) {
+    static Outcome oneDigitOff(EntityType kind, String text, PageWords page, Outcome outcome, LocalDate today) {
+        if (kind == EntityType.DATE_OF_BIRTH) return partialDateUnderItsLabel(kind, text, page, outcome, today);
         if (kind != EntityType.SSN || outcome.reason() != ReasonCode.SHAPE_NOT_VALID || !page.boxesKnown()) return outcome;
         return ssnOneDigitOff(text) ? Outcome.cover(outcome.labelWords()) : outcome;
+    }
+
+    /**
+     * Task 0378 ({@code securedoc.detection.partial-date-of-birth.enabled}, default off; spec DOB-ADR-002): under its own
+     * date-of-birth label, a partial date ("May 1985", "05/1985", "XX/XX/1985", a year alone) is covered at its place as
+     * read, not sent to a person for its shape. As for the SSN above, only on a page read with word places. The year
+     * must be within the last 120 years.
+     */
+    public static Outcome partialDateUnderItsLabel(EntityType kind, String text, PageWords page, Outcome outcome,
+                                                   LocalDate today) {
+        if (!partialDateOfBirth || kind != EntityType.DATE_OF_BIRTH
+                || outcome.reason() != ReasonCode.SHAPE_NOT_VALID || !page.boxesKnown() || text == null) {
+            return outcome;
+        }
+        return partialDate(clean(text), today) ? Outcome.cover(outcome.labelWords()) : outcome;
+    }
+
+    /** Task 0378: the shapes of a partial date. Group "y" is the year. */
+    public static final Pattern PARTIAL_DATE = Pattern.compile("(?i)(?:"
+            + "(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?"
+            + "|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\.?,?\\s+"
+            + "|(?:0?[1-9]|1[0-2])[/.-]"
+            + "|[x*#]{1,2}[/.-][x*#]{1,2}[/.-]"
+            + ")?(?<y>(?:19|20)\\d{2})");
+
+    public static boolean partialDate(String t, LocalDate today) {
+        Matcher m = PARTIAL_DATE.matcher(t.strip());
+        if (!m.matches()) return false;
+        int year = Integer.parseInt(m.group("y"));
+        return year <= today.getYear() && year >= today.getYear() - 120;
+    }
+
+    /** Task 0378: set at start, tests set and reset it. */
+    private static volatile boolean partialDateOfBirth;
+
+    public static void partialDateOfBirth(boolean on) {
+        partialDateOfBirth = on;
+    }
+
+    public static boolean partialDateOfBirth() {
+        return partialDateOfBirth;
     }
 
     public static boolean ssnOneDigitOff(String valueText) {
@@ -573,7 +615,7 @@ public final class OwnLabelRule {
         String text = place.isBox() ? joined(value) : page.text().substring(place.start(), place.end());
         if (notThisKind(kind, text)) return Outcome.drop();
         Evidence evidence = evidence(kind, shapeOf(kind, text, today), page, place, READ_WORDS_UNSURE);
-        Outcome outcome = nearMiss(kind, page, place, evidence, oneDigitOff(kind, text, page, decide(kind, evidence)));
+        Outcome outcome = nearMiss(kind, page, place, evidence, oneDigitOff(kind, text, page, decide(kind, evidence), today));
         if (!outcome.dropped() || evidence.shape() == ValueShape.MASKED || evidence.hasOtherLabel()) return outcome;
         if (evidence.shape() == ValueShape.VALID) {
             return Outcome.person(ReasonCode.LABEL_NOT_RECOGNISED, unknownLabelWords(page, value));

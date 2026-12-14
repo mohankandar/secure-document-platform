@@ -61,6 +61,9 @@ final class OwnLabelRuleReader {
             + "mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)";
     private static final Pattern NUMERIC_DATE = Pattern.compile(
             "(?<![\\w/.-])([0-9OoIl|]{1,2})([/.-])([0-9OoIl|]{1,2})\\2([0-9OoIl|]{4}|\\d{2})(?![\\w/-]|\\.\\d)");
+    /** Task 0378: a partial date as a whole word run (OwnLabelRule.PARTIAL_DATE, not part of a longer number or date). */
+    private static final Pattern PARTIAL_DATE_RUN = Pattern.compile(
+            "(?<![\\w/.-])(?:" + OwnLabelRule.PARTIAL_DATE.pattern() + ")(?![\\w/-]|\\.\\d)");
     private static final Pattern ISO_DATE = Pattern.compile("(?<![\\w/.-])\\d{4}-\\d{2}-\\d{2}(?![\\w/-])");
     /** E3: dates written in words, "December 9, 1989", "9 de marzo de 1980". */
     private static final Pattern WORD_DATE = Pattern.compile(
@@ -283,6 +286,28 @@ final class OwnLabelRuleReader {
                 ValueShape shape = OwnLabelRule.shapeOf(EntityType.DATE_OF_BIRTH, d.group(), p.today());
                 decide(p, EntityType.DATE_OF_BIRTH, d.start(), d.end(), shape, false, DETECTOR_NAME);
             }
+        }
+        if (OwnLabelRule.partialDateOfBirth()) partialDatesOfBirth(p);
+    }
+
+    /**
+     * Task 0378 (switch): a partial date ("May 1985", "05/1985", "XX/XX/1985", a year) never inside a whole date. Its own
+     * date-of-birth label decides it ({@link OwnLabelRule#partialDateUnderItsLabel}); with none it is dropped.
+     */
+    private void partialDatesOfBirth(Page p) {
+        List<int[]> whole = new java.util.ArrayList<>();
+        for (Pattern pattern : List.of(NUMERIC_DATE, ISO_DATE, WORD_DATE)) {
+            Matcher d = pattern.matcher(p.text());
+            while (d.find()) whole.add(new int[] {d.start(), d.end()});
+        }
+        Matcher m = PARTIAL_DATE_RUN.matcher(p.text());
+        while (m.find()) {
+            int start = m.start();
+            int end = m.end();
+            if (whole.stream().anyMatch(w -> w[0] < end && start < w[1])) continue;
+            // Only a year that can be a birth year (the last 120 years): a future year is no proposal for a person.
+            if (!OwnLabelRule.partialDate(m.group(), p.today())) continue;
+            decide(p, EntityType.DATE_OF_BIRTH, start, end, ValueShape.NONE, false, DETECTOR_NAME);
         }
     }
 
@@ -725,6 +750,9 @@ final class OwnLabelRuleReader {
         // Task 0229 (a): a value its own label's misreading stands over ("Dare of Hirth") goes to a person, not dropped.
         Outcome outcome = OwnLabelRule.nearMiss(kind, p.words(), ValuePlace.ofText(start, end), evidence,
                 OwnLabelRule.decide(kind, evidence));
+        // Task 0378 (switch): a partial date of birth under its own label is covered as read.
+        outcome = OwnLabelRule.partialDateUnderItsLabel(kind, p.text().substring(start, Math.min(end, p.text().length())),
+                p.words(), outcome, p.today());
         // Task 0313 (b): a date with a role label beside it (expiry, issue, validity; 4a/4b on a card) is never a date of
         // birth or a licence number.
         if (dateRole && (kind == EntityType.DATE_OF_BIRTH || kind == EntityType.DRIVERS_LICENSE_NUMBER)

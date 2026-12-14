@@ -3359,3 +3359,13 @@ Every suspect id from the maps and every review id is either in an entry above o
 - Cause and fix: the final check held the item with the model's own box, which may start left of the label or run on over a neighbouring value; confirmed, the whole box is covered. The held box is now cut back at its left and right edges past label words and, for an item with real characters, past confidently read words that share nothing with them (`OcrLabelBinding.heldBoxCut`, `SecondCheck.heldBox`); never into the value, never smaller than it (fail closed).
 - Proof: report 0265 (`Task0265HeldBoxCutTest` 4, 2 red on the old code).
 
+
+### LV-329
+
+**A partial date of birth under its own label ("Date of birth: May 1985", "XX/XX/1985", a year) was not read, or went to a person (spec DOB-ADR-002)**
+
+- Severity: low today (0 cases on ts1w, fs1w and v6*; dob1 holds 3). Status: FIXED behind a switch (0378), off; not for a round before Wednesday (design chat 21:25). Area: 01 detection (own-label rule, the rules' reader).
+- Sources: A's PoC `queue/docs/0378-poc/result.md`, the design chat 13 Dec 20:40, 21:43 (pkg/DOB-1).
+- Cause: the date-of-birth shape needs a whole calendar date; the reader proposes whole dates only.
+- Fix: behind `securedoc.detection.partial-date-of-birth.enabled`, a partial date under its own date-of-birth label is covered as read (`OwnLabelRule.partialDateUnderItsLabel`), and the reader proposes such runs.
+- Proof: report 0378 (`Task0378PartialDateOfBirthTest`).

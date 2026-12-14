@@ -394,6 +394,15 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return this;
     }
 
+    /**
+     * Task 0378 ({@code securedoc.detection.partial-date-of-birth.enabled}, default off): a partial date under its own
+     * date-of-birth label is covered ({@code OwnLabelRule.partialDateUnderItsLabel}).
+     */
+    public SensitiveDataDetectionService withPartialDateOfBirth(boolean on) {
+        com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.partialDateOfBirth(on);
+        return this;
+    }
+
     @Override
     public void prepareBatch(DetectSensitiveDataCommand command) {
         if (context == null) return;
