@@ -73,6 +73,11 @@ public final class DetectionSettings {
     public static final String CARD_ROW_DATE_DEFAULT = "false";
     public static final String CARD_ROW_DATE_VALUE = "${" + CARD_ROW_DATE + ":" + CARD_ROW_DATE_DEFAULT + "}";
 
+    /** W10 (ts1w-48): a vision card item read as a masked card, its box on no valid card, is the masked card (dropped). */
+    public static final String MASKED_CARD_OWN_TEXT = "securedoc.detection.masked-card-own-text.enabled";
+    public static final String MASKED_CARD_OWN_TEXT_DEFAULT = "false";
+    public static final String MASKED_CARD_OWN_TEXT_VALUE = "${" + MASKED_CARD_OWN_TEXT + ":" + MASKED_CARD_OWN_TEXT_DEFAULT + "}";
+
     /** Task 0313 (b): a date's role decides its kind. */
     public static final String DATE_ROLE = "securedoc.detection.date-role.enabled";
     public static final String DATE_ROLE_DEFAULT = "false";
