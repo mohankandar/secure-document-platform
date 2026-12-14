@@ -425,6 +425,10 @@ public final class VisionFindings {
             return null;
         }
         if (stateIdOnFormW2(type, box, page, checkLine, item)) return null;
+        if (maskedCardOwnText(type, box, page, checkLine, today, item)) {
+            dropped(type, page, "MASKED_OWN_TEXT");
+            return null;
+        }
         Decision onPage = noNumberEither(type, box, page, checkLine, item) || noScoreEither(type, box, page, checkLine, item)
                 || otherLabelEither(type, box, page, checkLine, today, lastFour, item) ? null
                 : decided(type, box, page, checkLine, today, lastFour, item);
@@ -563,6 +567,39 @@ public final class VisionFindings {
     static void dateRole(boolean on) {
         dateRole = on;
     }
+
+    /** W10 (ts1w-48): {@code securedoc.detection.masked-card-own-text.enabled}, default off. */
+    private static volatile boolean maskedCardOwnText;
+
+    /** W10 (ts1w-48): switches it (the detection service's wiring at start; tests set and reset it). */
+    static void maskedCardOwnText(boolean on) {
+        maskedCardOwnText = on;
+    }
+
+    /**
+     * W10 (ts1w-48's WV disclosure, round 20261214-162642): the model read an already-masked card ("XXXX-XXXX-XXXX-" and
+     * four digits, a value that stays as it is) but its box landed on other words (a sideways note's date and code), and
+     * those words were judged as a card: no card's shape, so a person. A card item whose own reading is masked (at most 4
+     * digits shown, the rest masked) is the masked card when the words in its box hold no valid card: nothing to cover.
+     * Words in the box that are a valid card, or hold a card-length run of digits (a card with a digit misread), keep the
+     * decision as before. Not for a check line.
+     */
+    static boolean maskedCardOwnText(EntityType type, BoundingBox box, PageText page, boolean checkLine, LocalDate today,
+                                     VisionPageResult.Item item) {
+        if (!maskedCardOwnText || type != EntityType.CREDIT_CARD_NUMBER || checkLine || item == null
+                || item.text() == null || page == null || box == null) return false;
+        if (OwnLabelRule.shapeOf(type, item.text(), today) != ValueShape.MASKED) return false;
+        String words = OcrLabelBinding.textIn(page, box).text();
+        // C's look (12:32): a card-length run in the box whose check fails may be a real card with one digit misread;
+        // it stays held, as before.
+        if (words != null && CARD_LENGTH_RUN.matcher(words).find()) return false;
+        ValueShape inBox = OwnLabelRule.shapeOf(type, words, today);
+        return inBox != ValueShape.VALID && inBox != ValueShape.STRONG;
+    }
+
+    /** A run of 13 to 19 digits, spaces and dashes allowed between them. */
+    private static final java.util.regex.Pattern CARD_LENGTH_RUN =
+            java.util.regex.Pattern.compile("(?<!\\d)(?:\\d[ -]?){12,18}\\d(?!\\d)");
 
     /** Task 0325 (b): the date-of-birth place rule is on ({@code securedoc.detection.date-of-birth-place.enabled}). */
     private static volatile boolean dateOfBirthPlace;
