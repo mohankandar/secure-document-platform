@@ -52,7 +52,8 @@ public class ReviewPageCheckController {
         ResolveReviewItemResult result;
         try {
             result = tx.execute(status -> service.checkPage(FindingId.of(findingId), principal.tenantId(),
-                    principal.actorId(), correlationId, body != null && Boolean.TRUE.equals(body.reviewed()), boxes));
+                    principal.actorId(), correlationId, body != null && Boolean.TRUE.equals(body.reviewed()), boxes,
+                    body != null && Boolean.TRUE.equals(body.nothingElseReadable())));
         } catch (OptimisticLockingFailureException someoneElse) {
             // Two people at once: one check stands, with its boxes; this one left nothing.
             throw new ReviewAlreadyDecidedException();
@@ -111,7 +112,8 @@ public class ReviewPageCheckController {
         }
     }
 
-    public record PageCheckRequest(Boolean reviewed, List<Box> boxes) {
+    /** Task 0371: {@code nothingElseReadable} is required when no box is drawn (the person's statement). */
+    public record PageCheckRequest(Boolean reviewed, List<Box> boxes, Boolean nothingElseReadable) {
     }
 
     public record Box(double left, double top, double width, double height) {

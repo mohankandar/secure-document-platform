@@ -273,6 +273,15 @@ export const STATES: State[] = [
     await answer(p, '/review-items/*/page-checked', BROKEN, 500);
     await p.locator('.cf-page-reviewed input').check();
     await p.locator('.cf-decide').first().click();
+    // Task 0371: with no mark, "Nothing readable" asks for the statement first.
+    const ask = p.getByRole('dialog', { name: 'Nothing readable on page 2?' });
+    await ask.getByRole('checkbox', { name: 'I looked over the whole page; nothing else is readable' }).check();
+    await ask.getByRole('button', { name: 'Nothing readable' }).click();
+  } },
+  { task: '0371', name: 'Page to check: nothing readable asked', shows: 'I looked over the whole page; nothing else is readable', open: async (p) => {
+    await pageCheck(p);
+    await p.locator('.cf-page-reviewed input').check();
+    await p.locator('.cf-decide').first().click();
   } },
 
   /* 0076: bulk approval */

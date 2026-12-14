@@ -1047,9 +1047,12 @@ class ApiClient {
     });
   }
 
-  /** Task 0074: an unreadable page was checked by hand; each box is redacted. */
-  async checkReviewPage(findingId: string, boxes: readonly ReviewBoundingBox[]): Promise<ReviewResolutionResult> {
-    return this.request(`/review-items/${findingId}/page-checked`, { method: 'POST', body: JSON.stringify({ reviewed: true, boxes }) });
+  /**
+   * Task 0074: an unreadable page was checked by hand; each box is redacted. Task 0371: with no box, the server closes the
+   * page only with the person's statement that nothing on it is readable ({@code nothingElseReadable}).
+   */
+  async checkReviewPage(findingId: string, boxes: readonly ReviewBoundingBox[], nothingElseReadable = false): Promise<ReviewResolutionResult> {
+    return this.request(`/review-items/${findingId}/page-checked`, { method: 'POST', body: JSON.stringify({ reviewed: true, boxes, nothingElseReadable }) });
   }
 
   async dismissReviewItem(

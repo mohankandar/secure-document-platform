@@ -308,7 +308,13 @@ test.describe('0074 Page to check', () => {
     // Task 0186: the decision buttons sit above the tick (at the same spot for every item): one step back.
     await tabTo(page, /^Nothing readable.*R$/, 10, 'Shift+Tab');
     await page.keyboard.press('Enter');
-    await expect.poll(() => sent).toEqual([{ reviewed: true, boxes: [] }]);
+    // Task 0371: the statement first, by keyboard: tick it with Space, confirm with Enter.
+    expect(sent).toEqual([]);
+    await tabTo(page, /I looked over the whole page/, 10);
+    await page.keyboard.press('Space');
+    await tabTo(page, /^Nothing readable$/, 10);
+    await page.keyboard.press('Enter');
+    await expect.poll(() => sent).toEqual([{ reviewed: true, boxes: [], nothingElseReadable: true }]);
   });
 
   test('a drawn mark is removed with Enter and focus stays in the decision panel', async ({ page }) => {

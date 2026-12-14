@@ -100,7 +100,7 @@ class ReviewPageCheckTest {
         verify(dispatcher, never()).dispatch(any());
         assertEquals(PackageStatus.PENDING_REVIEW, pkg.status());
 
-        assertTrue(check(page5, true, List.of()).processingResumed());
+        assertTrue(nothingReadable(page5).processingResumed());
         verify(dispatcher, times(1)).dispatch(any());
         assertEquals(PackageStatus.PROCESSING, pkg.status());
 
@@ -114,10 +114,10 @@ class ReviewPageCheckTest {
     @Test
     void whoAndThePageNumbersAreAudited() {
         check(page2, true, List.of(BOX, OTHER));
-        check(page5, true, List.of());
+        nothingReadable(page5);
         List<AuditRecord> checked = audits.stream().filter(a -> a.action() == AuditAction.REVIEW_PAGE_CHECKED).toList();
         assertEquals(List.of("Unreadable page checked by hand: document=" + document.id() + ", page=2, boxes=2",
-                "Unreadable page checked by hand: document=" + document.id() + ", page=5, boxes=0"),
+                "Unreadable page checked by hand: document=" + document.id() + ", page=5, boxes=0, nothingReadable=stated"),
                 checked.stream().map(AuditRecord::detail).toList());
         assertTrue(checked.stream().allMatch(a -> a.actorId().equals(reviewer)));
     }
@@ -132,6 +132,21 @@ class ReviewPageCheckTest {
         assertEquals(2, stored.size(), "no box was saved");
         verify(findings, never()).saveDecisionIfPending(any());
         assertTrue(audits.isEmpty());
+    }
+
+    @Test
+    void task0371WithNoBoxThePageClosesOnlyWithTheStatementThatNothingIsReadable() {
+        // Was: reviewed with no box closed the page (one key, "Nothing readable"), so a page held as unreadable could be
+        // accepted unchanged and a value on it delivered. Now the statement is required, as "Finish this page" asks.
+        assertRefused(LvErrorCode.REV_004, () -> check(page2, true, List.of()));
+        assertEquals(FindingStatus.DETECTED, page2.status(), "the page stays open");
+        assertTrue(audits.isEmpty(), "nothing is audited for a refused check");
+        nothingReadable(page2);
+        assertEquals(FindingStatus.DISMISSED, page2.status());
+        assertTrue(audits.stream().anyMatch(a -> a.detail().endsWith("boxes=0, nothingReadable=stated")),
+                "the statement is audited with the page");
+        // With a box the statement is not needed, as before.
+        assertEquals(FindingStatus.DISMISSED, check(page5, true, List.of(BOX)).status());
     }
 
     @Test
@@ -165,7 +180,12 @@ class ReviewPageCheckTest {
 
     private com.securedoc.platform.application.review.result.ResolveReviewItemResult check(Finding page, boolean reviewed,
                                                                                          List<FindingLocation.BoundingBox> boxes) {
-        return service.checkPage(page.id(), tenant, reviewer, CorrelationId.generate(), reviewed, boxes);
+        return service.checkPage(page.id(), tenant, reviewer, CorrelationId.generate(), reviewed, boxes, false);
+    }
+
+    /** Task 0371: reviewed, no box, with the statement that nothing on the page is readable. */
+    private com.securedoc.platform.application.review.result.ResolveReviewItemResult nothingReadable(Finding page) {
+        return service.checkPage(page.id(), tenant, reviewer, CorrelationId.generate(), true, List.of(), true);
     }
 
     private ResolveReviewItemCommand decision(ReviewResolution resolution, Double at) {

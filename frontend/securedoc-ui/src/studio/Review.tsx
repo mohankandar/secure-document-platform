@@ -123,6 +123,8 @@ export default function Review({ caps }: { caps: string[] }) {
   // Task 0258 (U5): the viewer widened, the left list folded away; Esc returns.
   const [expanded, setExpanded] = useState(false);
   const [finishing, setFinishing] = useState(false);
+  // Task 0371: "Nothing readable" asks for the same statement as finishing a page before it closes a page check.
+  const [nothingReadableAsk, setNothingReadableAsk] = useState(false);
   const [markHint, setMarkHint] = useState(false);
   const [finishedPage, setFinishedPage] = useState<string | null>(null);
   // Task 0258 (safety rule): the tick "I checked, there is no <kind> here" for a finding with no place.
@@ -246,10 +248,11 @@ export default function Review({ caps }: { caps: string[] }) {
     if (next) { setSelectedId(next); setDraft(null); }
   }, [nextAfter, removeItems, toast]);
 
-  const decide = useCallback(async (kind: 'redact' | 'keep') => {
+  const decide = useCallback(async (kind: 'redact' | 'keep', nothingReadableStated = false) => {
     if (!selected || busy) return;
     if (pageCheck && kind === 'keep') { setMarkHint(true); return; } // "Mark a value": the page takes the marks
     if (pageCheck && !pageMarks.reviewed) { setFailure(UNREAD_PAGE_WORDS.needsTick); return; }
+    if (pageCheck && pageMarks.boxes.length === 0 && !nothingReadableStated) { setNothingReadableAsk(true); return; }
     if (!pageCheck && kind === 'redact' && !selected.hasBoundingBox && !draft) {
       setFailure(`${REDACT_NEEDS_BOX} Drag across the page to mark what should be redacted.`);
       return;
@@ -262,7 +265,7 @@ export default function Review({ caps }: { caps: string[] }) {
     const gone = new Set([selected.findingId]);
     try {
       const result = pageCheck
-        ? await apiClient.checkReviewPage(selected.findingId, pageMarks.boxes)
+        ? await apiClient.checkReviewPage(selected.findingId, pageMarks.boxes, nothingReadableStated)
         : kind === 'redact'
         ? await apiClient.confirmReviewItem(selected.findingId, draft ?? undefined)
         : await apiClient.dismissReviewItem(selected.findingId, undefined, unplaced && checkedNone);
@@ -326,7 +329,7 @@ export default function Review({ caps }: { caps: string[] }) {
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.metaKey || event.ctrlKey || event.altKey || event.repeat || finishing) return;
+      if (event.metaKey || event.ctrlKey || event.altKey || event.repeat || finishing || nothingReadableAsk) return;
       const target = event.target as HTMLElement;
       if (target.closest(REVIEW_TYPING_OR_DIALOG)) return;
       // U027 (WCAG 2.1.4): the keys work only while focus is in the list, the page viewer or the decision panel.
@@ -351,7 +354,7 @@ export default function Review({ caps }: { caps: string[] }) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [caseParam, choose, decide, draft, expanded, fieldCheckOpen, finishing, goBack, index, order, selected]);
+  }, [caseParam, choose, decide, draft, expanded, fieldCheckOpen, finishing, goBack, index, nothingReadableAsk, order, selected]);
 
   // U027: Review opens with focus on the current item in the list, so the keys work straight away. Afterwards focus
   // follows the current item while it is in the list, or when it was lost (the decided item's button left the page).
@@ -528,6 +531,13 @@ export default function Review({ caps }: { caps: string[] }) {
                     disabled={busy || (unplacedNow && !checkedNone)}>
                     {pageCheck ? 'Mark a value' : 'Keep visible'} <Kbd>V</Kbd>
                   </button>
+                  {pageCheck && (
+                    <ConfirmDialog open={nothingReadableAsk} title={`Nothing readable on page ${selected.pageNumber}?`} facts={[]}
+                      consequence="The page is delivered as it is, with nothing covered on it." confirmLabel="Nothing readable"
+                      busy={busy} acknowledge={NOTHING_ELSE_READABLE}
+                      onCancel={() => setNothingReadableAsk(false)}
+                      onConfirm={() => { setNothingReadableAsk(false); void decide('redact', true); }} />
+                  )}
                 </div>
                 {needsMark && <span id="cf-redact-why" className="cf-decision-why" data-testid="redact-why">{REDACT_NEEDS_BOX}</span>}
                 {/* Task 0258 (owner 6 Dec 09:06): no one-click Keep for a finding the AI couldn't place. */}

@@ -485,8 +485,19 @@ test('task 0074: a page to check takes several marks, needs the confirmation, an
   await panel(page).getByRole('checkbox', { name: 'I have reviewed this page' }).check();
   await expect(done).toHaveText(/Nothing readable/);
   await done.click();
+  // Task 0371: no box closes the page only with the statement, as finishing a page asks; Cancel sends nothing.
+  const ask = page.getByRole('dialog', { name: 'Nothing readable on page 5?' });
+  await expect(ask).toBeVisible();
+  await ask.getByRole('button', { name: 'Cancel' }).click();
+  await expect(ask).toHaveCount(0);
+  expect(sent.length).toBe(1);
+  await done.click();
+  await expect(ask.getByRole('button', { name: 'Nothing readable' })).toBeDisabled();
+  await ask.getByRole('checkbox', { name: NOTHING_ELSE }).check();
+  await ask.getByRole('button', { name: 'Nothing readable' }).click();
   await expect.poll(() => sent.length).toBe(2);
   expect(sent[1].body.boxes).toEqual([]);
+  expect(sent[1].body.nothingElseReadable).toBe(true);
   expect(confirmed).toEqual([]);
   expect(dismissed).toEqual([]);
 });
@@ -496,8 +507,19 @@ test('task 0074: a page to check takes several marks, needs the confirmation, an
  * Review dropped every key while focus was in an input: R did nothing although the button worked. A checkbox is not a
  * typing field; R now completes the page check exactly as the button does.
  */
+/** Task 0371: the words of the statement (the same as finishing a page). */
+const NOTHING_ELSE = 'I looked over the whole page; nothing else is readable';
+
+/** Task 0371: R with no mark asks first; nothing is sent until the statement is ticked and confirmed. */
+async function stateNothingReadable(page: Page, pageNumber: number) {
+  const ask = page.getByRole('dialog', { name: `Nothing readable on page ${pageNumber}?` });
+  await expect(ask).toBeVisible();
+  await ask.getByRole('checkbox', { name: NOTHING_ELSE }).check();
+  await ask.getByRole('button', { name: 'Nothing readable' }).click();
+}
+
 async function openPageChecks(page: Page) {
-  const sent: { id: string; reviewed: boolean; boxes: unknown[] }[] = [];
+  const sent: { id: string; reviewed: boolean; boxes: unknown[]; nothingElseReadable?: boolean }[] = [];
   const confirmed: string[] = [];
   const dismissed: string[] = [];
   const items = [
@@ -508,7 +530,7 @@ async function openPageChecks(page: Page) {
   await page.route('**/api/v1/review-items/*/page-checked', async (route) => {
     const id = new URL(route.request().url()).pathname.split('/')[4];
     const body = JSON.parse(route.request().postData() || '{}');
-    sent.push({ id, reviewed: body.reviewed, boxes: body.boxes });
+    sent.push({ id, reviewed: body.reviewed, boxes: body.boxes, nothingElseReadable: body.nothingElseReadable });
     items.splice(items.findIndex((i) => i.findingId === id), 1);
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ findingId: id, packageId: CASE_A.packageId, status: 'DISMISSED', processingResumed: items.length === 0 }) });
   });
@@ -522,7 +544,8 @@ test('task 0173: R after ticking the box with the mouse or with Space completes 
   await expect(tick).toBeChecked();
   await expect(tick).toBeFocused();
   await page.keyboard.press('r');
-  await expect.poll(() => sent).toEqual([{ id: 'p1', reviewed: true, boxes: [] }]);
+  await stateNothingReadable(page, 2); // task 0371
+  await expect.poll(() => sent).toEqual([{ id: 'p1', reviewed: true, boxes: [], nothingElseReadable: true }]);
   // The next page, ticked with the keyboard.
   await expect(page.locator('.cf-doc-meta')).toContainText('page 5');
   await expect(tick).not.toBeChecked();
@@ -530,8 +553,9 @@ test('task 0173: R after ticking the box with the mouse or with Space completes 
   await page.keyboard.press('Space');
   await expect(tick).toBeChecked();
   await page.keyboard.press('r');
+  await stateNothingReadable(page, 5); // task 0371
   await expect.poll(() => sent.map((s) => s.id)).toEqual(['p1', 'p2']);
-  expect(sent[1]).toEqual({ id: 'p2', reviewed: true, boxes: [] });
+  expect(sent[1]).toEqual({ id: 'p2', reviewed: true, boxes: [], nothingElseReadable: true });
   expect(confirmed).toEqual([]);
   expect(dismissed).toEqual([]);
 });

@@ -312,10 +312,14 @@ public final class FocusedReviewService implements ListReviewItemsQuery, Resolve
      * nothing to redact). Each box becomes a confirmed finding, so it is redacted as any other; then the "Page to check"
      * is decided. Run it in one transaction: the boxes are never saved without the decision, nor the decision without
      * its boxes. The audit record has the page number and the number of boxes, never content.
+     *
+     * <p>Task 0371 (design chat 18:30, owner 18:46): with no box, the page is closed only with the person's statement
+     * that nothing on it is readable ({@code nothingElseReadable}), the same statement "Finish this page" asks for;
+     * without it the check is refused (REV_004) and the page stays open. An unreadable page is never accepted unchanged.
      */
     public ResolveReviewItemResult checkPage(FindingId findingId, TenantId tenantId, ActorId actorId,
                                              CorrelationId correlationId, boolean reviewed,
-                                             List<FindingLocation.BoundingBox> boxes) {
+                                             List<FindingLocation.BoundingBox> boxes, boolean nothingElseReadable) {
         if (!reviewed) throw new ValidationException(LvErrorCode.REV_004, "Confirm that you have reviewed this page");
         if (boxes.size() > MAX_BOXES) {
             throw new ValidationException(LvErrorCode.REV_006, "A page can have up to " + MAX_BOXES + " boxes");
@@ -332,6 +336,10 @@ public final class FocusedReviewService implements ListReviewItemsQuery, Resolve
                 .orElseThrow(() -> new NotFoundException("DocumentPackage", document.packageId().toString()));
         if (pkg.status() != PackageStatus.PENDING_REVIEW && pkg.status() != PackageStatus.IN_REVIEW) {
             throw new ValidationException(LvErrorCode.REV_002, "Package is not awaiting manual review");
+        }
+        // Task 0371: checked after the item and the case, so a wrong item or case keeps its own code.
+        if (boxes.isEmpty() && !nothingElseReadable) {
+            throw new ValidationException(LvErrorCode.REV_004, "Confirm that nothing on the page is readable");
         }
         List<Finding> drawn = new ArrayList<>();
         for (FindingLocation.BoundingBox box : boxes) {
@@ -351,7 +359,8 @@ public final class FocusedReviewService implements ListReviewItemsQuery, Resolve
         saveDecision(page);
         auditService.recordSuccess(tenantId, actorId, AuditAction.REVIEW_PAGE_CHECKED, "Finding", page.id().toString(),
                 pkg.id(), correlationId, "Unreadable page checked by hand: document=" + document.id()
-                        + ", page=" + page.location().pageNumber() + ", boxes=" + drawn.size());
+                        + ", page=" + page.location().pageNumber() + ", boxes=" + drawn.size()
+                        + (drawn.isEmpty() ? ", nothingReadable=stated" : ""));
         return new ResolveReviewItemResult(page.id(), pkg.id(), page.status(),
                 resumeWhenDecided(pkg, tenantId, actorId, correlationId));
     }

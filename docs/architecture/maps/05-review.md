@@ -58,9 +58,9 @@ There is also an **old review-task API** (`/review-tasks`, `/findings/...`) from
 4. Answer: `{findingId, packageId, status, processingResumed}` (`FocusedReviewController.java:136-140`).
 
 ### Flow D: "I have reviewed this page" (page check, drawn boxes)
-1. Screen: `UI/studio/Review.tsx:173` ("Nothing readable" / "Redact N marks"; "Mark a value" shows how to draw) → `UI/api/client.ts:921-924` `POST /review-items/{id}/page-checked` with `{reviewed:true, boxes:[...]}`.
+1. Screen: `UI/studio/Review.tsx:173` ("Nothing readable" / "Redact N marks"; "Mark a value" shows how to draw) → `UI/api/client.ts:921-924` `POST /review-items/{id}/page-checked` with `{reviewed:true, boxes:[...], nothingElseReadable}` (task 0371).
 2. `API/controller/ReviewPageCheckController.java:43-64` (FINDING_DECISION, line 44). Boxes are validated (`:66-76`: width/height > 0 and inside the page, else REV_006). The whole step runs in one transaction (`:53-54`); an optimistic-lock clash becomes REVIEW_ALREADY_DECIDED (`:55-58`).
-3. `FRS.checkPage` `FRS:279-319`: `reviewed` must be true (REV_004, `:282`); at most 200 boxes (`:271`, `:283-285`); item must be DETECTED (`:288`) and UNREAD_PAGE (`:289-291`); case in review (`:296-298`).
+3. `FRS.checkPage` `FRS:279-319`: `reviewed` must be true (REV_004, `:282`); **task 0371:** with no box, `nothingElseReadable` must be true too (REV_004 "Confirm that nothing on the page is readable", `FRS:341`; audit detail `nothingReadable=stated`). On the screen, "Nothing readable" (R) opens the confirmation with finish-page's tick `NOTHING_ELSE_READABLE` (`Review.tsx:535`, state `:127`) and sends the flag only once ticked. Test: ReviewPageCheckTest `task0371…`; e2e `review.spec.ts`, `keyboard0089.spec.ts`; at most 200 boxes (`:271`, `:283-285`); item must be DETECTED (`:288`) and UNREAD_PAGE (`:289-291`); case in review (`:296-298`).
 4. Each box → a new finding of type UNREAD_PAGE, confidence 1, detector `review-page-check`, path PAGE_CHECK, placement "drawn by" the person, status CONFIRMED (`FRS:300-310`), saved with `saveAll` (`:311`).
 5. The page item itself is DISMISSED ("Page reviewed by hand", `:278`) and saved with `saveDecisionIfPending` (`:279`); audit `REVIEW_PAGE_CHECKED` with page number and box count only (`:280-282`); then `resumeWhenDecided` (`:283-284`).
 
