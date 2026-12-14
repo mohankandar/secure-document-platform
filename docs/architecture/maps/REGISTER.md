@@ -3389,3 +3389,16 @@ Every suspect id from the maps and every review id is either in an entry above o
 - Cause and fix: OCR's word boxes were taller than the card's row pitch, and the cover adds a 0.002 margin all round; the margin's top and bottom now stop at a word of another row across the value's width, never inside the value's own words.
 - Proof: report 0394 (`Task0394CoverMarginTrimTest` 3); replay `queue/docs/0394-poc` (94 of 890 covers trimmed, 0 true values less covered).
 
+
+### LV-336
+
+**A signing date covered as a date of birth under a control notice's sentence "no Social Security number, date of birth or bank information appears on this page" (ts1w rescission notices, 4 of the 6 signing-date wrong covers in round 18's overnight 60)**
+
+- Severity: medium (wrong cover as proposed; no leak). Status: 3 of 4 reached by the existing `date-of-birth-place` switch (0325 (a), on in the candidate profile as 0363); the 4th FIXED behind a switch (0396, `near-miss-prose`, off; pkg/DOB-1). Area: 01 detection (own-label rule).
+- Sources: B's overnight 60 (030002, 00:17); design chat 00:42 (2); A's replays (python reading, AI off).
+- Cause and fix:
+  - The rule took the sentence's "date of birth" as a column header (COLUMN_HEADER) over the purchaser's signing date. 0325 (a) already drops a label inside running text.
+  - On a scan, OCR read it "datc of birth". That is a near miss (0229), so the date went to a person, and as proposed it was covered.
+  - With the switch on, a near-miss or one-letter-off label in running text in the row above is no label of a value that another label claims (here the date's own "Date" caption). A value with no other label keeps its person.
+  - date-role (0313 (b)) changes none of the 4.
+- Proof: report 0396 (`Task0396NearMissProseTest` 5, 2 red checks); replay of the 4 notices, signing dates no longer covered; 14 documents with true dates of birth, decisions identical off and on.

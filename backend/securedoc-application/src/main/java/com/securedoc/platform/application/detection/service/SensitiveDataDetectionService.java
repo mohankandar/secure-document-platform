@@ -1676,6 +1676,15 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return this;
     }
 
+    /**
+     * Task 0396 ({@code securedoc.detection.near-miss-prose.enabled}, default off): a misread label in running text above
+     * a value is no label of it ({@code OwnLabelRule.nearMissProse}).
+     */
+    public SensitiveDataDetectionService withNearMissProse(boolean on) {
+        com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.nearMissProse(on);
+        return this;
+    }
+
     /** {@code droppedByRule}: task 0163, AI values the own-label rule dropped (neither own label nor valid shape). */
     private record SemanticResolution(List<DetectedEntity> located,
                                       List<UnlocatedSemanticFinding> unlocated, Set<String> matched, int droppedByRule) {

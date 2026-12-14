@@ -390,6 +390,9 @@ public class AssistantConfig {
             // Task 0394: a cover's glyph margin stops at a word of another row (default off).
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.COVER_MARGIN_TRIM_VALUE) boolean coverMarginTrim,
+            // Task 0396: a misread label in running text above a value is no label of it (default off).
+            @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.settings.DetectionSettings.NEAR_MISS_PROSE_VALUE) boolean nearMissProse,
             // Task 0295 (R3): the context layer's confirm step (default off; named on STARTUP_SETTINGS).
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.CONTEXT_LAYER_VALUE) boolean contextLayer,
@@ -424,6 +427,7 @@ public class AssistantConfig {
                 // Task 0377: an unreadable date of birth under its clear label, boxed at its words or ink, is covered.
                 .withUnreadableDateOfBirth(unreadableDateOfBirth)
                 .withCoverMarginTrim(coverMarginTrim)
+                .withNearMissProse(nearMissProse)
                 // Task 0130 (owner decision 6): the case's own field values; a Sensitive one is never opened here.
                 .withOwnCaseValues((tenantId, packageId) -> packageRepository.findByIdAndTenantId(packageId, tenantId)
                         .flatMap(com.securedoc.platform.domain.document.DocumentPackage::businessRecordId)

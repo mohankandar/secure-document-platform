@@ -106,6 +106,8 @@ public class OperationsLogLines {
                 + " unreadableDateOfBirth=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.UNREADABLE_DATE_OF_BIRTH, com.securedoc.platform.application.settings.DetectionSettings.UNREADABLE_DATE_OF_BIRTH_DEFAULT))
                 // Task 0394: a cover's glyph margin stops at a word of another row (default off).
                 + " coverMarginTrim=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.COVER_MARGIN_TRIM, com.securedoc.platform.application.settings.DetectionSettings.COVER_MARGIN_TRIM_DEFAULT))
+                // Task 0396: a misread label in running text above a value is no label of it (default off).
+                + " nearMissProse=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.NEAR_MISS_PROSE, com.securedoc.platform.application.settings.DetectionSettings.NEAR_MISS_PROSE_DEFAULT))
                 // Task 0291: the machine-readable zone check (default on since task 0327).
                 + " mrzCheck=" + onOff(environment.getProperty(com.securedoc.platform.application.detection.ownlabel.MrzCheckSetting.KEY,
                         com.securedoc.platform.application.detection.ownlabel.MrzCheckSetting.DEFAULT))
