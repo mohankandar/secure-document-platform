@@ -1,0 +1,72 @@
+package com.securedoc.platform.infrastructure.extraction;
+
+import com.google.zxing.BarcodeFormat;
+import com.google.zxing.MultiFormatWriter;
+import com.google.zxing.client.j2se.MatrixToImageWriter;
+import com.google.zxing.common.BitMatrix;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.PDPage;
+import org.apache.pdfbox.pdmodel.PDPageContentStream;
+import org.apache.pdfbox.pdmodel.common.PDRectangle;
+import org.apache.pdfbox.pdmodel.graphics.image.LosslessFactory;
+import org.junit.jupiter.api.Test;
+
+import java.awt.Color;
+import java.awt.Graphics2D;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * Task 0379: the barcodes that still decode on a page, by format only, through the real ZXing reader and the page as
+ * PDFBox draws it. Made-up values only (no real licence data).
+ */
+class BarcodeFormatsTest {
+
+    @Test
+    void aPdf417AndAQrCodeDecodeAndABlankPageHasNone() throws Exception {
+        BufferedImage page = white(1700, 2200);
+        Graphics2D g = page.createGraphics();
+        g.drawImage(code(BarcodeFormat.PDF_417, "ANSI 636000090002DL00410278ZV03190008DLDAQT64235789", 900, 300), 200, 300, null);
+        g.drawImage(code(BarcodeFormat.QR_CODE, "MADE-UP-QR-0379", 400, 400), 200, 1200, null);
+        g.dispose();
+        List<String> formats = BarcodeFormats.decoding(page);
+        assertTrue(formats.contains("PDF_417"), formats.toString());
+        assertTrue(formats.contains("QR_CODE"), formats.toString());
+        assertEquals(List.of(), BarcodeFormats.decoding(white(850, 1100)));
+    }
+
+    @Test
+    void theAdapterDrawsThePdfPageAndFindsThePdf417() throws Exception {
+        byte[] pdf;
+        try (PDDocument document = new PDDocument(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            PDPage page = new PDPage(PDRectangle.LETTER);
+            document.addPage(page);
+            BufferedImage code = code(BarcodeFormat.PDF_417, "MADE-UP DL D1234567 DOB 19700101", 900, 300);
+            try (PDPageContentStream content = new PDPageContentStream(document, page)) {
+                content.drawImage(LosslessFactory.createFromImage(document, code), 72, 500, 300, 100);
+            }
+            document.save(out);
+            pdf = out.toByteArray();
+        }
+        assertEquals(List.of("PDF_417"), new PdfPageImageAdapter().decodingBarcodes(new ByteArrayInputStream(pdf), 1));
+    }
+
+    private static BufferedImage code(BarcodeFormat format, String text, int width, int height) throws Exception {
+        BitMatrix matrix = new MultiFormatWriter().encode(text, format, width, height);
+        return MatrixToImageWriter.toBufferedImage(matrix);
+    }
+
+    private static BufferedImage white(int width, int height) {
+        BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = image.createGraphics();
+        g.setColor(Color.WHITE);
+        g.fillRect(0, 0, width, height);
+        g.dispose();
+        return image;
+    }
+}
