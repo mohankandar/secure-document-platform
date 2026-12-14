@@ -41,7 +41,7 @@ import java.util.Set;
  * </ol>
  * Anything else stays as it was. Behind {@code securedoc.detection.other-label-beats-shape.enabled}, default off.
  */
-final class BusinessLabelHolds {
+public final class BusinessLabelHolds {
 
     /** The places that are right beside a value. */
     static final Set<LabelPlace> BESIDE = EnumSet.of(LabelPlace.SAME_ROW_BEFORE, LabelPlace.LINE_ABOVE);
@@ -59,7 +59,7 @@ final class BusinessLabelHolds {
     }
 
     /** The holds of {@code entities} that are a business's own number, as far as this document can tell. */
-    static Set<DetectedEntity> businessNumbers(List<DetectedEntity> entities, Map<Integer, PageText> pages,
+    public static Set<DetectedEntity> businessNumbers(List<DetectedEntity> entities, Map<Integer, PageText> pages,
                                                LocalDate today) {
         Map<String, Integer> ssnDigits = new HashMap<>();
         for (DetectedEntity e : entities) {

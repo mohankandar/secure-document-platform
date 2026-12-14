@@ -95,6 +95,27 @@ public final class FinalPatternCheck {
         return this;
     }
 
+    /**
+     * W10 cause 1 (round 20261214-150239): with {@code securedoc.detection.other-label-beats-shape.enabled} on, detection
+     * lets an SSN-shaped business reference go ({@code BusinessLabelHolds}), and this check, reading the same rule on
+     * the finished page, held it again: as proposed it was covered as an SSN. On: the same values are let go here, by
+     * the same test (an own SSN label beside it, or the same digits held elsewhere on the pages read, still hold).
+     */
+    private boolean businessNumbersLetGo;
+
+    /**
+     * C's look 10:44: detection's guard 5 (the same digits are an SSN finding elsewhere) cannot be seen on the finished
+     * text, where every covered SSN is gone. So a business-number hit is let go only when its digits are not among the
+     * digits of the document's SSN and ITIN findings from detection, of any status, read from the original. The caller
+     * gives them per run, read only when needed; none given (null), nothing is let go.
+     */
+    private static final ThreadLocal<java.util.function.Supplier<Set<String>>> DETECTED_SSN_DIGITS = new ThreadLocal<>();
+
+    public FinalPatternCheck withOtherLabelBeatsShape(boolean on) {
+        this.businessNumbersLetGo = on;
+        return this;
+    }
+
     private Set<String> ownValuesOf(TenantId tenantId, DocumentId documentId) {
         if (ownValues == null) return Set.of();
         try {
@@ -289,6 +310,25 @@ public final class FinalPatternCheck {
      * @param waiting       before review: the findings still waiting for a person (an unlocated one is no hit again)
      * @param readings      the vision readings of this file, shared with the second check; null: none shared
      */
+    /**
+     * As the run below, with the digits of the document's SSN and ITIN findings from detection (any status), asked only
+     * when a business-number hit is to be let go (with other-label-beats-shape on).
+     */
+    public Result run(TenantId tenantId, DocumentId documentId, TenantRedactionPolicy policy,
+                      SecondCheck.Finished finished, List<RedactionTarget> targets, List<Finding> dismissed,
+                      List<String> keptByPerson, Set<Integer> seenByAPerson, List<Finding> waiting, Moment moment,
+                      Map<Integer, com.securedoc.platform.domain.vision.VisionPageResult> readings,
+                      java.util.function.Supplier<Set<String>> detectedSsnDigits) {
+        java.util.function.Supplier<Set<String>> before = DETECTED_SSN_DIGITS.get();
+        DETECTED_SSN_DIGITS.set(detectedSsnDigits);
+        try {
+            return run(tenantId, documentId, policy, finished, targets, dismissed, keptByPerson, seenByAPerson, waiting,
+                    moment, readings);
+        } finally {
+            if (before == null) DETECTED_SSN_DIGITS.remove(); else DETECTED_SSN_DIGITS.set(before);
+        }
+    }
+
     public Result run(TenantId tenantId, DocumentId documentId, TenantRedactionPolicy policy,
                       SecondCheck.Finished finished, List<RedactionTarget> targets, List<Finding> dismissed,
                       List<String> keptByPerson, Set<Integer> seenByAPerson, List<Finding> waiting, Moment moment,
@@ -653,7 +693,23 @@ public final class FinalPatternCheck {
         List<Held> held = new ArrayList<>();
         List<SensitiveDataDetectionPort.DetectedEntity> found = inputs.isEmpty() ? List.of()
                 : patterns.detect(inputs).entities();
+        Set<SensitiveDataDetectionPort.DetectedEntity> business = businessNumbersLetGo && !found.isEmpty()
+                ? com.securedoc.platform.application.detection.service.BusinessLabelHolds.businessNumbers(found, byNumber,
+                        java.time.LocalDate.now(java.time.ZoneOffset.UTC))
+                : Set.of();
+        if (!business.isEmpty()) business = notDetectedSsns(business, byNumber);
+        if (!business.isEmpty()) {
+            log.info("FINAL_CHECK_BUSINESS_NUMBERS_LET_GO count={}", business.size());
+            if (DebugTrace.on()) {
+                for (SensitiveDataDetectionPort.DetectedEntity b : business) {
+                    DebugTrace.record(b.pageNumber(), "finalCheck.dropped.businessNumber", DebugTrace.data("kind",
+                            b.entityType(), "at", "[" + b.startOffset() + "," + b.endOffset() + "]", "labelWords",
+                            b.labelWords()));
+                }
+            }
+        }
         for (SensitiveDataDetectionPort.DetectedEntity hit : found) {
+            if (business.contains(hit)) continue;
             EntityType type = type(hit.entityType());
             if (type == null || !searched.contains(type) || !CODES.containsKey(type)) continue;
             // E4: a labelled last four is a value only where the entity treats it as one (as in detection).
@@ -702,6 +758,34 @@ public final class FinalPatternCheck {
             }
         }
         return held;
+    }
+
+    /**
+     * The business-number hits whose digits are not among detection's SSN and ITIN findings' digits; none when those
+     * digits were not given or could not be read (fail closed: the hit is held as before).
+     */
+    private static Set<SensitiveDataDetectionPort.DetectedEntity> notDetectedSsns(
+            Set<SensitiveDataDetectionPort.DetectedEntity> business, Map<Integer, TextExtractionPort.PageText> pages) {
+        java.util.function.Supplier<Set<String>> given = DETECTED_SSN_DIGITS.get();
+        Set<String> detected;
+        try {
+            detected = given == null ? null : given.get();
+        } catch (RuntimeException e) {
+            log.warn("FINAL_CHECK_SSN_DIGITS_NOT_READ reason={}", e.getClass().getSimpleName());
+            detected = null;
+        }
+        if (detected == null) {
+            log.info("FINAL_CHECK_BUSINESS_NUMBERS_HELD count={} reason=SSN_DIGITS_UNKNOWN", business.size());
+            return Set.of();
+        }
+        Set<SensitiveDataDetectionPort.DetectedEntity> out = new java.util.HashSet<>();
+        for (SensitiveDataDetectionPort.DetectedEntity e : business) {
+            TextExtractionPort.PageText page = pages.get(e.pageNumber());
+            if (page == null || e.endOffset() > page.text().length()) continue;
+            String digits = page.text().substring(e.startOffset(), e.endOffset()).replaceAll("\\D", "");
+            if (!digits.isEmpty() && !detected.contains(digits)) out.add(e);
+        }
+        return out;
     }
 
     private static boolean keptByAPerson(List<Finding> dismissed, int page, EntityType type, BoundingBox box) {
