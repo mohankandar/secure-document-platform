@@ -119,6 +119,22 @@ public final class FinalPatternCheck {
         return this;
     }
 
+    /**
+     * Task 0379 (design chat 19:50, stopgap for ADR-001 until 0376): the pages with an ID kind finding (licence,
+     * passport, national ID), whatever its status. Null: not wired, no barcode step.
+     */
+    private java.util.function.BiFunction<TenantId, DocumentId, Set<Integer>> idPages;
+
+    public FinalPatternCheck withIdPages(java.util.function.BiFunction<TenantId, DocumentId, Set<Integer>> pages) {
+        this.idPages = Objects.requireNonNull(pages);
+        return this;
+    }
+
+    /** Task 0379: why a page is held by the barcode and machine-readable-zone step (codes only, never a value). */
+    static final String BARCODE_DECODES = "BARCODE_DECODES";
+    static final String BARCODE_NOT_CHECKED = "BARCODE_NOT_CHECKED";
+    static final String MRZ_DATE_READABLE = "MRZ_DATE_READABLE";
+
     private com.securedoc.platform.application.reading.ReadingEngine platformReading =
             com.securedoc.platform.application.reading.ReadingEngine.STANDARD;
 
@@ -320,6 +336,7 @@ public final class FinalPatternCheck {
             }
         }
         int visionPages = 0;
+        List<TextExtractionPort.PageText> readAgain = List.of();
         if (!reread.isEmpty()) {
             List<TextExtractionPort.PageText> read;
             try (InputStream in = finished.open()) {
@@ -331,6 +348,7 @@ public final class FinalPatternCheck {
                 throw new IllegalStateException("The finished file could not be read for the final check");
             }
             found.addAll(search(read, policy, targets, dismissed, kept, own, Reader.OCR_RULES));
+            readAgain = read;
             boolean vision = this.vision != null && policy.vision().enabled() && !visionOffForTests.getAsBoolean();
             // Task 0232 (design chat 5 Dec 22:33): with the Python reading on, every page read again is read with it too,
             // and its rules hold what either reading finds left readable (a value held twice at one place is held once).
@@ -368,6 +386,10 @@ public final class FinalPatternCheck {
                 }
             }
         }
+
+        // (c) Task 0379 (stopgap, until 0376 covers the whole ID barcode): an ID page whose barcode still decodes, and
+        // a machine-readable zone whose second row still shows its dates, are held for a person (fail closed).
+        found.addAll(idCodesLeft(tenantId, documentId, finished, stored, readAgain));
 
         List<Finding> toCheck = new ArrayList<>();
         Set<Integer> leftOnChecked = new java.util.TreeSet<>();
@@ -460,6 +482,66 @@ public final class FinalPatternCheck {
         Set<Integer> readClean = new java.util.TreeSet<>(reread);
         readClean.removeAll(byPage.keySet());
         return new Result(stored.size(), skipped, toCheck, leftOnChecked, reread.size(), readClean);
+    }
+
+    /**
+     * Task 0379: the holds of step (c). A page with an ID kind finding is drawn and decoded; any barcode that still
+     * decodes holds the page, and so does a page that could not be decoded. Every page's text (and the text read again)
+     * is searched for a machine-readable zone's second row whose dates still parse.
+     */
+    private List<Held> idCodesLeft(TenantId tenantId, DocumentId documentId, SecondCheck.Finished finished,
+                                   List<TextExtractionPort.PageText> stored,
+                                   List<TextExtractionPort.PageText> readAgain) {
+        List<Held> out = new ArrayList<>();
+        for (TextExtractionPort.PageText page : stored) {
+            if (MrzDates.readable(page.text())) {
+                out.add(new Held(page.pageNumber(), null, "DOB", null, MRZ_DATE_READABLE, null, Reader.RULES, false));
+            }
+        }
+        for (TextExtractionPort.PageText page : readAgain) {
+            if (MrzDates.readable(page.text())) {
+                out.add(new Held(page.pageNumber(), null, "DOB", null, MRZ_DATE_READABLE, null, Reader.OCR_RULES,
+                        false));
+            }
+        }
+        if (idPages == null) return out;
+        Set<Integer> ids;
+        try {
+            ids = idPages.apply(tenantId, documentId);
+        } catch (RuntimeException unreadable) {
+            if (Thread.currentThread().isInterrupted()) throw unreadable;
+            // Which pages are ID pages is not known: every page is decoded.
+            ids = null;
+        }
+        Set<Integer> inFile = stored.stream().map(TextExtractionPort.PageText::pageNumber)
+                .collect(Collectors.toCollection(java.util.TreeSet::new));
+        Set<Integer> pages = new java.util.TreeSet<>(ids == null ? inFile : ids);
+        pages.retainAll(inFile);
+        for (int page : pages) {
+            String reason;
+            if (images == null) {
+                reason = BARCODE_NOT_CHECKED;
+            } else {
+                try (InputStream in = finished.open()) {
+                    List<String> formats = images.decodingBarcodes(in, page);
+                    reason = formats == null || formats.isEmpty() ? null : BARCODE_DECODES;
+                    if (reason != null) {
+                        // Formats only, never the decoded text.
+                        log.warn("FINAL_CHECK_BARCODE_DECODES document={} page={} formats={}", documentId, page,
+                                String.join(",", new java.util.TreeSet<>(formats)));
+                    }
+                } catch (IOException | RuntimeException notDecoded) {
+                    if (Thread.currentThread().isInterrupted()) {
+                        throw new IllegalStateException("The final check was interrupted");
+                    }
+                    log.warn("FINAL_CHECK_BARCODE_NOT_CHECKED document={} page={} reason={}", documentId, page,
+                            notDecoded.getClass().getSimpleName());
+                    reason = BARCODE_NOT_CHECKED;
+                }
+            }
+            if (reason != null) out.add(new Held(page, null, "ID", null, reason, null, Reader.RULES, false));
+        }
+        return out;
     }
 
     /**

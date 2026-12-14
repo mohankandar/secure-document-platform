@@ -84,6 +84,26 @@ public class PdfPageImageAdapter implements PageImagePort {
         }
     }
 
+    /** Task 0379: about 300 dpi of a letter page, enough for the PDF417 on a licence. */
+    private static final int BARCODE_LONG_SIDE = 3300;
+
+    @Override
+    public List<String> decodingBarcodes(InputStream pdf, int page) throws IOException {
+        try (PdfBoxTempFileSupport.StagedPdf staged =
+                     PdfBoxTextExtractionAdapter.stageForProcessing(pdf, "lexavault-barcode-")) {
+            PDDocument document = staged.document();
+            PDRectangle box = document.getPage(page - 1).getCropBox();
+            float longPoints = Math.max(1f, Math.max(box.getWidth(), box.getHeight()));
+            BufferedImage image = new PDFRenderer(document)
+                    .renderImageWithDPI(page - 1, BARCODE_LONG_SIDE * 72f / longPoints, ImageType.GRAY);
+            try {
+                return BarcodeFormats.decoding(image);
+            } finally {
+                image.flush();
+            }
+        }
+    }
+
     /** The line's row, read by OCR, holds an ABA-valid routing number or one of the line's own symbols. */
     private boolean machineReadable(BufferedImage image, CheckLineFinder.Line line, int page) {
         BoundingBox r = line.routing(), a = line.account();
