@@ -75,7 +75,13 @@ public interface SensitiveContentAnalysisPort {
              * Task 0065: each "page" is one sentence with the word asked about; a finding (kind PERSON_NAME, the page's
              * number) means it names a person there, or was not answered.
              */
-            KNOWN_NAMES
+            KNOWN_NAMES,
+            /**
+             * W10 (owner 14 Dec 14:30, ssn-named-kind-quote): each "page" is one held SSN-shaped value, its first line the
+             * value and the rest its page's text. The one finding per page has the answer as its type (SSN, OTHER or
+             * UNSURE) and the model's quote as its text; a page with no usable answer has no finding.
+             */
+            NAMED_KIND
         }
 
         /** Task 0065: a person of the summary, and another name of the person before it. */

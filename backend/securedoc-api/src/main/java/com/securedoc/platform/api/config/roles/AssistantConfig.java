@@ -391,6 +391,8 @@ public class AssistantConfig {
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.CARD_CONTEXT_PROPOSALS_VALUE) boolean cardContextProposals,
             @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.settings.DetectionSettings.SSN_NAMED_KIND_QUOTE_VALUE) boolean ssnNamedKindQuote,
+            @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.LABEL_FIELD_WORD_VALUE) boolean labelFieldWord,
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.WRAPPED_LABEL_STRAY_LETTER_VALUE) boolean wrappedLabelStrayLetter,
@@ -494,6 +496,7 @@ public class AssistantConfig {
                 .withFieldLabelDoubleMark(fieldLabelDoubleMark)
                 .withCardDigitsAgree(cardDigitsAgree)
                 .withCardContextProposals(cardContextProposals)
+                .withSsnNamedKindQuote(ssnNamedKindQuote)
                 .withLabelFieldWord(labelFieldWord)
                 .withWrappedLabelStrayLetter(wrappedLabelStrayLetter)
                 .withVisionCardBoxTrim(visionCardBoxTrim)

@@ -39,6 +39,8 @@ public final class SensitiveContentPromptBuilder {
     /** Task 0065 (BL7): a document's people, and what a known name is in a sentence; any change is a new version. */
     public static final String SUMMARY_VERSION = "document-summary-v2"; // v2: task 0140
     public static final String KNOWN_NAMES_VERSION = "known-names-v2"; // v2: task 0140
+    /** W10 (owner 14 Dec 14:30): the prompt of the ssn-named-kind-quote PoC that passed its bar (14:55), word for word. */
+    public static final String NAMED_KIND_VERSION = "named-kind-v1";
 
     static String secondCheck() {
         return text(SECOND_CHECK_VERSION);

@@ -469,6 +469,14 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
      */
     private boolean contextLayer;
 
+    /** W10 ({@code securedoc.detection.ssn-named-kind-quote.enabled}, default off): see {@link #namedKindReleased}. */
+    private boolean ssnNamedKindQuote;
+
+    public SensitiveDataDetectionService withSsnNamedKindQuote(boolean on) {
+        this.ssnNamedKindQuote = on;
+        return this;
+    }
+
     public SensitiveDataDetectionService withContextLayer(boolean on) {
         this.contextLayer = on;
         return this;
@@ -906,6 +914,9 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         // Round 13: the context layer confirms first; what it lets go gives no copies.
         if (contextLayer) mergedEntities = contextConfirmed(mergedEntities, pagesByNumber,
                 pages -> tableCells(document, command.tenantId(), pages));
+        // W10 (owner 14 Dec 14:30): a held SSN-shaped value the text AI proves to be a business number is let go.
+        if (ssnNamedKindQuote) mergedEntities = namedKindReleased(semanticAnalysisPort, mergedEntities, pagesByNumber, command.tenantId(),
+                String.valueOf(command.documentId()));
         // Task 0298 with 0313: a value held as a business number gives no copies; the copies are then judged by their own
         // labels like any value, in the business-reference step below.
         if (sameValueCopies) {
@@ -1075,6 +1086,58 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
             out.add(!confirmed ? e : new DetectedEntity(e.entityType(), e.pageNumber(), e.startOffset(), e.endOffset(),
                     Math.max(e.confidence(), OcrLabelBinding.LABEL_BOUND_CONFIDENCE), e.detectorName(),
                     e.detectorVersion(), null, context.labelText()));
+        }
+        return out;
+    }
+
+    /**
+     * W10 (owner 14 Dec 14:30; PoC 14:39-14:55 passed its hard bar: 0 of 36 and 0 of 139 true SSNs released): each SSN or
+     * ITIN held for a person for want of its own label ({@link #CONTEXT_DECIDES}) is put to the text AI with its page, one
+     * request each. It is let go (not covered, no person) only when {@link NamedKindQuote#releases} holds for the answer;
+     * every release logs its quote with the digits masked. No answer, an unusable answer or a failure keeps every hold.
+     */
+    static List<DetectedEntity> namedKindReleased(SensitiveContentAnalysisPort semanticAnalysisPort,
+            List<DetectedEntity> entities, Map<Integer, PageText> pages,
+            com.securedoc.platform.domain.identity.TenantId tenantId, String documentId) {
+        List<DetectedEntity> held = new ArrayList<>();
+        List<SensitiveContentAnalysisPort.PageContent> asks = new ArrayList<>();
+        for (DetectedEntity e : entities) {
+            EntityType kind = contextKind(e, pages);
+            if (kind != EntityType.SSN && kind != EntityType.ITIN) continue;
+            String value = pages.get(e.pageNumber()).text().substring(e.startOffset(), e.endOffset());
+            if (value.replaceAll("\\D", "").length() != 9) continue;
+            held.add(e);
+            asks.add(new SensitiveContentAnalysisPort.PageContent(held.size(),
+                    value.replace('\n', ' ') + "\n" + pages.get(e.pageNumber()).text()));
+        }
+        if (held.isEmpty()) return entities;
+        SensitiveContentAnalysisPort.AnalysisOutput output;
+        try {
+            output = semanticAnalysisPort.analyze(new SensitiveContentAnalysisPort.AnalysisRequest(tenantId, asks,
+                    SensitiveContentAnalysisPort.AnalysisPolicy.of(SensitiveContentAnalysisPort.AnalysisPolicy.Ask.NAMED_KIND)));
+        } catch (RuntimeException failure) {
+            log.warn("SSN_NAMED_KIND_FAILED document={} held={} type={}", documentId, held.size(),
+                    failure.getClass().getSimpleName());
+            return entities;
+        }
+        Set<DetectedEntity> released = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        for (DiscoveredSensitiveContent answer : output.findings()) {
+            int i = answer.pageNumber() - 1;
+            if (i < 0 || i >= held.size()) continue;
+            DetectedEntity e = held.get(i);
+            String pageText = pages.get(e.pageNumber()).text();
+            String value = pageText.substring(e.startOffset(), e.endOffset());
+            if (!NamedKindQuote.releases(answer.entityType(), answer.matchedText(), value, pageText)) continue;
+            released.add(e);
+            // The quote with its digits masked; never the value.
+            log.info("SSN_NAMED_KIND_RELEASED document={} page={} kind={} quote=\"{}\"", documentId, e.pageNumber(),
+                    e.entityType(), NamedKindQuote.masked(answer.matchedText()));
+        }
+        log.info("SSN_NAMED_KIND_ASKED document={} held={} released={}", documentId, held.size(), released.size());
+        if (released.isEmpty()) return entities;
+        List<DetectedEntity> out = new ArrayList<>(entities.size());
+        for (DetectedEntity e : entities) {
+            if (!released.contains(e)) out.add(e);
         }
         return out;
     }

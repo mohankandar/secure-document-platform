@@ -44,7 +44,28 @@ public final class LanguagePack {
     /** W10 cause 2: words that say a number near them is a payment card ("Cardholder copy", "Good thru", "Visa"). */
     static final List<List<String>> CARD_CONTEXT = load("card-context");
 
+    /** W10 (ssn-named-kind-quote): the tax-ID words a quote must not hold besides the SSN and ITIN labels. */
+    static final List<List<String>> TAX_ID_WORD = load("tax-id-word");
+
     private LanguagePack() {
+    }
+
+    /** W10 (ssn-named-kind-quote): the words, in order, hold a business identifier's phrase anywhere. */
+    public static boolean containsBusinessIdentifier(String text) {
+        return contains(words(text), BUSINESS_IDENTIFIER);
+    }
+
+    /** W10 (ssn-named-kind-quote): the words hold an SSN or ITIN label phrase, or a tax-ID word ({@code tax-id-word}). */
+    public static boolean namesSsnOrTaxId(String text) {
+        List<String> w = words(text);
+        if (contains(w, TAX_ID_WORD)) return true;
+        for (String kind : List.of("SSN", "ITIN")) {
+            for (List<String> phrase : kindLabels(kind)) {
+                List<String> p = words(String.join(" ", phrase));
+                if (!p.isEmpty() && Collections.indexOfSubList(w, p) >= 0) return true;
+            }
+        }
+        return false;
     }
 
     /** True when the label as printed ends with a business identifier's phrase, a filler such as "No." or "#" after it allowed. */

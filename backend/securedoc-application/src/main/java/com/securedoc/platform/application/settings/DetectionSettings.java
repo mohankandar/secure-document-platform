@@ -103,6 +103,11 @@ public final class DetectionSettings {
     public static final String CARD_CONTEXT_PROPOSALS_DEFAULT = "false";
     public static final String CARD_CONTEXT_PROPOSALS_VALUE = "${" + CARD_CONTEXT_PROPOSALS + ":" + CARD_CONTEXT_PROPOSALS_DEFAULT + "}";
 
+    /** W10 (owner 14 Dec 14:30): a held SSN-shaped value is let go only on the text AI's checked quote naming a business number. */
+    public static final String SSN_NAMED_KIND_QUOTE = "securedoc.detection.ssn-named-kind-quote.enabled";
+    public static final String SSN_NAMED_KIND_QUOTE_DEFAULT = "false";
+    public static final String SSN_NAMED_KIND_QUOTE_VALUE = "${" + SSN_NAMED_KIND_QUOTE + ":" + SSN_NAMED_KIND_QUOTE_DEFAULT + "}";
+
     /** W10 (ts1w-13): a label followed in its cell by its field's word ("DL State", "Licence Class") labels no number. */
     public static final String LABEL_FIELD_WORD = "securedoc.detection.label-field-word.enabled";
     public static final String LABEL_FIELD_WORD_DEFAULT = "false";
