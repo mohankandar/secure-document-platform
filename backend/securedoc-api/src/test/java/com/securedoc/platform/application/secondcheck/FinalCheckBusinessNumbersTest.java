@@ -59,11 +59,36 @@ class FinalCheckBusinessNumbersTest {
         assertEquals("[SSN/OTHER_LABEL_CLAIMS]", kinds(check("Reference: 412-55-7310", true)));
     }
 
+    @Test
+    @DisplayName("C 10:44: a covered SSN's digits beside a business label (its own cover missed) are held, never let go")
+    void aTrueSsnsCopyUnderABusinessLabelIsHeld() {
+        // Page 1's "SSN: 412-55-7310" was covered (gone from the finished text); page 3 shows the same digits beside
+        // "Account Reference". Detection's finding holds those digits, so the final check holds the copy.
+        String page3 = "Account Reference: 412-55-7310\n";
+        assertEquals("[SSN/OTHER_LABEL_CLAIMS]", kinds(check(page3, true, () -> Set.of("412557310"))));
+        assertEquals("[]", kinds(check(page3, true, () -> Set.of("518227741"))));
+    }
+
+    @Test
+    @DisplayName("fail closed: no digits given, or they cannot be read, and the business number is held")
+    void unknownDigitsHold() {
+        String row = "Service Reference: 412-55-7310\n";
+        assertEquals("[SSN/OTHER_LABEL_CLAIMS]", kinds(check(row, true, null)));
+        assertEquals("[SSN/OTHER_LABEL_CLAIMS]", kinds(check(row, true, () -> null)));
+        assertEquals("[SSN/OTHER_LABEL_CLAIMS]", kinds(check(row, true, () -> {
+            throw new IllegalStateException("not read");
+        })));
+    }
+
     private List<Finding> check(String text, boolean on) {
+        return check(text, on, Set::of);
+    }
+
+    private List<Finding> check(String text, boolean on, java.util.function.Supplier<Set<String>> detectedSsnDigits) {
         return new FinalPatternCheck(reading(text, true), new LocalRuleBasedDetectionAdapter())
                 .withOtherLabelBeatsShape(on)
                 .run(tenant, document, policy(), InputStream::nullInputStream, List.of(), List.of(), List.of(), Set.of(),
-                        List.of(), FinalPatternCheck.Moment.BEFORE_KEEPING, null).pagesToCheck();
+                        List.of(), FinalPatternCheck.Moment.BEFORE_KEEPING, null, detectedSsnDigits).pagesToCheck();
     }
 
     /** One native-text page; with {@code places}, a span per word, so held values get boxes as in a real PDF. */

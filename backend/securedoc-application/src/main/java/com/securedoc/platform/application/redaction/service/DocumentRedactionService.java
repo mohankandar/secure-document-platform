@@ -391,7 +391,8 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
         try (var content = trial.redactedPdfContent()) {
             var result = finalCheck.run(command.tenantId(), command.documentId(), policy, content::openStream, targets,
                     dismissed, keptByAPerson, seen, waiting,
-                    com.securedoc.platform.application.secondcheck.FinalPatternCheck.Moment.BEFORE_REVIEW, readings);
+                    com.securedoc.platform.application.secondcheck.FinalPatternCheck.Moment.BEFORE_REVIEW, readings,
+                    () -> ssnDigits(original, findings));
             auditService.recordSuccess(command.tenantId(), SYSTEM_ACTOR, AuditAction.DOCUMENT_FINAL_CHECK, "Document",
                     command.documentId().toString(), command.packageId(), command.correlationId(),
                     "Before review: " + result.auditDetail());
@@ -840,7 +841,8 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
                 .values().stream().map(FoundValue::raw).toList();
         var result = finalCheck.run(command.tenantId(), command.documentId(), policy, finished, targets, dismissed,
                 keptByAPerson, finishedByAPerson, List.of(),
-                com.securedoc.platform.application.secondcheck.FinalPatternCheck.Moment.BEFORE_KEEPING, readings);
+                com.securedoc.platform.application.secondcheck.FinalPatternCheck.Moment.BEFORE_KEEPING, readings,
+                () -> ssnDigits(original, findings));
         auditService.recordSuccess(command.tenantId(), SYSTEM_ACTOR, AuditAction.DOCUMENT_FINAL_CHECK, "Document",
                 command.documentId().toString(), command.packageId(), command.correlationId(), result.auditDetail());
         if (!result.leftOnCheckedPages().isEmpty()) {
@@ -890,6 +892,25 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
      * Task 0047: only the pages with findings are read again (the values are only there); the final check still
      * compares every output page's text with them.
      */
+    /**
+     * C's look 10:44 on the final check's business numbers: the digits of every SSN and ITIN finding of the document
+     * (any status), read from the original. Null when one of them has no text value to read (a box only): then the
+     * final check lets no business number go (fail closed).
+     */
+    private java.util.Set<String> ssnDigits(Artifact original, List<Finding> findings) {
+        List<Finding> ssns = findings.stream().filter(f -> f.entityType() == com.securedoc.platform.domain.finding.EntityType.SSN
+                || f.entityType() == com.securedoc.platform.domain.finding.EntityType.ITIN).toList();
+        if (ssns.isEmpty()) return java.util.Set.of();
+        java.util.Map<Finding, FoundValue> values = readFoundValues(original, ssns);
+        if (values.size() != ssns.size()) return null;
+        java.util.Set<String> digits = new java.util.HashSet<>();
+        for (FoundValue value : values.values()) {
+            String d = value.raw().replaceAll("\\D", "");
+            if (!d.isEmpty()) digits.add(d);
+        }
+        return digits;
+    }
+
     private java.util.Map<Finding, FoundValue> readFoundValues(Artifact originalArtifact, List<Finding> confirmedFindings) {
         return readFoundValues(originalArtifact, confirmedFindings, null);
     }
