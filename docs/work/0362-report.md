@@ -32,3 +32,19 @@ Not run yet: the full verify. It is queued with C3's verify, once the GPU and CP
 ## Next
 
 - The 0351 step 6 branch also changes `RedactionRecordService.build` (engine key). Whichever branch merges second needs a small merge.
+
+## Full verify on round 18 (13 Dec, design chat 18:10)
+
+- `merge/round18` `73dfb763` merged in, with no conflicts.
+- `mvn -o -B -fae -T1 -Pdev-build verify` (throwaway PostgreSQL): **BUILD SUCCESS**.
+
+  | Module | Tests |
+  |---|---|
+  | Domain | 238 |
+  | Application | 1358 |
+  | Scan bridge | 149 |
+  | Infrastructure | 573 (6 skipped) |
+  | API | 1686 (11 skipped) |
+
+- No frontend change.
+- The design chat accepted both design differences as built (18:10). A key named per entity stays a PROPOSAL.
