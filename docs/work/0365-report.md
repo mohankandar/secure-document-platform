@@ -51,6 +51,8 @@ The debug trace shows the words in the box were the number with OCR's stray mark
 
 **C's second look on (a) (21:14):** "void" matched case-blind anywhere ("null and void", "void where prohibited" on contracts), so every lone number on such a page went back to Review. Now "VOID" counts only in capitals as its own word. Test `aContractSayingNullAndVoidIsNoCheck` fails with the old pattern (checked). Application 1364, the 17 API classes 200: 0 failures.
 
+**Left, as C noted (21:33):** a disclosure printed all in capitals ("NULL AND VOID", "VOID WHERE PROHIBITED") still counts as a check, so a lone number on that page goes to Review. That costs Review, never a leak; no change now.
+
 **Map.** `01-detection/04-ocr-vision.md`, the final-check sentence of item "The rule decides each box".
 
 No other product's name or behaviour in code.
