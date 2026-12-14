@@ -1,7 +1,7 @@
 // Task 0235: tests for the scorer's must-not judging (node --test test-tools/owner-run/must-not.test.mjs). Made-up values.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { foldLookAlikes, mustNotState, placeOfOccurrence, placesOf, readableFolded } from './must-not.mjs';
+import { foldLookAlikes, mustNotKeyPlaces, mustNotState, placeOfOccurrence, placesOf, readableFolded } from './must-not.mjs';
 
 const w = (text, l, t) => ({ text, box: [l, t, 0.01 * text.length, 0.012] });
 
@@ -34,4 +34,21 @@ test('the states: placed, read, neither, and "reading differs" only with nothing
   assert.equal(mustNotState({ place: null, there: false, still: false }), 'unknown');
   assert.equal(mustNotState({ place: null, there: true, still: false, finding: null }), 'reading differs');
   assert.equal(mustNotState({ place: null, there: true, still: false, finding: { kind: 'SSN' } }), 'wrongly covered');
+});
+
+test('a value OCR cannot place is judged at the answer key place (B, 14 Dec, NOW B4)', () => {
+  const keyPlace = [0.2, 0.16, 0.12, 0.013];
+  assert.equal(mustNotState({ place: null, there: false, still: false, keyPlace, coveredAtKey: true }), 'wrongly covered');
+  assert.equal(mustNotState({ place: null, there: false, still: false, keyPlace, coveredAtKey: false }), 'kept');
+  assert.equal(mustNotState({ place: null, there: true, still: false, finding: null, keyPlace, coveredAtKey: false }), 'kept', 'no longer "reading differs"');
+  assert.equal(mustNotState({ place: null, there: true, still: false, finding: { kind: 'SSN' }, keyPlace, coveredAtKey: false }), 'wrongly covered', 'a finding read at the value still counts');
+  assert.equal(mustNotState({ place: [0, 0, 1, 1], coveredThere: false, keyPlace, coveredAtKey: true }), 'kept', "OCR's place comes first");
+  assert.equal(mustNotState({ place: null, there: false, still: true, keyPlace, coveredAtKey: true }), 'kept', 'read on the delivered page');
+});
+
+test('mustNotPlaces: the key place of each must-not value, by its index', () => {
+  const d = { must_not: [['contract number', 'A', 1], ['signing date', 'B', 2]],
+    places: [{ list: 'expected', i: 0, value_box: [9, 9, 9, 9] }, { list: 'must_not', i: 1, value_box: [0.5, 0.1, 0.1, 0.01] }] };
+  assert.deepEqual(mustNotKeyPlaces(d), [null, [0.5, 0.1, 0.1, 0.01]]);
+  assert.deepEqual(mustNotKeyPlaces({ must_not: [['x', 'y', 1]] }), [null], 'a key without places');
 });

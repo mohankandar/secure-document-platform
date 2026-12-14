@@ -54,11 +54,22 @@ export function placeOfOccurrence(words, value, k) {
 /**
  * The state of one must-not value. {@code there}/{@code still}: read on the original / delivered page; {@code place}: its
  * place on the original (null: none); {@code coveredThere}: a delivered cover lies over that place; {@code finding}: the
- * finding at its place (only asked when it has none).
+ * finding at its place (only asked when it has none); {@code keyPlace}/{@code coveredAtKey}: the answer key's place and
+ * whether a delivered cover lies over it (used only when OCR places it nowhere).
  */
-export function mustNotState({ there, still, place, coveredThere, finding }) {
+export function mustNotState({ there, still, place, coveredThere, finding, keyPlace = null, coveredAtKey = false }) {
   if (place) return coveredThere ? 'wrongly covered' : 'kept';
   if (still) return 'kept';
+  if (there && finding) return 'wrongly covered';
+  // B 14 Dec (NOW B4, the "not scored" items): a value OCR places nowhere on a scanned page (dot matrix, fax, skew) is
+  // judged at the answer key's place for it (the generator's clean page), as a placed value is; without one, as before.
+  if (keyPlace) return coveredAtKey ? 'wrongly covered' : 'kept';
   if (!there) return 'unknown';
-  return finding ? 'wrongly covered' : 'reading differs';
+  return 'reading differs';
+}
+
+/** The answer key's place ([x0, y0, w, h], parts of the page) of each of a document's must-not values, or null. */
+export function mustNotKeyPlaces(d) {
+  return (d.must_not ?? []).map((_, i) =>
+    (d.places ?? []).find((p) => p.list === 'must_not' && p.i === i)?.value_box ?? null);
 }

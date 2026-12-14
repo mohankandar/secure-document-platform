@@ -56,7 +56,7 @@ import { finalCheckVisionOf, resultBlock, resultBlockLines } from './result-bloc
 import { askedLine, askedMarkdown, askedOnPage, foundButAsked, truthOf } from './found-but-asked.mjs';
 import { quickCheck } from './quick.mjs';
 import { contractFor } from './originals.mjs';
-import { mustNotState, placeOfOccurrence, readableFolded } from './must-not.mjs';
+import { mustNotKeyPlaces, mustNotState, placeOfOccurrence, readableFolded } from './must-not.mjs';
 import { findingsKey, reusableResult } from './reuse-score.mjs';
 import { UNREAD_ACCEPTED, valueState } from './unread-accepted.mjs';
 import { ocrAhead, pagesToRead, wordsAhead, serialQueue, stepClock, stepLine } from './fast-score.mjs';
@@ -358,7 +358,10 @@ function v6Expected() {
       kinds.add(entry.kind);
       list.push(entry);
     }
-    for (const [label, value, page] of d.must_not) mustNot.push({ file: d.file, page, what: label, value });
+    // B 14 Dec (NOW B4): with the answer key's place, for a value OCR places nowhere (must-not.mjs).
+    const keyPlaces = mustNotKeyPlaces(d);
+    d.must_not.forEach(([label, value, page], i) =>
+      mustNot.push({ file: d.file, page, what: label, value, ...(keyPlaces[i] ? { keyBox: keyPlaces[i] } : {}) }));
     // Task 0166 (v7x): kinds and places only, never values, for the measures.
     for (const [label, , page, reason] of d.person ?? []) person.push({ file: d.file, page, kind: V6_KINDS[label], reason });
     for (const page of d.page_checks ?? []) pageChecks.push({ file: d.file, page });
@@ -981,15 +984,22 @@ async function scoreV6Page(v6, expected, mustNot, file, page, before, methods, i
     // the original page is judged by that place: wrongly covered when a delivered cover (a redacted finding's box) lies
     // over at least COVER_SHARE of it, whatever a reader makes of the delivered copy; else kept. A stamp across a phone
     // (OCR reads "(663)" on both copies, vision skips it) no longer counts as covered, and a covered value counts as
-    // covered however OCR reads around it. A value OCR places nowhere on the original keeps the reading test.
+    // covered however OCR reads around it. A value OCR places nowhere on the original keeps the reading test, unless the
+    // answer key has its place (B 14 Dec, NOW B4): then it is judged at that place (must-not.mjs).
     const place = placeOfOccurrence(ocrWords(before.image), m.value, k);
     const unplaced = place ? null : placed(findings, file, page.page, null, m.value, before.image);
+    const keyPlace = place ? null : m.keyBox ?? null;
     const state = mustNotState({ there, still, place,
       coveredThere: place != null && coveredAt(findings, { file, page: page.page, box: place }, COVER_SHARE),
-      finding: unplaced?.finding ?? null });
+      finding: unplaced?.finding ?? null,
+      keyPlace, coveredAtKey: keyPlace != null && coveredAt(findings, { file, page: page.page, box: keyPlace }, COVER_SHARE) });
+    const judgedAtKey = keyPlace != null && !still && !(there && unplaced?.finding);
     // Task 0183: the finding that covered it (detector, reason), for the benchmark report.
-    v6.mustNot.push({ what: m.what, page: page.page, state, byPlace: place != null,
-      ...(state === 'wrongly covered' ? (place
+    v6.mustNot.push({ what: m.what, page: page.page, state, byPlace: place != null, ...(judgedAtKey ? { byKeyPlace: true } : {}),
+      ...(state === 'wrongly covered' && judgedAtKey
+        ? { placed: true, box: keyPlace, finding: attribute(findings, { file, page: page.page, kind: null, box: keyPlace }) }
+        : {}),
+      ...(state === 'wrongly covered' && !judgedAtKey ? (place
         // B 14 Dec (design chat 12:10): the place too (a box, never a value), so work10-report can name the cover's step.
         ? { placed: true, box: place, finding: attribute(findings, { file, page: page.page, kind: null, box: place }) }
         : unplaced) : {}) });
