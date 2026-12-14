@@ -101,13 +101,13 @@ The schema change was approved by the design chat (C2 part 2). Changelog 128 was
 
 - `mvn -o -B -q -T1 -Pdev-build -pl securedoc-api -am test -Dtest='DeliveryHoldServiceTest,DeliveryHoldsPostgresTest'` on a throwaway PostgreSQL: **9 + 2 passed**.
 - `-Dtest=DeliveryHoldControllerTest`: **4 passed** (set, list and lift once with audits; ALL; six unclear requests refused, nothing stored; capability on each endpoint).
+- `-Dtest=DeliveryHoldLiftPostgresTest` (throwaway PostgreSQL): **1 passed**. Holds are set, then a restart (a new store and service on the same database) still finds them. Lifting entity A's hold sends A's two waiting cases once each and leaves entity B's case held. Lifting B's hold then sends only B's case. Both lifted rows keep `lifted_at` and `lifted_by`.
 - `check-refs.py`: 0 broken. Product-name guard: clean.
 
 ### Still to do
 
 - The data dictionary (`scripts/Update-LexaVault-DataDictionary.sh`; it needs the API jar, so after about 02:30).
 - The full verify, then READY FOR LOOK.
-- The end-to-end PostgreSQL test of a lift sending held cases.
 - The Business Admin notice: scope question to the design chat.
 
 No other product's name or behaviour in code.
