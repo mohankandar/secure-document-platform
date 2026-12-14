@@ -235,6 +235,8 @@ jobs:
           set -e
           found=$(jq length "$RUNNER_TEMP/gitleaks.json")
           echo "secret scan: ${found} finding(s)"
+          # Where each finding is (rule, file, line, commit). The report is redacted: no secret text is printed.
+          jq -r '.[] | "  \(.RuleID) \(.File):\(.StartLine) commit \(.Commit[0:10])"' "$RUNNER_TEMP/gitleaks.json"
           echo "| Secret scan (gitleaks) | ${found} |" >> "$GITHUB_STEP_SUMMARY"
           [ "$found" = 0 ] && [ "$code" = 0 ]
       - name: Code scan (Semgrep, Java, TypeScript, React and secrets rules)
