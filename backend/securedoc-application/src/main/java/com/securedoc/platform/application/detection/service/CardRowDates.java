@@ -17,10 +17,14 @@ final class CardRowDates {
 
     /**
      * C's look 11:34: a card word alone ("Cardholder: ... 02/11/1980") does not make a card row; the row also holds a
-     * card number, whole or in part: four digits or more in a run (spaces and dashes between), or four mask characters.
+     * card number, whole or in part. C's look 11:48 (follow-up): not any four digits, which a year, a ZIP or a phone also
+     * has ("Cardholder: ... Seattle WA 98101 02/11/1980"), but a whole card's run of 13 to 19 digits (spaces and dashes
+     * between), four mask characters, or four digits right after a mask or "ending (in)". Replay (every recorded round
+     * and the Lambda chain): the 18 card-row dates freed before are freed still; no birth date is freed by either.
      */
-    private static final java.util.regex.Pattern CARD_NUMBER =
-            java.util.regex.Pattern.compile("(?:\\d[ -]?){4,}|[xX*#\u2022]{4}");
+    private static final java.util.regex.Pattern CARD_NUMBER = java.util.regex.Pattern.compile(
+            "(?<!\\d)\\d(?:[ -]?\\d){12,18}(?!\\d)|[xX*#\u2022]{4}|(?:[xX*#\u2022]|\\bending(?:\\s+in)?:?\\s*)\\d{4}(?!\\d)",
+            java.util.regex.Pattern.CASE_INSENSITIVE);
 
     /** True when {@code value}, as printed in {@code pageText}, is a card row's date and nowhere a birth date. */
     static boolean cardRowDate(String pageText, String value) {
