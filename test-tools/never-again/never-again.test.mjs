@@ -114,3 +114,13 @@ test('fs1w 175145 bank-account leaks (A 20:38-20:40) are cases: NA-0047 wrapped 
     assert.match(c.from, /20261213-175145/);
   }
 });
+
+test('the 0387 fs1w bar leak (design chat 14 Dec 02:00) is a case: NA-0049, a passport zone left whole', () => {
+  const c = loadCases(join(here, 'cases')).find((x) => x.id === 'NA-0049');
+  assert.ok(c);
+  assert.equal(c.expect, 'HELD');
+  assert.equal(c.reading, 'python');
+  assert.equal(c.page.pdf, 'watched-drops-fs1w/fs1w-10-financial-barrow/610958087220-04-foreign-passport.pdf');
+  assert.match(c.kinds, /PASSPORT_NUMBER/);
+  assert.match(c.from, /20261214-041043/);
+});
