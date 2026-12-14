@@ -397,6 +397,8 @@ public class AssistantConfig {
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.WRAPPED_LABEL_STRAY_LETTER_VALUE) boolean wrappedLabelStrayLetter,
             @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.settings.DetectionSettings.WRAPPED_LABEL_UPRIGHT_ONLY_VALUE) boolean wrappedLabelUprightOnly,
+            @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.VISION_CARD_BOX_TRIM_VALUE) boolean visionCardBoxTrim,
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.HYPHEN_LABEL_WORDS_VALUE) boolean hyphenLabelWords,
@@ -501,6 +503,7 @@ public class AssistantConfig {
                 .withSsnNamedKindQuote(ssnNamedKindQuote)
                 .withLabelFieldWord(labelFieldWord)
                 .withWrappedLabelStrayLetter(wrappedLabelStrayLetter)
+                .withWrappedLabelUprightOnly(wrappedLabelUprightOnly)
                 .withVisionCardBoxTrim(visionCardBoxTrim)
                 .withHyphenLabelWords(hyphenLabelWords)
                 .withSpentLabel(spentLabel)

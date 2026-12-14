@@ -117,6 +117,10 @@ public final class DetectionSettings {
     public static final String WRAPPED_LABEL_STRAY_LETTER = "securedoc.detection.wrapped-label-stray-letter.enabled";
     public static final String WRAPPED_LABEL_STRAY_LETTER_DEFAULT = "false";
     public static final String WRAPPED_LABEL_STRAY_LETTER_VALUE = "${" + WRAPPED_LABEL_STRAY_LETTER + ":" + WRAPPED_LABEL_STRAY_LETTER_DEFAULT + "}";
+    /** W10 (ts1w-13 NV): a value printed turned takes no wrapped label from the line above (acts with wrapped-label on). */
+    public static final String WRAPPED_LABEL_UPRIGHT_ONLY = "securedoc.detection.wrapped-label-upright-only.enabled";
+    public static final String WRAPPED_LABEL_UPRIGHT_ONLY_DEFAULT = "false";
+    public static final String WRAPPED_LABEL_UPRIGHT_ONLY_VALUE = "${" + WRAPPED_LABEL_UPRIGHT_ONLY + ":" + WRAPPED_LABEL_UPRIGHT_ONLY_DEFAULT + "}";
 
     /** W10 (ts1w-13): a merged card's box is kept as wide as the reader's card words, not the wider vision box. */
     public static final String VISION_CARD_BOX_TRIM = "securedoc.detection.vision-card-box-trim.enabled";
