@@ -30,7 +30,7 @@ Branch `fix/id-pages-to-person`, from main `e67ef5f6`.
 - `IdPagesReplayTool` with `ID_REPLAY_DIR`: the bar replay above.
 - `python docs/architecture/maps/check-refs.py .`: 0 broken.
 
-**Replays.** The page-replay tool builds the detection service itself, so the hold is off there unless it is wired in; the app has it on.
+**Replays.** The page-replay tool has `REPLAY_ID_PAGES` (`on` by default, as the app; `off` for a run without the hold). Tests: PageReplayToolSettingsTest 2, PageReplayToolKeepingTest 1, IdPagesToPersonDetectionTest 2, all green.
 
 **Map.** `01-detection/03-orchestration.md`, step 6.12.
 
