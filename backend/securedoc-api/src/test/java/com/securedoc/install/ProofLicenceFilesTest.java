@@ -55,6 +55,7 @@ class ProofLicenceFilesTest {
         List<LicenceState> expected = List.of(LicenceState.VALID, LicenceState.EXPIRING, LicenceState.EXPIRED_IN_GRACE,
                 LicenceState.VALID);
         long version = 0;
+        java.util.Set<String> ids = new java.util.HashSet<>();
         for (int i = 0; i < ProofLicenceFiles.FILES.size(); i++) {
             Licence licence = verifier.verify(Files.readAllBytes(out.resolve(ProofLicenceFiles.FILES.get(i))),
                     ProofLicenceFiles.TENANT_ID);
@@ -64,6 +65,8 @@ class ProofLicenceFilesTest {
             assertEquals(expected.get(i), status.state(), ProofLicenceFiles.FILES.get(i));
             assertTrue(status.intakeAllowed(), "intake goes on in each, the grace included");
             assertTrue(licence.version() > version, "each replaces the one before");
+            assertTrue(ids.add(licence.licenceId()), "each has its own licence id, or the store keeps the one before: "
+                    + licence.licenceId());
             version = licence.version();
             assertEquals(ProofLicenceFiles.SLOTS, licence.entitySlots().stream().map(s -> s.slotId()).toList());
             assertTrue(licence.slot(ProofLicenceFiles.NOT_LICENSED_SLOT).isEmpty());
