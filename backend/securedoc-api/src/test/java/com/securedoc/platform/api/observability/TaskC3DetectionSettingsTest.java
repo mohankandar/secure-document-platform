@@ -54,7 +54,9 @@ class TaskC3DetectionSettingsTest {
         // Task 0390: + securedoc.detection.zone-row-guard.enabled.
         // Task 0398: + securedoc.detection.mrz-zone-repair.enabled.
         // Task 0395: + securedoc.redaction.same-page-copies.enabled.
-        assertEquals(20, settings.size(), settings.keySet().toString());
+        // Task 0380: + securedoc.detection.near-card-copy.enabled.
+        // Task 0382: + securedoc.detection.labelled-card-fails-luhn.enabled.
+        assertEquals(22, settings.size(), settings.keySet().toString());
         Path backend = Path.of("").toAbsolutePath().getParent();
         List<String> found = new ArrayList<>();
         try (Stream<Path> files = Files.walk(backend)) {
@@ -75,6 +77,8 @@ class TaskC3DetectionSettingsTest {
     void theStartLineShowsEachDefaultAndReadsTheSameName() throws Exception {
         String line = new OperationsLogLines(new MockEnvironment(), mock(PipelineJobRepository.class)).startupSettingsLine();
         assertTrue(line.contains(" sameValue=off"), line);
+        assertTrue(line.contains(" nearCardCopy=off"), line);
+        assertTrue(line.contains(" labelledCardFailsLuhn=off"), line);
         assertTrue(line.contains(" otherLabelBeatsShape=off"), line);
         assertTrue(line.contains(" dateRole=off"), line);
         assertTrue(line.contains(" dateOfBirthPlace=off"), line);

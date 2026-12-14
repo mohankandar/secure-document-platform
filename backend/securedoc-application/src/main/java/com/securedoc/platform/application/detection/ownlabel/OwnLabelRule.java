@@ -544,8 +544,40 @@ public final class OwnLabelRule {
      * places (the box as read): a vision model's own words alone never settle it (0184: a person).
      */
     static Outcome oneDigitOff(EntityType kind, String text, PageWords page, Outcome outcome) {
+        if (kind == EntityType.CREDIT_CARD_NUMBER) return cardUnderItsLabel(kind, text, page, outcome);
         if (kind != EntityType.SSN || outcome.reason() != ReasonCode.SHAPE_NOT_VALID || !page.boxesKnown()) return outcome;
         return ssnOneDigitOff(text) ? Outcome.cover(outcome.labelWords()) : outcome;
+    }
+
+    /**
+     * Task 0382 ({@code securedoc.detection.labelled-card-fails-luhn.enabled}, default off; spec PAN-ADR-002): under its
+     * own card label, a run of 13-19 digits (spaces and dashes only) whose check digit fails, a card with a misread
+     * digit, is covered at its place as read, not sent to a person for its shape. As for the SSN above, only on a page
+     * read with word places; a letter in it (a misread character) still goes to a person.
+     */
+    public static Outcome cardUnderItsLabel(EntityType kind, String text, PageWords page, Outcome outcome) {
+        if (!labelledCardFailsLuhn || kind != EntityType.CREDIT_CARD_NUMBER
+                || outcome.reason() != ReasonCode.SHAPE_NOT_VALID || !page.boxesKnown() || text == null) {
+            return outcome;
+        }
+        return cardRun(clean(text)) ? Outcome.cover(outcome.labelWords()) : outcome;
+    }
+
+    /** Task 0382: 13-19 digits, written with digits, spaces and dashes only. */
+    static boolean cardRun(String t) {
+        int digits = t.replaceAll("\\D", "").length();
+        return digits >= 13 && digits <= 19 && t.matches("[0-9 -]+");
+    }
+
+    /** Task 0382: set at start, tests set and reset it. */
+    private static volatile boolean labelledCardFailsLuhn;
+
+    public static void labelledCardFailsLuhn(boolean on) {
+        labelledCardFailsLuhn = on;
+    }
+
+    public static boolean labelledCardFailsLuhn() {
+        return labelledCardFailsLuhn;
     }
 
     public static boolean ssnOneDigitOff(String valueText) {

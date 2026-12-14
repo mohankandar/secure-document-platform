@@ -421,6 +421,23 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return this;
     }
 
+    /** Task 0380: a near copy of a proven card on its page is a finding too (securedoc.detection.near-card-copy.enabled). */
+    private boolean nearCardCopies;
+
+    public SensitiveDataDetectionService withNearCardCopies(boolean enabled) {
+        this.nearCardCopies = enabled;
+        return this;
+    }
+
+    /**
+     * Task 0382 ({@code securedoc.detection.labelled-card-fails-luhn.enabled}, default off): a card under its own label
+     * whose check digit fails is covered ({@code OwnLabelRule.cardUnderItsLabel}).
+     */
+    public SensitiveDataDetectionService withLabelledCardFailsLuhn(boolean on) {
+        com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.labelledCardFailsLuhn(on);
+        return this;
+    }
+
     @Override
     public void prepareBatch(DetectSensitiveDataCommand command) {
         if (context == null) return;
@@ -811,6 +828,14 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
             mergedEntities = new ArrayList<>(com.securedoc.platform.application.detection.samevalue.SameValueCopies.add(
                     mergedEntities, texts, kind -> enabledTypes.contains(parseEntityType(kind)),
                     value -> !noSource.contains(value)));
+        }
+        // Task 0380 (switch; ts1w-13): a card's copy read with one digit wrong (a sideways margin copy) is that card,
+        // covered with it; only next to a card proven by its own label or a zone, on the same page.
+        if (nearCardCopies && enabledTypes.contains(EntityType.CREDIT_CARD_NUMBER)) {
+            Map<Integer, String> texts = new java.util.HashMap<>();
+            pagesByNumber.forEach((n, page) -> texts.put(n, page.text()));
+            mergedEntities = new ArrayList<>(
+                    com.securedoc.platform.application.detection.samevalue.NearCardCopies.add(mergedEntities, texts));
         }
         // Task 0313 (a): with keys, the business-reference holds are marked and the case gate decides them over the whole
         // case (CaseBusinessNumbers); without keys (a local development start), they are let go here, within the document.
