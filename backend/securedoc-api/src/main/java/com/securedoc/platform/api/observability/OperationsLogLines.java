@@ -148,6 +148,8 @@ public class OperationsLogLines {
                 + " twoDigitBirthYear=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.TWO_DIGIT_BIRTH_YEAR, com.securedoc.platform.application.settings.DetectionSettings.TWO_DIGIT_BIRTH_YEAR_DEFAULT))
                 // W10 (ts1w-48): a vision card read as a masked card, its box on no valid card, is dropped (default off).
                 + " maskedCardOwnText=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.MASKED_CARD_OWN_TEXT, com.securedoc.platform.application.settings.DetectionSettings.MASKED_CARD_OWN_TEXT_DEFAULT))
+                // W10 (ts1w-13): one-word lines stacked in one column, long words turned, are one turned line (default off).
+                + " stackedTurnedWords=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.STACKED_TURNED_WORDS, com.securedoc.platform.application.settings.DetectionSettings.STACKED_TURNED_WORDS_DEFAULT))
                 // Spent labels (design chat 11:52): a label owning a value on its row labels no other (default off).
                 + " spentLabel=" + onOff(environment.getProperty(
                         com.securedoc.platform.application.settings.DetectionSettings.SPENT_LABEL,

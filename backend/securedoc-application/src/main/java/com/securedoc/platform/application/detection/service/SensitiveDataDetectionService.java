@@ -262,6 +262,12 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return this;
     }
 
+    /** W10 ({@code securedoc.detection.stacked-turned-words.enabled}, default off): see TurnedLine. */
+    public SensitiveDataDetectionService withStackedTurnedWords(boolean on) {
+        com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.stackedTurnedWords(on);
+        return this;
+    }
+
     /** Spent labels (design chat 11:52; {@code securedoc.detection.spent-label.enabled}, default off): see OwnLabelRule. */
     public SensitiveDataDetectionService withSpentLabel(boolean on) {
         com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.spentLabel(on);

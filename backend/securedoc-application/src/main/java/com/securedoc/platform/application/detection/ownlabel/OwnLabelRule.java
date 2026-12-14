@@ -891,6 +891,11 @@ public final class OwnLabelRule {
         return kept.isEmpty() ? null : String.join(" ", kept);
     }
 
+    /** W10 (ts1w-13): {@code securedoc.detection.stacked-turned-words.enabled}, see {@link TurnedLine}. */
+    public static void stackedTurnedWords(boolean on) {
+        TurnedLine.stackedTurnedWords(on);
+    }
+
     // ---------------------------------------------------------------------------------------------------- the shape
 
     /** The shape of {@code valueText} for {@code kind}; {@link ValueShape#NONE} for a kind with no shape check. */
