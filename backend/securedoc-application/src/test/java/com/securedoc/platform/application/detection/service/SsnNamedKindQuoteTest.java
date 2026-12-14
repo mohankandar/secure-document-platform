@@ -75,6 +75,12 @@ class SsnNamedKindQuoteTest {
     }
 
     @Test
+    void theProductLogNamesOnlyThePhrase() {
+        assertEquals("statement reference", NamedKindQuote.phrase("Statement reference for Pat Sample 123-45-6789"));
+        assertEquals("", NamedKindQuote.phrase("Pat Sample 123-45-6789"));
+    }
+
+    @Test
     void theLoggedQuoteHoldsNoDigit() {
         assertEquals("Statement reference ###-##-####", NamedKindQuote.masked("Statement reference\n123-45-6789"));
     }

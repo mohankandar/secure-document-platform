@@ -48,7 +48,12 @@ final class NamedKindQuote {
         return false;
     }
 
-    /** The quote as logged: every digit masked, so no value is written. */
+    /** Design chat 15:23: the business identifier the quote names, for the product log (never the quote's words). */
+    static String phrase(String quote) {
+        return LanguagePack.businessIdentifierIn(quote).orElse("");
+    }
+
+    /** The quote for the test trace only (test builds): every digit masked, so no value is written. */
     static String masked(String quote) {
         return quote == null ? "" : quote.replaceAll("\\d", "#").replaceAll("\\s+", " ").strip();
     }

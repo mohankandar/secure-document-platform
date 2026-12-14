@@ -24,14 +24,17 @@ Switch `securedoc.detection.ssn-named-kind-quote.enabled` (default off; STARTUP_
   page, holds the value's 9 digits, names a business identifier of the language pack (`business-identifier`) and holds
   no SSN or ITIN label phrase (`kind.SSN.words-for`, `kind.ITIN.words-for`) and no tax-ID word (new pack list
   `tax-id-word`). A failure, no answer, or any other answer keeps every hold (a person, as today).
-- Logs: `SSN_NAMED_KIND_RELEASED` per release with its quote, digits masked (never the value);
+- Logs (design chat 15:23): `SSN_NAMED_KIND_RELEASED` per release with the business-identifier phrase it matched
+  (the longest, `LanguagePack.businessIdentifierIn`), the quote's length and its place (page, offset), never the
+  quote's words; the quote itself, every digit masked, goes only to the test trace (`DebugTrace` step `ssnNamedKind`,
+  test builds only);
   `SSN_NAMED_KIND_ASKED` (counts); `SSN_NAMED_KIND_FAILED` (the failure's type; holds kept).
 
 ## Proof
 
-- `SsnNamedKindQuoteTest` (application, 7): the quote check (releases on a statement reference; holds on SSN/UNSURE,
-  a quote not on the page, without the value, without a business kind, with a tax-ID or SSN word, empty); the logged
-  quote has no digit; the step lets go only the proven value, never asks a covered value or another hold reason, and
+- `SsnNamedKindQuoteTest` (application, 9): the quote check (releases on a statement reference; holds on SSN/UNSURE,
+  a quote not on the page, without the value, without a business kind, with a tax-ID or SSN word, empty); the product log names only the
+  phrase; the traced quote has no digit; the step lets go only the proven value, never asks a covered value or another hold reason, and
   keeps every hold on a failure, no answer or an SSN answer.
 - `NamedKindAnswerTest` (API, 4): the question as sent (page in its tags, a page's own "</PAGE" defused as before, then
   the value), the answer read, an unknown answer or an empty quote gives no finding, the prompt is the PoC's.

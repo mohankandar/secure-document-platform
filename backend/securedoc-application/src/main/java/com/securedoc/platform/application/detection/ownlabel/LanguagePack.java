@@ -55,6 +55,16 @@ public final class LanguagePack {
         return contains(words(text), BUSINESS_IDENTIFIER);
     }
 
+    /** W10 (ssn-named-kind-quote, design chat 15:23): the longest business-identifier phrase the words hold, as the pack has it. */
+    public static java.util.Optional<String> businessIdentifierIn(String text) {
+        List<String> w = words(text);
+        List<String> longest = null;
+        for (List<String> phrase : BUSINESS_IDENTIFIER) {
+            if (Collections.indexOfSubList(w, phrase) >= 0 && (longest == null || phrase.size() > longest.size())) longest = phrase;
+        }
+        return java.util.Optional.ofNullable(longest).map(p -> String.join(" ", p));
+    }
+
     /** W10 (ssn-named-kind-quote): the words hold an SSN or ITIN label phrase, or a tax-ID word ({@code tax-id-word}). */
     public static boolean namesSsnOrTaxId(String text) {
         List<String> w = words(text);

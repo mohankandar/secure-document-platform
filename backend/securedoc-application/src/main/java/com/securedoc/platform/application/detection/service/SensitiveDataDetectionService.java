@@ -1129,9 +1129,15 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
             if (!NamedKindQuote.releases(answer.entityType(), answer.matchedText(), pageText, e.startOffset(),
                     e.endOffset())) continue;
             released.add(e);
-            // The quote with its digits masked; never the value.
-            log.info("SSN_NAMED_KIND_RELEASED document={} page={} kind={} quote=\"{}\"", documentId, e.pageNumber(),
-                    e.entityType(), NamedKindQuote.masked(answer.matchedText()));
+            // Design chat 15:23: the product log holds the phrase, the quote's length and the place, never the quote's
+            // words (they can hold names or values); the test trace (test builds only) holds the quote, digits masked.
+            log.info("SSN_NAMED_KIND_RELEASED document={} page={} at={} kind={} phrase=\"{}\" quoteLength={}", documentId,
+                    e.pageNumber(), e.startOffset(), e.entityType(), NamedKindQuote.phrase(answer.matchedText()),
+                    answer.matchedText().length());
+            if (DebugTrace.on()) {
+                DebugTrace.record(e.pageNumber(), "ssnNamedKind", DebugTrace.data("kind", e.entityType(), "at",
+                        e.startOffset(), "released", true, "quote", NamedKindQuote.masked(answer.matchedText())));
+            }
         }
         log.info("SSN_NAMED_KIND_ASKED document={} held={} released={}", documentId, held.size(), released.size());
         if (released.isEmpty()) return entities;
