@@ -20,6 +20,10 @@
  *
  *   node test-tools/install-proof/install-proof.mjs <package folder> <previous package folder>
  *
+ * LEXAVAULT_PROOF_NO_PREVIOUS (PR #81, design chat 14 Dec 02:58 (a)): when the previous commit predates the package (a
+ * first release), the workflow gives no previous package and sets this to why; step 8 is then SKIPPED with that reason in
+ * the summary. Without it, a missing previous package fails step 8 (never skipped by itself).
+ *
  * A production build (LEXAVAULT_BUILD_KIND=production, task 0282) also needs LEXAVAULT_PROOF_LICENCE (below) and keytool.
  *
  * Needs PostgreSQL's command-line tools on the PATH and an administrator login in PGHOST, PGPORT, PGUSER and PGPASSWORD
@@ -38,6 +42,7 @@ import { testMarked } from './test-mark.mjs';
 const isPackage = (dir) => dir && existsSync(join(dir, 'lexavault.jar'));
 const pkg = resolve(process.argv[2] ?? '');
 const previousPkg = process.argv[3] ? resolve(process.argv[3]) : null;
+const noPrevious = (process.env.LEXAVAULT_PROOF_NO_PREVIOUS ?? '').trim();
 if (!isPackage(pkg)) {
   console.error(`Not a LexaVault package folder (no lexavault.jar): ${pkg}`);
   process.exit(2);
@@ -165,7 +170,7 @@ function summary() {
     : 'development build, demo licence';
   const lines = [`Package: ${version(pkg)} (${kind}) · previous: ${version(previousPkg)}`, '',
     '| Step | Result | Seconds | Detail |', '|---|---|---|---|',
-    ...results.map((r) => `| ${r.name} | ${r.ok ? 'PASS' : 'FAIL'} | ${r.seconds} | ${r.detail.replaceAll('|', '/')} |`),
+    ...results.map((r) => `| ${r.name} | ${r.skipped ? 'SKIPPED' : r.ok ? 'PASS' : 'FAIL'} | ${r.seconds} | ${r.detail.replaceAll('|', '/')} |`),
     '', `Install (steps 2 and 3): ${results.filter((r) => /^[23]\./.test(r.name)).reduce((s, r) => s + r.seconds, 0)} s · whole proof: ${total} s`];
   console.log(`\n${lines.join('\n')}`);
   if (process.env.GITHUB_STEP_SUMMARY) {
@@ -835,7 +840,12 @@ try {
   await step(production ? '7. The PRODUCTION licence: its states and the entity slots' : '7. The licence: the demo licence is for tests',
     () => (production ? productionLicence(fresh) : developmentLicence()));
 
-  await step('8. Upgrade from the previous build', async () => {
+  if (noPrevious && !isPackage(previousPkg)) {
+    // PR #81 (design chat 14 Dec 02:58 (a)): no earlier build to upgrade from (a first release); said, never silent.
+    results.push({ name: '8. Upgrade from the previous build', ok: true, skipped: true, seconds: 0,
+      detail: `no previous build (first release): ${noPrevious}` });
+    console.log(`\n=== 8. Upgrade from the previous build\nSKIPPED - no previous build (first release): ${noPrevious}`);
+  } else await step('8. Upgrade from the previous build', async () => {
     if (!isPackage(previousPkg)) throw new Error('no previous package given (second argument)');
     await stopApp();
     // The previous build, installed by its own package in a database of its own.
