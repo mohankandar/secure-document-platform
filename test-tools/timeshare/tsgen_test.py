@@ -235,6 +235,26 @@ class Eras(unittest.TestCase):
         self.assertEqual(cover, [['Credit card number', case['card'][0], 1]])
         self.assertIn('card expiry', [k[0] for k in keep])
 
+    def test_the_date_a_deposit_was_paid_by_card_is_a_must_not(self):
+        # Design chat 13 Dec 10:18 (A 07:51): the date printed after the card on the state disclosure was in no list.
+        said, para = [], T.Doc.para
+        T.Doc.para = lambda self, text, *a, **k: (said.append(text), para(self, text, *a, **k))[1]
+        try:
+            seen = 0
+            for era in (dict(name='2006-2026', old=False), dict(name='1975-1989', old=True)):
+                T.ERA.update(**era)
+                for _ in range(40):
+                    case = dict(b=T.Person(), contract='731234567890', cn_style='plain', card=T.G.card(),
+                                date=T.dt.date(1983, 5, 4))
+                    said.clear()
+                    d, _ = T.state_disclosure(case, T.TS_COS[0], 'OH', 'home')
+                    if any(t.startswith('Deposit paid by card') for t in said):
+                        seen += 1
+                        self.assertIn(['card deposit date', T.mdy(case['date'])], [k[:2] for k in d.keep])
+        finally:
+            T.Doc.para = para
+        self.assertGreater(seen, 10)
+
     def test_archive_scans_keep_the_page_size(self):
         im = T.Image.new('L', (400, 500), 255)
         T.G.ImageDraw.Draw(im).text((20, 20), 'TEST 123', fill=0)

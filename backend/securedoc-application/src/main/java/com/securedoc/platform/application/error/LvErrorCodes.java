@@ -288,6 +288,8 @@ public final class LvErrorCodes {
                      REDACTION_VALUE_LEFT_ON_CHECKED_PAGE -> RED_002;
                 // Task 0044: the final check found a redacted value in the output text.
                 case REDACTION_VALUE_IN_OUTPUT_TEXT -> RED_005;
+                // Task 0343a: the test mark stamped last added more than the mark.
+                case REDACTION_TEST_MARK_NOT_VERIFIED -> RED_006;
                 case DATABASE_WRITE_REFUSED -> SYS_017;
                 case UNKNOWN_TECHNICAL_FAILURE -> SYS_001;
             });
