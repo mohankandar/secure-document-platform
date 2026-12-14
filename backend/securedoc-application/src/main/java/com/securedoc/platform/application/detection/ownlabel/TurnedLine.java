@@ -26,6 +26,71 @@ final class TurnedLine {
     private TurnedLine() {
     }
 
+    /** W10 (ts1w-13's NV disclosure): {@code securedoc.detection.stacked-turned-words.enabled}, default off. */
+    private static volatile boolean stackedTurnedWords;
+
+    /** Switches it (the detection service's wiring at start; tests set and reset it). */
+    public static void stackedTurnedWords(boolean on) {
+        stackedTurnedWords = on;
+    }
+
+    /**
+     * W10 (ts1w-13's NV disclosure, round 20261214-162642): on a scanned page the finished PDF's hidden text has each word
+     * of a sideways note written upright, one word per text line, so the note is no text line of two words. The value's
+     * one-word line and the one-word lines right before and after it in the text, one column (their boxes share width)
+     * each within {@value #STACK_GAP} column widths of the next, and each of 3 characters or more taller than wide, are
+     * taken as the note's line, in text order. The
+     * check that its long words are turned (below) then decides as for any line: a column of upright values (wide words)
+     * is none. Any other case: the line as it was.
+     */
+    private static List<PageWord> stack(PageWords page, List<PageWord> line) {
+        if (line.size() != 1) return line;
+        String text = page.text();
+        int[] breaks = breaks(text);
+        java.util.Map<Integer, List<PageWord>> lines = new java.util.HashMap<>();
+        for (PageWord w : page.words()) lines.computeIfAbsent(lineOf(breaks, w.start()), k -> new ArrayList<>()).add(w);
+        int at = lineOf(breaks, line.get(0).start());
+        java.util.LinkedList<PageWord> stack = new java.util.LinkedList<>(line);
+        for (int n = at - 1; ; n--) {
+            PageWord w = alone(lines.get(n));
+            if (w == null || !inColumn(stack.getFirst(), w)) break;
+            stack.addFirst(w);
+        }
+        for (int n = at + 1; ; n++) {
+            PageWord w = alone(lines.get(n));
+            if (w == null || !inColumn(stack.getLast(), w)) break;
+            stack.addLast(w);
+        }
+        return stack.size() < 2 ? line : new ArrayList<>(stack);
+    }
+
+    /** Within this many column widths of each other, two stacked words are one note. */
+    static final double STACK_GAP = 3.0;
+
+    private static int[] breaks(String text) {
+        return java.util.stream.IntStream.range(0, text.length()).filter(i -> text.charAt(i) == '\n').toArray();
+    }
+
+    /** The number of line breaks before {@code offset}: its text line. */
+    private static int lineOf(int[] breaks, int offset) {
+        int i = java.util.Arrays.binarySearch(breaks, offset);
+        return i >= 0 ? i : -i - 1;
+    }
+
+    private static PageWord alone(List<PageWord> words) {
+        return words != null && words.size() == 1 ? words.get(0) : null;
+    }
+
+    /** {@code b} joins the stack beside {@code a}: one column, near, and itself turned when it has 3 characters or more. */
+    private static boolean inColumn(PageWord a, PageWord b) {
+        if (!a.overlapsHorizontally(b)) return false;
+        // An upright word (a label above the note, a column header) is never part of a sideways note.
+        if (b.text().length() >= 3 && b.height() <= b.width()) return false;
+        double width = Math.max(a.width(), b.width());
+        double gap = Math.max(b.top() - a.bottom(), a.top() - b.bottom());
+        return width > 0 && gap <= STACK_GAP * width;
+    }
+
     /** The turned line's words set upright and the value's words among them. */
     record Upright(PageWords page, List<PageWord> value) {
     }
@@ -44,6 +109,7 @@ final class TurnedLine {
             if (w.start() >= lineStart && w.end() <= lineEnd) line.add(w);
         }
         line.sort(java.util.Comparator.comparingInt(PageWord::start));
+        if (line.size() < 2 && stackedTurnedWords) line = stack(page, line);
         if (line.size() < 2) return null;
         PageWord first = line.get(0);
         PageWord last = line.get(line.size() - 1);

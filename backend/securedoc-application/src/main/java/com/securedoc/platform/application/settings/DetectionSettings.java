@@ -73,6 +73,11 @@ public final class DetectionSettings {
     public static final String CARD_ROW_DATE_DEFAULT = "false";
     public static final String CARD_ROW_DATE_VALUE = "${" + CARD_ROW_DATE + ":" + CARD_ROW_DATE_DEFAULT + "}";
 
+    /** W10 (ts1w-13): one-word lines stacked in one column, long words turned, are one turned line (a sideways note). */
+    public static final String STACKED_TURNED_WORDS = "securedoc.detection.stacked-turned-words.enabled";
+    public static final String STACKED_TURNED_WORDS_DEFAULT = "false";
+    public static final String STACKED_TURNED_WORDS_VALUE = "${" + STACKED_TURNED_WORDS + ":" + STACKED_TURNED_WORDS_DEFAULT + "}";
+
     /** Task 0313 (b): a date's role decides its kind. */
     public static final String DATE_ROLE = "securedoc.detection.date-role.enabled";
     public static final String DATE_ROLE_DEFAULT = "false";
