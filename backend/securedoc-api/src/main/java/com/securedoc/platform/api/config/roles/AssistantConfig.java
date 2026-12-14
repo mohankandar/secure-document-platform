@@ -385,6 +385,8 @@ public class AssistantConfig {
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.MASKED_CARD_OWN_TEXT_VALUE) boolean maskedCardOwnText,
             @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.settings.DetectionSettings.FIELD_LABEL_DOUBLE_MARK_VALUE) boolean fieldLabelDoubleMark,
+            @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.CHECKSUM_RUN_VALUE) boolean checksumRun,
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.NEAR_LABEL_AFTER_VALUE) boolean nearLabelAfter,
@@ -479,6 +481,7 @@ public class AssistantConfig {
                 .withWashingtonLicence(washingtonLicence)
                 .withTwoDigitBirthYear(twoDigitBirthYear)
                 .withMaskedCardOwnText(maskedCardOwnText)
+                .withFieldLabelDoubleMark(fieldLabelDoubleMark)
                 .withSpentLabel(spentLabel)
                 // Task 0344: card and routing numbers proven by their checksum in vision's reading (default off).
                 .withChecksumRun(checksumRun)

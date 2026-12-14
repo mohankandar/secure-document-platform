@@ -150,6 +150,8 @@ public class OperationsLogLines {
                 + " twoDigitBirthYear=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.TWO_DIGIT_BIRTH_YEAR, com.securedoc.platform.application.settings.DetectionSettings.TWO_DIGIT_BIRTH_YEAR_DEFAULT))
                 // W10 (ts1w-48): a vision card read as a masked card, its box on no valid card, is dropped (default off).
                 + " maskedCardOwnText=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.MASKED_CARD_OWN_TEXT, com.securedoc.platform.application.settings.DetectionSettings.MASKED_CARD_OWN_TEXT_DEFAULT))
+                // W10 (ts1w-25): the OCR field guard takes "SSN#:" (a run of marks) as one delimiter (default off).
+                + " fieldLabelDoubleMark=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.FIELD_LABEL_DOUBLE_MARK, com.securedoc.platform.application.settings.DetectionSettings.FIELD_LABEL_DOUBLE_MARK_DEFAULT))
                 // Spent labels (design chat 11:52): a label owning a value on its row labels no other (default off).
                 + " spentLabel=" + onOff(environment.getProperty(
                         com.securedoc.platform.application.settings.DetectionSettings.SPENT_LABEL,
