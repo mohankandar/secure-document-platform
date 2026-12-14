@@ -12,6 +12,8 @@
 - The exact copy stays 0298's (0 digits different is not a near copy).
 - Wired like the other detection switches: `DetectionSettings.NEAR_CARD_COPY`, `AssistantConfig` → `withNearCardCopies`, STARTUP_SETTINGS `nearCardCopy`.
 
+**Known limit (C's second look 22:01).** Only a changed digit is caught. A dropped or doubled digit (OCR merging "11" or splitting "8") gives a run one digit shorter or longer, which is not taken (same digit count needed). If a round shows such a copy, an edit distance of 1 is the next step.
+
 **Not in this task.** 0358 (sideways margin text) is not needed for ts1w-13: the reading already gives the margin words, only misread. With 0358 on, a turned line Tesseract reads right is added as text and 0298's exact copy covers it; the two work together.
 
 **Tests.**
