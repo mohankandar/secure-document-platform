@@ -230,6 +230,18 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
      * confirmed zone of the original page carries that zone's known lines ({@code MrzZone.knownLines}), so the final
      * check can tell an item on the zone's other positions (expiry, nationality, check digits, fillers) from a value.
      */
+    private boolean zoneRowGuard;
+
+    /**
+     * Task 0390 (design chat 13 Dec 22:37; {@code securedoc.redaction.zone-row-guard.enabled}, default off): a zone's
+     * document-number field is marked covered in its known lines only when a confirmed finding on the page reaches it.
+     * Off: always marked, as before.
+     */
+    public DocumentRedactionService withZoneRowGuard(boolean on) {
+        this.zoneRowGuard = on;
+        return this;
+    }
+
     public DocumentRedactionService withMrzZone(boolean check, boolean ocrTolerant) {
         this.mrzCheck = check;
         this.mrzOcrTolerant = ocrTolerant;
@@ -913,23 +925,44 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
                         page.source() == TextExtractionPort.ExtractionSource.NATIVE_PDF_TEXT,
                         zoneLines(text, start, end, zones.computeIfAbsent(location.pageNumber(), n -> mrzCheck
                                 ? com.securedoc.platform.application.detection.ownlabel.MrzZone.find(text, mrzOcrTolerant)
-                                : List.of()))));
+                                : List.of()), zoneRowGuard ? onPage(confirmedFindings, location.pageNumber()) : null)));
             }
         }
         return values;
     }
 
     /** Task 0323: the known lines of the confirmed zone whose lines hold [start, end); empty: none. */
-    private static List<String> zoneLines(String text, int start, int end,
-                                          List<com.securedoc.platform.application.detection.ownlabel.MrzZone.Zone> zones) {
+    static List<String> zoneLines(String text, int start, int end,
+                                  List<com.securedoc.platform.application.detection.ownlabel.MrzZone.Zone> zones,
+                                  List<int[]> coveredOnPage) {
         for (var zone : zones) {
             for (int n = 0; n < zone.lineStarts().length; n++) {
                 if (start >= zone.lineStarts()[n] && end <= zone.lineEnds()[n]) {
-                    return com.securedoc.platform.application.detection.ownlabel.MrzZone.knownLines(text, zone);
+                    return com.securedoc.platform.application.detection.ownlabel.MrzZone.knownLines(text, zone,
+                            coveredOnPage == null || reaches(coveredOnPage, zone.number()));
                 }
             }
         }
         return List.of();
+    }
+
+    /** Task 0390: the offsets [start, end) of the confirmed findings on {@code page}. */
+    private static List<int[]> onPage(List<Finding> findings, int page) {
+        List<int[]> ranges = new ArrayList<>();
+        for (Finding f : findings) {
+            FindingLocation l = f.location();
+            if (l.pageNumber() == page && l.startOffset() >= 0 && l.endOffset() > l.startOffset()) {
+                ranges.add(new int[] {l.startOffset(), l.endOffset()});
+            }
+        }
+        return ranges;
+    }
+
+    /** Task 0390: a range overlaps the field. */
+    private static boolean reaches(List<int[]> ranges,
+                                   com.securedoc.platform.application.detection.ownlabel.MrzZone.Field field) {
+        for (int[] r : ranges) if (r[0] < field.end() && field.start() < r[1]) return true;
+        return false;
     }
 
     /** A value read again from the original, in memory for this redaction only; never printed. */

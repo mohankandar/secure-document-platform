@@ -117,8 +117,19 @@ public final class MrzZone {
      * names, fillers): no value of the catalog. In memory only; never saved or logged.
      */
     public static List<String> knownLines(String text, Zone zone) {
+        return knownLines(text, zone, true);
+    }
+
+    /**
+     * Task 0390 (design chat 13 Dec 22:37; v6e-06 on Lambda): as {@link #knownLines(String, Zone)}, with the document
+     * number's characters marked {@link #COVERED} only when {@code numberCovered} (a cover holds them). With the number's
+     * kind off nothing covers it: it is then one of the zone's own positions, so a final-check item that reads it (the
+     * number, its check digit, the country) is explained by the zone, whatever its box reaches. The date of birth and
+     * optional data holding a digit stay {@link #COVERED} either way.
+     */
+    public static List<String> knownLines(String text, Zone zone, boolean numberCovered) {
         List<Field> covered = new ArrayList<>(zone.personal());
-        covered.add(zone.number());
+        if (numberCovered) covered.add(zone.number());
         covered.add(zone.birth());
         List<String> lines = new ArrayList<>(zone.lineStarts().length);
         for (int n = 0; n < zone.lineStarts().length; n++) {

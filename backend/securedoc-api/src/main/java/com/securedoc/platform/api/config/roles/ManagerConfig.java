@@ -77,6 +77,9 @@ public class ManagerConfig {
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.detection.ownlabel.MrzCheckSetting.OCR_TOLERANT_VALUE)
             boolean mrzOcrTolerant,
+            // Task 0390: the zone's number field is the zone's own position unless a cover holds it (default off).
+            @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.settings.DetectionSettings.ZONE_ROW_GUARD_VALUE) boolean zoneRowGuard,
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.TURNED_LINE_COPIES_VALUE) boolean turnedLineCopies,
             com.securedoc.platform.infrastructure.ocr.TesseractOcrProperties tesseract,
@@ -148,6 +151,7 @@ public class ManagerConfig {
                 .withBeforeReviewReadings(beforeReviewReading ? beforeReviewReadings.getIfAvailable() : null)
                 // Task 0323: a cover in a confirmed machine-readable zone carries the zone's known lines (zone check on).
                 .withMrzZone(mrzCheck, mrzOcrTolerant)
+                .withZoneRowGuard(zoneRowGuard)
                 // Task 0328 (R1/R3): a turned copy of a covered value, read as the final check reads, is covered too.
                 .withTurnedLines(turnedLineCopies
                         ? new com.securedoc.platform.infrastructure.redaction.TesseractTurnedLines(tesseract) : null);
