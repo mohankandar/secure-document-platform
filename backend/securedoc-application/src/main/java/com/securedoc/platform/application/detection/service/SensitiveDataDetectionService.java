@@ -286,6 +286,12 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return this;
     }
 
+    /** W10 ({@code securedoc.detection.label-field-word.enabled}, default off): see OwnLabelRule#fieldWordAfter. */
+    public SensitiveDataDetectionService withLabelFieldWord(boolean on) {
+        com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.labelFieldWord(on);
+        return this;
+    }
+
     /** W10 ({@code securedoc.detection.vision-card-box-trim.enabled}, default off): see VisionFindings#cardOnItsWords. */
     public SensitiveDataDetectionService withVisionCardBoxTrim(boolean on) {
         VisionFindings.cardBoxTrim(on);

@@ -1752,6 +1752,29 @@ public final class OwnLabelRule {
         return page.boxesKnown() ? gap > Math.max(leftWord.height(), rightWord.height()) * 1.2 : gap >= 2;
     }
 
+    /** W10 (ts1w-13): {@code securedoc.detection.label-field-word.enabled}, default off. */
+    private static volatile boolean labelFieldWord;
+
+    /** W10: switches it (the detection service's wiring at start; tests set and reset it). */
+    public static void labelFieldWord(boolean on) {
+        labelFieldWord = on;
+    }
+
+    /** W10: the words that name another field of the same document after a number's label ("DL State", "Licence Class"). */
+    static final Set<String> FIELD_WORDS = Set.of("state", "class", "exp", "expires", "expiration", "expiry", "issued",
+            "issue", "iss", "type", "restrictions", "restriction", "restr", "endorsements", "category");
+
+    /**
+     * W10 (ts1w-13, rounds 20261214-173538 to -183320: "HI (DL State)" over "(808) 555-…  (Home Phone)"): the "DL" of a
+     * licence's state caption labelled the phone's last seven digits below it as a licence. With the switch on, a label
+     * phrase whose next word in its cell is one of {@link #FIELD_WORDS} is that field's caption and labels no number.
+     * Replay (all 14 Dec traces): it changes that one cover; the page's true licence keeps its "(DL #)" label.
+     */
+    static boolean fieldWordAfter(PageWords page, List<PageWord> row, int j) {
+        if (j <= 0 || j >= row.size() || cellGap(page, row.get(j - 1), row.get(j))) return false;
+        return FIELD_WORDS.contains(KindLabels.key(row.get(j)));
+    }
+
     /** A label found in a row, with its left and right edge. */
     private record Hit(Match label, double left, double right) {
     }
@@ -1784,6 +1807,10 @@ public final class OwnLabelRule {
                 continue;
             }
             List<PageWord> words = row.subList(i, i + n);
+            if (labelFieldWord && fieldWordAfter(page, row, i + n)) {
+                i += n;
+                continue;
+            }
             if (endsItsCell(page, row, i + n)) {
                 hits.add(new Hit(new Match(words, at, match.kinds()), words.get(0).left(), words.get(n - 1).right()));
             }

@@ -103,6 +103,11 @@ public final class DetectionSettings {
     public static final String CARD_CONTEXT_PROPOSALS_DEFAULT = "false";
     public static final String CARD_CONTEXT_PROPOSALS_VALUE = "${" + CARD_CONTEXT_PROPOSALS + ":" + CARD_CONTEXT_PROPOSALS_DEFAULT + "}";
 
+    /** W10 (ts1w-13): a label followed in its cell by its field's word ("DL State", "Licence Class") labels no number. */
+    public static final String LABEL_FIELD_WORD = "securedoc.detection.label-field-word.enabled";
+    public static final String LABEL_FIELD_WORD_DEFAULT = "false";
+    public static final String LABEL_FIELD_WORD_VALUE = "${" + LABEL_FIELD_WORD + ":" + LABEL_FIELD_WORD_DEFAULT + "}";
+
     /** W10 (ts1w-13): a merged card's box is kept as wide as the reader's card words, not the wider vision box. */
     public static final String VISION_CARD_BOX_TRIM = "securedoc.detection.vision-card-box-trim.enabled";
     public static final String VISION_CARD_BOX_TRIM_DEFAULT = "false";
