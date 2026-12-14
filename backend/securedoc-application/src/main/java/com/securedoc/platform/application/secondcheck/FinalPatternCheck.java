@@ -111,6 +111,70 @@ public final class FinalPatternCheck {
      */
     private static final ThreadLocal<java.util.function.Supplier<Set<String>>> DETECTED_SSN_DIGITS = new ThreadLocal<>();
 
+    /**
+     * W10 (ssn-named-kind-quote; C's look 14 Dec 16:15, design chat 16:41): an SSN-shaped value detection let go as a
+     * business number (the text AI's proof) is let go here too, but only that value at its own place: the same page,
+     * an SSN or ITIN hit whose box overlaps the release's box by at least half of the smaller, and the same digits, which
+     * the caller reads from the original's page at the release's box. A true SSN on the same row, or a copy of the same
+     * digits elsewhere, is held as before. Releases unknown or unreadable: nothing is let go (fail closed).
+     */
+    private boolean namedKindRelease;
+
+    /** A release as the final check compares it: its page, kind and box, with the digits read from the original there. */
+    public record Released(int page, EntityType kind, BoundingBox box, String digits) {
+        public Released {
+            Objects.requireNonNull(kind, "kind");
+            Objects.requireNonNull(box, "box");
+            digits = digits == null ? "" : digits;
+        }
+    }
+
+    private static final ThreadLocal<java.util.function.Supplier<List<Released>>> RELEASED = new ThreadLocal<>();
+    private static final double RELEASE_PLACE = 0.5;
+
+    public FinalPatternCheck withNamedKindRelease(boolean on) {
+        this.namedKindRelease = on;
+        return this;
+    }
+
+    /** The releases given for this run, read once; none when the switch is off, none given or unreadable. */
+    private static final class Releases {
+        private final boolean on;
+        private List<Released> read;
+
+        Releases(boolean on) {
+            this.on = on;
+        }
+
+        List<Released> get() {
+            if (!on) return List.of();
+            if (read == null) {
+                java.util.function.Supplier<List<Released>> given = RELEASED.get();
+                try {
+                    read = given == null ? List.of() : List.copyOf(given.get());
+                } catch (RuntimeException e) {
+                    log.warn("FINAL_CHECK_RELEASES_NOT_READ reason={}", e.getClass().getSimpleName());
+                    read = List.of();
+                }
+            }
+            return read;
+        }
+    }
+
+    /** The hit is the released value at its own place: same page, an SSN or ITIN, half the box, the same 9 digits. */
+    static boolean isReleased(List<Released> releases, int page, EntityType type, BoundingBox box, String value) {
+        if (releases.isEmpty() || box == null || value == null) return false;
+        if (type != EntityType.SSN && type != EntityType.ITIN) return false;
+        String digits = value.replaceAll("\\D", "");
+        if (digits.length() != 9) return false;
+        for (Released r : releases) {
+            if (r.page() != page || (r.kind() != EntityType.SSN && r.kind() != EntityType.ITIN)) continue;
+            if (r.digits().length() != 9 || !r.digits().equals(digits)) continue;
+            if (overlap(r.box(), box) >= RELEASE_PLACE) return true;
+        }
+        return false;
+    }
+
     public FinalPatternCheck withOtherLabelBeatsShape(boolean on) {
         this.businessNumbersLetGo = on;
         return this;
@@ -340,6 +404,24 @@ public final class FinalPatternCheck {
                       java.util.function.Supplier<Set<String>> detectedSsnDigits) {
         return run(tenantId, documentId, policy, finished, targets, dismissed, keptByPerson, seenByAPerson, waiting,
                 moment, readings, detectedSsnDigits, null);
+    }
+
+    /** As below, with detection's releases (design chat 16:41; null: none, nothing let go). */
+    public Result run(TenantId tenantId, DocumentId documentId, TenantRedactionPolicy policy,
+                      SecondCheck.Finished finished, List<RedactionTarget> targets, List<Finding> dismissed,
+                      List<String> keptByPerson, Set<Integer> seenByAPerson, List<Finding> waiting, Moment moment,
+                      Map<Integer, com.securedoc.platform.domain.vision.VisionPageResult> readings,
+                      java.util.function.Supplier<Set<String>> detectedSsnDigits,
+                      java.util.function.Function<Set<Integer>, Map<Integer, TextExtractionPort.PageText>> originalPages,
+                      java.util.function.Supplier<List<Released>> released) {
+        java.util.function.Supplier<List<Released>> before = RELEASED.get();
+        RELEASED.set(released);
+        try {
+            return run(tenantId, documentId, policy, finished, targets, dismissed, keptByPerson, seenByAPerson, waiting,
+                    moment, readings, detectedSsnDigits, originalPages);
+        } finally {
+            if (before == null) RELEASED.remove(); else RELEASED.set(before);
+        }
     }
 
     /** As above, with the original's pages read on request (W10 cause 4; null: none, the page before as finished). */
@@ -778,6 +860,7 @@ public final class FinalPatternCheck {
                         page.spans() == null ? List.of() : page.spans()));
             }
         }
+        Releases releases = new Releases(namedKindRelease);
         Set<EntityType> searched = java.util.EnumSet.noneOf(EntityType.class);
         searched.addAll(policy.enabledEntityTypes());
         searched.addAll(RedactionCatalog.lockedKinds());
@@ -823,6 +906,11 @@ public final class FinalPatternCheck {
             Optional<BoundingBox> box = FindingLocationMapper.resolveBoundingBox(page, hit.startOffset(), hit.endOffset(),
                     hit.detectorName());
             if (box.isPresent() && keptByAPerson(dismissed, hit.pageNumber(), type, box.get())) continue;
+            if (box.isPresent() && (type == EntityType.SSN || type == EntityType.ITIN)
+                    && isReleased(releases.get(), hit.pageNumber(), type, box.get(), value)) {
+                letGoAsReleased(hit.pageNumber(), type, box.get());
+                continue;
+            }
             held.add(new Held(hit.pageNumber(), type, CODES.get(type), box.orElse(null),
                     hit.reasonCode() == null ? FindingPlacement.LEFT_READABLE : hit.reasonCode(), hit.labelWords(),
                     reader, false));
@@ -846,6 +934,11 @@ public final class FinalPatternCheck {
                 }
                 Optional<BoundingBox> box = FindingLocationMapper.resolveBoundingBox(page, hit.start(), hit.end(), SOURCE);
                 if (box.isPresent() && keptByAPerson(dismissed, page.pageNumber(), hit.type(), box.get())) continue;
+                if (box.isPresent() && (hit.type() == EntityType.SSN || hit.type() == EntityType.ITIN)
+                        && isReleased(releases.get(), page.pageNumber(), hit.type(), box.get(), value)) {
+                    letGoAsReleased(page.pageNumber(), hit.type(), box.get());
+                    continue;
+                }
                 held.add(new Held(page.pageNumber(), hit.type(), CODES.get(hit.type()), box.orElse(null),
                         FindingPlacement.SHAPE_NEAR_KIND_WORD, hit.word(), reader, true));
             }
@@ -879,6 +972,15 @@ public final class FinalPatternCheck {
             if (!digits.isEmpty() && !detected.contains(digits)) out.add(e);
         }
         return out;
+    }
+
+    /** Codes and place only, never a value. */
+    private static void letGoAsReleased(int page, EntityType type, BoundingBox box) {
+        log.info("FINAL_CHECK_RELEASE_HONOURED page={} kind={}", page, type);
+        if (DebugTrace.on()) {
+            DebugTrace.record(page, "finalCheck.releaseHonoured", DebugTrace.data("kind", type, "box",
+                    List.of(box.left(), box.top(), box.width(), box.height())));
+        }
     }
 
     private static boolean keptByAPerson(List<Finding> dismissed, int page, EntityType type, BoundingBox box) {

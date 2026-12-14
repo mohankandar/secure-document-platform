@@ -113,6 +113,28 @@ public final class PageBatchFiles {
         }).toList();
     }
 
+    /**
+     * W10 (design chat 16:41): every available file of this type of the document, whatever batch wrote it (a
+     * document-level file such as the released values). Refused when one is changed.
+     */
+    public <T> List<T> loadAll(ArtifactType type, DocumentId documentId, TenantId tenantId, BodyReader<T> reader) {
+        List<T> out = new java.util.ArrayList<>();
+        for (Artifact artifact : of(type, documentId, tenantId)) {
+            if (!artifact.isAvailable()) continue;
+            byte[] bytes;
+            try (InputStream in = storage.retrieve(artifact.storageReference())) {
+                bytes = in.readAllBytes();
+            } catch (IOException e) {
+                throw new UncheckedIOException("Page batch result could not be read", e);
+            }
+            if (!checksums.compute(new ByteArrayInputStream(bytes)).matches(artifact.checksum())) {
+                throw new IllegalStateException("Page batch result does not match its checksum");
+            }
+            out.add(open(bytes, (in, jobId, from, to) -> reader.read(in)));
+        }
+        return out;
+    }
+
     /** Marks every batch result of the document deleted; the files go once this transaction is saved. */
     public void discard(ArtifactType type, DocumentId documentId, TenantId tenantId) {
         for (Artifact artifact : of(type, documentId, tenantId)) {

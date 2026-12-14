@@ -583,7 +583,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                     PageBatchFindings.write(out, new PageBatchFindings.Result(stamp(document, policy),
                             found.unlocatedSemantic(),
                             found.findings().stream().map(PageBatchFindings.Candidate::of).toList(),
-                            found.models())));
+                            found.models(), found.releases())));
         } catch (ValidationException | NotFoundException e) {
             throw e;
         } catch (RuntimeException e) {
@@ -658,6 +658,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                 AllFindings all = withVision(document, policy, PageBatchFindings.merge(batches, results), pagesRead,
                         textModels, null, ownValuesOf(command, document));
                 result = complete(command, document, policy, all, unlocated, startedNanos, correlationId);
+                keepReleases(command, document, results.stream().flatMap(r -> r.releases().stream()).toList());
             }
             if (context != null) context.discard(document);
             if (!visionPages.isEmpty()) {
@@ -720,11 +721,32 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                 : withVision(document, tenantPolicy,
                         found.findings().stream().map(PageBatchFindings.Candidate::of).toList(), pagesRead,
                         found.models(), pagesByNumber, ownValuesOf(command, document));
-        return complete(command, document, tenantPolicy, all, found.unlocatedSemantic(), startedNanos, correlationId);
+        DetectSensitiveDataResult result = complete(command, document, tenantPolicy, all, found.unlocatedSemantic(),
+                startedNanos, correlationId);
+        keepReleases(command, document, found.releases());
+        return result;
+    }
+
+    /**
+     * Design chat 16:41: the document's releases are kept for the final check, replacing any kept before, so a release
+     * of an earlier detection never outlives a new one. Kept only with ssn-named-kind-quote on; without page-batch
+     * files (no staged processing) nothing is kept and the final check holds every such value as before (fail closed).
+     */
+    private void keepReleases(DetectSensitiveDataCommand command, Document document,
+                              List<ReleasedValues.Release> releases) {
+        if (!ssnNamedKindQuote || batchFiles == null) return;
+        batchFiles.discard(ArtifactType.RELEASED_VALUES, command.documentId(), command.tenantId());
+        if (releases.isEmpty()) return;
+        batchFiles.save(ArtifactType.RELEASED_VALUES, new com.securedoc.platform.application.pipeline.PageBatchCommand(
+                new com.securedoc.platform.application.pipeline.PageBatch(java.util.UUID.randomUUID(), 1,
+                        Math.max(1, document.pageCount())), command.documentId(), command.packageId(),
+                command.tenantId(), command.correlationId()), out -> ReleasedValues.write(out, releases));
+        log.info("RELEASED_VALUES_KEPT document={} count={}", command.documentId(), releases.size());
     }
 
     /** Findings before the confidence policy, how many semantic findings have no place, and the AI models asked. */
-    private record PageFindings(List<Finding> findings, int unlocatedSemantic, List<AiModel> models) { }
+    private record PageFindings(List<Finding> findings, int unlocatedSemantic, List<AiModel> models,
+                                List<ReleasedValues.Release> releases) { }
 
     /**
      * Every path's findings, before the confidence policy.
@@ -921,8 +943,14 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         if (contextLayer) mergedEntities = contextConfirmed(mergedEntities, pagesByNumber,
                 pages -> tableCells(document, command.tenantId(), pages));
         // W10 (owner 14 Dec 14:30): a held SSN-shaped value the text AI proves to be a business number is let go.
-        if (ssnNamedKindQuote) mergedEntities = namedKindReleased(semanticAnalysisPort, mergedEntities, pagesByNumber, command.tenantId(),
-                String.valueOf(command.documentId()));
+        // Design chat 16:41: what it lets go is kept as data (page, box, kind, detector) for the final check.
+        List<ReleasedValues.Release> releases = List.of();
+        if (ssnNamedKindQuote) {
+            NamedKindOutcome outcome = namedKindOutcome(semanticAnalysisPort, mergedEntities, pagesByNumber,
+                    command.tenantId(), String.valueOf(command.documentId()));
+            mergedEntities = outcome.kept();
+            releases = releasesOf(outcome.released(), pagesByNumber);
+        }
         // Task 0298 with 0313: a value held as a business number gives no copies; the copies are then judged by their own
         // labels like any value, in the business-reference step below.
         if (sameValueCopies) {
@@ -1031,7 +1059,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                 buildDiscoveryCounts(semanticOutput.findings()), buildDetectedEntityCounts(deterministicOutput.entities()),
                 buildDetectedEntityPageTypeCounts(semanticResolution.located(), enabledTypes),
                 buildDetectedEntityPageTypeCounts(deterministicOutput.entities(), enabledTypes));
-        return new PageFindings(findings, semanticResolution.unlocated().size(), models);
+        return new PageFindings(findings, semanticResolution.unlocated().size(), models, releases);
     }
 
     /**
@@ -1105,6 +1133,31 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
     static List<DetectedEntity> namedKindReleased(SensitiveContentAnalysisPort semanticAnalysisPort,
             List<DetectedEntity> entities, Map<Integer, PageText> pages,
             com.securedoc.platform.domain.identity.TenantId tenantId, String documentId) {
+        return namedKindOutcome(semanticAnalysisPort, entities, pages, tenantId, documentId).kept();
+    }
+
+    /** What {@link #namedKindReleased} keeps, and what it let go (by identity, in order). */
+    record NamedKindOutcome(List<DetectedEntity> kept, List<DetectedEntity> released) { }
+
+    /**
+     * Design chat 16:41: each release as data for the final check: its page, its box on this reading, its kind and its
+     * detector; a release whose place has no box is not carried (the final check then holds it as before: fail closed).
+     */
+    static List<ReleasedValues.Release> releasesOf(List<DetectedEntity> released, Map<Integer, PageText> pages) {
+        List<ReleasedValues.Release> out = new ArrayList<>();
+        for (DetectedEntity e : released) {
+            PageText page = pages.get(e.pageNumber());
+            EntityType kind = parseEntityType(e.entityType());
+            if (page == null || kind == null) continue;
+            FindingLocationMapper.resolveBoundingBox(page, e.startOffset(), e.endOffset(), e.detectorName())
+                    .ifPresent(box -> out.add(new ReleasedValues.Release(e.pageNumber(), kind, box, e.detectorName())));
+        }
+        return out;
+    }
+
+    static NamedKindOutcome namedKindOutcome(SensitiveContentAnalysisPort semanticAnalysisPort,
+            List<DetectedEntity> entities, Map<Integer, PageText> pages,
+            com.securedoc.platform.domain.identity.TenantId tenantId, String documentId) {
         List<DetectedEntity> held = new ArrayList<>();
         List<SensitiveContentAnalysisPort.PageContent> asks = new ArrayList<>();
         for (DetectedEntity e : entities) {
@@ -1116,7 +1169,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
             asks.add(new SensitiveContentAnalysisPort.PageContent(held.size(),
                     value.replace('\n', ' ') + "\n" + pages.get(e.pageNumber()).text()));
         }
-        if (held.isEmpty()) return entities;
+        if (held.isEmpty()) return new NamedKindOutcome(entities, List.of());
         SensitiveContentAnalysisPort.AnalysisOutput output;
         try {
             output = semanticAnalysisPort.analyze(new SensitiveContentAnalysisPort.AnalysisRequest(tenantId, asks,
@@ -1124,7 +1177,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         } catch (RuntimeException failure) {
             log.warn("SSN_NAMED_KIND_FAILED document={} held={} type={}", documentId, held.size(),
                     failure.getClass().getSimpleName());
-            return entities;
+            return new NamedKindOutcome(entities, List.of());
         }
         Set<DetectedEntity> released = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
         for (DiscoveredSensitiveContent answer : output.findings()) {
@@ -1146,12 +1199,13 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
             }
         }
         log.info("SSN_NAMED_KIND_ASKED document={} held={} released={}", documentId, held.size(), released.size());
-        if (released.isEmpty()) return entities;
+        if (released.isEmpty()) return new NamedKindOutcome(entities, List.of());
         List<DetectedEntity> out = new ArrayList<>(entities.size());
+        List<DetectedEntity> let = new ArrayList<>();
         for (DetectedEntity e : entities) {
-            if (!released.contains(e)) out.add(e);
+            if (released.contains(e)) let.add(e); else out.add(e);
         }
-        return out;
+        return new NamedKindOutcome(out, let);
     }
 
     /** The held finding's kind when the context layer decides it (its reason and a place in its page's text), else null. */

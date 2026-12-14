@@ -73,6 +73,10 @@ public class ManagerConfig {
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.SPENT_LABEL_VALUE)
             boolean spentLabel,
+            // W10 (ssn-named-kind-quote; design chat 16:41): the final check lets a released value go at its own place.
+            @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.settings.DetectionSettings.SSN_NAMED_KIND_QUOTE_VALUE)
+            boolean ssnNamedKindQuote,
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.EVIDENCE_RECORD_VALUE) boolean evidenceRecord,
             @org.springframework.beans.factory.annotation.Value(
@@ -143,6 +147,7 @@ public class ManagerConfig {
                         .withOwnCaseValues(caseOwnValues)
                         .withOtherLabelBeatsShape(otherLabelBeatsShape)
                         .withPageBeforeFromOriginal(spentLabel)
+                        .withNamedKindRelease(ssnNamedKindQuote)
                         .withVisionOffForTests(finalCheckVisionOff)
                         // Task 0379 (stopgap until 0376): an ID page whose barcode still decodes is held.
                         .withIdPages((tenant, document) -> findingRepository

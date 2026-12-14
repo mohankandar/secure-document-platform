@@ -459,7 +459,8 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
             var result = finalCheck.run(command.tenantId(), command.documentId(), policy, content::openStream, targets,
                     dismissed, keptByAPerson, seen, waiting,
                     com.securedoc.platform.application.secondcheck.FinalPatternCheck.Moment.BEFORE_REVIEW, readings,
-                    () -> ssnDigits(original, findings), pages -> originalPages(original, pages));
+                    () -> ssnDigits(original, findings), pages -> originalPages(original, pages),
+                    () -> releasedValues(command.tenantId(), command.documentId(), original));
             auditService.recordSuccess(command.tenantId(), SYSTEM_ACTOR, AuditAction.DOCUMENT_FINAL_CHECK, "Document",
                     command.documentId().toString(), command.packageId(), command.correlationId(),
                     "Before review: " + result.auditDetail());
@@ -913,7 +914,8 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
         var result = finalCheck.run(command.tenantId(), command.documentId(), policy, finished, targets, dismissed,
                 keptByAPerson, finishedByAPerson, List.of(),
                 com.securedoc.platform.application.secondcheck.FinalPatternCheck.Moment.BEFORE_KEEPING, readings,
-                () -> ssnDigits(original, findings), pages -> originalPages(original, pages));
+                () -> ssnDigits(original, findings), pages -> originalPages(original, pages),
+                    () -> releasedValues(command.tenantId(), command.documentId(), original));
         auditService.recordSuccess(command.tenantId(), SYSTEM_ACTOR, AuditAction.DOCUMENT_FINAL_CHECK, "Document",
                 command.documentId().toString(), command.packageId(), command.correlationId(), result.auditDetail());
         if (!result.leftOnCheckedPages().isEmpty()) {
@@ -969,6 +971,58 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
      * final check lets no business number go (fail closed).
      */
     private java.util.Set<String> ssnDigits(Artifact original, List<Finding> findings) {
+        return ssnDigitsOf(original, findings);
+    }
+
+    /**
+     * W10 (ssn-named-kind-quote; design chat 16:41): the values detection let go as business numbers, each with the
+     * digits read from the original's page at its box (with the reading Find used). The file keeps no value or digits.
+     * A release whose box holds other than 9 digits is left out (its value is held as before). Asked only by the final
+     * check, only with its switch on and an SSN-shaped hit; a failure is the check's to treat as "none" (fail closed).
+     */
+    private List<com.securedoc.platform.application.secondcheck.FinalPatternCheck.Released> releasedValues(
+            com.securedoc.platform.domain.identity.TenantId tenantId,
+            com.securedoc.platform.domain.identity.DocumentId documentId, Artifact original) {
+        List<com.securedoc.platform.application.detection.service.ReleasedValues.Release> releases = new ArrayList<>();
+        new com.securedoc.platform.application.pipeline.PageBatchFiles(artifactRepository, storagePort, checksumPort)
+                .loadAll(com.securedoc.platform.domain.artifact.ArtifactType.RELEASED_VALUES, documentId, tenantId,
+                        com.securedoc.platform.application.detection.service.ReleasedValues::read)
+                .forEach(releases::addAll);
+        if (releases.isEmpty()) return List.of();
+        java.util.Set<Integer> pages = new java.util.TreeSet<>();
+        releases.forEach(r -> pages.add(r.page()));
+        java.util.Map<Integer, TextExtractionPort.PageText> originals = originalPages(original, pages);
+        List<com.securedoc.platform.application.secondcheck.FinalPatternCheck.Released> out = new ArrayList<>();
+        for (var r : releases) {
+            TextExtractionPort.PageText page = originals.get(r.page());
+            if (page == null) continue;
+            String digits = digitsAt(page, r.box());
+            if (digits.length() != 9) continue;
+            out.add(new com.securedoc.platform.application.secondcheck.FinalPatternCheck.Released(r.page(), r.kind(),
+                    r.box(), digits));
+        }
+        log.info("FINAL_CHECK_RELEASES document={} kept={} readable={}", documentId, releases.size(), out.size());
+        return out;
+    }
+
+    /** The digits of the page's characters whose boxes lie at least half inside {@code box}, in reading order. */
+    static String digitsAt(TextExtractionPort.PageText page,
+                           com.securedoc.platform.domain.finding.FindingLocation.BoundingBox box) {
+        StringBuilder digits = new StringBuilder();
+        if (page.spans() == null) return "";
+        for (TextExtractionPort.TextSpan span : page.spans()) {
+            if (span.endOffset() > page.text().length() || span.endOffset() <= span.startOffset()) continue;
+            double w = Math.min(span.left() + span.width(), box.left() + box.width()) - Math.max(span.left(), box.left());
+            double h = Math.min(span.top() + span.height(), box.top() + box.height()) - Math.max(span.top(), box.top());
+            double area = span.width() * span.height();
+            if (w <= 0 || h <= 0 || area <= 0 || w * h < 0.5 * area) continue;
+            page.text().substring(span.startOffset(), span.endOffset()).chars().filter(Character::isDigit)
+                    .forEach(c -> digits.append((char) c));
+        }
+        return digits.toString();
+    }
+
+    private java.util.Set<String> ssnDigitsOf(Artifact original, List<Finding> findings) {
         List<Finding> ssns = findings.stream().filter(f -> f.entityType() == com.securedoc.platform.domain.finding.EntityType.SSN
                 || f.entityType() == com.securedoc.platform.domain.finding.EntityType.ITIN).toList();
         if (ssns.isEmpty()) return java.util.Set.of();

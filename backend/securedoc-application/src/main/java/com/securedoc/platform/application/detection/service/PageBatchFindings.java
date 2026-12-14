@@ -76,7 +76,16 @@ final class PageBatchFindings {
     }
 
     /** One batch's result. {@code policyStamp}: the kinds it looked for. {@code models}: the AI models asked. */
-    record Result(String policyStamp, int unlocatedSemantic, List<Candidate> candidates, List<AiModel> models) { }
+    record Result(String policyStamp, int unlocatedSemantic, List<Candidate> candidates, List<AiModel> models,
+                  List<ReleasedValues.Release> releases) {
+        Result {
+            releases = releases == null ? List.of() : List.copyOf(releases);
+        }
+
+        Result(String policyStamp, int unlocatedSemantic, List<Candidate> candidates, List<AiModel> models) {
+            this(policyStamp, unlocatedSemantic, candidates, models, List.of());
+        }
+    }
 
     private PageBatchFindings() {
     }
@@ -124,6 +133,9 @@ final class PageBatchFindings {
         for (Candidate c : result.candidates()) {
             PageBatchFiles.writeText(out, c.evidence() == null ? "" : c.evidence().encode());
         }
+        // W10 (ssn-named-kind-quote, design chat 16:41): the batch's releases, at the end, so a result written before
+        // it can still be read.
+        ReleasedValues.write(out, result.releases());
     }
 
     private static String orEmpty(String text) {
@@ -187,7 +199,8 @@ final class PageBatchFindings {
                         c.placement(), c.valueFingerprint(), c.kindKey(), evidence));
             }
         }
-        return new Result(stamp, unlocated, candidates, models);
+        List<ReleasedValues.Release> releases = in.available() > 0 ? ReleasedValues.read(in) : List.of();
+        return new Result(stamp, unlocated, candidates, models, releases);
     }
 
     /**
