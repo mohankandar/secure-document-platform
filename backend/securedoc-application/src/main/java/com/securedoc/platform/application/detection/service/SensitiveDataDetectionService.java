@@ -250,6 +250,12 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return this;
     }
 
+    /** W10 ({@code securedoc.detection.card-digits-agree.enabled}, default off): {@link VisionFindings#cardDigitsAgree}. */
+    public SensitiveDataDetectionService withCardDigitsAgree(boolean on) {
+        VisionFindings.cardDigitsAgree(on);
+        return this;
+    }
+
     /** Spent labels (design chat 11:52; {@code securedoc.detection.spent-label.enabled}, default off): see OwnLabelRule. */
     public SensitiveDataDetectionService withSpentLabel(boolean on) {
         com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.spentLabel(on);

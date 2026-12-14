@@ -438,6 +438,9 @@ public final class VisionFindings {
             Decision twoLabels = ownLabelOverAnother(type, box, page, checkLine, today, lastFour, item);
             if (twoLabels != null) decision = twoLabels;
         }
+        if (decision != null && cardDigitsAgree(type, decision, box, page, checkLine, item)) {
+            decision = new Decision(null, decision.labelWords());
+        }
         if (DebugTrace.on() && page != null && item != null && (item.text() != null || item.labelWords() != null)) {
             DebugTrace.record(page.pageNumber(), "vision.ownWords", DebugTrace.data("kind", type.name(),
                     "text", item.text(), "label", item.labelWords(), "lifted", lifted != null,
@@ -562,6 +565,38 @@ public final class VisionFindings {
     /** Task 0313 (b): switches the date role check (the detection service's wiring at start; tests set and reset it). */
     static void dateRole(boolean on) {
         dateRole = on;
+    }
+
+    /** W10 (ts1w-25): {@code securedoc.detection.card-digits-agree.enabled}, default off. */
+    private static volatile boolean cardDigitsAgree;
+
+    /** W10 (ts1w-25): switches it (the detection service's wiring at start; tests set and reset it). */
+    static void cardDigitsAgree(boolean on) {
+        cardDigitsAgree = on;
+    }
+
+    /**
+     * W10 (ts1w-25's faxed ID and payment page, round 20261214-170208): OCR read the card's digits right but glued them to
+     * the words beside them ("411111111111Expiry", "1111Name"), and the model read one digit wrong, so the card went to a
+     * person (CHARACTERS_UNSURE). Held for CHARACTERS_UNSURE or SHAPE_NOT_VALID, a card is covered with no person when the
+     * digits in its box, in order, are 13 to 19 digits with a valid check digit, and the model's own reading has as many
+     * digits, at most one of them different: two readers agree, and the page's digits pass the card's check. Not for a
+     * check line; any other reason (no label, another label) is unchanged.
+     */
+    static boolean cardDigitsAgree(EntityType type, Decision decision, BoundingBox box, PageText page, boolean checkLine,
+                                   VisionPageResult.Item item) {
+        if (!cardDigitsAgree || type != EntityType.CREDIT_CARD_NUMBER || checkLine || decision.reason() == null
+                || !("CHARACTERS_UNSURE".equals(decision.reason()) || "SHAPE_NOT_VALID".equals(decision.reason()))
+                || item == null || item.text() == null || page == null || box == null) return false;
+        String inBox = OcrLabelBinding.textIn(page, box).text();
+        if (inBox == null) return false;
+        String boxDigits = inBox.replaceAll("\\D", "");
+        String ownDigits = item.text().replaceAll("\\D", "");
+        if (boxDigits.length() < 13 || boxDigits.length() > 19 || ownDigits.length() != boxDigits.length()
+                || !ValueShapes.luhn(boxDigits)) return false;
+        int different = 0;
+        for (int i = 0; i < boxDigits.length(); i++) if (boxDigits.charAt(i) != ownDigits.charAt(i)) different++;
+        return different <= 1;
     }
 
     /** Task 0325 (b): the date-of-birth place rule is on ({@code securedoc.detection.date-of-birth-place.enabled}). */
