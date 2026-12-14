@@ -92,6 +92,9 @@ class Task0393VisionLabelInBoxTest {
         assertTrue(VisionFindings.labelThenValue("51 DD 1503849256", dd), "the field number read otherwise");
         assertFalse(VisionFindings.labelThenValue("DD 1503849256 X", dd), "the value is not last");
         assertFalse(VisionFindings.labelThenValue("DDX 1503849256", dd), "other letters before it");
+        assertFalse(VisionFindings.labelThenValue("DD 99999 1503849256", dd),
+                "another number between the code and the value (C's review): more than 2 digits");
+        assertFalse(VisionFindings.labelThenValue("515 DD 1503849256", dd), "3 digits before: no field number");
         assertFalse(VisionFindings.labelThenValue("1503849256", dd), "no label in the box (0194's own case)");
         assertFalse(VisionFindings.labelThenValue("5 1503849256", new VisionPageResult.Item(
                 VisionPageResult.Kind.GOVERNMENT_ID, DD_BOX, false, "1503849256", "5")), "a label without letters");

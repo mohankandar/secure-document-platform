@@ -624,13 +624,18 @@ public final class VisionFindings {
      * in the box are the model's own label and then exactly its value: OCR read the field code inside the box
      * ("51DD1503849256" for label "5 DD", value "1503849256"), so 0194's "only where the box holds exactly the model's
      * characters" never let the label speak. The characters before the value must hold the label's letters and no other
-     * (its field number may be read otherwise: "5" as "51"), and the label must have letters. Anything else: false.
+     * (its field number may be read otherwise: "5" as "51", at most 2 digits in all), and the label must have letters.
+     * Anything else: false.
      */
     static boolean labelThenValue(String inBox, VisionPageResult.Item item) {
         String all = characters(inBox);
         String value = characters(item.text());
         if (value.isEmpty() || all.length() <= value.length() || !all.endsWith(value)) return false;
-        String before = all.substring(0, all.length() - value.length()).replaceAll("[0-9]", "");
+        String raw = all.substring(0, all.length() - value.length());
+        // C's review (22:54): a field number is 1 or 2 digits ("5", "4d", "15"; OCR's "51"); a longer run before the
+        // value is another number between the code and the value, never a field number.
+        if (raw.replaceAll("[^0-9]", "").length() > 2) return false;
+        String before = raw.replaceAll("[0-9]", "");
         String label = characters(item.labelWords()).replaceAll("[0-9]", "");
         return !label.isEmpty() && before.equals(label);
     }

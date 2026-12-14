@@ -10,15 +10,16 @@
 **Fix, behind `securedoc.detection.vision-label-in-box.enabled` (default off).**
 - `VisionFindings.ruledOutByOwnWords` (0194) also applies when the page's characters in the box are the model's own label and then exactly its value (`labelThenValue`).
 - The characters before the value must be the label's letters (field numbers aside, "5" read as "51"), and the label must have letters.
+- **At most 2 digits before the value** (C's review 22:54, design chat 22:57 (4)): a field number is 1-2 digits; a longer run is another number between the code and the value, so no rule-out.
 - The rule-out itself is unchanged: the own-label rule must drop the row "label value" as OTHER_LABEL.
 - Wiring: `DetectionSettings.VISION_LABEL_IN_BOX`, `AssistantConfig` → `SensitiveDataDetectionService.withVisionLabelInBox`, startup `visionLabelInBox`.
 
-**PoC.** All 510 picture-AI proposals in the 6 traced rounds, decided by the product's `VisionFindings.decide` on each page's OCR words, before and after: 4 change (this item, one per round), PERSON to DROP; 0 true values change.
+**PoC** (rerun after the 2-digit limit: the same 4 changes). All 510 picture-AI proposals in the 6 traced rounds, decided by the product's `VisionFindings.decide` on each page's OCR words, before and after: 4 change (this item, one per round), PERSON to DROP; 0 true values change.
 
 **Tests.** `Task0393VisionLabelInBoxTest` (3, the page's words as OCR read them):
 - off → a person (LABEL_NOT_RECOGNISED); on → dropped;
 - the licence number under "4d DLN" is never dropped;
-- `labelThenValue`: true for the field number read otherwise; false when the value isn't last, when other letters stand before it, when there is no label in the box, or when the label has no letters.
+- `labelThenValue`: true for the field number read otherwise; false for more than 2 digits before the value ("DD 99999 …", "515 DD …"; red without the limit), when the value isn't last, when other letters stand before it, when there is no label in the box, or when the label has no letters.
 - `TaskC3DetectionSettingsTest`: 15 settings, `visionLabelInBox`.
 
 **Commands** (single classes; the overnight 60 runs):
