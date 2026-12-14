@@ -21,6 +21,15 @@ public final class DetectionSettings {
     public static final String OTHER_LABEL_BEATS_SHAPE_VALUE =
             "${" + OTHER_LABEL_BEATS_SHAPE + ":" + OTHER_LABEL_BEATS_SHAPE_DEFAULT + "}";
 
+    /**
+     * W10 cause 2 (round 20261214-150239, card imprint slips): a card with no label of its own whose shape is strong (a
+     * passing check digit and an issuer's prefix and length) is covered when a card word of the language pack
+     * ({@code card-context}) stands within two lines of it; else a person decides, as before.
+     */
+    public static final String CARD_CONTEXT_WORDS = "securedoc.detection.card-context-words.enabled";
+    public static final String CARD_CONTEXT_WORDS_DEFAULT = "false";
+    public static final String CARD_CONTEXT_WORDS_VALUE = "${" + CARD_CONTEXT_WORDS + ":" + CARD_CONTEXT_WORDS_DEFAULT + "}";
+
     /** Task 0313 (b): a date's role decides its kind. */
     public static final String DATE_ROLE = "securedoc.detection.date-role.enabled";
     public static final String DATE_ROLE_DEFAULT = "false";

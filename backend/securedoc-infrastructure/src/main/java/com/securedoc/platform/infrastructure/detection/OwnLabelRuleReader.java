@@ -6,6 +6,7 @@ import com.securedoc.platform.application.detection.ownlabel.Evidence;
 import com.securedoc.platform.application.detection.ownlabel.FoundLabel;
 import com.securedoc.platform.application.detection.ownlabel.LabelPlace;
 import com.securedoc.platform.application.detection.ownlabel.MrzZone;
+import com.securedoc.platform.application.detection.ownlabel.LanguagePack;
 import com.securedoc.platform.application.detection.ownlabel.Outcome;
 import com.securedoc.platform.application.detection.ownlabel.OwnLabelRule;
 import com.securedoc.platform.application.detection.ownlabel.PageWords;
@@ -588,6 +589,37 @@ final class OwnLabelRuleReader {
         }
     }
 
+    /** W10 cause 2: whether a strong card with no label is covered when a card word stands within two lines. */
+    OwnLabelRuleReader withCardContextWords(boolean on) {
+        this.cardContextWords = on;
+        return this;
+    }
+
+    private boolean cardContextWords;
+
+    /**
+     * The card-context phrase (as the pack writes it) on the value's lines or within two lines above or below, or null.
+     * Only the phrase is returned, never the line: the line may hold other values.
+     */
+    static String cardWordNear(String text, int start, int end) {
+        String[] lines = text.split("\n", -1);
+        int first = lineOf(text, start);
+        int last = lineOf(text, Math.max(start, end - 1));
+        for (int i = Math.max(0, first - 2); i <= Math.min(lines.length - 1, last + 2); i++) {
+            java.util.Optional<String> phrase = LanguagePack.cardContextPhrase(lines[i]);
+            if (phrase.isPresent()) return phrase.get();
+        }
+        return null;
+    }
+
+    private static int lineOf(String text, int offset) {
+        int n = 0;
+        for (int i = 0; i < Math.min(offset, text.length()); i++) {
+            if (text.charAt(i) == '\n') n++;
+        }
+        return n;
+    }
+
     /** Task 0279: whether a licence printed in spaced digit groups is a candidate (default on). */
     OwnLabelRuleReader withSpacedLicence(boolean on) {
         this.spacedLicence = on;
@@ -730,6 +762,13 @@ final class OwnLabelRuleReader {
         if (dateRole && (kind == EntityType.DATE_OF_BIRTH || kind == EntityType.DRIVERS_LICENSE_NUMBER)
                 && !outcome.dropped() && DateRole.hasRole(p.words(), ValuePlace.ofText(start, end))) {
             outcome = Outcome.drop();
+        }
+        // W10 cause 2 (card imprint slips): a strong card with no label of its own, a card word within two lines.
+        if (cardContextWords && kind == EntityType.CREDIT_CARD_NUMBER && shape == ValueShape.STRONG
+                && !outcome.dropped() && !outcome.covers()
+                && outcome.reason() == com.securedoc.platform.application.detection.ownlabel.ReasonCode.STRONG_SHAPE_NO_LABEL) {
+            String word = cardWordNear(p.text(), start, end);
+            if (word != null) outcome = Outcome.cover(word);
         }
         if (DebugTrace.on()) {
             // Task 0181: what the own-label rule saw (label, place, shape), in the development debug trace.

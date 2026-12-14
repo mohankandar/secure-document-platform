@@ -123,6 +123,17 @@ public class LocalRuleBasedDetectionAdapter implements SensitiveDataDetectionPor
      * Task 0279 (v6e-20 leak): a licence printed in spaced digit groups is a candidate for the own-label rule
      * ({@code securedoc.detection.own-label.spaced-licence}, internal, default on; named on STARTUP_SETTINGS).
      */
+    /**
+     * W10 cause 2: a strong card with no label, with a card word within two lines, is covered
+     * ({@code securedoc.detection.card-context-words.enabled}, default off; named on STARTUP_SETTINGS).
+     */
+    @org.springframework.beans.factory.annotation.Autowired
+    public void cardContextWords(
+            @org.springframework.beans.factory.annotation.Value(com.securedoc.platform.application.settings.DetectionSettings.CARD_CONTEXT_WORDS_VALUE)
+            boolean on) {
+        ownLabelRule.withCardContextWords(on);
+    }
+
     @org.springframework.beans.factory.annotation.Autowired
     public void spacedLicence(
             @org.springframework.beans.factory.annotation.Value(com.securedoc.platform.application.settings.DetectionSettings.SPACED_LICENCE_VALUE)
