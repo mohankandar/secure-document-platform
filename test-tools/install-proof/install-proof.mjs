@@ -706,7 +706,9 @@ const storeLicence = (inst, file) => javaMain(inst.jar, 'com.documentplatform.li
  * the grace's end shown), valid again. Then the entity slots: the licence's second slot is activated; a slot the role
  * mapping gives the administrator but no licence lists is refused.
  */
+const probe = async (label) => console.log('PROBE', label, JSON.stringify(await call('admin', 'GET', '/api/v1/me/tenants').catch((e) => e.message)));
 async function productionLicence(inst) {
+  await probe('step 7 start');
   const said = [];
   const started = readFileSync(logOf(inst, 'first'), 'utf8').match(/LICENCE_STATE state=([A-Z_]+)/);
   if (started?.[1] !== 'VALID') throw new Error(`at the first start LexaVault said LICENCE_STATE ${started?.[1] ?? '(nothing)'}`);
@@ -746,6 +748,7 @@ async function productionLicence(inst) {
   const [, second] = SLOTS;
   // PR #81 (13 Dec): the administrator's role mapping names both slots, so the server asks which entity a call is for
   // (LV-AUT-004, AMBIGUOUS_SELECTION). The browser always sends its choice; the proof chooses the first entity as it does.
+  await probe('step 7 after the licences');
   const choices = await call('admin', 'GET', '/api/v1/me/tenants');
   const entity = (choices ?? []).find((c) => c.name === ENTITY_NAME)?.tenantId;
   if (!entity) throw new Error(`the administrator's entities do not include "${ENTITY_NAME}"`);
@@ -800,6 +803,7 @@ try {
   });
 
   await step('4. Sign-in, and one document end to end (intake, redaction, review, delivery)', async () => {
+    await probe('step 4 start');
     const me = await call('person', 'GET', '/api/v1/me');
     if (me?.tenantName !== ENTITY_NAME) throw new Error(`the person signed in to "${me?.tenantName ?? 'no entity'}"`);
     const refused = await processingStorage(fresh);
