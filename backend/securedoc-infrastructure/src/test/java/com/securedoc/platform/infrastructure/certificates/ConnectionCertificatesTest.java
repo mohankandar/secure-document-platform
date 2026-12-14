@@ -111,6 +111,11 @@ class ConnectionCertificatesTest {
             public void configure(HttpsParameters params) {
                 SSLParameters p = getSSLContext().getDefaultSSLParameters();
                 p.setNeedClientAuth(true);
+                // PR #81 CI (JDK 21.0.13): under TLS 1.3 the server checks the client certificate only after the
+                // client's handshake has finished, so a refusal can reach the client as a closed connection ("header
+                // parser received no bytes") instead of a handshake failure, depending on timing. TLS 1.2 refuses inside
+                // the handshake every time, so the refusal tests below say the same on every machine.
+                p.setProtocols(new String[]{"TLSv1.2"});
                 params.setSSLParameters(p);
             }
         });
