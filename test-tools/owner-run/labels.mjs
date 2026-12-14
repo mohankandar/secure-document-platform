@@ -13,6 +13,8 @@ export const V6_KINDS = { ...REAL_KINDS, EIN: 'EIN', ITIN: 'ITIN', CVV: 'CVV', '
   // B18 (design chat 13 Dec 19:41, DOB-ADR-002): partial birth dates are covered in full (watched-drops-dob1).
   'Date of birth (year only)': 'DATE_OF_BIRTH', 'Date of birth (month and year)': 'DATE_OF_BIRTH',
   'Date of birth (day and month masked)': 'DATE_OF_BIRTH',
+  // B17 (design chat 13 Dec 19:41): an ID's barcode (id1w's licence back), covered only if it no longer decodes (barcodes.mjs).
+  'ID barcode': 'ID_BARCODE',
   // Corrected v6 file (1 Dec): a labelled last four is covered while "Treat labeled last-four SSNs as sensitive" is on.
   'SSN (labelled last four; covered because "Treat labeled last-four SSNs as sensitive" is on)': 'SSN' };
 
@@ -26,5 +28,6 @@ export function v6Value(source, file, label, value, page, box, hard) {
   if (!kind) throw new Error(`${source}: unknown label "${label}" (add it to V6_KINDS in labels.mjs)`);
   return { file, page, kind, value, hard, ...(box ? { box } : {}),
     ...(kind === 'CREDIT_SCORE' ? { label: 'score' } : {}),
-    ...(kind === 'CVV' ? { label: '(?:cvv|cvc|cid|security code|code)' } : {}), ...(/MRZ/.test(label) ? { inside: true } : {}) };
+    ...(kind === 'CVV' ? { label: '(?:cvv|cvc|cid|security code|code)' } : {}), ...(/MRZ/.test(label) ? { inside: true } : {}),
+    ...(kind === 'ID_BARCODE' ? { barcode: true } : {}) };
 }

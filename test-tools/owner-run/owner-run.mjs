@@ -46,6 +46,7 @@ import { aiSettings, listModels, requireSetting } from '../lib/ai-settings.mjs';
 import { condense, occurrences, readable } from './matching.mjs';
 import { measures, measuresMarkdown, reasonSourceOf } from './measures.mjs';
 import { REAL_KINDS, V6_KINDS, v6Value } from './labels.mjs';
+import { barcodeReadBy } from './barcodes.mjs';
 import { PDFBOX, TESSERACT_ARGS, WORDS_ARGS, ocr as ocrRaw, ocrWords as ocrWordsRaw, readMany as readManyPdfs, readPdf as readPdfRaw, readingWay, visionReader } from './readings.mjs';
 import { countReadingFallbacks, documentReadings, documentReadingsIn, documentReadingsMarkdown, readingFallbacksIn,
   readingFallbacksMarkdown } from './reading-fallbacks.mjs';
@@ -821,8 +822,10 @@ async function score(run, drops, label, previous) {
         const methods = [['text layer', () => page.text], ['OCR', () => ocr(page.image)]];
         if (imagePage) methods.push(['vision model', () => vision(page.image)]);
         const values = expected.filter((v) => v.file === file && (v.page === page.page || v.page === null));
-        for (const v of values.filter((x) => kinds.includes(x.kind))) {
+        // B17: an ID barcode is a leak while it still decodes, whatever kinds are on (barcodes.mjs).
+        for (const v of values.filter((x) => x.barcode || kinds.includes(x.kind))) {
           const by = [];
+          if (v.barcode) by.push(...barcodeReadBy(v, page.image, before?.image)); else
           for (const [name, read] of methods) if (readable(v, await read())) by.push(name);
           // Design chat 13 Dec 18:30: on a page held as unreadable, accepted unchanged, it is listed apart (not a leak).
           if (by.length) (unread.has(`${file}#${page.page}`) ? result.unreadAccepted : result.leaks).push({ page: page.page, kind: v.kind, by,
@@ -949,7 +952,11 @@ function timing(run, cases) {
  */
 const COVER_SHARE = 0.1;
 async function scoreV6Page(v6, expected, mustNot, file, page, before, methods, imagePage, findings = [], unreadPage = false) {
-  const readBy = async (v, list) => { for (const [, read] of list) if (readable(v, await read())) return true; return false; };
+  const readBy = async (v, list) => {
+    if (v.barcode) return barcodeReadBy(v, page.image, before?.image).length > 0; // B17: covered once it no longer decodes
+    for (const [, read] of list) if (readable(v, await read())) return true;
+    return false;
+  };
   for (const v of expected.filter((x) => x.file === file && x.page === page.page)) {
     v6.values.push({ kind: v.kind, hard: v.hard, file, page: page.page, ...(v.box ? { box: v.box } : {}),
       state: valueState(await readBy(v, methods), unreadPage) });

@@ -266,3 +266,12 @@ A file is scored only once it is delivered: LexaVault makes the redacted copy on
 > VS Code's Java extension is running and locks build files. Close VS Code (or run 'Java: Clean Java Language Server Workspace' and close it), then run this again.
 
 It never stops that process itself. The check (`scripts\lib\LexaVault-JavaLanguageServer.ps1`, tested by `scripts\testing\Test-LexaVault-JavaLanguageServer.ps1`) runs before the pull and again just before the build. `Run-OwnerRound.cmd` builds nothing (it starts the jar already built), so it has no such check.
+
+## ID barcodes (B17)
+
+id1w's licence backs carry a PDF417 (made-up AAMVA text, drawn by `test-tools/lib/barcode/Barcode.java` with ZXing core
+3.5.3, the product's own dependency). The answer key lists each as label "ID barcode" with the barcode's text and the box
+where ZXing found it on the finished page. The scorers (`barcodes.mjs`) count it covered only when the delivered page no
+longer decodes it (OCR and the vision model are not asked), whatever kinds are on; a barcode the original page does not
+decode is never counted covered (fail closed). ZXing's jar is taken from `ZXING_JAR`, else the local Maven repository;
+none stops the scoring.

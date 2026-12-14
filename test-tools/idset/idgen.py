@@ -1,8 +1,8 @@
 """The made-up ID set (design chat 13 Dec 13:38; NOW 15:27, B item 3): the ID page cases our other sets lack.
 
 Every case is one contract folder holding an ID page of one zone case, and one typed control page. The zone cases are:
-  front_back      a licence's front and back on one page (the back repeats the licence number; the PDF417 barcode
-                  joins once the encoder has its yes, until then its place is an empty box);
+  front_back      a licence's front and back on one page (the back repeats the licence number and carries the
+                  PDF417 barcode, B17: drawn and read by test-tools/lib/barcode/Barcode.java with ZXing);
   two_ids         two people's licences on one page;
   turned_90       a licence copy whose page is turned a quarter (sideways);
   turned_180      a licence copy whose page is upside down;
@@ -13,10 +13,14 @@ Each is built as a photo copy or as a scan (the era's scan kinds). The answer ke
 expected, must_not, places), with the places where the values end up on the pages written. Made-up people, companies
 and numbers only.
 
+B17 (design chat 13 Dec 19:41): each ID barcode that ZXing reads on the finished page (after the scan) is a value to
+cover, label "ID barcode", its value the barcode's text and its box where ZXing found it. One that no longer decodes on
+the original is no value (nothing to leak). ZXING_JAR names ZXing core 3.5.3 (build-id1.sh mounts it); no jar stops.
+
     SETNAME=id1w python3 idgen.py OUT_DIR SEED [CASES]
 Runs in the same throwaway container as timeshare/build-ts1.sh (build-id1.sh).
 """
-import datetime as dt, os, shutil, sys
+import datetime as dt, json, os, shutil, subprocess, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 for p in (os.path.join(HERE, '..', 'timeshare'), os.path.join(HERE, '..', 'v6b')):
@@ -30,6 +34,49 @@ G, key_places = T.G, T.key_places
 R, RV = T.R, T.RV
 SETNAME = os.environ['SETNAME']
 CASES = int(sys.argv[3]) if len(sys.argv) > 3 else 28
+
+ZXING_JAR = os.environ.get('ZXING_JAR', '/zxing/core-3.5.3.jar')
+BARCODE_JAVA = os.path.join(HERE, '..', 'lib', 'barcode', 'Barcode.java')
+DRAWN_BARCODES = []  # the texts of the barcodes drawn for the document being built
+
+
+def _java(*args):
+    if not os.path.exists(ZXING_JAR):
+        raise SystemExit(f'STOPPED: no ZXing core jar at {ZXING_JAR} (set ZXING_JAR)')
+    return subprocess.run(['java', '-cp', ZXING_JAR, BARCODE_JAVA, *args], check=True, capture_output=True,
+                          text=True).stdout
+
+
+def pdf417(text, width, height):
+    """A PDF417 of text as a picture (white quiet zone), drawn by ZXing; recorded as drawn for this document."""
+    with tempfile.TemporaryDirectory() as tmp:
+        src, png = os.path.join(tmp, 'text.txt'), os.path.join(tmp, 'bc.png')
+        with open(src, 'w', encoding='utf-8', newline='') as f:
+            f.write(text)
+        _java('encode', src, png, str(width), str(height))
+        im = Image.open(png).convert('L')
+        im.load()
+    DRAWN_BARCODES.append(text)
+    return im
+
+
+def read_barcodes(imgs):
+    """{page: [(text, box)]}: what ZXing reads on each finished page image."""
+    with tempfile.TemporaryDirectory() as tmp:
+        files = []
+        for n, im in enumerate(imgs, 1):
+            files.append(os.path.join(tmp, f'page-{n}.png'))
+            im.convert('RGB').save(files[-1])
+        lines = _java('decode', *files).splitlines()
+    return {n: [(f['text'], f.get('box')) for f in json.loads(line)['found']] for n, line in enumerate(lines, 1)}
+
+
+def aamva(p):
+    """A licence barcode's text in the AAMVA layout (made-up values): number, names, birth date, address."""
+    return ('@\n\x1e\rANSI 636000090002DL00410278ZV03190008DL'
+            f'DAQ{p.dl}\nDCS{p.last.upper()}\nDAC{p.first.upper()}\nDBB{p.dob.strftime("%m%d%Y")}\n'
+            f'DAI{p.city.upper()}\nDAJ{p.state}\nDCF{p.dl[-4:]}{p.state}\n')
+
 
 ZONES = ['front_back', 'two_ids', 'turned_90', 'turned_180', 'mobile', 'passport_90', 'typed_pasted']
 
@@ -49,7 +96,7 @@ def _sort(values, cover, keep, page=1):
 
 def dl_back(p):
     """A licence's back (a picture): class, restrictions, endorsements, the licence number printed again, and the
-    barcode's place (empty until the PDF417 encoder has its yes)."""
+    PDF417 barcode (B17) in its frame."""
     im = Image.new('L', (860, 540), 228)
     d = G.ImageDraw.Draw(im)
     d.rounded_rectangle((0, 0, 859, 539), 26, fill=228, outline=40, width=3)
@@ -58,7 +105,8 @@ def dl_back(p):
     d.text((30, 92), 'ENDORSEMENTS: NONE', font=G.pil_font('sans', 20), fill=40)
     d.text((470, 24), 'DL', font=G.pil_font('sans-b', 18), fill=70)
     d.text((510, 20), p.dl, font=G.pil_font('sans', 24), fill=20)
-    d.rectangle((30, 150, 830, 400), outline=120, width=2)  # where the PDF417 barcode goes
+    d.rectangle((30, 150, 830, 400), outline=120, width=2)  # the PDF417 barcode's frame
+    im.paste(pdf417(aamva(p), 780, 230), (40, 160))
     d.text((30, 440), R.choice(['ORGAN DONOR', 'VETERAN', '']), font=G.pil_font('sans-b', 20), fill=60)
     return im, [("Driver's license number", p.dl)]
 
@@ -147,6 +195,7 @@ IMAGE = {front_back, two_ids, BUILDERS['turned_90'], BUILDERS['turned_180'], mob
 def emit(builder, case, co, scanned, folder, name):
     """Writes one document as tsgen does, the key's places where the values end up. Returns its key entry."""
     out = os.path.join(G.OUT, folder, name)
+    DRAWN_BARCODES.clear()
     if builder in IMAGE:
         with key_places.DrawLog() as drawn:
             imgs, cover, keep, kind = builder(case, co)
@@ -158,6 +207,12 @@ def emit(builder, case, co, scanned, folder, name):
                 imgs = [im.convert('RGB') for im in imgs]
                 render = 'image (photo copy)'
             places = key_places.places_from_pages(drawn.page_words(imgs), cover, keep, [])
+            if DRAWN_BARCODES:
+                for page, found in read_barcodes(imgs).items():
+                    for text, box in found:
+                        if text in DRAWN_BARCODES and box:
+                            places.append(dict(list='expected', i=len(cover), label=None, value_box=box, label_box=None))
+                            cover.append(['ID barcode', text, page, box])
         G.images_to_pdf(imgs, out)
         pages = len(imgs)
     else:

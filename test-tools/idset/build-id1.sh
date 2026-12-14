@@ -1,10 +1,13 @@
 #!/bin/sh
 # The made-up ID set (idgen.py) in the throwaway container timeshare/build-ts1.sh uses:
-#   docker run --rm -v "<worktree>/test-tools:/tools:ro" -v "C:/dev/lexavault/test-pdfs:/out" python:3.13-slim sh /tools/idset/build-id1.sh
+#   docker run --rm -v "<worktree>/test-tools:/tools:ro" -v "C:/dev/lexavault/test-pdfs:/out" \
+#     -v "<home>/.m2/repository/com/google/zxing/core/3.5.3:/zxing:ro" python:3.13-slim sh /tools/idset/build-id1.sh
+# B17: the licence back's PDF417 is drawn and read by ../lib/barcode/Barcode.java with ZXing core 3.5.3 (the product's own
+# dependency, mounted from the local Maven repository) on the container's JDK.
 # Writes /out/watched-drops-id1w with its _index.json (the answer key, values inside: never paste it into a queue).
 set -eu
 apt-get update -qq >/dev/null
-DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends poppler-utils tesseract-ocr fonts-liberation fonts-crosextra-carlito \
+DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends openjdk-21-jdk-headless poppler-utils tesseract-ocr fonts-liberation fonts-crosextra-carlito \
   fonts-crosextra-caladea fonts-dejavu-core fonts-humor-sans fonts-liberation-sans-narrow >/dev/null
 pip install -q --no-cache-dir --root-user-action=ignore pillow reportlab
 # v6bgen.py names two fonts by their Google Fonts paths. Stand-ins from the Debian packages above (all free licences):

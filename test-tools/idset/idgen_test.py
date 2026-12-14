@@ -33,6 +33,25 @@ class IdGen(unittest.TestCase):
             if 'Two owners' in d['type']:
                 self.assertEqual(n, 2)
 
+    def test_the_back_carries_a_pdf417_that_is_a_value_to_cover_with_its_place(self):
+        # B17: ZXing reads the barcode on the finished page; its text holds the licence number, its box is on the page.
+        backs = [d for d in self.key['documents'] if 'front and back' in d['type']]
+        self.assertTrue(backs)
+        for d in backs:
+            bars = [e for e in d['expected'] if e[0] == 'ID barcode']
+            self.assertEqual(len(bars), 1, d['file'])
+            dl = [e for e in d['expected'] if e[0] == "Driver's license number"][0][1]
+            self.assertIn('DAQ' + dl + '\n', bars[0][1])
+            box = bars[0][3]
+            self.assertTrue(0 <= box[0] < 1 and 0 <= box[1] < 1 and box[2] > 0.2 and box[3] > 0.03, box)
+            i = d['expected'].index(bars[0])
+            self.assertEqual([p['value_box'] for p in d['places'] if p['list'] == 'expected' and p['i'] == i], [box])
+
+    def test_no_other_zone_case_has_a_barcode(self):
+        for d in self.key['documents']:
+            if 'front and back' not in d['type']:
+                self.assertFalse([e for e in d['expected'] if e[0] == 'ID barcode'], d['file'])
+
     def test_most_values_to_cover_are_placed_on_the_pages_written(self):
         docs = [d for d in self.key['documents'] if d['expected']]
         total = sum(len(d['expected']) for d in docs)
