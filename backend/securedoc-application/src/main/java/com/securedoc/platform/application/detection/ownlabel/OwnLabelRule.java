@@ -917,7 +917,8 @@ public final class OwnLabelRule {
                     : SSN_324.matcher(t).matches() && !digits.startsWith("00", 3) && !digits.endsWith("0000")
                     ? ValueShape.STRONG : ValueShape.VALID;
             case DATE_OF_BIRTH -> {
-                LocalDate date = date(t);
+                LocalDate date = com.securedoc.platform.application.detection.service.ValueShapes.birthCentury(date(t), t,
+                        today);
                 yield date != null && !date.isAfter(today) && !date.isBefore(today.minusYears(120))
                         ? ValueShape.VALID : ValueShape.NONE;
             }

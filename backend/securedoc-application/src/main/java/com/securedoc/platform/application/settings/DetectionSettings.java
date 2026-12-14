@@ -78,6 +78,11 @@ public final class DetectionSettings {
     public static final String WASHINGTON_LICENCE_DEFAULT = "false";
     public static final String WASHINGTON_LICENCE_VALUE = "${" + WASHINGTON_LICENCE + ":" + WASHINGTON_LICENCE_DEFAULT + "}";
 
+    /** W10 (ts1w-05): a date of birth whose 2-digit year reads into the future is of the century before. */
+    public static final String TWO_DIGIT_BIRTH_YEAR = "securedoc.detection.two-digit-birth-year.enabled";
+    public static final String TWO_DIGIT_BIRTH_YEAR_DEFAULT = "false";
+    public static final String TWO_DIGIT_BIRTH_YEAR_VALUE = "${" + TWO_DIGIT_BIRTH_YEAR + ":" + TWO_DIGIT_BIRTH_YEAR_DEFAULT + "}";
+
     /** Task 0313 (b): a date's role decides its kind. */
     public static final String DATE_ROLE = "securedoc.detection.date-role.enabled";
     public static final String DATE_ROLE_DEFAULT = "false";
