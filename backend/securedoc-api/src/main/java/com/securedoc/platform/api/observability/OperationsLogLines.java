@@ -156,6 +156,8 @@ public class OperationsLogLines {
                 + " cardDigitsAgree=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.CARD_DIGITS_AGREE, com.securedoc.platform.application.settings.DetectionSettings.CARD_DIGITS_AGREE_DEFAULT))
                 // W10 (ts1w-05): an AI or vision card proposal gets card-context-words' step (default off).
                 + " cardContextProposals=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.CARD_CONTEXT_PROPOSALS, com.securedoc.platform.application.settings.DetectionSettings.CARD_CONTEXT_PROPOSALS_DEFAULT))
+                // W10 (ts1w-13): a merged card's box as wide as the reader's card words (default off).
+                + " visionCardBoxTrim=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.VISION_CARD_BOX_TRIM, com.securedoc.platform.application.settings.DetectionSettings.VISION_CARD_BOX_TRIM_DEFAULT))
                 // Spent labels (design chat 11:52): a label owning a value on its row labels no other (default off).
                 + " spentLabel=" + onOff(environment.getProperty(
                         com.securedoc.platform.application.settings.DetectionSettings.SPENT_LABEL,
