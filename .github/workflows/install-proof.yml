@@ -183,10 +183,52 @@ jobs:
   # The upgrade step's starting point: the previous build, packaged by this build's package script. A release upgrades from
   # the previous release tag; a monthly or manual run from the latest release tag before it (or the commit before, while
   # there is none); a pull request from its base.
+  # PR #81 (design chat 14 Dec 02:58 (a)): a previous commit from before the package (no install proof, no production
+  # licence folder: main's first commits) can't be built this way. Then there is no previous build (first release): the
+  # previous package jobs are skipped and the proof runs without step 8, saying so in its summary. Once a v* tag exists,
+  # a release upgrades from it.
+  previous-commit:
+    name: previous build's commit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      sha: ${{ steps.which.outputs.sha }}
+      build: ${{ steps.which.outputs.build }}
+      reason: ${{ steps.which.outputs.reason }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: The previous build's commit, and whether it has a package
+        id: which
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ "$EVENT" = pull_request ]; then prev="$BASE_SHA"
+          else prev="$(git describe --tags --abbrev=0 --match 'v*' "${GITHUB_SHA}^" 2>/dev/null || git rev-parse "${GITHUB_SHA}^1")"; fi
+          prev="$(git rev-parse "$prev^{commit}")"
+          echo "Previous build: $prev ($(git rev-parse --short=12 "$prev"))"
+          echo "sha=$prev" >> "$GITHUB_OUTPUT"
+          missing=""
+          for f in test-tools/install-proof/install-proof.mjs backend/licence-build/production/META-INF/platform/licence-build.properties; do
+            git cat-file -e "$prev:$f" 2>/dev/null || missing="${missing:+$missing, }$f"
+          done
+          if [ -z "$missing" ]; then echo "build=true" >> "$GITHUB_OUTPUT"
+          else
+            reason="commit $(git rev-parse --short=12 "$prev") has no $missing"
+            echo "No previous build (first release): $reason"
+            { echo "build=false"; echo "reason=$reason"; } >> "$GITHUB_OUTPUT"
+            echo "**No previous build (first release):** $reason. The proof runs without step 8." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
   previous:
     name: previous package (${{ matrix.kind }})
-    needs: [licence]
-    if: ${{ !cancelled() && needs.licence.result != 'failure' }}
+    needs: [licence, previous-commit]
+    if: ${{ !cancelled() && needs.licence.result != 'failure' && needs.previous-commit.outputs.build == 'true' }}
     strategy:
       fail-fast: false
       matrix:
@@ -202,11 +244,9 @@ jobs:
           fetch-depth: 0
       - name: The previous build's commit
         env:
-          EVENT: ${{ github.event_name }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PREV: ${{ needs.previous-commit.outputs.sha }}
         run: |
-          if [ "$EVENT" = pull_request ]; then prev="$BASE_SHA"
-          else prev="$(git describe --tags --abbrev=0 --match 'v*' "${GITHUB_SHA}^" 2>/dev/null || git rev-parse "${GITHUB_SHA}^1")"; fi
+          prev="$PREV"
           echo "Previous build: $prev ($(git rev-parse --short=12 "$prev"))"
           git worktree add --detach "$RUNNER_TEMP/previous" "$prev"
           mkdir -p "$RUNNER_TEMP/previous/scripts/package"
@@ -271,8 +311,9 @@ jobs:
 
   proof:
     name: install proof (${{ matrix.os }}, ${{ matrix.kind }})
-    needs: [package, previous]
-    if: ${{ !cancelled() && needs.package.result == 'success' && needs.previous.result == 'success' }}
+    needs: [package, previous-commit, previous]
+    # PR #81: with no previous build (first release) the previous package jobs are skipped and step 8 with them.
+    if: ${{ !cancelled() && needs.package.result == 'success' && (needs.previous.result == 'success' || (needs.previous.result == 'skipped' && needs.previous-commit.result == 'success' && needs.previous-commit.outputs.build == 'false')) }}
     strategy:
       fail-fast: false
       matrix:
@@ -309,6 +350,7 @@ jobs:
           name: lexavault-package-${{ matrix.kind }}
           path: ${{ runner.temp }}/lexavault-package
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.previous-commit.outputs.build == 'true'
         with:
           name: lexavault-previous-package-${{ matrix.kind }}
           path: ${{ runner.temp }}/lexavault-previous-package
@@ -353,7 +395,8 @@ jobs:
       # The install guide's "What you need": Tesseract OCR.
       - name: Tesseract OCR (Linux)
         if: runner.os == 'Linux'
-        run: sudo apt-get update -q && sudo apt-get install -y -q tesseract-ocr
+        # PR #81 (design chat 14 Dec 00:58): the runner's Microsoft package source answered 403 and stopped apt; dropped first.
+        run: sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources && sudo apt-get update -q && sudo apt-get install -y -q tesseract-ocr
       - name: Tesseract OCR (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
@@ -389,12 +432,14 @@ jobs:
         env:
           # Task 0282: the proof's licences, for the production build.
           LEXAVAULT_PROOF_LICENCE: ${{ matrix.kind == 'production' && format('{0}/proof-licence', runner.temp) || '' }}
+          # PR #81: why there is no previous build (first release); empty when there is one.
+          LEXAVAULT_PROOF_NO_PREVIOUS: ${{ needs.previous-commit.outputs.build == 'false' && needs.previous-commit.outputs.reason || '' }}
         run: node test-tools/install-proof/install-proof.mjs "$RUNNER_TEMP/lexavault-package" "$RUNNER_TEMP/lexavault-previous-package"
 
   issue:
     name: failure issue
-    needs: [licence, package, previous, proof]
-    if: ${{ !cancelled() && github.event_name != 'pull_request' && (needs.licence.result == 'failure' || needs.package.result != 'success' || needs.previous.result != 'success' || needs.proof.result != 'success') }}
+    needs: [licence, package, previous-commit, previous, proof]
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && (needs.licence.result == 'failure' || needs.package.result != 'success' || needs.previous-commit.result != 'success' || (needs.previous.result != 'success' && needs.previous-commit.outputs.build != 'false') || needs.proof.result != 'success') }}
     runs-on: ubuntu-24.04
     permissions:
       issues: write

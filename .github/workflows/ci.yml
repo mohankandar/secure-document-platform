@@ -55,8 +55,10 @@ jobs:
       - uses: ./.github/actions/maven-cache # PR #81: one Maven cache for every job (design chat 00:00 (b))
         with:
           mode: restore
+      # PR #81 (design chat 14 Dec 00:58): the runner image's Microsoft package source answered 403 ("no longer signed") and stopped
+      # apt; nothing here comes from it, so it is dropped first.
       - name: OCR engine for the OCR tests
-        run: sudo apt-get update -q && sudo apt-get install -y -q tesseract-ocr
+        run: sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources && sudo apt-get update -q && sudo apt-get install -y -q tesseract-ocr
       - name: Maven settings for GitHub Packages (platform-core)
         env:
           PLATFORM_CORE_READ_TOKEN: ${{ secrets.PLATFORM_CORE_READ_TOKEN }}
@@ -147,7 +149,7 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-ubuntu-24.04-${{ matrix.browsers }}-${{ hashFiles('frontend/securedoc-ui/package-lock.json') }}
       - name: Browsers for the mocked browser suites
-        run: npx playwright install --with-deps ${{ matrix.browsers }}
+        run: sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources && npx playwright install --with-deps ${{ matrix.browsers }} # PR #81: the 403 source, as above
       # Every suite here runs without a running app (own Vite server, API and identity provider mocked).
       # Not here: the export E2E, which needs the local stack (backend jar, database, Ollama mock).
       - name: ${{ matrix.group }}
