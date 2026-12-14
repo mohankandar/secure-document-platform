@@ -75,14 +75,17 @@ public final class WindowsService {
                 stop.countDown();
             }
         });
-        if (!context.isActive()) {
+        // A context the app is already closing counts as ended: Spring marks it closed, publishes ContextClosedEvent, and
+        // clears "active" only after the beans are destroyed, so a listener added in between is never called while
+        // isActive() still answers true (PR #81's CI: the start call then waited for ever).
+        if (!context.isActive() || context.isClosed()) {
             endedByItself.countDown();
             stop.countDown();
         }
         System.out.println("SERVICE_STARTED");
         stop.await();
         boolean askedByWindows = endedByItself.getCount() == 1;
-        if (context.isActive()) {
+        if (context.isActive() && !context.isClosed()) {
             context.close(); // the graceful stop of task 0275: work in hand finishes, then the app ends
         }
         System.out.println(askedByWindows ? "SERVICE_STOPPED" : "SERVICE_ENDED_BY_ITSELF");
