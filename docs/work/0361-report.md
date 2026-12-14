@@ -111,3 +111,5 @@ The schema change was approved by the design chat (C2 part 2). Changelog 128 was
 - The Business Admin notice: scope question to the design chat.
 
 No other product's name or behaviour in code.
+
+**Part 2, data dictionary (14 Dec 05:35):** `scripts/Update-LexaVault-DataDictionary.sh`, run against a throwaway PostgreSQL 16 container that it then removed, on the API jar built from this branch. It added `delivery_holds` (136 tables, 1314 columns), and every table and column has a comment. That clears CI's only red test on run 49235851230 (DataDictionaryPostgresTest; 1716 of 1717 passed).

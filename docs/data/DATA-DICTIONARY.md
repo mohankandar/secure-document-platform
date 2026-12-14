@@ -6,7 +6,7 @@ Meanings ending in "(to confirm)" are drafted from the code and wait for the own
 
 The links between the main tables are drawn in [RELATIONSHIPS.md](RELATIONSHIPS.md).
 
-135 tables, 1304 columns.
+136 tables, 1314 columns.
 
 ## LexaVault tables
 
@@ -32,6 +32,7 @@ The links between the main tables are drawn in [RELATIONSHIPS.md](RELATIONSHIPS.
 | [`dashboard_column_settings`](#dashboard_column_settings) | Per-entity setup of the case list columns: which may be shown, which show by default and in what order. |
 | [`delivery_approval_requests`](#delivery_approval_requests) | Links an approval request sent to supervisors to the case and case version it asks to approve for delivery. Ids only. |
 | [`delivery_attempts`](#delivery_attempts) | Each attempt to deliver a case submission to the main destination, with its outcome. |
+| [`delivery_holds`](#delivery_holds) | Task 0361: holds on deliveries set by Platform Operations (all cases, one entity's, or the cases that started with one engine value). While one covers a case nothing of it is delivered and its approver can't release it. Lifted holds stay, with their lifted time; nothing is deleted. Codes and ids only. |
 | [`delivery_submission_documents`](#delivery_submission_documents) | Each redacted document included in a delivery submission, with its checksum and the destination's acknowledgement. |
 | [`delivery_submissions`](#delivery_submissions) | One delivery of a case's redacted documents to the main destination per export cycle and part (the case's documents, or SPLITS since task 0312), with its status and progress. |
 | [`derived_deliveries`](#derived_deliveries) | Split documents made from pages matched by a routing rule, and their delivery to the rule's destination. |
@@ -579,6 +580,27 @@ Each attempt to deliver a case submission to the main destination, with its outc
 - Indexes:
   - `idx_delivery_attempts_submission_started`: `btree (submission_id, started_at)`
   - `uk_delivery_attempt_number` (unique): `btree (submission_id, attempt_number)`
+
+### delivery_holds
+
+Task 0361: holds on deliveries set by Platform Operations (all cases, one entity's, or the cases that started with one engine value). While one covers a case nothing of it is delivered and its approver can't release it. Lifted holds stay, with their lifted time; nothing is deleted. Codes and ids only.
+
+| Column | Type | Required | Default | Meaning |
+|---|---|---|---|---|
+| `id` | uuid | yes |  | The hold's own id. |
+| `scope` | character varying(16) | yes |  | ALL (every case), ENTITY (one entity's cases) or ENGINE (the cases that started with one engine key and value). |
+| `tenant_id` | uuid |  |  | ENTITY only: the entity whose cases are held; null otherwise. |
+| `engine_key` | character varying(64) |  |  | ENGINE only: the engine choice's key (for example clerk), as fixed on a case at its start (task 0351); null otherwise. |
+| `engine_value` | character varying(64) |  |  | ENGINE only: the engine choice's value the held cases started with; null otherwise. |
+| `investigation_id` | uuid |  |  | The leak investigation the hold belongs to (leak playbook GAP 4), if any. |
+| `set_by` | character varying(200) | yes |  | Who set the hold (the Platform Operations user's actor id). |
+| `set_at` | timestamp with time zone | yes |  | When the hold was set. |
+| `lifted_by` | character varying(200) |  |  | Who lifted the hold (actor id); null while it is in force. |
+| `lifted_at` | timestamp with time zone |  |  | When the hold was lifted; null while it is in force. |
+
+- Primary key: `id`
+- Indexes:
+  - `ix_delivery_holds_in_force`: `btree (set_at) WHERE (lifted_at IS NULL)`
 
 ### delivery_submission_documents
 
