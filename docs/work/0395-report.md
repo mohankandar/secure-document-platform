@@ -18,7 +18,9 @@
 
 **Root cause vs this fix.** Fixing the reading (keep the margin lines) is the more general *detection* fix: it also helps a value printed only in a margin, but it costs a second reading per page and makes new findings. This fix is the more general *safety net* for copies: any reading gap, any kind, no new decision. The details and the question to the design chat are in `result.md`.
 
-**Tests.** `Task0395SamePageCopiesTest` 6, `TurnedLineCopiesTest` 10, `TaskC3DetectionSettingsTest` 2 (14 settings now), `OperationsLogLinesTest` 24: all pass. Full build: see the commit.
+**Kept last four (C's second look).** A value whose cover keeps its last four digits (the entity's "keep last four") gets its copies covered in full: no person reviewed the copy's place, so it keeps nothing. That is four more digits covered, never one shown (fail closed). Test `theCopyOfAValueThatKeepsItsLastFourIsCoveredInFull`. It pins behaviour the code already has, so it has no red check of its own. The log line `SAME_PAGE_COPIES ... durationMs` gives the cost for the GPU bar.
+
+**Tests.** `Task0395SamePageCopiesTest` 7, `TurnedLineCopiesTest` 10, `TaskC3DetectionSettingsTest` 2 (14 settings now), `OperationsLogLinesTest` 24: all pass. Full build: see the commit.
 
 **Map.** `01-detection/05-redaction.md` (flow 4.5b and the settings table). REGISTER LV-338.
 

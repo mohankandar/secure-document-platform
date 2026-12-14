@@ -78,6 +78,21 @@ class Task0395SamePageCopiesTest {
         assertTrue(margin.left() > 0.1, "from the first digit group, not the words before it");
     }
 
+    /**
+     * C's second look (0395a): a value whose cover keeps its last four digits (the entity's "keep last four") gets its
+     * copy covered in full. No person reviewed the copy's place, so it keeps nothing (fail closed: four digits more
+     * covered, never one shown).
+     */
+    @Test
+    void theCopyOfAValueThatKeepsItsLastFourIsCoveredInFull() {
+        RedactionTarget keeping = tableCover().keeping(
+                new com.securedoc.platform.application.port.out.PdfRedactionPort.KeptDigits("1111", 0.25));
+        List<RedactionTarget> added = SamePageCopies.covers(Map.of(1, SamePageCopies.lines(DISCLOSURE)),
+                Map.of(1, Set.of(CARD)), List.of(keeping));
+        assertEquals(1, added.size(), added.toString());
+        assertEquals(null, added.get(0).kept(), "the copy keeps no digits");
+    }
+
     @Test
     void aValueNotCoveredOnThePageAddsNothing() {
         assertEquals(List.of(), SamePageCopies.covers(Map.of(1, SamePageCopies.lines(DISCLOSURE)),
