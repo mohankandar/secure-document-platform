@@ -98,6 +98,8 @@ public class OperationsLogLines {
                         "securedoc.schema.contract-pending", "true").strip()) ? "on" : "off")
                 // Task 0279: the own-label rule's spaced licence candidates (internal switch, default on).
                 + " spacedLicence=" + (Boolean.parseBoolean(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.SPACED_LICENCE, com.securedoc.platform.application.settings.DetectionSettings.SPACED_LICENCE_DEFAULT)) ? "on" : "off")
+                // Owner 14 Dec 08:55 (2): one full stop between card groups (default off).
+                + " cardGroupPeriod=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.CARD_GROUP_PERIOD, com.securedoc.platform.application.settings.DetectionSettings.CARD_GROUP_PERIOD_DEFAULT))
                 // Task 0298: every other copy of a found value is covered with it (default off).
                 + " sameValue=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.SAME_VALUE, com.securedoc.platform.application.settings.DetectionSettings.SAME_VALUE_DEFAULT))
                 // Task 0291: the machine-readable zone check (default on since task 0327).

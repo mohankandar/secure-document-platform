@@ -74,6 +74,14 @@ final class OwnLabelRuleReader {
      */
     private static final Pattern CARD_RUN_BEFORE_DATE = Pattern.compile(
             "(?<![A-Za-z0-9])[0-9lIO|oSB](?:[ -]?[0-9lIO|oSB]){12,18}(?![A-Za-z0-9/])");
+    /**
+     * Owner 14 Dec 08:55 (2): a card in groups (4-4-4-4, 4-4-4-1..7, 4-6-5, 4-6-4) with exactly one full stop OCR put
+     * between two groups ("4111 1111. 1111 1111", "4111 1111 1111.1111"); the other separators spaces or dashes. Never
+     * an amount's decimals: a stop is followed by a whole group, and the run is not followed by ".digit".
+     */
+    private static final Pattern CARD_GROUPS_ONE_STOP = Pattern.compile(
+            "(?<![A-Za-z0-9.])(?:\\d{4}(?:[ -]|\\. ?)\\d{4}(?:[ -]|\\. ?)\\d{4}(?:[ -]|\\. ?)\\d{1,7}"
+                    + "|\\d{4}(?:[ -]|\\. ?)\\d{6}(?:[ -]|\\. ?)\\d{4,5})(?![A-Za-z0-9]|\\.\\d)");
     private static final Pattern SCORE = Pattern.compile("(?<![\\w$.,/:(-])([3-8][0-9OoIl|]{2})(?![\\w%/:)-]|[.,]\\d)");
     private static final Pattern ACCOUNT = Pattern.compile(
             "(?<![A-Za-z0-9$.,/\\-])(\\d(?:-?\\d){3,20})(?![A-Za-z0-9/]|[.,]\\d|-\\d)");
@@ -489,6 +497,32 @@ final class OwnLabelRuleReader {
             if (shape == ValueShape.NONE && !OwnLabelRule.issuerPrefix(digits)) continue; // no card at all
             decide(p, EntityType.CREDIT_CARD_NUMBER, m.start(), m.end(), shape, misread(raw), DETECTOR_NAME);
         }
+        if (cardGroupPeriod) cardsWithOneStop(p);
+    }
+
+    /**
+     * Owner 14 Dec 08:55 (2): the card read with one stray full stop between two groups. Only runs with exactly one
+     * stop (the runs without one are {@link #cards}'), and only a card shape (check digit or issuer prefix) is decided.
+     */
+    private void cardsWithOneStop(Page p) {
+        Matcher m = CARD_GROUPS_ONE_STOP.matcher(p.text());
+        while (m.find()) {
+            String raw = m.group();
+            if (raw.chars().filter(c -> c == '.').count() != 1) continue;
+            String digits = digitsOf(raw);
+            if (digits.length() < 13 || digits.length() > 19) continue;
+            ValueShape shape = OwnLabelRule.shapeOf(EntityType.CREDIT_CARD_NUMBER, raw.replace(".", ""), p.today());
+            if (shape == ValueShape.NONE && !OwnLabelRule.issuerPrefix(digits)) continue;
+            decide(p, EntityType.CREDIT_CARD_NUMBER, m.start(), m.end(), shape, false, DETECTOR_NAME);
+        }
+    }
+
+    private boolean cardGroupPeriod;
+
+    /** Owner 14 Dec 08:55 (2): {@code securedoc.detection.own-label.card-group-period}, default off. */
+    OwnLabelRuleReader withCardGroupPeriod(boolean on) {
+        this.cardGroupPeriod = on;
+        return this;
     }
 
     private void scores(Page p) {

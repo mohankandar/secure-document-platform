@@ -57,6 +57,14 @@ public final class DetectionSettings {
     public static final String SPACED_LICENCE_DEFAULT = "true";
     public static final String SPACED_LICENCE_VALUE = "${" + SPACED_LICENCE + ":" + SPACED_LICENCE_DEFAULT + "}";
 
+    /**
+     * Owner 14 Dec 08:55 (2): the own-label rule takes one full stop OCR put between two card groups
+     * ("4111 1111. 1111 1111") as part of the card.
+     */
+    public static final String CARD_GROUP_PERIOD = "securedoc.detection.own-label.card-group-period";
+    public static final String CARD_GROUP_PERIOD_DEFAULT = "false";
+    public static final String CARD_GROUP_PERIOD_VALUE = "${" + CARD_GROUP_PERIOD + ":" + CARD_GROUP_PERIOD_DEFAULT + "}";
+
     /** Task 0316 (LV-077): pages read clean before review and unchanged are not read again. */
     public static final String BEFORE_REVIEW_READING = "securedoc.redaction.before-review-reading.enabled";
     public static final String BEFORE_REVIEW_READING_DEFAULT = "false";

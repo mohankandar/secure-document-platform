@@ -131,6 +131,18 @@ public class LocalRuleBasedDetectionAdapter implements SensitiveDataDetectionPor
     }
 
     /**
+     * Owner 14 Dec 08:55 (2) (Lambda round 20261214-095529): a card OCR read with one full stop between two groups is
+     * a candidate for the own-label rule ({@code securedoc.detection.own-label.card-group-period}, default off; named
+     * on STARTUP_SETTINGS).
+     */
+    @org.springframework.beans.factory.annotation.Autowired
+    public void cardGroupPeriod(
+            @org.springframework.beans.factory.annotation.Value(com.securedoc.platform.application.settings.DetectionSettings.CARD_GROUP_PERIOD_VALUE)
+            boolean on) {
+        ownLabelRule.withCardGroupPeriod(on);
+    }
+
+    /**
      * Task 0291 (R1/R3): a machine-readable zone (ICAO 9303 TD1, TD2, TD3) whose check digits all pass proves its
      * document number, date of birth and optional national number, and the same number printed elsewhere on the page
      * ({@code securedoc.detection.mrz-check.enabled}, default on since task 0327, the owner's word 10 Dec; named on
