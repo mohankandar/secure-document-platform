@@ -39,8 +39,10 @@ concurrency:
 # further apart each time (about 3.5 minutes in all) before the run fails.
 # The runners carry Maven 3.10 (resolver 2), which reads aether.transport.http.*; Maven 3.9 reads aether.connector.http.*.
 # Both are set, so either version retries (run 49208582017 showed the default 4 attempts with only the 3.9 keys).
+# -U: a release Central once answered "not found" for (under its 429s) is kept as missing in the restored Maven cache, and
+# the build then fails at once without asking again (run 49210527259, maven-install-plugin 3.2.0). -U asks again.
 env:
-  MAVEN_ARGS: -Daether.connector.http.retryHandler.count=6 -Daether.connector.http.retryHandler.interval=10000 -Daether.transport.http.retryHandler.count=6 -Daether.transport.http.retryHandler.interval=10000
+  MAVEN_ARGS: -U -Daether.connector.http.retryHandler.count=6 -Daether.connector.http.retryHandler.interval=10000 -Daether.transport.http.retryHandler.count=6 -Daether.transport.http.retryHandler.interval=10000
 
 jobs:
   # Task 0282: the production proof's throwaway key and licences (ProofLicenceFiles). Public files only leave this job.
