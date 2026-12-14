@@ -21,6 +21,7 @@ export function idFilesOf(expected) {
 
 const inReview = (d) => ['PENDING_REVIEW', 'IN_REVIEW', 'PENDING_FINAL_APPROVAL', 'APPROVED'].includes(d.status);
 const stopped = (d) => d.status === 'FAILED' || Boolean(d.stuck);
+export const idPageHold = (f) => f.reason === 'ID_PAGE_TO_PERSON' || f.detector === 'id-page-check';
 const reasonOf = (f) => [f.detector, f.reason].filter(Boolean).join(' · ') || '-';
 
 /**
@@ -42,7 +43,8 @@ export function workTen(before, proposed, idFiles) {
   for (const d of before?.drops ?? []) {
     if (!d.packageId || stopped(d) || !inReview(d)) continue;
     for (const f of (d.findings?.list ?? []).filter((x) => x.toPerson)) {
-      if (idFiles.has(f.file)) { idPages.add(`${f.file}#${f.page}`); continue; }
+      // A 09:37: the ID-page hold (fix/id-pages-to-person) is an ID page's own reason, wherever the key types the page.
+      if (idFiles.has(f.file) || idPageHold(f)) { idPages.add(`${f.file}#${f.page}`); continue; }
       nonIdContracts.add(d.name);
       review.push({ contract: d.name, file: f.file ?? '-', page: f.page ?? '-', kind: f.kind, reason: reasonOf(f) });
     }

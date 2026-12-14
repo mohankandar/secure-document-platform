@@ -72,7 +72,8 @@ On the laptop a round runs on the working 10 (`--set ts1w-work10`, the same 10 c
   - ID pages to review.
 - **The goal** is 0, 0, 0 on the first three.
 - **A stopped contract** is IT's. It is listed apart and never counted as Review.
-- **The "ID and payment verification" page** has ID pictures inside the page. It counts as non-ID until the design chat says otherwise.
+- **A Review item for an ID page's own hold** (reason `ID_PAGE_TO_PERSON`, detector `id-page-check`, A 14 Dec 09:37) is on the ID line, wherever the key types the page.
+- **The "ID and payment verification" page** (design chat 14 Dec 09:38) is an ordinary page with an ID picture on it. Items inside the picture's area go on the ID line. Everything else on it (the card number, signatures, typed fields) is counted. When the key can't place a value in or out of the picture, the value is counted (fail toward counting). Today the key gives each value's box but not the picture's, so every value on these pages is counted until the key gains the picture's box.
 - `node test-tools/owner-run/work10-report.mjs <run folder>` prints the four numbers. It writes `queue/docs/work10/<round>.md`, which lists every non-ID leak, wrong cover and Review item with its file, page, kind, reason and trace link. It stops when a card is missing.
 
 ## The field-check set v7 (task 0156)

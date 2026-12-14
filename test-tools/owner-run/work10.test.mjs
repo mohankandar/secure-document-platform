@@ -60,3 +60,11 @@ test('no card: all zero, nothing listed (fail closed is the caller\'s: it refuse
   const w = workTen(null, null, ids);
   assert.equal(w.nonIdLeaks + w.nonIdWrong + w.nonIdReviewContracts + w.idPagesToReview, 0);
 });
+
+test('the ID-page hold counts on the ID line even on a page the key does not type as ID (A 09:37)', () => {
+  const held = { drops: [{ name: 'c6', packageId: 'p6', status: 'PENDING_REVIEW', fieldCheck: { state: 'CLEAR' }, findings: { list: [
+    { file: 'c6-03-id-payment-verification.pdf', page: 1, kind: 'UNREAD_PAGE', toPerson: true, detector: 'id-page-check', reason: 'ID_PAGE_TO_PERSON' }] } }] };
+  const w = workTen(held, { files: [] }, new Set());
+  assert.equal(w.nonIdReviewContracts, 0);
+  assert.equal(w.idPagesToReview, 1);
+});
