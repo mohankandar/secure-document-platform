@@ -25,6 +25,30 @@ public final class DetectionSettings {
     public static final String LABELLED_CARD_FAILS_LUHN_DEFAULT = "false";
     public static final String LABELLED_CARD_FAILS_LUHN_VALUE =
             "${" + LABELLED_CARD_FAILS_LUHN + ":" + LABELLED_CARD_FAILS_LUHN_DEFAULT + "}";
+    /** Task 0377: a date of birth OCR could not read under its clear label, boxed at its words or ink, is covered. */
+    public static final String UNREADABLE_DATE_OF_BIRTH = "securedoc.detection.unreadable-date-of-birth.enabled";
+    public static final String UNREADABLE_DATE_OF_BIRTH_DEFAULT = "false";
+    public static final String UNREADABLE_DATE_OF_BIRTH_VALUE =
+            "${" + UNREADABLE_DATE_OF_BIRTH + ":" + UNREADABLE_DATE_OF_BIRTH_DEFAULT + "}";
+
+    /**
+     * Task 0394 (pkg/DOB-1; ts1w-39's Oregon licence): a cover's glyph margin stops at a word of another row above or
+     * below the value; the value's own words stay covered whole.
+     */
+    public static final String COVER_MARGIN_TRIM = "securedoc.detection.cover-margin-trim.enabled";
+    public static final String COVER_MARGIN_TRIM_DEFAULT = "false";
+    public static final String COVER_MARGIN_TRIM_VALUE = "${" + COVER_MARGIN_TRIM + ":" + COVER_MARGIN_TRIM_DEFAULT + "}";
+
+    /** Task 0396: a misread date-of-birth label in running text above a value labels no value (signing dates). */
+    public static final String NEAR_MISS_PROSE = "securedoc.detection.near-miss-prose.enabled";
+    public static final String NEAR_MISS_PROSE_DEFAULT = "false";
+    public static final String NEAR_MISS_PROSE_VALUE = "${" + NEAR_MISS_PROSE + ":" + NEAR_MISS_PROSE_DEFAULT + "}";
+
+    /** Task 0378: a partial date ("May 1985", "XX/XX/1985", a year) under its own date-of-birth label is covered. */
+    public static final String PARTIAL_DATE_OF_BIRTH = "securedoc.detection.partial-date-of-birth.enabled";
+    public static final String PARTIAL_DATE_OF_BIRTH_DEFAULT = "false";
+    public static final String PARTIAL_DATE_OF_BIRTH_VALUE =
+            "${" + PARTIAL_DATE_OF_BIRTH + ":" + PARTIAL_DATE_OF_BIRTH_DEFAULT + "}";
 
     /** Task 0313 (a): a business's own number beats the SSN shape. */
     public static final String OTHER_LABEL_BEATS_SHAPE = "securedoc.detection.other-label-beats-shape.enabled";

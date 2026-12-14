@@ -451,6 +451,15 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return this;
     }
 
+    /**
+     * Task 0378 ({@code securedoc.detection.partial-date-of-birth.enabled}, default off): a partial date under its own
+     * date-of-birth label is covered ({@code OwnLabelRule.partialDateUnderItsLabel}).
+     */
+    public SensitiveDataDetectionService withPartialDateOfBirth(boolean on) {
+        com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.partialDateOfBirth(on);
+        return this;
+    }
+
     @Override
     public void prepareBatch(DetectSensitiveDataCommand command) {
         if (context == null) return;
@@ -1722,10 +1731,57 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                     Confidence.of(signal.confidence()),
                     new DetectorSource("ocr-sensitive-field-guard", "1.4.0;unresolved-field"),
                     FindingOrigin.of(DetectionPath.TEXT, List.of()));
-            finding.applyPlacement(placed.placement());
+            finding.applyPlacement(unreadableDateOfBirthCovered(unreadableDateOfBirth, signal.entityType(), placed));
+            // C's review (22:24): logged only where 0377 changed the placement, whatever ofUnsureField gives later.
+            if (finding.placement().reason() == null && placed.placement().reason() != null) {
+                log.info("OCR_FIELD_COVERED type={} page={} reason={}", signal.entityType(), signal.pageNumber(),
+                        com.securedoc.platform.domain.finding.FindingPlacement.UNREADABLE_AFTER_LABEL);
+            }
             findings.add(finding);
         }
         return findings;
+    }
+
+    /**
+     * Task 0377 ({@code securedoc.detection.unreadable-date-of-birth.enabled}, default off; spec DOB-ADR-003; PoC
+     * {@code queue/docs/0377-poc}): a date of birth under its clear label that OCR could not read, boxed at the value's own
+     * words or at the ink of the field ({@code UNREADABLE_AFTER_LABEL}), is covered at that box without a person. The
+     * guessed field area ({@code LABEL_WITHOUT_VALUE}) and a field with no place stay with a person; other kinds as before.
+     */
+    static com.securedoc.platform.domain.finding.FindingPlacement unreadableDateOfBirthCovered(
+            boolean on, EntityType type, FindingPlacements.Placed placed) {
+        com.securedoc.platform.domain.finding.FindingPlacement p = placed.placement();
+        if (!on || type != EntityType.DATE_OF_BIRTH || !placed.location().hasBoundingBox()
+                || !com.securedoc.platform.domain.finding.FindingPlacement.UNREADABLE_AFTER_LABEL.equals(p.reason())) {
+            return p;
+        }
+        return com.securedoc.platform.domain.finding.FindingPlacement.automatic(p.reader(), p.method(), p.how());
+    }
+
+    /** Task 0377: see {@link #unreadableDateOfBirthCovered}. */
+    private boolean unreadableDateOfBirth;
+
+    public SensitiveDataDetectionService withUnreadableDateOfBirth(boolean on) {
+        this.unreadableDateOfBirth = on;
+        return this;
+    }
+
+    /**
+     * Task 0394 ({@code securedoc.detection.cover-margin-trim.enabled}, default off): a cover's glyph margin stops at a
+     * word of another row ({@link FindingLocationMapper#marginCut}).
+     */
+    public SensitiveDataDetectionService withCoverMarginTrim(boolean on) {
+        FindingLocationMapper.coverMarginTrim(on);
+        return this;
+    }
+
+    /**
+     * Task 0396 ({@code securedoc.detection.near-miss-prose.enabled}, default off): a misread label in running text above
+     * a value is no label of it ({@code OwnLabelRule.nearMissProse}).
+     */
+    public SensitiveDataDetectionService withNearMissProse(boolean on) {
+        com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.nearMissProse(on);
+        return this;
     }
 
     /** {@code droppedByRule}: task 0163, AI values the own-label rule dropped (neither own label nor valid shape). */

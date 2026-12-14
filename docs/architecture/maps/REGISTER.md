@@ -3449,3 +3449,45 @@ Every suspect id from the maps and every review id is either in an entry above o
 - Cause: the card shape needs a passing check digit; under its own label a failing one is SHAPE_NOT_VALID (a person), and the rules' reader skipped a failing run with no known issuer.
 - Fix: behind `securedoc.detection.labelled-card-fails-luhn.enabled`, such a run of 13-19 digits under its own card label is covered as read (`OwnLabelRule.cardUnderItsLabel`), and the reader reads it when a card label is on the page.
 - Proof: report 0382 (`Task0382CardUnderItsLabelTest`, `Task0382LabelledCardFailsLuhnTest`).
+### LV-329
+
+**A partial date of birth under its own label ("Date of birth: May 1985", "XX/XX/1985", a year) was not read, or went to a person (spec DOB-ADR-002)**
+
+- Severity: low today (0 cases on ts1w, fs1w and v6*; dob1 holds 3). Status: FIXED behind a switch (0378), off; not for a round before Wednesday (design chat 21:25). Area: 01 detection (own-label rule, the rules' reader).
+- Sources: A's PoC `queue/docs/0378-poc/result.md`, the design chat 13 Dec 20:40, 21:43 (pkg/DOB-1).
+- Cause: the date-of-birth shape needs a whole calendar date; the reader proposes whole dates only.
+- Fix: behind `securedoc.detection.partial-date-of-birth.enabled`, a partial date under its own date-of-birth label is covered as read (`OwnLabelRule.partialDateUnderItsLabel`), and the reader proposes such runs.
+- Proof: report 0378 (`Task0378PartialDateOfBirthTest`).
+
+### LV-330
+
+**A date of birth under a clear label that OCR could not read, boxed at its own words or ink, always went to a person (spec DOB-ADR-003)**
+
+- Severity: low (Review cost, never a leak: the item is boxed and held). Status: FIXED behind a switch (0377), off; not for a round before Wednesday (design chat 21:25). Area: 01 detection (the OCR field guard).
+- Sources: A's PoC `queue/docs/0377-poc/result.md` (2 of 2 measured boxes hold the true value whole, 0 touch a must-not), the design chat 13 Dec 21:43 (pkg/DOB-1).
+- Cause: every field-guard item is placed for a person, whatever its place proves.
+- Fix: behind `securedoc.detection.unreadable-date-of-birth.enabled`, a date-of-birth item placed by `UNREADABLE_AFTER_LABEL` is covered at that box (`SensitiveDataDetectionService.unreadableDateOfBirthCovered`).
+- Proof: report 0377 (`Task0377UnreadableDateOfBirthTest`).
+
+### LV-334
+
+**A cover's glyph margin reaching over a tenth of the value on the next row (ts1w-39 Oregon licence: the date of birth's cover over the document discriminator, 3 of 4 b1 scorecards)**
+
+- Severity: medium (wrong cover; no leak). Status: FIXED behind a switch (0394, `cover-margin-trim`, off; pkg/DOB-1). Area: 01 detection (finding boxes).
+- Sources: A's 0393 PoC (`queue/docs/0393-poc/result.md`, the Oregon DD's path); B 22:54 (the scorer's line is a tenth of the area, on purpose); design chat 22:57 (add to pkg/DOB-1, own switch).
+- Cause and fix: OCR's word boxes were taller than the card's row pitch, and the cover adds a 0.002 margin all round; the margin's top and bottom now stop at a word of another row across the value's width, never inside the value's own words.
+- Proof: report 0394 (`Task0394CoverMarginTrimTest` 3); replay `queue/docs/0394-poc` (94 of 890 covers trimmed, 0 true values less covered).
+
+
+### LV-336
+
+**A signing date covered as a date of birth under a control notice's sentence "no Social Security number, date of birth or bank information appears on this page" (ts1w rescission notices, 4 of the 6 signing-date wrong covers in round 18's overnight 60)**
+
+- Severity: medium (wrong cover as proposed; no leak). Status: 3 of 4 reached by the existing `date-of-birth-place` switch (0325 (a), on in the candidate profile as 0363); the 4th FIXED behind a switch (0396, `near-miss-prose`, off; pkg/DOB-1). Area: 01 detection (own-label rule).
+- Sources: B's overnight 60 (030002, 00:17); design chat 00:42 (2); A's replays (python reading, AI off).
+- Cause and fix:
+  - The rule took the sentence's "date of birth" as a column header (COLUMN_HEADER) over the purchaser's signing date. 0325 (a) already drops a label inside running text.
+  - On a scan, OCR read it "datc of birth". That is a near miss (0229), so the date went to a person, and as proposed it was covered.
+  - With the switch on, a near-miss or one-letter-off label in running text in the row above is no label of a value that another label claims (here the date's own "Date" caption). A value with no other label keeps its person.
+  - date-role (0313 (b)) changes none of the 4.
+- Proof: report 0396 (`Task0396NearMissProseTest` 5, 2 red checks); replay of the 4 notices, signing dates no longer covered; 14 documents with true dates of birth, decisions identical off and on.

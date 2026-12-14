@@ -115,7 +115,7 @@ public final class OwnLabelRule {
         String text = place.isBox() ? joined(value) : page.text().substring(place.start(), place.end());
         if (notThisKind(kind, text)) return Outcome.drop(DropReason.NOT_THIS_KIND);
         Evidence evidence = evidence(kind, shapeOf(kind, text, today), page, place, READ_WORDS_UNSURE);
-        return nearMiss(kind, page, place, evidence, oneDigitOff(kind, text, page, decide(kind, evidence)));
+        return nearMiss(kind, page, place, evidence, oneDigitOff(kind, text, page, decide(kind, evidence), today));
     }
 
     /**
@@ -139,14 +139,14 @@ public final class OwnLabelRule {
         // keep 0236's narrower rule (a strong shape only); another kind's label on the value's own row keeps the outcome.
         if (!outcome.covers() && !evidence.hasOwnLabel() && kind != EntityType.SSN && kind != EntityType.ITIN
                 && (evidence.shape() == ValueShape.VALID || evidence.shape() == ValueShape.STRONG)) {
-            String label = ownLabelOneLetterOff(kind, page, place);
+            String label = ownLabelOneLetterOff(kind, page, place, nearMissProse && evidence.hasOtherLabel());
             if (label != null && !otherLabelOnOwnRow(evidence, label)) return Outcome.cover(label);
         }
         if (!outcome.dropped() || evidence.hasOwnLabel()
                 || (evidence.shape() != ValueShape.VALID && evidence.shape() != ValueShape.STRONG)) {
             return outcome;
         }
-        String words = nearMissOwnLabel(kind, page, place);
+        String words = nearMissOwnLabel(kind, page, place, nearMissProse && evidence.hasOtherLabel());
         return words == null ? outcome : Outcome.person(ReasonCode.LABEL_NOT_RECOGNISED, words);
     }
 
@@ -171,6 +171,11 @@ public final class OwnLabelRule {
      * rule's own business and is not taken here; nor are words that are exactly another kind's label.
      */
     static String ownLabelOneLetterOff(EntityType kind, PageWords page, ValuePlace place) {
+        return ownLabelOneLetterOff(kind, page, place, false);
+    }
+
+    /** As above; {@code skipProse} (task 0396): words in running text in the row above are no label. */
+    static String ownLabelOneLetterOff(EntityType kind, PageWords page, ValuePlace place, boolean skipProse) {
         List<List<String>> phrases = KindLabels.OWN.get(kind);
         List<PageWord> value = page.wordsAt(place);
         if (phrases == null || value.isEmpty()) return null;
@@ -209,6 +214,7 @@ public final class OwnLabelRule {
         double skew = page.boxesKnown() ? first.height() * 0.5 : 0;
         List<PageWord> cell = cellOver(page, row, x0 - skew, x1 + skew);
         found = oneLetterOff(cell, targets, exact, true);
+        if (found != null && skipProse && inRunningText(page, row, foundWords(cell, found))) return null;
         return found != null && !otherKindsLabel(kind, cell) ? found : null;
     }
 
@@ -325,6 +331,11 @@ public final class OwnLabelRule {
      * fewer must match exactly, and a phrase of one word needs six letters or more ("dob" and "ssn" are never guessed).
      */
     public static String nearMissOwnLabel(EntityType kind, PageWords page, ValuePlace place) {
+        return nearMissOwnLabel(kind, page, place, false);
+    }
+
+    /** As above; {@code skipProse} (task 0396): words in running text in the row above are no label. */
+    static String nearMissOwnLabel(EntityType kind, PageWords page, ValuePlace place, boolean skipProse) {
         List<List<String>> phrases = kind == null ? null : KindLabels.OWN.get(kind);
         List<PageWord> value = page.wordsAt(place);
         if (phrases == null || value.isEmpty()) return null;
@@ -349,7 +360,37 @@ public final class OwnLabelRule {
         double x0 = value.stream().mapToDouble(PageWord::left).min().orElse(first.left());
         double x1 = value.stream().mapToDouble(PageWord::right).max().orElse(first.right());
         double skew = page.boxesKnown() ? first.height() * 0.5 : 0;
-        return nearMissIn(phrases, cellOver(page, row, x0 - skew, x1 + skew), false);
+        List<PageWord> cell = cellOver(page, row, x0 - skew, x1 + skew);
+        String near = nearMissIn(phrases, cell, false);
+        return near != null && skipProse && inRunningText(page, row, foundWords(cell, near)) ? null : near;
+    }
+
+    /**
+     * Task 0396 ({@code securedoc.detection.near-miss-prose.enabled}, default off): a near miss or one-letter-off label in
+     * the row above that stands in running text ("... no Social Security number, datc of birth or bank information ...")
+     * labels no value below it, as 0325 (a) has it for an exact label further up. Only for a value that another label
+     * claims (the signing date's own "Date" caption): a value with no label at all keeps its person ("please write your
+     * date of birth below").
+     */
+    private static volatile boolean nearMissProse;
+
+    /** Task 0396: switches the rule (the detection service's wiring at start; tests set and reset it). */
+    public static void nearMissProse(boolean on) {
+        nearMissProse = on;
+    }
+
+    /** Task 0396: the consecutive words of {@code words} whose texts, joined by spaces, read {@code found}; else none. */
+    static List<PageWord> foundWords(List<PageWord> words, String found) {
+        for (int s = 0; s < words.size(); s++) {
+            StringBuilder joined = new StringBuilder();
+            for (int e = s; e < words.size(); e++) {
+                if (e > s) joined.append(' ');
+                joined.append(words.get(e).text());
+                if (joined.toString().equals(found)) return words.subList(s, e + 1);
+                if (joined.length() >= found.length()) break;
+            }
+        }
+        return List.of();
     }
 
     /** Task 0229 (a): a phrase near-missed by consecutive words of {@code words} (only its last words when {@code atEnd}). */
@@ -543,8 +584,9 @@ public final class OwnLabelRule {
      * 9 (an ITIN); a rule-out or another kind's label never reaches here (no own label). Only on a page read with word
      * places (the box as read): a vision model's own words alone never settle it (0184: a person).
      */
-    static Outcome oneDigitOff(EntityType kind, String text, PageWords page, Outcome outcome) {
+    static Outcome oneDigitOff(EntityType kind, String text, PageWords page, Outcome outcome, LocalDate today) {
         if (kind == EntityType.CREDIT_CARD_NUMBER) return cardUnderItsLabel(kind, text, page, outcome);
+        if (kind == EntityType.DATE_OF_BIRTH) return partialDateUnderItsLabel(kind, text, page, outcome, today);
         if (kind != EntityType.SSN || outcome.reason() != ReasonCode.SHAPE_NOT_VALID || !page.boxesKnown()) return outcome;
         return ssnOneDigitOff(text) ? Outcome.cover(outcome.labelWords()) : outcome;
     }
@@ -580,6 +622,47 @@ public final class OwnLabelRule {
         return labelledCardFailsLuhn;
     }
 
+    /**
+     * Task 0378 ({@code securedoc.detection.partial-date-of-birth.enabled}, default off; spec DOB-ADR-002): under its own
+     * date-of-birth label, a partial date ("May 1985", "05/1985", "XX/XX/1985", a year alone) is covered at its place as
+     * read, not sent to a person for its shape. As for the SSN above, only on a page read with word places. The year
+     * must be within the last 120 years.
+     */
+    public static Outcome partialDateUnderItsLabel(EntityType kind, String text, PageWords page, Outcome outcome,
+                                                   LocalDate today) {
+        if (!partialDateOfBirth || kind != EntityType.DATE_OF_BIRTH
+                || outcome.reason() != ReasonCode.SHAPE_NOT_VALID || !page.boxesKnown() || text == null) {
+            return outcome;
+        }
+        return partialDate(clean(text), today) ? Outcome.cover(outcome.labelWords()) : outcome;
+    }
+
+    /** Task 0378: the shapes of a partial date. Group "y" is the year. */
+    public static final Pattern PARTIAL_DATE = Pattern.compile("(?i)(?:"
+            + "(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?"
+            + "|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\.?,?\\s+"
+            + "|(?:0?[1-9]|1[0-2])[/.-]"
+            + "|[x*#]{1,2}[/.-][x*#]{1,2}[/.-]"
+            + ")?(?<y>(?:19|20)\\d{2})");
+
+    public static boolean partialDate(String t, LocalDate today) {
+        Matcher m = PARTIAL_DATE.matcher(t.strip());
+        if (!m.matches()) return false;
+        int year = Integer.parseInt(m.group("y"));
+        return year <= today.getYear() && year >= today.getYear() - 120;
+    }
+
+    /** Task 0378: set at start, tests set and reset it. */
+    private static volatile boolean partialDateOfBirth;
+
+    public static void partialDateOfBirth(boolean on) {
+        partialDateOfBirth = on;
+    }
+
+    public static boolean partialDateOfBirth() {
+        return partialDateOfBirth;
+    }
+
     public static boolean ssnOneDigitOff(String valueText) {
         if (valueText == null) return false;
         String t = clean(valueText);
@@ -607,7 +690,7 @@ public final class OwnLabelRule {
         String text = place.isBox() ? joined(value) : page.text().substring(place.start(), place.end());
         if (notThisKind(kind, text)) return Outcome.drop(DropReason.NOT_THIS_KIND);
         Evidence evidence = evidence(kind, shapeOf(kind, text, today), page, place, READ_WORDS_UNSURE);
-        Outcome outcome = nearMiss(kind, page, place, evidence, oneDigitOff(kind, text, page, decide(kind, evidence)));
+        Outcome outcome = nearMiss(kind, page, place, evidence, oneDigitOff(kind, text, page, decide(kind, evidence), today));
         if (!outcome.dropped() || evidence.shape() == ValueShape.MASKED || evidence.hasOtherLabel()) return outcome;
         if (evidence.shape() == ValueShape.VALID) {
             return Outcome.person(ReasonCode.LABEL_NOT_RECOGNISED, unknownLabelWords(page, value));
