@@ -27,7 +27,7 @@ Box 2's 18 detection switches are gone. Their behaviour is now always on, as it 
   - Application tests (`Task0387CvvFarLeftLabelTest`, `WrappedLabelStrayLetterTest`, `WrappedLabelUprightOnlyTest`): off==on comparisons became the outcomes (DROP/OTHER_LABEL, COVER "Bank routing", DROP/NO_LABEL, a cover).
 - **Changed because a rule is now always on (C to look):**
   - `OwnLabelRuleEvaluateTest.twoLabels` uses "SSN / Ref" (still TWO_LABELS_CLAIM). New `onePhraseIsNamedByItsLastWord`: "SSN Ref" is OTHER_LABEL_CLAIMS, since the phrase head is always on outside the find step.
-  - `Task0177IdCardLabelsTest.aLabelAboveAnotherColumnDoesNotLabelTheValue` is now `aValueStartingItsLineTakesItsOwnLabelEndingTheLineAbove` and expects COVER "DOB": wrapped-label takes "DOB" ending the line above. Task 0177's test assumed wrapped-label off. The named baseline has it on, so this is today's behaviour, but it is a conflict with 0177's intent. **Flag for C.**
+  - `Task0177IdCardLabelsTest.aLabelAboveAnotherColumnDoesNotLabelTheValue` is now `aValueStartingItsLineTakesItsOwnLabelEndingTheLineAbove` and expects COVER "DOB": wrapped-label takes "DOB" ending the line above. Task 0177's test assumed wrapped-label off. The named baseline has it on, so this is today's behaviour, and 0177's intent (a label above another column does not label the value) is given up on purpose. C's look 12:20 accepted it; the test comment says plainly that the wrapped label has no column limit. A column limit would be a box-2 behaviour change with its own replay line: an open item for the design chat.
 
 ## Proof
 

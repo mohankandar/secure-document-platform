@@ -101,8 +101,10 @@ class Task0177IdCardLabelsTest {
 
     @Test
     void aValueStartingItsLineTakesItsOwnLabelEndingTheLineAbove() {
-        // The value starts its line and "DOB" ends the line right above it, to its right: a label that wrapped, so it
-        // labels the value (the wrapped label). A label above another column would not end the line above.
+        // "DOB" stands alone on the line above, in another column (far right), and the value starts the next line. The
+        // wrapped label has no column limit: a label ending the line above labels a value starting the next line, even
+        // from another column. So a label above another column does label the value here; the cost is a possible wrong
+        // cover of a date on an ID card, never a leak (ID pages go to a person).
         PageText card = card().row(0.180, "DOB", 0.700).row(0.196, "06/04/1974", VALUE).build();
         Outcome o = proposal(card, EntityType.DATE_OF_BIRTH, "06/04/1974");
         assertEquals(Outcome.Decision.COVER, o.decision());
