@@ -2261,10 +2261,15 @@ public final class OwnLabelRule {
     public static <T> T withCovers(List<Cover> covers, java.util.function.Supplier<T> read) {
         List<Cover> before = COVERS.get();
         COVERS.set(covers == null ? List.of() : List.copyOf(covers));
+        // Check 1 phase 1 (C's look 09:10, defence in depth): the final check is never the find step, even when called
+        // from inside one; the phase-1 label switches stay off for its body.
+        Boolean findStep = FIND_STEP.get();
+        FIND_STEP.remove();
         try {
             return read.get();
         } finally {
             if (before == null) COVERS.remove(); else COVERS.set(before);
+            if (findStep == null) FIND_STEP.remove(); else FIND_STEP.set(findStep);
             READING_PAGE.remove(); // C's look 06:20: a pooled thread keeps no stale page number
         }
     }

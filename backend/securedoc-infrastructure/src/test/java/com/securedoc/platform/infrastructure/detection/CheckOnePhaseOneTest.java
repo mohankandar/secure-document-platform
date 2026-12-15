@@ -48,6 +48,22 @@ class CheckOnePhaseOneTest {
         assertEquals(off, pages.stream().map(t -> found(t, ACCOUNT) + found(t, "SSN") + found(t, "DATE_OF_BIRTH")).toList());
     }
 
+    /** C's look 09:10: the final check's scope (withCovers) inside a find step still reads labels as today. */
+    @Test
+    void theFinalChecksScopeInsideAFindStepReadsAsToday() {
+        String text = "2047118273 Account Ref.";
+        String off = found(text, ACCOUNT);
+        OwnLabelRule.labelGrammar(true);
+        String nested = OwnLabelRule.inFindStep(() -> OwnLabelRule.withCovers(List.of(), () -> found(text, ACCOUNT)));
+        assertEquals(off, nested, "inside withCovers: today's reading");
+        // and the find step is back after it
+        String after = OwnLabelRule.inFindStep(() -> {
+            OwnLabelRule.withCovers(List.of(), () -> found(text, ACCOUNT));
+            return found(text, ACCOUNT);
+        });
+        assertEquals("", after, "the find step's grammar after the nested final check");
+    }
+
     // --- label grammar ------------------------------------------------------------------------------------------------
 
     /** B's phase 0, ts1w-57 -07: "Account Ref." after an invoice number made it a covered bank account. */

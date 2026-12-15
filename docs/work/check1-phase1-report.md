@@ -24,6 +24,7 @@ Three switches, all off by default. They act **only in the find step**: `OwnLabe
   - With it on, `label-hash-misread` keeps only its glued "NO" split.
   - Log `LABEL_MISREAD`.
 - Settings, start-up wiring and the operations log line carry the three switches (`TaskC3DetectionSettingsTest` 55 → 58).
+- **C's look 09:10, should taken:** `OwnLabelRule.withCovers` (the final check's scope) turns the find step off for its body and puts it back after, so the phase-1 switches never act in a final check even when one is called inside a find step. Test `theFinalChecksScopeInsideAFindStepReadsAsToday` (both scopes nested).
 - Map `01-detection/01-rules.md` has two entries. Line references in the maps are moved for the changed files; check-refs: 0 broken.
 - **Not built from the design** (stated): no `label-qualifier`, `label-alternative` or `label-of` pack keys. The build uses today's filler words, `onePhrase` (a slash or a word breaks a run) and whole pack phrases ("date of birth", "last four of ssn"), which already match as one unit. The replay shows no "/" or "of" label changed.
 
@@ -34,6 +35,7 @@ Three switches, all off by default. They act **only in the find step**: `OwnLabe
 | `mvn -Pdev-build -pl securedoc-api -am test -Dmaven.install.skip=true -Dtest=CheckOnePhaseOneTest,CheckOneLabelCausesTest,MisreadTableTest,TaskC3DetectionSettingsTest,Task0317LabelTablesTest,FinalCheckCoversTest` | all pass: CheckOnePhaseOneTest 14, MisreadTableTest 3, CheckOneLabelCausesTest 31, TaskC3 2, Task0317 1, FinalCheckCoversTest 1 |
 | `mvn -Pdev-build -pl securedoc-api -am test -Dmaven.install.skip=true` (full) | domain, application and infrastructure pass. API: 1,720 run, **1 failure**: `NoRedactedValueSavedTest.aComplianceReportOfTheseRecordsHoldsNoValue` ("compliance report PDF holds '7531'") |
 | `mvn -Pdev-build -pl securedoc-api test -Dtest=NoRedactedValueSavedTest -o` (twice, then once more without -q) | passes, 5/5 each time |
+| `mvn -Pdev-build -pl securedoc-api -am test -Dmaven.install.skip=true -Dsurefire.failIfNoSpecifiedTests=false -Dtest=CheckOnePhaseOneTest,CheckOneLabelCausesTest,MisreadTableTest,FinalCheckCoversTest,TaskC3DetectionSettingsTest` (after C's should) | all pass: CheckOnePhaseOneTest 15, CheckOneLabelCausesTest 31, MisreadTableTest 3, FinalCheckCoversTest 1, TaskC3 2 |
 | `python docs/architecture/maps/check-refs.py .` | 0 broken |
 
 - The API failure is the known chance case of that test: four digits turning up in a random id or a time inside the report text. It is unrelated to phase 1 (no compliance report code changed) and passed on every rerun. It is stated here rather than hidden.
