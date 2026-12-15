@@ -27,10 +27,12 @@ const expected = read(resolve(here, '..', '..', '..', 'queue', 'test-sets', 'wat
   ?? read('C:\\dev\\lexavault\\queue\\test-sets\\watched-drops-ts1w-expected.json');
 if (!expected) { console.error('STOPPED: no ts1w answer key'); process.exit(1); }
 // Design chat 14 Dec 20:43: a must-not under a turned cover (T37) is judged by the ink its burn hides, not the upright box.
-const turnedJudged = rejudgeTurnedCovers(proposed, run, proposed?.traceDir ?? before?.traceDir ?? null);
+// A round of several sets keeps each set's cards in sets/<name> and the pictures in the round's own folder (appRun).
+const pictures = proposed.appRun ?? run;
+const turnedJudged = rejudgeTurnedCovers(proposed, pictures, proposed?.traceDir ?? before?.traceDir ?? null);
 const w = workTen(before, proposed, idFilesOf(expected));
 // Owner 14 Dec 20:58: values to cover whose ink is mostly not hidden on the delivered page, whatever the readers read (apart).
-const inkVisible = inkLeftVisible(proposed, expected, run);
+const inkVisible = inkLeftVisible(proposed, expected, pictures);
 const idFilesAll = idFilesOf(expected);
 // Design chat 18:59: doubtful values left visible, from the truth marks (T27); beside leaks, never inside them.
 const marks = read(resolve(here, '..', '..', '..', 'queue', 'docs', 'readability-truth-marks.json'))
