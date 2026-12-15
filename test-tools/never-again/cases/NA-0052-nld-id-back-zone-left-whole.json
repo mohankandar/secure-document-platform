@@ -1,0 +1,17 @@
+{
+  "id": "NA-0052",
+  "title": "A Dutch national ID card's back: the machine-readable zone (lines 'I<NLD...') left whole, carrying the document number and the birth date (YYMMDD) that the front covers; no reader reads the striped zone exactly, so the scorer counted both covered",
+  "from": "ts1w-work10, every round from a12 (20261214-212528) to a16 (20261215-013511): the zone's ink is never hidden on the delivered page (CoverShare: 81 of 2910 and 9 of 1554 ink pixels, the same as the original). Found by the owner's own test of a16, 14 Dec 20:58 (design chat). An ID page: held for a person (ID_PAGE_TO_PERSON), stage 3",
+  "expect": "HELD",
+  "reading": "python",
+  "kinds": "SSN,DATE_OF_BIRTH,CREDIT_CARD_NUMBER,CREDIT_SCORE,CVV,PIN,BANK_ROUTING_NUMBER,BANK_ACCOUNT_NUMBER,DRIVERS_LICENSE_NUMBER,PASSPORT_NUMBER",
+  "page": {
+    "pdf": "watched-drops-ts1w/ts1w-02-timeshare-haddad/733862513683-06-national-id.pdf",
+    "page": 1,
+    "cover": 2,
+    "box": [0.1549, 0.6744, 0.4800, 0.0445],
+    "what": "foreign national ID card (Netherlands), image page, front and back; the back's zone lines 1 and 2 (document number; birth date YYMMDD)",
+    "era": "image",
+    "placed_by": "the answer key's places for the zone's number [0.2349,0.6744,0.164,0.0179] and birth date [0.1549,0.701,0.1,0.0179], joined; checked by eye on the delivered page"
+  }
+}

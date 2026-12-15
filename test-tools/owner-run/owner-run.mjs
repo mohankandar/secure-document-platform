@@ -56,7 +56,7 @@ import { finalCheckVisionOf, resultBlock, resultBlockLines } from './result-bloc
 import { askedLine, askedMarkdown, askedOnPage, foundButAsked, truthOf } from './found-but-asked.mjs';
 import { quickCheck } from './quick.mjs';
 import { contractFor } from './originals.mjs';
-import { mustNotState, placeOfOccurrence, readableFolded } from './must-not.mjs';
+import { mustNotKeyPlaces, mustNotState, placeOfOccurrenceWithKey, readableFolded } from './must-not.mjs';
 import { findingsKey, reusableResult } from './reuse-score.mjs';
 import { UNREAD_ACCEPTED, valueState } from './unread-accepted.mjs';
 import { ocrAhead, pagesToRead, wordsAhead, serialQueue, stepClock, stepLine } from './fast-score.mjs';
@@ -64,6 +64,7 @@ import { batchSets, inSet } from './set-batches.mjs';
 import { groupSets, linesOfCases, setsDisagree } from './combined-round.mjs';
 import { heldBackRefusal } from './held-back.mjs';
 import { ScorerCache, keyOf } from './scorer-cache.mjs';
+import { visionStore } from './vision-store.mjs';
 import { clearTraces, folderSize, makeRoomForRun, megabytes, traceRoot, writeIndex } from './trace-folder.mjs';
 import { keyAndScore, keyCheck, waitQuiet } from './trace/trace-run.mjs';
 import { MAY_DIFFER, compareReads, diffScores, proofMarkdown } from './scorer-proof.mjs';
@@ -358,7 +359,10 @@ function v6Expected() {
       kinds.add(entry.kind);
       list.push(entry);
     }
-    for (const [label, value, page] of d.must_not) mustNot.push({ file: d.file, page, what: label, value });
+    // B 14 Dec (NOW B4): with the answer key's place, for a value OCR places nowhere (must-not.mjs).
+    const keyPlaces = mustNotKeyPlaces(d);
+    d.must_not.forEach(([label, value, page], i) =>
+      mustNot.push({ file: d.file, page, what: label, value, ...(keyPlaces[i] ? { keyBox: keyPlaces[i] } : {}) }));
     // Task 0166 (v7x): kinds and places only, never values, for the measures.
     for (const [label, , page, reason] of d.person ?? []) person.push({ file: d.file, page, kind: V6_KINDS[label], reason });
     for (const page of d.page_checks ?? []) pageChecks.push({ file: d.file, page });
@@ -439,7 +443,15 @@ function readNewWay(on, share = null, fast = false) {
   visionQueue = serialQueue();
   readingWay.cache = useCache ? scorerCache() : null;
   readingWay.shareVision = share;
+  readingWay.visionStore = fast ? keptVision() : null;
 }
+/**
+ * Owner 14 Dec 15:52 (B3 option A): the fast way keeps the vision model's answers across runs, by the picture's bytes,
+ * the model, its address, the prompt and the settings (vision-store.mjs). --fresh-vision asks every page again and keeps
+ * the new answers: the weekly fresh read. Test scorer only; the product never reads this store.
+ */
+let visionStoreInstance = null;
+const keptVision = () => (visionStoreInstance ??= visionStore(join(workRoot, 'vision-cache'), { fresh: args.includes('--fresh-vision') }));
 
 /**
  * Task 0225: the scorer's own vision model (--scorer-vision-model; default the round's vision model), so a round that
@@ -894,6 +906,7 @@ async function score(run, drops, label, previous) {
   if (SET.format === 'v6') scored.v6 = v6Totals(scored, cases, contracts, unreadable ?? []);
   scored.timing = timing(run, cases);
   scored.scoringVisionRetries = pageVision.retries();
+  if (visionStoreInstance) scored.scoringVisionStore = { ...visionStoreInstance.stats(), weeklyFresh: args.includes('--fresh-vision') };
   const stepTimes = steps.summary(performance.now() - started);
   writeFileSync(join(run, `score-${label}${setNames.length > 1 ? `-${setName}` : ''}${readRoot === 'read' ? '' : '.new-way'}.steps.json`),
     JSON.stringify({ way: scorerWay, ...stepTimes }, null, 2));
@@ -981,16 +994,24 @@ async function scoreV6Page(v6, expected, mustNot, file, page, before, methods, i
     // the original page is judged by that place: wrongly covered when a delivered cover (a redacted finding's box) lies
     // over at least COVER_SHARE of it, whatever a reader makes of the delivered copy; else kept. A stamp across a phone
     // (OCR reads "(663)" on both copies, vision skips it) no longer counts as covered, and a covered value counts as
-    // covered however OCR reads around it. A value OCR places nowhere on the original keeps the reading test.
-    const place = placeOfOccurrence(ocrWords(before.image), m.value, k);
+    // covered however OCR reads around it. A value OCR places nowhere on the original keeps the reading test, unless the
+    // answer key has its place (B 14 Dec, NOW B4): then it is judged at that place (must-not.mjs).
+    const place = placeOfOccurrenceWithKey(ocrWords(before.image), m.value, k, m.keyBox ?? null);
     const unplaced = place ? null : placed(findings, file, page.page, null, m.value, before.image);
+    const keyPlace = place ? null : m.keyBox ?? null;
     const state = mustNotState({ there, still, place,
       coveredThere: place != null && coveredAt(findings, { file, page: page.page, box: place }, COVER_SHARE),
-      finding: unplaced?.finding ?? null });
+      finding: unplaced?.finding ?? null,
+      keyPlace, coveredAtKey: keyPlace != null && coveredAt(findings, { file, page: page.page, box: keyPlace }, COVER_SHARE) });
+    const judgedAtKey = keyPlace != null && !still && !(there && unplaced?.finding);
     // Task 0183: the finding that covered it (detector, reason), for the benchmark report.
-    v6.mustNot.push({ what: m.what, page: page.page, state, byPlace: place != null,
-      ...(state === 'wrongly covered' ? (place
-        ? { placed: true, finding: attribute(findings, { file, page: page.page, kind: null, box: place }) }
+    v6.mustNot.push({ what: m.what, page: page.page, state, byPlace: place != null, ...(judgedAtKey ? { byKeyPlace: true } : {}),
+      ...(state === 'wrongly covered' && judgedAtKey
+        ? { placed: true, box: keyPlace, finding: attribute(findings, { file, page: page.page, kind: null, box: keyPlace }) }
+        : {}),
+      ...(state === 'wrongly covered' && !judgedAtKey ? (place
+        // B 14 Dec (design chat 12:10): the place too (a box, never a value), so work10-report can name the cover's step.
+        ? { placed: true, box: place, finding: attribute(findings, { file, page: page.page, kind: null, box: place }) }
         : unplaced) : {}) });
   }
 }
@@ -1177,7 +1198,8 @@ function markdown(s, before) {
     const m = s.timing;
     lines.push('', '## Time per stage (task 0153: measured, not fixed)', '',
       `First job queued to last job done: ${m.roundSeconds} s. Vision pages read: ${m.visionPages}; per page ${m.visionAverage.toFixed(1)} s on average, median ${m.visionMedian.toFixed(1)} s, 90 % within ${m.visionP90.toFixed(1)} s, slowest ${m.visionMax.toFixed(1)} s.`
-        + (s.scoringVisionRetries ? ` The scorer read ${s.scoringVisionRetries} page(s) again after a server error (HTTP 5xx).` : ''), '',
+        + (s.scoringVisionRetries ? ` The scorer read ${s.scoringVisionRetries} page(s) again after a server error (HTTP 5xx).` : '')
+        + (s.scoringVisionStore ? ` Scorer vision answers: ${s.scoringVisionStore.reused} kept from earlier runs, ${s.scoringVisionStore.fresh} read fresh${s.scoringVisionStore.weeklyFresh ? ' (weekly fresh read)' : ''}.` : ''), '',
       '| Stage | Jobs done | Queued to done (s, all jobs) | Working (s, from the log) | Waiting (s) | First queued to last done (s) |', '|---|---|---|---|---|---|',
       ...m.stages.map((x) => `| ${x.stage} | ${x.jobs} | ${x.queuedToDone} | ${x.working ?? '-'} | ${x.waiting ?? '-'} | ${x.span} |`));
   }
@@ -1684,7 +1706,7 @@ async function combinedRound() {
     }
     say(`Intake: ${drops.map((d) => `${d.name} ${d.packageId ? 'taken' : d.where === '_problem' ? 'refused' : 'waiting'}`).join(', ')}`);
     await waitForCases(run, drops);
-    const card = (b, extra) => ({ round: `${roundId}-${b.name}`, run: join(run, 'sets', b.name), appRun: run, combined: setNames,
+    const card = (b, extra) => ({ round: `${roundId}-${b.name}`, run: join(run, 'sets', b.name), appRun: run, combined: setNames, ...traceSizeOf(run),
       part: false, ...context(), ...versions, ...extra });
     say('Scoring (text layer, OCR, and the vision model for image pages)...');
     for (const b of bySet) {

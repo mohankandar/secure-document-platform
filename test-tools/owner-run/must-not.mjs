@@ -52,13 +52,38 @@ export function placeOfOccurrence(words, value, k) {
 }
 
 /**
+ * B 15 Dec (design chat 00:17 (2)): the place of the k-th must-not value, as {@link placeOfOccurrence}, except that a place
+ * found only by a near match (one character off, review-cost.mjs placeNear) that misses the answer key's place for the
+ * value is another value on the page (OCR skipped the real one; a birth date one dropped digit from the expiry date):
+ * then null, so the value is judged at the key's place. A place whose words hold the value exactly is always kept.
+ */
+export function placeOfOccurrenceWithKey(words, value, k, keyBox) {
+  const place = placeOfOccurrence(words, value, k);
+  if (!place || !keyBox || overlaps(place, keyBox)) return place;
+  const text = (words ?? []).filter((w) => overlaps(w.box, place)).map((w) => w.text).join(' ');
+  const exact = condense(text).includes(condense(value)) || foldLookAlikes(text).includes(foldLookAlikes(value));
+  return exact ? place : null;
+}
+
+/**
  * The state of one must-not value. {@code there}/{@code still}: read on the original / delivered page; {@code place}: its
  * place on the original (null: none); {@code coveredThere}: a delivered cover lies over that place; {@code finding}: the
- * finding at its place (only asked when it has none).
+ * finding at its place (only asked when it has none); {@code keyPlace}/{@code coveredAtKey}: the answer key's place and
+ * whether a delivered cover lies over it (used only when OCR places it nowhere).
  */
-export function mustNotState({ there, still, place, coveredThere, finding }) {
+export function mustNotState({ there, still, place, coveredThere, finding, keyPlace = null, coveredAtKey = false }) {
   if (place) return coveredThere ? 'wrongly covered' : 'kept';
   if (still) return 'kept';
+  if (there && finding) return 'wrongly covered';
+  // B 14 Dec (NOW B4, the "not scored" items): a value OCR places nowhere on a scanned page (dot matrix, fax, skew) is
+  // judged at the answer key's place for it (the generator's clean page), as a placed value is; without one, as before.
+  if (keyPlace) return coveredAtKey ? 'wrongly covered' : 'kept';
   if (!there) return 'unknown';
-  return finding ? 'wrongly covered' : 'reading differs';
+  return 'reading differs';
+}
+
+/** The answer key's place ([x0, y0, w, h], parts of the page) of each of a document's must-not values, or null. */
+export function mustNotKeyPlaces(d) {
+  return (d.must_not ?? []).map((_, i) =>
+    (d.places ?? []).find((p) => p.list === 'must_not' && p.i === i)?.value_box ?? null);
 }

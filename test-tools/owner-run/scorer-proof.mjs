@@ -8,7 +8,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
 /** Fields that are allowed to differ: when the pass ran, and how often the AI server had to be asked again. */
-export const MAY_DIFFER = ['at', 'scoringVisionRetries'];
+export const MAY_DIFFER = ['at', 'scoringVisionRetries', 'scoringVisionStore'];
 
 /** Every path where two scored passes differ ("files[3].leaks[0].by"), ignoring `ignore` keys at any depth. */
 export function diffScores(a, b, ignore = MAY_DIFFER, path = '') {

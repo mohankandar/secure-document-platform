@@ -24,6 +24,19 @@ export function batchSets(baseName, base, batchFile) {
     if (sets[name]) throw new Error(`working set ${name} has a batch's name`);
     sets[name] = { ...sets[batch], workingOf: batch };
   }
+  // NOW B5 (design chat 14 Dec 12:36): a held-out set, 10 contracts picked like a working set's batch but from the other
+  // batches, kept untouched: never run while tuning, never tuned on. It is held back (held-back.mjs): owner-run refuses
+  // it without --held-back; with it, it may run beside the earlier sets (design chat 14 Dec 22:50); its scorecard shows the scores only.
+  for (const [name, { of, only }] of Object.entries(batchFile.held_out ?? {})) {
+    if (sets[name]) throw new Error(`held-out set ${name}: the name is taken`);
+    const working = sets[of];
+    if (!working?.workingOf) throw new Error(`held-out set ${name} names ${of}, which is not a working set`);
+    for (const f of only) {
+      if (working.only.includes(f)) throw new Error(`held-out set ${name}: ${f} is in ${of}`);
+      if (!seen.has(f)) throw new Error(`held-out set ${name}: ${f} is in no batch`);
+    }
+    sets[name] = { ...limited(only), heldBack: true, heldOutOf: of };
+  }
   return sets;
 }
 

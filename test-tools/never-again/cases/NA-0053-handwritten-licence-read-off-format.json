@@ -1,0 +1,22 @@
+{
+  "id": "NA-0053",
+  "title": "a handwritten owner profile's driver's licence number under its own label ('Operator License No.'), read one character off its state's format (a letter read as a digit), so no rule took it for a licence and the final check held nothing",
+  "from": "ts1w-work10c leak, Lambda rounds 20261215-082918 and 20261215-090530 (a18 code 5e7f48bd; both runs read the row the same). The 14 Dec 60-set rounds 20261214-030002 and 20261214-081544 held it (final check, CHARACTERS_UNSURE). Cause A 04:17; fix licence-any-format (design chat 04:27)",
+  "expect": "HELD",
+  "reading": "python",
+  "kinds": "SSN,DATE_OF_BIRTH,CREDIT_CARD_NUMBER,CREDIT_SCORE,CVV,PIN,BANK_ROUTING_NUMBER,BANK_ACCOUNT_NUMBER,DRIVERS_LICENSE_NUMBER,PASSPORT_NUMBER",
+  "page": {
+    "pdf": "watched-drops-ts1w/ts1w-29-timeshare-rasmussen/731246402094-10-handwritten-profile.pdf",
+    "page": 1,
+    "cover": 2,
+    "box": [
+      0.3028,
+      0.2812,
+      0.1528,
+      0.0214
+    ],
+    "what": "scanned handwritten owner profile, block capitals, licence number beside 'Operator License No.'",
+    "era": "image",
+    "placed_by": "key"
+  }
+}

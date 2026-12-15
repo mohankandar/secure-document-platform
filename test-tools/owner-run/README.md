@@ -64,6 +64,8 @@ Every scorecard ends with the owner's standard block per set: leaks, wrong cover
 
 On the laptop a round runs on the working 10 (`--set ts1w-work10`, the same 10 contracts as `ts1w-b1`), never on a 60. A 60 runs only on Lambda, and only when the owner provides it. The rule is written here before any run. It is not tuned afterwards.
 
+The second working 10 (`ts1w-work10b`, design chat 14 Dec, NOW B5) is held back: 10 other contracts with the same eras, modes and foreign IDs as `ts1w-b1`, and the nearest page types (`held_out` in `sets/ts1w-batches.json`). Nobody runs it while tuning or tunes on it. owner-run refuses it without `--held-back` (for the owner's word only), runs it alone, and shows its scores only.
+
 - **ID pages:** a page whose key type (in `watched-drops-ts1w-expected.json`) is a US driver license copy, a foreign driving licence, a passport data page or a national ID card. These pages go to Review. They are not counted. An ID number typed on any other page (a licence number on a credit application) is counted.
 - **The four numbers:**
   - non-ID leaks as proposed;
@@ -71,9 +73,13 @@ On the laptop a round runs on the working 10 (`--set ts1w-work10`, the same 10 c
   - contracts in system review for a non-ID reason (a person item on a non-ID page, or a held case-field check);
   - ID pages to review.
 - **The goal** is 0, 0, 0 on the first three.
-- **A stopped contract** is IT's. It is listed apart and never counted as Review.
-- **The "ID and payment verification" page** has ID pictures inside the page. It counts as non-ID until the design chat says otherwise.
+- **A stopped contract** is IT's: it stopped before review, or after every proposal was accepted (the check of the redacted copy, LV-RED-005). It is listed apart and never counted as Review. Its files are not delivered as proposed, so their values and must-nots are not scored. The block says how many contracts and items were not scored, because the three numbers can only be low there.
+- **A must-not value OCR places nowhere** on the original page (dot matrix, fax, skew) used to be "unknown" or "reading differs" and was not scored. Since 14 Dec (NOW B4) it is judged at the answer key's place for it (`places`, taken from the generator's clean page): wrongly covered when a delivered cover lies over at least a tenth of that place, else kept. The score marks it `byKeyPlace`. A value OCR does place is still judged at OCR's place. Picture pages have no key places yet, so a must-not inside a picture stays unscored until the key gains its box.
+- **A Review item for an ID page's own hold** (reason `ID_PAGE_TO_PERSON`, detector `id-page-check`, A 14 Dec 09:37) is on the ID line, wherever the key types the page.
+- **The "ID and payment verification" page** (design chat 14 Dec 09:38) is an ordinary page with an ID picture on it. Items inside the picture's area go on the ID line. Everything else on it (the card number, signatures, typed fields) is counted. When the key can't place a value in or out of the picture, the value is counted (fail toward counting). Today the key gives each value's box but not the picture's, so every value on these pages is counted until the key gains the picture's box.
 - `node test-tools/owner-run/work10-report.mjs <run folder>` prints the four numbers. It writes `queue/docs/work10/<round>.md`, which lists every non-ID leak, wrong cover and Review item with its file, page, kind, reason and trace link. It stops when a card is missing.
+
+- **Doubtful values left visible (design chat 14 Dec 18:59), apart from the four numbers and never inside 0 leaks:** a value to cover that the truth marks (`queue/docs/readability-truth-marks.json`, T27) call doubtful, that no reader reads exactly on the delivered page (so the scorer counts it covered), and that has no delivered cover over at least half of its key place. A person could still partly read it. The first was ts1w-50's Wyoming card (NA-0051). A value printed twice that the key gives one place is counted once. A doubtful value without a key place is listed as not judged; a page whose key and scored values don't match up is listed, never guessed (`doubtfulLeftVisible` in `work10.mjs`).
 
 ## The field-check set v7 (task 0156)
 
@@ -197,7 +203,7 @@ Most of a round's time is the scoring, not the app: every round read each set's 
 
 - **Page reads by content.** A PDF's page text and page images, and a page image's OCR text, are kept under the bytes they came from plus everything the read depends on: `PdfPages.java`, the PDFBox and Java versions, and Tesseract's version, its language data and its arguments. They are kept in `%TEMP%\lexavault-0106\scorer-cache`, outside every repository. It holds test-set pages only, never app data. A page read once is copied into the run folder where it was always read. Any other file, tool or setting gives another key and a fresh read. A failed OCR is not kept.
 - **One JVM per pass.** `PdfPages.java` is compiled once into the cache, and `PdfPages --batch` reads every PDF of the pass in one JVM, with the same code as a single file.
-- **The vision model's answers are not kept.** The model once answered differently on the same image, so they are asked as before.
+- **The vision model's answers are not kept by `--scorer-cache`.** The model once answered differently on the same image. `--fast-score` keeps them since 14 Dec (see "Vision answers kept across runs").
 
 ```
 node test-tools\owner-run\owner-run.mjs --set v6 --prove-scorer-cache
@@ -209,6 +215,14 @@ node test-tools\owner-run\owner-run.mjs --set v6 --scorer-cache
   - It writes `results\<round>-<pass>-scorer-proof.md`: EQUAL or the fields that differ (paths only), the read files compared by hash, and both ways' times.
   - Only `at` and `scoringVisionRetries` may differ.
 - **`--scorer-cache`** reads only the new way. Owner 2 Dec: it is used for a gate only after the proof on v6 and v7x showed every measure equal.
+
+## Vision answers kept across runs (owner 14 Dec 15:52, B3)
+
+With `--fast-score`, the scorer keeps the vision model's answer to each page picture in `%TEMP%\lexavault-0106\vision-cache`, outside every repository (`vision-store.mjs`). The key is the picture's bytes, the scorer's vision model, its server address, the prompt and the request settings. Any change to one of them means a fresh read. A failed read is not kept. This applies to the test scorer only; the product never reads this store.
+
+- **The bar it passed.** a7 to a10 were replayed in time order through the store. 465 answers came from the store and 0 differed from the answer the run itself got, so the item lists are identical with and without the store.
+- **The weekly fresh read.** `--fast-score --fresh-vision` asks every page again and keeps the new answers, to catch drift in the model or the server. Run it once a week, on the first round of the week.
+- **In the report.** The time paragraph reports how many answers were kept and how many were read fresh, and the score file has them as `scoringVisionStore`. `--prove-fast-score` allows that field to differ.
 
 ## The 24-contract set (task 0133)
 
