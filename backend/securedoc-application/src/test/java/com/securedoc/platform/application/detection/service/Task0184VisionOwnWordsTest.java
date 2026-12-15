@@ -104,26 +104,26 @@ class Task0184VisionOwnWordsTest {
     }
 
     @Test
-    void whereOcrReadNothingTheModelsOwnLabelAndShapeDecide() {
-        // A handwritten date OCR did not read: today a person (unsure characters); with "Date of birth" and a valid date
-        // read by the model, covered. With an invalid date, still a person (never dropped on the model's word).
+    void whereOcrReadNoValueInTheBoxTheModelsWordAloneNeverCoversIt() {
+        // A handwritten date OCR did not read: a person (unsure characters), whatever the model read and labelled.
         PageText empty = new Page().row(0.5, "Borrower", 0.1).build();
         BoundingBox box = BoundingBox.of(0.4, 0.3, 0.1, 0.02);
         assertEquals("CHARACTERS_UNSURE",
                 vision(empty, item(Kind.DATE_OF_BIRTH, box, null, null), all()).get(0).placement().reason());
-        assertNull(vision(empty, item(Kind.DATE_OF_BIRTH, box, "7/14/1972", "Date of birth"), all()).get(0)
-                .placement().reason());
+        assertEquals("CHARACTERS_UNSURE",
+                vision(empty, item(Kind.DATE_OF_BIRTH, box, "7/14/1972", "Date of birth"), all()).get(0)
+                        .placement().reason());
         assertEquals("CHARACTERS_UNSURE",
                 vision(empty, item(Kind.DATE_OF_BIRTH, box, "7/14/2972", "Date of birth"), all()).get(0)
                         .placement().reason());
     }
 
     @Test
-    void anSsnLabelAndAValidSsnCoverAnSsnOcrCouldNotRead() {
+    void anSsnTheModelReadWhereOcrReadNoValueStaysWithAPerson() {
         PageText empty = new Page().row(0.5, "Applicant", 0.1).build();
         BoundingBox box = BoundingBox.of(0.4, 0.3, 0.12, 0.02);
-        assertNull(vision(empty, item(Kind.SSN, box, "412-55-7531", "Soc. Sec. #"), all()).get(0).placement().reason());
-        // Characters with no SSN shape (eight digits) stay with a person: never covered, never dropped on the model's word.
+        assertEquals("CHARACTERS_UNSURE",
+                vision(empty, item(Kind.SSN, box, "412-55-7531", "Soc. Sec. #"), all()).get(0).placement().reason());
         assertEquals("CHARACTERS_UNSURE",
                 vision(empty, item(Kind.SSN, box, "412-55-753", "SSN"), all()).get(0).placement().reason());
     }
@@ -245,14 +245,14 @@ class Task0184VisionOwnWordsTest {
         assertTrue(vision(row, item(Kind.CREDIT_CARD_NUMBER, box, null, null), cards).isEmpty(), "dropped: owner number");
         assertTrue(vision(row, item(Kind.CREDIT_CARD_NUMBER, box, "41135945650", "Owner no."), cards).isEmpty(),
                 "the model's own words change nothing");
-        // Where OCR read nothing, an 11-digit reading under "Card Number" is no card: a person, never covered.
+        // Where OCR read nothing, the model's reading under "Card Number" is never covered: a person.
         PageText empty = new Page().row(0.5, "Applicant", 0.1).build();
         assertEquals("CHARACTERS_UNSURE", vision(empty, item(Kind.CREDIT_CARD_NUMBER, box, "41135945650", "Card Number"),
                 cards).get(0).placement().reason());
         assertEquals("CHARACTERS_UNSURE", vision(empty, item(Kind.CREDIT_CARD_NUMBER, box, "4111 1111 1111 1112", "Card Number"),
                 cards).get(0).placement().reason(), "16 digits failing Luhn: never lifted");
-        assertNull(vision(empty, item(Kind.CREDIT_CARD_NUMBER, box, "4111 1111 1111 1111", "Card Number"), cards).get(0)
-                .placement().reason(), "a card that fits, under its own label: covered");
+        assertEquals("CHARACTERS_UNSURE", vision(empty, item(Kind.CREDIT_CARD_NUMBER, box, "4111 1111 1111 1111", "Card Number"),
+                cards).get(0).placement().reason(), "a card that fits, but no value in the box: still a person");
     }
 
     /**
