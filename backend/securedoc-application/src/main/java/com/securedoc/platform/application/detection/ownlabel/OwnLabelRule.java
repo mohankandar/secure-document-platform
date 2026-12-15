@@ -2112,6 +2112,7 @@ public final class OwnLabelRule {
             return read.get();
         } finally {
             if (before == null) COVERS.remove(); else COVERS.set(before);
+            READING_PAGE.remove(); // C's look 06:20: a pooled thread keeps no stale page number
         }
     }
 

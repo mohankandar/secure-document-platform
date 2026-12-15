@@ -226,3 +226,10 @@ infrastructure chain tested before the commit (domain 238, application 1539, inf
   - `python docs/architecture/maps/check-refs.py .`: 0 broken.
 
 No other product's name or behaviour in code.
+
+## C's nit 06:20
+
+`OwnLabelRule.withCovers` also clears `READING_PAGE` in its finally block, so a pooled thread keeps no stale page number
+(harmless before, since the covers were already cleared). Map ref `coverBeside` 2123 → 2124.
+`mvn -q -Pdev-build -pl securedoc-infrastructure -am test -Dmaven.install.skip=true`: domain 238, application 1540,
+infrastructure 635 (132 skipped): all passed. check-refs: 0 broken.
