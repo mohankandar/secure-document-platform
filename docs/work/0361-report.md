@@ -123,4 +123,4 @@ No other product's name or behaviour in code.
   - Moving only 128 would make it the one exception to a rule the master changelog follows five times.
   - The real fix is for the roll-back tests to roll back **to a named change set** (Liquibase's rollback to a tag or change set id) instead of counting. After that, every new change set can go at the end, in order.
   - Proposed as its own small task; not done here.
-- **Open choice for the owner (later, not now):** may the person who set a hold also lift it, or does a lift need a second Platform Operations person? Today one Platform Operations person may do both, and both are audited.
+- **Owner's decision (15 Dec 15:36): the person who set a hold may lift it; no second person.** That is how it works today: one Platform Operations person may do both, and both are audited. Nothing changes in code.
