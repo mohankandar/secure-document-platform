@@ -51,7 +51,7 @@ class Task0387CvvFarLeftLabelTest {
         OwnLabelRule.aboveCaptionOnly(false);
     }
 
-    /** 737705171435-06's card authorization, the title and the contract row, word places from the page's OCR. */
+    /** A card authorization form: the title and the contract row, word places from the page's OCR. */
     private static PageText titleOverContract() {
         return new Page()
                 .line().word("Credit", 0.340, 0.126, 0.059, 0.014).word("Card", 0.399, 0.126, 0.047, 0.016)
