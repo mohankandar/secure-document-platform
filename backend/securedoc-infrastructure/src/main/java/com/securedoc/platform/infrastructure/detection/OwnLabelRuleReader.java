@@ -1,5 +1,6 @@
 package com.securedoc.platform.infrastructure.detection;
 
+import com.securedoc.platform.domain.text.LookAlikes;
 import com.securedoc.platform.application.debug.DebugTrace;
 import com.securedoc.platform.application.detection.ownlabel.DateRole;
 import com.securedoc.platform.application.detection.ownlabel.Evidence;
@@ -285,7 +286,7 @@ final class OwnLabelRuleReader {
         Matcher m = NUMERIC_DATE.matcher(p.text());
         while (m.find()) {
             String raw = m.group();
-            String mapped = raw.replace('O', '0').replace('o', '0').replace('I', '1').replace('l', '1').replace('|', '1');
+            String mapped = LookAlikes.narrow(raw);
             ValueShape shape = OwnLabelRule.shapeOf(EntityType.DATE_OF_BIRTH, mapped, p.today());
             decide(p, EntityType.DATE_OF_BIRTH, m.start(), m.end(), shape, !raw.equals(mapped), DETECTOR_NAME);
         }
@@ -555,8 +556,7 @@ final class OwnLabelRuleReader {
         while (part.find()) {
             String text = part.group();
             boolean number = text.matches("[0-9OoIl|]+");
-            part.appendReplacement(out, Matcher.quoteReplacement(!number ? text : text.replace('O', '0').replace('o', '0')
-                    .replace('I', '1').replace('l', '1').replace('|', '1')));
+            part.appendReplacement(out, Matcher.quoteReplacement(!number ? text : LookAlikes.narrow(text)));
         }
         part.appendTail(out);
         return out.toString();
@@ -957,15 +957,7 @@ final class OwnLabelRuleReader {
             }
         }
         StringBuilder b = new StringBuilder(head);
-        for (char c : rest.toCharArray()) {
-            switch (c) {
-                case 'l', 'I', '|' -> b.append('1');
-                case 'O', 'o' -> b.append('0');
-                case 'S' -> b.append('5');
-                case 'B' -> b.append('8');
-                default -> b.append(c);
-            }
-        }
+        for (char c : rest.toCharArray()) b.append(LookAlikes.wide(c));
         return b.toString();
     }
 
@@ -1053,15 +1045,8 @@ final class OwnLabelRuleReader {
     static String digitsOf(String raw) {
         StringBuilder digits = new StringBuilder(raw.length());
         for (char c : raw.toCharArray()) {
-            switch (c) {
-                case 'l', 'I', '|' -> digits.append('1');
-                case 'O', 'o' -> digits.append('0');
-                case 'S' -> digits.append('5');
-                case 'B' -> digits.append('8');
-                default -> {
-                    if (Character.isDigit(c)) digits.append(c);
-                }
-            }
+            char d = LookAlikes.wide(c);
+            if (Character.isDigit(d)) digits.append(d);
         }
         return digits.toString();
     }

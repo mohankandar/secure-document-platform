@@ -1,0 +1,24 @@
+# Check 1: one look-alike table per role, step 1 (§8.3 (b), pure)
+
+## What changed
+- New `LookAlikes` in the domain module (`com.securedoc.platform.domain.text`): the letters a reader prints where a digit stands, one table per role.
+  - `narrow`: O o→0, I l |→1 (running text).
+  - `wide`: narrow plus S→5, B→8 (a run known to be a number).
+  - `upperCased`: upper-cased, then O→0, I L→1 (two readings compared without case).
+  - `loose`: O D Q→0, I L |→1, Z→2, S→5, G→6, B→8 (the case-field compare).
+- The 10 identical copies now call it, with no outcome change:
+  - narrow: `ValuePlaces.normal`, `SensitiveDataDetectionService.agreedCharacters`, `OwnLabelRuleReader`'s numeric dates of birth and `lookAlikeDigits`;
+  - wide: `OwnLabelRuleReader.digitsOf` and `mapped`;
+  - upperCased: `VisionFindings.characters` and `runCharacters`;
+  - loose: the `CONFUSABLE` maps of `CaseFieldTextCheck` and `LooseValues` (removed).
+- Not touched (each differs from its role's table; step 2 decides each as its own commit with a replay line): `OptInPatternDetector.mapMisreads`, `ValueShapes`' year, `OcrLabelBinding`, `MrzZone.lookAlikeDigit`, `MrzDates.digits`.
+- Map: `01-detection/01-rules.md` ("OCR misread maps", rewritten for the four tables and the five left) and `08-casefields-admin.md`. References moved through the diff; `check-refs.py`: 0 broken.
+
+## Tests
+- New `LookAlikesTest` (5): each table on the same letters, digits and other characters unchanged, upper-casing may lengthen a word.
+- Command (GPU busy, so no full build; CI runs the full one): `mvn -o -q -Pdev-build test -pl securedoc-infrastructure -am -Dmaven.install.skip=true '-Dtest=LookAlikesTest,CaseField*Test,LooseValues*Test,*VisionFindings*Test,*ValuePlaces*Test,SensitiveDataDetectionService*Test,*Agree*Test,CheckOne*Test,*OwnLabel*Test,*Card*Test,*Dob*Test,*Licen*Test,Task0*Test' -Dsurefire.failIfNoSpecifiedTests=false`: domain 101, application 830, infrastructure 234, 0 failures, 0 errors.
+
+## Pointers (not proof)
+- Replay (rules reader, all recorded pages, 5,838 readings; old: next 749a8f2a; new: this branch): 0 changes, H1 0, H2 0.
+
+No other product's name or behaviour in code.
