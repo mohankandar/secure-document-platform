@@ -167,6 +167,10 @@ public class OperationsLogLines {
                 + " visionCardBoxTrim=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.VISION_CARD_BOX_TRIM, com.securedoc.platform.application.settings.DetectionSettings.VISION_CARD_BOX_TRIM_DEFAULT))
                 // W10 (ts1w-39): "Social-Security" is read as two label words (default off).
                 + " hyphenLabelWords=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.HYPHEN_LABEL_WORDS, com.securedoc.platform.application.settings.DetectionSettings.HYPHEN_LABEL_WORDS_DEFAULT))
+                // Check 1 (design chat 15 Dec): a card's run ends at a date; a label phrase's head word; "SSNE" as "SSN#" (default off).
+                + " cardStopsAtDate=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.CARD_STOPS_AT_DATE, com.securedoc.platform.application.settings.DetectionSettings.CARD_STOPS_AT_DATE_DEFAULT))
+                + " labelPhraseHead=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.LABEL_PHRASE_HEAD, com.securedoc.platform.application.settings.DetectionSettings.LABEL_PHRASE_HEAD_DEFAULT))
+                + " labelHashMisread=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.LABEL_HASH_MISREAD, com.securedoc.platform.application.settings.DetectionSettings.LABEL_HASH_MISREAD_DEFAULT))
                 // W10 (3b): the burn writes a turned OCR word turned (default off).
                 + " burnTurnedWords=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.BURN_TURNED_WORDS, com.securedoc.platform.application.settings.DetectionSettings.BURN_TURNED_WORDS_DEFAULT))
                 // Spent labels (design chat 11:52): a label owning a value on its row labels no other (default off).

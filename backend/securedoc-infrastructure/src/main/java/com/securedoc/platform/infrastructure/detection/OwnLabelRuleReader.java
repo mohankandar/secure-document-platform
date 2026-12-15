@@ -398,6 +398,18 @@ final class OwnLabelRuleReader {
         return this;
     }
 
+    /**
+     * Check 1 cause 1 B ({@code securedoc.detection.card-stops-at-date.enabled}, default off): a card's run ends before a
+     * date's slash, as with the date role, without the date role's other changes. On an ACH form's "card number, then
+     * MM/YY" the greedy run took the month ("card + MM", 18 digits) and, with 0382's switch, became the card's value.
+     */
+    private boolean cardStopsAtDate;
+
+    OwnLabelRuleReader withCardStopsAtDate(boolean on) {
+        this.cardStopsAtDate = on;
+        return this;
+    }
+
     /** Task 0291: whether a confirmed machine-readable zone proves its values (default off). */
     OwnLabelRuleReader withMrzCheck(boolean on) {
         this.mrzCheck = on;
@@ -527,7 +539,7 @@ final class OwnLabelRuleReader {
     private static final Pattern DATE_PART = Pattern.compile("[A-Za-z0-9|]+");
 
     private void cards(Page p) {
-        Matcher m = (dateRole ? CARD_RUN_BEFORE_DATE : CARD_RUN).matcher(p.text());
+        Matcher m = (dateRole || cardStopsAtDate ? CARD_RUN_BEFORE_DATE : CARD_RUN).matcher(p.text());
         while (m.find()) {
             String raw = m.group();
             String digits = digitsOf(raw);

@@ -1211,16 +1211,51 @@ public final class OwnLabelRule {
         if (spentLabel && !found.labels.isEmpty()) found = withoutSpent(page, value, found);
         FoundLabel own = null;
         FoundLabel other = null;
+        Match ownMatch = null;
+        Match otherMatch = null;
         for (Match match : found.labels) {
             boolean isOwn = match.kinds().contains(kind)
                     || (kind == EntityType.CREDIT_CARD_NUMBER && shape == ValueShape.STRONG
                     && match.kinds().contains(EntityType.BANK_ACCOUNT_NUMBER)); // DET-14: a card labelled "Account Number"
-            if (isOwn && own == null) own = label(match.words(), match.place(), kind);
-            else if (!isOwn && other == null && claims(match, value)) {
+            if (isOwn && own == null) {
+                own = label(match.words(), match.place(), kind);
+                ownMatch = match;
+            } else if (!isOwn && other == null && claims(match, value)) {
                 other = label(match.words(), match.place(), match.kinds().isEmpty() ? null : match.kinds().iterator().next());
+                otherMatch = match;
             }
         }
+        if (labelPhraseHead && own != null && other != null) {
+            // Check 1 cause 1 A: the two labels are one phrase ("Account Ref.": own "Account", other "Ref"). Its last
+            // word, the head, names the field; the word before it only qualifies it.
+            if (onePhrase(page, ownMatch, otherMatch)) own = null;
+            else if (onePhrase(page, otherMatch, ownMatch)) other = null;
+        }
         return new Evidence(own, shape, other, charactersUnsure);
+    }
+
+    /**
+     * Check 1 cause 1 A ({@code securedoc.detection.label-phrase-head.enabled}, default off; design chat 15 Dec 00:17):
+     * the TWO_LABELS_CLAIM wrong covers of 10b ("Account Ref." over an 11-digit reference, read as own "Account" plus
+     * other "Ref"). Two labels printed as one phrase, the first right before the second on one line, are one label whose
+     * last word decides: "Account Ref" is a reference, "Ref Account" an account. Anything else between them (a slash, a
+     * word, a line break) keeps both labels and a person decides, as before.
+     */
+    private static volatile boolean labelPhraseHead;
+
+    /** Set at start (the detection service's wiring); tests set and reset it. */
+    public static void labelPhraseHead(boolean on) {
+        labelPhraseHead = on;
+    }
+
+    /** {@code first} ends right before {@code second} starts on one line: only blanks, and a full stop or colon after it. */
+    private static boolean onePhrase(PageWords page, Match first, Match second) {
+        if (first == null || second == null || first.words().isEmpty() || second.words().isEmpty()) return false;
+        int from = first.words().get(first.words().size() - 1).end();
+        int to = second.words().get(0).start();
+        String text = page.text();
+        if (from < 0 || to <= from || to > text.length()) return false;
+        return text.substring(from, to).matches("[.:]?[ \\t]+");
     }
 
     /**

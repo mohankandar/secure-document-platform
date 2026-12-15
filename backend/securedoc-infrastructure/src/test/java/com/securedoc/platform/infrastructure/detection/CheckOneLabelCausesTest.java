@@ -1,0 +1,161 @@
+package com.securedoc.platform.infrastructure.detection;
+
+import com.securedoc.platform.application.detection.ownlabel.OwnLabelRule;
+import com.securedoc.platform.application.detection.ownlabel.PageWord;
+import com.securedoc.platform.application.detection.ownlabel.PageWords;
+import com.securedoc.platform.application.port.out.SensitiveDataDetectionPort.DetectedEntity;
+import com.securedoc.platform.application.port.out.SensitiveDataDetectionPort.PageInput;
+import com.securedoc.platform.application.port.out.TextExtractionPort.TextSpan;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+/**
+ * Check 1 of the 10b run (design chat 15 Dec 00:17 and 00:47), three switches, default off, each tested both ways through
+ * the rules' reader on a page read with word places. Made-up values.
+ * <ul>
+ *   <li>{@code card-stops-at-date} (cause 1 B): an ACH form's "card number, then MM/YY": the card's run ends before the
+ *   date's slash, so the expiry's month is never part of the card value;</li>
+ *   <li>{@code label-phrase-head} (cause 1 A): "Account Ref." is one label whose last word, "Ref", names the field: no
+ *   bank account for a person (TWO_LABELS_CLAIM) any more;</li>
+ *   <li>{@code label-hash-misread} (cause 3): "SSNE" / "SSNNO", OCR's "SSN#" / "SSN No", label the SSN.</li>
+ * </ul>
+ */
+class CheckOneLabelCausesTest {
+
+    private final LocalRuleBasedDetectionAdapter rules = new LocalRuleBasedDetectionAdapter();
+
+    @AfterEach
+    void reset() {
+        OwnLabelRule.labelledCardFailsLuhn(false);
+        OwnLabelRule.labelPhraseHead(false);
+        PageWords.labelHashMisread(false);
+        rules.cardStopsAtDate(false);
+    }
+
+    // --- card-stops-at-date -------------------------------------------------------------------------------------------
+
+    @Test
+    void underTask0382TheCardTookTheExpirysMonthAndNowStopsAtTheSlash() {
+        OwnLabelRule.labelledCardFailsLuhn(true);
+        String text = "Credit card number 4111 1111 1111 1111 12/27";
+        assertEquals("CREDIT_CARD_NUMBER=4111 1111 1111 1111 12", found(text, "CREDIT_CARD_NUMBER").replaceAll("@.*", ""),
+                "switch off: the month is in the card value");
+        rules.cardStopsAtDate(true);
+        assertEquals("CREDIT_CARD_NUMBER=4111 1111 1111 1111@0.95", found(text, "CREDIT_CARD_NUMBER"));
+    }
+
+    @Test
+    void withoutTask0382TheCardWasMissedAndIsNowFound() {
+        String text = "Credit card number 4111 1111 1111 1111 12/27";
+        assertEquals("", found(text, "CREDIT_CARD_NUMBER"), "switch off: the 18-digit run is no card, nothing is read");
+        rules.cardStopsAtDate(true);
+        assertEquals("CREDIT_CARD_NUMBER=4111 1111 1111 1111@0.95", found(text, "CREDIT_CARD_NUMBER"));
+    }
+
+    @Test
+    void aCardWithNoDateGluedOnIsUntouched() {
+        for (String text : List.of("Credit card number 4111 1111 1111 1111 exp 12/27",
+                "Credit card number 4111 1111 1111 1111", "Card 4111 1111 1111 1111\nExp 12/27")) {
+            String off = found(text, "CREDIT_CARD_NUMBER");
+            rules.cardStopsAtDate(true);
+            assertEquals(off, found(text, "CREDIT_CARD_NUMBER"), text);
+            rules.cardStopsAtDate(false);
+        }
+    }
+
+    // --- label-phrase-head --------------------------------------------------------------------------------------------
+
+    @Test
+    void anAccountRefIsAReferenceNotABankAccount() {
+        String text = "Account Ref.\n31004215566"; // a statement table's column header over the number (10b)
+        assertEquals("BANK_ACCOUNT_NUMBER=31004215566@0.7", found(text, "BANK_ACCOUNT_NUMBER"),
+                "switch off: own 'Account' and other 'Ref': a person (TWO_LABELS_CLAIM)");
+        OwnLabelRule.labelPhraseHead(true);
+        assertEquals("", found(text, "BANK_ACCOUNT_NUMBER"));
+    }
+
+    @Test
+    void whenTheOwnLabelIsTheHeadItCovers() {
+        String text = "Ref Account\n31004215566";
+        assertEquals("BANK_ACCOUNT_NUMBER=31004215566@0.7", found(text, "BANK_ACCOUNT_NUMBER"), "switch off");
+        OwnLabelRule.labelPhraseHead(true);
+        assertEquals("BANK_ACCOUNT_NUMBER=31004215566@0.95", found(text, "BANK_ACCOUNT_NUMBER"));
+    }
+
+    @Test
+    void twoLabelsNotPrintedAsOnePhraseStillGoToAPerson() {
+        for (String text : List.of("Account / Ref\n31004215566", "Account Number\nRef\n31004215566")) {
+            String off = found(text, "BANK_ACCOUNT_NUMBER");
+            OwnLabelRule.labelPhraseHead(true);
+            assertEquals(off, found(text, "BANK_ACCOUNT_NUMBER"), text);
+            OwnLabelRule.labelPhraseHead(false);
+        }
+    }
+
+    // --- label-hash-misread -------------------------------------------------------------------------------------------
+
+    @Test
+    void ssnHashReadAsALetterLabelsTheSsn() {
+        for (String text : List.of("Co-Owner SSNE 412-55-7531", "SSNI: 412-55-7531", "SSNNO 412-55-7531")) {
+            assertEquals("SSN=412-55-7531@0.7", found(text, "SSN"), "switch off: a strong shape with no label: " + text);
+            PageWords.labelHashMisread(true);
+            assertEquals("SSN=412-55-7531@0.95", found(text, "SSN"), text);
+            PageWords.labelHashMisread(false);
+        }
+    }
+
+    @Test
+    void onlyAVowelFreeLabelAbbreviationIsRead() {
+        PageWords.labelHashMisread(true);
+        assertEquals(List.of("SSN#", "DLI", "DLNO", "PINE", "POPE", "BORNE", "Ssne", "SSNEE", "SSN", "No:"),
+                PageWords.fromText("SSNE DLI DLNO PINE POPE BORNE Ssne SSNEE SSNNO:").words().stream()
+                        .map(PageWord::text).toList());
+    }
+
+    @Test
+    void aWordLikePineStaysAWord() {
+        String text = "PINE 4471";
+        String off = found(text, "PIN");
+        PageWords.labelHashMisread(true);
+        assertEquals(off, found(text, "PIN"));
+    }
+
+    /** The page with each word at its own place on its line (a page read with word places), as Task0382's test. */
+    private String found(String text, String kind) {
+        List<TextSpan> spans = new ArrayList<>();
+        double top = 0.10;
+        double left = 0.08;
+        int i = 0;
+        while (i < text.length()) {
+            char c = text.charAt(i);
+            if (c == '\n') {
+                top += 0.03;
+                left = 0.08;
+                i++;
+                continue;
+            }
+            if (c == ' ') {
+                i++;
+                continue;
+            }
+            int start = i;
+            while (i < text.length() && text.charAt(i) != ' ' && text.charAt(i) != '\n') i++;
+            double width = 0.0075 * (i - start) + 0.004;
+            spans.add(new TextSpan(start, i, left, top, width, 0.0139, 0.95));
+            left += width + 0.006;
+        }
+        StringBuilder all = new StringBuilder();
+        for (DetectedEntity e : rules.detect(List.of(new PageInput(1, text, spans))).entities()) {
+            if (!kind.equals(e.entityType())) continue;
+            if (!all.isEmpty()) all.append(' ');
+            all.append(e.entityType()).append('=').append(text, e.startOffset(), e.endOffset())
+                    .append('@').append(e.confidence());
+        }
+        return all.toString();
+    }
+}

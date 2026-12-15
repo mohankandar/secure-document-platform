@@ -167,6 +167,14 @@ public class LocalRuleBasedDetectionAdapter implements SensitiveDataDetectionPor
         ownLabelRule.withDateRole(on);
     }
 
+    /** Check 1 cause 1 B: a card's run ends before a date's slash ({@code securedoc.detection.card-stops-at-date.enabled}, default off). */
+    @org.springframework.beans.factory.annotation.Autowired
+    public void cardStopsAtDate(
+            @org.springframework.beans.factory.annotation.Value(com.securedoc.platform.application.settings.DetectionSettings.CARD_STOPS_AT_DATE_VALUE)
+            boolean on) {
+        ownLabelRule.withCardStopsAtDate(on);
+    }
+
     /**
      * Task 0295 (context layer, hold 4): a value split over two lines after its own label whose joined characters pass
      * the kind's own check is covered ({@code securedoc.detection.context-layer.enabled}, default off; named on

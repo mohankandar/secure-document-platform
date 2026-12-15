@@ -256,6 +256,18 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return this;
     }
 
+    /** Check 1 cause 1 A ({@code securedoc.detection.label-phrase-head.enabled}, default off): see OwnLabelRule#onePhrase. */
+    public SensitiveDataDetectionService withLabelPhraseHead(boolean on) {
+        com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.labelPhraseHead(on);
+        return this;
+    }
+
+    /** Check 1 cause 3 ({@code securedoc.detection.label-hash-misread.enabled}, default off): see PageWords#hashSplit. */
+    public SensitiveDataDetectionService withLabelHashMisread(boolean on) {
+        com.securedoc.platform.application.detection.ownlabel.PageWords.labelHashMisread(on);
+        return this;
+    }
+
     /** W10 ({@code securedoc.detection.washington-licence.enabled}, default off): see OwnLabelRule#shapeOf. */
     public SensitiveDataDetectionService withWashingtonLicence(boolean on) {
         com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.washingtonLicence(on);

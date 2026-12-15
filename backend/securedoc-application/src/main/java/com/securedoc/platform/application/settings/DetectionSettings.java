@@ -137,6 +137,21 @@ public final class DetectionSettings {
     public static final String BURN_TURNED_WORDS_DEFAULT = "false";
     public static final String BURN_TURNED_WORDS_VALUE = "${" + BURN_TURNED_WORDS + ":" + BURN_TURNED_WORDS_DEFAULT + "}";
 
+    /** Check 1 cause 1 B (design chat 15 Dec 00:17): a card number's run ends before a date's slash ("card, then MM/YY"). */
+    public static final String CARD_STOPS_AT_DATE = "securedoc.detection.card-stops-at-date.enabled";
+    public static final String CARD_STOPS_AT_DATE_DEFAULT = "false";
+    public static final String CARD_STOPS_AT_DATE_VALUE = "${" + CARD_STOPS_AT_DATE + ":" + CARD_STOPS_AT_DATE_DEFAULT + "}";
+
+    /** Check 1 cause 1 A (design chat 15 Dec 00:17): two labels printed as one phrase: its last word (the head) names it. */
+    public static final String LABEL_PHRASE_HEAD = "securedoc.detection.label-phrase-head.enabled";
+    public static final String LABEL_PHRASE_HEAD_DEFAULT = "false";
+    public static final String LABEL_PHRASE_HEAD_VALUE = "${" + LABEL_PHRASE_HEAD + ":" + LABEL_PHRASE_HEAD_DEFAULT + "}";
+
+    /** Check 1 cause 3 (design chat 15 Dec 00:47): "SSNE", "SSNI", "SSNNO": a short label with its "#" or "No" misread. */
+    public static final String LABEL_HASH_MISREAD = "securedoc.detection.label-hash-misread.enabled";
+    public static final String LABEL_HASH_MISREAD_DEFAULT = "false";
+    public static final String LABEL_HASH_MISREAD_VALUE = "${" + LABEL_HASH_MISREAD + ":" + LABEL_HASH_MISREAD_DEFAULT + "}";
+
     /** Task 0313 (b): a date's role decides its kind. */
     public static final String DATE_ROLE = "securedoc.detection.date-role.enabled";
     public static final String DATE_ROLE_DEFAULT = "false";
