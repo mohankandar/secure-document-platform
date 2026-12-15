@@ -294,6 +294,75 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
     /** Task 0395 (group A): whether exact copies of covered values are covered on their page (default off). */
     private boolean samePageCopies;
 
+    /** T37: whether a card cover along a sloping line is turned with it (default off). */
+    private boolean turnedCardCovers;
+
+    /**
+     * T37, turned covers (design chat 14 Dec 19:27; {@code securedoc.redaction.turned-card-covers.enabled}, default
+     * off): a vision cover that removes a card number in full, whose own groups on the page's reading lie along a slope
+     * ({@link TurnedCardCovers}), is burnt as a rectangle along that slope instead of its upright box, so the line under
+     * a tilted card stays readable. Every check that asks whether something lies under a cover asks the turned shape.
+     */
+    public DocumentRedactionService withTurnedCardCovers(boolean on) {
+        this.turnedCardCovers = on;
+        return this;
+    }
+
+    /**
+     * T37: {@code targets} (one per boxed finding, in order) with each vision card cover that {@link TurnedCardCovers}
+     * turns replaced by its turned shape. The pages are read with Find's reading, the words the cover was placed on. A
+     * reading that fails turns nothing: the covers stay upright, as before.
+     */
+    private List<RedactionTarget> withTurnedCardCovers(Artifact original, List<Finding> findings,
+                                                       List<RedactionTarget> targets, RedactDocumentCommand command,
+                                                       String moment) {
+        if (!turnedCardCovers || textExtractionPort == null || targets.isEmpty()) return targets;
+        List<Finding> boxed = findings.stream().filter(f -> f.location().hasBoundingBox()).toList();
+        if (boxed.size() != targets.size()) return targets;
+        java.util.Set<Integer> pages = new java.util.TreeSet<>();
+        for (int n = 0; n < boxed.size(); n++) {
+            if (turnable(boxed.get(n), targets.get(n))) pages.add(targets.get(n).pageNumber());
+        }
+        if (pages.isEmpty()) return targets;
+        java.util.Map<Integer, TextExtractionPort.PageText> read = new java.util.HashMap<>();
+        try (InputStream in = storagePort.retrieve(original.storageReference())) {
+            TextExtractionPort.TextExtractionOutput out = com.securedoc.platform.application.reading.ReadingScope.using(
+                    findReading, () -> textExtractionPort.extractReadable(in, REDACTED_MIME_TYPE, pages));
+            for (TextExtractionPort.PageText page : out.pages()) read.put(page.pageNumber(), page);
+        } catch (Exception failure) {
+            if (Thread.currentThread().isInterrupted()) throw new IllegalStateException("Interrupted", failure);
+            log.warn("TURNED_CARD_COVERS_NOT_READ document={} package={} moment={} type={}", command.documentId(),
+                    command.packageId(), moment, failure.getClass().getSimpleName());
+            return targets;
+        }
+        List<RedactionTarget> out = new ArrayList<>(targets);
+        int turned = 0;
+        for (int n = 0; n < boxed.size(); n++) {
+            RedactionTarget t = targets.get(n);
+            if (!turnable(boxed.get(n), t)) continue;
+            var shape = TurnedCardCovers.shape(read.get(t.pageNumber()), t);
+            if (shape.isEmpty()) continue;
+            out.set(n, t.turnedTo(shape.get().quad()));
+            turned++;
+            if (com.securedoc.platform.application.debug.DebugTrace.on()) {
+                com.securedoc.platform.application.debug.DebugTrace.record(t.pageNumber(), "redaction.turnedCover",
+                        com.securedoc.platform.application.debug.DebugTrace.data("moment", moment, "degrees",
+                                Math.round(shape.get().degrees() * 10) / 10.0, "groups", shape.get().groups()));
+            }
+        }
+        log.info("TURNED_CARD_COVERS document={} package={} moment={} pagesRead={} turned={}", command.documentId(),
+                command.packageId(), moment, read.size(), turned);
+        return List.copyOf(out);
+    }
+
+    /** T37: a vision cover that removes a card number in full. */
+    private static boolean turnable(Finding finding, RedactionTarget target) {
+        return finding.entityType() == com.securedoc.platform.domain.finding.EntityType.CREDIT_CARD_NUMBER
+                && target.kept() == null && !target.isTurned() && finding.detectorSource() != null
+                && finding.detectorSource().detectorName() != null
+                && finding.detectorSource().detectorName().startsWith("vision");
+    }
+
     /**
      * Owner guardrail 14 Dec 15:52 (partial-page hold; design chat 15:59): after review, the final check reads every
      * page of the document before it is kept ({@code securedoc.redaction.final-check-every-page.enabled}, default off).
@@ -441,8 +510,10 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
         java.util.Map<Finding, FoundValue> placedValues = readFoundValues(original, placed, policy.enabledEntityTypes());
         // Task 0328: and the turned copies of the values as proposed.
         // Task 0395 (group A): and each exact copy of a value as proposed, on its page, in the check's reading.
-        List<RedactionTarget> fromFindings = withCoveredCharacters(placed, keepLastFour(placed,
-                buildRedactionTargets(placed), placedValues), placedValues);
+        // T37: a card cover along a sloping line is turned with it (off by default).
+        List<RedactionTarget> fromFindings = withTurnedCardCovers(original, placed, withCoveredCharacters(placed,
+                keepLastFour(placed, buildRedactionTargets(placed), placedValues), placedValues), command,
+                "BEFORE_REVIEW");
         List<RedactionTarget> withTurned = withTurnedLineCopies(original, fromFindings, placedValues, command,
                 "BEFORE_REVIEW");
         List<RedactionTarget> targets = withSamePageCopies(original, withTurned, placedValues, command, "BEFORE_REVIEW");
@@ -658,8 +729,10 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
         // 8. Build targets only from policy-confirmed findings (task 0062: with the last four digits where they stay).
         // Task 0328: and a cover over each turned copy of a covered value.
         // Task 0395 (group A): and a cover over each exact copy of a covered value on its page, in the check's reading.
-        List<RedactionTarget> fromFindings = withCoveredCharacters(confirmedFindings, keepLastFour(confirmedFindings,
-                buildRedactionTargets(confirmedFindings), foundValues), foundValues);
+        // T37: a card cover along a sloping line is turned with it (off by default).
+        List<RedactionTarget> fromFindings = withTurnedCardCovers(originalArtifact, confirmedFindings,
+                withCoveredCharacters(confirmedFindings, keepLastFour(confirmedFindings,
+                        buildRedactionTargets(confirmedFindings), foundValues), foundValues), command, "FINAL");
         List<RedactionTarget> withTurned = withTurnedLineCopies(originalArtifact, fromFindings, foundValues, command,
                 "FINAL");
         List<RedactionTarget> targets = withSamePageCopies(originalArtifact, withTurned, foundValues, command, "FINAL");
@@ -1293,7 +1366,7 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
                     com.securedoc.platform.application.debug.DebugTrace.data("moment", moment, "kind", kind, "step", step,
                             "box", String.format(java.util.Locale.ROOT, "[%.4f,%.4f,%.4f,%.4f]", t.left(), t.top(),
                                     t.width(), t.height()),
-                            "keptDigits", t.kept() == null ? 0 : 4));
+                            "keptDigits", t.kept() == null ? 0 : 4, "turned", t.isTurned()));
         }
     }
 

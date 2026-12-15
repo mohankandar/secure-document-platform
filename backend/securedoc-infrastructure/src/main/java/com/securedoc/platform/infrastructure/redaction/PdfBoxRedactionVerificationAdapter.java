@@ -222,7 +222,46 @@ public class PdfBoxRedactionVerificationAdapter implements RedactionVerification
         return covered;
     }
 
+    /**
+     * T37: a turned cover is dark inside its own shape, shrunk towards its centre by the interior margin on each side;
+     * the corners of the upright box around it are the page's own and are not sampled.
+     */
+    private boolean isTurnedRegionDark(BufferedImage image, RedactionTarget target, double requiredRatio) {
+        int imageWidth = image.getWidth();
+        int imageHeight = image.getHeight();
+        com.securedoc.platform.application.port.out.PdfRedactionPort.Quad q = target.turned();
+        double[] xs = q.xs(), ys = q.ys();
+        double cx = (xs[0] + xs[1] + xs[2] + xs[3]) / 4, cy = (ys[0] + ys[1] + ys[2] + ys[3]) / 4;
+        double keep = 1.0 - 2 * INTERIOR_MARGIN_RATIO;
+        com.securedoc.platform.application.port.out.PdfRedactionPort.Quad inner =
+                new com.securedoc.platform.application.port.out.PdfRedactionPort.Quad(
+                        cx + (xs[0] - cx) * keep, cy + (ys[0] - cy) * keep, cx + (xs[1] - cx) * keep,
+                        cy + (ys[1] - cy) * keep, cx + (xs[2] - cx) * keep, cy + (ys[2] - cy) * keep,
+                        cx + (xs[3] - cx) * keep, cy + (ys[3] - cy) * keep);
+        int x0 = clamp((int) Math.floor(inner.minX() * imageWidth), 0, imageWidth - 1);
+        int y0 = clamp((int) Math.floor(inner.minY() * imageHeight), 0, imageHeight - 1);
+        int x1 = clamp((int) Math.ceil(inner.maxX() * imageWidth), x0 + 1, imageWidth);
+        int y1 = clamp((int) Math.ceil(inner.maxY() * imageHeight), y0 + 1, imageHeight);
+        long sampled = 0;
+        long dark = 0;
+        int stepX = Math.max(1, (x1 - x0) / 80);
+        int stepY = Math.max(1, (y1 - y0) / 40);
+        for (int y = y0; y < y1; y += stepY) {
+            for (int x = x0; x < x1; x += stepX) {
+                if (!inner.contains((x + 0.5) / imageWidth, (y + 0.5) / imageHeight)) continue;
+                int rgb = image.getRGB(x, y);
+                int r = (rgb >> 16) & 0xFF;
+                int g = (rgb >> 8) & 0xFF;
+                int b = rgb & 0xFF;
+                sampled++;
+                if (r <= DARK_CHANNEL_THRESHOLD && g <= DARK_CHANNEL_THRESHOLD && b <= DARK_CHANNEL_THRESHOLD) dark++;
+            }
+        }
+        return sampled > 0 && ((double) dark / sampled) >= requiredRatio;
+    }
+
     private boolean isRegionDark(BufferedImage image, RedactionTarget target, double requiredRatio) {
+        if (target.isTurned()) return isTurnedRegionDark(image, target, requiredRatio);
         int imageWidth = image.getWidth();
         int imageHeight = image.getHeight();
 

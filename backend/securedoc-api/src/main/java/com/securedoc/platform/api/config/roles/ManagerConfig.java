@@ -100,6 +100,8 @@ public class ManagerConfig {
                     com.securedoc.platform.application.settings.DetectionSettings.TURNED_LINE_COPIES_VALUE) boolean turnedLineCopies,
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.SAME_PAGE_COPIES_VALUE) boolean samePageCopies,
+            @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.settings.DetectionSettings.TURNED_CARD_COVERS_VALUE) boolean turnedCardCovers,
             com.securedoc.platform.infrastructure.ocr.TesseractOcrProperties tesseract,
             // Task 0338 (owner 12 Dec 11:25): test runs only; honoured only under a licence for tests.
             @org.springframework.beans.factory.annotation.Value(
@@ -189,7 +191,9 @@ public class ManagerConfig {
                 .withTurnedLines(turnedLineCopies
                         ? new com.securedoc.platform.infrastructure.redaction.TesseractTurnedLines(tesseract) : null)
                 // Task 0395 (group A): an exact copy of a covered value on its page, read as the check reads, too.
-                .withSamePageCopies(samePageCopies);
+                .withSamePageCopies(samePageCopies)
+                // T37: a card cover along a sloping line is turned with it.
+                .withTurnedCardCovers(turnedCardCovers);
     }
 
     /** Task 0338: off only while the property is false and the licence is one for tests, asked at each check. */

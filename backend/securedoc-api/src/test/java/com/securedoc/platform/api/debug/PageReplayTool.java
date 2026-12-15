@@ -384,6 +384,8 @@ class PageReplayTool {
                         .withZoneRowGuard(env("REPLAY_ZONE_ROW_GUARD", "off").equalsIgnoreCase("on"))
                         // Task 0395 (group A): exact copies of covered values on their page (REPLAY_SAME_PAGE_COPIES).
                         .withSamePageCopies(env("REPLAY_SAME_PAGE_COPIES", "off").equalsIgnoreCase("on"))
+                        // T37: turned card covers (REPLAY_TURNED_CARD_COVERS on|off, default off, as the app).
+                        .withTurnedCardCovers(env("REPLAY_TURNED_CARD_COVERS", "off").equalsIgnoreCase("on"))
                         .execute(com.securedoc.platform.application.redaction.command.RedactDocumentCommand.of(
                                 document.id(), pkg.id(), tenantId, CorrelationId.generate()));
         // Everything waiting was decided above, so what still waits is what the check held.

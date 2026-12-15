@@ -274,6 +274,11 @@ public final class DetectionSettings {
     public static final String SAME_PAGE_COPIES_DEFAULT = "false";
     public static final String SAME_PAGE_COPIES_VALUE = "${" + SAME_PAGE_COPIES + ":" + SAME_PAGE_COPIES_DEFAULT + "}";
 
+    /** T37 (design chat 14 Dec 19:27): a card cover along a sloping line is turned with it (TurnedCardCovers). */
+    public static final String TURNED_CARD_COVERS = "securedoc.redaction.turned-card-covers.enabled";
+    public static final String TURNED_CARD_COVERS_DEFAULT = "false";
+    public static final String TURNED_CARD_COVERS_VALUE = "${" + TURNED_CARD_COVERS + ":" + TURNED_CARD_COVERS_DEFAULT + "}";
+
     private DetectionSettings() {
     }
 }

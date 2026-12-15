@@ -72,8 +72,19 @@ public interface PdfRedactionPort {
             double width,
             double height,
             KeptDigits kept,
-            CoveredCharacters covered
+            CoveredCharacters covered,
+            Quad turned
     ) {
+        /**
+         * Turned covers (T37, design chat 14 Dec 19:27): {@code turned}, when set, is the cover's real shape, a rectangle
+         * along a sloping line (four corners in page fractions); the upright box ({@code left .. height}) is then the
+         * smallest box around it. Null: the cover is the upright box, as always before.
+         */
+        public RedactionTarget(int pageNumber, double left, double top, double width, double height, KeptDigits kept,
+                               CoveredCharacters covered) {
+            this(pageNumber, left, top, width, height, kept, covered, null);
+        }
+
         /** A value removed in full. */
         public RedactionTarget(int pageNumber, double left, double top, double width, double height) {
             this(pageNumber, left, top, width, height, null, null);
@@ -113,14 +124,53 @@ public interface PdfRedactionPort {
             return new RedactionTarget(pageNumber, left, top, width, height);
         }
 
-        /** Task 0062: the same area, with the last four digits drawn on the cover. */
+        /** Task 0062: the same area, with the last four digits drawn on the cover. Never on a turned cover (T37). */
         public RedactionTarget keeping(KeptDigits digits) {
-            return new RedactionTarget(pageNumber, left, top, width, height, digits, covered);
+            if (digits != null && turned != null) throw new IllegalStateException("A turned cover keeps no digits");
+            return new RedactionTarget(pageNumber, left, top, width, height, digits, covered, turned);
         }
 
         /** Task 0225 (c): the same area, with the characters of the value it covers (in memory only). */
         public RedactionTarget covering(CoveredCharacters characters) {
-            return new RedactionTarget(pageNumber, left, top, width, height, kept, characters);
+            return new RedactionTarget(pageNumber, left, top, width, height, kept, characters, turned);
+        }
+
+        /**
+         * T37: the same cover as the turned shape {@code shape}, its upright box the smallest box around the shape (kept
+         * inside the page). The covered characters stay; a cover that keeps digits is never turned.
+         */
+        public RedactionTarget turnedTo(Quad shape) {
+            if (kept != null) throw new IllegalStateException("A cover that keeps digits is never turned");
+            double l = Math.max(0.0, shape.minX()), t = Math.max(0.0, shape.minY());
+            double r = Math.min(1.0, shape.maxX()), b = Math.min(1.0, shape.maxY());
+            return new RedactionTarget(pageNumber, l, t, r - l, b - t, null, covered, shape);
+        }
+
+        /** T37: whether the cover is a turned shape, not its upright box. */
+        public boolean isTurned() {
+            return turned != null;
+        }
+
+        /** T37: the cover's own area (the turned shape's, or the upright box's), in page fractions squared. */
+        public double area() {
+            return turned != null ? turned.area() : width * height;
+        }
+
+        /**
+         * T37: the part of the cover's own area (the turned shape, or the upright box) inside the box. Every "is it
+         * under a cover" test uses this, never the upright box around a turned cover, whose corners are not black.
+         */
+        public double areaWithin(double boxLeft, double boxTop, double boxWidth, double boxHeight) {
+            if (turned != null) return turned.areaWithin(boxLeft, boxTop, boxWidth, boxHeight);
+            double w = Math.min(left + width, boxLeft + boxWidth) - Math.max(left, boxLeft);
+            double h = Math.min(top + height, boxTop + boxHeight) - Math.max(top, boxTop);
+            return w <= 0 || h <= 0 ? 0.0 : w * h;
+        }
+
+        /** T37: the share of the box's own area that lies under the cover's own area. */
+        public double shareOf(double boxLeft, double boxTop, double boxWidth, double boxHeight) {
+            double area = boxWidth * boxHeight;
+            return area <= 0 ? 0.0 : areaWithin(boxLeft, boxTop, boxWidth, boxHeight) / area;
         }
 
         public boolean intersects(RedactionTarget other) {
@@ -128,7 +178,7 @@ public interface PdfRedactionPort {
                     && top < other.top + other.height && other.top < top + height;
         }
 
-        /** The area that is solid in every case: all of it, or the part before the kept digits. */
+        /** The area that is solid in every case: all of it, or the part before the kept digits (a turned cover: all). */
         public RedactionTarget solidPart() {
             return kept == null ? this
                     : new RedactionTarget(pageNumber, left, top, width * (1 - kept.share()), height);
@@ -138,6 +188,87 @@ public interface PdfRedactionPort {
         public RedactionTarget keptPart() {
             double start = left + width * (1 - kept.share());
             return new RedactionTarget(pageNumber, start, top, Math.min(width * kept.share(), 1.0 - start), height);
+        }
+    }
+
+    /**
+     * T37 (turned covers): a convex four-cornered shape in page fractions, corners in order around it. Page fractions
+     * scale x and y apart, which keeps a rectangle along a slope a convex quadrilateral and keeps area shares exact.
+     */
+    record Quad(double x1, double y1, double x2, double y2, double x3, double y3, double x4, double y4) {
+        public Quad {
+            for (double v : new double[] {x1, y1, x2, y2, x3, y3, x4, y4}) {
+                if (!Double.isFinite(v)) throw new IllegalArgumentException("A corner must be a finite number");
+            }
+        }
+
+        public double[] xs() { return new double[] {x1, x2, x3, x4}; }
+        public double[] ys() { return new double[] {y1, y2, y3, y4}; }
+        public double minX() { return Math.min(Math.min(x1, x2), Math.min(x3, x4)); }
+        public double maxX() { return Math.max(Math.max(x1, x2), Math.max(x3, x4)); }
+        public double minY() { return Math.min(Math.min(y1, y2), Math.min(y3, y4)); }
+        public double maxY() { return Math.max(Math.max(y1, y2), Math.max(y3, y4)); }
+
+        public double area() {
+            return Math.abs(polygonArea(xs(), ys(), 4));
+        }
+
+        /** Whether the point lies inside the shape (its edge counts as inside). */
+        public boolean contains(double x, double y) {
+            double[] xs = xs(), ys = ys();
+            int sign = 0;
+            for (int i = 0; i < 4; i++) {
+                int j = (i + 1) % 4;
+                double cross = (xs[j] - xs[i]) * (y - ys[i]) - (ys[j] - ys[i]) * (x - xs[i]);
+                if (Math.abs(cross) < 1e-15) continue;
+                int s = cross > 0 ? 1 : -1;
+                if (sign == 0) sign = s;
+                else if (s != sign) return false;
+            }
+            return true;
+        }
+
+        /** The shape's area inside the upright box (the shape clipped to the box, Sutherland-Hodgman). */
+        public double areaWithin(double left, double top, double width, double height) {
+            if (width <= 0 || height <= 0) return 0.0;
+            double[][] poly = {xs(), ys()};
+            int n = 4;
+            double[] edges = {left, left + width, top, top + height};
+            for (int e = 0; e < 4 && n > 0; e++) {
+                double[] ox = new double[n * 2 + 2], oy = new double[n * 2 + 2];
+                int m = 0;
+                for (int i = 0; i < n; i++) {
+                    double ax = poly[0][i], ay = poly[1][i];
+                    double bx = poly[0][(i + 1) % n], by = poly[1][(i + 1) % n];
+                    boolean ain = inside(e, edges[e], ax, ay), bin = inside(e, edges[e], bx, by);
+                    if (ain) { ox[m] = ax; oy[m] = ay; m++; }
+                    if (ain != bin) {
+                        double t = e < 2 ? (edges[e] - ax) / (bx - ax) : (edges[e] - ay) / (by - ay);
+                        ox[m] = ax + t * (bx - ax); oy[m] = ay + t * (by - ay); m++;
+                    }
+                }
+                poly = new double[][] {ox, oy};
+                n = m;
+            }
+            return n < 3 ? 0.0 : Math.abs(polygonArea(poly[0], poly[1], n));
+        }
+
+        private static boolean inside(int edge, double v, double x, double y) {
+            return switch (edge) {
+                case 0 -> x >= v;
+                case 1 -> x <= v;
+                case 2 -> y >= v;
+                default -> y <= v;
+            };
+        }
+
+        private static double polygonArea(double[] xs, double[] ys, int n) {
+            double a = 0;
+            for (int i = 0; i < n; i++) {
+                int j = (i + 1) % n;
+                a += xs[i] * ys[j] - xs[j] * ys[i];
+            }
+            return a / 2;
         }
     }
 

@@ -79,11 +79,11 @@ final class TurnedLineCopies {
         return new RedactionTarget(page, l, t, r - l, b - t);
     }
 
-    /** The share of {@code a}'s area that lies under {@code b}. */
+    /**
+     * The share of {@code a}'s area that lies under {@code b}. T37: under {@code b}'s own shape (a turned cover's, never
+     * the upright box around it, whose corners are not black).
+     */
     static double shareUnder(RedactionTarget a, RedactionTarget b) {
-        double w = Math.min(a.left() + a.width(), b.left() + b.width()) - Math.max(a.left(), b.left());
-        double h = Math.min(a.top() + a.height(), b.top() + b.height()) - Math.max(a.top(), b.top());
-        double area = a.width() * a.height();
-        return w <= 0 || h <= 0 || area <= 0 ? 0 : w * h / area;
+        return b.shareOf(a.left(), a.top(), a.width(), a.height());
     }
 }
