@@ -635,17 +635,18 @@ final class OwnLabelRuleReader {
     /**
      * On a form's row the next column's number stands one space after the card ("5105 1051 0510 5100 123": the card,
      * then its code; "4111 1111 1111 1111 11/29": the card, then the expiry's month), and the run takes both. When the
-     * whole run is no card, the longest leading part that ends at a space and is a card (13-19 digits, the card check
-     * passes) is the card; what follows is left to its own column. Cut only at a space between groups, never inside a
-     * group, so a card is never shortened. The length of that part, or -1 when no such part is a card.
+     * whole run is no card, the longest leading part that ends at a space and is a card is the card; what follows is
+     * left to its own column. A card here means the card check passes and an issuer's prefix fits its length (Amex 34
+     * or 37 at 15 digits, and so on): a chance run passes the check alone one time in ten. Cut only at a space between
+     * groups, never inside a group, so a card is never shortened. The length of that part, or -1 when none is a card.
      */
     private static int cardBeforeNextColumn(String raw, java.time.LocalDate today) {
         for (int gap = raw.lastIndexOf(' '); gap > 0; gap = raw.lastIndexOf(' ', gap - 1)) {
             String head = raw.substring(0, gap).stripTrailing();
             int digits = digitsOf(head).length();
             if (digits < 13) return -1;
-            if (digits <= 19 && OwnLabelRule.shapeOf(EntityType.CREDIT_CARD_NUMBER, cardCharacters(head), today)
-                    != ValueShape.NONE) {
+            if (digits <= 19
+                    && OwnLabelRule.shapeOf(EntityType.CREDIT_CARD_NUMBER, cardCharacters(head), today) == ValueShape.STRONG) {
                 return head.length();
             }
         }
