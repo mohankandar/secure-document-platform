@@ -15,6 +15,7 @@ Three switches, all off by default. They act **only in the find step**: `OwnLabe
   - `afterOnRow` reads the run on after the value (ts1w-57: "Account Ref." after an invoice number).
   - a17's guards are kept, and `LABEL_PHRASE_HEAD_FREED` stays the log.
   - With it on, `label-phrase-head` is not used in the find step. The final check still uses it, so a profile keeps `label-phrase-head` **on** with `label-grammar` (work10e run 1, B 09:51: with it off, the final check held ts1w-58's look-alike and it was covered).
+  - That profile is now refused at start (C's look 10:00, option b): `DetectionSettings.requireCheckOneProfile` throws for `labelGrammar=on labelPhraseHead=off`, called in `AssistantConfig` before the detection service is built. Test: `CheckOnePhaseOneTest.labelGrammarWithoutPhraseHeadIsRefusedAtStart`.
 - **`securedoc.detection.label-grammar-modifier-aside.enabled`** (row 2, C's should 1): a rule-out word before an own head is set aside. It works only together with `label-grammar`.
 - **`securedoc.detection.label-misread-table.enabled`:** the language pack's `label-misread-short`, `-hash` and `-swap`, in every language (en filled; de, es, nl and pt empty, so the rule is off for them).
   - One change per word.

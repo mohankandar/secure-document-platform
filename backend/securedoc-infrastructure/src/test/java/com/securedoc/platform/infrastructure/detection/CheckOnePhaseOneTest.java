@@ -5,13 +5,17 @@ import com.securedoc.platform.application.detection.ownlabel.PageWords;
 import com.securedoc.platform.application.port.out.SensitiveDataDetectionPort.DetectedEntity;
 import com.securedoc.platform.application.port.out.SensitiveDataDetectionPort.PageInput;
 import com.securedoc.platform.application.port.out.TextExtractionPort.TextSpan;
+import com.securedoc.platform.application.settings.DetectionSettings;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Check 1 phase 1 (design {@code docs/work/check1-phase1-design.md}; design chat 15 Dec 08:24, C's 08:04 and 08:20 musts):
@@ -62,6 +66,20 @@ class CheckOnePhaseOneTest {
             return found(text, ACCOUNT);
         });
         assertEquals("", after, "the find step's grammar after the nested final check");
+    }
+
+    /**
+     * C's look 10:00 (work10e run 1, ts1w-58): label-grammar with label-phrase-head off left the final check without
+     * a17's phrase head. That profile is refused at start; the other three start.
+     */
+    @Test
+    void labelGrammarWithoutPhraseHeadIsRefusedAtStart() {
+        IllegalStateException refused = assertThrows(IllegalStateException.class,
+                () -> DetectionSettings.requireCheckOneProfile(true, false));
+        assertTrue(refused.getMessage().contains("labelGrammar=on labelPhraseHead=off is invalid"), refused.getMessage());
+        assertDoesNotThrow(() -> DetectionSettings.requireCheckOneProfile(true, true));
+        assertDoesNotThrow(() -> DetectionSettings.requireCheckOneProfile(false, false));
+        assertDoesNotThrow(() -> DetectionSettings.requireCheckOneProfile(false, true));
     }
 
     // --- label grammar ------------------------------------------------------------------------------------------------

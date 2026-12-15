@@ -182,6 +182,21 @@ public final class DetectionSettings {
     public static final String LABEL_GRAMMAR_DEFAULT = "false";
     public static final String LABEL_GRAMMAR_VALUE = "${" + LABEL_GRAMMAR + ":" + LABEL_GRAMMAR_DEFAULT + "}";
 
+    /**
+     * Check 1 phase 1 (C's look 15 Dec 10:00, after work10e run 1's ts1w-58 wrong cover): {@code label-grammar} on with
+     * {@code label-phrase-head} off is refused at start. The grammar replaces phrase-head only in the find step; the final
+     * check still reads labels with phrase-head, so without it the final check loses a17's reading. Fail-closed: the
+     * service does not start, as with 0295's refused regions value.
+     *
+     * @throws IllegalStateException for that combination
+     */
+    public static void requireCheckOneProfile(boolean labelGrammar, boolean labelPhraseHead) {
+        if (labelGrammar && !labelPhraseHead) {
+            throw new IllegalStateException(LABEL_GRAMMAR + "=true needs " + LABEL_PHRASE_HEAD
+                    + "=true: the final check still reads labels with the phrase head (labelGrammar=on labelPhraseHead=off is invalid)");
+        }
+    }
+
     /** Check 1 phase 1, row 2 (C's should 1): a rule-out word before an own head is set aside (with label-grammar). */
     public static final String LABEL_GRAMMAR_MODIFIER_ASIDE = "securedoc.detection.label-grammar-modifier-aside.enabled";
     public static final String LABEL_GRAMMAR_MODIFIER_ASIDE_DEFAULT = "false";

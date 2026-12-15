@@ -457,6 +457,8 @@ public class AssistantConfig {
             // Its address: a service started with --regions docling (by default the reading service's own address).
             @org.springframework.beans.factory.annotation.Value(
                     "${securedoc.detection.context-layer.regions-url:${securedoc.reading.python.url:}}") String regionsUrl) {
+        // Check 1 phase 1 (C's look 15 Dec 10:00): label-grammar without label-phrase-head is refused at start.
+        com.securedoc.platform.application.settings.DetectionSettings.requireCheckOneProfile(labelGrammar, labelPhraseHead);
         // Task 0049: the checksum port is the page batch results'. Task 0064: routed pages are read by vision.
         return new SensitiveDataDetectionService(
                 documentRepository, packageRepository, artifactRepository,
