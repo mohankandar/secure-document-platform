@@ -1139,6 +1139,13 @@ public final class OwnLabelRule {
     public static boolean mayBeLabelled(EntityType kind, PageWords page) {
         java.util.Set<String> keys = new HashSet<>(page.keys());
         for (String key : page.keys()) keys.addAll(KindLabels.afterFieldCode(key)); // task 0177: "3DOB", "4dDLN"
+        // Check 1 phase 1 (misread table, find step only): a misread short label ("DDB") starts a label too.
+        if (misreadTableOn()) {
+            for (PageWord w : page.words()) {
+                String misread = KindLabels.misread(w);
+                if (misread != null) keys.add(misread);
+            }
+        }
         for (List<String> phrase : KindLabels.OWN.getOrDefault(kind, List.of())) {
             if (keys.contains(phrase.get(0))) return true;
         }
@@ -1225,7 +1232,19 @@ public final class OwnLabelRule {
                 otherMatch = match;
             }
         }
-        if (labelPhraseHead && own != null && other != null) {
+        if (grammarOn() && own != null && other != null) {
+            // Check 1 phase 1 (label grammar): a run of label words is one label named by its head (its last phrase).
+            boolean checked = (kind == EntityType.CREDIT_CARD_NUMBER || kind == EntityType.BANK_ROUTING_NUMBER)
+                    && (shape == ValueShape.VALID || shape == ValueShape.STRONG);
+            if (otherMatch.kinds().isEmpty() && !checked && headOfRun(page, ownMatch, otherMatch, value)) {
+                PHRASE_LOG.info("LABEL_PHRASE_HEAD_FREED kind={} head={}", kind, other.words());
+                own = null;
+            } else if (labelGrammarModifierAside && otherMatch.kinds().isEmpty()
+                    && headOfRun(page, otherMatch, ownMatch, value)) {
+                PHRASE_LOG.info("LABEL_GRAMMAR_MODIFIER_ASIDE kind={} modifier={}", kind, other.words());
+                other = null;
+            }
+        } else if (labelPhraseHead && !grammarOn() && own != null && other != null) {
             // Check 1 cause 1 A: the two labels are one phrase ("Account Ref.": own "Account", other "Ref"). Its last
             // word, the head, names the field; the word before it only qualifies it.
             // C's look 01:11: freed only when the head is a rule-out label (no kind: Ref, Reference, Contract); a head
@@ -1258,6 +1277,89 @@ public final class OwnLabelRule {
     /** Set at start (the detection service's wiring); tests set and reset it. */
     public static void labelPhraseHead(boolean on) {
         labelPhraseHead = on;
+    }
+
+    /**
+     * Check 1 phase 1 ({@code securedoc.detection.label-grammar.enabled}, default off; design {@code check1-phase1-design.md}
+     * §2): {@code modifier} and {@code head} are one run, the head naming the field, only when all hold (C's musts):
+     * <ul>
+     *   <li>the modifier is one bare word, a label on its own being two fields ("Account number Member number");</li>
+     *   <li>it ends right before the head on one line ({@link #onePhrase}: no slash, word, or line between);</li>
+     *   <li>the gap between them is word spacing on a page with word places (no cell gap, not far right);</li>
+     *   <li>the head is the label nearest the value: after the value on its row, or over the value on a caption line.</li>
+     * </ul>
+     * Otherwise both labels stand, as today.
+     */
+    private static boolean headOfRun(PageWords page, Match modifier, Match head, List<PageWord> value) {
+        if (modifier == null || head == null || modifier.words().size() != 1 || head.words().isEmpty()) return false;
+        if (!page.boxesKnown() || !onePhrase(page, modifier, head)) return false;
+        PageWord a = modifier.words().get(0);
+        PageWord b = head.words().get(0);
+        if (cellGap(page, a, b) || farRight(a, b)) return false;
+        return switch (head.place()) {
+            case AFTER_ON_ROW -> modifier.place() == LabelPlace.AFTER_ON_ROW;
+            case LINE_ABOVE, COLUMN_HEADER -> {
+                double x0 = value.stream().mapToDouble(PageWord::left).min().orElse(0);
+                double x1 = value.stream().mapToDouble(PageWord::right).max().orElse(0);
+                double skew = value.get(0).height() * 0.5;
+                double hl = head.words().get(0).left();
+                double hr = head.words().get(head.words().size() - 1).right();
+                yield Math.min(hr, x1 + skew) > Math.max(hl, x0 - skew);
+            }
+            default -> false;
+        };
+    }
+
+    /**
+     * Check 1 phase 1: the label grammar and the misread table act only inside the find step (C's must, 15 Dec 08:20):
+     * {@link #inFindStep} is set around detection's own reading of a document; anywhere else (the final check, the second
+     * check, any new caller or thread) today's label reading applies. A lost flag means today's behaviour.
+     */
+    private static final ThreadLocal<Boolean> FIND_STEP = new ThreadLocal<>();
+
+    /** Runs {@code body} as the find step: the phase-1 switches act inside it. */
+    public static <T> T inFindStep(java.util.function.Supplier<T> body) {
+        Boolean before = FIND_STEP.get();
+        FIND_STEP.set(Boolean.TRUE);
+        try {
+            return body.get();
+        } finally {
+            if (before == null) FIND_STEP.remove();
+            else FIND_STEP.set(before);
+        }
+    }
+
+    static boolean inFindStep() {
+        return Boolean.TRUE.equals(FIND_STEP.get());
+    }
+
+    static boolean grammarOn() {
+        return labelGrammar && inFindStep();
+    }
+
+    static boolean misreadTableOn() {
+        return labelMisreadTable && inFindStep();
+    }
+
+    /** Check 1 phase 1: {@code securedoc.detection.label-grammar.enabled}, default off. */
+    private static volatile boolean labelGrammar;
+
+    /** Check 1 phase 1, row 2 (a rule-out modifier set aside before an own head; C's should 1, listed apart). */
+    private static volatile boolean labelGrammarModifierAside;
+
+    /** Check 1 phase 1: {@code securedoc.detection.label-misread-table.enabled}, default off. */
+    private static volatile boolean labelMisreadTable;
+
+    public static void labelGrammar(boolean on) {
+        labelGrammar = on;
+    }
+
+    public static void labelGrammarModifierAside(boolean on) {
+        labelGrammarModifierAside = on;
+    }
+
+    public static void labelMisreadTable(boolean on) {
+        labelMisreadTable = on;
     }
 
     /** {@code first} ends right before {@code second} starts on one line: only blanks, and a full stop or colon after it. */
@@ -1370,6 +1472,7 @@ public final class OwnLabelRule {
         boolean cellStart = left.isEmpty() || cellGap(page, left.get(left.size() - 1), first);
         int i = left.size() - 1;
         boolean border = false;
+        boolean onlyQualifiers = true; // check 1 phase 1: nothing but filler between this word and the value
         while (i >= 0) {
             Phrase phrase = phraseEndingAt(left, i);
             int span = phrase == null ? 0 : phrase.words().size();
@@ -1396,6 +1499,18 @@ public final class OwnLabelRule {
                 return new Found(List.of(new Match(left.subList(startIndex, i + 1), place, phrase.kinds())), false);
             }
             PageWord w = left.get(i);
+            // Check 1 phase 1 (misread table, find step only): a short label the scanner misread ("SSNE", "LICH", "DDB")
+            // labels only the value directly after it on its row (C's musts: never from elsewhere, never an exact word).
+            if (misreadTableOn() && onlyQualifiers && !border && !KindLabels.filler(w)) {
+                String word = KindLabels.misread(w);
+                Phrase misread = word == null ? null : phraseEndingInMisread(left, i, word);
+                if (misread != null) {
+                    int from = i - misread.words().size() + 1;
+                    PHRASE_LOG.info("LABEL_MISREAD kind={} read={} label={}", kind, w.text(), String.join(" ", misread.words()));
+                    return new Found(List.of(new Match(left.subList(from, i + 1), LabelPlace.SAME_ROW_BEFORE,
+                            misread.kinds())), false);
+                }
+            }
             if (w.text().equals("|")) {
                 // A table's cell border: a row header further left still labels the row ("Date of Birth | 01/15/1980");
                 // blocked after it, the value starts its own cell and its column header may label it.
@@ -1404,6 +1519,7 @@ public final class OwnLabelRule {
                 continue;
             }
             if (KindLabels.filler(w) || sameKindValue(kind, w)) {
+                if (!KindLabels.filler(w)) onlyQualifiers = false;
                 i--;
                 continue;
             }
@@ -1436,6 +1552,28 @@ public final class OwnLabelRule {
         Phrase phrase = phraseStartingAt(right, j);
         if (phrase == null || phrase.misreadOnly()) return new Found(List.of(), false);
         int end = j + phrase.words().size() - 1;
+        // Check 1 phase 1 (label grammar, find step only): the run read on to its head ("Account Ref." after an invoice
+        // number, ts1w-57): the next phrase right after a one-word phrase is the run's head; both go to the evidence,
+        // which reads them as one label (headOfRun).
+        Phrase head = null;
+        int headEnd = end;
+        if (grammarOn() && phrase.words().size() == 1 && end + 1 < right.size()) {
+            head = phraseStartingAt(right, end + 1);
+            // Only the two runs the grammar decides: a rule-out head (row 1), or a rule-out word before an own head with
+            // row 2 on. Any other pair after the value is read as today (its first phrase).
+            boolean row1 = head != null && head.kinds().isEmpty() && phrase.kinds().contains(kind);
+            boolean row2 = head != null && labelGrammarModifierAside && phrase.kinds().isEmpty() && head.kinds().contains(kind);
+            if (head != null && !head.misreadOnly() && (row1 || row2)) headEnd = end + head.words().size();
+            else head = null;
+        }
+        if (head != null) {
+            boolean numberAfterRun = right.subList(headEnd + 1, right.size()).stream().anyMatch(PageWord::hasDigit);
+            boolean bracketRun = right.get(0).text().startsWith("(") && right.get(headEnd).text().contains(")");
+            if (!bracketRun && !numberAfterRun && !(far && !phrase.kinds().contains(kind) && !head.kinds().contains(kind))) {
+                return new Found(List.of(new Match(right.subList(j, end + 1), LabelPlace.AFTER_ON_ROW, phrase.kinds()),
+                        new Match(right.subList(end + 1, headEnd + 1), LabelPlace.AFTER_ON_ROW, head.kinds())), false);
+            }
+        }
         boolean bracket = right.get(0).text().startsWith("(") && right.get(end).text().contains(")");
         boolean numberAfter = right.subList(end + 1, right.size()).stream().anyMatch(PageWord::hasDigit);
         if (!bracket && numberAfter) return new Found(List.of(), false);
@@ -1984,6 +2122,21 @@ public final class OwnLabelRule {
     /** Word {@code k} of a phrase: the first may carry an ID card's field code glued to it (task 0177, "5DD"). */
     private static boolean matchesAt(int k, String labelWord, PageWord w) {
         return k == 0 ? KindLabels.matchesFirst(labelWord, w) : KindLabels.matches(labelWord, w);
+    }
+
+    /**
+     * Check 1 phase 1: the longest pack phrase whose last word is {@code word} (the short label {@code words[i]} misreads)
+     * and whose other words stand, as read, right before it ("Driver's LICH": "driver's lic"); or null.
+     */
+    private static Phrase phraseEndingInMisread(List<PageWord> words, int i, String word) {
+        for (Phrase phrase : KindLabels.ALL) {
+            int n = phrase.words().size();
+            if (phrase.misreadOnly() || !phrase.words().get(n - 1).equals(word) || i - n + 1 < 0) continue;
+            boolean same = true;
+            for (int k = 0; k < n - 1 && same; k++) same = matchesAt(k, phrase.words().get(k), words.get(i - n + 1 + k));
+            if (same) return phrase;
+        }
+        return null;
     }
 
     private static Phrase phraseEndingAt(List<PageWord> words, int i) {

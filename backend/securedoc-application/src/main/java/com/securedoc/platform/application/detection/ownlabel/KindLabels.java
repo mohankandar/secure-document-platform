@@ -163,6 +163,53 @@ final class KindLabels {
         return List.copyOf(all);
     }
 
+    /** Check 1 phase 1: the short labels the misread table reads ({@code label-misread-short}, every language). */
+    static final List<String> MISREAD_SHORT = LanguagePack.asWritten("label-misread-short").stream()
+            .filter(p -> p.size() == 1).map(p -> p.get(0)).toList();
+
+    /** Check 1 phase 1: letters a "#" after a short label is read as ({@code label-misread-hash}). */
+    static final Set<String> MISREAD_HASH = LanguagePack.asWritten("label-misread-hash").stream()
+            .filter(p -> p.size() == 1).map(p -> p.get(0)).collect(java.util.stream.Collectors.toUnmodifiableSet());
+
+    /** Check 1 phase 1: pairs of characters read one for the other ({@code label-misread-swap}, "o0", "od"…). */
+    static final Set<String> MISREAD_SWAP = LanguagePack.asWritten("label-misread-swap").stream()
+            .filter(p -> p.size() == 1 && p.get(0).length() == 2).map(p -> p.get(0))
+            .collect(java.util.stream.Collectors.toUnmodifiableSet());
+
+    /** Every word of every pack phrase: a word that is one is read as written, never as a misread. */
+    private static final Set<String> PACK_WORDS = ALL.stream().flatMap(p -> p.words().stream())
+            .collect(java.util.stream.Collectors.toUnmodifiableSet());
+
+    /**
+     * Check 1 phase 1 (misread table; design §3): the short label word that {@code w} is a misreading of, or null. One change per word (C's should 2): a "#" read as a letter after the whole label ("SSNE", "LICH"), or one
+     * character read as another ("DDB" for DOB), never both ("S5NE", "D0BH" are no label). A word that is itself a pack
+     * word is never a misread. Where it counts (only directly before a value on its row) is the caller's.
+     */
+    static String misread(PageWord w) {
+        String k = key(w);
+        if (k.length() < 2 || PACK_WORDS.contains(k)) return null;
+        for (String label : MISREAD_SHORT) {
+            boolean hash = k.length() == label.length() + 1 && k.startsWith(label)
+                    && MISREAD_HASH.contains(k.substring(label.length()));
+            if (hash || (k.length() == label.length() && oneSwap(label, k))) return label;
+        }
+        return null;
+    }
+
+    /** {@code read} differs from {@code label} in exactly one place, by a pair of the swap table. */
+    private static boolean oneSwap(String label, String read) {
+        int diff = -1;
+        for (int i = 0; i < label.length(); i++) {
+            if (label.charAt(i) == read.charAt(i)) continue;
+            if (diff >= 0) return false;
+            diff = i;
+        }
+        if (diff < 0) return false;
+        char a = label.charAt(diff);
+        char b = read.charAt(diff);
+        return MISREAD_SWAP.contains("" + a + b) || MISREAD_SWAP.contains("" + b + a);
+    }
+
     /** True when {@code w} reads as the label word, also as OCR misreads it with digits ("Acc0unt", "Rout1ng"). */
     static boolean matches(String labelWord, PageWord w) {
         String k = key(w);

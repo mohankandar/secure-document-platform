@@ -274,6 +274,22 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return this;
     }
 
+    /**
+     * Check 1 phase 1 ({@code securedoc.detection.label-grammar.enabled} and {@code label-grammar-modifier-aside.enabled},
+     * default off): see OwnLabelRule#headOfRun. They act only in this service's find step.
+     */
+    public SensitiveDataDetectionService withLabelGrammar(boolean on, boolean modifierAside) {
+        com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.labelGrammar(on);
+        com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.labelGrammarModifierAside(on && modifierAside);
+        return this;
+    }
+
+    /** Check 1 phase 1 ({@code securedoc.detection.label-misread-table.enabled}, default off): see KindLabels#misread. */
+    public SensitiveDataDetectionService withLabelMisreadTable(boolean on) {
+        com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.labelMisreadTable(on);
+        return this;
+    }
+
     /** Check 1 cause 4 ({@code securedoc.detection.spent-label-near.enabled}, default off): see OwnLabelRule#spentOnItsRow. */
     public SensitiveDataDetectionService withSpentLabelNear(boolean on) {
         com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.spentLabelNear(on);
@@ -585,7 +601,8 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         CorrelationId correlationId = command.correlationId();
 
         try {
-            return doDetection(command, correlationId, Map.of());
+            // Check 1 phase 1: the find step (the phase-1 label switches act only inside it; C's must 15 Dec 08:20).
+            return com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.inFindStep(() -> doDetection(command, correlationId, Map.of()));
         } catch (ValidationException | NotFoundException e) {
             throw e;
         } catch (Exception e) {
@@ -607,8 +624,8 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
             Document document = loadDetecting(whole);
             TenantRedactionPolicy policy = policyOf(command.tenantId());
             Map<Integer, PageText> pages = extractPagePositions(document, command.tenantId(), command.batch().pages());
-            PageFindings found = findOnPages(whole, document, policy, pages,
-                    context == null ? KnownNames.NONE : context.ofBatch(document, policy));
+            PageFindings found = com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.inFindStep(() -> findOnPages(whole, document, policy, pages,
+                    context == null ? KnownNames.NONE : context.ofBatch(document, policy)));
             batchFiles().save(com.securedoc.platform.domain.artifact.ArtifactType.FINDINGS_BATCH, command, out ->
                     PageBatchFindings.write(out, new PageBatchFindings.Result(stamp(document, policy),
                             found.unlocatedSemantic(),
@@ -681,13 +698,14 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                 // The entity's policy changed between the batches: one policy must decide for the whole document.
                 log.info("DETECTION_BATCHES_SEARCHED_AGAIN document={} reasonCode=POLICY_CHANGED",
                         command.documentId());
-                result = doDetection(command, correlationId, pagesRead);
+                result = com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.inFindStep(() -> doDetection(command, correlationId, pagesRead));
             } else {
                 int unlocated = results.stream().mapToInt(PageBatchFindings.Result::unlocatedSemantic).max().orElse(0);
                 List<AiModel> textModels = results.stream().flatMap(r -> r.models().stream()).distinct().toList();
-                AllFindings all = withVision(document, policy, PageBatchFindings.merge(batches, results), pagesRead,
-                        textModels, null, ownValuesOf(command, document));
-                result = complete(command, document, policy, all, unlocated, startedNanos, correlationId);
+                // Check 1 phase 1: the vision items are decided in the find step too.
+                AllFindings all = com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.inFindStep(() -> withVision(document, policy,
+                        PageBatchFindings.merge(batches, results), pagesRead, textModels, null, ownValuesOf(command, document)));
+                result = com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.inFindStep(() -> complete(command, document, policy, all, unlocated, startedNanos, correlationId));
                 keepReleases(command, document, results.stream().flatMap(r -> r.releases().stream()).toList());
             }
             if (context != null) context.discard(document);

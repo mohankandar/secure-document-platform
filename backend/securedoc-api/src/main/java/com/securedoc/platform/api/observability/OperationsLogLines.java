@@ -176,6 +176,9 @@ public class OperationsLogLines {
                 + " licenceAnyFormat=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.LICENCE_ANY_FORMAT, com.securedoc.platform.application.settings.DetectionSettings.LICENCE_ANY_FORMAT_DEFAULT))
                 + " finalCoverSpends=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.FINAL_COVER_SPENDS, com.securedoc.platform.application.settings.DetectionSettings.FINAL_COVER_SPENDS_DEFAULT))
                 + " cardStrayDot=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.CARD_STRAY_DOT, com.securedoc.platform.application.settings.DetectionSettings.CARD_STRAY_DOT_DEFAULT))
+                + " labelGrammar=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.LABEL_GRAMMAR, com.securedoc.platform.application.settings.DetectionSettings.LABEL_GRAMMAR_DEFAULT))
+                + " labelGrammarModifierAside=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.LABEL_GRAMMAR_MODIFIER_ASIDE, com.securedoc.platform.application.settings.DetectionSettings.LABEL_GRAMMAR_MODIFIER_ASIDE_DEFAULT))
+                + " labelMisreadTable=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.LABEL_MISREAD_TABLE, com.securedoc.platform.application.settings.DetectionSettings.LABEL_MISREAD_TABLE_DEFAULT))
                 // W10 (3b): the burn writes a turned OCR word turned (default off).
                 + " burnTurnedWords=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.BURN_TURNED_WORDS, com.securedoc.platform.application.settings.DetectionSettings.BURN_TURNED_WORDS_DEFAULT))
                 // Spent labels (design chat 11:52): a label owning a value on its row labels no other (default off).

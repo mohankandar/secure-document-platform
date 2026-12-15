@@ -177,6 +177,22 @@ public final class DetectionSettings {
     public static final String CARD_STRAY_DOT_DEFAULT = "false";
     public static final String CARD_STRAY_DOT_VALUE = "${" + CARD_STRAY_DOT + ":" + CARD_STRAY_DOT_DEFAULT + "}";
 
+    /** Check 1 phase 1 (design chat 15 Dec 08:24): a run of label words is one label named by its head (find step only). */
+    public static final String LABEL_GRAMMAR = "securedoc.detection.label-grammar.enabled";
+    public static final String LABEL_GRAMMAR_DEFAULT = "false";
+    public static final String LABEL_GRAMMAR_VALUE = "${" + LABEL_GRAMMAR + ":" + LABEL_GRAMMAR_DEFAULT + "}";
+
+    /** Check 1 phase 1, row 2 (C's should 1): a rule-out word before an own head is set aside (with label-grammar). */
+    public static final String LABEL_GRAMMAR_MODIFIER_ASIDE = "securedoc.detection.label-grammar-modifier-aside.enabled";
+    public static final String LABEL_GRAMMAR_MODIFIER_ASIDE_DEFAULT = "false";
+    public static final String LABEL_GRAMMAR_MODIFIER_ASIDE_VALUE = "${" + LABEL_GRAMMAR_MODIFIER_ASIDE + ":"
+            + LABEL_GRAMMAR_MODIFIER_ASIDE_DEFAULT + "}";
+
+    /** Check 1 phase 1: the language pack's misread table for short labels, right before a value only (find step only). */
+    public static final String LABEL_MISREAD_TABLE = "securedoc.detection.label-misread-table.enabled";
+    public static final String LABEL_MISREAD_TABLE_DEFAULT = "false";
+    public static final String LABEL_MISREAD_TABLE_VALUE = "${" + LABEL_MISREAD_TABLE + ":" + LABEL_MISREAD_TABLE_DEFAULT + "}";
+
     /** Task 0313 (b): a date's role decides its kind. */
     public static final String DATE_ROLE = "securedoc.detection.date-role.enabled";
     public static final String DATE_ROLE_DEFAULT = "false";

@@ -411,6 +411,12 @@ public class AssistantConfig {
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.FINAL_COVER_SPENDS_VALUE) boolean finalCoverSpends,
             @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.settings.DetectionSettings.LABEL_GRAMMAR_VALUE) boolean labelGrammar,
+            @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.settings.DetectionSettings.LABEL_GRAMMAR_MODIFIER_ASIDE_VALUE) boolean labelGrammarModifierAside,
+            @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.settings.DetectionSettings.LABEL_MISREAD_TABLE_VALUE) boolean labelMisreadTable,
+            @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.CHECKSUM_RUN_VALUE) boolean checksumRun,
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.NEAR_LABEL_AFTER_VALUE) boolean nearLabelAfter,
@@ -519,6 +525,9 @@ public class AssistantConfig {
                 .withLabelHashMisread(labelHashMisread)
                 .withSpentLabelNear(spentLabelNear) // check 1 cause 4 (design chat 15 Dec 01:47; default off)
                 .withFinalCoverSpends(finalCoverSpends) // check 1, work10c cause 2 (design chat 15 Dec 06:03; default off)
+                // Check 1 phase 1 (design chat 15 Dec 08:24; default off; find step only).
+                .withLabelGrammar(labelGrammar, labelGrammarModifierAside)
+                .withLabelMisreadTable(labelMisreadTable)
                 .withSpentLabel(spentLabel)
                 // Task 0344: card and routing numbers proven by their checksum in vision's reading (default off).
                 .withChecksumRun(checksumRun)

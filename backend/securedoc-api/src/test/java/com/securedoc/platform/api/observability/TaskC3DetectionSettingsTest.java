@@ -79,7 +79,7 @@ class TaskC3DetectionSettingsTest {
         // Check 1 (design chat 15 Dec 01:47): + card-border-bar, spent-label-near.
         // Check 1 (design chat 15 Dec 04:27): + licence-any-format.
         // Check 1 (design chat 15 Dec 06:03): + final-cover-spends, card-stray-dot.
-        assertEquals(55, settings.size(), settings.keySet().toString());
+        assertEquals(58, settings.size(), settings.keySet().toString());
         Path backend = Path.of("").toAbsolutePath().getParent();
         List<String> found = new ArrayList<>();
         try (Stream<Path> files = Files.walk(backend)) {
@@ -154,6 +154,9 @@ class TaskC3DetectionSettingsTest {
         assertTrue(line.contains(" licenceAnyFormat=off"), line);
         assertTrue(line.contains(" finalCoverSpends=off"), line);
         assertTrue(line.contains(" cardStrayDot=off"), line);
+        assertTrue(line.contains(" labelGrammar=off"), line);
+        assertTrue(line.contains(" labelGrammarModifierAside=off"), line);
+        assertTrue(line.contains(" labelMisreadTable=off"), line);
 
         MockEnvironment flipped = new MockEnvironment();
         for (var e : settings().entrySet()) {
@@ -170,7 +173,7 @@ class TaskC3DetectionSettingsTest {
         for (String part : List.of(" sameValue=on", " otherLabelBeatsShape=on", " dateRole=on", " dateOfBirthPlace=on",
                 " evidenceRecord=on", " contextLayer=on", " contextRegions=DOCLING", " spacedLicence=off", " idPagesToPerson=off", " cardContextWords=on", " cardRowDate=on", " maskedCardOwnText=on", " twoDigitBirthYear=on", " washingtonLicence=on", " fieldLabelDoubleMark=on", " cardDigitsAgree=on", " cardContextProposals=on", " visionCardBoxTrim=on", " labelFieldWord=on", " wrappedLabelStrayLetter=on", " wrappedLabelUprightOnly=on", " ssnNamedKindQuote=on", " hyphenLabelWords=on", " burnTurnedWords=on",
                 " beforeReviewReading=on", " finalCheckEveryPage=on", " turnedLineCopies=on", " coverMarginTrim=on", " nearMissProse=on", " zoneRowGuard=on", " spentLabel=on", " turnedText=off", " reading=PYTHON", " mrzZoneRepair=on", " samePageCopies=on",
-                " turnedCardCovers=on", " visionOtherNames=on", " cardStopsAtDate=on", " labelPhraseHead=on", " labelHashMisread=on", " cardBorderBar=on", " spentLabelNear=on", " licenceAnyFormat=on", " finalCoverSpends=on", " cardStrayDot=on", " finalCheckVision=off-for-tests")) {
+                " turnedCardCovers=on", " visionOtherNames=on", " cardStopsAtDate=on", " labelPhraseHead=on", " labelHashMisread=on", " cardBorderBar=on", " spentLabelNear=on", " licenceAnyFormat=on", " finalCoverSpends=on", " cardStrayDot=on", " labelGrammar=on", " labelGrammarModifierAside=on", " labelMisreadTable=on", " finalCheckVision=off-for-tests")) {
             assertTrue(other.contains(part), part + " in " + other);
         }
     }
