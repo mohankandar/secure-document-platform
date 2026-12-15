@@ -185,6 +185,7 @@ final class OwnLabelRuleReader {
     void detect(PageInput input, PageInput previous, List<DetectedEntity> results) {
         String text = input.text();
         if (text.isBlank()) return;
+        OwnLabelRule.readingPage(input.pageNumber()); // check 1 cause 2: which page's covers apply (final check only)
         PageWords page = words(input);
         PageWords before = previous == null || previous.text().isBlank()
                 || previous.pageNumber() != input.pageNumber() - 1 ? null : words(previous);
@@ -409,6 +410,14 @@ final class OwnLabelRuleReader {
     /** Check 1, B's Lambda case (design chat 15 Dec 01:47): see {@link #cards}. */
     private boolean cardBorderBar;
 
+    /** Check 1, work10c cause 4 (design chat 15 Dec 06:03): see {@link #strayDotCards}. */
+    private boolean cardStrayDot;
+
+    OwnLabelRuleReader withCardStrayDot(boolean on) {
+        cardStrayDot = on;
+        return this;
+    }
+
     /** Check 1, work10c leak (design chat 15 Dec 04:27): see {@link #licences}. */
     private boolean licenceAnyFormat;
 
@@ -605,7 +614,54 @@ final class OwnLabelRuleReader {
             }
             decide(p, EntityType.CREDIT_CARD_NUMBER, start, end, shape, misread(raw), DETECTOR_NAME);
         }
+        if (cardStrayDot) strayDotCards(p);
     }
+
+    /**
+     * Check 1, work10c cause 4 ({@code securedoc.detection.card-stray-dot.enabled}, default off; design chat 15 Dec 06:03,
+     * C's guards 05:20). OCR read a speck as "." after a card's group ("4111 1111. 1111 1111", ts1w-10), so no card run was
+     * made and only the final check found it. With the switch on, one "." or "," glued right after a group of 4 or more
+     * digits, then a space, may join the run, when:
+     * <ul>
+     *   <li>the whole run is 13-19 digits and passes Luhn (a join is where a chance run appears);</li>
+     *   <li>it ends at the row's value end: no digit follows it on its row after a space or a mark;</li>
+     *   <li>it stands under the card's own label, with no other label: never covered on its shape alone (otherwise dropped).</li>
+     * </ul>
+     * Only runs the card loop could not make are looked at, so the switch never changes a card found today. PoC
+     * (docs/card-stray-dot): 3,231 page traces, 3 new runs, 3 true cards, each under a card label; ":" stays out (part 2
+     * joined a rewards look-alike to the next field's digits).
+     */
+    private void strayDotCards(Page p) {
+        Matcher m = STRAY_DOT_RUN.matcher(p.text());
+        while (m.find()) {
+            String raw = m.group();
+            if (raw.indexOf('.') < 0 && raw.indexOf(',') < 0) continue; // the card loop's own business
+            String digits = digitsOf(raw);
+            if (digits.length() < 13 || digits.length() > 19 || !OwnLabelRule.luhn(digits)) continue;
+            int start = m.start();
+            int end = m.end();
+            if (FOLLOWED_BY_DIGIT.matcher(p.text()).region(end, p.text().length()).lookingAt()) continue;
+            if (p.results().stream().anyMatch(x -> x.pageNumber() == p.number() && x.startOffset() < end
+                    && x.endOffset() > start)) continue;
+            String clean = raw.replace('.', ' ').replace(',', ' ').replaceAll(" {2,}", " ");
+            ValueShape shape = OwnLabelRule.shapeOf(EntityType.CREDIT_CARD_NUMBER, clean, p.today());
+            var evidence = p.evidence(EntityType.CREDIT_CARD_NUMBER, shape, ValuePlace.ofText(start, end), false);
+            if (evidence.ownLabel() == null || evidence.otherLabel() != null) {
+                log.debug("CARD_STRAY_DOT_DROPPED page={} why=NO_CARD_LABEL", p.number());
+                continue;
+            }
+            log.info("CARD_STRAY_DOT_JOINED page={} digits={}", p.number(), digits.length());
+            decide(p, EntityType.CREDIT_CARD_NUMBER, start, end, shape, false, DETECTOR_NAME);
+        }
+    }
+
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(OwnLabelRuleReader.class);
+
+    /** Cause 4: a card's digits, with one "." or "," glued after a group of 4 or more digits before a space. */
+    private static final Pattern STRAY_DOT_RUN = Pattern.compile(
+            "(?<![A-Za-z0-9])[0-9](?:(?:(?<=[0-9]{4})[.,] |[ -]?)[0-9]){12,18}(?![A-Za-z0-9])");
+    /** Cause 4: more digits on the row right after a run (a space, or a mark and a space, between). */
+    private static final Pattern FOLLOWED_BY_DIGIT = Pattern.compile("[.,:;]? [0-9]");
 
     /** Check 1, B's Lambda case: a run's first or last group of one look-alike glyph that is no digit, set apart by a space. */
     private static final Pattern BAR_FIRST = Pattern.compile("^[lIO|oSB] ");

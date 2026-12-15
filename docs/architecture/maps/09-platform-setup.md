@@ -96,7 +96,7 @@ reading `PlatformUsageMeter.recordWaiting` runs.
 
 ### F5. Page metering
 `DocumentRedactionService` calls `usageMeter.documentProcessed` before saving the document as processed
-(`application/redaction/service/DocumentRedactionService.java:600-603`) → `PlatformUsageMeter.documentProcessed`
+(`application/redaction/service/DocumentRedactionService.java:605-608`) → `PlatformUsageMeter.documentProcessed`
 (`api/licensing/PlatformUsageMeter.java:66-74`): `insert ... on conflict (document_id) do nothing` into
 `licence_metered_documents`; when the row is new, `record` (`:96-114`) appends a `UsageEntry` to the platform ledger on the
 same transaction (`TransactionConnections`, `api/licensing/TransactionConnections.java:32-48`) and sets `recorded_at`.
@@ -270,7 +270,7 @@ and manual-fallback audit records (`:131-167`), watched-folder status (`WatchedF
 
 - **Identity/security area:** `RequestContextResolver.verifiedSignIn` feeds `EntitySlotService` (`EntitySlotController.java:46`); `TenantBoundaryInterceptor`, `CapabilityAuthorizationInterceptor` registered here (`WebMvcConfig.java:33-34`) but belong to security; `OutboundRulesConfig` and `SecureDocumentPlatformApplication` exclusions (`SecureDocumentPlatformApplication.java:10-13`); `LexaVaultProduct.grantRole/CODE` used by `EntitySlotStore.java:86`, `IdentityMigration.java:213`. `RoleAuthorizationInterceptor`/`@RequireRole` are not registered in `WebMvcConfig` (search `RoleAuthorizationInterceptor|RequireRole` in main: only their own files) — for the security map.
 - **Intake area:** licence asked by intake services (F4); `WatchedFolderScheduler` and settings endpoints live in `api/platform` but the scan logic is `WatchedFolderIntakeService` (`WatchedFolderScheduler.java:160-175`); `IntakeGate` used by `ProcessingCapacityController.java:67`.
-- **Redaction area:** meter call and test mark (`DocumentRedactionService.java:608-611`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/roles/AssistantConfig.java:346`).
+- **Redaction area:** meter call and test mark (`DocumentRedactionService.java:613-616`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/roles/AssistantConfig.java:346`).
 - **Protection/erase log:** `EraseLogWorkGate` stops work for the first-entity command (`EraseLogWorkGate.java:32-34`); work gate interceptor (`WebMvcConfig.java:32`).
 - **Processing/pipeline:** `ProcessingCapacity`, `QueueView`, `StageJobWorkers` (wired, owned elsewhere); dispatcher wiring `ApplicationServiceConfig.java:1135-1154`.
 - **Compliance/reports:** `IntakeLicence.customerName` (`ApplicationServiceConfig.java:612`), `PipelineQueueController.of` for reports (`ReportTabsController.java:76`).

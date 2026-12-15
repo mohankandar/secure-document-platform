@@ -268,6 +268,12 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return this;
     }
 
+    /** Check 1, work10c cause 2 ({@code securedoc.detection.final-cover-spends.enabled}, default off): see OwnLabelRule#coverBeside. */
+    public SensitiveDataDetectionService withFinalCoverSpends(boolean on) {
+        com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.finalCoverSpends(on);
+        return this;
+    }
+
     /** Check 1 cause 4 ({@code securedoc.detection.spent-label-near.enabled}, default off): see OwnLabelRule#spentOnItsRow. */
     public SensitiveDataDetectionService withSpentLabelNear(boolean on) {
         com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.spentLabelNear(on);

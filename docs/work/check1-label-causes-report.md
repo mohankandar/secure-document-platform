@@ -163,4 +163,66 @@ No other product's name or behaviour in code.
   - `mvn -Pdev-build test` (whole backend): domain 238, application 1539, scan bridge 149, infrastructure 624 (132 skipped), API 1720 (229 skipped): **all passed, BUILD SUCCESS**.
   - `python docs/architecture/maps/check-refs.py .`: 0 broken.
 
+## C's nit 04:50 (108a9a4c)
+
+The Javadoc lines above the `cardBorderBar` and `licenceAnyFormat` fields were swapped; comment only. Whole
+infrastructure chain tested before the commit (domain 238, application 1539, infrastructure 624, 0 failed).
+
+## final-cover-spends and card-stray-dot (design chat 15 Dec 06:03; a20)
+
+### final-cover-spends (work10c cause 2)
+
+- Cause (Lambda traces, ts1w-28 -03 and ts1w-51 -03): the find step covers the real CVV. The final check reads the finished
+  page, where the CVV is gone, so "Card Verification Value" looks free. As a column header it labels a group of the
+  rewards number two rows below: a false CVV hold, then a wrong cover on the loop's next pass.
+- `securedoc.detection.final-cover-spends.enabled` (default off): in `OwnLabelRule.spentOnItsRow`, a cover of one of the
+  label's kinds on its row, within `NEAR_LABEL_HEIGHTS` right after or right before it, spends the label. Log line
+  `FINAL_COVER_SPENT kind label` (C's (c)).
+- The covers are known only inside the final check. `DocumentRedactionService` wraps both `finalCheck.run` calls in
+  `OwnLabelRule.withCovers(coversForFinalCheck(...))` (the findings being covered, with a place). The final check's and
+  the second check's own findings are left out (C's (b)). The reader names its page (`OwnLabelRule.readingPage`).
+- PoC (queue docs/final-cover-spends): 641 final-check readings with covers. 0 true values no longer held, both false
+  CVV holds gone, and a must-not (a licence's document discriminator) no longer held. The same with the final check's
+  own covers left out (run-b.txt).
+
+### card-stray-dot (work10c cause 4)
+
+- Cause (ts1w-10 -02): OCR read a speck as "." after a card's group ("#### ####. #### ####"), so no card run was made.
+- `securedoc.detection.card-stray-dot.enabled` (default off): after the card loop, `OwnLabelRuleReader.strayDotCards`
+  joins a run across one "." or "," glued after a group of 4 or more digits, then a space. All of these must hold:
+  - the run is 13-19 digits and passes Luhn;
+  - no digit follows it on its row;
+  - no finding already overlaps it;
+  - it stands under the card's own label and no other (C's guards 05:20).
+  Otherwise it is dropped and never covered on its shape. ":" stays out (part 2 FAILED: a rewards look-alike glued to
+  the next field's digits).
+- PoC (queue docs/card-stray-dot): 3,231 page traces, 3 new runs, 3 true cards, each under a card label (Probe7).
+
+### Wiring, tests, commands
+
+- `DetectionSettings` (2 keys), `SensitiveDataDetectionService.withFinalCoverSpends` and `AssistantConfig`,
+  `LocalRuleBasedDetectionAdapter.cardStrayDot`, and STARTUP_SETTINGS `finalCoverSpends=`, `cardStrayDot=`.
+  `TaskC3DetectionSettingsTest` 53 → 55.
+- Tests: `CheckOneLabelCausesTest` 20 → 31 (both switches both ways: own kind, other kind, other row, far, other page,
+  no covers outside the final check, a cover before the label; card label, no label, a routing label, Luhn fail,
+  digits after, a colon, a 3-digit group, today's cards untouched, "Account No." decided as the whole card).
+  `FinalCheckCoversTest` (new, 1): the checks' own covers are left out.
+- **Two of my test fixtures failed on the first run (stated):**
+  - the cover before the label was 0.11 of the page away (the five leading spaces put the label at 0.18); it now ends
+    0.02 before it;
+  - "Account No." is a card's own label today (a whole card under it is covered, checked by probe), so "another
+    kind's label" is now "Routing number". A test now pins that a joined run under "Account No." is decided as the
+    whole card is.
+  The code was not changed for either.
+- Maps: 01-rules.md has two bullets. Line references in 12 map files were shifted by the diff's hunks for the 8 changed
+  files; four of this branch's older references, already one line off, were corrected.
+- Commands:
+  - `mvn -q -Pdev-build install -DskipTests` (compile; this one also installed the branch's snapshot jars into the
+    local .m2, stated);
+  - `mvn -q -Pdev-build -pl securedoc-infrastructure -am test -Dtest=CheckOneLabelCausesTest -Dsurefire.failIfNoSpecifiedTests=false -Dmaven.install.skip=true`:
+    first run 28 of 30 (the two fixtures above), then **31 of 31**;
+  - `mvn -q -Pdev-build test -Dmaven.install.skip=true` (whole backend): domain 238, application 1540, scan bridge 149,
+    infrastructure 635 (132 skipped), API 1720 (229 skipped): **all passed**;
+  - `python docs/architecture/maps/check-refs.py .`: 0 broken.
+
 No other product's name or behaviour in code.

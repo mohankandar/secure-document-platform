@@ -2041,6 +2041,7 @@ public final class OwnLabelRule {
      */
     private static boolean spentOnItsRow(PageWords page, Match m, Set<PageWord> inValue) {
         if (m.words().isEmpty() || m.kinds() == null) return false;
+        if (finalCoverSpends && coverBeside(m)) return true;
         PageWord first = m.words().get(0);
         Set<PageWord> label = new HashSet<>(m.words());
         List<PageWord> row = page.words().stream()
@@ -2077,6 +2078,67 @@ public final class OwnLabelRule {
     /** Cause 4: switches it (the detection service's wiring at start; tests set and reset it). */
     public static void spentLabelNear(boolean on) {
         spentLabelNear = on;
+    }
+
+    /**
+     * Check 1, work10c cause 2 ({@code securedoc.detection.final-cover-spends.enabled}, default off; design chat 15 Dec
+     * 06:03, C's (a)-(c)). The final check reads the finished page, where a covered value is gone: its label then looks
+     * free and, as a column header, reached a rewards number two rows below (ts1w-28, ts1w-51 ACH pages; false CVV holds).
+     * With the switch on, a cover of one of the label's own kinds on the label's row, starting within the near distance
+     * ({@link #NEAR_LABEL_HEIGHTS}, task 0368) right after the label or ending right before it, spends the label.
+     * Only the covers the final check is given count: the find step's and a person's ({@link #withCovers}); nothing
+     * outside the final check sets them. PoC (docs/final-cover-spends): 641 final-check readings, 0 true values no longer
+     * held, both false CVV holds gone.
+     */
+    private static volatile boolean finalCoverSpends;
+
+    /** Cause 2: switches it (the detection service's wiring at start; tests set and reset it). */
+    public static void finalCoverSpends(boolean on) {
+        finalCoverSpends = on;
+    }
+
+    /** Cause 2: a cover on the finished page: its page, kind and box (page fractions, as the words'). */
+    public record Cover(int page, EntityType kind, double left, double top, double width, double height) {
+    }
+
+    private static final ThreadLocal<List<Cover>> COVERS = new ThreadLocal<>();
+    private static final ThreadLocal<Integer> READING_PAGE = new ThreadLocal<>();
+
+    /** Cause 2: runs {@code read} with these covers known (the final check's search); none outside it. */
+    public static <T> T withCovers(List<Cover> covers, java.util.function.Supplier<T> read) {
+        List<Cover> before = COVERS.get();
+        COVERS.set(covers == null ? List.of() : List.copyOf(covers));
+        try {
+            return read.get();
+        } finally {
+            if (before == null) COVERS.remove(); else COVERS.set(before);
+        }
+    }
+
+    /** Cause 2: the page the rule reader is reading now (the reader sets it before each page). */
+    public static void readingPage(int page) {
+        READING_PAGE.set(page);
+    }
+
+    private static boolean coverBeside(Match m) {
+        List<Cover> covers = COVERS.get();
+        Integer pageNumber = READING_PAGE.get();
+        if (covers == null || covers.isEmpty() || pageNumber == null) return false;
+        PageWord first = m.words().get(0);
+        PageWord last = m.words().get(m.words().size() - 1);
+        double mid = first.top() + first.height() / 2;
+        for (Cover c : covers) {
+            if (c.page() != pageNumber || !m.kinds().contains(c.kind())) continue;
+            if (Math.abs(c.top() + c.height() / 2 - mid) > Math.max(first.height(), c.height()) / 2) continue;
+            double near = NEAR_LABEL_HEIGHTS * last.height();
+            double after = c.left() - (last.left() + last.width());
+            double before = first.left() - (c.left() + c.width());
+            if ((after >= -last.height() && after <= near) || (before >= -first.height() && before <= near)) {
+                PHRASE_LOG.info("FINAL_COVER_SPENT kind={} label={}", c.kind(), joined(m.words()));
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Spent labels: set at start, tests set and reset it. */

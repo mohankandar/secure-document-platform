@@ -183,6 +183,14 @@ public class LocalRuleBasedDetectionAdapter implements SensitiveDataDetectionPor
         ownLabelRule.withCardBorderBar(on);
     }
 
+    /** Check 1, work10c cause 4: a card run broken by a stray "." or "," after a group, under a card label ({@code securedoc.detection.card-stray-dot.enabled}, default off). */
+    @org.springframework.beans.factory.annotation.Autowired
+    public void cardStrayDot(
+            @org.springframework.beans.factory.annotation.Value(com.securedoc.platform.application.settings.DetectionSettings.CARD_STRAY_DOT_VALUE)
+            boolean on) {
+        ownLabelRule.withCardStrayDot(on);
+    }
+
     /** Check 1, work10c leak: a licence in no known state format goes to a person ({@code securedoc.detection.licence-any-format.enabled}, default off). */
     @org.springframework.beans.factory.annotation.Autowired
     public void licenceAnyFormat(

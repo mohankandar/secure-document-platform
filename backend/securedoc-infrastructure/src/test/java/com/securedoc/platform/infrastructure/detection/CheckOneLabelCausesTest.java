@@ -43,6 +43,8 @@ class CheckOneLabelCausesTest {
         OwnLabelRule.nearLabelBefore(false);
         OwnLabelRule.spentLabel(false);
         OwnLabelRule.spentLabelNear(false);
+        OwnLabelRule.finalCoverSpends(false);
+        rules.cardStrayDot(false);
     }
 
     // --- card-stops-at-date -------------------------------------------------------------------------------------------
@@ -262,6 +264,117 @@ class CheckOneLabelCausesTest {
     }
 
     /** The page with each word at its own place on its line (a page read with word places), as Task0382's test. */
+    // --- final-cover-spends (work10c cause 2) -------------------------------------------------------------------------
+
+    /** The finished page: the CVV beside its label is covered (gone from the text); a short number starts the row below. */
+    private static final String FINISHED = "Card Verification Value\n123";
+    /** Right after "Card Verification Value" on its row (the label ends at 0.2615 of the page). */
+    private static final OwnLabelRule.Cover CVV_BESIDE =
+            new OwnLabelRule.Cover(1, com.securedoc.platform.domain.finding.EntityType.CVV, 0.27, 0.10, 0.03, 0.0139);
+
+    private String foundWithCovers(List<OwnLabelRule.Cover> covers) {
+        return OwnLabelRule.withCovers(covers, () -> found(FINISHED, "CVV"));
+    }
+
+    @Test
+    void aFreeLookingLabelOnTheFinishedPageReachesTheRowBelowWithTheSwitchOff() {
+        OwnLabelRule.spentLabel(true);
+        assertEquals("CVV=123@0.95", foundWithCovers(List.of(CVV_BESIDE)), "switch off: the covers are not looked at");
+    }
+
+    @Test
+    void aCoverOfTheLabelsOwnKindBesideItSpendsTheLabel() {
+        OwnLabelRule.spentLabel(true);
+        OwnLabelRule.finalCoverSpends(true);
+        assertEquals("", foundWithCovers(List.of(CVV_BESIDE)));
+    }
+
+    @Test
+    void aCoverOfAnotherKindOnAnotherRowOrFarAwayDoesNotSpendIt() {
+        OwnLabelRule.spentLabel(true);
+        OwnLabelRule.finalCoverSpends(true);
+        var card = com.securedoc.platform.domain.finding.EntityType.CREDIT_CARD_NUMBER;
+        var cvv = com.securedoc.platform.domain.finding.EntityType.CVV;
+        assertEquals("CVV=123@0.95", foundWithCovers(List.of(new OwnLabelRule.Cover(1, card, 0.27, 0.10, 0.03, 0.0139))),
+                "another kind");
+        assertEquals("CVV=123@0.95", foundWithCovers(List.of(new OwnLabelRule.Cover(1, cvv, 0.27, 0.16, 0.03, 0.0139))),
+                "another row");
+        assertEquals("CVV=123@0.95", foundWithCovers(List.of(new OwnLabelRule.Cover(1, cvv, 0.60, 0.10, 0.03, 0.0139))),
+                "beyond the near distance");
+        assertEquals("CVV=123@0.95", foundWithCovers(List.of(new OwnLabelRule.Cover(2, cvv, 0.27, 0.10, 0.03, 0.0139))),
+                "another page");
+    }
+
+    @Test
+    void outsideTheFinalCheckNoCoversAreKnownSoNothingChanges() {
+        OwnLabelRule.spentLabel(true);
+        OwnLabelRule.finalCoverSpends(true);
+        assertEquals("CVV=123@0.95", found(FINISHED, "CVV"));
+    }
+
+    @Test
+    void aCoverBeforeTheLabelSpendsItToo() {
+        // "1234 (Card Verification Value)": the value before its label (ts1w-51's ACH page).
+        OwnLabelRule.spentLabel(true);
+        OwnLabelRule.finalCoverSpends(true);
+        String text = "     Card Verification Value\n     123";
+        // Five leading spaces put the label at 0.18 of the page; the cover ends 0.02 before it.
+        var before = new OwnLabelRule.Cover(1, com.securedoc.platform.domain.finding.EntityType.CVV, 0.13, 0.10, 0.03,
+                0.0139);
+        String off = found(text, "CVV");
+        assertNotEquals("", off, "the label reaches the row below without the cover");
+        assertEquals("", OwnLabelRule.withCovers(List.of(before), () -> found(text, "CVV")));
+    }
+
+    // --- card-stray-dot (work10c cause 4) ------------------------------------------------------------------------------
+
+    @Test
+    void aCardBrokenByAStrayDotIsFoundUnderItsCardLabel() {
+        String text = "Deposit paid by card 4111 1111. 1111 1111 on 03/14/2026";
+        assertEquals("", found(text, "CREDIT_CARD_NUMBER"), "switch off: no card run");
+        rules.cardStrayDot(true);
+        assertEquals("CREDIT_CARD_NUMBER=4111 1111. 1111 1111@0.95", found(text, "CREDIT_CARD_NUMBER"));
+    }
+
+    @Test
+    void aJoinedRunIsNeverCoveredOnItsShapeAlone() {
+        rules.cardStrayDot(true);
+        assertEquals("", found("Reference 4111 1111. 1111 1111", "CREDIT_CARD_NUMBER"), "no label");
+        assertEquals("", found("Routing number 4111 1111. 1111 1111", "CREDIT_CARD_NUMBER"), "another kind's label");
+    }
+
+    @Test
+    void underALabelTheCardOwnsTodayTheJoinedRunIsDecidedAsTheWholeCardIs() {
+        // "Account No." is a card's own label for the rule today ("Account No. 4111 1111 1111 1111" is covered).
+        String whole = found("Account No. 4111 1111 1111 1111", "CREDIT_CARD_NUMBER").replaceAll(".*@", "");
+        rules.cardStrayDot(true);
+        assertEquals(whole, found("Account No. 4111 1111. 1111 1111", "CREDIT_CARD_NUMBER").replaceAll(".*@", ""));
+    }
+
+    @Test
+    void aJoinedRunMustPassLuhnAndEndAtTheRowsValueEnd() {
+        rules.cardStrayDot(true);
+        assertEquals("", found("Card number 4111 1111. 1111 1112", "CREDIT_CARD_NUMBER"), "Luhn fails");
+        assertEquals("", found("Card number 4111 1111. 1111 1111: 22", "CREDIT_CARD_NUMBER"), "more digits follow");
+    }
+
+    @Test
+    void aColonOrADotAfterAShortGroupNeverJoins() {
+        rules.cardStrayDot(true);
+        assertEquals("", found("Card number 4111 1111: 1111 1111", "CREDIT_CARD_NUMBER"), "a colon (part 2 closed)");
+        assertEquals("", found("Card number 4111 111. 11111 1111", "CREDIT_CARD_NUMBER"), "a dot after 3 digits");
+    }
+
+    @Test
+    void aCardFoundTodayIsUntouched() {
+        for (String text : List.of("Credit card number 4111 1111 1111 1111", "Card 4111-1111-1111-1111. Thank you")) {
+            String off = found(text, "CREDIT_CARD_NUMBER");
+            rules.cardStrayDot(true);
+            assertEquals(off, found(text, "CREDIT_CARD_NUMBER"), text);
+            rules.cardStrayDot(false);
+        }
+    }
+
     private String found(String text, String kind) {
         List<TextSpan> spans = new ArrayList<>();
         double top = 0.10;

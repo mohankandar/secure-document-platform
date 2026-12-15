@@ -167,6 +167,16 @@ public final class DetectionSettings {
     public static final String LICENCE_ANY_FORMAT_DEFAULT = "false";
     public static final String LICENCE_ANY_FORMAT_VALUE = "${" + LICENCE_ANY_FORMAT + ":" + LICENCE_ANY_FORMAT_DEFAULT + "}";
 
+    /** Check 1, work10c cause 2 (design chat 15 Dec 06:03): in the final check, a find step's cover beside a label spends it. */
+    public static final String FINAL_COVER_SPENDS = "securedoc.detection.final-cover-spends.enabled";
+    public static final String FINAL_COVER_SPENDS_DEFAULT = "false";
+    public static final String FINAL_COVER_SPENDS_VALUE = "${" + FINAL_COVER_SPENDS + ":" + FINAL_COVER_SPENDS_DEFAULT + "}";
+
+    /** Check 1, work10c cause 4 (design chat 15 Dec 06:03): a card run broken by a stray "." or "," after a group, under a card label. */
+    public static final String CARD_STRAY_DOT = "securedoc.detection.card-stray-dot.enabled";
+    public static final String CARD_STRAY_DOT_DEFAULT = "false";
+    public static final String CARD_STRAY_DOT_VALUE = "${" + CARD_STRAY_DOT + ":" + CARD_STRAY_DOT_DEFAULT + "}";
+
     /** Task 0313 (b): a date's role decides its kind. */
     public static final String DATE_ROLE = "securedoc.detection.date-role.enabled";
     public static final String DATE_ROLE_DEFAULT = "false";
