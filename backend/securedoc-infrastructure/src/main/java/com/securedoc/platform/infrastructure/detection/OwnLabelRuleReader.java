@@ -406,9 +406,10 @@ final class OwnLabelRuleReader {
      */
     private boolean cardStopsAtDate;
 
+    /** Check 1, B's Lambda case (design chat 15 Dec 01:47): see {@link #cards}. */
     private boolean cardBorderBar;
 
-    /** Check 1, B's Lambda case (design chat 15 Dec 01:47): see {@link #cards}. */
+    /** Check 1, work10c leak (design chat 15 Dec 04:27): see {@link #licences}. */
     private boolean licenceAnyFormat;
 
     /** Check 1, work10c leak (design chat 15 Dec 04:27): see {@link #licences}. */
