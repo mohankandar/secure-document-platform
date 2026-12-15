@@ -1,5 +1,6 @@
 package com.securedoc.platform.application.detection.service;
 
+import com.securedoc.platform.application.detection.decide.shapes.CardCheck;
 import com.securedoc.platform.application.debug.DebugTrace;
 import com.securedoc.platform.application.pipeline.PageBatchFiles;
 import com.securedoc.platform.application.detection.ownlabel.Outcome;
@@ -597,7 +598,7 @@ public final class VisionFindings {
         String boxDigits = inBox.replaceAll("\\D", "");
         String ownDigits = item.text().replaceAll("\\D", "");
         if (boxDigits.length() < 13 || boxDigits.length() > 19 || ownDigits.length() != boxDigits.length()
-                || !ValueShapes.luhn(boxDigits)) return false;
+                || !CardCheck.passes(boxDigits)) return false;
         int different = 0;
         for (int i = 0; i < boxDigits.length(); i++) if (boxDigits.charAt(i) != ownDigits.charAt(i)) different++;
         return different <= 1;
@@ -1531,7 +1532,7 @@ public final class VisionFindings {
         if (type != EntityType.CREDIT_CARD_NUMBER && type != EntityType.BANK_ROUTING_NUMBER) return null;
         String digits = item.text().replaceAll("\\D", "");
         boolean valid = type == EntityType.CREDIT_CARD_NUMBER
-                ? digits.length() >= 13 && digits.length() <= 19 && OwnLabelRule.luhn(digits)
+                ? digits.length() >= 13 && digits.length() <= 19 && CardCheck.passes(digits)
                 : digits.length() == 9 && OwnLabelRule.aba(digits);
         if (!valid || sharedRun(inBox, item.text()) < SHARED_RUN) return null;
         String label = OcrLabelBinding.ownLabelIn(type, item.labelWords());

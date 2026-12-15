@@ -1,5 +1,6 @@
 package com.securedoc.platform.infrastructure.detection;
 
+import com.securedoc.platform.application.detection.decide.shapes.CardCheck;
 import com.securedoc.platform.application.debug.DebugTrace;
 import com.securedoc.platform.application.detection.ownlabel.DateRole;
 import com.securedoc.platform.application.detection.ownlabel.Evidence;
@@ -595,7 +596,7 @@ final class OwnLabelRuleReader {
                 if (end < p.text().length() && p.text().charAt(end) == '/' && month.find()) {
                     String cut = p.text().substring(start, start + month.start());
                     int left = digitsOf(cut).length();
-                    if (left >= 13 && left <= 19 && !OwnLabelRule.luhn(digitsOf(raw))) {
+                    if (left >= 13 && left <= 19 && !CardCheck.passes(digitsOf(raw))) {
                         end = start + month.start();
                         raw = cut;
                     }
@@ -637,7 +638,7 @@ final class OwnLabelRuleReader {
             String raw = m.group();
             if (raw.indexOf('.') < 0 && raw.indexOf(',') < 0) continue; // the card loop's own business
             String digits = digitsOf(raw);
-            if (digits.length() < 13 || digits.length() > 19 || !OwnLabelRule.luhn(digits)) continue;
+            if (digits.length() < 13 || digits.length() > 19 || !CardCheck.passes(digits)) continue;
             int start = m.start();
             int end = m.end();
             if (FOLLOWED_BY_DIGIT.matcher(p.text()).region(end, p.text().length()).lookingAt()) continue;

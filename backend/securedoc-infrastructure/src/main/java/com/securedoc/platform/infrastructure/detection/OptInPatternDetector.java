@@ -1,5 +1,6 @@
 package com.securedoc.platform.infrastructure.detection;
 
+import com.securedoc.platform.application.detection.decide.shapes.CardCheck;
 import com.securedoc.platform.application.detection.service.MicrLine;
 import com.securedoc.platform.application.detection.service.ValueShapes;
 import com.securedoc.platform.application.port.out.SensitiveDataDetectionPort.DetectedEntity;
@@ -136,7 +137,7 @@ final class OptInPatternDetector {
             new LabelKind(PASSPORT, PASSPORT_LABEL, v -> plausiblePassport(v)),
             new LabelKind("SSN", SSN_LABEL, v -> digits(v).length() == 9 && v.matches("[\\d -]+")),
             new LabelKind("CARD", CARD_LABEL, v -> v.matches("[\\d -]+") && between(digits(v).length(), 13, 19)
-                    && isLuhnValid(digits(v))),
+                    && CardCheck.passes(digits(v))),
             new LabelKind("PHONE", PHONE_LABEL, v -> v.matches("[\\d ()+.-]+") && between(digits(v).length(), 10, 11)),
             new LabelKind("DATE", DATE_LABEL, v -> DATE_SHAPE.matcher(v).matches()
                     || (v.matches("\\d{8}") && plausibleCompactDate(v))),
@@ -472,21 +473,6 @@ final class OptInPatternDetector {
             if (group.length() > 4) return false;
         }
         return true;
-    }
-
-    static boolean isLuhnValid(String digits) {
-        int sum = 0;
-        boolean alternate = false;
-        for (int i = digits.length() - 1; i >= 0; i--) {
-            int n = digits.charAt(i) - '0';
-            if (alternate) {
-                n *= 2;
-                if (n > 9) n -= 9;
-            }
-            sum += n;
-            alternate = !alternate;
-        }
-        return sum % 10 == 0;
     }
 
     private record MappedDigits(String digits, int substitutions) {

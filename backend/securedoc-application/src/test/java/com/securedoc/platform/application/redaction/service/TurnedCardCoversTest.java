@@ -180,13 +180,6 @@ class TurnedCardCoversTest {
     }
 
     @Test
-    void theLuhnCheck() {
-        assertTrue(TurnedCardCovers.luhn("4111111111111111"));
-        assertFalse(TurnedCardCovers.luhn("4111111111111112"));
-        assertFalse(TurnedCardCovers.luhn("41111a1111111111"));
-    }
-
-    @Test
     void anUprightCoverIsAskedAsBefore() {
         RedactionTarget t = new RedactionTarget(1, 0.2, 0.3, 0.2, 0.1);
         assertEquals(0.02, t.area(), 1e-12);

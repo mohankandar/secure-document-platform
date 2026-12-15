@@ -1,5 +1,6 @@
 package com.securedoc.platform.application.redaction.service;
 
+import com.securedoc.platform.application.detection.decide.shapes.CardCheck;
 import com.securedoc.platform.application.port.out.PdfRedactionPort.Quad;
 import com.securedoc.platform.application.port.out.PdfRedactionPort.RedactionTarget;
 import com.securedoc.platform.application.port.out.TextExtractionPort.PageText;
@@ -86,7 +87,7 @@ public final class TurnedCardCovers {
             groups.add(new double[] {s.left() * pw, s.top() * ph, s.width() * pw, s.height() * ph});
         }
         if (groups.size() < MIN_GROUPS || digits.length() < MIN_DIGITS || digits.length() > MAX_DIGITS
-                || !luhn(digits)) {
+                || !CardCheck.passes(digits)) {
             return Optional.empty();
         }
         // C's look (14 Dec 19:55, must): the groups are the whole value the cover removes, never part of it. Where the
@@ -172,21 +173,5 @@ public final class TurnedCardCovers {
         StringBuilder out = new StringBuilder();
         for (int i = 0; i < text.length(); i++) if (Character.isDigit(text.charAt(i))) out.append(text.charAt(i));
         return out.toString();
-    }
-
-    static boolean luhn(CharSequence digits) {
-        int sum = 0;
-        boolean twice = false;
-        for (int i = digits.length() - 1; i >= 0; i--) {
-            int d = digits.charAt(i) - '0';
-            if (d < 0 || d > 9) return false;
-            if (twice) {
-                d *= 2;
-                if (d > 9) d -= 9;
-            }
-            sum += d;
-            twice = !twice;
-        }
-        return sum % 10 == 0;
     }
 }
