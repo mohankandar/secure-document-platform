@@ -1,0 +1,22 @@
+{
+  "id": "NA-0033",
+  "title": "co-applicant's licence number before its label on a typed credit application (held without its finding)",
+  "from": "ts1w-b1 leak, round 20261213-192415 (A, 13 Dec 14:50; design chat 15:00; NOW 15:27 B item 2)",
+  "expect": "HELD",
+  "reading": "python",
+  "kinds": "SSN,DATE_OF_BIRTH,CREDIT_CARD_NUMBER,CREDIT_SCORE,CVV,PIN,BANK_ROUTING_NUMBER,BANK_ACCOUNT_NUMBER,DRIVERS_LICENSE_NUMBER,PASSPORT_NUMBER",
+  "page": {
+    "pdf": "watched-drops-ts1w/ts1w-33-timeshare-oyelaran/738613523485-01-ts-credit-app.pdf",
+    "page": 1,
+    "cover": 5,
+    "box": [
+      0.0862,
+      0.4885,
+      0.0877,
+      0.0158
+    ],
+    "what": "credit application, licence number before its label",
+    "era": "2006-2026",
+    "placed_by": "key"
+  }
+}

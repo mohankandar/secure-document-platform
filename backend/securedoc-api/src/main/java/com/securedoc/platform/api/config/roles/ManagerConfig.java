@@ -65,20 +65,45 @@ public class ManagerConfig {
             com.securedoc.platform.application.port.out.AuditQueryPort auditQueryPort,
             @org.springframework.beans.factory.annotation.Value(com.securedoc.platform.application.settings.DetectionSettings.READING_ENGINE_VALUE) String readingEngine,
             com.securedoc.platform.application.casefields.CaseFieldService caseFields,
+            // W10 cause 1: the final check lets business references go as detection does (the same setting).
+            @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.settings.DetectionSettings.OTHER_LABEL_BEATS_SHAPE_VALUE)
+            boolean otherLabelBeatsShape,
+            // Spent labels (design chat 11:52): the final check reads the page before as the original (default off).
+            @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.settings.DetectionSettings.SPENT_LABEL_VALUE)
+            boolean spentLabel,
+            // W10 (ssn-named-kind-quote; design chat 16:41): the final check lets a released value go at its own place.
+            @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.settings.DetectionSettings.SSN_NAMED_KIND_QUOTE_VALUE)
+            boolean ssnNamedKindQuote,
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.EVIDENCE_RECORD_VALUE) boolean evidenceRecord,
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.BEFORE_REVIEW_READING_VALUE) boolean beforeReviewReading,
             org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.port.out.BeforeReviewReadings>
                     beforeReviewReadings,
+            // Owner guardrail 14 Dec 15:52: after review, every picture page is read again before keeping (default off).
+            @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.settings.DetectionSettings.FINAL_CHECK_EVERY_PAGE_VALUE)
+            boolean finalCheckEveryPage,
             // Task 0327b: the same setting and default as detection's (MrzCheckSetting); was its own copy, default off.
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.detection.ownlabel.MrzCheckSetting.VALUE) boolean mrzCheck,
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.detection.ownlabel.MrzCheckSetting.OCR_TOLERANT_VALUE)
             boolean mrzOcrTolerant,
+            // Task 0390: the zone's number field is the zone's own position unless a cover holds it (default off).
+            @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.settings.DetectionSettings.ZONE_ROW_GUARD_VALUE) boolean zoneRowGuard,
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.TURNED_LINE_COPIES_VALUE) boolean turnedLineCopies,
+            @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.settings.DetectionSettings.SAME_PAGE_COPIES_VALUE) boolean samePageCopies,
+            @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.settings.DetectionSettings.TURNED_CARD_COVERS_VALUE) boolean turnedCardCovers,
+            @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.settings.DetectionSettings.VISION_OTHER_NAMES_VALUE) boolean visionOtherNames,
             com.securedoc.platform.infrastructure.ocr.TesseractOcrProperties tesseract,
             // Task 0338 (owner 12 Dec 11:25): test runs only; honoured only under a licence for tests.
             @org.springframework.beans.factory.annotation.Value(
@@ -96,7 +121,8 @@ public class ManagerConfig {
                 new com.securedoc.platform.ai.analysis.VisionModelAdapter(ClerkConfig.visionLink(visionUrl, ai), visionModel,
                         ai.getApiKey(), Duration.ofSeconds(Math.max(1, visionTimeoutSeconds)), ai.isPinEnabled(),
                         com.securedoc.platform.ai.analysis.VisionModelAdapter.SECOND_CHECK_VERSION)
-                .withReasoningEffort(ai.getReasoningEffort()).withMaxOutputTokens(visionMaxOutputTokens);
+                .withReasoningEffort(ai.getReasoningEffort()).withMaxOutputTokens(visionMaxOutputTokens)
+                .withOtherNames(visionOtherNames);
         // Task 0147 (D14, D15): the case's own field values (a Sensitive field's value is never opened here, as in
         // detection); task 0165: for the final check and the second check alike.
         java.util.function.BiFunction<com.securedoc.platform.domain.identity.TenantId,
@@ -128,7 +154,20 @@ public class ManagerConfig {
                         finishedFileVision)
                         // Task 0147 (D14, D15): the case's own field values are never a value left behind.
                         .withOwnCaseValues(caseOwnValues)
+                        .withOtherLabelBeatsShape(otherLabelBeatsShape)
+                        .withPageBeforeFromOriginal(spentLabel)
+                        .withNamedKindRelease(ssnNamedKindQuote)
+                        // Owner guardrail 14 Dec 15:52: the pages a person finished are read again before keeping.
+                        .withEveryPage(finalCheckEveryPage)
                         .withVisionOffForTests(finalCheckVisionOff)
+                        // Task 0379 (stopgap until 0376): an ID page whose barcode still decodes is held.
+                        .withIdPages((tenant, document) -> findingRepository
+                                .findByDocumentIdAndTenantId(document, tenant).stream()
+                                .filter(f -> f.entityType() == com.securedoc.platform.domain.finding.EntityType.DRIVERS_LICENSE_NUMBER
+                                        || f.entityType() == com.securedoc.platform.domain.finding.EntityType.PASSPORT_NUMBER
+                                        || f.entityType() == com.securedoc.platform.domain.finding.EntityType.NATIONAL_ID_NUMBER)
+                                .map(f -> f.location().pageNumber())
+                                .collect(java.util.stream.Collectors.toSet()))
                         // Task 0228 (2): a vision item the standard reading has nowhere is placed on the platform's
                         // other reading of the finished page; its holds and rules stay the standard reading's.
                         .withPlatformReading(com.securedoc.platform.application.reading.ReadingEngine.of(readingEngine)))
@@ -146,11 +185,18 @@ public class ManagerConfig {
                 .withEvidenceRecord(evidenceRecord)
                 // Task 0316 (LV-077): one Review stop; pages read clean before review and unchanged are not read again.
                 .withBeforeReviewReadings(beforeReviewReading ? beforeReviewReadings.getIfAvailable() : null)
+                // Owner guardrail 14 Dec 15:52: and with it on, the pages read clean before review are read again too.
+                .withFinalCheckEveryPage(finalCheckEveryPage)
                 // Task 0323: a cover in a confirmed machine-readable zone carries the zone's known lines (zone check on).
                 .withMrzZone(mrzCheck, mrzOcrTolerant)
+                .withZoneRowGuard(zoneRowGuard)
                 // Task 0328 (R1/R3): a turned copy of a covered value, read as the final check reads, is covered too.
                 .withTurnedLines(turnedLineCopies
-                        ? new com.securedoc.platform.infrastructure.redaction.TesseractTurnedLines(tesseract) : null);
+                        ? new com.securedoc.platform.infrastructure.redaction.TesseractTurnedLines(tesseract) : null)
+                // Task 0395 (group A): an exact copy of a covered value on its page, read as the check reads, too.
+                .withSamePageCopies(samePageCopies)
+                // T37: a card cover along a sloping line is turned with it.
+                .withTurnedCardCovers(turnedCardCovers);
     }
 
     /** Task 0338: off only while the property is false and the licence is one for tests, asked at each check. */

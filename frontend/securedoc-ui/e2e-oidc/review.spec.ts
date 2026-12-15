@@ -694,7 +694,10 @@ test('0258 U6: resizing and moving the yellow box changes what Redact covers, wi
   expect(wider.width).toBeCloseTo(0.3, 2);
   expect(wider.height).toBeCloseTo(0.03, 2);
 
-  // The next finding: move its box by its middle.
+  // The next finding: move its box by its middle. Its box is drawn a moment after the first Redact (slower on a CI
+  // runner), so wait for the box to carry the second finding's number, and its handles, before measuring it.
+  await expect(box.locator('.cf-mark-no')).toHaveText('2');
+  await expect(box.locator('.cf-handle')).toHaveCount(8);
   const middle = (await box.boundingBox())!;
   await drag({ x: middle.x + middle.width / 2, y: middle.y + middle.height / 2 }, pageBox.width * 0.05, pageBox.height * 0.1);
   await page.keyboard.press('r');

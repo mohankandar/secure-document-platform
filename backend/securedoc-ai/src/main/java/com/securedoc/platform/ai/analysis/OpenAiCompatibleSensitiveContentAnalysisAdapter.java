@@ -167,7 +167,7 @@ public final class OpenAiCompatibleSensitiveContentAnalysisAdapter implements Se
         }
 
         List<List<PageContent>> batches = switch (request.policy().ask()) {
-            case SECOND_CHECK, SUMMARY -> nonBlankPages.stream().map(List::of).toList();
+            case SECOND_CHECK, SUMMARY, NAMED_KIND -> nonBlankPages.stream().map(List::of).toList();
             case KNOWN_NAMES -> inTens(nonBlankPages);
             case KINDS -> buildBatches(nonBlankPages);
         };
@@ -381,6 +381,7 @@ public final class OpenAiCompatibleSensitiveContentAnalysisAdapter implements Se
                 ordered("role", "user", "content", switch (prompt.ask()) {
                     case SECOND_CHECK, SUMMARY -> SensitiveContentPromptBuilder.secondCheckPage(pages.getFirst().text());
                     case KNOWN_NAMES -> SensitiveContentResponseParser.knownNames(pages);
+                    case NAMED_KIND -> SensitiveContentResponseParser.namedKind(pages.getFirst());
                     case KINDS -> buildBatchUserPrompt(pages);
                 })
         ));
@@ -476,6 +477,7 @@ public final class OpenAiCompatibleSensitiveContentAnalysisAdapter implements Se
                 case SECOND_CHECK -> responseParser.parseSecondCheck(content, pages.getFirst(), source);
                 case SUMMARY -> responseParser.parseSummary(content, pages.getFirst(), source);
                 case KNOWN_NAMES -> responseParser.parseKnownNames(content, pages, source);
+                case NAMED_KIND -> responseParser.parseNamedKind(content, pages.getFirst(), source);
                 case KINDS -> responseParser.parse(content, pages, PROVIDER, model, source, prompt.version());
             };
             return new BatchAnalysisResult(findings, Usage.from(envelope));
@@ -512,11 +514,13 @@ public final class OpenAiCompatibleSensitiveContentAnalysisAdapter implements Se
             String version = switch (policy.ask()) {
                 case SUMMARY -> SensitiveContentPromptBuilder.SUMMARY_VERSION;
                 case KNOWN_NAMES -> SensitiveContentPromptBuilder.KNOWN_NAMES_VERSION;
+                case NAMED_KIND -> SensitiveContentPromptBuilder.NAMED_KIND_VERSION;
                 default -> SensitiveContentPromptBuilder.SECOND_CHECK_VERSION;
             };
             JsonNode schema = objectMapper.valueToTree(switch (policy.ask()) {
                 case SUMMARY -> SUMMARY_SCHEMA;
                 case KNOWN_NAMES -> KNOWN_NAMES_SCHEMA;
+                case NAMED_KIND -> NAMED_KIND_SCHEMA;
                 default -> SECOND_CHECK_SCHEMA;
             });
             return List.of(new Prompt(SensitiveContentPromptBuilder.text(version), schema, version, policy.ask()));
@@ -555,6 +559,10 @@ public final class OpenAiCompatibleSensitiveContentAnalysisAdapter implements Se
             "name", text(), "role", text(), "alsoCalled", array(text()))));
     static final Map<String, Object> KNOWN_NAMES_SCHEMA = object("answers", array(object(
             "number", ordered("type", "integer"), "is", oneOf(SensitiveContentResponseParser.NAME_USES))));
+
+    /** W10 (ssn-named-kind-quote): what the number is, and the page's words that say so. */
+    static final Map<String, Object> NAMED_KIND_SCHEMA = object("what", oneOf(SensitiveContentResponseParser.NAMED_KIND_ANSWERS),
+            "quote", text());
 
     private static Map<String, Object> findings(String... kinds) {
         Map<String, Object> page = ordered("type", "integer", "minimum", 1);

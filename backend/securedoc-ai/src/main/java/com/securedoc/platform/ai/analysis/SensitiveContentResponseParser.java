@@ -189,6 +189,31 @@ final class SensitiveContentResponseParser {
         return result;
     }
 
+    /** W10 (ssn-named-kind-quote): the answers the model may give. */
+    static final List<String> NAMED_KIND_ANSWERS = List.of("SSN", "OTHER", "UNSURE");
+
+    /**
+     * W10 (ssn-named-kind-quote): one finding, the answer as its type and the quote as its text; none when the answer is
+     * not one of {@link #NAMED_KIND_ANSWERS} or the quote is empty (the value then keeps its hold).
+     */
+    List<DiscoveredSensitiveContent> parseNamedKind(String content, PageContent ask, String analyzerName) throws IOException {
+        JsonNode answer = readTreeWithoutEcho(objectMapper, content, "Invalid named kind payload");
+        String what = JsonNodeValues.asText(answer.path("what"), "");
+        String quote = JsonNodeValues.asText(answer.path("quote"), "");
+        if (!NAMED_KIND_ANSWERS.contains(what) || quote.isBlank()) return List.of();
+        return List.of(new DiscoveredSensitiveContent(what, ask.pageNumber(), quote, "", 0.0, analyzerName,
+                SensitiveContentPromptBuilder.NAMED_KIND_VERSION));
+    }
+
+    /** W10 (ssn-named-kind-quote): the ask's first line is the value, the rest its page; the page in its tags, then the value. */
+    static String namedKind(PageContent ask) {
+        String text = ask.text();
+        int cut = text.indexOf('\n');
+        String value = cut < 0 ? text : text.substring(0, cut);
+        String page = cut < 0 ? "" : text.substring(cut + 1);
+        return "<PAGE>\n" + SensitiveContentPromptBuilder.pageText(page) + "\n</PAGE>\nThe number: " + value;
+    }
+
     /** What the model is sent: the sentences, numbered from 1. */
     static String knownNames(List<PageContent> sentences) {
         StringBuilder out = new StringBuilder();

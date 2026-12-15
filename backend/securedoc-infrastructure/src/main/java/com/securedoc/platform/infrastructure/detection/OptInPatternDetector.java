@@ -116,7 +116,8 @@ final class OptInPatternDetector {
     private static final Pattern ITIN_VALUE = Pattern.compile("(?<![\\w-])(9\\d{2})([- ]?)(\\d{2})\\2(\\d{4})(?![\\w-])");
     private static final Pattern EIN_VALUE = Pattern.compile("(?<![\\w-])(\\d{2})(-?)(\\d{7})(?![\\w-])");
     private static final Pattern DRIVERS_LICENSE_VALUE = Pattern.compile(
-            "(?<![A-Za-z0-9-])([A-Z]{0,3}\\d[A-Z0-9\\-]{3,18}[A-Z0-9])(?![A-Za-z0-9-])");
+            "(?<![A-Za-z0-9*-])([A-Z]{0,3}\\d[A-Z0-9\\-]{3,18}[A-Z0-9]|[A-Z][A-Z*]{4}[A-Z][A-Z*]\\d{3}[A-Z0-9]{2}"
+                    + "|WDL[A-Z0-9]{9})(?![A-Za-z0-9*-])");
     private static final Pattern PASSPORT_VALUE = Pattern.compile("(?<![A-Za-z0-9])([A-Z]{0,2}\\d{6,9})(?![A-Za-z0-9])");
 
     private static final Pattern DATE_SHAPE = Pattern.compile("\\d{1,4}[-/.]\\d{1,2}[-/.]\\d{1,4}");
@@ -703,6 +704,7 @@ final class OptInPatternDetector {
 
     static boolean plausibleLicense(String value) {
         if (!DRIVERS_LICENSE_VALUE.matcher(value).matches()) return false;
+        if (ValueShapes.washingtonLicence(value)) return true;
         String alnum = value.replace("-", "");
         long digitCount = alnum.chars().filter(Character::isDigit).count();
         long letters = alnum.length() - digitCount;
@@ -712,6 +714,21 @@ final class OptInPatternDetector {
         return !(DATE_SHAPE.matcher(value).matches() && plausibleDateParts(value)) && !SSN_SHAPE.matcher(value).matches()
                 && !PHONE_SHAPE.matcher(value).matches() && !ZIP4_SHAPE.matcher(value).matches()
                 && US_LICENSE_FORMATS.matcher(alnum).matches();
+    }
+
+    /**
+     * Check 1, work10c leak (ts1w-29): every {@link #plausibleLicense} test but the known state formats. A licence read one
+     * character off (a handwritten New Hampshire 2+3+5 read 3+2+5) or a foreign licence fits no state format; it is still
+     * licence-like: 5-16 letters and digits, at least 4 digits, at most 3 letters, and no date, SSN, phone or ZIP+4 shape.
+     */
+    static boolean licenceLikeAnyFormat(String value) {
+        if (!DRIVERS_LICENSE_VALUE.matcher(value).matches()) return false;
+        String alnum = value.replace("-", "");
+        long digitCount = alnum.chars().filter(Character::isDigit).count();
+        long letters = alnum.length() - digitCount;
+        if (alnum.length() < 5 || alnum.length() > 16 || digitCount < 4 || letters > 3) return false;
+        return !(DATE_SHAPE.matcher(value).matches() && plausibleDateParts(value)) && !SSN_SHAPE.matcher(value).matches()
+                && !PHONE_SHAPE.matcher(value).matches() && !ZIP4_SHAPE.matcher(value).matches();
     }
 
     /**
@@ -742,7 +759,8 @@ final class OptInPatternDetector {
 
     /**
      * Task 0069: the common US state formats, dashes left out. Not covered: other countries, and formats that mix letters
-     * and digits freely (for example a Washington number). docs/operations/REDACTION_CATALOG.md lists them.
+     * and digits freely. Washington's two forms are checked before this ({@code ValueShapes.washingtonLicence}).
+     * docs/operations/REDACTION_CATALOG.md lists them.
      */
     private static final Pattern US_LICENSE_FORMATS = Pattern.compile(
             "\\d{5,14}"                    // TX, PA, GA, NC, OR, TN, LA, NY, AZ and others: digits only

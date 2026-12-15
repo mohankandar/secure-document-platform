@@ -265,6 +265,11 @@ export const PAGE_CHECK_WORDS: Record<string, { label: string; why: string }> = 
     label: 'Read in part: check by hand',
     why: 'The vision model stopped before it had read the whole page. What it found is listed; look over the whole page and mark anything else.',
   },
+  // ID pages: the page looks like an ID card, so a person checks all of it.
+  ID_PAGE_TO_PERSON: {
+    label: 'ID page: check by hand',
+    why: 'This page looks like an ID card. Please check it: look over the whole page and mark anything sensitive.',
+  },
   VISION_OFF: {
     label: 'Not read: check by hand',
     why: 'This page needs the vision model, and the vision model is switched off for your entity. Nothing on it was passed unread: look over the whole page.',
@@ -426,6 +431,7 @@ const PAGE_CHECK_REASONS: Record<string, string> = {
   ITEM_NOT_PLACED: 'The photo reading saw something sensitive here, but not where it is.',
   READ_IN_PART: 'The photo reading stopped part-way through this page; look over all of it.',
   VISION_OFF: 'This page needs the photo reading, which is off for your entity.',
+  ID_PAGE_TO_PERSON: 'This page looks like an ID card. Please check it.',
 };
 
 /** A kind's name inside a sentence: "date of birth", but "Social Security Number" and "ITIN" as they are. */

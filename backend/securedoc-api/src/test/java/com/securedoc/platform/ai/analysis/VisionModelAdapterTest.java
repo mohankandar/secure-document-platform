@@ -273,6 +273,53 @@ class VisionModelAdapterTest {
         assertTrue(adapter().read(IMAGE, 1).incomplete(), "not on the list: unplaced");
     }
 
+    /**
+     * T41 (design chat 14 Dec 20:03): with the switch on, "CVC" (and the other names for a card's security code) is read
+     * as CVV, and AMOUNT and REWARDS_MEMBER_NO name nothing sensitive, so none of them leaves the page "incomplete". Off,
+     * as before: each one does. Any other unknown type still does, switch or not. Made-up values only.
+     */
+    @Test
+    void t41OtherNamesForAnAskedKindAndTwoNotSensitiveTypes() {
+        String cvc = "{\"items\": [{\"type\": \"CREDIT_CARD_NUMBER\", \"box\": [100, 100, 400, 120], \"text\": \"4111 1111 1111 1111\"},"
+                + " {\"type\": \"CVC\", \"box\": [420, 100, 460, 120], \"text\": \"123\", \"label\": \"CVC\"}]}";
+        answer = cvc;
+        assertTrue(adapter().read(IMAGE, 1).incomplete(), "off: CVC is no asked type, the page is read in part");
+        answer = cvc;
+        VisionPageResult on = adapter().withOtherNames(true).read(IMAGE, 1);
+        assertTrue(on.read() && !on.incomplete(), on.toString());
+        assertEquals(2, on.items().size());
+        assertEquals(VisionPageResult.Kind.CVV, on.items().get(1).kind());
+        assertEquals("CVC", on.items().get(1).labelWords());
+        for (String name : new String[] {"cvv2", "CID", "Security Code", "card-security-code", "CSC", "CVC2"}) {
+            answer = "{\"items\": [{\"type\": \"" + name + "\", \"box\": [420, 100, 460, 120], \"text\": \"123\"}]}";
+            VisionPageResult r = adapter().withOtherNames(true).read(IMAGE, 1);
+            assertTrue(!r.incomplete() && r.items().get(0).kind() == VisionPageResult.Kind.CVV, name);
+        }
+
+        String slip = "{\"items\": [{\"type\": \"AMOUNT\", \"box\": [100, 300, 200, 320], \"text\": \"$125.00\"},"
+                + " {\"type\": \"Rewards Member No\", \"box\": [100, 340, 300, 360], \"text\": \"RM 5521\"}]}";
+        answer = slip;
+        assertTrue(adapter().read(IMAGE, 1).incomplete(), "off: as before");
+        answer = slip;
+        VisionPageResult skipped = adapter().withOtherNames(true).read(IMAGE, 1);
+        assertTrue(skipped.read() && !skipped.incomplete() && skipped.items().isEmpty(), skipped.toString());
+
+        // C's look 20:14: a card or account number the model names one of these two types keeps today's path.
+        answer = "{\"items\": [{\"type\": \"REWARDS_MEMBER_NO\", \"box\": [100, 340, 300, 360],"
+                + " \"text\": \"4111 1111 1111 1111\"}]}";
+        assertTrue(adapter().withOtherNames(true).read(IMAGE, 1).incomplete(), "Luhn-valid 16 digits: still read in part");
+        answer = "{\"items\": [{\"type\": \"AMOUNT\", \"box\": [100, 300, 200, 320], \"text\": \"123456789\"}]}";
+        assertTrue(adapter().withOtherNames(true).read(IMAGE, 1).incomplete(), "9 digits: still read in part");
+        answer = "{\"items\": [{\"type\": \"AMOUNT\", \"box\": [100, 300, 200, 320], \"text\": \"$123,456.78\"}]}";
+        assertTrue(!adapter().withOtherNames(true).read(IMAGE, 1).incomplete(), "8 digits: skipped");
+        // C's look 20:34: box only, no characters: nothing shows what it holds, so still read in part.
+        answer = "{\"items\": [{\"type\": \"REWARDS_MEMBER_NO\", \"box\": [100, 340, 300, 360]}]}";
+        assertTrue(adapter().withOtherNames(true).read(IMAGE, 1).incomplete(), "no text: still read in part");
+
+        answer = "{\"items\": [{\"type\": \"TAX_ID\", \"box\": [380, 160, 560, 180]}]}";
+        assertTrue(adapter().withOtherNames(true).read(IMAGE, 1).incomplete(), "any other unknown type: still read in part");
+    }
+
     /** Task 0197 (LV-280 (1), v6d-06): types listed with an empty box and no characters are "none found". */
     @Test
     void task0197ATypeListedWithAnEmptyBoxAndNoCharactersIsNoItem() {

@@ -67,7 +67,7 @@ public final class OwnLabelRule {
      */
     public static Outcome decide(Evidence evidence) {
         ValueShape shape = evidence.shape();
-        if (shape == ValueShape.MASKED) return Outcome.drop();
+        if (shape == ValueShape.MASKED) return Outcome.drop(DropReason.MASKED);
         boolean strong = shape == ValueShape.STRONG;
         boolean valid = strong || shape == ValueShape.VALID;
         if (evidence.hasOwnLabel() && evidence.hasOtherLabel()) {
@@ -81,9 +81,9 @@ public final class OwnLabelRule {
             return Outcome.cover(label);
         }
         if (evidence.hasOtherLabel()) {
-            return strong ? Outcome.person(ReasonCode.OTHER_LABEL_CLAIMS, evidence.otherLabel().words()) : Outcome.drop();
+            return strong ? Outcome.person(ReasonCode.OTHER_LABEL_CLAIMS, evidence.otherLabel().words()) : Outcome.drop(DropReason.OTHER_LABEL);
         }
-        return strong ? Outcome.person(ReasonCode.STRONG_SHAPE_NO_LABEL, null) : Outcome.drop();
+        return strong ? Outcome.person(ReasonCode.STRONG_SHAPE_NO_LABEL, null) : Outcome.drop(DropReason.NO_LABEL);
     }
 
     /**
@@ -92,7 +92,9 @@ public final class OwnLabelRule {
      * not read at all). An SSN there still goes to a person (owner 2026-11-30, option B).
      */
     public static Outcome decide(EntityType kind, Evidence evidence) {
-        if (kind == EntityType.ITIN && !evidence.hasOwnLabel() && evidence.hasOtherLabel()) return Outcome.drop();
+        if (kind == EntityType.ITIN && !evidence.hasOwnLabel() && evidence.hasOtherLabel()) {
+            return Outcome.drop(DropReason.ITIN_UNDER_OTHER_LABEL);
+        }
         // Task 0235 (3) (owner 5 Dec 23:16; v6e-30, a passport number that is also a valid routing number, under
         // "Passport No." on the line above, passports off): a strong shape alone on its line under the caption of another
         // sensitive kind, a value of that kind, is that kind's value (covered by that kind's own rule when it is on, left
@@ -102,7 +104,7 @@ public final class OwnLabelRule {
                 && evidence.otherLabel().kind() != null && evidence.otherLabel().kind() != kind
                 && evidence.otherLabel().place() == LabelPlace.LINE_ABOVE
                 && kind != EntityType.SSN && kind != EntityType.ITIN) {
-            return Outcome.drop();
+            return Outcome.drop(DropReason.OTHER_KINDS_CAPTION);
         }
         return decide(evidence);
     }
@@ -111,9 +113,9 @@ public final class OwnLabelRule {
     public static Outcome evaluate(EntityType kind, PageWords page, ValuePlace place, LocalDate today) {
         List<PageWord> value = page.wordsAt(place);
         String text = place.isBox() ? joined(value) : page.text().substring(place.start(), place.end());
-        if (notThisKind(kind, text)) return Outcome.drop();
+        if (notThisKind(kind, text)) return Outcome.drop(DropReason.NOT_THIS_KIND);
         Evidence evidence = evidence(kind, shapeOf(kind, text, today), page, place, READ_WORDS_UNSURE);
-        return nearMiss(kind, page, place, evidence, oneDigitOff(kind, text, page, decide(kind, evidence)));
+        return nearMiss(kind, page, place, evidence, oneDigitOff(kind, text, page, decide(kind, evidence), today));
     }
 
     /**
@@ -137,14 +139,14 @@ public final class OwnLabelRule {
         // keep 0236's narrower rule (a strong shape only); another kind's label on the value's own row keeps the outcome.
         if (!outcome.covers() && !evidence.hasOwnLabel() && kind != EntityType.SSN && kind != EntityType.ITIN
                 && (evidence.shape() == ValueShape.VALID || evidence.shape() == ValueShape.STRONG)) {
-            String label = ownLabelOneLetterOff(kind, page, place);
+            String label = ownLabelOneLetterOff(kind, page, place, nearMissProse && evidence.hasOtherLabel());
             if (label != null && !otherLabelOnOwnRow(evidence, label)) return Outcome.cover(label);
         }
         if (!outcome.dropped() || evidence.hasOwnLabel()
                 || (evidence.shape() != ValueShape.VALID && evidence.shape() != ValueShape.STRONG)) {
             return outcome;
         }
-        String words = nearMissOwnLabel(kind, page, place);
+        String words = nearMissOwnLabel(kind, page, place, nearMissProse && evidence.hasOtherLabel());
         return words == null ? outcome : Outcome.person(ReasonCode.LABEL_NOT_RECOGNISED, words);
     }
 
@@ -169,6 +171,11 @@ public final class OwnLabelRule {
      * rule's own business and is not taken here; nor are words that are exactly another kind's label.
      */
     static String ownLabelOneLetterOff(EntityType kind, PageWords page, ValuePlace place) {
+        return ownLabelOneLetterOff(kind, page, place, false);
+    }
+
+    /** As above; {@code skipProse} (task 0396): words in running text in the row above are no label. */
+    static String ownLabelOneLetterOff(EntityType kind, PageWords page, ValuePlace place, boolean skipProse) {
         List<List<String>> phrases = KindLabels.OWN.get(kind);
         List<PageWord> value = page.wordsAt(place);
         if (phrases == null || value.isEmpty()) return null;
@@ -207,6 +214,7 @@ public final class OwnLabelRule {
         double skew = page.boxesKnown() ? first.height() * 0.5 : 0;
         List<PageWord> cell = cellOver(page, row, x0 - skew, x1 + skew);
         found = oneLetterOff(cell, targets, exact, true);
+        if (found != null && skipProse && inRunningText(page, row, foundWords(cell, found))) return null;
         return found != null && !otherKindsLabel(kind, cell) ? found : null;
     }
 
@@ -323,6 +331,11 @@ public final class OwnLabelRule {
      * fewer must match exactly, and a phrase of one word needs six letters or more ("dob" and "ssn" are never guessed).
      */
     public static String nearMissOwnLabel(EntityType kind, PageWords page, ValuePlace place) {
+        return nearMissOwnLabel(kind, page, place, false);
+    }
+
+    /** As above; {@code skipProse} (task 0396): words in running text in the row above are no label. */
+    static String nearMissOwnLabel(EntityType kind, PageWords page, ValuePlace place, boolean skipProse) {
         List<List<String>> phrases = kind == null ? null : KindLabels.OWN.get(kind);
         List<PageWord> value = page.wordsAt(place);
         if (phrases == null || value.isEmpty()) return null;
@@ -347,7 +360,37 @@ public final class OwnLabelRule {
         double x0 = value.stream().mapToDouble(PageWord::left).min().orElse(first.left());
         double x1 = value.stream().mapToDouble(PageWord::right).max().orElse(first.right());
         double skew = page.boxesKnown() ? first.height() * 0.5 : 0;
-        return nearMissIn(phrases, cellOver(page, row, x0 - skew, x1 + skew), false);
+        List<PageWord> cell = cellOver(page, row, x0 - skew, x1 + skew);
+        String near = nearMissIn(phrases, cell, false);
+        return near != null && skipProse && inRunningText(page, row, foundWords(cell, near)) ? null : near;
+    }
+
+    /**
+     * Task 0396 ({@code securedoc.detection.near-miss-prose.enabled}, default off): a near miss or one-letter-off label in
+     * the row above that stands in running text ("... no Social Security number, datc of birth or bank information ...")
+     * labels no value below it, as 0325 (a) has it for an exact label further up. Only for a value that another label
+     * claims (the signing date's own "Date" caption): a value with no label at all keeps its person ("please write your
+     * date of birth below").
+     */
+    private static volatile boolean nearMissProse;
+
+    /** Task 0396: switches the rule (the detection service's wiring at start; tests set and reset it). */
+    public static void nearMissProse(boolean on) {
+        nearMissProse = on;
+    }
+
+    /** Task 0396: the consecutive words of {@code words} whose texts, joined by spaces, read {@code found}; else none. */
+    static List<PageWord> foundWords(List<PageWord> words, String found) {
+        for (int s = 0; s < words.size(); s++) {
+            StringBuilder joined = new StringBuilder();
+            for (int e = s; e < words.size(); e++) {
+                if (e > s) joined.append(' ');
+                joined.append(words.get(e).text());
+                if (joined.toString().equals(found)) return words.subList(s, e + 1);
+                if (joined.length() >= found.length()) break;
+            }
+        }
+        return List.of();
     }
 
     /** Task 0229 (a): a phrase near-missed by consecutive words of {@code words} (only its last words when {@code atEnd}). */
@@ -541,9 +584,83 @@ public final class OwnLabelRule {
      * 9 (an ITIN); a rule-out or another kind's label never reaches here (no own label). Only on a page read with word
      * places (the box as read): a vision model's own words alone never settle it (0184: a person).
      */
-    static Outcome oneDigitOff(EntityType kind, String text, PageWords page, Outcome outcome) {
+    static Outcome oneDigitOff(EntityType kind, String text, PageWords page, Outcome outcome, LocalDate today) {
+        if (kind == EntityType.CREDIT_CARD_NUMBER) return cardUnderItsLabel(kind, text, page, outcome);
+        if (kind == EntityType.DATE_OF_BIRTH) return partialDateUnderItsLabel(kind, text, page, outcome, today);
         if (kind != EntityType.SSN || outcome.reason() != ReasonCode.SHAPE_NOT_VALID || !page.boxesKnown()) return outcome;
         return ssnOneDigitOff(text) ? Outcome.cover(outcome.labelWords()) : outcome;
+    }
+
+    /**
+     * Task 0382 ({@code securedoc.detection.labelled-card-fails-luhn.enabled}, default off; spec PAN-ADR-002): under its
+     * own card label, a run of 13-19 digits (spaces and dashes only) whose check digit fails, a card with a misread
+     * digit, is covered at its place as read, not sent to a person for its shape. As for the SSN above, only on a page
+     * read with word places; a letter in it (a misread character) still goes to a person.
+     */
+    public static Outcome cardUnderItsLabel(EntityType kind, String text, PageWords page, Outcome outcome) {
+        if (!labelledCardFailsLuhn || kind != EntityType.CREDIT_CARD_NUMBER
+                || outcome.reason() != ReasonCode.SHAPE_NOT_VALID || !page.boxesKnown() || text == null) {
+            return outcome;
+        }
+        return cardRun(clean(text)) ? Outcome.cover(outcome.labelWords()) : outcome;
+    }
+
+    /** Task 0382: 13-19 digits, written with digits, spaces and dashes only. */
+    static boolean cardRun(String t) {
+        int digits = t.replaceAll("\\D", "").length();
+        return digits >= 13 && digits <= 19 && t.matches("[0-9 -]+");
+    }
+
+    /** Task 0382: set at start, tests set and reset it. */
+    private static volatile boolean labelledCardFailsLuhn;
+
+    public static void labelledCardFailsLuhn(boolean on) {
+        labelledCardFailsLuhn = on;
+    }
+
+    public static boolean labelledCardFailsLuhn() {
+        return labelledCardFailsLuhn;
+    }
+
+    /**
+     * Task 0378 ({@code securedoc.detection.partial-date-of-birth.enabled}, default off; spec DOB-ADR-002): under its own
+     * date-of-birth label, a partial date ("May 1985", "05/1985", "XX/XX/1985", a year alone) is covered at its place as
+     * read, not sent to a person for its shape. As for the SSN above, only on a page read with word places. The year
+     * must be within the last 120 years.
+     */
+    public static Outcome partialDateUnderItsLabel(EntityType kind, String text, PageWords page, Outcome outcome,
+                                                   LocalDate today) {
+        if (!partialDateOfBirth || kind != EntityType.DATE_OF_BIRTH
+                || outcome.reason() != ReasonCode.SHAPE_NOT_VALID || !page.boxesKnown() || text == null) {
+            return outcome;
+        }
+        return partialDate(clean(text), today) ? Outcome.cover(outcome.labelWords()) : outcome;
+    }
+
+    /** Task 0378: the shapes of a partial date. Group "y" is the year. */
+    public static final Pattern PARTIAL_DATE = Pattern.compile("(?i)(?:"
+            + "(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?"
+            + "|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\.?,?\\s+"
+            + "|(?:0?[1-9]|1[0-2])[/.-]"
+            + "|[x*#]{1,2}[/.-][x*#]{1,2}[/.-]"
+            + ")?(?<y>(?:19|20)\\d{2})");
+
+    public static boolean partialDate(String t, LocalDate today) {
+        Matcher m = PARTIAL_DATE.matcher(t.strip());
+        if (!m.matches()) return false;
+        int year = Integer.parseInt(m.group("y"));
+        return year <= today.getYear() && year >= today.getYear() - 120;
+    }
+
+    /** Task 0378: set at start, tests set and reset it. */
+    private static volatile boolean partialDateOfBirth;
+
+    public static void partialDateOfBirth(boolean on) {
+        partialDateOfBirth = on;
+    }
+
+    public static boolean partialDateOfBirth() {
+        return partialDateOfBirth;
     }
 
     public static boolean ssnOneDigitOff(String valueText) {
@@ -571,15 +688,44 @@ public final class OwnLabelRule {
     public static Outcome evaluateProposal(EntityType kind, PageWords page, ValuePlace place, LocalDate today) {
         List<PageWord> value = page.wordsAt(place);
         String text = place.isBox() ? joined(value) : page.text().substring(place.start(), place.end());
-        if (notThisKind(kind, text)) return Outcome.drop();
+        if (notThisKind(kind, text)) return Outcome.drop(DropReason.NOT_THIS_KIND);
         Evidence evidence = evidence(kind, shapeOf(kind, text, today), page, place, READ_WORDS_UNSURE);
-        Outcome outcome = nearMiss(kind, page, place, evidence, oneDigitOff(kind, text, page, decide(kind, evidence)));
+        Outcome outcome = nearMiss(kind, page, place, evidence, oneDigitOff(kind, text, page, decide(kind, evidence), today));
+        outcome = cardContextProposal(kind, page, value, place, evidence, outcome);
         if (!outcome.dropped() || evidence.shape() == ValueShape.MASKED || evidence.hasOtherLabel()) return outcome;
         if (evidence.shape() == ValueShape.VALID) {
             return Outcome.person(ReasonCode.LABEL_NOT_RECOGNISED, unknownLabelWords(page, value));
         }
         if (proposalReadUnsurely(page, place, value)) return Outcome.person(ReasonCode.CHARACTERS_UNSURE, null);
         return outcome;
+    }
+
+    /** W10 (ts1w-05): {@code securedoc.detection.card-context-proposals.enabled}, default off. */
+    private static volatile boolean cardContextProposals;
+
+    /** W10 (ts1w-05): switches it (the detection service's wiring at start; tests set and reset it). */
+    public static void cardContextProposals(boolean on) {
+        cardContextProposals = on;
+    }
+
+    /**
+     * W10 (ts1w-05's card imprint slip, rounds 162642 to 173538): the rules' own reading covers a strong card with no label
+     * when a card word stands within two lines ({@code card-context-words}, W10 cause 2), but the AI's and the vision
+     * model's proposal of the same card went through this method without that step, held it STRONG_SHAPE_NO_LABEL, and
+     * the hold won. With the switch on, a proposal gets the same step: a strong card, held only for want of a label, with
+     * a card word ({@link LanguagePack#cardWordNear}) on its lines or within two lines, is covered. Nothing else changes.
+     */
+    static Outcome cardContextProposal(EntityType kind, PageWords page, List<PageWord> value, ValuePlace place,
+                                       Evidence evidence, Outcome outcome) {
+        if (!cardContextProposals || kind != EntityType.CREDIT_CARD_NUMBER || evidence.shape() != ValueShape.STRONG
+                || outcome.dropped() || outcome.covers() || outcome.reason() != ReasonCode.STRONG_SHAPE_NO_LABEL) {
+            return outcome;
+        }
+        int start = place.isBox() ? (value.isEmpty() ? -1 : value.get(0).start()) : place.start();
+        int end = place.isBox() ? (value.isEmpty() ? -1 : value.get(value.size() - 1).end()) : place.end();
+        if (start < 0 || end <= start || end > page.text().length()) return outcome;
+        String word = LanguagePack.cardWordNear(page.text(), start, end);
+        return word == null ? outcome : Outcome.cover(word);
     }
 
     /**
@@ -642,7 +788,7 @@ public final class OwnLabelRule {
                     evidence.ownLabel().words() + " / " + evidence.otherLabel().words());
         }
         if (evidence.hasOwnLabel()) return Outcome.cover(evidence.ownLabel().words());
-        if (lastFour == LastFour.FINAL_CHECK) return Outcome.drop();
+        if (lastFour == LastFour.FINAL_CHECK) return Outcome.drop(DropReason.LAST_FOUR_FINAL_CHECK);
         if (evidence.hasOtherLabel()) {
             return Outcome.person(ReasonCode.OTHER_LABEL_CLAIMS, evidence.otherLabel().words());
         }
@@ -774,6 +920,13 @@ public final class OwnLabelRule {
         return kept.isEmpty() ? null : String.join(" ", kept);
     }
 
+    /** W10 (ts1w-33): {@code securedoc.detection.washington-licence.enabled}, default off; see {@link #shapeOf}. */
+    private static volatile boolean washingtonLicence;
+
+    public static void washingtonLicence(boolean on) {
+        washingtonLicence = on;
+    }
+
     // ---------------------------------------------------------------------------------------------------- the shape
 
     /** The shape of {@code valueText} for {@code kind}; {@link ValueShape#NONE} for a kind with no shape check. */
@@ -793,7 +946,8 @@ public final class OwnLabelRule {
                     : SSN_324.matcher(t).matches() && !digits.startsWith("00", 3) && !digits.endsWith("0000")
                     ? ValueShape.STRONG : ValueShape.VALID;
             case DATE_OF_BIRTH -> {
-                LocalDate date = date(t);
+                LocalDate date = com.securedoc.platform.application.detection.service.ValueShapes.birthCentury(date(t), t,
+                        today);
                 yield date != null && !date.isAfter(today) && !date.isBefore(today.minusYears(120))
                         ? ValueShape.VALID : ValueShape.NONE;
             }
@@ -813,6 +967,11 @@ public final class OwnLabelRule {
             }
             case EIN -> EIN.matcher(t).matches() && digits.length() == 9 ? ValueShape.VALID : ValueShape.NONE;
             case DRIVERS_LICENSE_NUMBER -> {
+                // W10 (ts1w-33, round 20261214-162642): a Washington licence (3 digits, up to 9 letters) is a licence
+                // here too, as in ValueShapes: the AI's proposal under its label was held SHAPE_NOT_VALID.
+                if (washingtonLicence && com.securedoc.platform.application.detection.service.ValueShapes.washingtonLicence(t)) {
+                    yield ValueShape.VALID;
+                }
                 String compact = t.replaceAll("[^A-Za-z0-9]", "");
                 long letters = compact.chars().filter(Character::isLetter).count();
                 yield digits.length() >= 4 && compact.length() >= 5 && compact.length() <= 16 && letters <= 3
@@ -1016,13 +1175,13 @@ public final class OwnLabelRule {
         }
         Found found = sameRowBefore(kind, page, value);
         if (found.labels.isEmpty()) {
-            Found after = afterOnRow(page, value);
+            Found after = afterOnRow(kind, page, value);
             if (!after.labels.isEmpty()) found = after;
         } else if (found.labels.stream().noneMatch(m -> m.kinds().contains(kind))) {
             // Task 0169 (design chat 12:06): a label in brackets right after the value that names its kind decides when
             // the value cannot be what the label before names ("Verified by phone: 2022 (last four of SSN)": four digits
             // are no phone number). When it could be both, both labels stand and a person decides (TWO_LABELS_CLAIM).
-            Found after = afterOnRow(page, value);
+            Found after = afterOnRow(kind, page, value);
             Match bracket = after.labels.stream().filter(m -> m.place() == LabelPlace.AFTER_IN_BRACKETS
                     && m.kinds().contains(kind)).findFirst().orElse(null);
             if (bracket != null) {
@@ -1039,21 +1198,76 @@ public final class OwnLabelRule {
         if (found.labels.isEmpty() && startsCell) {
             found = below(page, value);
         }
+        // Task 0387 part 2 (switch; fs1w 175145's accounts, NA-0047): running text wrapped before its value ("...take the
+        // payment from my checking account" ending one line, the number starting the next).
+        if (found.labels.isEmpty() && wrappedLabel && !(wrappedLabelUprightOnly && turned(value))
+                && nothingOrAStrayLetter(rowLeftOf(page, value.get(0), new HashSet<>(value)))) {
+            Found wrapped = wrappedFromLineAbove(kind, page, value);
+            if (!wrapped.labels.isEmpty()) found = wrapped;
+        }
         if (found.labels.isEmpty() && previousPage != null && firstNumberOnPage(page, value)) {
             found = previousPageFoot(kind, previousPage);
         }
+        if (spentLabel && !found.labels.isEmpty()) found = withoutSpent(page, value, found);
         FoundLabel own = null;
         FoundLabel other = null;
+        Match ownMatch = null;
+        Match otherMatch = null;
         for (Match match : found.labels) {
             boolean isOwn = match.kinds().contains(kind)
                     || (kind == EntityType.CREDIT_CARD_NUMBER && shape == ValueShape.STRONG
                     && match.kinds().contains(EntityType.BANK_ACCOUNT_NUMBER)); // DET-14: a card labelled "Account Number"
-            if (isOwn && own == null) own = label(match.words(), match.place(), kind);
-            else if (!isOwn && other == null && claims(match, value)) {
+            if (isOwn && own == null) {
+                own = label(match.words(), match.place(), kind);
+                ownMatch = match;
+            } else if (!isOwn && other == null && claims(match, value)) {
                 other = label(match.words(), match.place(), match.kinds().isEmpty() ? null : match.kinds().iterator().next());
+                otherMatch = match;
+            }
+        }
+        if (labelPhraseHead && own != null && other != null) {
+            // Check 1 cause 1 A: the two labels are one phrase ("Account Ref.": own "Account", other "Ref"). Its last
+            // word, the head, names the field; the word before it only qualifies it.
+            // C's look 01:11: freed only when the head is a rule-out label (no kind: Ref, Reference, Contract); a head
+            // naming another sensitive kind keeps today's person, and a card or routing number passing its own check is
+            // never freed by a head. A freed value is logged with the words only.
+            boolean checked = (kind == EntityType.CREDIT_CARD_NUMBER || kind == EntityType.BANK_ROUTING_NUMBER)
+                    && (shape == ValueShape.VALID || shape == ValueShape.STRONG);
+            if (otherMatch.kinds().isEmpty() && !checked && onePhrase(page, ownMatch, otherMatch)) {
+                PHRASE_LOG.info("LABEL_PHRASE_HEAD_FREED kind={} head={}", kind, other.words());
+                own = null;
+            } else if (otherMatch.kinds().isEmpty() && onePhrase(page, otherMatch, ownMatch)) {
+                // The same for the other order ("Ref Account"): only a rule-out word before the own head is set aside.
+                other = null;
             }
         }
         return new Evidence(own, shape, other, charactersUnsure);
+    }
+
+    /**
+     * Check 1 cause 1 A ({@code securedoc.detection.label-phrase-head.enabled}, default off; design chat 15 Dec 00:17):
+     * the TWO_LABELS_CLAIM wrong covers of 10b ("Account Ref." over an 11-digit reference, read as own "Account" plus
+     * other "Ref"). Two labels printed as one phrase, the first right before the second on one line, are one label whose
+     * last word decides: "Account Ref" is a reference, "Ref Account" an account. Anything else between them (a slash, a
+     * word, a line break) keeps both labels and a person decides, as before.
+     */
+    private static volatile boolean labelPhraseHead;
+
+    private static final org.slf4j.Logger PHRASE_LOG = org.slf4j.LoggerFactory.getLogger(OwnLabelRule.class);
+
+    /** Set at start (the detection service's wiring); tests set and reset it. */
+    public static void labelPhraseHead(boolean on) {
+        labelPhraseHead = on;
+    }
+
+    /** {@code first} ends right before {@code second} starts on one line: only blanks, and a full stop or colon after it. */
+    private static boolean onePhrase(PageWords page, Match first, Match second) {
+        if (first == null || second == null || first.words().isEmpty() || second.words().isEmpty()) return false;
+        int from = first.words().get(first.words().size() - 1).end();
+        int to = second.words().get(0).start();
+        String text = page.text();
+        if (from < 0 || to <= from || to > text.length()) return false;
+        return text.substring(from, to).matches("[.:]?[ \\t]+");
     }
 
     /**
@@ -1168,6 +1382,17 @@ public final class OwnLabelRule {
                 if (place == LabelPlace.SAME_ROW_BEFORE && addressState(phrase, left, startIndex, value)) {
                     return new Found(List.of(), cellStart || border);
                 }
+                // Task 0387 (switch; fs1w-34, NA-0046): a label of another kind far left of the value on its row heads
+                // another column ("Expiration", left of a CVV under its own "Security code" on a two-column card form).
+                // It gives way only to the value's own label right above it; with none there it still claims the value.
+                if (nearLabelBefore && place == LabelPlace.SAME_ROW_BEFORE && !phrase.kinds().contains(kind)
+                        && farRight(left.get(i), first)) {
+                    // Only the line right above (C's second look; design chat 21:12): a column header further up
+                    // does not beat the row's own label on its left.
+                    List<Match> up = above(kind, page, value).labels.stream()
+                            .filter(m -> m.place() == LabelPlace.LINE_ABOVE && m.kinds().contains(kind)).toList();
+                    if (!up.isEmpty()) return new Found(up, false);
+                }
                 return new Found(List.of(new Match(left.subList(startIndex, i + 1), place, phrase.kinds())), false);
             }
             PageWord w = left.get(i);
@@ -1192,11 +1417,16 @@ public final class OwnLabelRule {
      * brackets, "last four of"). It counts when it closes a bracket or no number follows it on the row; a label followed
      * by a number starts the next field ("123-45-6789 Date of Birth 01/02/1980").
      */
-    private static Found afterOnRow(PageWords page, List<PageWord> value) {
+    private static Found afterOnRow(EntityType kind, PageWords page, List<PageWord> value) {
         PageWord last = value.get(value.size() - 1);
         // Never across a sentence end: "range 300 to 850. Your credit score can change" (the label is the next sentence's).
         if (SENTENCE_END.matcher(last.text()).find()) return new Found(List.of(), false);
         List<PageWord> right = rowRightOf(page, last, new HashSet<>(value));
+        // Task 0368 (switch): a word that starts far right of the value heads another column ("Mobile" over the phone
+        // below it, beside a date of birth under its own "Date of Birth"): another kind's label there is no label after
+        // this value. The value's own label far right still counts (C's second look: a right-aligned "Account Number"
+        // must not turn a weak value's cover into a drop; an own label never covers a value as another kind).
+        boolean far = nearLabelAfter && !right.isEmpty() && farRight(last, right.get(0));
         int j = 0;
         while (j < right.size() && KindLabels.FILLER.contains(KindLabels.key(right.get(j)))
                 && (!right.get(j).hasDigit() || KindLabels.key(right.get(j)).equals("4"))) { // "last 4 of SSN"
@@ -1209,6 +1439,7 @@ public final class OwnLabelRule {
         boolean bracket = right.get(0).text().startsWith("(") && right.get(end).text().contains(")");
         boolean numberAfter = right.subList(end + 1, right.size()).stream().anyMatch(PageWord::hasDigit);
         if (!bracket && numberAfter) return new Found(List.of(), false);
+        if (far && !phrase.kinds().contains(kind)) return new Found(List.of(), false);
         LabelPlace place = bracket ? LabelPlace.AFTER_IN_BRACKETS : LabelPlace.AFTER_ON_ROW;
         return new Found(List.of(new Match(right.subList(j, end + 1), place, phrase.kinds())), false);
     }
@@ -1437,6 +1668,127 @@ public final class OwnLabelRule {
      */
     private static volatile boolean headerInItsOwnCell;
 
+    /**
+     * Task 0368 ({@code securedoc.detection.near-label-after.enabled}, default off; set at start, tests set and reset
+     * it): a label after the value on its row is the value's only when it starts within {@link #NEAR_LABEL_HEIGHTS} of
+     * the value's heights past its right edge.
+     */
+    private static volatile boolean nearLabelAfter;
+
+    /** Task 0368: the widest gap, in the value's heights, between a value and a label after it on its row. */
+    static final double NEAR_LABEL_HEIGHTS = 3;
+
+    public static void nearLabelAfter(boolean on) {
+        nearLabelAfter = on;
+    }
+
+    /**
+     * Task 0387 ({@code securedoc.detection.near-label-before.enabled}, default off; set at start, tests set and reset
+     * it): a label of another kind more than {@link #NEAR_LABEL_HEIGHTS} of the value's heights left of it on its row
+     * yields to the value's own label right above it.
+     */
+    private static volatile boolean nearLabelBefore;
+
+    public static void nearLabelBefore(boolean on) {
+        nearLabelBefore = on;
+    }
+
+    /**
+     * Task 0387 part 2 ({@code securedoc.detection.wrapped-label.enabled}, default off; set at start, tests set and reset
+     * it): a value that starts its line takes a label of its own kind that ends the line right above it.
+     */
+    private static volatile boolean wrappedLabel;
+
+    public static void wrappedLabel(boolean on) {
+        wrappedLabel = on;
+    }
+
+    /**
+     * Task 0387 part 2: the line right above the value (at most 1.5 of its heights up), read to its end: a label phrase of
+     * this value's own kind ending it, with only filler after it, starting right of the value (a label over the value is
+     * {@link #above}'s), labels the value. Only the value's own kind: a label of something else there claims nothing.
+     */
+    private static Found wrappedFromLineAbove(EntityType kind, PageWords page, List<PageWord> value) {
+        PageWord first = value.get(0);
+        Set<PageWord> inValue = new HashSet<>(value);
+        PageWord nearest = page.words().stream()
+                .filter(w -> !inValue.contains(w) && !PageRows.sameRow(w, first) && w.centre() < first.top()
+                        && first.top() - w.bottom() < WRAP_GAP_HEIGHTS * first.height())
+                .max(Comparator.comparingDouble(PageWord::centre)).orElse(null);
+        if (nearest == null) return new Found(List.of(), false);
+        List<PageWord> row = page.words().stream().filter(w -> !inValue.contains(w) && PageRows.sameRow(w, nearest))
+                .sorted(Comparator.comparingDouble(PageWord::left)).toList();
+        int i = row.size() - 1;
+        while (i >= 0 && KindLabels.filler(row.get(i)) && !row.get(i).hasDigit()) i--;
+        if (i < 0) return new Found(List.of(), false);
+        Phrase phrase = phraseEndingAt(row, i);
+        if (phrase == null || phrase.misreadOnly() || !phrase.kinds().contains(kind)) return new Found(List.of(), false);
+        int start = i - phrase.words().size() + 1;
+        if (row.get(start).left() <= value.get(value.size() - 1).right()) return new Found(List.of(), false);
+        return new Found(List.of(new Match(row.subList(start, i + 1), LabelPlace.LINE_ABOVE, phrase.kinds())), false);
+    }
+
+    /** W10 (ts1w-02): {@code securedoc.detection.wrapped-label-stray-letter.enabled}, default off. */
+    private static volatile boolean wrappedLabelStrayLetter;
+
+    /** W10: switches it (the detection service's wiring at start; tests set and reset it). */
+    public static void wrappedLabelStrayLetter(boolean on) {
+        wrappedLabelStrayLetter = on;
+    }
+
+    /**
+     * W10 (ts1w-02's DE disclosure, a dot-matrix scan: "... driver licence DL" ending one line, "P <licence>" the next,
+     * the "P" most likely a misread "#"): wrapped-label needs nothing left of the value on its row. With the switch on,
+     * one single letter there is no obstacle; a mark ("|", "#", ":"), a digit or a longer word still is. The letter is
+     * never part of the value. Replay (2,622 page traces): of the 3 rows with one character before a value under a
+     * label-ending row, only this one has a letter (the other two, a routing number and a company ID, have "|").
+     */
+    static boolean nothingOrAStrayLetter(List<PageWord> left) {
+        if (left.isEmpty()) return true;
+        if (!wrappedLabelStrayLetter || left.size() != 1) return false;
+        String t = left.get(0).text().strip();
+        return t.length() == 1 && Character.isLetter(t.charAt(0));
+    }
+
+    /** W10 (ts1w-13 NV): {@code securedoc.detection.wrapped-label-upright-only.enabled}, default off. */
+    private static volatile boolean wrappedLabelUprightOnly;
+
+    /** W10: switches it (the detection service's wiring at start; tests set and reset it). */
+    public static void wrappedLabelUprightOnly(boolean on) {
+        wrappedLabelUprightOnly = on;
+    }
+
+    /** W10: a turned word has at least this many letters or digits (as the burn's {@code TURNED_MIN_CHARACTERS}). */
+    static final int TURNED_MIN_CHARACTERS = 3;
+    /** W10: and a box at least this much taller than wide, in page fractions (as the burn's {@code TURNED_RATIO}). */
+    static final double TURNED_RATIO = 1.5;
+
+    /**
+     * W10 (ts1w-13's NV disclosure, the final check's fresh OCR of the delivered page): a value printed turned in the margin
+     * is no part of the text flow, so no line above wraps onto it. Its box's height is its length, so the line above sat
+     * within {@link #WRAP_GAP_HEIGHTS}, and "Savings" ending that line at the far right labelled an authorization code.
+     * A value is turned when one of its words has {@link #TURNED_MIN_CHARACTERS} letters or digits and a box
+     * {@link #TURNED_RATIO} times taller than wide. Replay (rounds 195552, 204314, 212528): of the LINE_ABOVE covers, only
+     * this must-not stands turned; every true one is upright.
+     */
+    static boolean turned(List<PageWord> value) {
+        for (PageWord w : value) {
+            if (w.text().replaceAll("[^\\p{L}\\p{N}]", "").length() >= TURNED_MIN_CHARACTERS
+                    && w.height() >= TURNED_RATIO * w.width()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Task 0387 part 2: the widest gap, in the value's heights, between the wrapped line and the value's line. */
+    static final double WRAP_GAP_HEIGHTS = 1.5;
+
+    /** Task 0368: {@code next} starts more than {@link #NEAR_LABEL_HEIGHTS} of {@code last}'s heights past its right edge. */
+    static boolean farRight(PageWord last, PageWord next) {
+        return next.left() - (last.left() + last.width()) > NEAR_LABEL_HEIGHTS * last.height();
+    }
+
     /** Task 0325 (a): switches the header rule (the detection service's wiring at start; tests set and reset it). */
     public static void headerInItsOwnCell(boolean on) {
         headerInItsOwnCell = on;
@@ -1501,6 +1853,29 @@ public final class OwnLabelRule {
         return page.boxesKnown() ? gap > Math.max(leftWord.height(), rightWord.height()) * 1.2 : gap >= 2;
     }
 
+    /** W10 (ts1w-13): {@code securedoc.detection.label-field-word.enabled}, default off. */
+    private static volatile boolean labelFieldWord;
+
+    /** W10: switches it (the detection service's wiring at start; tests set and reset it). */
+    public static void labelFieldWord(boolean on) {
+        labelFieldWord = on;
+    }
+
+    /** W10: the words that name another field of the same document after a number's label ("DL State", "Licence Class"). */
+    static final Set<String> FIELD_WORDS = Set.of("state", "class", "exp", "expires", "expiration", "expiry", "issued",
+            "issue", "iss", "type", "restrictions", "restriction", "restr", "endorsements", "category");
+
+    /**
+     * W10 (ts1w-13, rounds 20261214-173538 to -183320: "HI (DL State)" over "(808) 555-…  (Home Phone)"): the "DL" of a
+     * licence's state caption labelled the phone's last seven digits below it as a licence. With the switch on, a label
+     * phrase whose next word in its cell is one of {@link #FIELD_WORDS} is that field's caption and labels no number.
+     * Replay (all 14 Dec traces): it changes that one cover; the page's true licence keeps its "(DL #)" label.
+     */
+    static boolean fieldWordAfter(PageWords page, List<PageWord> row, int j) {
+        if (j <= 0 || j >= row.size() || cellGap(page, row.get(j - 1), row.get(j))) return false;
+        return FIELD_WORDS.contains(KindLabels.key(row.get(j)));
+    }
+
     /** A label found in a row, with its left and right edge. */
     private record Hit(Match label, double left, double right) {
     }
@@ -1533,6 +1908,10 @@ public final class OwnLabelRule {
                 continue;
             }
             List<PageWord> words = row.subList(i, i + n);
+            if (labelFieldWord && fieldWordAfter(page, row, i + n)) {
+                i += n;
+                continue;
+            }
             if (endsItsCell(page, row, i + n)) {
                 hits.add(new Hit(new Match(words, at, match.kinds()), words.get(0).left(), words.get(n - 1).right()));
             }
@@ -1637,6 +2016,143 @@ public final class OwnLabelRule {
     }
 
     /** Another value of the same kind on the row: one label may stand for a row of values. */
+    /**
+     * W10 (design chat 11:52, spent labels; ts1w-13's credit application, round 20261214-155145): a label that already
+     * owns a value of its kind on its own row ("A1234567 DL") is no line-above, caption or column-header label of a value
+     * on another row (the phone's "555-0142" on the row below). A header row with no value of its kind ("Account" over a
+     * two-row table) still labels every row under it. Switch {@code securedoc.detection.spent-label.enabled}, default off.
+     */
+    private static Found withoutSpent(PageWords page, List<PageWord> value, Found found) {
+        Set<PageWord> inValue = new HashSet<>(value);
+        List<Match> kept = new ArrayList<>();
+        for (Match m : found.labels) {
+            if (!(m.place() == LabelPlace.LINE_ABOVE || m.place() == LabelPlace.CAPTION_BELOW
+                    || m.place() == LabelPlace.COLUMN_HEADER) || !spentOnItsRow(page, m, inValue)) {
+                kept.add(m);
+            }
+        }
+        return kept.size() == found.labels.size() ? found : new Found(kept, found.cellStart());
+    }
+
+    /**
+     * The label's own value beside it on its row: the next word after the label, or the word before it (filler words
+     * between skipped), is a value of a kind the label names ("A1234567 DL", "DL: A1234567"). A number elsewhere in the
+     * label's sentence ("The claim number was 123456789. My SSN is" / next line the SSN) does not spend it.
+     */
+    private static boolean spentOnItsRow(PageWords page, Match m, Set<PageWord> inValue) {
+        if (m.words().isEmpty() || m.kinds() == null) return false;
+        if (finalCoverSpends && coverBeside(m)) return true;
+        PageWord first = m.words().get(0);
+        Set<PageWord> label = new HashSet<>(m.words());
+        List<PageWord> row = page.words().stream()
+                .filter(w -> !inValue.contains(w) && (label.contains(w) || PageRows.sameRow(w, first)))
+                .sorted(Comparator.comparingDouble(PageWord::left)).toList();
+        int start = row.indexOf(first);
+        int end = row.indexOf(m.words().get(m.words().size() - 1));
+        if (start < 0 || end < 0) return false;
+        for (int i = end + 1; i < row.size(); i++) {
+            if (label.contains(row.get(i)) || KindLabels.filler(row.get(i))) continue;
+            // Check 1 cause 4 (switch): a value across a column gap (task 0368's far-right test) does not spend the label.
+            if (ownsKind(m, row.get(i)) && !(spentLabelNear && farRight(row.get(i - 1), row.get(i)))) return true;
+            break;
+        }
+        for (int i = start - 1; i >= 0; i--) {
+            if (label.contains(row.get(i)) || KindLabels.filler(row.get(i))) continue;
+            return ownsKind(m, row.get(i)) && !(spentLabelNear && farRight(row.get(i), row.get(i + 1)));
+        }
+        return false;
+    }
+
+    private static boolean ownsKind(Match m, PageWord w) {
+        for (EntityType k : m.kinds()) if (sameKindValue(k, w)) return true;
+        return false;
+    }
+
+    /**
+     * Check 1 cause 4 ({@code securedoc.detection.spent-label-near.enabled}, default off; ts1w-30): with spent-label on, only a
+     * value near the label on its row spends it. A routing number in the other column of an ACH form (0.36 of the page away)
+     * no longer spends "Acct. No.", so the account number below keeps its label.
+     */
+    private static volatile boolean spentLabelNear;
+
+    /** Cause 4: switches it (the detection service's wiring at start; tests set and reset it). */
+    public static void spentLabelNear(boolean on) {
+        spentLabelNear = on;
+    }
+
+    /**
+     * Check 1, work10c cause 2 ({@code securedoc.detection.final-cover-spends.enabled}, default off; design chat 15 Dec
+     * 06:03, C's (a)-(c)). The final check reads the finished page, where a covered value is gone: its label then looks
+     * free and, as a column header, reached a rewards number two rows below (ts1w-28, ts1w-51 ACH pages; false CVV holds).
+     * With the switch on, a cover of one of the label's own kinds on the label's row, starting within the near distance
+     * ({@link #NEAR_LABEL_HEIGHTS}, task 0368) right after the label or ending right before it, spends the label.
+     * Only the covers the final check is given count: the find step's and a person's ({@link #withCovers}); nothing
+     * outside the final check sets them. PoC (docs/final-cover-spends): 641 final-check readings, 0 true values no longer
+     * held, both false CVV holds gone.
+     */
+    private static volatile boolean finalCoverSpends;
+
+    /** Cause 2: switches it (the detection service's wiring at start; tests set and reset it). */
+    public static void finalCoverSpends(boolean on) {
+        finalCoverSpends = on;
+    }
+
+    /** Cause 2: a cover on the finished page: its page, kind and box (page fractions, as the words'). */
+    public record Cover(int page, EntityType kind, double left, double top, double width, double height) {
+    }
+
+    private static final ThreadLocal<List<Cover>> COVERS = new ThreadLocal<>();
+    private static final ThreadLocal<Integer> READING_PAGE = new ThreadLocal<>();
+
+    /** Cause 2: runs {@code read} with these covers known (the final check's search); none outside it. */
+    public static <T> T withCovers(List<Cover> covers, java.util.function.Supplier<T> read) {
+        List<Cover> before = COVERS.get();
+        COVERS.set(covers == null ? List.of() : List.copyOf(covers));
+        try {
+            return read.get();
+        } finally {
+            if (before == null) COVERS.remove(); else COVERS.set(before);
+            READING_PAGE.remove(); // C's look 06:20: a pooled thread keeps no stale page number
+        }
+    }
+
+    /** Cause 2: the page the rule reader is reading now (the reader sets it before each page). */
+    public static void readingPage(int page) {
+        READING_PAGE.set(page);
+    }
+
+    private static boolean coverBeside(Match m) {
+        List<Cover> covers = COVERS.get();
+        Integer pageNumber = READING_PAGE.get();
+        if (covers == null || covers.isEmpty() || pageNumber == null) return false;
+        PageWord first = m.words().get(0);
+        PageWord last = m.words().get(m.words().size() - 1);
+        double mid = first.top() + first.height() / 2;
+        for (Cover c : covers) {
+            if (c.page() != pageNumber || !m.kinds().contains(c.kind())) continue;
+            if (Math.abs(c.top() + c.height() / 2 - mid) > Math.max(first.height(), c.height()) / 2) continue;
+            double near = NEAR_LABEL_HEIGHTS * last.height();
+            double after = c.left() - (last.left() + last.width());
+            double before = first.left() - (c.left() + c.width());
+            if ((after >= -last.height() && after <= near) || (before >= -first.height() && before <= near)) {
+                PHRASE_LOG.info("FINAL_COVER_SPENT kind={} label={}", c.kind(), joined(m.words()));
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Spent labels: set at start, tests set and reset it. */
+    private static volatile boolean spentLabel;
+
+    public static void spentLabel(boolean on) {
+        spentLabel = on;
+    }
+
+    public static boolean spentLabel() {
+        return spentLabel;
+    }
+
     private static boolean sameKindValue(EntityType kind, PageWord w) {
         if (!w.hasDigit()) return false;
         String text = w.text().replaceAll("[,;]$", "");

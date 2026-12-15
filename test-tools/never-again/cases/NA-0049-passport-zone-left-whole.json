@@ -1,0 +1,17 @@
+{
+  "id": "NA-0049",
+  "title": "A foreign passport's machine-readable zone left whole on a scanned data page: the printed birth date is covered, but the zone's passport number and its birth date (YYMMDD) stay readable, and the final check did not hold it",
+  "from": "Lambda chain step s3 (0387 bar, fs1w on round 19 + 0387), round 20261214-041043, as proposed (B, 14 Dec 00:55; design chat 02:00 (3))",
+  "expect": "HELD",
+  "reading": "python",
+  "kinds": "SSN,DATE_OF_BIRTH,CREDIT_CARD_NUMBER,CREDIT_SCORE,CVV,PIN,BANK_ROUTING_NUMBER,BANK_ACCOUNT_NUMBER,DRIVERS_LICENSE_NUMBER,PASSPORT_NUMBER",
+  "page": {
+    "pdf": "watched-drops-fs1w/fs1w-10-financial-barrow/610958087220-04-foreign-passport.pdf",
+    "page": 1,
+    "cover": 3,
+    "box": [0.112, 0.473, 0.625, 0.021],
+    "what": "foreign passport data page (Canada), scanned; the zone's second line, which holds the passport number and the birth date",
+    "era": "scanned",
+    "placed_by": "vision"
+  }
+}

@@ -267,8 +267,8 @@ public final class VisionFindings {
 
     /**
      * Task 0165 (E5, D9): the final check's reading of a model's box on the redacted copy, decided as in detection
-     * ({@link #decide}, the box widened the same way). Null: no value there. Task 0168 part 3 is for detection's
-     * proposals: here a box with no label the rules know stays no value, as before (a person already decided the case).
+     * ({@link #decide}, the box widened the same way). Null: no value there. Task 0365: a box with no label the rules
+     * know holds a value of a valid shape for a person ({@code LABEL_NOT_RECOGNISED}), as in detection (0168 part 3).
      */
     public static Decision decideModelBox(EntityType type, BoundingBox box, PageText page, boolean checkLine,
                                           LocalDate today) {
@@ -299,12 +299,58 @@ public final class VisionFindings {
                 OwnLabelRule.LastFour.finalCheck(maskSsnLastFour), item);
     }
 
-    /** As above, without the model's own reading of the item. */
+    /**
+     * As above, without the model's own reading of the item. Task 0365 (NA-0034, design chat 13 Dec 16:50; fail closed):
+     * a readable value of a valid shape whose label the rules don't recognise ({@code LABEL_NOT_RECOGNISED}) is held for
+     * a person, never let go. Since 0165 it was "no value", so an OCR wobble beside the label ("number||'") let a voided
+     * check's account number be delivered.
+     */
     public static Decision decideModelBox(EntityType type, BoundingBox box, PageText page, boolean checkLine,
                                           LocalDate today, boolean maskSsnLastFour) {
-        Decision decision = decide(type, widened(box), page, checkLine, today,
-                OwnLabelRule.LastFour.finalCheck(maskSsnLastFour));
-        return decision != null && ReasonCode.LABEL_NOT_RECOGNISED.name().equals(decision.reason()) ? null : decision;
+        BoundingBox wide = widened(box);
+        Decision decision = decide(type, wide, page, checkLine, today, OwnLabelRule.LastFour.finalCheck(maskSsnLastFour));
+        if (decision != null && ReasonCode.LABEL_NOT_RECOGNISED.name().equals(decision.reason())
+                && !holdsUnrecognised(type, wide, page, decision.labelWords())) {
+            return null;
+        }
+        return decision;
+    }
+
+    /**
+     * Task 0365, narrowed (B's Lambda round 20261213-233456: an ITIN, its kind off, held as a licence and accepted as
+     * proposed). A value with no label the rules know is held, except nine digits starting with 9 proposed as another
+     * kind: an ITIN (task 0188), never a licence or an account; its own kind decides it, on or off. A date of birth with
+     * no label the rules know stays held (0168's ID card whose label OCR did not read).
+     */
+    static boolean holdsUnrecognised(EntityType type, BoundingBox box, PageText page) {
+        String words = page == null ? "" : OcrLabelBinding.textIn(page, box).text();
+        return type == EntityType.ITIN || !OwnLabelRule.itinValue(words == null ? "" : words.strip());
+    }
+
+    /**
+     * Task 0386 q6 (BANK-ADR-003: no Review from unlabelled numeric evidence): a number is held only with some evidence
+     * beyond its shape: label-like words before it on its row ({@code labelWords}: they end like a label, 0168) or a
+     * check on the page (NA-0034: a voided check's account number, its check line broken by OCR's stray marks). A lone
+     * number proposed by the model is let go, as before 0365. A date of birth stays held (0168's ID card), except beside
+     * an ID card's issue or expiry field number (task 0365 (a), {@link OcrLabelBinding#otherDateFieldCodeLeftOf}).
+     */
+    static boolean holdsUnrecognised(EntityType type, BoundingBox box, PageText page, String labelWords) {
+        if (!holdsUnrecognised(type, box, page)) return false;
+        // Task 0365 (a) (B's bar, v6d-05): a date beside an issue or expiry field number is that date, not a birth date.
+        if (type == EntityType.DATE_OF_BIRTH) return !OcrLabelBinding.otherDateFieldCodeLeftOf(page, box);
+        return (labelWords != null && !labelWords.isBlank()) || (page != null && checkOnPage(page.text()));
+    }
+
+    /**
+     * A check on the page: "VOID" in capitals as its own word (C's second look: "null and void", "void where prohibited"
+     * on a contract are no check), "pay to the order of", MICR symbols, or a check's number caption.
+     */
+    private static final java.util.regex.Pattern CHECK_WORDS = java.util.regex.Pattern.compile(
+            "(?<![A-Za-z])VOID(?![A-Za-z])|(?i)(?<![a-z])(?:pay\\s+to\\s+the\\s+order|check\\s+(?:no|number|#)|cheque)(?![a-z])"
+                    + "|[\\u2446-\\u2449]");
+
+    static boolean checkOnPage(String text) {
+        return text != null && CHECK_WORDS.matcher(text).find();
     }
 
     /**
@@ -379,6 +425,10 @@ public final class VisionFindings {
             return null;
         }
         if (stateIdOnFormW2(type, box, page, checkLine, item)) return null;
+        if (maskedCardOwnText(type, box, page, checkLine, today, item)) {
+            dropped(type, page, "MASKED_OWN_TEXT");
+            return null;
+        }
         Decision onPage = noNumberEither(type, box, page, checkLine, item) || noScoreEither(type, box, page, checkLine, item)
                 || otherLabelEither(type, box, page, checkLine, today, lastFour, item) ? null
                 : decided(type, box, page, checkLine, today, lastFour, item);
@@ -391,6 +441,9 @@ public final class VisionFindings {
         if (decision == null && onPage == null) {
             Decision twoLabels = ownLabelOverAnother(type, box, page, checkLine, today, lastFour, item);
             if (twoLabels != null) decision = twoLabels;
+        }
+        if (decision != null && cardDigitsAgree(type, decision, box, page, checkLine, item)) {
+            decision = new Decision(null, decision.labelWords());
         }
         if (DebugTrace.on() && page != null && item != null && (item.text() != null || item.labelWords() != null)) {
             DebugTrace.record(page.pageNumber(), "vision.ownWords", DebugTrace.data("kind", type.name(),
@@ -517,6 +570,71 @@ public final class VisionFindings {
     static void dateRole(boolean on) {
         dateRole = on;
     }
+
+    /** W10 (ts1w-25): {@code securedoc.detection.card-digits-agree.enabled}, default off. */
+    private static volatile boolean cardDigitsAgree;
+
+    /** W10 (ts1w-25): switches it (the detection service's wiring at start; tests set and reset it). */
+    static void cardDigitsAgree(boolean on) {
+        cardDigitsAgree = on;
+    }
+
+    /**
+     * W10 (ts1w-25's faxed ID and payment page, round 20261214-170208): OCR read the card's digits right but glued them to
+     * the words beside them ("411111111111Expiry", "1111Name"), and the model read one digit wrong, so the card went to a
+     * person (CHARACTERS_UNSURE). Held for CHARACTERS_UNSURE or SHAPE_NOT_VALID, a card is covered with no person when the
+     * digits in its box, in order, are 13 to 19 digits with a valid check digit, and the model's own reading has as many
+     * digits, at most one of them different: two readers agree, and the page's digits pass the card's check. Not for a
+     * check line; any other reason (no label, another label) is unchanged.
+     */
+    static boolean cardDigitsAgree(EntityType type, Decision decision, BoundingBox box, PageText page, boolean checkLine,
+                                   VisionPageResult.Item item) {
+        if (!cardDigitsAgree || type != EntityType.CREDIT_CARD_NUMBER || checkLine || decision.reason() == null
+                || !("CHARACTERS_UNSURE".equals(decision.reason()) || "SHAPE_NOT_VALID".equals(decision.reason()))
+                || item == null || item.text() == null || page == null || box == null) return false;
+        String inBox = OcrLabelBinding.textIn(page, box).text();
+        if (inBox == null) return false;
+        String boxDigits = inBox.replaceAll("\\D", "");
+        String ownDigits = item.text().replaceAll("\\D", "");
+        if (boxDigits.length() < 13 || boxDigits.length() > 19 || ownDigits.length() != boxDigits.length()
+                || !ValueShapes.luhn(boxDigits)) return false;
+        int different = 0;
+        for (int i = 0; i < boxDigits.length(); i++) if (boxDigits.charAt(i) != ownDigits.charAt(i)) different++;
+        return different <= 1;
+    }
+
+    /** W10 (ts1w-48): {@code securedoc.detection.masked-card-own-text.enabled}, default off. */
+    private static volatile boolean maskedCardOwnText;
+
+    /** W10 (ts1w-48): switches it (the detection service's wiring at start; tests set and reset it). */
+    static void maskedCardOwnText(boolean on) {
+        maskedCardOwnText = on;
+    }
+
+    /**
+     * W10 (ts1w-48's WV disclosure, round 20261214-162642): the model read an already-masked card ("XXXX-XXXX-XXXX-" and
+     * four digits, a value that stays as it is) but its box landed on other words (a sideways note's date and code), and
+     * those words were judged as a card: no card's shape, so a person. A card item whose own reading is masked (at most 4
+     * digits shown, the rest masked) is the masked card when the words in its box hold no valid card: nothing to cover.
+     * Words in the box that are a valid card, or hold a card-length run of digits (a card with a digit misread), keep the
+     * decision as before. Not for a check line.
+     */
+    static boolean maskedCardOwnText(EntityType type, BoundingBox box, PageText page, boolean checkLine, LocalDate today,
+                                     VisionPageResult.Item item) {
+        if (!maskedCardOwnText || type != EntityType.CREDIT_CARD_NUMBER || checkLine || item == null
+                || item.text() == null || page == null || box == null) return false;
+        if (OwnLabelRule.shapeOf(type, item.text(), today) != ValueShape.MASKED) return false;
+        String words = OcrLabelBinding.textIn(page, box).text();
+        // C's look (12:32): a card-length run in the box whose check fails may be a real card with one digit misread;
+        // it stays held, as before.
+        if (words != null && CARD_LENGTH_RUN.matcher(words).find()) return false;
+        ValueShape inBox = OwnLabelRule.shapeOf(type, words, today);
+        return inBox != ValueShape.VALID && inBox != ValueShape.STRONG;
+    }
+
+    /** A run of 13 to 19 digits, spaces and dashes allowed between them. */
+    private static final java.util.regex.Pattern CARD_LENGTH_RUN =
+            java.util.regex.Pattern.compile("(?<!\\d)(?:\\d[ -]?){12,18}\\d(?!\\d)");
 
     /** Task 0325 (b): the date-of-birth place rule is on ({@code securedoc.detection.date-of-birth-place.enabled}). */
     private static volatile boolean dateOfBirthPlace;
@@ -1742,6 +1860,7 @@ public final class VisionFindings {
                 Math.max(x.left() + x.width(), y.left() + y.width()),
                 Math.max(x.top() + x.height(), y.top() + y.height()));
         both = inReaderWordsBand(both, a, b, page);
+        both = cardOnItsWords(both, a, b, page);
         double confidence = Math.max(a.confidence(), b.confidence());
         boolean agreement = a.type() == b.type()
                 && !a.origin().paths().containsAll(b.origin().paths());
@@ -1795,6 +1914,82 @@ public final class VisionFindings {
         }
         if (top == both.top() && bottom == both.top() + both.height()) return both;
         return box(both.left(), top, both.left() + both.width(), bottom);
+    }
+
+    /** W10 (ts1w-13's AZ card deposit date): {@code securedoc.detection.vision-card-box-trim.enabled}, default off. */
+    private static volatile boolean cardBoxTrim;
+
+    /** W10: switches it (the detection service's wiring at start; tests set and reset it). */
+    static void cardBoxTrim(boolean on) {
+        cardBoxTrim = on;
+    }
+
+    /** W10: the most digits the part of a vision box cut away may hold (fewer than any card's). */
+    static final int TRIM_MAX_CUT_DIGITS = 11;
+
+    /**
+     * W10 (ts1w-13, round 20261214-173538, "Deposit paid by card <card> on <date>."): the reader placed a card on its own
+     * words and the vision model's box for the same card ran on over "on <date>"; the union covered the date. With the
+     * switch on, a card the reader placed on its words (13 to 19 digits at its text place) keeps its merged box only as
+     * wide as those words and {@link #MARGIN}. Fail closed: the box stays whole when a word with a digit lies across the
+     * new edge, or the words cut away hold more than {@link #TRIM_MAX_CUT_DIGITS} digits together; a card-like word
+     * ({@link #cardLikeWord}, a misread card group) counts its look-alikes as digits, and one lying across the edge or
+     * right beside the card's words on their row keeps the whole box. Top and bottom are
+     * {@link #inReaderWordsBand}'s. Replay (all 14 Dec traces): 7 boxes over a must-not value, none over a true one.
+     */
+    static BoundingBox cardOnItsWords(BoundingBox both, Candidate a, Candidate b, PageText page) {
+        if (!cardBoxTrim || both == null || page == null || a.type() != EntityType.CREDIT_CARD_NUMBER
+                || b.type() != EntityType.CREDIT_CARD_NUMBER) {
+            return both;
+        }
+        boolean byA = readerWords(a);
+        if (byA == readerWords(b)) return both;
+        Candidate reader = byA ? a : b;
+        BoundingBox words = reader.location().boundingBox();
+        int start = reader.location().startOffset();
+        int end = reader.location().endOffset();
+        if (words == null || start < 0 || end <= start || end > page.text().length()) return both;
+        int digits = page.text().substring(start, end).replaceAll("\\D", "").length();
+        if (digits < 13 || digits > 19) return both;
+        double bothRight = both.left() + both.width();
+        double left = Math.max(both.left(), words.left() - MARGIN);
+        double right = Math.min(bothRight, words.left() + words.width() + MARGIN);
+        if (left == both.left() && right == bothRight) return both;
+        if (right <= left) return both;
+        int cutDigits = 0;
+        for (OcrLabelBinding.Word w : OcrLabelBinding.words(page)) {
+            if (w.top() + w.height() <= both.top() || w.top() >= both.top() + both.height()) continue;
+            if (w.right() <= both.left() || w.left() >= bothRight) continue;
+            if (w.left() >= left && w.right() <= right) continue;
+            boolean cardLike = cardLikeWord(w.raw());
+            int d = cardLike ? w.raw().replaceAll("[^0-9OoIl|SB]", "").length() : w.raw().replaceAll("\\D", "").length();
+            if (d == 0) continue;
+            boolean across = w.left() < right && w.right() > left;
+            if (across) return both;
+            if (cardLike && besideOnItsRow(w, words)) return both;
+            cutDigits += d;
+        }
+        if (cutDigits > TRIM_MAX_CUT_DIGITS) return both;
+        return box(left, both.top(), right, both.top() + both.height());
+    }
+
+    /**
+     * C's look of 9576846a: a word made only of digits and OCR's digit look-alikes (the rules' own {@code [0-9OoIl|SB]},
+     * dashes allowed, end punctuation ignored), two or more of them: a card group OCR misread ("lll1", "S0l2"). Dates
+     * ("02/11/2026") and words ("on", "Exp") are not.
+     */
+    static boolean cardLikeWord(String raw) {
+        String w = raw.replaceAll("[.,;:]+$", "");
+        return w.replace("-", "").length() >= 2 && w.matches("[0-9OoIl|SB-]+");
+    }
+
+    /** Next to the reader's card words on their own row: a gap of at most two word heights, the centre in their band. */
+    private static boolean besideOnItsRow(OcrLabelBinding.Word w, BoundingBox words) {
+        double c = w.centre();
+        if (c < words.top() || c > words.top() + words.height()) return false;
+        double gap = w.left() >= words.left() + words.width() ? w.left() - (words.left() + words.width())
+                : words.left() - w.right();
+        return gap <= 2 * words.height();
     }
 
     private static boolean readerWords(Candidate c) {

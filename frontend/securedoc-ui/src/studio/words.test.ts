@@ -367,3 +367,28 @@ test('0131: each page-check reason has its own plain sentence; an AI error code 
   assert.equal(pageCheckWhy(null), UNREAD_PAGE_WORDS.why);
   assert.equal(pageCheckLabel(undefined), UNREAD_PAGE_WORDS.label);
 });
+
+test('ID page wording: every page check the backend sends has its own sentence and label, or is on the named general list', async () => {
+  const { pageCheckLabel, pageCheckWhy, reviewReason, UNREAD_PAGE_WORDS } = await import('./words.ts');
+  const app = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..', 'backend', 'securedoc-application', 'src', 'main', 'java',
+    'com', 'securedoc', 'platform', 'application');
+  const words = readFileSync(resolve(app, 'review', 'ReviewReasonWords.java'), 'utf8');
+  const block = /PAGE_CHECK = Map\.ofEntries\(([\s\S]*?)\);/.exec(words);
+  assert.ok(block, 'ReviewReasonWords.PAGE_CHECK found');
+  const codes = [...block[1].matchAll(/Map\.entry\("([A-Z_]+)"/g)].map((m) => m[1]);
+  const idPage = /REASON = "([A-Z_]+)"/.exec(readFileSync(resolve(app, 'detection', 'service', 'IdPages.java'), 'utf8'));
+  assert.ok(idPage, 'IdPages.REASON found');
+  codes.push(idPage[1]);
+  assert.ok(codes.includes('ID_PAGE_TO_PERSON'));
+  // These keep the general "could not read" words on purpose: the page was not read, or the AI's answer could not be used.
+  const general = new Set(['UNREAD', 'PAGE_CHECK', 'AI_ANSWER_NOT_USABLE', 'AI_NOT_CONFIGURED', 'AI_EMPTY_ON_LONG_PAGE', 'AI_EMPTY_WITH_INSTRUCTIONS']);
+  const fallback = reviewReason({ entityType: 'UNREAD_PAGE', pageCheck: 'NOT_A_CODE' });
+  for (const code of codes.filter((c) => !general.has(c))) {
+    assert.notEqual(reviewReason({ entityType: 'UNREAD_PAGE', pageCheck: code }), fallback, `${code} has its own sentence`);
+    assert.notEqual(pageCheckWhy(code), UNREAD_PAGE_WORDS.why, `${code} has its own why`);
+    assert.notEqual(pageCheckLabel(code), UNREAD_PAGE_WORDS.label, `${code} has its own label`);
+  }
+  assert.equal(reviewReason({ entityType: 'UNREAD_PAGE', pageCheck: 'ID_PAGE_TO_PERSON' }), 'This page looks like an ID card. Please check it.');
+  assert.equal(pageCheckLabel('ID_PAGE_TO_PERSON'), 'ID page: check by hand');
+  assert.doesNotMatch(pageCheckWhy('ID_PAGE_TO_PERSON'), /could not be read/);
+});

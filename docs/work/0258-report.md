@@ -200,3 +200,9 @@ All from `frontend/securedoc-ui`, `LV_E2E_PORT_BASE=15375`, below-normal priorit
 **Maps:** 13a (field check: F-a reason, F-b Undo, F-c readers agree; line references), 08 (decision step and table line references).
 
 Owner's standing rule 19:17 (switches): part 5 is the owner's screen decisions, not a new technique; no switch. No schema change, no dependency. No other product's name or behaviour in code.
+
+## Follow-up 2026-12-14 (session C): U6 test race on CI
+
+`e2e-oidc/review.spec.ts` "0258 U6" failed on GitHub's runner on next `1d773f7c` twice in a row (ci 49229680650, first try and rerun): `box.boundingBox()` was null after the first Redact, because the next finding's box is drawn a moment later. It passed on the laptop (3 of 3). Test change only: before measuring the box, the test now waits for the box to carry the second finding's number and its 8 handles. No product change.
+
+Run: the U6 test 5 of 5 (`--repeat-each 5`), and the whole `review.spec.ts` 37 of 37 (`test:oidc-signin` config, port base 15375). The rest goes to CI. No schema change, no dependency. No other product's name or behaviour in code.

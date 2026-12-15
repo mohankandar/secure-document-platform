@@ -35,6 +35,12 @@ public final class ValueShapes {
     private static final Pattern YEAR = Pattern.compile("(?<!\\d)(19|20)\\d{2}(?!\\d)");
     private static final Pattern SSN = Pattern.compile("(?<!\\d)(\\d{3})[\\s\\-.]?(\\d{2})[\\s\\-.]?(\\d{4})(?!\\d)");
     private static final Pattern MASK = Pattern.compile("(?i)[x*•#]{3,}");
+    /**
+     * A Washington driver's licence (w10 leak, round 20261214-143134): the old 12-character form, five letters of the
+     * last name (short names padded with '*'), two initials, 3 digits and 2 check characters ("SMITHJD123AB"), or the
+     * 2018 form, "WDL" and 9 letters or digits. Only 3 digits, so the "4 digits or more" rule missed it.
+     */
+    public static final Pattern WASHINGTON_LICENCE = Pattern.compile("[A-Z][A-Z*]{4}[A-Z][A-Z*]\\d{3}[A-Z0-9]{2}|WDL[A-Z0-9]{9}");
 
     private ValueShapes() {
     }
@@ -52,7 +58,8 @@ public final class ValueShapes {
             case BANK_ROUTING_NUMBER -> routing(t, digits);
             case BANK_ACCOUNT_NUMBER -> account(t, digits);
             case CREDIT_SCORE -> score(digits);
-            case DRIVERS_LICENSE_NUMBER, PASSPORT_NUMBER, NATIONAL_ID_NUMBER -> identity(t, digits);
+            case DRIVERS_LICENSE_NUMBER -> washingtonLicence(t.trim()) ? Shape.VALID : identity(t, digits);
+            case PASSPORT_NUMBER, NATIONAL_ID_NUMBER -> identity(t, digits);
             default -> null;
         };
     }
@@ -118,7 +125,7 @@ public final class ValueShapes {
     }
 
     private static Shape dateOfBirth(String t, String digits, LocalDate today) {
-        LocalDate date = date(t);
+        LocalDate date = birthCentury(date(t), t, today);
         if (date != null) {
             return plausibleBirth(date, today) ? Shape.VALID : Shape.NONE;
         }
@@ -135,6 +142,26 @@ public final class ValueShapes {
             if (y > today.getYear()) return Shape.NONE;
         }
         return digits.length() >= 6 && digits.length() <= 8 ? Shape.DAMAGED : Shape.NONE;
+    }
+
+    /** W10 (ts1w-05's handwritten DOB): {@code securedoc.detection.two-digit-birth-year.enabled}, default off. */
+    private static volatile boolean twoDigitBirthYear;
+
+    /** A date written with a 2-digit year at its end ("03/14/29", "3-14-29."). */
+    private static final Pattern TWO_DIGIT_YEAR = Pattern.compile("(?<!\\d)\\d{1,2}[/.\\-]\\d{1,2}[/.\\-]\\d{2}\\.?");
+
+    public static void twoDigitBirthYear(boolean on) {
+        twoDigitBirthYear = on;
+    }
+
+    /**
+     * W10 (ts1w-05, round 20261214-162642): a date of birth written with a 2-digit year that the reading puts in the
+     * future ("29" read as 2029) is of the century before (1929): nobody is born in the future. Only with the switch on,
+     * only for a 2-digit year; the 120-year bound still applies after it. Any other date: unchanged.
+     */
+    public static LocalDate birthCentury(LocalDate date, String text, LocalDate today) {
+        if (!twoDigitBirthYear || date == null || text == null || !date.isAfter(today)) return date;
+        return TWO_DIGIT_YEAR.matcher(text.strip()).matches() ? date.minusYears(100) : date;
     }
 
     /** A date someone alive was born on: not in the future, at most 120 years ago. */
@@ -206,6 +233,11 @@ public final class ValueShapes {
         if (digits.length() != 3) return digits.isEmpty() ? Shape.NONE : Shape.DAMAGED;
         int n = Integer.parseInt(digits);
         return n >= 300 && n <= 850 ? Shape.VALID : Shape.DAMAGED;
+    }
+
+    /** True when the value, without spaces and dashes, has a Washington licence's shape. */
+    public static boolean washingtonLicence(String value) {
+        return value != null && WASHINGTON_LICENCE.matcher(value.replaceAll("[\\s\\-]", "")).matches();
     }
 
     private static Shape identity(String t, String digits) {

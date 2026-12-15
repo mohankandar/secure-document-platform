@@ -24,8 +24,120 @@ public final class PageWords {
 
     private PageWords(String text, List<PageWord> words, boolean boxesKnown) {
         this.text = text == null ? "" : text;
-        this.words = List.copyOf(words);
+        List<PageWord> read = hyphenLabelWords ? hyphenSplit(words) : words;
+        this.words = List.copyOf(labelHashMisread ? hashSplit(read) : read);
         this.boxesKnown = boxesKnown;
+    }
+
+    /** W10 (ts1w-39): {@code securedoc.detection.hyphen-label-words.enabled}, default off. */
+    private static volatile boolean hyphenLabelWords;
+
+    /** W10 (ts1w-39): switches it (the detection service's wiring at start; tests set and reset it). */
+    public static void hyphenLabelWords(boolean on) {
+        hyphenLabelWords = on;
+    }
+
+    /** Check 1 cause 3: {@code securedoc.detection.label-hash-misread.enabled}, default off. */
+    private static volatile boolean labelHashMisread;
+
+    /** Check 1 cause 3: switches it (the detection service's wiring at start; tests set and reset it). */
+    public static void labelHashMisread(boolean on) {
+        labelHashMisread = on;
+    }
+
+    /** A capitalised abbreviation with a glued "#" read as a letter (E, I, H) or a glued "NO", a stop or colon after. */
+    private static final java.util.regex.Pattern HASH_MISREAD =
+            java.util.regex.Pattern.compile("([B-DF-HJ-NP-TV-Z]{3,4})(E|I|H|NO)([.:#]?)");
+
+    /**
+     * Check 1 cause 3 (design chat 15 Dec 00:47; 10b's handwritten credit app and a purchase's "Co-Owner SSNE"): OCR reads
+     * the label "SSN#" as "SSNE" or "SSNI" and "SSN No" as "SSNNO", so no label is found. Such a word is read as the
+     * label word with its "#" ("SSN#", the same box), or as the label word and "No", each with its share of the box, only when the label word is one of the pack's
+     * one-word labels of 3-4 capitals **with no vowel** (SSN, DLN, CVV, RTN, PPT: none of them plus a letter is an
+     * English word, unlike PIN/PINE, POP/POPE or BORN/BORNE), and the whole word is not itself a pack word ("DLI",
+     * "DLNO" already label as written). Nothing else changes.
+     */
+    static List<PageWord> hashSplit(List<PageWord> words) {
+        List<PageWord> out = new ArrayList<>(words.size());
+        for (PageWord w : words) {
+            String t = w.text();
+            Matcher m = HASH_MISREAD.matcher(t);
+            if (!m.matches() || !ONE_WORD_LABELS.contains(m.group(1).toLowerCase(java.util.Locale.ROOT))
+                    || PACK_WORDS.contains(KindLabels.key(w))) {
+                out.add(w);
+                continue;
+            }
+            if (!"NO".equals(m.group(2))) {
+                // "SSNE" is "SSN#": one word as before, its "#" restored (KindLabels.key drops it).
+                out.add(new PageWord(m.group(1) + "#" + m.group(3), w.start(), w.end(), w.left(), w.top(), w.width(),
+                        w.height(), w.confidence()));
+                continue;
+            }
+            int cut = m.end(1);
+            double share = t.length();
+            out.add(new PageWord(m.group(1), w.start(), w.start() + cut, w.left(), w.top(),
+                    w.width() * cut / share, w.height(), w.confidence()));
+            out.add(new PageWord("No" + m.group(3), w.start() + cut, w.end(), w.left() + w.width() * cut / share, w.top(),
+                    w.width() * (t.length() - cut) / share, w.height(), w.confidence()));
+        }
+        return out;
+    }
+
+    /** The pack's labels of one word, as written (lower case). */
+    private static final java.util.Set<String> ONE_WORD_LABELS = KindLabels.ALL.stream()
+            .filter(p -> p.words().size() == 1).map(p -> p.words().get(0))
+            .collect(java.util.stream.Collectors.toUnmodifiableSet());
+
+    private static final java.util.regex.Pattern LETTERS_HYPHENED = java.util.regex.Pattern.compile("\\p{L}+(?:-\\p{L}+)+");
+    private static final java.util.regex.Pattern LETTERS = java.util.regex.Pattern.compile("\\p{L}+");
+
+    /**
+     * W10 (ts1w-39's faxed points contract, round 20261214-170208): the column header "Social-Security #" is one word,
+     * so no label phrase ("social security") matched it and another label claimed the SSN. A word of letters joined by
+     * hyphens is read as its parts, each with its share of the word's box, only when (C's look 12:55) the word is not
+     * itself a word of a language-pack phrase ("d-o-b", "dl-no", "pre-screen" keep matching as written) and its parts
+     * hold a label phrase ("co-borrower" stays one word for every other rule). A word with any digit is never split.
+     */
+    static List<PageWord> hyphenSplit(List<PageWord> words) {
+        List<PageWord> out = new ArrayList<>(words.size());
+        for (PageWord w : words) {
+            String key = KindLabels.key(w);
+            if (!LETTERS_HYPHENED.matcher(key).matches() || PACK_WORDS.contains(key)) {
+                out.add(w);
+                continue;
+            }
+            List<String> parts = new ArrayList<>();
+            Matcher letters = LETTERS.matcher(key);
+            while (letters.find()) parts.add(letters.group());
+            if (!holdsPhrase(parts)) {
+                out.add(w);
+                continue;
+            }
+            String t = w.text();
+            Matcher part = LETTERS.matcher(t);
+            double share = t.length();
+            while (part.find()) {
+                out.add(new PageWord(part.group(), w.start() + part.start(), w.start() + part.end(),
+                        w.left() + w.width() * part.start() / share, w.top(),
+                        w.width() * (part.end() - part.start()) / share, w.height(), w.confidence()));
+            }
+        }
+        return out;
+    }
+
+    /** Every word of every label phrase of the language pack, as written (hyphened ones whole). */
+    private static final java.util.Set<String> PACK_WORDS = KindLabels.ALL.stream()
+            .flatMap(p -> p.words().stream()).collect(java.util.stream.Collectors.toUnmodifiableSet());
+
+    /** The parts hold one of the pack's label phrases, word for word. */
+    private static boolean holdsPhrase(List<String> parts) {
+        for (KindLabels.Phrase phrase : KindLabels.ALL) {
+            List<String> pw = phrase.words();
+            for (int i = 0; i + pw.size() <= parts.size(); i++) {
+                if (parts.subList(i, i + pw.size()).equals(pw)) return true;
+            }
+        }
+        return false;
     }
 
     /** Task 0324: words already placed (a turned line set upright, {@link TurnedLine}). */

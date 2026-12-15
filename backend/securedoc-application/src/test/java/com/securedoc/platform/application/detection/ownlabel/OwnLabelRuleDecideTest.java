@@ -87,7 +87,9 @@ class OwnLabelRuleDecideTest {
     @DisplayName("An outcome for a person always carries its reason; the others carry none")
     void outcomesCarryReasonsOnlyForAPerson() {
         assertNull(Outcome.cover("SSN").reason());
-        assertNull(Outcome.drop().labelWords());
+        assertNull(Outcome.drop(DropReason.NO_LABEL).labelWords());
+        // Task 0368: every drop names its reason.
+        assertThrows(IllegalArgumentException.class, () -> new Outcome(Decision.DROP, null, null, null));
         assertThrows(IllegalArgumentException.class, () -> new Outcome(Decision.PERSON, null, "SSN"));
     }
 

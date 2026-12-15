@@ -115,7 +115,11 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
  * the rules) or {@code off} (default), with {@code REPLAY_CONTEXT_REGIONS} {@code docling} (table cells from
  * {@code REPLAY_CONTEXT_REGIONS_URL}, default {@code http://127.0.0.1:8786}) or {@code reader-lines} (default);
  * task 0300: {@code REPLAY_TURNED_TEXT} {@code on} (default, as the app; turned text read as words, in detection's reading and in
- * the verification of the redacted copy) or {@code off}. Test-set documents only.</p>
+ * the verification of the redacted copy) or {@code off}; task 0390: {@code REPLAY_MRZ_CHECK} {@code on} (default, as the
+ * app) or {@code off}, {@code REPLAY_ZONE_ROW_GUARD} {@code on} or {@code off} (default); task 0398: {@code REPLAY_MRZ_ZONE_REPAIR} {@code on} or
+ * {@code off} (default); task 0395: {@code REPLAY_SAME_PAGE_COPIES} {@code on} or
+ * {@code off} (default); owner 14 Dec 08:51: {@code REPLAY_ID_PAGES} {@code on} (default, as the app: every identity
+ * document's page gets a page check for a person) or {@code off}. Test-set documents only.</p>
  */
 class PageReplayTool {
 
@@ -123,6 +127,8 @@ class PageReplayTool {
 
     /** Task 0300: REPLAY_TURNED_TEXT, for the reading and for the verification of the redacted copy. */
     private boolean turnedText;
+    /** Task 0390: REPLAY_MRZ_CHECK, for the rules and the redaction's zone lines. */
+    private boolean mrzCheck;
     private static final Set<EntityType> BENCHMARK_KINDS = EnumSet.of(EntityType.BANK_ROUTING_NUMBER,
             EntityType.BANK_ACCOUNT_NUMBER, EntityType.DRIVERS_LICENSE_NUMBER, EntityType.PASSPORT_NUMBER,
             EntityType.EIN, EntityType.ITIN, EntityType.CREDIT_SCORE);
@@ -183,6 +189,13 @@ class PageReplayTool {
                 new PdfBoxTextExtractionAdapter().withTurnedText(turnedText), tesseract, ocrSettings);
         TextExtractionPort onlyThesePages = new OnlyPages(reader, pages);
         LocalRuleBasedDetectionAdapter rules = new LocalRuleBasedDetectionAdapter();
+        // Tasks 0390 and 0398: the machine-readable zone check as the app sets it (REPLAY_MRZ_CHECK on|off, default on, as the
+        // app), and the zone repair (REPLAY_MRZ_ZONE_REPAIR on|off, default off, as the app).
+        mrzCheck = env("REPLAY_MRZ_CHECK", "on").equalsIgnoreCase("on");
+        rules.mrzCheck(mrzCheck);
+        rules.mrzOcrTolerant(mrzCheck);
+        com.securedoc.platform.application.detection.ownlabel.MrzZone.repair(
+                env("REPLAY_MRZ_ZONE_REPAIR", "off").equalsIgnoreCase("on"));
         // Task 0295: the context layer as the app's switches set it.
         boolean contextLayer = env("REPLAY_CONTEXT_LAYER", "off").equalsIgnoreCase("on");
         boolean doclingCells = env("REPLAY_CONTEXT_REGIONS", "reader-lines").equalsIgnoreCase("docling");
@@ -228,6 +241,10 @@ class PageReplayTool {
                         new VisionPageReader(new Artifacts(), new Storage(), images, visionModel)));
         // Task 0325: a date of birth takes its label only from its own place (REPLAY_DOB_PLACE on|off, default off).
         detection.withDateOfBirthPlace(env("REPLAY_DOB_PLACE", "off").equalsIgnoreCase("on"));
+        // Owner 14 Dec 08:51: every identity document's page to a person (REPLAY_ID_PAGES on|off, default on, as the app).
+        detection.withIdPagesToPerson(!env("REPLAY_ID_PAGES", "on").equalsIgnoreCase("off"));
+        // Task 0396: a misread label in running text above a value is no label of it (REPLAY_NEAR_MISS_PROSE on|off).
+        detection.withNearMissProse(env("REPLAY_NEAR_MISS_PROSE", "off").equalsIgnoreCase("on"));
         detection.withContextLayer(contextLayer).withPageRegions(contextLayer && doclingCells
                 ? new com.securedoc.platform.infrastructure.regions.ReadingServicePageRegions(
                         env("REPLAY_CONTEXT_REGIONS_URL", "http://127.0.0.1:8786"), Duration.ofSeconds(5),
@@ -362,6 +379,13 @@ class PageReplayTool {
                         .withNonProductionMark(() -> marked)
                         .withTestMark(new com.securedoc.platform.infrastructure.redaction.PdfBoxTestMark())
                         .withFinalCheck(check).withFindReading(findReading)
+                        // Task 0390: the zone's known lines (as the app) and the zone-row guard (REPLAY_ZONE_ROW_GUARD).
+                        .withMrzZone(mrzCheck, mrzCheck)
+                        .withZoneRowGuard(env("REPLAY_ZONE_ROW_GUARD", "off").equalsIgnoreCase("on"))
+                        // Task 0395 (group A): exact copies of covered values on their page (REPLAY_SAME_PAGE_COPIES).
+                        .withSamePageCopies(env("REPLAY_SAME_PAGE_COPIES", "off").equalsIgnoreCase("on"))
+                        // T37: turned card covers (REPLAY_TURNED_CARD_COVERS on|off, default off, as the app).
+                        .withTurnedCardCovers(env("REPLAY_TURNED_CARD_COVERS", "off").equalsIgnoreCase("on"))
                         .execute(com.securedoc.platform.application.redaction.command.RedactDocumentCommand.of(
                                 document.id(), pkg.id(), tenantId, CorrelationId.generate()));
         // Everything waiting was decided above, so what still waits is what the check held.

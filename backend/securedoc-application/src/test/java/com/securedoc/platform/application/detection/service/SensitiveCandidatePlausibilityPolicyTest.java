@@ -203,6 +203,16 @@ class SensitiveCandidatePlausibilityPolicyTest {
         assertFalse(evaluate(EntityType.ITIN, "812-78-1234", "", ValidationOutcome.NOT_APPLICABLE).plausible());
     }
 
+    @Test
+    void aWashingtonLicenceHasOnlyThreeDigitsAndIsStillALicence() {
+        // Working-10 leak (round 20261214-143134): the AI found it under its label, and the shape check threw it away.
+        assertTrue(evaluate(EntityType.DRIVERS_LICENSE_NUMBER, "SMITHJD123AB", "", ValidationOutcome.NOT_APPLICABLE).plausible());
+        assertTrue(evaluate(EntityType.DRIVERS_LICENSE_NUMBER, "DOE**JD123AB", "", ValidationOutcome.NOT_APPLICABLE).plausible());
+        assertTrue(evaluate(EntityType.DRIVERS_LICENSE_NUMBER, "WDLAB12CD34E", "", ValidationOutcome.NOT_APPLICABLE).plausible());
+        assertFalse(evaluate(EntityType.DRIVERS_LICENSE_NUMBER, "SMITHJ123AB", "", ValidationOutcome.NOT_APPLICABLE).plausible());
+        assertFalse(evaluate(EntityType.PASSPORT_NUMBER, "SMITHJD123AB", "", ValidationOutcome.NOT_APPLICABLE).plausible());
+    }
+
     // ------------------------------------------------------------------ task 0130, items 3 and 4 (D7)
 
     @Test

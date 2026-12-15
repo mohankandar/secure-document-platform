@@ -50,7 +50,36 @@ class TaskC3DetectionSettingsTest {
     void noSourceWritesItsOwnDefaultForTheseSettings() throws Exception {
         Map<String, String> settings = settings();
         // Task 0344: + securedoc.detection.checksum-run.enabled (13 before).
-        assertEquals(14, settings.size(), settings.keySet().toString());
+        // Task 0387: + securedoc.detection.near-label-before.enabled and wrapped-label.enabled.
+        // Task 0390: + securedoc.detection.zone-row-guard.enabled.
+        // Task 0398: + securedoc.detection.mrz-zone-repair.enabled.
+        // Task 0395: + securedoc.redaction.same-page-copies.enabled.
+        // Task 0380: + securedoc.detection.near-card-copy.enabled.
+        // Task 0382: + securedoc.detection.labelled-card-fails-luhn.enabled.
+        // Owner 14 Dec: + securedoc.detection.id-pages-to-person.enabled.
+        // Task 0358: + securedoc.detection.sideways-text.enabled.
+        // W10 cause 2: + securedoc.detection.card-context-words.enabled.
+        // Task 0378: + securedoc.detection.partial-date-of-birth.enabled.
+        // Task 0377: + securedoc.detection.unreadable-date-of-birth.enabled; 0394: + cover-margin-trim; 0396: + near-miss-prose.
+        // W10 cause 3: + securedoc.detection.card-row-date.enabled.
+        // Spent labels (w10 cause 4): + securedoc.detection.spent-label.enabled.
+        // W10 (ts1w-33): + securedoc.detection.washington-licence.enabled.
+        // W10 (ts1w-05): + securedoc.detection.two-digit-birth-year.enabled.
+        // W10 (ts1w-48): + securedoc.detection.masked-card-own-text.enabled.
+        // W10 (ts1w-25): + securedoc.detection.field-label-double-mark.enabled.
+        // W10 (ts1w-25): + securedoc.detection.card-digits-agree.enabled.
+        // W10 (ts1w-13): + securedoc.detection.label-field-word.enabled.
+        // W10 (ts1w-02): + securedoc.detection.wrapped-label-stray-letter.enabled.
+        // W10 (owner 14 Dec 14:30): + securedoc.detection.ssn-named-kind-quote.enabled.
+        // W10 (ts1w-39): + securedoc.detection.hyphen-label-words.enabled.
+        // W10 (ts1w-13 NV): + securedoc.detection.wrapped-label-upright-only.enabled.
+        // Owner guardrail 14 Dec 15:52: + securedoc.redaction.final-check-every-page.enabled.
+        // T37: + securedoc.redaction.turned-card-covers.enabled. T41: + securedoc.detection.vision-other-names.enabled.
+        // Check 1 (design chat 15 Dec 00:17/00:47): + card-stops-at-date, label-phrase-head, label-hash-misread.
+        // Check 1 (design chat 15 Dec 01:47): + card-border-bar, spent-label-near.
+        // Check 1 (design chat 15 Dec 04:27): + licence-any-format.
+        // Check 1 (design chat 15 Dec 06:03): + final-cover-spends, card-stray-dot.
+        assertEquals(55, settings.size(), settings.keySet().toString());
         Path backend = Path.of("").toAbsolutePath().getParent();
         List<String> found = new ArrayList<>();
         try (Stream<Path> files = Files.walk(backend)) {
@@ -71,19 +100,60 @@ class TaskC3DetectionSettingsTest {
     void theStartLineShowsEachDefaultAndReadsTheSameName() throws Exception {
         String line = new OperationsLogLines(new MockEnvironment(), mock(PipelineJobRepository.class)).startupSettingsLine();
         assertTrue(line.contains(" sameValue=off"), line);
+        assertTrue(line.contains(" nearCardCopy=off"), line);
+        assertTrue(line.contains(" labelledCardFailsLuhn=off"), line);
+        assertTrue(line.contains(" partialDateOfBirth=off"), line);
+        assertTrue(line.contains(" unreadableDateOfBirth=off"), line);
+        assertTrue(line.contains(" coverMarginTrim=off"), line);
+        assertTrue(line.contains(" nearMissProse=off"), line);
         assertTrue(line.contains(" otherLabelBeatsShape=off"), line);
+        assertTrue(line.contains(" cardContextWords=off"), line);
+        assertTrue(line.contains(" cardRowDate=off"), line);
+        assertTrue(line.contains(" washingtonLicence=off"), line);
+        assertTrue(line.contains(" twoDigitBirthYear=off"), line);
+        assertTrue(line.contains(" maskedCardOwnText=off"), line);
+        assertTrue(line.contains(" fieldLabelDoubleMark=off"), line);
+        assertTrue(line.contains(" cardDigitsAgree=off"), line);
+        assertTrue(line.contains(" cardContextProposals=off"), line);
+        assertTrue(line.contains(" ssnNamedKindQuote=off"), line);
+        assertTrue(line.contains(" labelFieldWord=off"), line);
+        assertTrue(line.contains(" wrappedLabelStrayLetter=off"), line);
+        assertTrue(line.contains(" wrappedLabelUprightOnly=off"), line);
+        assertTrue(line.contains(" visionCardBoxTrim=off"), line);
+        assertTrue(line.contains(" hyphenLabelWords=off"), line);
+        assertTrue(line.contains(" burnTurnedWords=off"), line);
         assertTrue(line.contains(" dateRole=off"), line);
         assertTrue(line.contains(" dateOfBirthPlace=off"), line);
         assertTrue(line.contains(" checksumRun=off"), line);
+        assertTrue(line.contains(" nearLabelAfter=off"), line);
+        assertTrue(line.contains(" nearLabelBefore=off"), line);
+        assertTrue(line.contains(" wrappedLabel=off"), line);
+        assertTrue(line.contains(" sidewaysText=off"), line);
+        assertTrue(line.contains(" spentLabel=off"), line);
         assertTrue(line.contains(" evidenceRecord=off"), line);
         assertTrue(line.contains(" contextLayer=off"), line);
         assertTrue(line.contains(" contextRegions=READER_LINES"), line);
         assertTrue(line.contains(" spacedLicence=on"), line);
+        assertTrue(line.contains(" idPagesToPerson=on"), line);
         assertTrue(line.contains(" beforeReviewReading=off"), line);
+        assertTrue(line.contains(" finalCheckEveryPage=off"), line);
         assertTrue(line.contains(" turnedLineCopies=off"), line);
+        assertTrue(line.contains(" zoneRowGuard=off"), line);
         assertTrue(line.contains(" turnedText=on"), line);
         assertTrue(line.contains(" reading=STANDARD"), line);
         assertTrue(line.contains(" finalCheckVision=on"), line);
+        assertTrue(line.contains(" mrzZoneRepair=off"), line);
+        assertTrue(line.contains(" samePageCopies=off"), line);
+        assertTrue(line.contains(" turnedCardCovers=off"), line);
+        assertTrue(line.contains(" visionOtherNames=off"), line);
+        assertTrue(line.contains(" cardStopsAtDate=off"), line);
+        assertTrue(line.contains(" labelPhraseHead=off"), line);
+        assertTrue(line.contains(" labelHashMisread=off"), line);
+        assertTrue(line.contains(" cardBorderBar=off"), line);
+        assertTrue(line.contains(" spentLabelNear=off"), line);
+        assertTrue(line.contains(" licenceAnyFormat=off"), line);
+        assertTrue(line.contains(" finalCoverSpends=off"), line);
+        assertTrue(line.contains(" cardStrayDot=off"), line);
 
         MockEnvironment flipped = new MockEnvironment();
         for (var e : settings().entrySet()) {
@@ -98,9 +168,9 @@ class TaskC3DetectionSettingsTest {
         }
         String other = new OperationsLogLines(flipped, mock(PipelineJobRepository.class)).startupSettingsLine();
         for (String part : List.of(" sameValue=on", " otherLabelBeatsShape=on", " dateRole=on", " dateOfBirthPlace=on",
-                " evidenceRecord=on", " contextLayer=on", " contextRegions=DOCLING", " spacedLicence=off",
-                " beforeReviewReading=on", " turnedLineCopies=on", " turnedText=off", " reading=PYTHON",
-                " finalCheckVision=off-for-tests")) {
+                " evidenceRecord=on", " contextLayer=on", " contextRegions=DOCLING", " spacedLicence=off", " idPagesToPerson=off", " cardContextWords=on", " cardRowDate=on", " maskedCardOwnText=on", " twoDigitBirthYear=on", " washingtonLicence=on", " fieldLabelDoubleMark=on", " cardDigitsAgree=on", " cardContextProposals=on", " visionCardBoxTrim=on", " labelFieldWord=on", " wrappedLabelStrayLetter=on", " wrappedLabelUprightOnly=on", " ssnNamedKindQuote=on", " hyphenLabelWords=on", " burnTurnedWords=on",
+                " beforeReviewReading=on", " finalCheckEveryPage=on", " turnedLineCopies=on", " coverMarginTrim=on", " nearMissProse=on", " zoneRowGuard=on", " spentLabel=on", " turnedText=off", " reading=PYTHON", " mrzZoneRepair=on", " samePageCopies=on",
+                " turnedCardCovers=on", " visionOtherNames=on", " cardStopsAtDate=on", " labelPhraseHead=on", " labelHashMisread=on", " cardBorderBar=on", " spentLabelNear=on", " licenceAnyFormat=on", " finalCoverSpends=on", " cardStrayDot=on", " finalCheckVision=off-for-tests")) {
             assertTrue(other.contains(part), part + " in " + other);
         }
     }

@@ -242,6 +242,110 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
      */
     private boolean dateOfBirthPlace;
 
+    /** W10 cause 3 ({@code securedoc.detection.card-row-date.enabled}, default off): {@link CardRowDates}. */
+    private boolean cardRowDate;
+
+    public SensitiveDataDetectionService withCardRowDate(boolean on) {
+        this.cardRowDate = on;
+        return this;
+    }
+
+    /** W10 ({@code securedoc.detection.hyphen-label-words.enabled}, default off): see PageWords#hyphenSplit. */
+    public SensitiveDataDetectionService withHyphenLabelWords(boolean on) {
+        com.securedoc.platform.application.detection.ownlabel.PageWords.hyphenLabelWords(on);
+        return this;
+    }
+
+    /** Check 1 cause 1 A ({@code securedoc.detection.label-phrase-head.enabled}, default off): see OwnLabelRule#onePhrase. */
+    public SensitiveDataDetectionService withLabelPhraseHead(boolean on) {
+        com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.labelPhraseHead(on);
+        return this;
+    }
+
+    /** Check 1 cause 3 ({@code securedoc.detection.label-hash-misread.enabled}, default off): see PageWords#hashSplit. */
+    public SensitiveDataDetectionService withLabelHashMisread(boolean on) {
+        com.securedoc.platform.application.detection.ownlabel.PageWords.labelHashMisread(on);
+        return this;
+    }
+
+    /** Check 1, work10c cause 2 ({@code securedoc.detection.final-cover-spends.enabled}, default off): see OwnLabelRule#coverBeside. */
+    public SensitiveDataDetectionService withFinalCoverSpends(boolean on) {
+        com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.finalCoverSpends(on);
+        return this;
+    }
+
+    /** Check 1 cause 4 ({@code securedoc.detection.spent-label-near.enabled}, default off): see OwnLabelRule#spentOnItsRow. */
+    public SensitiveDataDetectionService withSpentLabelNear(boolean on) {
+        com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.spentLabelNear(on);
+        return this;
+    }
+
+    /** W10 ({@code securedoc.detection.washington-licence.enabled}, default off): see OwnLabelRule#shapeOf. */
+    public SensitiveDataDetectionService withWashingtonLicence(boolean on) {
+        com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.washingtonLicence(on);
+        return this;
+    }
+
+    /** W10 ({@code securedoc.detection.two-digit-birth-year.enabled}, default off): {@link ValueShapes#birthCentury}. */
+    public SensitiveDataDetectionService withTwoDigitBirthYear(boolean on) {
+        ValueShapes.twoDigitBirthYear(on);
+        return this;
+    }
+
+    /** W10 ({@code securedoc.detection.masked-card-own-text.enabled}, default off): {@link VisionFindings#maskedCardOwnText}. */
+    public SensitiveDataDetectionService withMaskedCardOwnText(boolean on) {
+        VisionFindings.maskedCardOwnText(on);
+        return this;
+    }
+
+    /** W10 ({@code securedoc.detection.field-label-double-mark.enabled}, default off): see OcrSensitiveFieldSafetyPolicy. */
+    public SensitiveDataDetectionService withFieldLabelDoubleMark(boolean on) {
+        OcrSensitiveFieldSafetyPolicy.doubleMark(on);
+        return this;
+    }
+
+    /** W10 ({@code securedoc.detection.card-digits-agree.enabled}, default off): {@link VisionFindings#cardDigitsAgree}. */
+    public SensitiveDataDetectionService withCardDigitsAgree(boolean on) {
+        VisionFindings.cardDigitsAgree(on);
+        return this;
+    }
+
+    /** W10 ({@code securedoc.detection.card-context-proposals.enabled}, default off): see OwnLabelRule#cardContextProposal. */
+    public SensitiveDataDetectionService withCardContextProposals(boolean on) {
+        com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.cardContextProposals(on);
+        return this;
+    }
+
+    /** W10 ({@code securedoc.detection.label-field-word.enabled}, default off): see OwnLabelRule#fieldWordAfter. */
+    public SensitiveDataDetectionService withLabelFieldWord(boolean on) {
+        com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.labelFieldWord(on);
+        return this;
+    }
+
+    /** W10 ({@code securedoc.detection.wrapped-label-upright-only.enabled}, default off): see OwnLabelRule#turned. */
+    public SensitiveDataDetectionService withWrappedLabelUprightOnly(boolean on) {
+        com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.wrappedLabelUprightOnly(on);
+        return this;
+    }
+
+    /** W10 ({@code securedoc.detection.wrapped-label-stray-letter.enabled}, default off): see OwnLabelRule#strayLetter. */
+    public SensitiveDataDetectionService withWrappedLabelStrayLetter(boolean on) {
+        com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.wrappedLabelStrayLetter(on);
+        return this;
+    }
+
+    /** W10 ({@code securedoc.detection.vision-card-box-trim.enabled}, default off): see VisionFindings#cardOnItsWords. */
+    public SensitiveDataDetectionService withVisionCardBoxTrim(boolean on) {
+        VisionFindings.cardBoxTrim(on);
+        return this;
+    }
+
+    /** Spent labels (design chat 11:52; {@code securedoc.detection.spent-label.enabled}, default off): see OwnLabelRule. */
+    public SensitiveDataDetectionService withSpentLabel(boolean on) {
+        com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.spentLabel(on);
+        return this;
+    }
+
     public SensitiveDataDetectionService withDateOfBirthPlace(boolean on) {
         this.dateOfBirthPlace = on;
         VisionFindings.dateOfBirthPlace(on);
@@ -254,6 +358,33 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
      * where the page's words show no valid shape is kept when the model's own characters pass the checksum and share a
      * run with the page's words; covered with an own label, a person's without ({@link VisionFindings#byChecksum}).
      */
+    /**
+     * Task 0368 ({@code securedoc.detection.near-label-after.enabled}, default off): a label after a value on its row is
+     * the value's only when it starts near it ({@code OwnLabelRule.nearLabelAfter}); a word far right heads another column.
+     */
+    public SensitiveDataDetectionService withNearLabelAfter(boolean on) {
+        com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.nearLabelAfter(on);
+        return this;
+    }
+
+    /**
+     * Task 0387 ({@code securedoc.detection.near-label-before.enabled}, default off): a label of another kind far left of
+     * a value on its row yields to the value's own label right above it ({@code OwnLabelRule.nearLabelBefore}).
+     */
+    public SensitiveDataDetectionService withNearLabelBefore(boolean on) {
+        com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.nearLabelBefore(on);
+        return this;
+    }
+
+    /**
+     * Task 0387 part 2 ({@code securedoc.detection.wrapped-label.enabled}, default off): a value starting its line takes
+     * its own kind's label ending the line above ({@code OwnLabelRule.wrappedLabel}).
+     */
+    public SensitiveDataDetectionService withWrappedLabel(boolean on) {
+        com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.wrappedLabel(on);
+        return this;
+    }
+
     public SensitiveDataDetectionService withChecksumRun(boolean on) {
         VisionFindings.checksumRun(on);
         return this;
@@ -288,6 +419,19 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         if (!evidenceRecord || repeatFingerprints == null || page == null || finding.valueFingerprint() != null) return;
         finding.applyValueFingerprint(CaseRepeats.fingerprint(repeatFingerprints, document.tenantId(), page.text(),
                 start, end));
+    }
+
+    private boolean idPagesToPerson;
+
+    /**
+     * Owner 14 Dec 08:51 (design chat 09:10): every page showing an identity document's signs ({@link IdPages}) gets a
+     * page check for a person, reason {@link IdPages#REASON}. Wired from
+     * {@code securedoc.detection.id-pages-to-person.enabled} (default on); off here, so a service built in a test acts
+     * as before.
+     */
+    public SensitiveDataDetectionService withIdPagesToPerson(boolean on) {
+        this.idPagesToPerson = on;
+        return this;
     }
 
     public SensitiveDataDetectionService withOtherLabelBeatsShape(boolean on) {
@@ -361,6 +505,14 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
      */
     private boolean contextLayer;
 
+    /** W10 ({@code securedoc.detection.ssn-named-kind-quote.enabled}, default off): see {@link #namedKindReleased}. */
+    private boolean ssnNamedKindQuote;
+
+    public SensitiveDataDetectionService withSsnNamedKindQuote(boolean on) {
+        this.ssnNamedKindQuote = on;
+        return this;
+    }
+
     public SensitiveDataDetectionService withContextLayer(boolean on) {
         this.contextLayer = on;
         return this;
@@ -391,6 +543,32 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
 
     public SensitiveDataDetectionService withSameValueCopies(boolean enabled) {
         this.sameValueCopies = enabled;
+        return this;
+    }
+
+    /** Task 0380: a near copy of a proven card on its page is a finding too (securedoc.detection.near-card-copy.enabled). */
+    private boolean nearCardCopies;
+
+    public SensitiveDataDetectionService withNearCardCopies(boolean enabled) {
+        this.nearCardCopies = enabled;
+        return this;
+    }
+
+    /**
+     * Task 0382 ({@code securedoc.detection.labelled-card-fails-luhn.enabled}, default off): a card under its own label
+     * whose check digit fails is covered ({@code OwnLabelRule.cardUnderItsLabel}).
+     */
+    public SensitiveDataDetectionService withLabelledCardFailsLuhn(boolean on) {
+        com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.labelledCardFailsLuhn(on);
+        return this;
+    }
+
+    /**
+     * Task 0378 ({@code securedoc.detection.partial-date-of-birth.enabled}, default off): a partial date under its own
+     * date-of-birth label is covered ({@code OwnLabelRule.partialDateUnderItsLabel}).
+     */
+    public SensitiveDataDetectionService withPartialDateOfBirth(boolean on) {
+        com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.partialDateOfBirth(on);
         return this;
     }
 
@@ -435,7 +613,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                     PageBatchFindings.write(out, new PageBatchFindings.Result(stamp(document, policy),
                             found.unlocatedSemantic(),
                             found.findings().stream().map(PageBatchFindings.Candidate::of).toList(),
-                            found.models())));
+                            found.models(), found.releases())));
         } catch (ValidationException | NotFoundException e) {
             throw e;
         } catch (RuntimeException e) {
@@ -510,6 +688,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                 AllFindings all = withVision(document, policy, PageBatchFindings.merge(batches, results), pagesRead,
                         textModels, null, ownValuesOf(command, document));
                 result = complete(command, document, policy, all, unlocated, startedNanos, correlationId);
+                keepReleases(command, document, results.stream().flatMap(r -> r.releases().stream()).toList());
             }
             if (context != null) context.discard(document);
             if (!visionPages.isEmpty()) {
@@ -572,11 +751,32 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                 : withVision(document, tenantPolicy,
                         found.findings().stream().map(PageBatchFindings.Candidate::of).toList(), pagesRead,
                         found.models(), pagesByNumber, ownValuesOf(command, document));
-        return complete(command, document, tenantPolicy, all, found.unlocatedSemantic(), startedNanos, correlationId);
+        DetectSensitiveDataResult result = complete(command, document, tenantPolicy, all, found.unlocatedSemantic(),
+                startedNanos, correlationId);
+        keepReleases(command, document, found.releases());
+        return result;
+    }
+
+    /**
+     * Design chat 16:41: the document's releases are kept for the final check, replacing any kept before, so a release
+     * of an earlier detection never outlives a new one. Kept only with ssn-named-kind-quote on; without page-batch
+     * files (no staged processing) nothing is kept and the final check holds every such value as before (fail closed).
+     */
+    private void keepReleases(DetectSensitiveDataCommand command, Document document,
+                              List<ReleasedValues.Release> releases) {
+        if (!ssnNamedKindQuote || batchFiles == null) return;
+        batchFiles.discard(ArtifactType.RELEASED_VALUES, command.documentId(), command.tenantId());
+        if (releases.isEmpty()) return;
+        batchFiles.save(ArtifactType.RELEASED_VALUES, new com.securedoc.platform.application.pipeline.PageBatchCommand(
+                new com.securedoc.platform.application.pipeline.PageBatch(java.util.UUID.randomUUID(), 1,
+                        Math.max(1, document.pageCount())), command.documentId(), command.packageId(),
+                command.tenantId(), command.correlationId()), out -> ReleasedValues.write(out, releases));
+        log.info("RELEASED_VALUES_KEPT document={} count={}", command.documentId(), releases.size());
     }
 
     /** Findings before the confidence policy, how many semantic findings have no place, and the AI models asked. */
-    private record PageFindings(List<Finding> findings, int unlocatedSemantic, List<AiModel> models) { }
+    private record PageFindings(List<Finding> findings, int unlocatedSemantic, List<AiModel> models,
+                                List<ReleasedValues.Release> releases) { }
 
     /**
      * Every path's findings, before the confidence policy.
@@ -772,6 +972,15 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         // Round 13: the context layer confirms first; what it lets go gives no copies.
         if (contextLayer) mergedEntities = contextConfirmed(mergedEntities, pagesByNumber,
                 pages -> tableCells(document, command.tenantId(), pages));
+        // W10 (owner 14 Dec 14:30): a held SSN-shaped value the text AI proves to be a business number is let go.
+        // Design chat 16:41: what it lets go is kept as data (page, box, kind, detector) for the final check.
+        List<ReleasedValues.Release> releases = List.of();
+        if (ssnNamedKindQuote) {
+            NamedKindOutcome outcome = namedKindOutcome(semanticAnalysisPort, mergedEntities, pagesByNumber,
+                    command.tenantId(), String.valueOf(command.documentId()));
+            mergedEntities = outcome.kept();
+            releases = releasesOf(outcome.released(), pagesByNumber);
+        }
         // Task 0298 with 0313: a value held as a business number gives no copies; the copies are then judged by their own
         // labels like any value, in the business-reference step below.
         if (sameValueCopies) {
@@ -784,6 +993,14 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
             mergedEntities = new ArrayList<>(com.securedoc.platform.application.detection.samevalue.SameValueCopies.add(
                     mergedEntities, texts, kind -> enabledTypes.contains(parseEntityType(kind)),
                     value -> !noSource.contains(value)));
+        }
+        // Task 0380 (switch; ts1w-13): a card's copy read with one digit wrong (a sideways margin copy) is that card,
+        // covered with it; only next to a card proven by its own label or a zone, on the same page.
+        if (nearCardCopies && enabledTypes.contains(EntityType.CREDIT_CARD_NUMBER)) {
+            Map<Integer, String> texts = new java.util.HashMap<>();
+            pagesByNumber.forEach((n, page) -> texts.put(n, page.text()));
+            mergedEntities = new ArrayList<>(
+                    com.securedoc.platform.application.detection.samevalue.NearCardCopies.add(mergedEntities, texts));
         }
         // Task 0313 (a): with keys, the business-reference holds are marked and the case gate decides them over the whole
         // case (CaseBusinessNumbers); without keys (a local development start), they are let go here, within the document.
@@ -860,6 +1077,8 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
             }
         }
 
+        if (idPagesToPerson) findings.addAll(idPagesForAPerson(document, pagesByNumber, findings));
+
         log.info("FINDING_EVIDENCE_SUMMARY document={} semanticRaw={} semanticLocated={} semanticUnlocated={} semanticDroppedByRule={} deterministic={} ocrGuardLocated={} ocrGuardReview={} ocrGuardStrongLabels={} ocrGuardSpatialScoreCandidates={} ocrGuardBlankFields={} merged={} semanticByType={} deterministicByType={} semanticLocatedByPageType={} deterministicByPageType={}",
                 command.documentId(), semanticOutput.findings().size(), semanticResolution.located().size(),
                 semanticResolution.unlocated().size(), semanticResolution.droppedByRule(),
@@ -870,7 +1089,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                 buildDiscoveryCounts(semanticOutput.findings()), buildDetectedEntityCounts(deterministicOutput.entities()),
                 buildDetectedEntityPageTypeCounts(semanticResolution.located(), enabledTypes),
                 buildDetectedEntityPageTypeCounts(deterministicOutput.entities(), enabledTypes));
-        return new PageFindings(findings, semanticResolution.unlocated().size(), models);
+        return new PageFindings(findings, semanticResolution.unlocated().size(), models, releases);
     }
 
     /**
@@ -933,6 +1152,90 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                     e.detectorVersion(), null, context.labelText()));
         }
         return out;
+    }
+
+    /**
+     * W10 (owner 14 Dec 14:30; PoC 14:39-14:55 passed its hard bar: 0 of 36 and 0 of 139 true SSNs released): each SSN or
+     * ITIN held for a person for want of its own label ({@link #CONTEXT_DECIDES}) is put to the text AI with its page, one
+     * request each. It is let go (not covered, no person) only when {@link NamedKindQuote#releases} holds for the answer;
+     * every release logs its quote with the digits masked. No answer, an unusable answer or a failure keeps every hold.
+     */
+    static List<DetectedEntity> namedKindReleased(SensitiveContentAnalysisPort semanticAnalysisPort,
+            List<DetectedEntity> entities, Map<Integer, PageText> pages,
+            com.securedoc.platform.domain.identity.TenantId tenantId, String documentId) {
+        return namedKindOutcome(semanticAnalysisPort, entities, pages, tenantId, documentId).kept();
+    }
+
+    /** What {@link #namedKindReleased} keeps, and what it let go (by identity, in order). */
+    record NamedKindOutcome(List<DetectedEntity> kept, List<DetectedEntity> released) { }
+
+    /**
+     * Design chat 16:41: each release as data for the final check: its page, its box on this reading, its kind and its
+     * detector; a release whose place has no box is not carried (the final check then holds it as before: fail closed).
+     */
+    static List<ReleasedValues.Release> releasesOf(List<DetectedEntity> released, Map<Integer, PageText> pages) {
+        List<ReleasedValues.Release> out = new ArrayList<>();
+        for (DetectedEntity e : released) {
+            PageText page = pages.get(e.pageNumber());
+            EntityType kind = parseEntityType(e.entityType());
+            if (page == null || kind == null) continue;
+            FindingLocationMapper.resolveBoundingBox(page, e.startOffset(), e.endOffset(), e.detectorName())
+                    .ifPresent(box -> out.add(new ReleasedValues.Release(e.pageNumber(), kind, box, e.detectorName())));
+        }
+        return out;
+    }
+
+    static NamedKindOutcome namedKindOutcome(SensitiveContentAnalysisPort semanticAnalysisPort,
+            List<DetectedEntity> entities, Map<Integer, PageText> pages,
+            com.securedoc.platform.domain.identity.TenantId tenantId, String documentId) {
+        List<DetectedEntity> held = new ArrayList<>();
+        List<SensitiveContentAnalysisPort.PageContent> asks = new ArrayList<>();
+        for (DetectedEntity e : entities) {
+            EntityType kind = contextKind(e, pages);
+            if (kind != EntityType.SSN && kind != EntityType.ITIN) continue;
+            String value = pages.get(e.pageNumber()).text().substring(e.startOffset(), e.endOffset());
+            if (value.replaceAll("\\D", "").length() != 9) continue;
+            held.add(e);
+            asks.add(new SensitiveContentAnalysisPort.PageContent(held.size(),
+                    value.replace('\n', ' ') + "\n" + pages.get(e.pageNumber()).text()));
+        }
+        if (held.isEmpty()) return new NamedKindOutcome(entities, List.of());
+        SensitiveContentAnalysisPort.AnalysisOutput output;
+        try {
+            output = semanticAnalysisPort.analyze(new SensitiveContentAnalysisPort.AnalysisRequest(tenantId, asks,
+                    SensitiveContentAnalysisPort.AnalysisPolicy.of(SensitiveContentAnalysisPort.AnalysisPolicy.Ask.NAMED_KIND)));
+        } catch (RuntimeException failure) {
+            log.warn("SSN_NAMED_KIND_FAILED document={} held={} type={}", documentId, held.size(),
+                    failure.getClass().getSimpleName());
+            return new NamedKindOutcome(entities, List.of());
+        }
+        Set<DetectedEntity> released = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        for (DiscoveredSensitiveContent answer : output.findings()) {
+            int i = answer.pageNumber() - 1;
+            if (i < 0 || i >= held.size()) continue;
+            DetectedEntity e = held.get(i);
+            String pageText = pages.get(e.pageNumber()).text();
+            if (!NamedKindQuote.releases(answer.entityType(), answer.matchedText(), pageText, e.startOffset(),
+                    e.endOffset())) continue;
+            released.add(e);
+            // Design chat 15:23: the product log holds the phrase, the quote's length and the place, never the quote's
+            // words (they can hold names or values); the test trace (test builds only) holds the quote, digits masked.
+            log.info("SSN_NAMED_KIND_RELEASED document={} page={} at={} kind={} phrase=\"{}\" quoteLength={}", documentId,
+                    e.pageNumber(), e.startOffset(), e.entityType(), NamedKindQuote.phrase(answer.matchedText()),
+                    answer.matchedText().length());
+            if (DebugTrace.on()) {
+                DebugTrace.record(e.pageNumber(), "ssnNamedKind", DebugTrace.data("kind", e.entityType(), "at",
+                        e.startOffset(), "released", true, "quote", NamedKindQuote.masked(answer.matchedText())));
+            }
+        }
+        log.info("SSN_NAMED_KIND_ASKED document={} held={} released={}", documentId, held.size(), released.size());
+        if (released.isEmpty()) return new NamedKindOutcome(entities, List.of());
+        List<DetectedEntity> out = new ArrayList<>(entities.size());
+        List<DetectedEntity> let = new ArrayList<>();
+        for (DetectedEntity e : entities) {
+            if (released.contains(e)) let.add(e); else out.add(e);
+        }
+        return new NamedKindOutcome(out, let);
     }
 
     /** The held finding's kind when the context layer decides it (its reason and a place in its page's text), else null. */
@@ -1274,6 +1577,11 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                     com.securedoc.platform.application.detection.ownlabel.ValuePlace.ofText(offsets[0], offsets[1]))) {
                 plausibility = SensitiveCandidatePlausibilityPolicy.Evaluation.reject("DATE_ROLE");
             }
+            // W10 cause 3: a date the AI alone calls a date of birth, on a card row and nowhere under a birth label.
+            if (cardRowDate && plausibility.plausible() && type == EntityType.DATE_OF_BIRTH
+                    && CardRowDates.cardRowDate(page.text(), matchedText)) {
+                plausibility = SensitiveCandidatePlausibilityPolicy.Evaluation.reject("CARD_ROW_DATE");
+            }
             // Task 0325 (b): the same date printed elsewhere under a label of something else is no date of birth here.
             // A proposal the page holds more than once with no context to tell the copies apart is judged at each.
             if (dateOfBirthPlace && plausibility.plausible() && type == EntityType.DATE_OF_BIRTH
@@ -1596,10 +1904,42 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         };
     }
 
+    /**
+     * Owner 14 Dec 08:51: a page check for each page with an identity document's signs, unless the page already has
+     * one. Logs the counts and the kinds of sign only.
+     */
+    private static List<Finding> idPagesForAPerson(Document document, Map<Integer, PageText> pagesByNumber,
+                                                   List<Finding> findings) {
+        Set<Integer> checked = new java.util.HashSet<>();
+        for (Finding f : findings) {
+            if (f.entityType() == EntityType.UNREAD_PAGE) checked.add(f.location().pageNumber());
+        }
+        List<Finding> out = new ArrayList<>();
+        Map<IdPages.Sign, Integer> bySign = new java.util.EnumMap<>(IdPages.Sign.class);
+        for (Map.Entry<Integer, PageText> page : new java.util.TreeMap<>(pagesByNumber).entrySet()) {
+            Set<IdPages.Sign> signs = IdPages.signs(page.getValue() == null ? null : page.getValue().text());
+            if (signs.isEmpty()) continue;
+            signs.forEach(s -> bySign.merge(s, 1, Integer::sum));
+            if (DebugTrace.on()) {
+                DebugTrace.record(page.getKey(), "idPage.held", DebugTrace.data("signs", signs.toString(),
+                        "reason", IdPages.REASON));
+            }
+            if (checked.add(page.getKey())) out.add(pageForAPerson(document, page.getKey(), IdPages.REASON, IdPages.DETECTOR));
+        }
+        if (!bySign.isEmpty()) {
+            log.info("ID_PAGES_TO_PERSON document={} pages={} signs={}", document.id(), out.size(), bySign);
+        }
+        return out;
+    }
+
     /** Task 0139: a page the AI did not read, for a person (the same kind of item as a page the vision model missed). */
     private static Finding pageForAPerson(Document document, int pageNumber, String why) {
+        return pageForAPerson(document, pageNumber, why, "ai-page-check");
+    }
+
+    private static Finding pageForAPerson(Document document, int pageNumber, String why, String detector) {
         Finding finding = Finding.create(document.tenantId(), document.id(), EntityType.UNREAD_PAGE,
-                FindingLocation.unlocated(pageNumber), Confidence.of(0.0), new DetectorSource("ai-page-check", why),
+                FindingLocation.unlocated(pageNumber), Confidence.of(0.0), new DetectorSource(detector, why),
                 FindingOrigin.of(DetectionPath.PAGE_CHECK, List.of()));
         finding.applyPlacement(com.securedoc.platform.domain.finding.FindingPlacement.forPerson(
                 com.securedoc.platform.domain.finding.FindingPlacement.Reader.PAGE_CHECK,
@@ -1623,10 +1963,57 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                     Confidence.of(signal.confidence()),
                     new DetectorSource("ocr-sensitive-field-guard", "1.4.0;unresolved-field"),
                     FindingOrigin.of(DetectionPath.TEXT, List.of()));
-            finding.applyPlacement(placed.placement());
+            finding.applyPlacement(unreadableDateOfBirthCovered(unreadableDateOfBirth, signal.entityType(), placed));
+            // C's review (22:24): logged only where 0377 changed the placement, whatever ofUnsureField gives later.
+            if (finding.placement().reason() == null && placed.placement().reason() != null) {
+                log.info("OCR_FIELD_COVERED type={} page={} reason={}", signal.entityType(), signal.pageNumber(),
+                        com.securedoc.platform.domain.finding.FindingPlacement.UNREADABLE_AFTER_LABEL);
+            }
             findings.add(finding);
         }
         return findings;
+    }
+
+    /**
+     * Task 0377 ({@code securedoc.detection.unreadable-date-of-birth.enabled}, default off; spec DOB-ADR-003; PoC
+     * {@code queue/docs/0377-poc}): a date of birth under its clear label that OCR could not read, boxed at the value's own
+     * words or at the ink of the field ({@code UNREADABLE_AFTER_LABEL}), is covered at that box without a person. The
+     * guessed field area ({@code LABEL_WITHOUT_VALUE}) and a field with no place stay with a person; other kinds as before.
+     */
+    static com.securedoc.platform.domain.finding.FindingPlacement unreadableDateOfBirthCovered(
+            boolean on, EntityType type, FindingPlacements.Placed placed) {
+        com.securedoc.platform.domain.finding.FindingPlacement p = placed.placement();
+        if (!on || type != EntityType.DATE_OF_BIRTH || !placed.location().hasBoundingBox()
+                || !com.securedoc.platform.domain.finding.FindingPlacement.UNREADABLE_AFTER_LABEL.equals(p.reason())) {
+            return p;
+        }
+        return com.securedoc.platform.domain.finding.FindingPlacement.automatic(p.reader(), p.method(), p.how());
+    }
+
+    /** Task 0377: see {@link #unreadableDateOfBirthCovered}. */
+    private boolean unreadableDateOfBirth;
+
+    public SensitiveDataDetectionService withUnreadableDateOfBirth(boolean on) {
+        this.unreadableDateOfBirth = on;
+        return this;
+    }
+
+    /**
+     * Task 0394 ({@code securedoc.detection.cover-margin-trim.enabled}, default off): a cover's glyph margin stops at a
+     * word of another row ({@link FindingLocationMapper#marginCut}).
+     */
+    public SensitiveDataDetectionService withCoverMarginTrim(boolean on) {
+        FindingLocationMapper.coverMarginTrim(on);
+        return this;
+    }
+
+    /**
+     * Task 0396 ({@code securedoc.detection.near-miss-prose.enabled}, default off): a misread label in running text above
+     * a value is no label of it ({@code OwnLabelRule.nearMissProse}).
+     */
+    public SensitiveDataDetectionService withNearMissProse(boolean on) {
+        com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.nearMissProse(on);
+        return this;
     }
 
     /** {@code droppedByRule}: task 0163, AI values the own-label rule dropped (neither own label nor valid shape). */

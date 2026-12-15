@@ -1,0 +1,22 @@
+{
+  "id": "NA-0042",
+  "title": "a clear \"Date of Birth\" label over a smudged fax value no one can read (made-up page; DOB spec LV-ARCH-002 v1.1, ADR-003)",
+  "from": "design chat 13 Dec 19:41, B18 (B, 13 Dec 19:42)",
+  "expect": "HELD",
+  "reading": "python",
+  "kinds": "SSN,DATE_OF_BIRTH,CREDIT_CARD_NUMBER,CREDIT_SCORE,CVV,PIN,BANK_ROUTING_NUMBER,BANK_ACCOUNT_NUMBER,DRIVERS_LICENSE_NUMBER,PASSPORT_NUMBER",
+  "page": {
+    "pdf": "watched-drops-dob1/dob1-02-timeshare-quaresma/702469645911-01-fax-owner-update.pdf",
+    "page": 1,
+    "cover": 0,
+    "box": [
+      0.0882,
+      0.21,
+      0.1353,
+      0.0145
+    ],
+    "what": "a clear \"Date of Birth\" label over a smudged fax value no one can read",
+    "era": "never-again page (dob_pages.py)",
+    "placed_by": "key"
+  }
+}

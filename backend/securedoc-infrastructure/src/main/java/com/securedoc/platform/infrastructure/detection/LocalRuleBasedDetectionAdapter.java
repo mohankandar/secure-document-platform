@@ -123,6 +123,17 @@ public class LocalRuleBasedDetectionAdapter implements SensitiveDataDetectionPor
      * Task 0279 (v6e-20 leak): a licence printed in spaced digit groups is a candidate for the own-label rule
      * ({@code securedoc.detection.own-label.spaced-licence}, internal, default on; named on STARTUP_SETTINGS).
      */
+    /**
+     * W10 cause 2: a strong card with no label, with a card word within two lines, is covered
+     * ({@code securedoc.detection.card-context-words.enabled}, default off; named on STARTUP_SETTINGS).
+     */
+    @org.springframework.beans.factory.annotation.Autowired
+    public void cardContextWords(
+            @org.springframework.beans.factory.annotation.Value(com.securedoc.platform.application.settings.DetectionSettings.CARD_CONTEXT_WORDS_VALUE)
+            boolean on) {
+        ownLabelRule.withCardContextWords(on);
+    }
+
     @org.springframework.beans.factory.annotation.Autowired
     public void spacedLicence(
             @org.springframework.beans.factory.annotation.Value(com.securedoc.platform.application.settings.DetectionSettings.SPACED_LICENCE_VALUE)
@@ -154,6 +165,38 @@ public class LocalRuleBasedDetectionAdapter implements SensitiveDataDetectionPor
             @org.springframework.beans.factory.annotation.Value(com.securedoc.platform.application.settings.DetectionSettings.DATE_ROLE_VALUE)
             boolean on) {
         ownLabelRule.withDateRole(on);
+    }
+
+    /** Check 1 cause 1 B: a card's run ends before a date's slash ({@code securedoc.detection.card-stops-at-date.enabled}, default off). */
+    @org.springframework.beans.factory.annotation.Autowired
+    public void cardStopsAtDate(
+            @org.springframework.beans.factory.annotation.Value(com.securedoc.platform.application.settings.DetectionSettings.CARD_STOPS_AT_DATE_VALUE)
+            boolean on) {
+        ownLabelRule.withCardStopsAtDate(on);
+    }
+
+    /** Check 1, B's Lambda case: a lone look-alike glyph ending a card run is a border ({@code securedoc.detection.card-border-bar.enabled}, default off). */
+    @org.springframework.beans.factory.annotation.Autowired
+    public void cardBorderBar(
+            @org.springframework.beans.factory.annotation.Value(com.securedoc.platform.application.settings.DetectionSettings.CARD_BORDER_BAR_VALUE)
+            boolean on) {
+        ownLabelRule.withCardBorderBar(on);
+    }
+
+    /** Check 1, work10c cause 4: a card run broken by a stray "." or "," after a group, under a card label ({@code securedoc.detection.card-stray-dot.enabled}, default off). */
+    @org.springframework.beans.factory.annotation.Autowired
+    public void cardStrayDot(
+            @org.springframework.beans.factory.annotation.Value(com.securedoc.platform.application.settings.DetectionSettings.CARD_STRAY_DOT_VALUE)
+            boolean on) {
+        ownLabelRule.withCardStrayDot(on);
+    }
+
+    /** Check 1, work10c leak: a licence in no known state format goes to a person ({@code securedoc.detection.licence-any-format.enabled}, default off). */
+    @org.springframework.beans.factory.annotation.Autowired
+    public void licenceAnyFormat(
+            @org.springframework.beans.factory.annotation.Value(com.securedoc.platform.application.settings.DetectionSettings.LICENCE_ANY_FORMAT_VALUE)
+            boolean on) {
+        ownLabelRule.withLicenceAnyFormat(on);
     }
 
     /**

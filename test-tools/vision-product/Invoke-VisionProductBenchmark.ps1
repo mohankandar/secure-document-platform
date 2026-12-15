@@ -174,7 +174,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'scoring failed' }
 } finally {
     if ($app -and -not $app.HasExited) { Stop-Process -Id $app.Id -Force -ErrorAction SilentlyContinue }
-    if ($started) { docker rm -f $Container | Out-Null }
+    if ($started) { docker rm -f -v $Container | Out-Null }
     foreach ($name in 'SPRING_DATASOURCE_URL', 'SPRING_DATASOURCE_USERNAME', 'SERVER_PORT', 'SECUREDOC_AI_PROVIDER',
             'SECUREDOC_AI_BASE_URL', 'SECUREDOC_AI_VISION_BASE_URL', 'SECUREDOC_AI_MODEL', 'SECUREDOC_AI_VISION_MODEL', 'SECUREDOC_WATCHED_FOLDER_ENABLED',
             'SECUREDOC_WATCHED_FOLDER_SCHEDULING_ENABLED', 'SECUREDOC_DELIVERY_LOCAL_OUTPUT_PATH', 'SECUREDOC_STAGE_JOBS_VISION_WORKERS',

@@ -105,6 +105,8 @@ class Task0316OneReviewStopTest {
     private final List<Finding> stored = new ArrayList<>();
     private final List<AuditRecord> audits = new ArrayList<>();
     private final List<byte[]> outputs = new ArrayList<>();
+    /** C's look 17:03: a working file of the document (RELEASED_VALUES), beside the original. */
+    private final List<Artifact> working = new ArrayList<>();
     private final List<Integer> visionAsked = new ArrayList<>();
     private final Set<String> decidedByAPerson = new HashSet<>();
     /** The stored readings (the table of migration 116), in memory. */
@@ -117,6 +119,8 @@ class Task0316OneReviewStopTest {
     private byte[] source;
     private boolean secondCheck;
     private boolean reread = true;
+    /** Owner guardrail 14 Dec 15:52: securedoc.redaction.final-check-every-page.enabled. */
+    private boolean everyPage;
 
     private final com.securedoc.platform.application.port.out.BeforeReviewReadings readings =
             new com.securedoc.platform.application.port.out.BeforeReviewReadings() {
@@ -208,6 +212,35 @@ class Task0316OneReviewStopTest {
         assertEquals(0, stamps, "nothing stamped while held");
     }
 
+    /** C's look 17:03 on ssn-release-final-check: a kept document's RELEASED_VALUES file goes. */
+    @Test
+    void aKeptDocumentDiscardsItsReleasedValues() {
+        Artifact releases = releasedValuesFile();
+        reviewWithACleanPicturePage();
+        service().execute(command());
+        assertEquals(1, outputs.size(), "kept");
+        assertEquals(com.securedoc.platform.domain.artifact.ArtifactStatus.DELETED, releases.status(), "gone once kept");
+    }
+
+    /** And a document held for a person keeps it, for the final check after the review. */
+    @Test
+    void aHeldDocumentKeepsItsReleasedValues() {
+        Artifact releases = releasedValuesFile();
+        keepReadings = false;
+        reviewWithACleanPicturePage();
+        service().execute(command());
+        assertEquals(List.of(), outputs, "held for a person");
+        assertEquals(com.securedoc.platform.domain.artifact.ArtifactStatus.AVAILABLE, releases.status());
+    }
+
+    private Artifact releasedValuesFile() {
+        Artifact a = Artifact.create(tenant, document.id(), ArtifactType.RELEASED_VALUES, MimeType.of("application/octet-stream"),
+                8, Checksum.sha256("releases"));
+        a.markAvailable(ArtifactStorageReference.local("t/p/d/RELEASED_VALUES/x"));
+        working.add(a);
+        return a;
+    }
+
     @Test
     void offTheSamePageIsReadAgainAndStopsTheCaseASecondTime() {
         keepReadings = false;
@@ -218,6 +251,23 @@ class Task0316OneReviewStopTest {
 
         assertEquals(List.of(), outputs, "LV-077 as before: a second stop");
         assertTrue(visionAsked.contains(2));
+        assertEquals(1, stored.stream().filter(f -> f.entityType() == EntityType.UNREAD_PAGE).count());
+    }
+
+    /**
+     * Owner guardrail 14 Dec 15:52 (partial-page hold): with every page read again after review, the page read clean
+     * before review is read again too, even with its reading kept; what it finds goes to a person.
+     */
+    @Test
+    void withEveryPageOnTheCleanPageIsReadAgainEvenWithItsReadingKept() {
+        everyPage = true;
+        reviewWithACleanPicturePage();
+        assertEquals(Set.of(2), kept.keySet(), "page 2 kept as read clean before review");
+
+        service().execute(command());
+
+        assertTrue(visionAsked.contains(2), "read again after review: " + visionAsked);
+        assertEquals(List.of(), outputs, "held for a person, never kept unchecked");
         assertEquals(1, stored.stream().filter(f -> f.entityType() == EntityType.UNREAD_PAGE).count());
     }
 
@@ -338,7 +388,11 @@ class Task0316OneReviewStopTest {
                 Checksum.sha256("original"));
         original.markAvailable(ArtifactStorageReference.local("t/p/d/ORIGINAL/a"));
         ArtifactRepository artifacts = mock(ArtifactRepository.class);
-        when(artifacts.findByDocumentIdAndTenantId(document.id(), tenant)).thenReturn(List.of(original));
+        when(artifacts.findByDocumentIdAndTenantId(document.id(), tenant)).thenAnswer(i -> {
+            List<Artifact> all = new ArrayList<>(List.of(original));
+            all.addAll(working);
+            return all;
+        });
         StoragePort storage = mock(StoragePort.class);
         when(storage.retrieve(any())).thenAnswer(i -> new ByteArrayInputStream(source));
         when(storage.storeForPackage(any(), any(), anyString(), any(), anyLong(), anyString())).thenAnswer(i -> {
@@ -400,10 +454,11 @@ class Task0316OneReviewStopTest {
                 new PdfBoxBurnFlatRedactionAdapter(), new PdfBoxRedactionVerificationAdapter(), checksum,
                 mock(DomainEventPublisher.class), new AuditService(audits::add), policies, reading)
                 .withFinalCheck(new FinalPatternCheck(reading, new LocalRuleBasedDetectionAdapter())
-                        .withVision(routes, new PdfPageImageAdapter(), vision))
+                        .withVision(routes, new PdfPageImageAdapter(), vision).withEveryPage(everyPage))
                 .withSecondCheck(new SecondCheck(reading, text, new PdfPageImageAdapter(), vision))
                 .withPersonDecisions(decisions)
                 .withBeforeReviewReadings(keepReadings ? readings : null)
+                .withFinalCheckEveryPage(everyPage)
                 .withNonProductionMark(() -> testLicence)
                 .withTestMark(new com.securedoc.platform.application.port.out.TestMarkPort() {
                     private final com.securedoc.platform.infrastructure.redaction.PdfBoxTestMark real =

@@ -16,6 +16,34 @@ import java.util.Optional;
  */
 public final class FindingLocationMapper {
 
+    /** Task 0394: see {@link #marginCut}; set at start from {@code securedoc.detection.cover-margin-trim.enabled}. */
+    private static volatile boolean coverMarginTrim;
+
+    /** Task 0394: switches it (the detection service's wiring at start; tests set and reset it). */
+    static void coverMarginTrim(boolean on) {
+        coverMarginTrim = on;
+    }
+
+    /**
+     * Task 0394 (pkg/DOB-1; ts1w-39's Oregon licence, b1 rounds 212813 to 000103): on a card whose rows stand closer than
+     * OCR's word boxes are tall, the date of birth's cover, its word box plus the glyph margin, lay over a tenth of the
+     * document discriminator's box on the row below (a wrong cover). The margin's top and bottom edges now stop at a word
+     * of another row: a word that is no part of the value, lies across the value's width, and has its middle above the
+     * value's own words (it cuts the top) or below them (the bottom). The edges never move inside the value's own word
+     * boxes, so the value stays covered whole. Returns the new {top, bottom}.
+     */
+    static double[] marginCut(List<TextSpan> spans, int startOffset, int endOffset, double ownLeft, double ownTop,
+                              double ownRight, double ownBottom, double top, double bottom) {
+        for (TextSpan span : spans) {
+            if (span.startOffset() < endOffset && span.endOffset() > startOffset) continue;
+            if (Math.min(span.left() + span.width(), ownRight) - Math.max(span.left(), ownLeft) <= 0) continue;
+            double middle = span.top() + span.height() / 2;
+            if (middle > ownBottom && span.top() < bottom) bottom = Math.max(ownBottom, span.top());
+            if (middle < ownTop && span.top() + span.height() > top) top = Math.min(ownTop, span.top() + span.height());
+        }
+        return new double[] {top, bottom};
+    }
+
     private FindingLocationMapper() {
         // utility
     }
@@ -70,6 +98,12 @@ public final class FindingLocationMapper {
         height = clamp(height + 2 * pad);
         if (left + width > 1.0) width = 1.0 - left;
         if (top + height > 1.0) height = 1.0 - top;
+        if (coverMarginTrim) {
+            double[] cut = marginCut(spans, startOffset, endOffset, minLeft, minTop, maxRight, maxBottom, top,
+                    top + height);
+            top = cut[0];
+            height = cut[1] - cut[0];
+        }
 
         if (width <= 0 || height <= 0) {
             return Optional.empty();
