@@ -46,8 +46,9 @@ class CheckOneLabelCausesTest {
     void underTask0382TheCardTookTheExpirysMonthAndNowStopsAtTheSlash() {
         OwnLabelRule.labelledCardFailsLuhn(true);
         String text = "Credit card number 4111 1111 1111 1111 12/27";
-        assertEquals("CREDIT_CARD_NUMBER=4111 1111 1111 1111 12", found(text, "CREDIT_CARD_NUMBER").replaceAll("@.*", ""),
-                "switch off: the month is in the card value");
+        // Switch off: the run glued to the month is cut back to the card before the next column (built in).
+        assertEquals("CREDIT_CARD_NUMBER=4111 1111 1111 1111@0.95", found(text, "CREDIT_CARD_NUMBER"),
+                "switch off: the month is not in the card value");
         rules.cardStopsAtDate(true);
         assertEquals("CREDIT_CARD_NUMBER=4111 1111 1111 1111@0.95", found(text, "CREDIT_CARD_NUMBER"));
     }
@@ -55,7 +56,9 @@ class CheckOneLabelCausesTest {
     @Test
     void withoutTask0382TheCardWasMissedAndIsNowFound() {
         String text = "Credit card number 4111 1111 1111 1111 12/27";
-        assertEquals("", found(text, "CREDIT_CARD_NUMBER"), "switch off: the 18-digit run is no card, nothing is read");
+        // Switch off: the 18-digit run is no card, but its leading 16 digits are (the card before the next column).
+        assertEquals("CREDIT_CARD_NUMBER=4111 1111 1111 1111@0.95", found(text, "CREDIT_CARD_NUMBER"),
+                "switch off: the card before the month is read");
         rules.cardStopsAtDate(true);
         assertEquals("CREDIT_CARD_NUMBER=4111 1111 1111 1111@0.95", found(text, "CREDIT_CARD_NUMBER"));
     }
