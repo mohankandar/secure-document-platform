@@ -399,8 +399,9 @@ final class OwnLabelRuleReader {
     }
 
     /**
-     * Check 1 cause 1 B ({@code securedoc.detection.card-stops-at-date.enabled}, default off): a card's run ends before a
-     * date's slash, as with the date role, without the date role's other changes. On an ACH form's "card number, then
+     * Check 1 cause 1 B ({@code securedoc.detection.card-stops-at-date.enabled}, default off): a card's run that ends in
+     * a spaced 1-2 digit group right before a slash ends before that group (the date's month), without the date role's
+     * other changes; with this switch on, the date role's own run pattern is not used (C's look: it lost glued cards). On an ACH form's "card number, then
      * MM/YY" the greedy run took the month ("card + MM", 18 digits) and, with 0382's switch, became the card's value.
      */
     private boolean cardStopsAtDate;
@@ -539,9 +540,19 @@ final class OwnLabelRuleReader {
     private static final Pattern DATE_PART = Pattern.compile("[A-Za-z0-9|]+");
 
     private void cards(Page p) {
-        Matcher m = (dateRole || cardStopsAtDate ? CARD_RUN_BEFORE_DATE : CARD_RUN).matcher(p.text());
+        Matcher m = (dateRole && !cardStopsAtDate ? CARD_RUN_BEFORE_DATE : CARD_RUN).matcher(p.text());
         while (m.find()) {
             String raw = m.group();
+            int end = m.end();
+            if (cardStopsAtDate) {
+                // C's look 01:11: only a month **after a gap** is cut ("4111 1111 1111 1111 12/27"); a slash glued to the
+                // run ("4111111111111111/12", "…1111/Visa") never cuts it, so the switch never loses a find.
+                Matcher month = MONTH_BEFORE_SLASH.matcher(raw);
+                if (end < p.text().length() && p.text().charAt(end) == '/' && month.find()) {
+                    end = m.start() + month.start();
+                    raw = p.text().substring(m.start(), end);
+                }
+            }
             String digits = digitsOf(raw);
             if (digits.length() < 13 || digits.length() > 19 || realDigits(raw) < 10) continue;
             String clean = raw.chars().mapToObj(c -> Character.isDigit(c) || c == ' ' || c == '-'
@@ -553,9 +564,12 @@ final class OwnLabelRuleReader {
                     && !(OwnLabelRule.labelledCardFailsLuhn() && p.mayBeLabelled(EntityType.CREDIT_CARD_NUMBER))) {
                 continue; // no card at all
             }
-            decide(p, EntityType.CREDIT_CARD_NUMBER, m.start(), m.end(), shape, misread(raw), DETECTOR_NAME);
+            decide(p, EntityType.CREDIT_CARD_NUMBER, m.start(), end, shape, misread(raw), DETECTOR_NAME);
         }
     }
+
+    /** Check 1 cause 1 B: a run's last group of 1-2 characters after a space (a date's month glued to its slash). */
+    private static final Pattern MONTH_BEFORE_SLASH = Pattern.compile(" [0-9lIO|oSB]{1,2}$");
 
     private void scores(Page p) {
         if (!p.mayBeLabelled(EntityType.CREDIT_SCORE)) return;

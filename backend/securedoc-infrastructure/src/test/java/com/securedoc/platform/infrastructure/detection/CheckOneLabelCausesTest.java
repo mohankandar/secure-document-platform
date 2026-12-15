@@ -68,6 +68,19 @@ class CheckOneLabelCausesTest {
         }
     }
 
+    /** C's look 01:11: a slash glued to the run never cuts it; the switch never loses a find. */
+    @Test
+    void aSlashGluedToTheCardNeverCutsIt() {
+        for (String text : List.of("Card 4111111111111111/12", "Card 4111 1111 1111 1111/Visa", "Card 4111-1111-1111-1111 /12")) {
+            String off = found(text, "CREDIT_CARD_NUMBER");
+            rules.cardStopsAtDate(true);
+            assertEquals(off, found(text, "CREDIT_CARD_NUMBER"), text);
+            rules.cardStopsAtDate(false);
+        }
+        rules.cardStopsAtDate(true);
+        assertEquals("CREDIT_CARD_NUMBER=4111111111111111@0.95", found("Card 4111111111111111/12", "CREDIT_CARD_NUMBER"));
+    }
+
     // --- label-phrase-head --------------------------------------------------------------------------------------------
 
     @Test
@@ -95,6 +108,24 @@ class CheckOneLabelCausesTest {
             assertEquals(off, found(text, "BANK_ACCOUNT_NUMBER"), text);
             OwnLabelRule.labelPhraseHead(false);
         }
+    }
+
+    /** C's look 01:11 (a): a head naming another sensitive kind frees nothing: today's person stays. */
+    @Test
+    void aHeadOfAnotherSensitiveKindKeepsTheValueWithAPerson() {
+        String text = "Routing Account\n021000021";
+        String off = found(text, "BANK_ROUTING_NUMBER") + found(text, "BANK_ACCOUNT_NUMBER");
+        OwnLabelRule.labelPhraseHead(true);
+        assertEquals(off, found(text, "BANK_ROUTING_NUMBER") + found(text, "BANK_ACCOUNT_NUMBER"));
+    }
+
+    /** C's look 01:11 (b): a card passing its own check is never freed by a rule-out head. */
+    @Test
+    void aCardPassingLuhnIsNotFreedByARuleOutHead() {
+        String text = "Card Ref\n4111 1111 1111 1111";
+        String off = found(text, "CREDIT_CARD_NUMBER");
+        OwnLabelRule.labelPhraseHead(true);
+        assertEquals(off, found(text, "CREDIT_CARD_NUMBER"));
     }
 
     // --- label-hash-misread -------------------------------------------------------------------------------------------

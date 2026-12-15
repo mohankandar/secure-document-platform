@@ -1228,8 +1228,18 @@ public final class OwnLabelRule {
         if (labelPhraseHead && own != null && other != null) {
             // Check 1 cause 1 A: the two labels are one phrase ("Account Ref.": own "Account", other "Ref"). Its last
             // word, the head, names the field; the word before it only qualifies it.
-            if (onePhrase(page, ownMatch, otherMatch)) own = null;
-            else if (onePhrase(page, otherMatch, ownMatch)) other = null;
+            // C's look 01:11: freed only when the head is a rule-out label (no kind: Ref, Reference, Contract); a head
+            // naming another sensitive kind keeps today's person, and a card or routing number passing its own check is
+            // never freed by a head. A freed value is logged with the words only.
+            boolean checked = (kind == EntityType.CREDIT_CARD_NUMBER || kind == EntityType.BANK_ROUTING_NUMBER)
+                    && (shape == ValueShape.VALID || shape == ValueShape.STRONG);
+            if (otherMatch.kinds().isEmpty() && !checked && onePhrase(page, ownMatch, otherMatch)) {
+                PHRASE_LOG.info("LABEL_PHRASE_HEAD_FREED kind={} head={}", kind, other.words());
+                own = null;
+            } else if (otherMatch.kinds().isEmpty() && onePhrase(page, otherMatch, ownMatch)) {
+                // The same for the other order ("Ref Account"): only a rule-out word before the own head is set aside.
+                other = null;
+            }
         }
         return new Evidence(own, shape, other, charactersUnsure);
     }
@@ -1242,6 +1252,8 @@ public final class OwnLabelRule {
      * word, a line break) keeps both labels and a person decides, as before.
      */
     private static volatile boolean labelPhraseHead;
+
+    private static final org.slf4j.Logger PHRASE_LOG = org.slf4j.LoggerFactory.getLogger(OwnLabelRule.class);
 
     /** Set at start (the detection service's wiring); tests set and reset it. */
     public static void labelPhraseHead(boolean on) {

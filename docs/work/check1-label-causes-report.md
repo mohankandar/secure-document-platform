@@ -18,8 +18,8 @@ work10b on Lambda, two runs.
 
 ## Change
 
-- `securedoc.detection.card-stops-at-date.enabled`: `OwnLabelRuleReader.cards` uses `CARD_RUN_BEFORE_DATE` when
-  date-role or this switch is on. Nothing else of date-role comes with it.
+- `securedoc.detection.card-stops-at-date.enabled`: `OwnLabelRuleReader.cards` keeps `CARD_RUN` and, when the run is
+  followed by "/" and ends in a space plus 1-2 digits, drops that last group. Nothing of date-role comes with it.
 - `securedoc.detection.label-phrase-head.enabled`: in `OwnLabelRule.evidence`, two labels printed as one phrase are one
   label, and its last word decides ("Account Ref" is a reference; "Ref Account" is an account). Any other gap (a slash,
   a word, a line) keeps both labels, and a person decides as before.
@@ -35,9 +35,19 @@ work10b on Lambda, two runs.
   `LocalRuleBasedDetectionAdapter.cardStopsAtDate`, and STARTUP_SETTINGS `cardStopsAtDate=`, `labelPhraseHead=`,
   `labelHashMisread=`.
 
+## C's look (15 Dec 01:11) and what changed
+
+- **Must:** the first build used 0313 (b)'s `CARD_RUN_BEFORE_DATE`, which also cut a card glued to "/"
+  ("4111111111111111/12" lost its last group). Now the cut is only for a spaced month before "/" (above); a glued
+  card stays whole.
+- **Should:** label-phrase-head frees the value only when the head is a rule-out label (no sensitive kind of its
+  own), never a card or routing number whose check passes (VALID or STRONG), in either order; each freeing is logged
+  `LABEL_PHRASE_HEAD_FREED kind=... head=[...]` (label words only, no value).
+- label-hash-misread: no change asked.
+
 ## Proof
 
-- `CheckOneLabelCausesTest` (infrastructure, 9, through the rules' reader on a page read with word places, made-up
+- `CheckOneLabelCausesTest` (infrastructure, 12, through the rules' reader on a page read with word places, made-up
   values). Each switch is tested off (today's behaviour reproduced) and on:
   - the card with 0382 on: "card + MM" becomes the 16 digits;
   - the card with 0382 off: missed before, found now;
@@ -47,7 +57,10 @@ work10b on Lambda, two runs.
   - "Account / Ref" and labels on two lines: unchanged;
   - "Co-Owner SSNE", "SSNI:", "SSNNO": a person before, covered now;
   - the word list: SSNE → SSN#, while DLI, DLNO, PINE, POPE, BORNE, Ssne and SSNEE are untouched;
-  - "PINE 4471": unchanged.
+  - "PINE 4471": unchanged;
+  - after C's look: "Card 4111111111111111/12", "Card 4111 1111 1111 1111/Visa" and "Card 4111-1111-1111-1111 /12" are
+    the same off and on, and the first is the whole 16-digit card; "Routing Account" over a routing number is the same
+    off and on (a head of a sensitive kind frees nothing); "Card Ref" over a card passing Luhn is not freed.
 - `TaskC3DetectionSettingsTest`: the three new STARTUP_SETTINGS words, off by default and on when flipped.
 - Full backend test run: see the results below.
 - Replays on every earlier kept case (CPU; the bars were written before each run):
@@ -70,6 +83,10 @@ Commands (from `backend/`, run in the worktree `lv-a-c1` on origin/next `96ef003
   - That test counts the settings and is raised with every new switch (its comment lists each). It was raised to 50 with a comment line.
 - `mvn -Pdev-build -pl securedoc-api -am test -Dtest=TaskC3DetectionSettingsTest,CheckOneLabelCausesTest`: **all passed** after it.
 - `python docs/architecture/maps/check-refs.py .`: 0 broken.
+- After C's look (second commit):
+  - `mvn -q -Pdev-build -pl securedoc-infrastructure -am test -Dtest=CheckOneLabelCausesTest -Dsurefire.failIfNoSpecifiedTests=false`: **12 of 12** passed.
+  - `mvn -Pdev-build test` (whole backend): domain 238, application 1539, scan bridge 149, infrastructure 616 (132 skipped), API 1720 (229 skipped): **all passed, BUILD SUCCESS**.
+  - `python docs/architecture/maps/check-refs.py .`: 0 broken (line refs updated).
 - Frontend not touched.
 
 No other product's name or behaviour in code.
