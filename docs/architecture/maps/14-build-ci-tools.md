@@ -54,7 +54,7 @@ This area is the machinery around the product, not the product itself.
    - `build-script` (`:144-180`, Task 0097): `bash Build-LexaVault-All.sh --skip-tests`.
    - `product-names` (`:182-188`): `scripts/ci/check-product-names.sh`.
    - `security-scans` (`:192-291`, Task 0051): gitleaks over full history (SHA-256 checked download), Semgrep image by digest, `mvn -Pdev-build install -DskipTests`, Trivy on 3 jars + lock file, `npm audit`. Counts only. Accepted advisories: `.trivyignore` (Trivy skips its IDs). The `npm audit` gate counts High/Critical per GHSA ID and leaves out the GHSA IDs listed in `.trivyignore` (`ci.yml:274-291`, round 7c). **0185:** every accepted line carries `exp:YYYY-MM-DD` (90 days by default); after the date neither Trivy nor the npm audit gate accepts it, and a line without a date fails the job (`undated`). None accepted today: react-router 7.18.7 closed the react-router 6.30.6 advisories (`SECURITY-DEPS.md`).
-   - `web-scan` (`:284-346`, Task 0051): builds jars, `ApiDescriptionForScanTest` writes OpenAPI, `node test-tools/web-scan/web-scan.mjs`.
+   - `web-scan` (`:284-346`, Task 0051): builds jars, `ApiDescriptionForScanTest` writes OpenAPI, `node test-tools/web-scan/web-scan.mjs`. Time limit 60 min (was 45 until 14 Dec: the scan takes 42-45 min).
    - `ci-passed` (`:348-356`): `if: always()`, passes only if all six succeeded.
 
 ### Flow 4: Install proof (`.github/workflows/install-proof.yml`, Task 0114)
