@@ -129,3 +129,40 @@ export function inkLeftVisible(proposed, key, runDir, measure = inkHidden) {
   }
   return out;
 }
+
+/**
+ * Design chat 15 Dec 00:17 (2), after A 00:15: a must-not is also counted "wrongly covered" when an upright cover only
+ * touches its key box by a few pixels (a key box is the generator's clean page; the cover is the reader's word box on the
+ * scan). Every must-not the scorer calls wrongly covered is measured on its ink, as for turned covers: kept only when
+ * CoverShare says none of its ink (below INK_SHARE) is newly hidden on the delivered page. No picture, or no ink to
+ * measure, keeps "wrongly covered" (fail closed). No threshold is moved; the scorer's call is kept beside it.
+ * Values already judged under a turned cover are left as they are.
+ * @returns [{ file, page, what, before, after, ink }] the values the ink keeps
+ */
+export function rejudgeByInk(proposed, runDir, measure = inkHidden) {
+  const changes = [];
+  for (const f of proposed?.files ?? []) {
+    const byPage = new Map();
+    for (const m of f.v6?.mustNot ?? []) {
+      if (m.state !== 'wrongly covered' || !m.box || m.turnedCover) continue;
+      if (!byPage.has(m.page)) byPage.set(m.page, []);
+      byPage.get(m.page).push(m);
+    }
+    for (const [page, list] of byPage) {
+      const original = pictureOf(runDir, 'original', f.file, page);
+      const copy = pictureOf(runDir, 'as-proposed', f.file, page);
+      if (!original || !copy) { for (const m of list) m.byInk = { judged: 'no picture', scorer: m.state }; continue; }
+      const inks = measure(original, copy, list.map((m) => m.box));
+      list.forEach((m, k) => {
+        const ink = inks[k] ?? { ink: 0, before: 0, after: 0 };
+        const state = coverState(ink);
+        m.byInk = { scorer: m.state, byInk: state, ink };
+        if (state === 'kept') {
+          changes.push({ file: f.file, page, what: m.what, before: m.state, after: 'kept', ink });
+          m.state = 'kept';
+        }
+      });
+    }
+  }
+  return changes;
+}

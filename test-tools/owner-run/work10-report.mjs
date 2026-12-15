@@ -10,7 +10,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { inkLeftVisible, rejudgeTurnedCovers } from './turned-covers.mjs';
+import { inkLeftVisible, rejudgeByInk, rejudgeTurnedCovers } from './turned-covers.mjs';
 import { traceRoot } from './trace-folder.mjs';
 import { coversOf, doubtfulLeftVisible, idFilesOf, markTrueReview, stepsAt, workTen, workTenBlock } from './work10.mjs';
 
@@ -33,8 +33,12 @@ const pictures = proposed.appRun ?? run;
 // A set of a combined round made before 15 Dec has no traceDir of its own: the round's trace folder (named after the round).
 const roundTrace = proposed.appRun ? join(traceRoot(), proposed.appRun.split(/[\\/]/).pop()) : null;
 const traceDir = proposed.traceDir ?? before.traceDir ?? (roundTrace && existsSync(roundTrace) ? roundTrace : null);
+// Design chat 15 Dec 00:17 (2): the scorer's count first, then every wrongly covered must-not judged by its ink.
+const scorerWrong = workTen(before, structuredClone(proposed), idFilesOf(expected)).nonIdWrong;
 const turnedJudged = rejudgeTurnedCovers(proposed, pictures, traceDir);
+const inkJudged = rejudgeByInk(proposed, pictures);
 const w = workTen(before, proposed, idFilesOf(expected));
+w.nonIdWrongScorer = scorerWrong;
 // Owner 14 Dec 20:58: values to cover whose ink is mostly not hidden on the delivered page, whatever the readers read (apart).
 const inkVisible = inkLeftVisible(proposed, expected, pictures);
 const idFilesAll = idFilesOf(expected);
@@ -90,6 +94,10 @@ const lines = [
   'The scorer measures a cover by its upright box; a turned cover (T37) burns only a band along the slope. A must-not value the scorer called wrongly covered is judged again by the ink the burn hides on the delivered page (CoverShare, as score-folder does): kept only when the ink says kept (design chat 14 Dec 20:43).', '',
   row(['File', 'Page', 'What', 'Scorer (upright box)', 'By ink', 'Ink pixels / hidden on copy']), row(['---', '---', '---', '---', '---', '---']),
   ...turnedJudged.map((x) => row([x.file, x.page, x.what, x.before, x.after, `${x.ink.ink} / ${x.ink.after - x.ink.before}`])), '',
+  `## Must-not values the scorer called wrongly covered, judged by ink (${inkJudged.length} kept by ink; non-ID ${inkJudged.filter((x) => !idFilesAll.has(x.file)).length})`, '',
+  'The scorer calls a must-not wrongly covered when a cover box touches its key place, even by a few pixels. Each one is measured on its ink on the delivered page (CoverShare, as for turned covers): kept only when none of its ink is newly hidden; no picture or no ink keeps it wrongly covered (design chat 15 Dec 00:17 (2)). The scorer\'s count stays in the block beside it.', '',
+  row(['File', 'Page', 'What', 'Scorer', 'By ink', 'Ink pixels / hidden on copy']), row(['---', '---', '---', '---', '---', '---']),
+  ...inkJudged.map((x) => row([x.file, x.page, x.what, x.before, x.after, `${x.ink.ink} / ${x.ink.after - x.ink.before}`])), '',
   `## Non-ID Review items, before review (${w.review.length} items in ${w.nonIdReviewContracts} contracts)`, '',
   row(['Contract', 'File', 'Page', 'Kind', 'Reason (detector · code)', 'True review (page not readable)', 'Trace']), row(['---', '---', '---', '---', '---', '---', '---']),
   ...w.review.map((x) => row([x.contract, x.file, x.page, x.kind, x.reason, x.trueReview ? 'yes' : x.trueReview === false ? 'no' : '-', x.file === '-' ? '-' : traceOf(x.file, x.page)])), '',

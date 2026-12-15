@@ -155,6 +155,7 @@ export function workTenBlock(w, markdown = false) {
     ['Non-ID leaks as proposed', w.nonIdLeaks],
     ...(w.doubtfulVisible != null ? [['Non-ID doubtful values left visible (apart, never inside 0)', w.doubtfulVisible]] : []),
     ['Non-ID wrong covers as proposed', w.nonIdWrong],
+    ...(w.nonIdWrongScorer != null ? [['  scorer\'s count before the ink check (cover box touches the key place)', w.nonIdWrongScorer]] : []),
     ['Contracts in system review for a non-ID reason', w.nonIdReviewContracts],
     ...(w.trueReviewContracts != null ? [
       ['  of which true review (every item on a not-readable page)', w.trueReviewContracts],

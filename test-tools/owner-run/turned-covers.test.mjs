@@ -63,3 +63,26 @@ test('values to cover whose ink is mostly not hidden are listed (owner 20:58, th
   assert.equal(list[0].hidden, 0);
   assert.deepEqual(inkLeftVisible({ files: [] }, key, run, () => { throw new Error('not asked'); }), []);
 });
+
+test('every wrongly covered must-not is judged by its ink: kept only when no ink is newly hidden; fail closed; turned ones left (design chat 15 Dec 00:17)', async () => {
+  const { rejudgeByInk } = await import('./turned-covers.mjs');
+  const { run, card } = round(false);
+  let p = card();
+  const changes = rejudgeByInk(p, run, (o, c, boxes) => boxes.map((b) => (b[1] < 0.5 ? { ink: 88, before: 0, after: 1 } : { ink: 40, before: 0, after: 30 })));
+  assert.equal(changes.length, 1);
+  assert.equal(p.files[0].v6.mustNot[0].state, 'kept'); // a cover touching the box hides 1 of 88 ink pixels (under 5 %)
+  assert.equal(p.files[0].v6.mustNot[0].byInk.scorer, 'wrongly covered');
+  assert.equal(p.files[0].v6.mustNot[1].state, 'wrongly covered'); // 30 of 40 hidden: truly covered
+  p = card();
+  rejudgeByInk(p, run, () => [{ ink: 0, before: 0, after: 0 }, { ink: 0, before: 0, after: 0 }]);
+  assert.deepEqual(p.files[0].v6.mustNot.map((m) => m.state), ['wrongly covered', 'wrongly covered']); // no ink: unknown
+  p = card();
+  rejudgeByInk(p, join(run, 'nowhere'), () => { throw new Error('no picture: never measured'); });
+  assert.equal(p.files[0].v6.mustNot[0].byInk.judged, 'no picture');
+  assert.equal(p.files[0].v6.mustNot[0].state, 'wrongly covered');
+  p = card();
+  p.files[0].v6.mustNot[0].turnedCover = { scorer: 'wrongly covered', byInk: 'wrongly covered' };
+  let asked = 0;
+  rejudgeByInk(p, run, (o, c, boxes) => { asked += boxes.length; return boxes.map(() => ({ ink: 88, before: 0, after: 0 })); });
+  assert.equal(asked, 1); // the turned one is not judged twice
+});
