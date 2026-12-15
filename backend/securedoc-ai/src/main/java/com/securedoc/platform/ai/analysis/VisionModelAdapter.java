@@ -91,6 +91,8 @@ public final class VisionModelAdapter implements VisionModelPort {
     private volatile int answerTokens = DEFAULT_ANSWER_TOKENS;
     private final Duration timeout;
     private final boolean localOnly;
+    /** T41: see {@link #withOtherNames(boolean)}. */
+    private boolean otherNames;
     private final String host;
     private final URI chat;
     private final HttpClient http;
@@ -384,6 +386,17 @@ public final class VisionModelAdapter implements VisionModelPort {
         return this;
     }
 
+    /**
+     * T41 (design chat 14 Dec 20:03; switch {@code securedoc.detection.vision-other-names.enabled}, default off): the
+     * model's other names for an asked kind are read as that kind ({@link #OTHER_NAMES}), and the types in
+     * {@link #OTHER_NOT_SENSITIVE_TYPES} as naming nothing sensitive. Off: such an item is refused and the page counts as
+     * read in part, as before.
+     */
+    public VisionModelAdapter withOtherNames(boolean on) {
+        this.otherNames = on;
+        return this;
+    }
+
     /** Task 0149: see {@link #reasoningEffort}; blank means nothing is sent. */
     public VisionModelAdapter withReasoningEffort(String effort) {
         this.reasoningEffort = effort == null ? "" : effort.strip();
@@ -564,7 +577,7 @@ public final class VisionModelAdapter implements VisionModelPort {
         int notFound = 0;
         List<String> notUsed = new ArrayList<>();
         for (JsonNode node : items) {
-            if (namesNothingSensitive(node)) {
+            if (namesNothingSensitive(node) || otherNames && OTHER_NOT_SENSITIVE_TYPES.contains(typeName(node))) {
                 // Task 0195 (real-10): an ID card's other fields named as types of their own (NAME, ADDR, EXP, CLASS)
                 // are no item the prompt asks for and nothing to place.
                 skipped++;
@@ -583,7 +596,7 @@ public final class VisionModelAdapter implements VisionModelPort {
                 incomplete = true;
                 continue;
             }
-            VisionPageResult.Item item = item(node);
+            VisionPageResult.Item item = item(node, otherNames);
             if (item == null) {
                 incomplete = true;
                 notUsed.add(unusedType(node));
@@ -660,10 +673,26 @@ public final class VisionModelAdapter implements VisionModelPort {
             "CLASS", "SEX", "GENDER", "HGT", "HEIGHT", "WGT", "WEIGHT", "EYES", "HAIR");
 
     static boolean namesNothingSensitive(JsonNode node) {
-        String type = node.path("type").asString("").trim().toUpperCase(Locale.ROOT)
-                .replaceAll("[\\s.\\-]+", "_").replaceAll("^_+|_+$", "");
-        return NOT_SENSITIVE_TYPES.contains(type);
+        return NOT_SENSITIVE_TYPES.contains(typeName(node));
     }
+
+    /** The item's type, upper case, spaces, dots and dashes as underscores (as {@link #namesNothingSensitive}). */
+    static String typeName(JsonNode node) {
+        return node.path("type").asString("").trim().toUpperCase(Locale.ROOT)
+                .replaceAll("[\\s.\\-]+", "_").replaceAll("^_+|_+$", "");
+    }
+
+    /**
+     * T41 (design chat 14 Dec 20:03; PoC {@code queue/docs/t39-poc/poc_t41_names.py}): the model's other names for an
+     * asked kind. Seen: "CVC" for CVV (ts1w-39 and a work10b ACH page, the prompt asks for CVV).
+     */
+    static final Map<String, VisionPageResult.Kind> OTHER_NAMES = Map.of("CVC", VisionPageResult.Kind.CVV,
+            "CVC2", VisionPageResult.Kind.CVV, "CVV2", VisionPageResult.Kind.CVV, "CID", VisionPageResult.Kind.CVV,
+            "CSC", VisionPageResult.Kind.CVV, "SECURITY_CODE", VisionPageResult.Kind.CVV,
+            "CARD_SECURITY_CODE", VisionPageResult.Kind.CVV);
+
+    /** T41: types the model adds that name no kind we cover (seen on card slips and statements). */
+    static final java.util.Set<String> OTHER_NOT_SENSITIVE_TYPES = java.util.Set.of("AMOUNT", "REWARDS_MEMBER_NO");
 
     /** Task 0164: four numbers of which one lies outside 0..{@link #SCALE}. */
     static boolean outOfScale(JsonNode node) {
@@ -677,12 +706,14 @@ public final class VisionModelAdapter implements VisionModelPort {
         return false;
     }
 
-    private static VisionPageResult.Item item(JsonNode node) {
+    /** T41: with {@code otherNames}, a type in {@link #OTHER_NAMES} is read as its kind. */
+    static VisionPageResult.Item item(JsonNode node, boolean otherNames) {
         VisionPageResult.Kind kind;
         try {
             kind = VisionPageResult.Kind.valueOf(node.path("type").asString("").trim().toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException unknownKind) {
-            return null;
+            kind = otherNames ? OTHER_NAMES.get(typeName(node)) : null;
+            if (kind == null) return null;
         }
         JsonNode box = node.path("box");
         if (!box.isArray() || box.size() != 4) return null;

@@ -23,10 +23,14 @@ public class ClerkConfig {
             @org.springframework.beans.factory.annotation.Value("${securedoc.ai.vision.model:}") String model,
             @org.springframework.beans.factory.annotation.Value("${securedoc.ai.vision.timeout-seconds:180}") int timeoutSeconds,
             @org.springframework.beans.factory.annotation.Value("${securedoc.ai.vision.max-output-tokens:4096}") int maxOutputTokens,
+            // T41: the model's other names for an asked kind (default off).
+            @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.settings.DetectionSettings.VISION_OTHER_NAMES_VALUE) boolean otherNames,
             AiRuntimeProperties ai) {
         return new com.securedoc.platform.ai.analysis.VisionModelAdapter(visionLink(baseUrl, ai), model, ai.getApiKey(),
                 Duration.ofSeconds(Math.max(1, timeoutSeconds)), ai.isPinEnabled())
-                .withReasoningEffort(ai.getReasoningEffort()).withMaxOutputTokens(maxOutputTokens);
+                .withReasoningEffort(ai.getReasoningEffort()).withMaxOutputTokens(maxOutputTokens)
+                .withOtherNames(otherNames);
     }
 
     /** Task 0139: the vision model's link: its own when set, else the AI link. */

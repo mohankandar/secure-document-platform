@@ -274,6 +274,15 @@ public final class DetectionSettings {
     public static final String SAME_PAGE_COPIES_DEFAULT = "false";
     public static final String SAME_PAGE_COPIES_VALUE = "${" + SAME_PAGE_COPIES + ":" + SAME_PAGE_COPIES_DEFAULT + "}";
 
+    /**
+     * T41 (design chat 14 Dec 20:03): the vision model's other names for an asked kind (CVC, CVV2, CID ... for CVV) are
+     * read as that kind, and AMOUNT and REWARDS_MEMBER_NO as naming nothing sensitive, so they no longer leave the page
+     * "incomplete" (ITEM_NOT_PLACED).
+     */
+    public static final String VISION_OTHER_NAMES = "securedoc.detection.vision-other-names.enabled";
+    public static final String VISION_OTHER_NAMES_DEFAULT = "false";
+    public static final String VISION_OTHER_NAMES_VALUE = "${" + VISION_OTHER_NAMES + ":" + VISION_OTHER_NAMES_DEFAULT + "}";
+
     /** T37 (design chat 14 Dec 19:27): a card cover along a sloping line is turned with it (TurnedCardCovers). */
     public static final String TURNED_CARD_COVERS = "securedoc.redaction.turned-card-covers.enabled";
     public static final String TURNED_CARD_COVERS_DEFAULT = "false";
