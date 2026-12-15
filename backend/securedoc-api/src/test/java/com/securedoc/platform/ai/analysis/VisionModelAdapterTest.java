@@ -304,6 +304,15 @@ class VisionModelAdapterTest {
         VisionPageResult skipped = adapter().withOtherNames(true).read(IMAGE, 1);
         assertTrue(skipped.read() && !skipped.incomplete() && skipped.items().isEmpty(), skipped.toString());
 
+        // C's look 20:14: a card or account number the model names one of these two types keeps today's path.
+        answer = "{\"items\": [{\"type\": \"REWARDS_MEMBER_NO\", \"box\": [100, 340, 300, 360],"
+                + " \"text\": \"4111 1111 1111 1111\"}]}";
+        assertTrue(adapter().withOtherNames(true).read(IMAGE, 1).incomplete(), "Luhn-valid 16 digits: still read in part");
+        answer = "{\"items\": [{\"type\": \"AMOUNT\", \"box\": [100, 300, 200, 320], \"text\": \"123456789\"}]}";
+        assertTrue(adapter().withOtherNames(true).read(IMAGE, 1).incomplete(), "9 digits: still read in part");
+        answer = "{\"items\": [{\"type\": \"AMOUNT\", \"box\": [100, 300, 200, 320], \"text\": \"$123,456.78\"}]}";
+        assertTrue(!adapter().withOtherNames(true).read(IMAGE, 1).incomplete(), "8 digits: skipped");
+
         answer = "{\"items\": [{\"type\": \"TAX_ID\", \"box\": [380, 160, 560, 180]}]}";
         assertTrue(adapter().withOtherNames(true).read(IMAGE, 1).incomplete(), "any other unknown type: still read in part");
     }

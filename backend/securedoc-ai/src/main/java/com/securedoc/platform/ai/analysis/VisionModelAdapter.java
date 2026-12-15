@@ -389,7 +389,7 @@ public final class VisionModelAdapter implements VisionModelPort {
     /**
      * T41 (design chat 14 Dec 20:03; switch {@code securedoc.detection.vision-other-names.enabled}, default off): the
      * model's other names for an asked kind are read as that kind ({@link #OTHER_NAMES}), and the types in
-     * {@link #OTHER_NOT_SENSITIVE_TYPES} as naming nothing sensitive. Off: such an item is refused and the page counts as
+     * {@link #OTHER_NOT_SENSITIVE_TYPES} as naming nothing sensitive when they hold at most 8 digits. Off: such an item is refused and the page counts as
      * read in part, as before.
      */
     public VisionModelAdapter withOtherNames(boolean on) {
@@ -577,7 +577,8 @@ public final class VisionModelAdapter implements VisionModelPort {
         int notFound = 0;
         List<String> notUsed = new ArrayList<>();
         for (JsonNode node : items) {
-            if (namesNothingSensitive(node) || otherNames && OTHER_NOT_SENSITIVE_TYPES.contains(typeName(node))) {
+            if (namesNothingSensitive(node) || otherNames && OTHER_NOT_SENSITIVE_TYPES.contains(typeName(node))
+                    && fewDigits(node)) {
                 // Task 0195 (real-10): an ID card's other fields named as types of their own (NAME, ADDR, EXP, CLASS)
                 // are no item the prompt asks for and nothing to place.
                 skipped++;
@@ -693,6 +694,20 @@ public final class VisionModelAdapter implements VisionModelPort {
 
     /** T41: types the model adds that name no kind we cover (seen on card slips and statements). */
     static final java.util.Set<String> OTHER_NOT_SENSITIVE_TYPES = java.util.Set.of("AMOUNT", "REWARDS_MEMBER_NO");
+
+    /** T41 (C's look 20:14): fewer digits than an account number holds; a card number (13-19) always has more. */
+    static final int MAX_NOT_SENSITIVE_DIGITS = 8;
+
+    /**
+     * T41 (C's look 20:14): an item of {@link #OTHER_NOT_SENSITIVE_TYPES} is skipped only when its characters hold at
+     * most {@link #MAX_NOT_SENSITIVE_DIGITS} digits. A card or account number the model names AMOUNT or
+     * REWARDS_MEMBER_NO keeps today's path (the page is read in part, to a person). Fewer than 9 digits also means no
+     * 13-19 digit run, Luhn-valid or not.
+     */
+    static boolean fewDigits(JsonNode node) {
+        return node.path("text").asString("").chars().filter(c -> c >= '0' && c <= '9').count()
+                <= MAX_NOT_SENSITIVE_DIGITS;
+    }
 
     /** Task 0164: four numbers of which one lies outside 0..{@link #SCALE}. */
     static boolean outOfScale(JsonNode node) {

@@ -37,4 +37,12 @@ Over 2,485 pages with a vision answer, an unknown type appeared on 9 pages:
 
 `python docs/architecture/maps/check-refs.py .`: 0 broken.
 
+## After C's look (20:14)
+
+C asked for one change: skipping AMOUNT and REWARDS_MEMBER_NO removed an "incomplete", so a card or account number the model names that way would have been dropped silently.
+- **Fix:** these two types are skipped only when the item's characters hold **at most 8 digits** (`VisionModelAdapter.fewDigits`). Otherwise the item keeps today's path, and the page is read in part (to a person). A 13-19 digit run always has 9 or more digits, so the digit count also covers C's "no Luhn-valid 13-19 digit run" clause.
+- **Tests added** (in `t41OtherNamesForAnAskedKindAndTwoNotSensitiveTypes`): REWARDS_MEMBER_NO with a Luhn-valid 16-digit text stays incomplete (C's test); AMOUNT with 9 digits stays incomplete; AMOUNT "$123,456.78" (8 digits) is skipped.
+- **My own test value was wrong on the first run:** I first wrote "$1,234,567.89" as the 8-digit case. It has 9 digits, so the code rightly kept the page incomplete and the test failed. I changed the value, not the code.
+- `mvn -o -q -Pdev-build -pl securedoc-api -am test "-Dtest=VisionModelAdapterTest,AiAnswerSchemaTest,OperationsLogLinesTest,TaskC3DetectionSettingsTest,Task0316*" -Dsurefire.failIfNoSpecifiedTests=false`: exit 0, 0 failures.
+
 No other product's name or behaviour in code.
