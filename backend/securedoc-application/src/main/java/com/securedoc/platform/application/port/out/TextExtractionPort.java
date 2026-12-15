@@ -244,6 +244,11 @@ public interface TextExtractionPort {
      * Character range is [startOffset, endOffset) into the page text.
      * Coordinates are normalized (0.0-1.0) with a top-left origin, matching the
      * coordinate space used by the redaction adapter.
+     * <p>
+     * {@code glyphTop} and {@code glyphBottom}: on a page that carries its own text, the full height its characters
+     * may be printed at, from the font's own box. The box above ({@code top}, {@code height}) is shorter (the PDF
+     * library's estimate) and every rule measures in it; only a cover reaches to the full height, so no character's
+     * top shows above it. NaN when unknown: an OCR reading's box is already the ink.
      */
     record TextSpan(
             int startOffset,
@@ -253,12 +258,40 @@ public interface TextExtractionPort {
             double width,
             double height,
             double confidence,
-            boolean fromField
+            boolean fromField,
+            double glyphTop,
+            double glyphBottom
     ) {
         /** Task 0105: {@code fromField} true for a form field's or annotation's value, placed by its box (task 0053). */
         public TextSpan(int startOffset, int endOffset, double left, double top, double width, double height,
+                        double confidence, boolean fromField) {
+            this(startOffset, endOffset, left, top, width, height, confidence, fromField, Double.NaN, Double.NaN);
+        }
+
+        public TextSpan(int startOffset, int endOffset, double left, double top, double width, double height,
                         double confidence) {
             this(startOffset, endOffset, left, top, width, height, confidence, false);
+        }
+
+        /** The same span, its offsets moved by {@code by}: where a page's text is joined to other text. */
+        public TextSpan shifted(int by) {
+            return new TextSpan(startOffset + by, endOffset + by, left, top, width, height, confidence, fromField,
+                    glyphTop, glyphBottom);
+        }
+
+        /** The top a cover must reach: the font's full height where known, else the box's. */
+        public double coverTop() {
+            return Double.isNaN(glyphTop) ? top : Math.min(top, glyphTop);
+        }
+
+        /** The bottom a cover must reach: the font's full depth where known, else the box's. */
+        public double coverBottom() {
+            return Double.isNaN(glyphBottom) ? top + height : Math.max(top + height, glyphBottom);
+        }
+
+        /** Whether the font's full height is known (a page that carries its own text). */
+        public boolean glyphHeightKnown() {
+            return !Double.isNaN(glyphTop) && !Double.isNaN(glyphBottom);
         }
 
         public TextSpan {

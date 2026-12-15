@@ -48,6 +48,9 @@ public final class FindingLocationMapper {
         // utility
     }
 
+    /** Above and below the font's full height: the characters' outline, not their box, reaches it. */
+    static final double GLYPH_MARGIN_POINTS = 0.3;
+
     /**
      * Resolves a bounding box for a finding on the given page.
      *
@@ -69,15 +72,17 @@ public final class FindingLocationMapper {
         double maxRight = -Double.MAX_VALUE;
         double maxBottom = -Double.MAX_VALUE;
         boolean matched = false;
+        boolean glyphHeightKnown = false;
 
         for (TextSpan span : spans) {
             // Overlap test between [startOffset, endOffset) and [span.start, span.end)
             if (span.startOffset() < endOffset && span.endOffset() > startOffset) {
                 matched = true;
+                glyphHeightKnown |= span.glyphHeightKnown();
                 minLeft = Math.min(minLeft, span.left());
-                minTop = Math.min(minTop, span.top());
+                minTop = Math.min(minTop, span.coverTop());
                 maxRight = Math.max(maxRight, span.left() + span.width());
-                maxBottom = Math.max(maxBottom, span.top() + span.height());
+                maxBottom = Math.max(maxBottom, span.coverBottom());
             }
         }
 
@@ -90,12 +95,14 @@ public final class FindingLocationMapper {
         double width = clamp(maxRight - minLeft);
         double height = clamp(maxBottom - minTop);
 
-        // Small padding to fully cover glyph edges, clamped to page bounds.
+        // Small padding to fully cover glyph edges, clamped to page bounds. Up and down, a span with the font's full
+        // height already reaches the characters' edges, so a small margin is enough and never reaches the next line.
         double pad = 0.002;
+        double padUpDown = glyphHeightKnown && page.height() > 0 ? GLYPH_MARGIN_POINTS / page.height() : pad;
         left = clamp(left - pad);
-        top = clamp(top - pad);
+        top = clamp(top - padUpDown);
         width = clamp(width + 2 * pad);
-        height = clamp(height + 2 * pad);
+        height = clamp(height + 2 * padUpDown);
         if (left + width > 1.0) width = 1.0 - left;
         if (top + height > 1.0) height = 1.0 - top;
         if (coverMarginTrim) {
