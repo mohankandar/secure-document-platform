@@ -1,13 +1,11 @@
 package com.securedoc.platform.infrastructure.detection;
 
-import com.securedoc.platform.application.detection.decide.shapes.CardCheck;
 import com.securedoc.platform.application.detection.service.MicrLine;
 import com.securedoc.platform.application.detection.service.ValueShapes;
 import com.securedoc.platform.application.port.out.SensitiveDataDetectionPort.DetectedEntity;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -43,8 +41,6 @@ final class OptInPatternDetector {
     static final String DRIVERS_LICENSE = "DRIVERS_LICENSE_NUMBER";
     static final String PASSPORT = "PASSPORT_NUMBER";
 
-    /** How far before a value a label is looked for. */
-    private static final int LABEL_WINDOW = 100;
     /** A corrected OCR misread (O for 0, l for 1, ...) lowers confidence so the finding goes to a person. */
     private static final double MISREAD_PENALTY = 0.20;
 
@@ -82,27 +78,12 @@ final class OptInPatternDetector {
     private static final Pattern PASSPORT_LABEL = Pattern.compile(
             "(?i)(?<![a-z])(?:passport|pasaporte|pp\\.?\\s*(?:no\\.?|#|number)|pass\\.?\\s*no\\.?)(?![a-z])");
 
-    private static final Pattern SSN_LABEL = Pattern.compile("(?i)(?<![a-z])(?:ssn|social\\s+security)(?![a-z])");
-    private static final Pattern CARD_LABEL = Pattern.compile(
-            "(?i)(?<![a-z])(?:card|visa|master\\s*card|amex|discover)(?![a-z])");
-    private static final Pattern PHONE_LABEL = Pattern.compile(
-            "(?i)(?<![a-z])(?:phone|telephone|tel|fax|mobile|cell)(?![a-z])");
-    private static final Pattern DATE_LABEL = Pattern.compile("(?i)(?<![a-z])(?:date|dob|birth|born|expires?|issued?)(?![a-z])");
-    private static final Pattern SCORE_LABEL = Pattern.compile("(?i)(?<![a-z])(?:score|fico)(?![a-z])");
-    private static final Pattern ZIP_LABEL = Pattern.compile("(?i)(?<![a-z])(?:zip|postal\\s+code)(?![a-z])");
-    /** Other identifiers that own any value next to them (a loan number is not a bank account). */
-    private static final Pattern OTHER_ID_LABEL = Pattern.compile(
-            "(?i)(?<![a-z])(?:loan|order|invoice|reference|ref|member|policy|claim|case|customer|confirmation|tracking|"
-                    + "transaction|serial|contract|application|file|check|cheque|receipt|ticket|employee|student|"
-                    + "patient|medical\\s+record|vin)\\s*(?:number|no\\.?|num|#|id)(?![a-z])");
-
     /** Only filler between a label and its value on the same line. */
     private static final Pattern FILLER = Pattern.compile(
             "(?i)[\\s:#.\\-()=]*(?:(?:number|numbers|n[o0]|num|nbr|#|is|id)[\\s:#.\\-()=]*)*");
 
     // ---------------------------------------------------------------- values
 
-    private static final Pattern ITIN_VALUE = Pattern.compile("(?<![\\w-])(9\\d{2})([- ]?)(\\d{2})\\2(\\d{4})(?![\\w-])");
     private static final Pattern DRIVERS_LICENSE_VALUE = Pattern.compile(
             "(?<![A-Za-z0-9*-])([A-Z]{0,3}\\d[A-Z0-9\\-]{3,18}[A-Z0-9]|[A-Z][A-Z*]{4}[A-Z][A-Z*]\\d{3}[A-Z0-9]{2}"
                     + "|WDL[A-Z0-9]{9})(?![A-Za-z0-9*-])");
@@ -120,30 +101,6 @@ final class OptInPatternDetector {
     /** Words printed on a check; with them, a transit-delimited routing number counts even on a noisy OCR line. */
     private static final Pattern CHECK_PAGE_WORDS = Pattern.compile(
             "(?i)(?<![a-z])(?:pay\\s+to\\s+the\\s+order\\s+of|order\\s+of|dollars|memo|check|cheque)(?![a-z])");
-
-    // ---------------------------------------------------------------- label ownership
-
-    private record LabelKind(String kind, Pattern label, Predicate<String> claims) {
-    }
-
-    private static final List<LabelKind> LABELS = List.of(
-            new LabelKind(ROUTING, ROUTING_LABEL, v -> isAbaValid(digits(v))),
-            // A checksum-valid 9-digit value is left to a routing label ("Routing number Account number" header rows).
-            new LabelKind(ACCOUNT, ACCOUNT_LABEL, v -> v.matches("[\\d-]+") && between(digits(v).length(), 4, 17)
-                    && !isAbaValid(digits(v))),
-            new LabelKind(ITIN, ITIN_LABEL, OptInPatternDetector::isItinShaped),
-            new LabelKind(EIN, EIN_LABEL, v -> digits(v).length() == 9 && v.matches("[\\d-]+")),
-            new LabelKind(DRIVERS_LICENSE, DRIVERS_LICENSE_LABEL, v -> plausibleLicense(v)),
-            new LabelKind(PASSPORT, PASSPORT_LABEL, v -> plausiblePassport(v)),
-            new LabelKind("SSN", SSN_LABEL, v -> digits(v).length() == 9 && v.matches("[\\d -]+")),
-            new LabelKind("CARD", CARD_LABEL, v -> v.matches("[\\d -]+") && between(digits(v).length(), 13, 19)
-                    && CardCheck.passes(digits(v))),
-            new LabelKind("PHONE", PHONE_LABEL, v -> v.matches("[\\d ()+.-]+") && between(digits(v).length(), 10, 11)),
-            new LabelKind("DATE", DATE_LABEL, v -> DATE_SHAPE.matcher(v).matches()
-                    || (v.matches("\\d{8}") && plausibleCompactDate(v))),
-            new LabelKind("SCORE", SCORE_LABEL, v -> v.matches("\\d{3}")),
-            new LabelKind("ZIP", ZIP_LABEL, v -> v.matches("\\d{5}(?:-?\\d{4})?")),
-            new LabelKind("OTHER_ID", OTHER_ID_LABEL, v -> true));
 
     // ---------------------------------------------------------------- detection
 
@@ -248,62 +205,14 @@ final class OptInPatternDetector {
 
     // ---------------------------------------------------------------- binding a value to its label
 
-    private enum Binding { NONE, SAME_LINE, HEADER_ROW }
-
-    /**
-     * SAME_LINE: the kind's label is before the value on its line with only filler between. HEADER_ROW: the kind's
-     * label is on the line above and is the nearest label before the value that could own it.
-     */
-    private Binding bind(String text, int start, int end, String value, String kind, Pattern ownLabel) {
-        return bind(text, start, value, kind::equals, ownLabel);
-    }
-
-    /** As above; {@code ownerOk} says which nearest owner lets a header-row label count. */
-    private Binding bind(String text, int start, String value, Predicate<String> ownerOk, Pattern ownLabel) {
+    /** The kind's label before the value on its line, with only filler between. */
+    private static boolean labelBeforeOnLine(String text, int start, Pattern ownLabel) {
         int lineStart = text.lastIndexOf('\n', start - 1) + 1;
         Matcher same = ownLabel.matcher(text);
         same.region(lineStart, start);
         int lastEnd = -1;
         while (same.find()) lastEnd = same.end();
-        if (lastEnd >= 0 && FILLER.matcher(text.substring(lastEnd, start)).matches()) return Binding.SAME_LINE;
-
-        String owner = nearestOwner(text, start, value);
-        if (owner == null || !ownerOk.test(owner)) return Binding.NONE;
-        int windowStart = Math.max(0, start - LABEL_WINDOW);
-        Matcher label = ownLabel.matcher(text);
-        label.region(windowStart, start);
-        int nearestEnd = -1;
-        while (label.find()) nearestEnd = label.end();
-        if (nearestEnd < 0) return Binding.NONE;
-        long newlines = text.substring(nearestEnd, start).chars().filter(c -> c == '\n').count();
-        // The label is on the line right above (a form's header row). A label earlier on the same line with words
-        // between ("keep your account details safe. 4410...") does not own the value.
-        return newlines == 1 ? Binding.HEADER_ROW : Binding.NONE;
-    }
-
-    /** The kind of the nearest label before the value (within the window) that could own this value, or null. */
-    private String nearestOwner(String text, int start, String value) {
-        int windowStart = Math.max(0, start - LABEL_WINDOW);
-        String owner = null;
-        int bestGap = Integer.MAX_VALUE;
-        for (LabelKind kind : LABELS) {
-            if (!kind.claims().test(value)) continue;
-            Matcher label = kind.label().matcher(text);
-            label.region(windowStart, start);
-            while (label.find()) {
-                int gap = start - label.end();
-                if (gap < bestGap || (gap == bestGap && owner != null && isMoreSpecific(kind.kind(), owner))) {
-                    bestGap = gap;
-                    owner = kind.kind();
-                }
-            }
-        }
-        return owner;
-    }
-
-    /** On a tie ("SSN or ITIN"), the specific kind of this task wins over the generic labels. */
-    private static boolean isMoreSpecific(String candidate, String current) {
-        return !candidate.equals("OTHER_ID") && current.equals("OTHER_ID");
+        return lastEnd >= 0 && FILLER.matcher(text.substring(lastEnd, start)).matches();
     }
 
     /**
@@ -321,7 +230,7 @@ final class OptInPatternDetector {
             default -> null;
         };
         if (label == null) return false;
-        return bind(text, start, end, text.substring(start, end), kind, label) == Binding.SAME_LINE;
+        return labelBeforeOnLine(text, start, label);
     }
 
     /** Task 0130 (item 4): a routing label before the value in this context, with at most 40 characters between. */
@@ -346,13 +255,6 @@ final class OptInPatternDetector {
         int[] d = digits.chars().map(c -> c - '0').toArray();
         int sum = 3 * (d[0] + d[3] + d[6]) + 7 * (d[1] + d[4] + d[7]) + (d[2] + d[5] + d[8]);
         return sum % 10 == 0;
-    }
-
-    static boolean isItinShaped(String value) {
-        Matcher m = ITIN_VALUE.matcher(value);
-        if (!m.matches()) return false;
-        int group = Integer.parseInt(m.group(3));
-        return (group >= 70 && group <= 88) || (group >= 90 && group <= 92) || (group >= 94 && group <= 99);
     }
 
     /** IRS prefixes: one copy, in {@link ValueShapes#validEinPrefix} (task 0317, the kinds list's ein-prefix proof). */
@@ -433,13 +335,6 @@ final class OptInPatternDetector {
 
     static boolean plausiblePassport(String value) {
         return PASSPORT_VALUE.matcher(value).matches() && value.length() >= 6 && value.length() <= 11;
-    }
-
-    private static boolean plausibleCompactDate(String v) {
-        int month = Integer.parseInt(v.substring(0, 2));
-        int day = Integer.parseInt(v.substring(2, 4));
-        int year = Integer.parseInt(v.substring(4));
-        return month >= 1 && month <= 12 && day >= 1 && day <= 31 && year >= 1900 && year <= 2100;
     }
 
     static boolean isAmount(String text, int start, int end) {
