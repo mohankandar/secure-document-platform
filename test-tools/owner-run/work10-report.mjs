@@ -26,11 +26,11 @@ const proposed = read(join(run, 'score-as-proposed.json'));
 if (!before || !proposed) { console.error('STOPPED: the run has no before-review or as-proposed card'); process.exit(1); }
 // The answer key of the run's own set: a batch such as ts1w-work10b is part of ts1w. Another set's key would match none
 // of the run's files, and the ink and ID-page lists would come out empty, so no key stops the report.
-const keySet = String(proposed.set ?? '').split('-')[0];
-const keyName = `watched-drops-${keySet}-expected.json`;
+const setName = String(proposed.set ?? '');
+const keyNames = [...new Set([setName, setName.split('-')[0]])].filter(Boolean).map((n) => `watched-drops-${n}-expected.json`);
 const expected = [resolve(here, '..', '..', '..', 'queue', 'test-sets'), 'C:\\dev\\lexavault\\queue\\test-sets']
-  .flatMap((d) => [join(d, keyName), join(d, 'held-back', keyName)]).map(read).find(Boolean);
-if (!keySet || !expected) { console.error(`STOPPED: no answer key for set ${proposed.set}`); process.exit(1); }
+  .flatMap((d) => keyNames.flatMap((n) => [join(d, n), join(d, 'held-back', n)])).map(read).find(Boolean);
+if (!expected) { console.error(`STOPPED: no answer key for set ${proposed.set}`); process.exit(1); }
 // Design chat 14 Dec 20:43: a must-not under a turned cover (T37) is judged by the ink its burn hides, not the upright box.
 // A round of several sets keeps each set's cards in sets/<name> and the pictures in the round's own folder (appRun).
 const pictures = proposed.appRun ?? run;
