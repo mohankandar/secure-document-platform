@@ -227,6 +227,20 @@ public class PdfBoxBurnFlatRedactionAdapter implements PdfRedactionPort {
             g2d.setColor(Color.BLACK);
 
             for (RedactionTarget target : targets) {
+                if (target.isTurned()) {
+                    // T37: a turned cover is filled as its own shape (a rectangle along the slope), not its upright box.
+                    PdfRedactionPort.Quad q = target.turned();
+                    double[] qx = q.xs(), qy = q.ys();
+                    java.awt.geom.Path2D.Double shape = new java.awt.geom.Path2D.Double();
+                    shape.moveTo(qx[0] * imgWidth, qy[0] * imgHeight);
+                    for (int i = 1; i < 4; i++) shape.lineTo(qx[i] * imgWidth, qy[i] * imgHeight);
+                    shape.closePath();
+                    g2d.fill(shape);
+                    // Its edge pixels too: no part of a digit is left half-covered by anti-aliasing.
+                    g2d.setStroke(new java.awt.BasicStroke(1.5f));
+                    g2d.draw(shape);
+                    continue;
+                }
                 int x = (int) Math.round(target.left() * imgWidth);
                 int y = (int) Math.round(target.top() * imgHeight);
                 int w = (int) Math.round(target.width() * imgWidth);

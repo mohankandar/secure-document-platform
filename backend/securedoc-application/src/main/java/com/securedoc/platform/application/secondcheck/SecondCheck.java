@@ -699,8 +699,11 @@ public final class SecondCheck {
             if (t.covered() == null || t.covered().kind() != type) continue;
             double w = Math.min(t.left() + t.width(), box.left() + box.width()) - Math.max(t.left(), box.left());
             double h = Math.min(t.top() + t.height(), box.top() + box.height()) - Math.max(t.top(), box.top());
-            if (w <= 0 || h <= 0) continue;
-            boolean on = w * h >= OWN_COVER_SHARE * t.width() * t.height() || h >= OWN_COVER_ROW_SHARE * t.height();
+            // T37: a turned cover is asked by its own shape, and the row allowance (made for upright boxes) is not used.
+            double inside = t.areaWithin(box.left(), box.top(), box.width(), box.height());
+            if (w <= 0 || h <= 0 || inside <= 0) continue;
+            boolean on = inside >= OWN_COVER_SHARE * t.area()
+                    || (!t.isTurned() && h >= OWN_COVER_ROW_SHARE * t.height());
             if (!on) continue;
             if (placeholder ? coveredValueNowhere(item, t.covered().toCompare(), words)
                     : VisionFindings.sameValueAs(item.text(), t.covered().toCompare())) {
@@ -758,9 +761,9 @@ public final class SecondCheck {
         for (RedactionTarget t : targets) {
             if (t.pageNumber() != page || t.kept() != null || t.width() <= 0 || t.height() <= 0) continue;
             if (t.covered() == null || t.covered().kind() != type) continue;
-            double w = Math.min(t.left() + t.width(), box.left() + box.width()) - Math.max(t.left(), box.left());
-            double h = Math.min(t.top() + t.height(), box.top() + box.height()) - Math.max(t.top(), box.top());
-            if (w > 0 && h > 0 && w * h >= LOOPED_COVER_SHARE * t.width() * t.height()) return true;
+            // T37: the cover's own shape (a turned cover's, never its upright box).
+            double inside = t.areaWithin(box.left(), box.top(), box.width(), box.height());
+            if (inside > 0 && inside >= LOOPED_COVER_SHARE * t.area()) return true;
         }
         return false;
     }
@@ -769,8 +772,8 @@ public final class SecondCheck {
     private static boolean onAnyCover(BoundingBox box, List<RedactionTarget> targets, int page) {
         for (RedactionTarget t : targets) {
             if (t.pageNumber() != page || t.kept() != null || t.width() <= 0 || t.height() <= 0) continue;
-            if (box.left() < t.left() + t.width() && t.left() < box.left() + box.width()
-                    && box.top() < t.top() + t.height() && t.top() < box.top() + box.height()) {
+            // T37: overlaps the cover's own shape.
+            if (t.areaWithin(box.left(), box.top(), box.width(), box.height()) > 0) {
                 return true;
             }
         }
@@ -833,8 +836,8 @@ public final class SecondCheck {
         OnCover on = OnCover.NONE;
         for (RedactionTarget t : targets) {
             if (t.pageNumber() != page || t.kept() != null || t.width() <= 0 || t.height() <= 0) continue;
-            if (!(box.left() < t.left() + t.width() && t.left() < box.left() + box.width()
-                    && box.top() < t.top() + t.height() && t.top() < box.top() + box.height())) continue;
+            // T37: overlaps the cover's own shape (a turned cover's, never its upright box).
+            if (!(t.areaWithin(box.left(), box.top(), box.width(), box.height()) > 0)) continue;
             if (t.covered() != null && VisionFindings.sharesARunWith(item.text(), t.covered().toCompare())) {
                 return OnCover.SAME_VALUE;
             }
@@ -904,16 +907,19 @@ public final class SecondCheck {
         if (OcrLabelBinding.readableDigitIn(words, box, covers(targets, page))) return false;
         for (RedactionTarget t : targets) {
             if (t.pageNumber() != page || t.kept() != null || t.width() <= 0 || t.height() <= 0) continue;
-            double w = Math.min(t.left() + t.width(), box.left() + box.width()) - Math.max(t.left(), box.left());
-            double h = Math.min(t.top() + t.height(), box.top() + box.height()) - Math.max(t.top(), box.top());
-            if (w > 0 && h > 0 && w * h >= COVER_INSIDE * t.width() * t.height()) return true;
+            // T37: the cover's own shape (a turned cover's, never its upright box).
+            double inside = t.areaWithin(box.left(), box.top(), box.width(), box.height());
+            if (inside > 0 && inside >= COVER_INSIDE * t.area()) return true;
         }
         return false;
     }
 
     /** Task 0205: the covers applied in full on {@code page} of the checked file (a cover keeping digits is not one). */
     static List<BoundingBox> covers(List<RedactionTarget> targets, int page) {
-        return targets.stream().filter(t -> t.pageNumber() == page && t.kept() == null && t.width() > 0 && t.height() > 0)
+        // T37: a turned cover is left out. Its upright box would excuse a digit in its corners, which are not black; a
+        // digit read on the turned cover itself then counts as readable, so the check holds rather than passes.
+        return targets.stream().filter(t -> t.pageNumber() == page && t.kept() == null && !t.isTurned()
+                        && t.width() > 0 && t.height() > 0)
                 .map(t -> BoundingBox.of(t.left(), t.top(), t.width(), t.height())).toList();
     }
 

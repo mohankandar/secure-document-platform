@@ -205,6 +205,8 @@ public class OperationsLogLines {
                 + " mrzZoneRepair=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.MRZ_ZONE_REPAIR, com.securedoc.platform.application.settings.DetectionSettings.MRZ_ZONE_REPAIR_DEFAULT))
                 // Task 0395 (group A): exact copies of covered values on their page, in the check's reading (default off).
                 + " samePageCopies=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.SAME_PAGE_COPIES, com.securedoc.platform.application.settings.DetectionSettings.SAME_PAGE_COPIES_DEFAULT))
+                // T37: a card cover along a sloping line is turned with it (default off).
+                + " turnedCardCovers=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.TURNED_CARD_COVERS, com.securedoc.platform.application.settings.DetectionSettings.TURNED_CARD_COVERS_DEFAULT))
                 + switches(); // 0269a and the reading switches, last
     }
 
