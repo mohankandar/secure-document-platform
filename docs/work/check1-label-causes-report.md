@@ -19,7 +19,8 @@ work10b on Lambda, two runs.
 ## Change
 
 - `securedoc.detection.card-stops-at-date.enabled`: `OwnLabelRuleReader.cards` keeps `CARD_RUN` and, when the run is
-  followed by "/" and ends in a space plus 1-2 digits, drops that last group. Nothing of date-role comes with it.
+  followed by "/" and ends in a space plus 1-2 digits, drops that last group, only when what is left is still 13-19
+  digits and the whole run fails Luhn. Nothing of date-role comes with it.
 - `securedoc.detection.label-phrase-head.enabled`: in `OwnLabelRule.evidence`, two labels printed as one phrase are one
   label, and its last word decides ("Account Ref" is a reference; "Ref Account" is an account). Any other gap (a slash,
   a word, a line) keeps both labels, and a person decides as before.
@@ -44,10 +45,12 @@ work10b on Lambda, two runs.
   own), never a card or routing number whose check passes (VALID or STRONG), in either order; each freeing is logged
   `LABEL_PHRASE_HEAD_FREED kind=... head=[...]` (label words only, no value).
 - label-hash-misread: no change asked.
+- **C's re-look (01:21), must:** the cut had no floor. A 4-4-4-2 card with a slash glued after it ("3056 9309 0259 04/Diners", a
+  Luhn-valid test number) was cut to 12 digits and lost. Now the cut needs 13-19 digits left and a whole run that fails Luhn.
 
 ## Proof
 
-- `CheckOneLabelCausesTest` (infrastructure, 12, through the rules' reader on a page read with word places, made-up
+- `CheckOneLabelCausesTest` (infrastructure, 13, through the rules' reader on a page read with word places, made-up
   values). Each switch is tested off (today's behaviour reproduced) and on:
   - the card with 0382 on: "card + MM" becomes the 16 digits;
   - the card with 0382 off: missed before, found now;
@@ -60,7 +63,8 @@ work10b on Lambda, two runs.
   - "PINE 4471": unchanged;
   - after C's look: "Card 4111111111111111/12", "Card 4111 1111 1111 1111/Visa" and "Card 4111-1111-1111-1111 /12" are
     the same off and on, and the first is the whole 16-digit card; "Routing Account" over a routing number is the same
-    off and on (a head of a sensitive kind frees nothing); "Card Ref" over a card passing Luhn is not freed.
+    off and on (a head of a sensitive kind frees nothing); "Card Ref" over a card passing Luhn is not freed;
+  - after C's re-look: "Card 3056 9309 0259 04/Diners" is the same off and on (the whole 14-digit card).
 - `TaskC3DetectionSettingsTest`: the three new STARTUP_SETTINGS words, off by default and on when flipped.
 - Full backend test run: see the results below.
 - Replays on every earlier kept case (CPU; the bars were written before each run):
@@ -87,6 +91,12 @@ Commands (from `backend/`, run in the worktree `lv-a-c1` on origin/next `96ef003
   - `mvn -q -Pdev-build -pl securedoc-infrastructure -am test -Dtest=CheckOneLabelCausesTest -Dsurefire.failIfNoSpecifiedTests=false`: **12 of 12** passed.
   - `mvn -Pdev-build test` (whole backend): domain 238, application 1539, scan bridge 149, infrastructure 616 (132 skipped), API 1720 (229 skipped): **all passed, BUILD SUCCESS**.
   - `python docs/architecture/maps/check-refs.py .`: 0 broken (line refs updated).
+- After C's re-look (third commit):
+  - `mvn -q -Pdev-build -pl securedoc-infrastructure -am test -Dtest=CheckOneLabelCausesTest -Dsurefire.failIfNoSpecifiedTests=false`:
+    first run 12 of 13. The new test's off-equals-on assert passed; my expected string was wrong (the helper gives the
+    card as printed, with its spaces). Fixed to "3056 9309 0259 04"; then **13 of 13**.
+  - `mvn -Pdev-build test` (whole backend): domain 238, application 1539, scan bridge 149, infrastructure 617 (132 skipped), API 1720 (229 skipped): **all passed, BUILD SUCCESS**.
+  - `python docs/architecture/maps/check-refs.py .`: 0 broken.
 - Frontend not touched.
 
 No other product's name or behaviour in code.

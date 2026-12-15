@@ -547,10 +547,16 @@ final class OwnLabelRuleReader {
             if (cardStopsAtDate) {
                 // C's look 01:11: only a month **after a gap** is cut ("4111 1111 1111 1111 12/27"); a slash glued to the
                 // run ("4111111111111111/12", "…1111/Visa") never cuts it, so the switch never loses a find.
+                // C's re-look 01:21 (a floor): only when the cut run is still 13-19 digits and the whole run fails Luhn. A run
+                // that passes is a whole card whose last group is short ("3056 9309 0259 04/Diners", a 4-4-4-2 card).
                 Matcher month = MONTH_BEFORE_SLASH.matcher(raw);
                 if (end < p.text().length() && p.text().charAt(end) == '/' && month.find()) {
-                    end = m.start() + month.start();
-                    raw = p.text().substring(m.start(), end);
+                    String cut = p.text().substring(m.start(), m.start() + month.start());
+                    int left = digitsOf(cut).length();
+                    if (left >= 13 && left <= 19 && !OwnLabelRule.luhn(digitsOf(raw))) {
+                        end = m.start() + month.start();
+                        raw = cut;
+                    }
                 }
             }
             String digits = digitsOf(raw);

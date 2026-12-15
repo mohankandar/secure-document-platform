@@ -81,6 +81,16 @@ class CheckOneLabelCausesTest {
         assertEquals("CREDIT_CARD_NUMBER=4111111111111111@0.95", found("Card 4111111111111111/12", "CREDIT_CARD_NUMBER"));
     }
 
+    @Test
+    void aWholeCardWithAShortLastGroupBeforeASlashIsNeverCut() {
+        // C's re-look 01:21: a 14-digit card printed 4-4-4-2 (a Luhn-valid test number) with a slash glued after it.
+        String text = "Card 3056 9309 0259 04/Diners";
+        String off = found(text, "CREDIT_CARD_NUMBER");
+        rules.cardStopsAtDate(true);
+        assertEquals(off, found(text, "CREDIT_CARD_NUMBER"));
+        assertEquals("CREDIT_CARD_NUMBER=3056 9309 0259 04@0.95", off);
+    }
+
     // --- label-phrase-head --------------------------------------------------------------------------------------------
 
     @Test
