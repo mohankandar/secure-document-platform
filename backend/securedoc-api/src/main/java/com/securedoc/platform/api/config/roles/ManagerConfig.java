@@ -102,6 +102,8 @@ public class ManagerConfig {
                     com.securedoc.platform.application.settings.DetectionSettings.SAME_PAGE_COPIES_VALUE) boolean samePageCopies,
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.TURNED_CARD_COVERS_VALUE) boolean turnedCardCovers,
+            @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.settings.DetectionSettings.VISION_OTHER_NAMES_VALUE) boolean visionOtherNames,
             com.securedoc.platform.infrastructure.ocr.TesseractOcrProperties tesseract,
             // Task 0338 (owner 12 Dec 11:25): test runs only; honoured only under a licence for tests.
             @org.springframework.beans.factory.annotation.Value(
@@ -119,7 +121,8 @@ public class ManagerConfig {
                 new com.securedoc.platform.ai.analysis.VisionModelAdapter(ClerkConfig.visionLink(visionUrl, ai), visionModel,
                         ai.getApiKey(), Duration.ofSeconds(Math.max(1, visionTimeoutSeconds)), ai.isPinEnabled(),
                         com.securedoc.platform.ai.analysis.VisionModelAdapter.SECOND_CHECK_VERSION)
-                .withReasoningEffort(ai.getReasoningEffort()).withMaxOutputTokens(visionMaxOutputTokens);
+                .withReasoningEffort(ai.getReasoningEffort()).withMaxOutputTokens(visionMaxOutputTokens)
+                .withOtherNames(visionOtherNames);
         // Task 0147 (D14, D15): the case's own field values (a Sensitive field's value is never opened here, as in
         // detection); task 0165: for the final check and the second check alike.
         java.util.function.BiFunction<com.securedoc.platform.domain.identity.TenantId,

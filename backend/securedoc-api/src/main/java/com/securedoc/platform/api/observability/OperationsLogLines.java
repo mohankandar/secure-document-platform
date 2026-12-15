@@ -207,6 +207,8 @@ public class OperationsLogLines {
                 + " samePageCopies=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.SAME_PAGE_COPIES, com.securedoc.platform.application.settings.DetectionSettings.SAME_PAGE_COPIES_DEFAULT))
                 // T37: a card cover along a sloping line is turned with it (default off).
                 + " turnedCardCovers=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.TURNED_CARD_COVERS, com.securedoc.platform.application.settings.DetectionSettings.TURNED_CARD_COVERS_DEFAULT))
+                // T41: the vision model's other names for an asked kind (default off).
+                + " visionOtherNames=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.VISION_OTHER_NAMES, com.securedoc.platform.application.settings.DetectionSettings.VISION_OTHER_NAMES_DEFAULT))
                 + switches(); // 0269a and the reading switches, last
     }
 
