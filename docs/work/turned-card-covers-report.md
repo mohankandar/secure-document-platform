@@ -40,3 +40,24 @@ From `backend/`:
 - No scorer threshold was changed.
 
 No other product's name or behaviour in code.
+
+## After C's look (14 Dec 19:55): both changes in, the first in another form
+
+- **The must: the groups are the whole value.**
+  - C asked to turn a cover only when the groups' digits equal the cover's covered value. I built that, and it **never turned a vision cover**: `VisionFindings` places a vision card by its box with offsets 0,0, so its cover has no covered characters. A replay of ts1w-25 p1 showed `turned=0`.
+  - **What is in now:**
+    - Where a cover carries its value (a rule's finding), its digits must equal the groups'.
+    - For every cover, also: no other word with a digit inside the cover lies on the card's line (a group read below 0.90 or with a letter). This is C's case.
+    - The groups run along at least 0.8 of the cover's own length on that line, which catches an end group not read at all. The 0.8 comes from ts1w-25 (0.92), where a missing 4-digit end group gives about 0.69.
+  - Each check that fails leaves the cover upright.
+- **The should: a floor on the thickness.** The text height must be at least 0.6 × the tallest group box's height × cos(angle). For a tight four-digit group this holds up to about 13°; steeper, the cover stays upright (the cases seen are 3.5° and 11°).
+- **Tests:** `TurnedCardCoversTest` 12 → 18 cases:
+  - a group read low at an end, with and without a covered value;
+  - an end group not read;
+  - a covered value that is not the groups';
+  - a loose box;
+  - a vision cover with no value that turns on the geometric checks.
+- **Proof** (from `backend/`): the same targeted command as above, exit 0. application 320 run with 0 failures (TurnedCardCoversTest 18), infrastructure 72 with 0 failures and 1 skipped, api green.
+- **Replay** (`queue/docs/tilted-card-poc/t37_replay.sh`): ts1w-25 p1 with recorded answers and the python reading, switch off, then on.
+  - **On:** `TURNED_CARD_COVERS moment=FINAL pagesRead=1 turned=1`, `redaction.turnedCover` at 11.0° with 4 groups. The final check held 0, both before review and before keeping.
+  - **In `kept.pdf`** (`queue/docs/tilted-card-poc/t37-kept-offon.png`, off above, on below): the band covers every digit of the card number. The expiry line and the name stay readable. With the switch off, the upright box covers the expiry and half the name.

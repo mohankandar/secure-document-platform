@@ -1,5 +1,6 @@
 package com.securedoc.platform.application.redaction.service;
 
+import com.securedoc.platform.application.port.out.PdfRedactionPort.CoveredCharacters;
 import com.securedoc.platform.application.port.out.PdfRedactionPort.KeptDigits;
 import com.securedoc.platform.application.port.out.PdfRedactionPort.Quad;
 import com.securedoc.platform.application.port.out.PdfRedactionPort.RedactionTarget;
@@ -28,17 +29,24 @@ class TurnedCardCoversTest {
 
     /** A page with {@code groups} read along a line at {@code degrees}; group {@code moved} is moved down {@code by} points. */
     private static PageText page(String[] groups, double degrees, double confidence, int moved, double by) {
+        return page(groups, degrees, confidence, moved, by, -1, 1.0);
+    }
+
+    /** As above; group {@code low} is read at 0.85, and every box is {@code looseX} times as wide (a loose box). */
+    private static PageText page(String[] groups, double degrees, double confidence, int moved, double by, int low,
+                                 double looseX) {
         double a = Math.toRadians(degrees);
         StringBuilder text = new StringBuilder();
         List<TextSpan> spans = new ArrayList<>();
         for (int i = 0; i < groups.length; i++) {
             double s = i * (W + GAP) + W / 2;
             double cx = X0 + s * Math.cos(a), cy = Y0 + s * Math.sin(a) + (i == moved ? by : 0);
-            double bw = W * Math.cos(a) + T * Math.abs(Math.sin(a)), bh = W * Math.abs(Math.sin(a)) + T * Math.cos(a);
+            double bw = (W * Math.cos(a) + T * Math.abs(Math.sin(a))) * looseX;
+            double bh = W * Math.abs(Math.sin(a)) + T * Math.cos(a);
             int start = text.length();
             text.append(groups[i]);
             spans.add(new TextSpan(start, text.length(), (cx - bw / 2) / PW, (cy - bh / 2) / PH, bw / PW, bh / PH,
-                    confidence));
+                    i == low ? 0.85 : confidence));
             text.append(' ');
         }
         return new PageText(1, PW, PH, text.toString().strip(), spans);
@@ -48,8 +56,13 @@ class TurnedCardCoversTest {
         return page(CARD, degrees, 0.96, -1, 0);
     }
 
-    /** The upright box around every span on the page, padded a little, as the vision cover is. */
+    /** The upright box around every span on the page, padded a little, carrying the page's digits as its value. */
     private static RedactionTarget coverOver(PageText page) {
+        return uprightOver(page).covering(new CoveredCharacters(page.text()));
+    }
+
+    /** The upright box around every span on the page, padded a little, as the vision cover is (no covered value). */
+    private static RedactionTarget uprightOver(PageText page) {
         double l = 1, t = 1, r = 0, b = 0;
         for (TextSpan s : page.spans()) {
             l = Math.min(l, s.left());
@@ -126,6 +139,47 @@ class TurnedCardCoversTest {
     }
 
     @Test
+    void aGroupReadLowAtTheEndStaysUpright() {
+        // 19 digits; the last group read at 0.85 is left out, and the 16 left pass Luhn: the value is not all there.
+        PageText page = page(new String[] {"4111", "1111", "1111", "1111", "123"}, 10, 0.96, -1, 0, 4, 1.0);
+        assertTrue(TurnedCardCovers.shape(page, coverOver(page)).isEmpty(), "the groups are not the cover's whole value");
+    }
+
+    @Test
+    void aVisionCoverWithoutItsValueTurnsOnTheGeometricChecks() {
+        // A vision cover carries no covered characters (placed by its box): the line and length checks stand for them.
+        PageText page = page(10);
+        assertTrue(TurnedCardCovers.shape(page, uprightOver(page)).isPresent());
+    }
+
+    @Test
+    void aVisionCoverWithAGroupReadLowOnTheLineStaysUpright() {
+        PageText page = page(new String[] {"4111", "1111", "1111", "1111", "123"}, 10, 0.96, -1, 0, 4, 1.0);
+        assertTrue(TurnedCardCovers.shape(page, uprightOver(page)).isEmpty(), "a word with digits on the line is left out");
+    }
+
+    @Test
+    void aVisionCoverWhoseEndGroupWasNotReadStaysUpright() {
+        PageText full = page(new String[] {"4111", "1111", "1111", "1111", "123"}, 10, 0.96, -1, 0);
+        RedactionTarget cover = uprightOver(full); // the model's box runs over all five groups
+        PageText read = new PageText(1, PW, PH, full.text(), full.spans().subList(0, 4)); // the last one not read
+        assertTrue(TurnedCardCovers.shape(read, cover).isEmpty(), "the groups run along too little of the cover");
+    }
+
+    @Test
+    void aCoverWhoseValueIsNotTheGroupsStaysUpright() {
+        PageText page = page(10);
+        RedactionTarget other = uprightOver(page).covering(new CoveredCharacters("4111 1111 1111 1111 123"));
+        assertTrue(TurnedCardCovers.shape(page, other).isEmpty());
+    }
+
+    @Test
+    void looseBoxesStayUpright() {
+        PageText page = page(CARD, 10, 0.96, -1, 0, -1, 1.8);
+        assertTrue(TurnedCardCovers.shape(page, coverOver(page)).isEmpty(), "a band too thin for the digits");
+    }
+
+    @Test
     void theLuhnCheck() {
         assertTrue(TurnedCardCovers.luhn("4111111111111111"));
         assertFalse(TurnedCardCovers.luhn("4111111111111112"));
@@ -144,7 +198,7 @@ class TurnedCardCoversTest {
     @Test
     void aTurnedCoverIsAskedByItsOwnShape() {
         PageText page = page(10);
-        RedactionTarget cover = coverOver(page).covering(null);
+        RedactionTarget cover = coverOver(page);
         Quad q = TurnedCardCovers.shape(page, cover).orElseThrow().quad();
         RedactionTarget turned = cover.turnedTo(q);
 
