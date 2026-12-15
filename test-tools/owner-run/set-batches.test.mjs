@@ -62,6 +62,10 @@ test('a held-out set: its own 10 folders, none of its working batch, marked held
   assert.equal(sets['x-work10b'].heldBack, true);
   assert.match(heldBackRefusal(['x-work10b'], sets, false), /held back/, 'owner-run refuses it without --held-back');
   assert.equal(heldBackRefusal(['x-work10b'], sets, true), null);
+  // Design chat 14 Dec 22:50: a held-out 10 runs with the earlier sets replayed beside it, with the flag only.
+  assert.equal(heldBackRefusal(['x-work10b', 'x-work10'], sets, true), null);
+  assert.match(heldBackRefusal(['x-work10b', 'x-work10'], sets, false), /held back/);
+  assert.match(heldBackRefusal(['x-work10b', 'ts1h'], { ...sets, ts1h: { heldBack: true } }, true), /ts1h is held back: run it alone, not with x-work10b/);
   assert.equal(sets['x-b2'].heldBack, undefined);
   assert.equal(sets['x-work10'].heldBack, undefined);
   assert.throws(() => batchSets('x', base, { ...f, held_out: { 'x-work10b': { of: 'x-work10', only: ['x-01-a'] } } }), /in x-work10/);

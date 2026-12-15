@@ -9,6 +9,9 @@ export function heldBackRefusal(names, sets, asked) {
   const held = names.filter((n) => sets[n]?.heldBack);
   if (!held.length) return asked ? '--held-back given, but no held-back set was named' : null;
   if (!asked) return `${held.join(', ')} is held back (task 0289): score it only on purpose, with --held-back`;
-  if (names.length > 1) return `${held.join(', ')} is held back: run it alone, not with ${names.filter((n) => !held.includes(n)).join(', ') || 'another set'}`;
+  // Design chat 14 Dec 22:50 (owner's go): a held-out working 10 (heldOutOf, set-batches.mjs) runs with every earlier set
+  // replayed beside it, each set on its own line. Only the January final sets (held back without heldOutOf) stay alone.
+  const final = held.filter((n) => !sets[n].heldOutOf);
+  if (final.length && names.length > 1) return `${final.join(', ')} is held back: run it alone, not with ${names.filter((n) => !final.includes(n)).join(', ')}`;
   return null;
 }
