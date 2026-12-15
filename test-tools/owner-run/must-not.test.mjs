@@ -68,3 +68,21 @@ test('a near-match place that misses the key place is another value; the key pla
   const exact = [{ text: '10/15/1982', box: [0.22, 0.50, 0.07, 0.01] }];
   assert.deepEqual(r4(placeOfOccurrenceWithKey(exact, '10/15/1982', 0, key)), [0.22, 0.50, 0.07, 0.01]);
 });
+
+test('a masked must-not is placed only where its digits stand alone, never inside a longer card number (B, 15 Dec 09:02)', () => {
+  // ts1w-36's NV disclosure: the full card printed sideways in the margin comes first in reading order, then the line
+  // "Deposit paid by card **** **** **** 1111" (made-up digits). The masked copy's last four belong to that line only.
+  const margin = [w('Dep.', 0.04, 0.70), w('card', 0.04, 0.68), w('4000123456781111', 0.04, 0.61)];
+  const line = [w('Deposit', 0.10, 0.71), w('paid', 0.16, 0.71), w('by', 0.20, 0.71), w('card', 0.23, 0.71),
+    w('****', 0.27, 0.71), w('****', 0.31, 0.71), w('****', 0.35, 0.71), w('1111', 0.39, 0.71)];
+  const place = placeOfOccurrence([...margin, ...line], '**** **** **** 1111', 0);
+  assert.ok(place && Math.abs(place[0] - 0.39) < 1e-9 && Math.abs(place[1] - 0.71) < 1e-9, 'on the masked line');
+  // The full card read as four groups: its last group follows a run of digits, so it is no place for the masked copy.
+  const groups = [w('4000', 0.04, 0.50), w('1234', 0.09, 0.50), w('5678', 0.14, 0.50), w('1111', 0.19, 0.50)];
+  assert.deepEqual(placeOfOccurrence([...groups, ...line], '**** **** **** 1111', 0).slice(0, 2), [0.39, 0.71]);
+  // With the masked line unread, the masked copy has no place (judged as before: by reading, or at the key's place).
+  assert.equal(placeOfOccurrence(margin, '**** **** **** 1111', 0), null);
+  assert.equal(placeOfOccurrence(groups, 'XXXX-XXXX-XXXX-1111', 0), null, 'X masks too');
+  // A value with no mask is placed as before, inside a longer word too.
+  assert.deepEqual(placeOfOccurrence(margin, '1111', 0)?.slice(1, 2), [0.61]);
+});

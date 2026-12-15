@@ -21,6 +21,21 @@ export function readableFolded(value, text) {
   return v.length >= 4 && foldLookAlikes(text).includes(v);
 }
 
+// B 15 Dec (design chat 09:02): a masked must-not ("**** **** **** 1234", "XXX-XX-1234") condenses to its visible
+// digits, which also sit at the end of the full value they hide, often on the same page (ts1w-36: the full card
+// printed sideways in the margin, read first). Such a value is placed only on a word whose digits stand alone: no
+// digit right before or after them in the word, and no digits ending the word before it.
+const MASK = /[*•●]|[xX]{2,}/;
+function standAlone(words, v) {
+  return (words ?? []).filter((x, i) => {
+    const c = condense(x.text);
+    const at = c.indexOf(v);
+    if (at < 0) return true;
+    if (/[0-9]/.test(c[at - 1] ?? '') || /[0-9]/.test(c[at + v.length] ?? '')) return false;
+    return at > 0 || !/[0-9]$/.test(condense(words[i - 1]?.text));
+  });
+}
+
 const overlaps = (a, b) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3];
 
 /**
@@ -29,6 +44,7 @@ const overlaps = (a, b) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[
  * folded in both the words and the value.
  */
 export function placesOf(words, value) {
+  if (MASK.test(String(value ?? ''))) words = standAlone(words, condense(value));
   const all = (list, v) => {
     const out = [];
     let left = list ?? [];
