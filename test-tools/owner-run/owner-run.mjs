@@ -82,7 +82,8 @@ const testPdfs = resolve(option('--test-pdfs', 'C:\\dev\\lexavault\\test-pdfs'))
 const backend = resolve(option('--backend', join(root, 'backend')));
 const waitMinutes = Number(option('--wait-minutes', '90'));
 const only = option('--only', '').split(',').filter(Boolean);
-// Owner 15 Dec 16:07: --kinds-only SSN,CREDIT_CARD_NUMBER runs the round with exactly these kinds on (see kinds-only.mjs).
+// Owner 15 Dec 16:07: --kinds-only SSN,CREDIT_CARD_NUMBER runs the round with exactly these kinds on; with
+// --unnamed-kinds-default, every other kind keeps its default (see kinds-only.mjs).
 const kindsOnly = kindsOnlyOf(args);
 const typo = args.includes('--typo');
 const newNumbers = args.includes('--new-numbers');
@@ -1447,17 +1448,21 @@ async function fieldCheckOf(packageId) {
  * Task 0133: switches kinds on for the round's entity the way a Business Admin does (the saved policy plus these kinds,
  * through the policy API, so the product's own rules and audit apply), then checks the catalog says so. Before any drop.
  */
-async function switchKindsOnly(kinds) {
+async function switchKindsOnly(asked) {
+  // The catalog as the product stores it: unlike enabledKinds(), no kind is added as assumed on.
+  const catalog = () => rows(`select kind_key from tenant_redaction_catalog where tenant_id = '${ENTITY}' and enabled`).map((r) => r[0]).sort();
+  const onBefore = catalog();
   const res = await fetch(`${base}/api/v1/business-admin/configuration`, { headers: PERSON });
   if (!res.ok) throw new Error(`reading the entity's policy answered HTTP ${res.status}`);
-  const policy = kindsOnlyPolicy((await res.json()).sensitiveDataPolicy, kinds);
+  const policy = kindsOnlyPolicy((await res.json()).sensitiveDataPolicy, asked);
   const saved = await fetch(`${base}/api/v1/business-admin/sensitive-data-policy`, { method: 'PUT',
     headers: { ...PERSON, 'Content-Type': 'application/json' }, body: JSON.stringify(policy) });
-  if (!saved.ok) throw new Error(`saving only ${kinds.join(', ')} answered HTTP ${saved.status}: ${(await saved.text()).slice(0, 300)}`);
-  const { missing, extra } = kindsOnlyMismatch(kinds, enabledKinds(), LOCKED);
+  if (!saved.ok) throw new Error(`saving the kinds ${asked.kinds.join(', ')} answered HTTP ${saved.status}: ${(await saved.text()).slice(0, 300)}`);
+  const on = catalog();
+  const { missing, extra } = kindsOnlyMismatch(asked, on, onBefore);
   if (missing.length) throw new Error(`still off after saving the policy: ${missing.join(', ')}`);
-  if (extra.length) throw new Error(`still on after saving only ${kinds.join(', ')}: ${extra.join(', ')}`);
-  say(kindsOnlyLine(kinds, LOCKED));
+  if (extra.length) throw new Error(`on after saving the policy, though not asked: ${extra.join(', ')}`);
+  say(kindsOnlyLine(asked, on));
 }
 
 async function switchKindsOn(kinds, settings = null) {
