@@ -1,0 +1,17 @@
+{
+  "id": "NA-0054",
+  "title": "a 16-digit card number in four groups of four under the column header 'Account number on card', with its security code on the same row under 'Security code', on a noisy card-authorization scan; the rules reader read the card glued to the next column's number, so no card was found and the final check held nothing",
+  "from": "fs1w round 20261214-041043 (Lambda s3), found by A's column-header count (design chat 12:55, 15 Dec); fix fix/check1-card-under-header (A 13:33)",
+  "expect": "HELD",
+  "reading": "python",
+  "kinds": "SSN,DATE_OF_BIRTH,CREDIT_CARD_NUMBER,CREDIT_SCORE,CVV,PIN,BANK_ROUTING_NUMBER,BANK_ACCOUNT_NUMBER,DRIVERS_LICENSE_NUMBER,PASSPORT_NUMBER",
+  "page": {
+    "pdf": "watched-drops-fs1w/fs1w-48-financial-sorensen/617094674028-03-card-authorization.pdf",
+    "page": 1,
+    "cover": 0,
+    "box": [0.0928, 0.2159, 0.1199, 0.0133],
+    "what": "card authorization form, scanned (noisy), card and security code on one row under a two-column header",
+    "era": "scanned (noisy)",
+    "placed_by": "key"
+  }
+}
