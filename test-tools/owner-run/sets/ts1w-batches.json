@@ -124,7 +124,37 @@
         "ts1w-44-timeshare-delacroix",
         "ts1w-45-timeshare-westbrook"
       ]
+    },
+    "ts1w-work10e": {
+      "of": "ts1w-work10",
+      "only": [
+        "ts1w-04-timeshare-westbrook",
+        "ts1w-11-timeshare-fairbrother",
+        "ts1w-17-timeshare-whitlock",
+        "ts1w-19-timeshare-barrow",
+        "ts1w-21-timeshare-brightwater",
+        "ts1w-49-timeshare-mcallister",
+        "ts1w-53-timeshare-eastman",
+        "ts1w-56-timeshare-barrow",
+        "ts1w-58-timeshare-cordova",
+        "ts1w-60-timeshare-galbraith"
+      ]
+    },
+    "ts1w-work10f": {
+      "of": "ts1w-work10",
+      "only": [
+        "ts1w-07-timeshare-szymanski",
+        "ts1w-08-timeshare-oyelaran",
+        "ts1w-20-timeshare-villanueva",
+        "ts1w-24-timeshare-eastman",
+        "ts1w-26-timeshare-varga",
+        "ts1w-34-timeshare-westbrook",
+        "ts1w-41-timeshare-brightwater",
+        "ts1w-42-timeshare-kirkland",
+        "ts1w-52-timeshare-lindgren",
+        "ts1w-55-timeshare-ferreira"
+      ]
     }
   },
-  "held_out_note": "NOW B5 (design chat 14 Dec 12:36): ts1w-work10b, a second working 10 kept untouched. B picked it from the other 50 to the same spread as ts1w-b1: eras 3/3/4, modes 6 scanned, 3 mixed, 1 digital, 3 with foreign IDs, and the nearest page types and non-ID fields (seeded search, scratch pick.js). It has no field-check hold: ts1w-02 is the only one. Do not run it while tuning and never tune on it: it is held back, so owner-run refuses it without --held-back (for the owner's word only), runs it alone and shows its scores only. ts1w-work10c (design chat 14 Dec 19:10 (2)): the next fresh 10, picked the same way from the 40 outside ts1w-b1 and ts1w-work10b (eras 3/3/4, modes 6/3/1, 3 with foreign IDs; nearest page types, seeded search, scratch w10c/pick.js; distance 99). It has no field-check hold, and fewer ACH/upgrade pages, more imprint slips and card authorizations than ts1w-b1. Held back the same way: not run until the set before it is 0/0/0 on two runs. ts1w-work10d (design chat 14 Dec 22:52): the next fresh 10, picked the same way from the 30 outside ts1w-b1, ts1w-work10b and ts1w-work10c (eras 3/3/4, modes 6/3/1; nearest page types, seeded search, scratch w10d/pick.js; distance 102). It has no field-check hold, and fewer ACH/upgrade pages, more handwritten owner profiles and card authorizations than ts1w-b1. Held back the same way, and run with every earlier set replayed beside it."
+  "held_out_note": "NOW B5 (design chat 14 Dec 12:36): ts1w-work10b, a second working 10 kept untouched. B picked it from the other 50 to the same spread as ts1w-b1: eras 3/3/4, modes 6 scanned, 3 mixed, 1 digital, 3 with foreign IDs, and the nearest page types and non-ID fields (seeded search, scratch pick.js). It has no field-check hold: ts1w-02 is the only one. Do not run it while tuning and never tune on it: it is held back, so owner-run refuses it without --held-back (for the owner's word only), runs it alone and shows its scores only. ts1w-work10c (design chat 14 Dec 19:10 (2)): the next fresh 10, picked the same way from the 40 outside ts1w-b1 and ts1w-work10b (eras 3/3/4, modes 6/3/1, 3 with foreign IDs; nearest page types, seeded search, scratch w10c/pick.js; distance 99). It has no field-check hold, and fewer ACH/upgrade pages, more imprint slips and card authorizations than ts1w-b1. Held back the same way: not run until the set before it is 0/0/0 on two runs. ts1w-work10d (design chat 14 Dec 22:52): the next fresh 10, picked the same way from the 30 outside ts1w-b1, ts1w-work10b and ts1w-work10c (eras 3/3/4, modes 6/3/1; nearest page types, seeded search, scratch w10d/pick.js; distance 102). It has no field-check hold, and fewer ACH/upgrade pages, more handwritten owner profiles and card authorizations than ts1w-b1. Held back the same way, and run with every earlier set replayed beside it. ts1w-work10e and ts1w-work10f (design chat 14 Dec 22:52): the last 20 ts1w contracts, split in two halves. ts1w-b1's cells cannot be matched from them (all four 2006-2026 contracts left are digital; 11 of 20 have foreign IDs), so each half has eras 4/4/2, modes 6/2/2, and 6 and 5 with foreign IDs, and the nearest page types (seeded search, scratch w10e/pick-ef.js). No field-check hold. Held back the same way, each run with every earlier set replayed beside it."
 }
