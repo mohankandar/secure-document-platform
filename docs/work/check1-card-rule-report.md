@@ -37,7 +37,6 @@ Orders: owner decision 11:30 (the card rule); C's should 11:41 (the lengths name
 ## Proof
 
 - Full backend tests: on GitHub's CI, since the GPU was busy. First run 49633037017 failed one test, `TaskC3DetectionSettingsTest.noSourceWritesItsOwnDefaultForTheseSettings`: it counts the settings `DetectionSettings` names, and this step removes one. **Stated change:** the count goes from 40 to 39. That test class passes locally (2, 0 failures). CI again on `ba9bb34e`: 49644133635 **success**.
-- The replay only shows where the rule acts; the proof is the design chat's marks on a run of this branch.
 - Rules replay against the second leak's fix `d78565aa` (this branch now sits on it), find step and outside: 5512 readings, 0 errors, **13 changes in each, all cover → a person**: 4 rewards look-alikes (must-not values), 7 numbers that are no key value (among them the "Old card" wrong cover on 617374118052-07), 2 true cards. H1 (true values freed) 0, H2 (new covers not true) 0. The map's expected line: the rewards look-alikes are no longer covered and go to a person, the 2 true cards go to a person, and nothing else changes. The replay only shows where the rule acts; the proof is the design chat's marks (by eye) on a run of this branch.
 
 No other product's name or behaviour in code.
