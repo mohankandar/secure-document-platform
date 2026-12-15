@@ -135,6 +135,14 @@ public class LocalRuleBasedDetectionAdapter implements SensitiveDataDetectionPor
         ownLabelRule.withCardStrayDot(on);
     }
 
+    /** Check 1: a licence written with a dash after its leading letters ({@code securedoc.detection.licence-letter-dash.enabled}, default off). */
+    @org.springframework.beans.factory.annotation.Autowired
+    public void licenceLetterDash(
+            @org.springframework.beans.factory.annotation.Value(com.securedoc.platform.application.settings.DetectionSettings.LICENCE_LETTER_DASH_VALUE)
+            boolean on) {
+        ownLabelRule.withLicenceLetterDash(on);
+    }
+
     /** Check 1, work10c leak: a licence in no known state format goes to a person ({@code securedoc.detection.licence-any-format.enabled}, default off). */
     @org.springframework.beans.factory.annotation.Autowired
     public void licenceAnyFormat(

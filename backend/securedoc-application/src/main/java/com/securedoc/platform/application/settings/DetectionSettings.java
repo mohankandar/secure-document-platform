@@ -125,6 +125,11 @@ public final class DetectionSettings {
     public static final String CARD_STRAY_DOT_DEFAULT = "false";
     public static final String CARD_STRAY_DOT_VALUE = "${" + CARD_STRAY_DOT + ":" + CARD_STRAY_DOT_DEFAULT + "}";
 
+    /** Check 1 (design chat's 203446 review): a licence written with a dash after its leading letters, under a licence label. */
+    public static final String LICENCE_LETTER_DASH = "securedoc.detection.licence-letter-dash.enabled";
+    public static final String LICENCE_LETTER_DASH_DEFAULT = "false";
+    public static final String LICENCE_LETTER_DASH_VALUE = "${" + LICENCE_LETTER_DASH + ":" + LICENCE_LETTER_DASH_DEFAULT + "}";
+
     /** Task 0313 (b): a date's role decides its kind. */
     public static final String DATE_ROLE = "securedoc.detection.date-role.enabled";
     public static final String DATE_ROLE_DEFAULT = "false";

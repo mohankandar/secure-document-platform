@@ -98,6 +98,8 @@ final class OwnLabelRuleReader {
     private static final Pattern LICENCE = Pattern.compile(
             "(?<![A-Za-z0-9*-])([A-Z]{0,3}\\d[A-Z0-9\\-]{3,18}[A-Z0-9]|[A-Z][A-Z*]{4}[A-Z][A-Z*]\\d{3}[A-Z0-9]{2}"
                     + "|WDL[A-Z0-9]{9})(?![A-Za-z0-9*-])");
+    private static final Pattern LETTER_DASH_LICENCE = Pattern.compile(
+            "(?<![A-Za-z0-9*-])([A-Z]{1,3}-\\d[0-9-]{3,18}\\d)(?![A-Za-z0-9*-])");
     /**
      * Task 0279 (v6e-20 leak, 7 Dec): a licence number printed in digit groups with single spaces ("123 456 789",
      * "D12 345 678"), the groups 2-4 digits; never part of a longer run of groups.
@@ -424,6 +426,14 @@ final class OwnLabelRuleReader {
     /** Check 1, work10c leak (design chat 15 Dec 04:27): see {@link #licences}. */
     OwnLabelRuleReader withLicenceAnyFormat(boolean on) {
         licenceAnyFormat = on;
+        return this;
+    }
+
+    /** See {@link #licences}. */
+    private boolean licenceLetterDash;
+
+    OwnLabelRuleReader withLicenceLetterDash(boolean on) {
+        licenceLetterDash = on;
         return this;
     }
 
@@ -808,6 +818,20 @@ final class OwnLabelRuleReader {
                 continue;
             }
             decide(p, EntityType.DRIVERS_LICENSE_NUMBER, m.start(1), m.end(1), ValueShape.VALID, false, DETECTOR_NAME);
+        }
+        if (licenceLetterDash) {
+            // A licence written with a dash after its letters ("A-123-456-789-012") is never a LICENCE match: the dash
+            // stands where the first digit must. With that dash read away it takes the same checks as any licence. The
+            // shape is common in file, invoice and ticket numbers ("AB-123456"), so only a licence label may cover it,
+            // which decide() already demands.
+            Matcher dashed = LETTER_DASH_LICENCE.matcher(p.text());
+            while (dashed.find()) {
+                String value = dashed.group(1);
+                int dash = value.indexOf('-');
+                if (!OptInPatternDetector.plausibleLicense(value.substring(0, dash) + value.substring(dash + 1))) continue;
+                decide(p, EntityType.DRIVERS_LICENSE_NUMBER, dashed.start(1), dashed.end(1), ValueShape.VALID, false,
+                        DETECTOR_NAME);
+            }
         }
         if (!spacedLicence) return;
         Matcher spaced = SPACED_LICENCE.matcher(p.text());
