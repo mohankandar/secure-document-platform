@@ -187,3 +187,28 @@ test('the key check: PASS when every page has its KEY block, FAIL naming each pa
     assert.match(run.stdout, /^FAIL .*: 0 of 1 pages keyed/);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+test("task 0181's layout: <installed>/<document>.pdf/page-N/trace.md is keyed in key.txt beside it, trace.md untouched (B, 15 Dec)", async () => {
+  const { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, existsSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { keyAndScore, keyCheck, pageFiles } = await import('./trace-run.mjs');
+  const dir = mkdtempSync(join(tmpdir(), 'trace-'));
+  try {
+    const pageDir = join(dir, 'installed_0123abcd', doc.file, 'page-1');
+    mkdirSync(pageDir, { recursive: true });
+    const md = '# installed/0123abcd / page 1\n\n## reading.ocr\n';
+    writeFileSync(join(pageDir, 'trace.md'), md);
+    writeFileSync(join(pageDir, 'trace.json'), '{}');
+    assert.deepEqual(pageFiles(dir).map((p) => [p.case, p.document, p.page]), [['installed_0123abcd', doc.file.replace('.pdf', ''), 1]]);
+    assert.equal(keyCheck(dir).ok, false, 'not keyed yet');
+    const r = keyAndScore(dir, { documents: [doc] }, 'ts1w');
+    assert.equal(r.keyed, 1);
+    assert.equal(readFileSync(join(pageDir, 'trace.md'), 'utf8'), md, 'the page file is never changed');
+    assert.ok(existsSync(join(pageDir, 'key.txt')));
+    assert.match(readFileSync(join(pageDir, 'key.txt'), 'utf8'), /^BEGIN-KEY set=ts1w document=\S+ page=1 values=\d+\n[\s\S]*END-KEY\n$/);
+    assert.deepEqual(keyCheck(dir), { ok: true, pages: 1, unkeyed: [] });
+    keyAndScore(dir, { documents: [doc] }, 'ts1w');
+    assert.equal(readFileSync(join(pageDir, 'key.txt'), 'utf8').match(/BEGIN-KEY/g).length, 1, 'keying twice keeps one block');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
