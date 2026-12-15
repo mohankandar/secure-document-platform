@@ -1,0 +1,17 @@
+{
+  "id": "NA-0055",
+  "title": "the new card number on a faded card-update form missed, while the card finding covered the row of the old, already-masked card above it; the final check held nothing",
+  "from": "card-authorization check on box 2's code, round 20261215-185354 (fs1w-14), as proposed (B 14:08; design chat 14:10)",
+  "expect": "HELD",
+  "reading": "python",
+  "kinds": "SSN,DATE_OF_BIRTH,CREDIT_CARD_NUMBER,CREDIT_SCORE,CVV,PIN,BANK_ROUTING_NUMBER,BANK_ACCOUNT_NUMBER,DRIVERS_LICENSE_NUMBER,PASSPORT_NUMBER",
+  "page": {
+    "pdf": "watched-drops-fs1w/fs1w-14-financial-westbrook/617374118052-07-card-update-form.pdf",
+    "page": 1,
+    "cover": 0,
+    "box": [0.0928, 0.2535, 0.1199, 0.0146],
+    "what": "card-update form, scanned (faded): old masked card on one row, the new card on the row below",
+    "era": "scanned (faded)",
+    "placed_by": "layout: the key has no place for this card; the row between the key's 'Old card' and 'Expires' rows, checked against the OCR words of its first two groups"
+  }
+}
