@@ -388,6 +388,8 @@ public class AssistantConfig {
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.FINAL_COVER_SPENDS_VALUE) boolean finalCoverSpends,
             @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.settings.DetectionSettings.DATE_STRAY_MARK_VALUE) boolean dateStrayMark,
+            @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.CHECKSUM_RUN_VALUE) boolean checksumRun,
             org.springframework.beans.factory.ObjectProvider<CaseFieldConfig.Parts> caseFieldParts,
             @org.springframework.beans.factory.annotation.Value(
@@ -469,6 +471,7 @@ public class AssistantConfig {
                 .withIdPagesToPerson(idPagesToPerson)
                 .withWashingtonLicence(washingtonLicence)
                 .withTwoDigitBirthYear(twoDigitBirthYear)
+                .withDateStrayMark(dateStrayMark)
                 .withMaskedCardOwnText(maskedCardOwnText)
                 .withCardDigitsAgree(cardDigitsAgree)
                 .withCardContextProposals(cardContextProposals)
