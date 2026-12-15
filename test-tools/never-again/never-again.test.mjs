@@ -124,3 +124,13 @@ test('the 0387 fs1w bar leak (design chat 14 Dec 02:00) is a case: NA-0049, a pa
   assert.match(c.kinds, /PASSPORT_NUMBER/);
   assert.match(c.from, /20261214-041043/);
 });
+
+test('the work10c licence leak (design chat 15 Dec 04:27) is a case: NA-0053, a handwritten licence read off its format', () => {
+  const c = loadCases(join(here, 'cases')).find((x) => x.id === 'NA-0053');
+  assert.ok(c);
+  assert.equal(c.expect, 'HELD');
+  assert.equal(c.reading, 'python');
+  assert.equal(c.page.pdf, 'watched-drops-ts1w/ts1w-29-timeshare-rasmussen/731246402094-10-handwritten-profile.pdf');
+  assert.match(c.kinds, /DRIVERS_LICENSE_NUMBER/);
+  assert.match(c.from, /20261215-082918/);
+});
