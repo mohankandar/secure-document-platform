@@ -50,3 +50,16 @@ test('the burn over the value keeps it wrongly covered; no ink keeps it too (fai
   assert.equal(asked, 0);
   assert.equal(p.files[0].v6.mustNot[0].state, 'wrongly covered');
 });
+
+test('values to cover whose ink is mostly not hidden are listed (owner 20:58, the Dutch zone)', async () => {
+  const { inkLeftVisible } = await import('./turned-covers.mjs');
+  const run = mkdtempSync(join(tmpdir(), 'ink-'));
+  for (const side of ['original/c1', 'as-proposed/cycle-1/c1']) { mkdirSync(join(run, 'read', side, 'id.pdf'), { recursive: true }); writeFileSync(join(run, 'read', side, 'id.pdf', 'page-1.png'), ''); }
+  const key = { documents: [{ file: 'id.pdf', expected: [['National ID number', 'x', 1], ['National ID number (MRZ line)', 'y', 1], ['no place', 'z', 1]],
+    places: [{ list: 'expected', i: 0, value_box: [0.3, 0.1, 0.1, 0.01] }, { list: 'expected', i: 1, value_box: [0.2, 0.67, 0.16, 0.02] }] }] };
+  const proposed = { files: [{ file: 'id.pdf', v6: { values: [] } }] };
+  const list = inkLeftVisible(proposed, key, run, () => [{ ink: 1494, before: 54, after: 1494 }, { ink: 2910, before: 81, after: 81 }]);
+  assert.deepEqual(list.map((x) => x.label), ['National ID number (MRZ line)']);
+  assert.equal(list[0].hidden, 0);
+  assert.deepEqual(inkLeftVisible({ files: [] }, key, run, () => { throw new Error('not asked'); }), []);
+});

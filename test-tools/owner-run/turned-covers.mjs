@@ -75,3 +75,57 @@ export function rejudgeTurnedCovers(proposed, runDir, traceDir, measure = inkHid
   }
   return changes;
 }
+
+/** The page picture of a file on one side ('original' or 'as-proposed'), or null. */
+export function pictureOf(runDir, side, file, page) {
+  const base = join(runDir, 'read', side);
+  if (!existsSync(base)) return null;
+  const find = (dir, depth) => {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      if (!e.isDirectory()) continue;
+      const p = join(dir, e.name);
+      if (e.name === file) { const png = join(p, `page-${page}.png`); return existsSync(png) ? png : null; }
+      if (depth > 0) { const r = find(p, depth - 1); if (r) return r; }
+    }
+    return null;
+  };
+  return find(base, 3);
+}
+
+export const INK_VISIBLE_SHARE = 0.5;
+
+/**
+ * Owner's test 14 Dec 20:58 (the Dutch ID card's back zone): the scorer counts a value covered when no reader reads it
+ * exactly on the delivered page, and a striped zone no reader reads was delivered whole. This lists, apart from the
+ * scorer's numbers, every value to cover with a key place whose ink is mostly not hidden on the delivered page (less
+ * than INK_VISIBLE_SHARE of it under solid black, beyond what the original already had). A list to look at, never a
+ * count inside the leaks: a key place is the generator's clean page and can sit a little off on a scan.
+ * @returns [{ file, page, label, ink, hidden, share }]
+ */
+export function inkLeftVisible(proposed, key, runDir, measure = inkHidden) {
+  const out = [];
+  const delivered = new Set((proposed?.files ?? []).filter((f) => f.v6).map((f) => f.file));
+  for (const d of key?.documents ?? []) {
+    if (!delivered.has(d.file)) continue;
+    const byPage = new Map();
+    d.expected.forEach(([label, , page], i) => {
+      const box = (d.places ?? []).find((p) => p.list === 'expected' && p.i === i)?.value_box;
+      if (!box) return;
+      if (!byPage.has(page)) byPage.set(page, []);
+      byPage.get(page).push({ label, box });
+    });
+    for (const [page, values] of byPage) {
+      const original = pictureOf(runDir, 'original', d.file, page);
+      const copy = pictureOf(runDir, 'as-proposed', d.file, page);
+      if (!original || !copy) continue;
+      const inks = measure(original, copy, values.map((v) => v.box));
+      values.forEach((v, k) => {
+        const x = inks[k];
+        if (!x || !(x.ink > 0)) return;
+        const share = (x.after - x.before) / x.ink;
+        if (share < INK_VISIBLE_SHARE) out.push({ file: d.file, page, label: v.label, ink: x.ink, hidden: x.after - x.before, share });
+      });
+    }
+  }
+  return out;
+}

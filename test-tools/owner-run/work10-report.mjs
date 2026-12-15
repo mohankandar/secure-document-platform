@@ -10,7 +10,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { rejudgeTurnedCovers } from './turned-covers.mjs';
+import { inkLeftVisible, rejudgeTurnedCovers } from './turned-covers.mjs';
 import { coversOf, doubtfulLeftVisible, idFilesOf, markTrueReview, stepsAt, workTen, workTenBlock } from './work10.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -29,6 +29,9 @@ if (!expected) { console.error('STOPPED: no ts1w answer key'); process.exit(1); 
 // Design chat 14 Dec 20:43: a must-not under a turned cover (T37) is judged by the ink its burn hides, not the upright box.
 const turnedJudged = rejudgeTurnedCovers(proposed, run, proposed?.traceDir ?? before?.traceDir ?? null);
 const w = workTen(before, proposed, idFilesOf(expected));
+// Owner 14 Dec 20:58: values to cover whose ink is mostly not hidden on the delivered page, whatever the readers read (apart).
+const inkVisible = inkLeftVisible(proposed, expected, run);
+const idFilesAll = idFilesOf(expected);
 // Design chat 18:59: doubtful values left visible, from the truth marks (T27); beside leaks, never inside them.
 const marks = read(resolve(here, '..', '..', '..', 'queue', 'docs', 'readability-truth-marks.json'))
   ?? read('C:\\dev\\lexavault\\queue\\docs\\readability-truth-marks.json');
@@ -74,6 +77,10 @@ const lines = [
   `## Non-ID wrong covers as proposed (${w.wrong.length})`, '',
   row(['File', 'Page', 'What', 'Finding there (scorer)', 'Cover step (trace)', 'Trace']), row(['---', '---', '---', '---', '---', '---']),
   ...w.wrong.map((x) => row([x.file, x.page, x.kind, findingOf(x), coverSteps(x), traceOf(x.file, x.page)])), '',
+  `## Values to cover whose ink is not hidden on the delivered page (${inkVisible.length}; non-ID ${inkVisible.filter((x) => !idFilesAll.has(x.file)).length}), apart`, '',
+  'The scorer counts a value covered when no reader reads it exactly; this list measures the ink at the key place instead (less than half hidden by a solid black area). A list to look at, never inside the leaks: a key place can sit a little off on a scan (owner 14 Dec 20:58, the Dutch ID back zone).', '',
+  row(['File', 'Page', 'Value', 'ID page', 'Ink pixels / hidden']), row(['---', '---', '---', '---', '---']),
+  ...inkVisible.map((x) => row([x.file, x.page, x.label, idFilesAll.has(x.file) ? 'yes' : 'no', `${x.ink} / ${x.hidden}`])), '',
   `## Must-not values under a turned cover, judged by ink (${turnedJudged.length} changed)`, '',
   'The scorer measures a cover by its upright box; a turned cover (T37) burns only a band along the slope. A must-not value the scorer called wrongly covered is judged again by the ink the burn hides on the delivered page (CoverShare, as score-folder does): kept only when the ink says kept (design chat 14 Dec 20:43).', '',
   row(['File', 'Page', 'What', 'Scorer (upright box)', 'By ink', 'Ink pixels / hidden on copy']), row(['---', '---', '---', '---', '---', '---']),
