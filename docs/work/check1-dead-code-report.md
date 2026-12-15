@@ -25,7 +25,7 @@ No behaviour changes. Code that nothing in `src/main` reaches is deleted, not mo
 - **`LockedItemDetectorTest` → `CvvAndPinLabelsTest`** (infrastructure), through the live reader (`LocalRuleBasedDetectionAdapter.detect`). Every case was first read on the live reader (a throwaway probe, deleted after):
   - The same on the live reader: all 8 CVV cases, all 5 PIN cases and 15 of the 16 look-alikes.
   - **Different, stated:**
-    - "Alarm security code 4821": the live reader covers it as a CVV, where the dead finder left it alone. That is an over-cover, not a leak. It is left out of the moved test; it goes to the design chat with the finding below.
+    - "Alarm security code 4821": the live reader covers it as a CVV, where the dead finder left it alone. That is an over-cover, not a leak. It is pinned as today's outcome in `CvvAndPinLabelsTest.anAlarmSecurityCodeIsCoveredAsACardCodeAKnownOverCover` (C's should), so a later change to it shows as a test change.
     - "Card number  Exp  CVV" over a card row, text only: the live reader takes two card groups as the CVV. On a page with word places and the columns aligned, which is the real shape, it covers the CVV. The moved test uses that layout.
 - **`LockedCardDetectionTest.issuerPrefixes`** now tests the live `OwnLabelRule.issuerPrefix`. The same 7 cases pass.
   - The `ocrDigits` assertion goes. The live reader's look-alike reading is tested by `r2TheCardAsOcrReadsIt` ("l" and "O"); a "|" case is added there.

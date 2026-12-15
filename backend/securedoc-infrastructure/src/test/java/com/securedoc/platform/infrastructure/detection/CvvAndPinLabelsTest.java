@@ -65,6 +65,13 @@ class CvvAndPinLabelsTest {
         }
     }
 
+    @Test
+    void anAlarmSecurityCodeIsCoveredAsACardCodeAKnownOverCover() {
+        // Today's outcome, pinned so a change to it shows as a test change: "security code" is a card code's label, and
+        // nothing on the line says the code is not a card's. Covering it hides a harmless number; it leaks nothing.
+        assertEquals("CVV=4821", found("Alarm security code 4821"));
+    }
+
     private static String found(String text) {
         return found(text, List.of());
     }
