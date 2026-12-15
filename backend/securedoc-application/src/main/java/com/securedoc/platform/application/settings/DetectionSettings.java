@@ -125,7 +125,7 @@ public final class DetectionSettings {
     public static final String CARD_STRAY_DOT_DEFAULT = "false";
     public static final String CARD_STRAY_DOT_VALUE = "${" + CARD_STRAY_DOT + ":" + CARD_STRAY_DOT_DEFAULT + "}";
 
-    /** Check 1 (design chat's review of run 203446): a stray ":" or "." OCR glued after a birth date's month word. */
+    /** A stray ":" or "." OCR glued after a birth date's month word. */
     public static final String DATE_STRAY_MARK = "securedoc.detection.date-stray-mark.enabled";
     public static final String DATE_STRAY_MARK_DEFAULT = "false";
     public static final String DATE_STRAY_MARK_VALUE = "${" + DATE_STRAY_MARK + ":" + DATE_STRAY_MARK_DEFAULT + "}";

@@ -288,7 +288,7 @@ class SensitiveCandidatePlausibilityPolicyTest {
         return policy.evaluate(type, value, context, true, validation);
     }
 
-    // --- date-stray-mark (design chat's review of run 203446, #146) -----------------------------------------------------
+    // --- date-stray-mark -----------------------------------------------------
 
     @org.junit.jupiter.api.AfterEach
     void strayMarkOff() {
