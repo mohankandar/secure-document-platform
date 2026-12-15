@@ -312,6 +312,9 @@ class VisionModelAdapterTest {
         assertTrue(adapter().withOtherNames(true).read(IMAGE, 1).incomplete(), "9 digits: still read in part");
         answer = "{\"items\": [{\"type\": \"AMOUNT\", \"box\": [100, 300, 200, 320], \"text\": \"$123,456.78\"}]}";
         assertTrue(!adapter().withOtherNames(true).read(IMAGE, 1).incomplete(), "8 digits: skipped");
+        // C's look 20:34: box only, no characters: nothing shows what it holds, so still read in part.
+        answer = "{\"items\": [{\"type\": \"REWARDS_MEMBER_NO\", \"box\": [100, 340, 300, 360]}]}";
+        assertTrue(adapter().withOtherNames(true).read(IMAGE, 1).incomplete(), "no text: still read in part");
 
         answer = "{\"items\": [{\"type\": \"TAX_ID\", \"box\": [380, 160, 560, 180]}]}";
         assertTrue(adapter().withOtherNames(true).read(IMAGE, 1).incomplete(), "any other unknown type: still read in part");

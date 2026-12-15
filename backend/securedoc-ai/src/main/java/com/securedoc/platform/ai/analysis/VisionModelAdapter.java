@@ -702,11 +702,12 @@ public final class VisionModelAdapter implements VisionModelPort {
      * T41 (C's look 20:14): an item of {@link #OTHER_NOT_SENSITIVE_TYPES} is skipped only when its characters hold at
      * most {@link #MAX_NOT_SENSITIVE_DIGITS} digits. A card or account number the model names AMOUNT or
      * REWARDS_MEMBER_NO keeps today's path (the page is read in part, to a person). Fewer than 9 digits also means no
-     * 13-19 digit run, Luhn-valid or not.
+     * 13-19 digit run, Luhn-valid or not. An item with no characters (box only) is not skipped either (C's look 20:34):
+     * nothing shows what it holds, so it keeps today's path.
      */
     static boolean fewDigits(JsonNode node) {
-        return node.path("text").asString("").chars().filter(c -> c >= '0' && c <= '9').count()
-                <= MAX_NOT_SENSITIVE_DIGITS;
+        String text = node.path("text").asString("");
+        return !text.isBlank() && text.chars().filter(c -> c >= '0' && c <= '9').count() <= MAX_NOT_SENSITIVE_DIGITS;
     }
 
     /** Task 0164: four numbers of which one lies outside 0..{@link #SCALE}. */

@@ -45,4 +45,10 @@ C asked for one change: skipping AMOUNT and REWARDS_MEMBER_NO removed an "incomp
 - **My own test value was wrong on the first run:** I first wrote "$1,234,567.89" as the 8-digit case. It has 9 digits, so the code rightly kept the page incomplete and the test failed. I changed the value, not the code.
 - `mvn -o -q -Pdev-build -pl securedoc-api -am test "-Dtest=VisionModelAdapterTest,AiAnswerSchemaTest,OperationsLogLinesTest,TaskC3DetectionSettingsTest,Task0316*" -Dsurefire.failIfNoSpecifiedTests=false`: exit 0, 0 failures.
 
+## After C's look (20:34), the "should" (design chat 20:43: a follow-up commit, not in a16)
+
+- An AMOUNT or REWARDS_MEMBER_NO item with **no** characters (box only) used to count 0 digits and be skipped. It now keeps today's path (the page is read in part), because nothing shows what it holds.
+- Test added: REWARDS_MEMBER_NO with a box and no `text` stays incomplete.
+- `mvn -o -q -Pdev-build -pl securedoc-api -am test "-Dtest=VisionModelAdapterTest,AiAnswerSchemaTest,OperationsLogLinesTest,TaskC3DetectionSettingsTest,Task0316*" -Dsurefire.failIfNoSpecifiedTests=false`: exit 0, 78 tests, 0 failures.
+
 No other product's name or behaviour in code.
