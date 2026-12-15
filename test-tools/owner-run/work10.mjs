@@ -79,10 +79,63 @@ export function workTen(before, proposed, idFiles) {
   };
 }
 
+/**
+ * Design chat 14 Dec 18:59: "doubtful values left visible", reported beside leaks and never inside them. A value to cover
+ * that the truth marks (T27, queue/docs/readability-truth-marks.json) call "doubtful", that no reader read exactly on the
+ * delivered page (scored "covered"), and that no delivered cover lies over: a person could still partly read it. Found on
+ * ts1w-50's WY p1 card (a13 delivered it visible; every reader got 3 of 15 digits wrong).
+ * The k-th key value on a page is the k-th scored value of that file and page (the scorer keeps the key's order); a page
+ * whose counts differ is listed as not matched, never guessed. Left visible: covers lie over less than half of the key's
+ * place (VISIBLE_SHARE). A value without a key place can't be judged and is listed apart.
+ */
+export const VISIBLE_SHARE = 0.5;
+export function doubtfulLeftVisible(proposed, key, marks, idFiles) {
+  const doubtful = new Map();
+  for (const m of marks?.values ?? []) if (m.list === 'expected' && m.readable === 'doubtful') doubtful.set(m.id, m);
+  const findings = (proposed?.drops ?? []).flatMap((d) => d.findings?.list ?? []);
+  const scored = new Map();
+  for (const f of proposed?.files ?? []) for (const v of f.v6?.values ?? []) {
+    const k = `${f.file}#${v.page}`;
+    if (!scored.has(k)) scored.set(k, []);
+    scored.get(k).push(v);
+  }
+  const visible = [];
+  const noPlace = [];
+  const notMatched = new Set();
+  for (const d of key?.documents ?? []) {
+    const stem = d.file.replace(/^(\d+-\d+).*$/, '$1');
+    const place = (i) => (d.places ?? []).find((p) => p.list === 'expected' && p.i === i)?.value_box ?? null;
+    d.expected.forEach(([label, , page], i) => {
+      if (!doubtful.has(`E-${stem}-${i}`)) return;
+      const onPage = d.expected.map((e, j) => [e, j]).filter(([e]) => e[2] === page);
+      const list = scored.get(`${d.file}#${page}`);
+      if (!list) return; // the file was not scored (not in this run's set)
+      if (list.length !== onPage.length) { notMatched.add(`${d.file}#${page}`); return; }
+      const v = list[onPage.findIndex(([, j]) => j === i)];
+      if (v.state !== 'covered') return; // missed is a leak already; other states are counted elsewhere
+      const box = place(i);
+      const item = { file: d.file, page, kind: v.kind, label, id: idFiles?.has(d.file) ?? false };
+      if (!box) { noPlace.push(item); return; }
+      // The key gives a value printed twice the first place for both: one place, counted once.
+      const same = visible.some((x) => x.file === d.file && x.page === page && x.kind === v.kind && String(x.box) === String(box));
+      if (!same && !coveredShare(findings, { file: d.file, page, box }, VISIBLE_SHARE)) visible.push({ ...item, box });
+    });
+  }
+  return { visible, noPlace, notMatched: [...notMatched].sort() };
+}
+/** A REDACTED finding of the file and page lies over at least `share` of the box. */
+function coveredShare(findings, { file, page, box }, share) {
+  const area = box[2] * box[3];
+  return findings.some((f) => f.file === file && f.page === page && f.status === 'REDACTED' && f.box
+    && Math.max(0, Math.min(f.box[0] + f.box[2], box[0] + box[2]) - Math.max(f.box[0], box[0]))
+      * Math.max(0, Math.min(f.box[1] + f.box[3], box[1] + box[3]) - Math.max(f.box[1], box[1])) >= share * area);
+}
+
 /** The four numbers as the result block's lines. */
 export function workTenBlock(w, markdown = false) {
   const rows = [
     ['Non-ID leaks as proposed', w.nonIdLeaks],
+    ...(w.doubtfulVisible != null ? [['Non-ID doubtful values left visible (apart, never inside 0)', w.doubtfulVisible]] : []),
     ['Non-ID wrong covers as proposed', w.nonIdWrong],
     ['Contracts in system review for a non-ID reason', w.nonIdReviewContracts],
     ['ID pages to review (not counted)', w.idPagesToReview],

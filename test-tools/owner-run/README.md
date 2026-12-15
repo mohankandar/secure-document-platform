@@ -79,6 +79,8 @@ The second working 10 (`ts1w-work10b`, design chat 14 Dec, NOW B5) is held back:
 - **The "ID and payment verification" page** (design chat 14 Dec 09:38) is an ordinary page with an ID picture on it. Items inside the picture's area go on the ID line. Everything else on it (the card number, signatures, typed fields) is counted. When the key can't place a value in or out of the picture, the value is counted (fail toward counting). Today the key gives each value's box but not the picture's, so every value on these pages is counted until the key gains the picture's box.
 - `node test-tools/owner-run/work10-report.mjs <run folder>` prints the four numbers. It writes `queue/docs/work10/<round>.md`, which lists every non-ID leak, wrong cover and Review item with its file, page, kind, reason and trace link. It stops when a card is missing.
 
+- **Doubtful values left visible (design chat 14 Dec 18:59), apart from the four numbers and never inside 0 leaks:** a value to cover that the truth marks (`queue/docs/readability-truth-marks.json`, T27) call doubtful, that no reader reads exactly on the delivered page (so the scorer counts it covered), and that has no delivered cover over at least half of its key place. A person could still partly read it. The first was ts1w-50's Wyoming card (NA-0051). A value printed twice that the key gives one place is counted once. A doubtful value without a key place is listed as not judged; a page whose key and scored values don't match up is listed, never guessed (`doubtfulLeftVisible` in `work10.mjs`).
+
 ## The field-check set v7 (task 0156)
 
 ```

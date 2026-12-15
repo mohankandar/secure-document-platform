@@ -10,7 +10,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { coversOf, idFilesOf, stepsAt, workTen, workTenBlock } from './work10.mjs';
+import { coversOf, doubtfulLeftVisible, idFilesOf, stepsAt, workTen, workTenBlock } from './work10.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
@@ -26,6 +26,11 @@ const expected = read(resolve(here, '..', '..', '..', 'queue', 'test-sets', 'wat
   ?? read('C:\\dev\\lexavault\\queue\\test-sets\\watched-drops-ts1w-expected.json');
 if (!expected) { console.error('STOPPED: no ts1w answer key'); process.exit(1); }
 const w = workTen(before, proposed, idFilesOf(expected));
+// Design chat 18:59: doubtful values left visible, from the truth marks (T27); beside leaks, never inside them.
+const marks = read(resolve(here, '..', '..', '..', 'queue', 'docs', 'readability-truth-marks.json'))
+  ?? read('C:\\dev\\lexavault\\queue\\docs\\readability-truth-marks.json');
+const dv = marks ? doubtfulLeftVisible(proposed, expected, marks, idFilesOf(expected)) : null;
+if (dv) w.doubtfulVisible = dv.visible.filter((x) => !x.id).length;
 
 // The page's trace, when the run was traced: <traceDir>\installed_*\<file>\page-<n>\trace.md.
 const traceDir = proposed.traceDir ?? before.traceDir ?? null;
@@ -55,6 +60,12 @@ const lines = [
   `## Non-ID leaks as proposed (${w.leaks.length})`, '',
   row(['File', 'Page', 'Kind', 'Trace']), row(['---', '---', '---', '---']),
   ...w.leaks.map((x) => row([x.file, x.page, x.kind, traceOf(x.file, x.page)])), '',
+  ...(dv ? [`## Doubtful values left visible (truth marks "doubtful"; no reader reads them exactly; no cover over their place) (${dv.visible.length}, non-ID ${w.doubtfulVisible})`, '',
+    'Reported apart, never inside the 0 leaks (design chat 14 Dec 18:59).', '',
+    row(['File', 'Page', 'Kind', 'ID page', 'Trace']), row(['---', '---', '---', '---', '---']),
+    ...dv.visible.map((x) => row([x.file, x.page, x.kind, x.id ? 'yes (not counted)' : 'no', traceOf(x.file, x.page)])), '',
+    `Doubtful values without a key place (not judged): ${dv.noPlace.length ? dv.noPlace.map((x) => `${x.file} p${x.page} ${x.kind}`).join('; ') : 'none'}. Pages whose key and scored values don't match up: ${dv.notMatched.length ? dv.notMatched.join('; ') : 'none'}.`, '']
+    : ['Doubtful values left visible: not judged (no truth marks file).', '']),
   `## Non-ID wrong covers as proposed (${w.wrong.length})`, '',
   row(['File', 'Page', 'What', 'Finding there (scorer)', 'Cover step (trace)', 'Trace']), row(['---', '---', '---', '---', '---', '---']),
   ...w.wrong.map((x) => row([x.file, x.page, x.kind, findingOf(x), coverSteps(x), traceOf(x.file, x.page)])), '',

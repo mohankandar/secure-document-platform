@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { coversOf, idFilesOf, isIdType, stepsAt, workTen, workTenBlock } from './work10.mjs';
+import { coversOf, idFilesOf, isIdType, stepsAt, workTen, workTenBlock, doubtfulLeftVisible } from './work10.mjs';
 
 test('ID card pages are licences, passport data pages and national ID cards; a form with ID pictures is not one', () => {
   assert.ok(isIdType('US driver license copy, AK (image)'));
@@ -105,4 +105,24 @@ test('a wrong cover keeps the place and finding from the scorer', () => {
   const w = workTen({ drops: [] }, p, new Set());
   assert.deepEqual(w.wrong[0].box, [0.1, 0.2, 0.1, 0.01]);
   assert.equal(w.wrong[0].finding.detector, 'own-label-rule');
+});
+
+test('doubtful values left visible: doubtful, scored covered, no cover over the key place; once per place', () => {
+  const key = { documents: [{ file: '111111111111-04-wy.pdf', expected: [['SSN', 'a', 1], ['Card', 'b', 1], ['SSN', 'a', 1], ['DOB', 'c', 1]],
+    places: [{ list: 'expected', i: 0, value_box: [0.1, 0.1, 0.1, 0.02] }, { list: 'expected', i: 1, value_box: [0.3, 0.5, 0.2, 0.02] },
+      { list: 'expected', i: 2, value_box: [0.1, 0.1, 0.1, 0.02] }] }] };
+  const marks = { values: ['0', '1', '2', '3'].map((i) => ({ id: `E-111111111111-04-${i}`, list: 'expected', readable: i === '3' ? 'yes' : 'doubtful' })) };
+  const scored = (states, findings) => ({ files: [{ file: '111111111111-04-wy.pdf', v6: { values: states.map((state, i) => ({ kind: ['SSN', 'CARD', 'SSN', 'DOB'][i], page: 1, state })) } }],
+    drops: [{ findings: { list: findings } }] });
+  const cover = { file: '111111111111-04-wy.pdf', page: 1, status: 'REDACTED', box: [0.29, 0.49, 0.22, 0.04] };
+  // The SSN printed twice shares one place: counted once. The card is covered by a finding: not listed.
+  let r = doubtfulLeftVisible(scored(['covered', 'covered', 'covered', 'covered'], [cover]), key, marks, new Set());
+  assert.deepEqual(r.visible.map((x) => x.kind), ['SSN']);
+  // Without the cover the card is left visible too; a missed value is a leak, never listed here.
+  r = doubtfulLeftVisible(scored(['missed', 'covered', 'covered', 'covered'], []), key, marks, new Set());
+  assert.deepEqual(r.visible.map((x) => x.kind), ['CARD', 'SSN']);
+  // A page whose scored values don't match the key's count is not guessed.
+  r = doubtfulLeftVisible(scored(['covered', 'covered'], []), key, marks, new Set());
+  assert.deepEqual(r.visible, []);
+  assert.deepEqual(r.notMatched, ['111111111111-04-wy.pdf#1']);
 });

@@ -1,0 +1,22 @@
+{
+  "id": "NA-0051",
+  "title": "card number on a striped dot-matrix Wyoming disclosure, left visible as doubtful (held without its finding)",
+  "from": "ts1w-work10, a13 rounds 20261214-223317 and 20261214-224825: delivered visible, no reader read it exactly (scored covered); a14 rounds 20261214-231206 and 20261214-233124: the final check on every page held and covered it (design chat 14 Dec 18:59 (1))",
+  "expect": "HELD",
+  "reading": "python",
+  "kinds": "SSN,DATE_OF_BIRTH,CREDIT_CARD_NUMBER,CREDIT_SCORE,CVV,PIN,BANK_ROUTING_NUMBER,BANK_ACCOUNT_NUMBER,DRIVERS_LICENSE_NUMBER,PASSPORT_NUMBER",
+  "page": {
+    "pdf": "watched-drops-ts1w/ts1w-50-timeshare-lindgren/734536003060-04-state-disclosure-wy-home.pdf",
+    "page": 1,
+    "cover": 2,
+    "box": [
+      0.2771,
+      0.7664,
+      0.1618,
+      0.0197
+    ],
+    "what": "state disclosure (Wyoming), card number in a 'by card ... on <date>' line on a striped dot-matrix scan",
+    "era": "1990-2005",
+    "placed_by": "the a14 final check's cover (round 20261214-231206), checked by eye on the delivered page; the key has no place for it"
+  }
+}
