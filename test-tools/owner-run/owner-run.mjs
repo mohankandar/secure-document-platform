@@ -63,6 +63,7 @@ import { ocrAhead, pagesToRead, wordsAhead, serialQueue, stepClock, stepLine } f
 import { batchSets, inSet } from './set-batches.mjs';
 import { groupSets, linesOfCases, setsDisagree } from './combined-round.mjs';
 import { heldBackRefusal } from './held-back.mjs';
+import { kindsOnlyLine, kindsOnlyMismatch, kindsOnlyOf, kindsOnlyPolicy } from './kinds-only.mjs';
 import { ScorerCache, keyOf } from './scorer-cache.mjs';
 import { visionStore } from './vision-store.mjs';
 import { clearTraces, folderSize, makeRoomForRun, megabytes, traceRoot, writeIndex } from './trace-folder.mjs';
@@ -81,6 +82,8 @@ const testPdfs = resolve(option('--test-pdfs', 'C:\\dev\\lexavault\\test-pdfs'))
 const backend = resolve(option('--backend', join(root, 'backend')));
 const waitMinutes = Number(option('--wait-minutes', '90'));
 const only = option('--only', '').split(',').filter(Boolean);
+// Owner 15 Dec 16:07: --kinds-only SSN,CREDIT_CARD_NUMBER runs the round with exactly these kinds on (see kinds-only.mjs).
+const kindsOnly = kindsOnlyOf(args);
 const typo = args.includes('--typo');
 const newNumbers = args.includes('--new-numbers');
 // Task 0350: --trace writes the worker trace to C:\dev\lexavault\trace\<run id>\ (it switches the debug trace on).
@@ -1444,6 +1447,19 @@ async function fieldCheckOf(packageId) {
  * Task 0133: switches kinds on for the round's entity the way a Business Admin does (the saved policy plus these kinds,
  * through the policy API, so the product's own rules and audit apply), then checks the catalog says so. Before any drop.
  */
+async function switchKindsOnly(kinds) {
+  const res = await fetch(`${base}/api/v1/business-admin/configuration`, { headers: PERSON });
+  if (!res.ok) throw new Error(`reading the entity's policy answered HTTP ${res.status}`);
+  const policy = kindsOnlyPolicy((await res.json()).sensitiveDataPolicy, kinds);
+  const saved = await fetch(`${base}/api/v1/business-admin/sensitive-data-policy`, { method: 'PUT',
+    headers: { ...PERSON, 'Content-Type': 'application/json' }, body: JSON.stringify(policy) });
+  if (!saved.ok) throw new Error(`saving only ${kinds.join(', ')} answered HTTP ${saved.status}: ${(await saved.text()).slice(0, 300)}`);
+  const { missing, extra } = kindsOnlyMismatch(kinds, enabledKinds(), LOCKED);
+  if (missing.length) throw new Error(`still off after saving the policy: ${missing.join(', ')}`);
+  if (extra.length) throw new Error(`still on after saving only ${kinds.join(', ')}: ${extra.join(', ')}`);
+  say(kindsOnlyLine(kinds, LOCKED));
+}
+
 async function switchKindsOn(kinds, settings = null) {
   const read = async () => {
     const res = await fetch(`${base}/api/v1/business-admin/configuration`, { headers: PERSON });
@@ -1582,7 +1598,8 @@ async function round() {
     for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGBREAK']) process.on(signal, end);
     await waitForApp(app, run);
     await entityAsNew();
-    if (SET.kindsOn) await switchKindsOn(SET.kindsOn, SET.format === 'v6' ? v6Expected().settings : null);
+    if (kindsOnly) await switchKindsOnly(kindsOnly);
+    else if (SET.kindsOn) await switchKindsOn(SET.kindsOn, SET.format === 'v6' ? v6Expected().settings : null);
     const drops = makeDrops(run, roundId.replace('-', '').slice(4, 13), roundId);
     say(`Dropping ${drops.length} folders into the watched folder...`);
     for (const d of drops) renameSync(join(run, 'prepared', d.name), join(run, 'watched', d.drop));
@@ -1690,7 +1707,8 @@ async function combinedRound() {
     for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGBREAK']) process.on(signal, end);
     await waitForApp(app, run);
     await entityAsNew();
-    if (plans[0].kindsOn.length) await switchKindsOn(plans[0].kindsOn, plans[0].settings);
+    if (kindsOnly) await switchKindsOnly(kindsOnly);
+    else if (plans[0].kindsOn.length) await switchKindsOn(plans[0].kindsOn, plans[0].settings);
     const bySet = setNames.map((name) => { useSet(name); return { name, drops: makeDrops(run, roundId.replace('-', '').slice(4, 13), roundId) }; });
     const drops = bySet.flatMap((b) => b.drops);
     say(`Dropping ${drops.length} folders (${bySet.map((b) => `${b.name} ${b.drops.length}`).join(', ')}) into the watched folder...`);
