@@ -95,6 +95,14 @@
                     <artifactId>maven-surefire-plugin</artifactId>
                     <version>3.5.2</version>
                 </plugin>
+                <!-- Pin the clean plugin to the version Maven 3.9 uses (14 Dec 2026). The CI runner's own Maven (3.10.x)
+                     would fetch a newer default (3.5.0) from Central at every build-script run; Central's rate limit
+                     (HTTP 429) failed that job twice. The same version on every machine and in CI. -->
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-clean-plugin</artifactId>
+                    <version>3.2.0</version>
+                </plugin>
             </plugins>
         </pluginManagement>
         <plugins>

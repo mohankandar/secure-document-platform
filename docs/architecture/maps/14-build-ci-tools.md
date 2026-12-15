@@ -21,7 +21,7 @@ This area is the machinery around the product, not the product itself.
 1. `build-all.cmd:2` calls `Build-LexaVault-All.ps1` with the same arguments.
 2. Checks `java`, `mvn`, `node`, `npm` (`Build-LexaVault-All.ps1:57-60`).
 3. Adds `-Pdev-build` unless `-Production` (`:77-79`).
-4. `mvn clean install` in `backend/` (with or without `-DskipTests`) (`:83-98`).
+4. `mvn clean install` in `backend/` (with or without `-DskipTests`) (`:83-98`). The clean plugin is pinned to 3.2.0 in `backend/pom.xml` (14 Dec 2026): the runner's own Maven 3.10.x would otherwise fetch its newer default from Central, which failed this job twice on HTTP 429.
 5. Requires the error-code PDF `securedoc-infrastructure/target/LexaVault-error-codes.pdf` unless tests skipped (`:100-104`, Task 0082; made by `ErrorCodeGuidePdfTest`).
 6. App-jar classpath check: only an allow-list of platform-core jars may be in `BOOT-INF/lib` (`:106-125`, Task 0041/0054/0087).
 7. Setup jar must exist (`:126-128`).
