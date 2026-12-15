@@ -52,6 +52,20 @@ export function placeOfOccurrence(words, value, k) {
 }
 
 /**
+ * B 15 Dec (design chat 00:17 (2)): the place of the k-th must-not value, as {@link placeOfOccurrence}, except that a place
+ * found only by a near match (one character off, review-cost.mjs placeNear) that misses the answer key's place for the
+ * value is another value on the page (OCR skipped the real one; a birth date one dropped digit from the expiry date):
+ * then null, so the value is judged at the key's place. A place whose words hold the value exactly is always kept.
+ */
+export function placeOfOccurrenceWithKey(words, value, k, keyBox) {
+  const place = placeOfOccurrence(words, value, k);
+  if (!place || !keyBox || overlaps(place, keyBox)) return place;
+  const text = (words ?? []).filter((w) => overlaps(w.box, place)).map((w) => w.text).join(' ');
+  const exact = condense(text).includes(condense(value)) || foldLookAlikes(text).includes(foldLookAlikes(value));
+  return exact ? place : null;
+}
+
+/**
  * The state of one must-not value. {@code there}/{@code still}: read on the original / delivered page; {@code place}: its
  * place on the original (null: none); {@code coveredThere}: a delivered cover lies over that place; {@code finding}: the
  * finding at its place (only asked when it has none); {@code keyPlace}/{@code coveredAtKey}: the answer key's place and

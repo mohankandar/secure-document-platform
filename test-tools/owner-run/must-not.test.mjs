@@ -1,7 +1,7 @@
 // Task 0235: tests for the scorer's must-not judging (node --test test-tools/owner-run/must-not.test.mjs). Made-up values.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { foldLookAlikes, mustNotKeyPlaces, mustNotState, placeOfOccurrence, placesOf, readableFolded } from './must-not.mjs';
+import { foldLookAlikes, mustNotKeyPlaces, mustNotState, placeOfOccurrence, placeOfOccurrenceWithKey, placesOf, readableFolded } from './must-not.mjs';
 
 const w = (text, l, t) => ({ text, box: [l, t, 0.01 * text.length, 0.012] });
 
@@ -51,4 +51,20 @@ test('mustNotPlaces: the key place of each must-not value, by its index', () => 
     places: [{ list: 'expected', i: 0, value_box: [9, 9, 9, 9] }, { list: 'must_not', i: 1, value_box: [0.5, 0.1, 0.1, 0.01] }] };
   assert.deepEqual(mustNotKeyPlaces(d), [null, [0.5, 0.1, 0.1, 0.01]]);
   assert.deepEqual(mustNotKeyPlaces({ must_not: [['x', 'y', 1]] }), [null], 'a key without places');
+});
+
+test('a near-match place that misses the key place is another value; the key place judges it (B, 15 Dec 00:17)', () => {
+  const r4 = (b) => b.map((x) => Math.round(x * 1e4) / 1e4);
+  // OCR skipped the expiry; the birth date one line up is one digit off it.
+  const words = [{ text: 'DATE', box: [0.15, 0.50, 0.05, 0.01] }, { text: '10/15/1920', box: [0.22, 0.50, 0.07, 0.01] }];
+  const key = [0.21, 0.56, 0.07, 0.015];
+  assert.deepEqual(r4(placeOfOccurrence(words, '10/15/1982', 0)), [0.22, 0.50, 0.07, 0.01]);
+  assert.equal(placeOfOccurrenceWithKey(words, '10/15/1982', 0, key), null);
+  // no key place: the near match stays, as before
+  assert.deepEqual(r4(placeOfOccurrenceWithKey(words, '10/15/1982', 0, null)), [0.22, 0.50, 0.07, 0.01]);
+  // a near match on the key place stays
+  assert.deepEqual(r4(placeOfOccurrenceWithKey(words, '10/15/1982', 0, [0.22, 0.50, 0.07, 0.01])), [0.22, 0.50, 0.07, 0.01]);
+  // an exact read away from the key place stays (a skewed scan moves the words, not the value)
+  const exact = [{ text: '10/15/1982', box: [0.22, 0.50, 0.07, 0.01] }];
+  assert.deepEqual(r4(placeOfOccurrenceWithKey(exact, '10/15/1982', 0, key)), [0.22, 0.50, 0.07, 0.01]);
 });

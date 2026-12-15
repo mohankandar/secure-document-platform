@@ -56,7 +56,7 @@ import { finalCheckVisionOf, resultBlock, resultBlockLines } from './result-bloc
 import { askedLine, askedMarkdown, askedOnPage, foundButAsked, truthOf } from './found-but-asked.mjs';
 import { quickCheck } from './quick.mjs';
 import { contractFor } from './originals.mjs';
-import { mustNotKeyPlaces, mustNotState, placeOfOccurrence, readableFolded } from './must-not.mjs';
+import { mustNotKeyPlaces, mustNotState, placeOfOccurrenceWithKey, readableFolded } from './must-not.mjs';
 import { findingsKey, reusableResult } from './reuse-score.mjs';
 import { UNREAD_ACCEPTED, valueState } from './unread-accepted.mjs';
 import { ocrAhead, pagesToRead, wordsAhead, serialQueue, stepClock, stepLine } from './fast-score.mjs';
@@ -996,7 +996,7 @@ async function scoreV6Page(v6, expected, mustNot, file, page, before, methods, i
     // (OCR reads "(663)" on both copies, vision skips it) no longer counts as covered, and a covered value counts as
     // covered however OCR reads around it. A value OCR places nowhere on the original keeps the reading test, unless the
     // answer key has its place (B 14 Dec, NOW B4): then it is judged at that place (must-not.mjs).
-    const place = placeOfOccurrence(ocrWords(before.image), m.value, k);
+    const place = placeOfOccurrenceWithKey(ocrWords(before.image), m.value, k, m.keyBox ?? null);
     const unplaced = place ? null : placed(findings, file, page.page, null, m.value, before.image);
     const keyPlace = place ? null : m.keyBox ?? null;
     const state = mustNotState({ there, still, place,
