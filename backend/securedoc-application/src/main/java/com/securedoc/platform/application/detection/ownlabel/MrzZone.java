@@ -392,7 +392,7 @@ public final class MrzZone {
         }
         String composite = l.substring(0, 10) + l.substring(13, 20) + l.substring(21, last);
         if (checkDigit(composite) != digit(l.charAt(last))) return null;
-        Field number = field(kind, second, 0, 9);
+        Field number = throughCheckDigit(field(kind, second, 0, 9), second, 9);
         if (number == null) return null;
         Field birth = new Field(EntityType.DATE_OF_BIRTH, l.substring(13, 19), second.at()[13], second.at()[18] + 1);
         List<Field> personal = new ArrayList<>();
@@ -425,11 +425,11 @@ public final class MrzZone {
             if (checkDigit(whole) != digit(l1.charAt(filler - 1))) return null;
             Field head = field(kind, first, 5, 14);
             if (head == null) return null;
-            number = new Field(kind, whole.replace("<", ""), head.start(), first.at()[filler - 2] + 1);
+            number = new Field(kind, whole.replace("<", ""), head.start(), first.at()[filler - 1] + 1);
             optionalFrom = filler;
         } else {
             if (!passes(l1, 5, 14, 14)) return null;
-            number = field(kind, first, 5, 14);
+            number = throughCheckDigit(field(kind, first, 5, 14), first, 14);
             if (number == null) return null;
             optionalFrom = 15;
         }
@@ -459,6 +459,14 @@ public final class MrzZone {
         String value = raw.substring(0, length);
         if (value.indexOf('<') >= 0) return null; // a filler inside the number: not a number we can place
         return new Field(kind, value, line.at()[from], line.at()[from + length - 1] + 1);
+    }
+
+    /**
+     * The number's place run on through its check digit at {@code check}, fillers between included: covered alone, the
+     * number leaves its check digit readable beside the cover. The value stays the number. Null for null.
+     */
+    private static Field throughCheckDigit(Field number, Line line, int check) {
+        return number == null ? null : new Field(number.kind(), number.value(), number.start(), line.at()[check] + 1);
     }
 
     /** Optional data [from, to): its characters between fillers, when they hold a digit; else null. */

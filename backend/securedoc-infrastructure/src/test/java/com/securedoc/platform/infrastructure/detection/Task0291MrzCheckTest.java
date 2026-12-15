@@ -59,6 +59,8 @@ class Task0291MrzCheckTest {
 
     private static final String CARD = "IDENTITY CARD\nSurname SAMPLE\nCard K0Z12345\nBorn 29.02.1988\n"
             + td1("K0Z12345", "880229", "") + "\n";
+    /** The zone's number, its filler and its check digit. */
+    private static final String IN_ZONE = "K0Z12345<" + cd("K0Z12345<");
 
     private static List<TextSpan> words(String text) {
         List<TextSpan> spans = new ArrayList<>();
@@ -97,7 +99,8 @@ class Task0291MrzCheckTest {
         List<DetectedEntity> ids = found(true, CARD, "NATIONAL_ID_NUMBER");
         assertEquals(2, ids.size(), "the zone's number and its printed copy: " + ids);
         for (DetectedEntity id : ids) {
-            assertEquals("K0Z12345", at(CARD, id));
+            boolean zone = SensitiveDataDetectionPort.MRZ_ZONE_DETECTOR.equals(id.detectorName());
+            assertEquals(zone ? IN_ZONE : "K0Z12345", at(CARD, id), "in the zone the cover runs through the check digit");
             assertNull(id.reasonCode(), "covered");
         }
         DetectedEntity inZone = ids.stream().filter(e -> e.startOffset() > CARD.indexOf("I<XXA")).findFirst().orElseThrow();
@@ -134,9 +137,10 @@ class Task0291MrzCheckTest {
         PageText page = new PageText(1, 1000, 1000, CARD, words(CARD));
         var box = FindingLocationMapper.resolveBoundingBox(page, id.startOffset(), id.endOffset(), id.detectorName())
                 .orElseThrow();
-        // The line is one word 0.30 wide from 0.05: characters 6-13 (counted from 1) are 0.05 + 5..13 x 0.01.
+        // The line is one word 0.30 wide from 0.05: the number, its filler and its check digit, characters 6-15
+        // (counted from 1), are 0.05 + 5..15 x 0.01.
         assertEquals(0.05 + 5 * 0.01 - 0.002, box.left(), 1e-9);
-        assertEquals(8 * 0.01 + 0.004, box.width(), 1e-9);
+        assertEquals(10 * 0.01 + 0.004, box.width(), 1e-9);
     }
 
     @Test
@@ -145,7 +149,7 @@ class Task0291MrzCheckTest {
         String text = "PASSPORT\n" + td3("ZX1234567", "850315") + "\n";
         List<DetectedEntity> numbers = found(true, text, "PASSPORT_NUMBER");
         assertEquals(1, numbers.size(), numbers.toString());
-        assertEquals("ZX1234567", at(text, numbers.get(0)));
+        assertEquals("ZX1234567" + cd("ZX1234567"), at(text, numbers.get(0)), "the number and its check digit");
         assertNull(numbers.get(0).reasonCode());
         assertEquals(SensitiveDataDetectionPort.MRZ_ZONE_DETECTOR, numbers.get(0).detectorName());
         // Off: today's line reading still covers a well-read line 2 (task 0169).
