@@ -39,6 +39,7 @@ class CheckOneLabelCausesTest {
         PageWords.labelHashMisread(false);
         rules.cardStopsAtDate(false);
         rules.cardBorderBar(false);
+        rules.licenceAnyFormat(false);
         OwnLabelRule.nearLabelBefore(false);
         OwnLabelRule.spentLabel(false);
         OwnLabelRule.spentLabelNear(false);
@@ -122,6 +123,43 @@ class CheckOneLabelCausesTest {
         String off = found("Card 4111 1111 1111 1111", "CREDIT_CARD_NUMBER");
         rules.cardBorderBar(true);
         assertEquals(off, found("Card 4111 1111 1111 1111", "CREDIT_CARD_NUMBER"), "no lone glyph: unchanged");
+    }
+
+    // --- licence-any-format (design chat 15 Dec 04:27; the work10c leak, ts1w-29) -------------------------------------
+
+    @Test
+    void aLicenceReadOneCharacterOffGoesToAPersonNeverCovered() {
+        // A New Hampshire licence (2 digits, 3 letters, 5 digits) written by hand, read 3+2+5: no state's format.
+        String text = "Operator License No.: 123AB45678";
+        assertEquals("", found(text, "DRIVERS_LICENSE_NUMBER"), "switch off: no candidate at all (the leak)");
+        rules.licenceAnyFormat(true);
+        assertEquals("DRIVERS_LICENSE_NUMBER=123AB45678@0.7", found(text, "DRIVERS_LICENSE_NUMBER"), "on: a person, never a cover");
+        // Lambda's other read of the same row, with a stray dash: 3+3+3.
+        assertEquals("DRIVERS_LICENSE_NUMBER=123ABC456@0.7", found("Operator License No.: - 123ABC456", "DRIVERS_LICENSE_NUMBER"));
+    }
+
+    @Test
+    void anotherKindsLabelOrNoneDropsItAsToday() {
+        rules.licenceAnyFormat(true);
+        // The page names a licence elsewhere, so licence candidates are read; this value's own label is another field's.
+        String text = "Driver License\n\n\n\n\nContract No.: 123AB45678";
+        assertEquals("", found(text, "DRIVERS_LICENSE_NUMBER"));
+        rules.licenceAnyFormat(false);
+        assertEquals("", found(text, "DRIVERS_LICENSE_NUMBER"));
+    }
+
+    @Test
+    void onlyLicenceLikeValuesAreTaken() {
+        rules.licenceAnyFormat(true);
+        // Four letters (more than 3), three digits (fewer than 4), and an SSN or a phone's shape are never licence-like.
+        for (String value : List.of("12ABCD5678", "A1B2C3", "123-45-6789", "555-123-4567")) {
+            assertEquals("", found("Operator License No.: " + value, "DRIVERS_LICENSE_NUMBER"), value);
+        }
+        // A known state format is unchanged: still a valid licence under its label.
+        rules.licenceAnyFormat(false);
+        String off = found("Operator License No.: D1234567", "DRIVERS_LICENSE_NUMBER");
+        rules.licenceAnyFormat(true);
+        assertEquals(off, found("Operator License No.: D1234567", "DRIVERS_LICENSE_NUMBER"));
     }
 
     // --- spent-label-near (design chat 15 Dec 01:47; cause 4, ts1w-30) ------------------------------------------------

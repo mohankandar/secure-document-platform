@@ -162,6 +162,11 @@ public final class DetectionSettings {
     public static final String SPENT_LABEL_NEAR_DEFAULT = "false";
     public static final String SPENT_LABEL_NEAR_VALUE = "${" + SPENT_LABEL_NEAR + ":" + SPENT_LABEL_NEAR_DEFAULT + "}";
 
+    /** Check 1, work10c leak (design chat 15 Dec 04:27): a licence-like value in no known state format, under its own licence label, goes to a person. */
+    public static final String LICENCE_ANY_FORMAT = "securedoc.detection.licence-any-format.enabled";
+    public static final String LICENCE_ANY_FORMAT_DEFAULT = "false";
+    public static final String LICENCE_ANY_FORMAT_VALUE = "${" + LICENCE_ANY_FORMAT + ":" + LICENCE_ANY_FORMAT_DEFAULT + "}";
+
     /** Task 0313 (b): a date's role decides its kind. */
     public static final String DATE_ROLE = "securedoc.detection.date-role.enabled";
     public static final String DATE_ROLE_DEFAULT = "false";

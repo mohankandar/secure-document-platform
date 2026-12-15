@@ -173,6 +173,7 @@ public class OperationsLogLines {
                 + " labelHashMisread=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.LABEL_HASH_MISREAD, com.securedoc.platform.application.settings.DetectionSettings.LABEL_HASH_MISREAD_DEFAULT))
                 + " cardBorderBar=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.CARD_BORDER_BAR, com.securedoc.platform.application.settings.DetectionSettings.CARD_BORDER_BAR_DEFAULT))
                 + " spentLabelNear=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.SPENT_LABEL_NEAR, com.securedoc.platform.application.settings.DetectionSettings.SPENT_LABEL_NEAR_DEFAULT))
+                + " licenceAnyFormat=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.LICENCE_ANY_FORMAT, com.securedoc.platform.application.settings.DetectionSettings.LICENCE_ANY_FORMAT_DEFAULT))
                 // W10 (3b): the burn writes a turned OCR word turned (default off).
                 + " burnTurnedWords=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.BURN_TURNED_WORDS, com.securedoc.platform.application.settings.DetectionSettings.BURN_TURNED_WORDS_DEFAULT))
                 // Spent labels (design chat 11:52): a label owning a value on its row labels no other (default off).

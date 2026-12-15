@@ -136,3 +136,31 @@ New commits after `47f25243` (a17 runs on that commit, unchanged). Both default 
   - `python docs/architecture/maps/check-refs.py .`: 0 broken.
 
 No other product's name or behaviour in code.
+
+## A fifth switch: licence-any-format (design chat 15 Dec 04:27; for a19 = a18 + it)
+
+- Cause (work10c run 1, Lambda, B 04:07): a handwritten New Hampshire licence (2 digits, 3 letters, 5 digits) read one
+  character off (3+2+5; run 2 the same, plus 3+3+3 with a stray dash). `plausibleLicense` takes only known state
+  formats, so neither the rules nor the final check made it a candidate: a leak.
+- Stop-rule check (04:27 (1)): a one-page replay (test-tools/page-replay, laptop readers, AI off) on a18's `5e7f48bd` and
+  on 14 Dec's `06e99b16` reads the row the same way and holds 0 on both. Tonight's switches are not the cause.
+- `securedoc.detection.licence-any-format.enabled` (default off): `OwnLabelRuleReader.licences` makes such a value a
+  candidate with the shape NONE and characters unsure (`OptInPatternDetector.licenceLikeAnyFormat`). Its own label sends
+  it to a person; any other label or none drops it; it never covers (C's points 1 and 3).
+- Replay (queue docs/licence-format, the product's own reader, 1367 kept pages, a18 profile): 0 newly covered, 0 must-not
+  to a person, ts1w-29's licence to a person. All 6 changes are true licences (4 of them foreign licences the rules never
+  saw). The shapes are in shapes.txt (C's point 2).
+- Wiring: `DetectionSettings` (1 key), `LocalRuleBasedDetectionAdapter.licenceAnyFormat`, STARTUP_SETTINGS
+  `licenceAnyFormat=`. `TaskC3DetectionSettingsTest` 52 → 53.
+- Tests (`CheckOneLabelCausesTest`, now 20):
+  - "Operator License No.: 123AB45678": none off, a person (0.7) on; the 3+3+3 read too;
+  - another field's label ("Contract No.:") on a licence page: dropped both ways;
+  - 4 letters, 3 digits, SSN and phone shapes: never taken;
+  - a known state format: unchanged.
+- C's nit from 02:10 (the MONTH_BEFORE_SLASH Javadoc above BAR_FIRST's) is fixed in this commit.
+- Commands:
+  - `mvn -q -Pdev-build -pl securedoc-infrastructure -am test -Dtest=CheckOneLabelCausesTest -Dsurefire.failIfNoSpecifiedTests=false`: **20 of 20**.
+  - `mvn -Pdev-build test` (whole backend): domain 238, application 1539, scan bridge 149, infrastructure 624 (132 skipped), API 1720 (229 skipped): **all passed, BUILD SUCCESS**.
+  - `python docs/architecture/maps/check-refs.py .`: 0 broken.
+
+No other product's name or behaviour in code.

@@ -183,6 +183,14 @@ public class LocalRuleBasedDetectionAdapter implements SensitiveDataDetectionPor
         ownLabelRule.withCardBorderBar(on);
     }
 
+    /** Check 1, work10c leak: a licence in no known state format goes to a person ({@code securedoc.detection.licence-any-format.enabled}, default off). */
+    @org.springframework.beans.factory.annotation.Autowired
+    public void licenceAnyFormat(
+            @org.springframework.beans.factory.annotation.Value(com.securedoc.platform.application.settings.DetectionSettings.LICENCE_ANY_FORMAT_VALUE)
+            boolean on) {
+        ownLabelRule.withLicenceAnyFormat(on);
+    }
+
     /**
      * Task 0295 (context layer, hold 4): a value split over two lines after its own label whose joined characters pass
      * the kind's own check is covered ({@code securedoc.detection.context-layer.enabled}, default off; named on

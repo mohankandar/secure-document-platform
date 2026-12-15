@@ -409,6 +409,14 @@ final class OwnLabelRuleReader {
     private boolean cardBorderBar;
 
     /** Check 1, B's Lambda case (design chat 15 Dec 01:47): see {@link #cards}. */
+    private boolean licenceAnyFormat;
+
+    /** Check 1, work10c leak (design chat 15 Dec 04:27): see {@link #licences}. */
+    OwnLabelRuleReader withLicenceAnyFormat(boolean on) {
+        licenceAnyFormat = on;
+        return this;
+    }
+
     OwnLabelRuleReader withCardBorderBar(boolean on) {
         cardBorderBar = on;
         return this;
@@ -598,11 +606,11 @@ final class OwnLabelRuleReader {
         }
     }
 
-    /** Check 1 cause 1 B: a run's last group of 1-2 characters after a space (a date's month glued to its slash). */
     /** Check 1, B's Lambda case: a run's first or last group of one look-alike glyph that is no digit, set apart by a space. */
     private static final Pattern BAR_FIRST = Pattern.compile("^[lIO|oSB] ");
     private static final Pattern BAR_LAST = Pattern.compile(" [lIO|oSB]$");
 
+    /** Check 1 cause 1 B: a run's last group of 1-2 characters after a space (a date's month glued to its slash). */
     private static final Pattern MONTH_BEFORE_SLASH = Pattern.compile(" [0-9lIO|oSB]{1,2}$");
 
     private void scores(Page p) {
@@ -688,7 +696,15 @@ final class OwnLabelRuleReader {
         if (!p.mayBeLabelled(EntityType.DRIVERS_LICENSE_NUMBER)) return;
         Matcher m = LICENCE.matcher(p.text());
         while (m.find()) {
-            if (!OptInPatternDetector.plausibleLicense(m.group(1))) continue;
+            if (!OptInPatternDetector.plausibleLicense(m.group(1))) {
+                // Check 1, work10c leak (switch): a licence-like value in no state format is a candidate whose shape is never
+                // valid and whose characters are unsure: its own licence label sends it to a person, any other label or none
+                // drops it. It is never covered.
+                if (licenceAnyFormat && OptInPatternDetector.licenceLikeAnyFormat(m.group(1))) {
+                    decide(p, EntityType.DRIVERS_LICENSE_NUMBER, m.start(1), m.end(1), ValueShape.NONE, true, DETECTOR_NAME);
+                }
+                continue;
+            }
             decide(p, EntityType.DRIVERS_LICENSE_NUMBER, m.start(1), m.end(1), ValueShape.VALID, false, DETECTOR_NAME);
         }
         if (!spacedLicence) return;
