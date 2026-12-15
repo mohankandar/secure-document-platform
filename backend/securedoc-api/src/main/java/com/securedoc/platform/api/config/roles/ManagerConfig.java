@@ -69,10 +69,6 @@ public class ManagerConfig {
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.OTHER_LABEL_BEATS_SHAPE_VALUE)
             boolean otherLabelBeatsShape,
-            // Spent labels (design chat 11:52): the final check reads the page before as the original (default off).
-            @org.springframework.beans.factory.annotation.Value(
-                    com.securedoc.platform.application.settings.DetectionSettings.SPENT_LABEL_VALUE)
-            boolean spentLabel,
             // W10 (ssn-named-kind-quote; design chat 16:41): the final check lets a released value go at its own place.
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.SSN_NAMED_KIND_QUOTE_VALUE)
@@ -155,7 +151,6 @@ public class ManagerConfig {
                         // Task 0147 (D14, D15): the case's own field values are never a value left behind.
                         .withOwnCaseValues(caseOwnValues)
                         .withOtherLabelBeatsShape(otherLabelBeatsShape)
-                        .withPageBeforeFromOriginal(spentLabel)
                         .withNamedKindRelease(ssnNamedKindQuote)
                         // Owner guardrail 14 Dec 15:52: the pages a person finished are read again before keeping.
                         .withEveryPage(finalCheckEveryPage)

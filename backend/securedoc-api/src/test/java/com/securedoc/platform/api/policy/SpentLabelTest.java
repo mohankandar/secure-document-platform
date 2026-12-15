@@ -1,12 +1,10 @@
 package com.securedoc.platform.api.policy;
 
-import com.securedoc.platform.application.detection.ownlabel.OwnLabelRule;
 import com.securedoc.platform.application.port.out.SensitiveDataDetectionPort.DetectedEntity;
 import com.securedoc.platform.application.port.out.SensitiveDataDetectionPort.PageInput;
 import com.securedoc.platform.application.port.out.TextExtractionPort.TextSpan;
 import com.securedoc.platform.domain.finding.EntityType;
 import com.securedoc.platform.infrastructure.detection.LocalRuleBasedDetectionAdapter;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -18,45 +16,36 @@ import java.util.regex.Pattern;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
- * Spent labels (design chat 11:52; ts1w-13's credit application, round 20261214-155145): the "DL" at the end of the
- * licence's row owns the licence; the rule also took it as the line-above label of the phone below and covered the
- * phone's local part as a licence. On, a label that owns a value of its kind on its own row labels no other row; a header
- * row with no value ("Account" over a two-row table) still labels both. Made-up values; kinds and counts asserted.
+ * Spent labels: the "DL" at the end of the licence's row owns the licence, so it is not also the line-above label of the
+ * phone below (which was covered as a licence). A label that owns a value of its kind on its own row labels no other row;
+ * a header row with no value ("Account" over a two-row table) still labels both. Made-up values; kinds and counts
+ * asserted.
  */
 class SpentLabelTest {
 
-    @AfterEach
-    void reset() {
-        OwnLabelRule.spentLabel(false);
-    }
-
     @Test
-    @DisplayName("the ts1w-13 phone: off, its local part is covered as a licence under the licence's own 'DL'; on, not")
+    @DisplayName("the phone under a licence's own 'DL' is not covered as a licence")
     void aLabelOwningAValueOnItsRowLabelsNoOtherRow() {
         String phone = "Applicant Pat Sample\nA1234567 DL\n(555) 555-0142\n";
-        assertEquals("[DRIVERS_LICENSE_NUMBER:21, DRIVERS_LICENSE_NUMBER:39]", kinds(phone, false));
-        assertEquals("[DRIVERS_LICENSE_NUMBER:21]", kinds(phone, true));
+        assertEquals("[DRIVERS_LICENSE_NUMBER:21]", kinds(phone));
     }
 
     @Test
-    @DisplayName("the design chat's bar: one 'Account' header over a two-row table still covers both rows")
+    @DisplayName("one 'Account' header over a two-row table still covers both rows")
     void aHeaderWithNoValueOfItsOwnStillLabelsEveryRow() {
         String table = "Account\n551203348817\n448812907315\n";
-        assertEquals("[BANK_ACCOUNT_NUMBER:8, BANK_ACCOUNT_NUMBER:21]", kinds(table, true));
-        assertEquals(kinds(table, false), kinds(table, true));
+        assertEquals("[BANK_ACCOUNT_NUMBER:8, BANK_ACCOUNT_NUMBER:21]", kinds(table));
     }
 
     @Test
-    @DisplayName("replay 041043: a number of the label's kind elsewhere in its sentence does not spend it (the SSN is kept)")
+    @DisplayName("a number of the label's kind elsewhere in its sentence does not spend it (the SSN is kept)")
     void aNumberElsewhereInTheLabelsSentenceDoesNotSpendIt() {
         String mail = "Hi, I have not received the refund. The claim number you gave me was 418226637. My SSN is\n"
                 + "518-22-7741 if you need it to find me.\n";
-        assertEquals("[SSN:90]", kinds(mail, true));
-        assertEquals(kinds(mail, false), kinds(mail, true));
+        assertEquals("[SSN:90]", kinds(mail));
     }
 
-    private static String kinds(String text, boolean on) {
-        OwnLabelRule.spentLabel(on);
+    private static String kinds(String text) {
         List<DetectedEntity> found = new LocalRuleBasedDetectionAdapter().detect(List.of(new PageInput(1, text, spans(text))))
                 .entities();
         return found.stream().filter(e -> !"PHONE_NUMBER".equals(e.entityType()))

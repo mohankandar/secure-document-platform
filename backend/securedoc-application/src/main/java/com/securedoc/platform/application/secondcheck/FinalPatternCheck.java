@@ -180,24 +180,10 @@ public final class FinalPatternCheck {
         return this;
     }
 
-    /**
-     * W10 cause 4 (round 20261214-150239, ts1w-13's credit application; design chat 11:27): a label at the foot of the
-     * page before may own the first number of a page (task 0167), when no value of its kind follows it there. On the
-     * finished page before, the value it had is covered and gone, so the label looks free and crossed to a ZIP code on
-     * the next page. On ({@code securedoc.detection.spent-label.enabled}, default off): for a page
-     * where this check holds something, the page before is read as the original (before the covers), so a label whose
-     * value was there is spent; an unspent label still crosses as before. The original unreadable: as before.
-     */
-    private boolean pageBeforeFromOriginal;
-
     /** The caller's reading of the original's pages (numbers asked, text and words); given per run, or none. */
     private static final ThreadLocal<java.util.function.Function<Set<Integer>, Map<Integer, TextExtractionPort.PageText>>>
             ORIGINAL_PAGES = new ThreadLocal<>();
 
-    public FinalPatternCheck withPageBeforeFromOriginal(boolean on) {
-        this.pageBeforeFromOriginal = on;
-        return this;
-    }
 
     /**
      * Owner guardrail 14 Dec 15:52 (partial-page hold; design chat 15:59): before the finished file is kept, every
@@ -815,8 +801,11 @@ public final class FinalPatternCheck {
      * number or a second shape gate (which dropped written-out dates, MRZ dates and labelled last fours, 0160 F6-F8).
      */
     /**
-     * W10 cause 4: the rules again on each page n holding a hit, with the original page n-1 before it in place of the
-     * finished one; only page n's results are kept. Not given, unreadable or blank: page n's hits as found.
+     * A label at the foot of the page before may own the first number of a page when no value of its kind follows it
+     * there. On the finished page before, that label's own value is covered and gone, so the label looks free and would
+     * cross to a number on the next page. So the rules run again on each page n holding a hit, with the original page
+     * n-1 (before the covers) in place of the finished one: a label whose value was there is spent, an unspent label
+     * still crosses. Only page n's results are kept. Not given, unreadable or blank: page n's hits as found.
      */
     private List<SensitiveDataDetectionPort.DetectedEntity> pageBeforeFromOriginal(
             List<SensitiveDataDetectionPort.DetectedEntity> found, List<SensitiveDataDetectionPort.PageInput> inputs) {
@@ -895,7 +884,7 @@ public final class FinalPatternCheck {
         List<Held> held = new ArrayList<>();
         List<SensitiveDataDetectionPort.DetectedEntity> found = inputs.isEmpty() ? List.of()
                 : patterns.detect(inputs).entities();
-        if (pageBeforeFromOriginal && !found.isEmpty()) found = pageBeforeFromOriginal(found, inputs);
+        if (!found.isEmpty()) found = pageBeforeFromOriginal(found, inputs);
         Set<SensitiveDataDetectionPort.DetectedEntity> business = businessNumbersLetGo && !found.isEmpty()
                 ? com.securedoc.platform.application.detection.service.BusinessLabelHolds.businessNumbers(found, byNumber,
                         java.time.LocalDate.now(java.time.ZoneOffset.UTC))

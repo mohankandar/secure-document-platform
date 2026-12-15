@@ -64,12 +64,6 @@ public final class ValueShapes {
         };
     }
 
-    /** True when the text holds a value of the kind in a valid format, or the kind has no shape check here. */
-    public static boolean validOrUnchecked(EntityType type, String text, LocalDate today) {
-        Shape shape = of(type, text, today);
-        return shape == null || shape == Shape.VALID;
-    }
-
     private static Shape ssn(String t, String digits) {
         if (masked(t, digits)) return Shape.MASKED;
         if (isDate(t)) return Shape.NONE;

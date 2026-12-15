@@ -7,8 +7,8 @@ import com.securedoc.platform.application.detection.ownlabel.LanguagePack;
  * label (its context empty), and the date is printed on the page's card row ("Deposit paid by card … on 02/11/2024") as
  * well as beside the signature. It went to a person ({@code LABEL_NOT_RECOGNISED}) and, as proposed, was covered. A
  * date the AI alone calls a date of birth is no date of birth when no copy of it on the page has a birth label on its
- * row or the row above, and a copy stands on a row that holds a card word (language pack {@code card-context}) and a card number, whole or masked. Behind
- * {@code securedoc.detection.card-row-date.enabled}, default off.
+ * row or the row above, and a copy stands on a row that holds a card word (language pack {@code card-context}) and a card number,
+ * whole or masked.
  */
 final class CardRowDates {
 

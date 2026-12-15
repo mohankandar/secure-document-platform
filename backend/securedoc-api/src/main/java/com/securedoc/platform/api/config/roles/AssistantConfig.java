@@ -372,20 +372,11 @@ public class AssistantConfig {
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.ID_PAGES_TO_PERSON_VALUE) boolean idPagesToPerson,
             @org.springframework.beans.factory.annotation.Value(
-                    com.securedoc.platform.application.settings.DetectionSettings.DATE_OF_BIRTH_PLACE_VALUE) boolean dateOfBirthPlace,
-            // Spent labels (design chat 11:52, default off).
-            @org.springframework.beans.factory.annotation.Value(
-                    com.securedoc.platform.application.settings.DetectionSettings.SPENT_LABEL_VALUE) boolean spentLabel,
-            @org.springframework.beans.factory.annotation.Value(
-                    com.securedoc.platform.application.settings.DetectionSettings.CARD_ROW_DATE_VALUE) boolean cardRowDate,
-            @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.WASHINGTON_LICENCE_VALUE) boolean washingtonLicence,
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.TWO_DIGIT_BIRTH_YEAR_VALUE) boolean twoDigitBirthYear,
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.MASKED_CARD_OWN_TEXT_VALUE) boolean maskedCardOwnText,
-            @org.springframework.beans.factory.annotation.Value(
-                    com.securedoc.platform.application.settings.DetectionSettings.FIELD_LABEL_DOUBLE_MARK_VALUE) boolean fieldLabelDoubleMark,
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.CARD_DIGITS_AGREE_VALUE) boolean cardDigitsAgree,
             @org.springframework.beans.factory.annotation.Value(
@@ -393,31 +384,11 @@ public class AssistantConfig {
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.SSN_NAMED_KIND_QUOTE_VALUE) boolean ssnNamedKindQuote,
             @org.springframework.beans.factory.annotation.Value(
-                    com.securedoc.platform.application.settings.DetectionSettings.LABEL_FIELD_WORD_VALUE) boolean labelFieldWord,
-            @org.springframework.beans.factory.annotation.Value(
-                    com.securedoc.platform.application.settings.DetectionSettings.WRAPPED_LABEL_STRAY_LETTER_VALUE) boolean wrappedLabelStrayLetter,
-            @org.springframework.beans.factory.annotation.Value(
-                    com.securedoc.platform.application.settings.DetectionSettings.WRAPPED_LABEL_UPRIGHT_ONLY_VALUE) boolean wrappedLabelUprightOnly,
-            @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.VISION_CARD_BOX_TRIM_VALUE) boolean visionCardBoxTrim,
-            @org.springframework.beans.factory.annotation.Value(
-                    com.securedoc.platform.application.settings.DetectionSettings.HYPHEN_LABEL_WORDS_VALUE) boolean hyphenLabelWords,
-            @org.springframework.beans.factory.annotation.Value(
-                    com.securedoc.platform.application.settings.DetectionSettings.LABEL_PHRASE_HEAD_VALUE) boolean labelPhraseHead,
-            @org.springframework.beans.factory.annotation.Value(
-                    com.securedoc.platform.application.settings.DetectionSettings.LABEL_HASH_MISREAD_VALUE) boolean labelHashMisread,
-            @org.springframework.beans.factory.annotation.Value(
-                    com.securedoc.platform.application.settings.DetectionSettings.SPENT_LABEL_NEAR_VALUE) boolean spentLabelNear,
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.FINAL_COVER_SPENDS_VALUE) boolean finalCoverSpends,
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.CHECKSUM_RUN_VALUE) boolean checksumRun,
-            @org.springframework.beans.factory.annotation.Value(
-                    com.securedoc.platform.application.settings.DetectionSettings.NEAR_LABEL_AFTER_VALUE) boolean nearLabelAfter,
-            @org.springframework.beans.factory.annotation.Value(
-                    com.securedoc.platform.application.settings.DetectionSettings.NEAR_LABEL_BEFORE_VALUE) boolean nearLabelBefore,
-            @org.springframework.beans.factory.annotation.Value(
-                    com.securedoc.platform.application.settings.DetectionSettings.WRAPPED_LABEL_VALUE) boolean wrappedLabel,
             org.springframework.beans.factory.ObjectProvider<CaseFieldConfig.Parts> caseFieldParts,
             @org.springframework.beans.factory.annotation.Value(
                     "${" + com.securedoc.platform.domain.kinds.KindsList.SWITCH + ":"
@@ -439,9 +410,6 @@ public class AssistantConfig {
             // Task 0394: a cover's glyph margin stops at a word of another row (default off).
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.COVER_MARGIN_TRIM_VALUE) boolean coverMarginTrim,
-            // Task 0396: a misread label in running text above a value is no label of it (default off).
-            @org.springframework.beans.factory.annotation.Value(
-                    com.securedoc.platform.application.settings.DetectionSettings.NEAR_MISS_PROSE_VALUE) boolean nearMissProse,
             // Task 0295 (R3): the context layer's confirm step (default off; named on STARTUP_SETTINGS).
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.CONTEXT_LAYER_VALUE) boolean contextLayer,
@@ -480,7 +448,6 @@ public class AssistantConfig {
                 // Task 0377: an unreadable date of birth under its clear label, boxed at its words or ink, is covered.
                 .withUnreadableDateOfBirth(unreadableDateOfBirth)
                 .withCoverMarginTrim(coverMarginTrim)
-                .withNearMissProse(nearMissProse)
                 // Task 0130 (owner decision 6): the case's own field values; a Sensitive one is never opened here.
                 .withOwnCaseValues((tenantId, packageId) -> packageRepository.findByIdAndTenantId(packageId, tenantId)
                         .flatMap(com.securedoc.platform.domain.document.DocumentPackage::businessRecordId)
@@ -500,33 +467,16 @@ public class AssistantConfig {
                 .withDateRole(dateRole)
                 // Owner 14 Dec 08:51: every identity document's page to a person (default on).
                 .withIdPagesToPerson(idPagesToPerson)
-                .withDateOfBirthPlace(dateOfBirthPlace)
-                .withCardRowDate(cardRowDate)
                 .withWashingtonLicence(washingtonLicence)
                 .withTwoDigitBirthYear(twoDigitBirthYear)
                 .withMaskedCardOwnText(maskedCardOwnText)
-                .withFieldLabelDoubleMark(fieldLabelDoubleMark)
                 .withCardDigitsAgree(cardDigitsAgree)
                 .withCardContextProposals(cardContextProposals)
                 .withSsnNamedKindQuote(ssnNamedKindQuote)
-                .withLabelFieldWord(labelFieldWord)
-                .withWrappedLabelStrayLetter(wrappedLabelStrayLetter)
-                .withWrappedLabelUprightOnly(wrappedLabelUprightOnly)
                 .withVisionCardBoxTrim(visionCardBoxTrim)
-                .withHyphenLabelWords(hyphenLabelWords)
-                // Check 1 causes 1 A and 3 (design chat 15 Dec 00:17, 00:47; default off).
-                .withLabelPhraseHead(labelPhraseHead)
-                .withLabelHashMisread(labelHashMisread)
-                .withSpentLabelNear(spentLabelNear) // check 1 cause 4 (design chat 15 Dec 01:47; default off)
                 .withFinalCoverSpends(finalCoverSpends) // check 1, work10c cause 2 (design chat 15 Dec 06:03; default off)
-                .withSpentLabel(spentLabel)
                 // Task 0344: card and routing numbers proven by their checksum in vision's reading (default off).
                 .withChecksumRun(checksumRun)
-                .withNearLabelAfter(nearLabelAfter)
-                // Task 0387: another kind's label far left of a value yields to its own label above (default off).
-                .withNearLabelBefore(nearLabelBefore)
-                // Task 0387 part 2: a value starting its line takes its own label ending the line above (default off).
-                .withWrappedLabel(wrappedLabel)
                 // Task 0317: with the kinds-list switch on, the data-only kinds an entity has on are looked for.
                 .withListKindsWhen(kindsListEnabled, com.securedoc.platform.domain.kinds.KindsList.builtIn(),
                         listKindSettings.getIfAvailable())

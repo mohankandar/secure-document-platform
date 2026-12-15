@@ -29,7 +29,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 /**
  * W10 cause 4 (round 20261214-150239, ts1w-13's credit application p2; design chat 11:27): a label at the foot of
  * page 1 ("Checking Account") had its number after it; that number was covered, so on the finished page 1 the label
- * looked free and owned the first number of page 2 (task 0167), a ZIP code, held as an account. On, the final check
+ * looked free and owned the first number of page 2, a ZIP code, held as an account. The final check
  * reads the page before as the original: a spent label does not cross; an unspent one still does. Made-up values;
  * kinds and reasons asserted, never a value.
  */
@@ -42,44 +42,41 @@ class FinalCheckPageBeforeOriginalTest {
     private static final String PAGE_2 = "Washington, DC 200064405\nThe applicant agrees to the terms.\n";
 
     @Test
-    @DisplayName("the ts1w-13 case: off, page 2's top number is held as an account; on, page 1's label is spent in the original")
+    @DisplayName("page 1's label is spent in the original, so page 2's top number is not held")
     void aSpentLabelDoesNotCross() {
-        assertEquals("[BANK_ACCOUNT_NUMBER/p2/LEFT_READABLE]", kinds(check(FINISHED_1, PAGE_2, false, original(SPENT_1))));
-        assertEquals("[]", kinds(check(FINISHED_1, PAGE_2, true, original(SPENT_1))));
+        assertEquals("[]", kinds(check(FINISHED_1, PAGE_2, original(SPENT_1))));
     }
 
     @Test
-    @DisplayName("on: a label with no value after it in the original (unspent) still crosses, as before")
+    @DisplayName("a label with no value after it in the original (unspent) still crosses, as before")
     void anUnspentLabelStillCrosses() {
-        assertEquals("[BANK_ACCOUNT_NUMBER/p2/LEFT_READABLE]", kinds(check(FINISHED_1, PAGE_2, true, original(FINISHED_1))));
+        assertEquals("[BANK_ACCOUNT_NUMBER/p2/LEFT_READABLE]", kinds(check(FINISHED_1, PAGE_2, original(FINISHED_1))));
     }
 
     @Test
-    @DisplayName("on: the original not given, not read, unreadable or blank: held as before (fail closed)")
+    @DisplayName("the original not given, not read, unreadable or blank: held as before (fail closed)")
     void noOriginalHoldsAsBefore() {
         String held = "[BANK_ACCOUNT_NUMBER/p2/LEFT_READABLE]";
-        assertEquals(held, kinds(check(FINISHED_1, PAGE_2, true, null)));
-        assertEquals(held, kinds(check(FINISHED_1, PAGE_2, true, n -> null)));
-        assertEquals(held, kinds(check(FINISHED_1, PAGE_2, true, n -> Map.of())));
-        assertEquals(held, kinds(check(FINISHED_1, PAGE_2, true, original(""))));
-        assertEquals(held, kinds(check(FINISHED_1, PAGE_2, true, n -> {
+        assertEquals(held, kinds(check(FINISHED_1, PAGE_2, null)));
+        assertEquals(held, kinds(check(FINISHED_1, PAGE_2, n -> null)));
+        assertEquals(held, kinds(check(FINISHED_1, PAGE_2, n -> Map.of())));
+        assertEquals(held, kinds(check(FINISHED_1, PAGE_2, original(""))));
+        assertEquals(held, kinds(check(FINISHED_1, PAGE_2, n -> {
             throw new IllegalStateException("not read");
         })));
     }
 
     @Test
-    @DisplayName("on: a value on page 2 under its own label is held whatever page 1 is")
+    @DisplayName("a value on page 2 under its own label is held whatever page 1 is")
     void anOwnLabelOnThePageStillHolds() {
         String own = "Savings Account 448812907315\nThe applicant agrees to the terms.\n";
-        assertEquals(kinds(check(FINISHED_1, own, false, original(SPENT_1))),
-                kinds(check(FINISHED_1, own, true, original(SPENT_1))));
-        assertEquals(1, check(FINISHED_1, own, true, original(SPENT_1)).size());
+        assertEquals(kinds(check(FINISHED_1, own, null)), kinds(check(FINISHED_1, own, original(SPENT_1))));
+        assertEquals(1, check(FINISHED_1, own, original(SPENT_1)).size());
     }
 
-    private List<Finding> check(String page1, String page2, boolean on,
+    private List<Finding> check(String page1, String page2,
                                 Function<Set<Integer>, Map<Integer, PageText>> originals) {
         return new FinalPatternCheck(reading(page1, page2), new LocalRuleBasedDetectionAdapter())
-                .withPageBeforeFromOriginal(on)
                 .run(tenant, document, policy(), InputStream::nullInputStream, List.of(), List.of(), List.of(), Set.of(),
                         List.of(), FinalPatternCheck.Moment.BEFORE_KEEPING, null, Set::of, originals).pagesToCheck();
     }

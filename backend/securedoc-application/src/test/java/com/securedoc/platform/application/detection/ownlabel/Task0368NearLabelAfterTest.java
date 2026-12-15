@@ -4,7 +4,6 @@ import com.securedoc.platform.application.port.out.TextExtractionPort.Extraction
 import com.securedoc.platform.application.port.out.TextExtractionPort.PageText;
 import com.securedoc.platform.application.port.out.TextExtractionPort.TextSpan;
 import com.securedoc.platform.domain.finding.EntityType;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDate;
@@ -18,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * Task 0368 (design chat 13 Dec 17:45/18:45; b1 rerun 215952, ts1w-02's points contract): a date of birth under its own
  * "Date of Birth" in the table cell above was dropped, because "Mobile", the header of the next column (far right on the
- * value's row, its phone below it), was read as a label after the value. Behind {@code near-label-after}, a label after
+ * value's row, its phone below it), was read as a label after the value. Now a label after
  * the value counts only when it starts near it. And every drop names its reason. Word places from the page's trace;
  * made-up values.
  */
@@ -26,11 +25,6 @@ class Task0368NearLabelAfterTest {
 
     private static final LocalDate TODAY = LocalDate.of(2026, 12, 13);
     private static final String DOB = "03/21/1958";
-
-    @AfterEach
-    void reset() {
-        OwnLabelRule.nearLabelAfter(false);
-    }
 
     /** The points contract's two columns: "Date of Birth" over the date; "Mobile" over the phone, on the date's row. */
     private static PageText twoColumns() {
@@ -51,12 +45,8 @@ class Task0368NearLabelAfterTest {
 
     @Test
     void theNextColumnsHeaderFarRightIsNoLabelOfTheValueSoItsOwnLabelAboveCovers() {
-        Outcome off = dob(twoColumns());
-        assertTrue(off.dropped(), "switch off: dropped as today, " + off);
-        assertEquals(DropReason.OTHER_LABEL, off.dropReason(), "and now it says why");
-        OwnLabelRule.nearLabelAfter(true);
         Outcome on = dob(twoColumns());
-        assertTrue(on.covers(), "switch on: " + on);
+        assertTrue(on.covers(), on.toString());
         assertEquals("Date of Birth", on.labelWords());
     }
 
@@ -67,12 +57,9 @@ class Task0368NearLabelAfterTest {
         PageText page = new Page().line().word(value, 0.10, 0.30, 0.09, 0.015).word("DOB", 0.195, 0.30, 0.03, 0.015)
                 .build();
         int start = page.text().indexOf(value);
-        for (boolean on : new boolean[] {false, true}) {
-            OwnLabelRule.nearLabelAfter(on);
-            Outcome o = OwnLabelRule.evaluate(EntityType.DATE_OF_BIRTH, PageWords.fromPageText(page),
-                    ValuePlace.ofText(start, start + value.length()), TODAY);
-            assertTrue(o.covers(), "switch " + on + ": " + o);
-        }
+        Outcome o = OwnLabelRule.evaluate(EntityType.DATE_OF_BIRTH, PageWords.fromPageText(page),
+                ValuePlace.ofText(start, start + value.length()), TODAY);
+        assertTrue(o.covers(), String.valueOf(o));
     }
 
     @Test
@@ -86,13 +73,10 @@ class Task0368NearLabelAfterTest {
         int start = page.text().indexOf(value);
         PageWords words = PageWords.fromPageText(page);
         assertTrue(OwnLabelRule.farRight(words.words().get(0), words.words().get(1)), "the label starts 5 heights away");
-        for (boolean on : new boolean[] {false, true}) {
-            OwnLabelRule.nearLabelAfter(on);
-            Outcome o = OwnLabelRule.evaluate(EntityType.BANK_ACCOUNT_NUMBER, words,
-                    ValuePlace.ofText(start, start + value.length()), TODAY);
-            assertTrue(o.covers(), "switch " + on + ": " + o);
-            assertEquals("Account Number", o.labelWords());
-        }
+        Outcome o = OwnLabelRule.evaluate(EntityType.BANK_ACCOUNT_NUMBER, words,
+                ValuePlace.ofText(start, start + value.length()), TODAY);
+        assertTrue(o.covers(), String.valueOf(o));
+        assertEquals("Account Number", o.labelWords());
     }
 
     @Test

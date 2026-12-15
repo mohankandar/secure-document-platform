@@ -41,30 +41,14 @@ final class OcrSensitiveFieldSafetyPolicy {
     private static final double LOCATED_SCORE_CONFIDENCE = 0.94;
     private static final double REVIEW_SIGNAL_CONFIDENCE = 0.50;
 
-    // Requiring an explicit field delimiter avoids turning privacy prose such as
-    // "Social Security number and income" into a review item.
+    // Requiring an explicit field delimiter avoids turning privacy prose such as "Social Security number and income"
+    // into a review item. A run of marks is one delimiter: in "SSN#: 123-45-6789" the value starts after both marks, so a
+    // covered value is seen as covered rather than read as ": ..." and sent to a person.
     private static final Pattern FIELD_LINE = Pattern.compile(
-            "(?im)^[ \\t]*(social[ \\t]+security(?:[ \\t]+number)?|ssn|date[ \\t]+of[ \\t]+birth|dob|"
-                    + "credit[ \\t]+card(?:[ \\t]+number)?|card[ \\t]+number|credit[ \\t]+score)"
-                    + "[ \\t]*([:#-])[ \\t]*(.*?)[ \\t]*$");
-
-    /**
-     * W10 (ts1w-25's points contract, round 20261214-170208): "SSN#: 123-45-6789" has two marks; with one mark the value
-     * read was ": …", whose first word ":" is no value, so the covered SSN was not seen and a person was asked
-     * (UNREADABLE_AFTER_LABEL). With {@code securedoc.detection.field-label-double-mark.enabled} on, a run of marks is
-     * the field's delimiter. Otherwise as {@link #FIELD_LINE}.
-     */
-    private static final Pattern FIELD_LINE_MARKS = Pattern.compile(
             "(?im)^[ \\t]*(social[ \\t]+security(?:[ \\t]+number)?|ssn|date[ \\t]+of[ \\t]+birth|dob|"
                     + "credit[ \\t]+card(?:[ \\t]+number)?|card[ \\t]+number|credit[ \\t]+score)"
                     + "[ \\t]*([:#-](?:[ \\t]*[:#-])*)[ \\t]*(.*?)[ \\t]*$");
 
-    private static volatile boolean doubleMark;
-
-    /** W10 (ts1w-25): switches it (the detection service's wiring at start; tests set and reset it). */
-    static void doubleMark(boolean on) {
-        doubleMark = on;
-    }
 
     private static final Pattern EXACT_CREDIT_SCORE = Pattern.compile("^(\\d{3})$");
     private static final Pattern MASKED_CARD = Pattern.compile(
@@ -110,7 +94,7 @@ final class OcrSensitiveFieldSafetyPolicy {
 
             // First use the normalized textual representation. This remains the preferred path
             // for ordinary OCR forms where label and value were reconstructed onto one line.
-            Matcher matcher = (doubleMark ? FIELD_LINE_MARKS : FIELD_LINE).matcher(page.text());
+            Matcher matcher = FIELD_LINE.matcher(page.text());
             while (matcher.find()) {
                 EntityType type = fieldType(matcher.group(1));
                 if (type == null || !enabledTypes.contains(type)) {

@@ -4,7 +4,6 @@ import com.securedoc.platform.application.port.out.TextExtractionPort.Extraction
 import com.securedoc.platform.application.port.out.TextExtractionPort.PageText;
 import com.securedoc.platform.application.port.out.TextExtractionPort.TextSpan;
 import com.securedoc.platform.domain.finding.EntityType;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDate;
@@ -18,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Task 0387 (design chat 13 Dec 20:40; fs1w-34, never-again NA-0046): a two-column card form. The CVV stands under its
  * own "Security code" in the right column; on its row, far left, is the left column's "Expiration". The rule took that
  * label, another kind's, and dropped the CVV, on the rules' path and the vision path alike, and the final check skips a
- * page a person checks: as proposed the CVV was delivered readable. Behind {@code near-label-before}, a label of another
+ * page a person checks: as proposed the CVV was delivered readable. Now a label of another
  * kind far left of the value yields to the value's own label right above it. Word places from the page's OCR; made-up
  * values.
  */
@@ -26,11 +25,6 @@ class Task0387CvvFarLeftLabelTest {
 
     private static final LocalDate TODAY = LocalDate.of(2026, 12, 13);
     private static final String CVV = "3472";
-
-    @AfterEach
-    void reset() {
-        OwnLabelRule.nearLabelBefore(false);
-    }
 
     /** fs1w-34's card authorization, the rows around the CVV, from the page's OCR. */
     private static Page cardForm(boolean ownLabel) {
@@ -54,10 +48,6 @@ class Task0387CvvFarLeftLabelTest {
 
     @Test
     void theOtherColumnsLabelFarLeftYieldsToTheCvvsOwnLabelAbove() {
-        Outcome off = evaluate(EntityType.CVV, cardForm(true).build(), CVV);
-        assertTrue(off.dropped(), "switch off: dropped as on fs1w-34, " + off);
-        assertEquals(DropReason.OTHER_LABEL, off.dropReason());
-        OwnLabelRule.nearLabelBefore(true);
         Outcome on = evaluate(EntityType.CVV, cardForm(true).build(), CVV);
         assertTrue(on.covers(), "switch on: " + on);
         assertEquals("Security code", on.labelWords());
@@ -66,7 +56,6 @@ class Task0387CvvFarLeftLabelTest {
     @Test
     void withNoOwnLabelAboveTheFarLeftLabelStillClaimsTheValue() {
         // Nothing changes where the value has no own label above: the label of something else on its row still wins.
-        OwnLabelRule.nearLabelBefore(true);
         Outcome on = evaluate(EntityType.CVV, cardForm(false).build(), CVV);
         assertTrue(on.dropped(), on.toString());
         assertEquals(DropReason.OTHER_LABEL, on.dropReason());
@@ -74,7 +63,6 @@ class Task0387CvvFarLeftLabelTest {
 
     @Test
     void theLeftColumnsDateIsStillNoCvv() {
-        OwnLabelRule.nearLabelBefore(true);
         assertTrue(evaluate(EntityType.CVV, cardForm(true).build(), "07/91").dropped());
     }
 
@@ -87,11 +75,9 @@ class Task0387CvvFarLeftLabelTest {
                 .line().word("Fax", 0.10, 0.22, 0.03, 0.013).word("8812", 0.60, 0.22, 0.033, 0.013)
                 .line().word("Phone", 0.10, 0.24, 0.05, 0.013).word(CVV, 0.60, 0.24, 0.033, 0.013)
                 .build();
-        OwnLabelRule.nearLabelBefore(false);
-        Outcome off = evaluate(EntityType.CVV, page, CVV);
-        OwnLabelRule.nearLabelBefore(true);
-        Outcome on = evaluate(EntityType.CVV, page, CVV);
-        assertEquals(off, on, "the switch changes nothing here: " + on);
+        Outcome o = evaluate(EntityType.CVV, page, CVV);
+        assertTrue(o.dropped(), o.toString());
+        assertEquals(DropReason.OTHER_LABEL, o.dropReason());
     }
 
     @Test
@@ -108,11 +94,8 @@ class Task0387CvvFarLeftLabelTest {
                 .line().word("CVV", 0.092, 0.2227, 0.0326, 0.0145).word("Billing", 0.5508, 0.2236, 0.0428, 0.0136)
                 .word("ZIP", 0.5898, 0.2227, 0.0262, 0.0145)
                 .build();
-        for (boolean on : new boolean[] {false, true}) {
-            OwnLabelRule.nearLabelBefore(on);
-            Outcome o = evaluate(EntityType.CREDIT_CARD_NUMBER, page, card);
-            assertTrue(o.covers(), "switch " + on + ": " + o);
-        }
+        Outcome o = evaluate(EntityType.CREDIT_CARD_NUMBER, page, card);
+        assertTrue(o.covers(), String.valueOf(o));
     }
 
     private static final class Page {

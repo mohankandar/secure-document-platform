@@ -37,11 +37,6 @@ public record PageWord(String text, int start, int end, double left, double top,
         return text.chars().anyMatch(Character::isDigit);
     }
 
-    /** True when this word's box and {@code other}'s share some width (one column). */
-    public boolean overlapsHorizontally(PageWord other) {
-        return Math.min(right(), other.right()) > Math.max(left, other.left());
-    }
-
     @Override
     public String toString() {
         return "PageWord[" + start + "-" + end + "]";

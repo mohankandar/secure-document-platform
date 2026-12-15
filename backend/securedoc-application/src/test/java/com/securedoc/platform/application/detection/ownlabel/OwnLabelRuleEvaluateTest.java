@@ -344,9 +344,16 @@ class OwnLabelRuleEvaluateTest {
     }
 
     @Test
-    @DisplayName("Two labels in the caption above, own and other: a person, TWO_LABELS_CLAIM")
+    @DisplayName("Two separate labels in the caption above, own and other: a person, TWO_LABELS_CLAIM")
     void twoLabels() {
-        String page = "SSN Ref\n412-55-7531";
+        String page = "SSN / Ref\n412-55-7531";
         assertEquals(ReasonCode.TWO_LABELS_CLAIM, eval(EntityType.SSN, page, "412-55-7531").reason());
+    }
+
+    @Test
+    @DisplayName("Own and other label printed as one phrase: the last word names the field, so \"SSN Ref\" is a reference")
+    void onePhraseIsNamedByItsLastWord() {
+        String page = "SSN Ref\n412-55-7531";
+        assertEquals(ReasonCode.OTHER_LABEL_CLAIMS, eval(EntityType.SSN, page, "412-55-7531").reason());
     }
 }

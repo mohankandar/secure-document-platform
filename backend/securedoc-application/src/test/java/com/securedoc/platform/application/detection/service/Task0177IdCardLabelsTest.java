@@ -100,11 +100,13 @@ class Task0177IdCardLabelsTest {
     }
 
     @Test
-    void aLabelAboveAnotherColumnDoesNotLabelTheValue() {
+    void aValueStartingItsLineTakesItsOwnLabelEndingTheLineAbove() {
+        // The value starts its line and "DOB" ends the line right above it, to its right: a label that wrapped, so it
+        // labels the value (the wrapped label). A label above another column would not end the line above.
         PageText card = card().row(0.180, "DOB", 0.700).row(0.196, "06/04/1974", VALUE).build();
         Outcome o = proposal(card, EntityType.DATE_OF_BIRTH, "06/04/1974");
-        assertEquals(Outcome.Decision.PERSON, o.decision());
-        assertEquals(ReasonCode.LABEL_NOT_RECOGNISED, o.reason());
+        assertEquals(Outcome.Decision.COVER, o.decision());
+        assertEquals("DOB", o.labelWords());
     }
 
     @Test

@@ -1,7 +1,6 @@
 package com.securedoc.platform.application.detection.ownlabel;
 
 import com.securedoc.platform.domain.finding.EntityType;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -15,15 +14,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * W10 (ts1w-39's faxed points contract, round 20261214-173538): the column header "Social-Security #" stands over the SSN
  * and "Mobile" (the next field's caption) under it. The OCR reads the header as one hyphened word, so no label phrase
- * matched it and "Mobile" claimed the SSN (OTHER_LABEL_CLAIMS). With {@code securedoc.detection.hyphen-label-words.enabled}
- * on, the word reads as "Social" and "Security". The boxes are the page's; the values are made up.
+ * matched it and "Mobile" claimed the SSN (OTHER_LABEL_CLAIMS). The rule now reads
+ * the word as "Social" and "Security". The boxes are the page's; the values are made up.
  */
 class HyphenLabelWordsTest {
-
-    @AfterEach
-    void off() {
-        PageWords.hyphenLabelWords(false);
-    }
 
     /** {text, left, top, width, height} per word; rows end with "\n". */
     private static final Object[][] WORDS = {
@@ -56,15 +50,7 @@ class HyphenLabelWordsTest {
     }
 
     @Test
-    void offMobileClaimsItAsBefore() {
-        Evidence e = evidence();
-        assertNull(e.ownLabel(), e.toString());
-        assertNotNull(e.otherLabel(), e.toString());
-    }
-
-    @Test
     void onTheHeaderIsTheSsnsOwnLabel() {
-        PageWords.hyphenLabelWords(true);
         Evidence e = evidence();
         assertNotNull(e.ownLabel(), e.toString());
         assertEquals(EntityType.SSN, e.ownLabel().kind());
@@ -72,7 +58,6 @@ class HyphenLabelWordsTest {
 
     @Test
     void onAWordWithADigitIsNeverSplitNorOneThatHoldsNoLabel() {
-        PageWords.hyphenLabelWords(true);
         assertEquals(List.of("Ref", "A-12-B", "and", "co-borrower", "Mary-Jane"),
                 PageWords.fromText("Ref A-12-B and co-borrower Mary-Jane").words().stream().map(PageWord::text).toList());
     }
@@ -80,7 +65,6 @@ class HyphenLabelWordsTest {
     /** C's look 12:55: the pack's own hyphened label words keep matching as written. */
     @Test
     void onThePacksHyphenedLabelsStillLabel() {
-        PageWords.hyphenLabelWords(true);
         java.time.LocalDate today = java.time.LocalDate.of(2026, 12, 14);
         String dob = "D-O-B 01/02/1980";
         assertTrue(OwnLabelRule.evaluate(EntityType.DATE_OF_BIRTH, PageWords.fromText(dob),

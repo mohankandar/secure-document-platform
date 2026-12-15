@@ -13,19 +13,17 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Check 1 of the 10b run (design chat 15 Dec 00:17 and 00:47), three switches, default off, each tested both ways through
- * the rules' reader on a page read with word places. Made-up values.
+ * The label causes of the 10b run, through the rules' reader on a page read with word places. Made-up values.
  * <ul>
- *   <li>{@code card-stops-at-date} (cause 1 B): an ACH form's "card number, then MM/YY": the card's run ends before the
- *   date's slash, so the expiry's month is never part of the card value;</li>
- *   <li>{@code label-phrase-head} (cause 1 A): "Account Ref." is one label whose last word, "Ref", names the field: no
- *   bank account for a person (TWO_LABELS_CLAIM) any more;</li>
- *   <li>{@code label-hash-misread} (cause 3): "SSNE" / "SSNNO", OCR's "SSN#" / "SSN No", label the SSN.</li>
+ *   <li>{@code card-stops-at-date} (a trial switch, tested both ways): an ACH form's "card number, then MM/YY": the
+ *   card's run ends before the date's slash, so the expiry's month is never part of the card value;</li>
+ *   <li>the phrase head: "Account Ref." is one label whose last word, "Ref", names the field, so no bank account goes
+ *   to a person;</li>
+ *   <li>the misread "#": "SSNE" / "SSNNO", OCR's "SSN#" / "SSN No", label the SSN.</li>
  * </ul>
  */
 class CheckOneLabelCausesTest {
@@ -35,14 +33,9 @@ class CheckOneLabelCausesTest {
     @AfterEach
     void reset() {
         OwnLabelRule.labelledCardFailsLuhn(false);
-        OwnLabelRule.labelPhraseHead(false);
-        PageWords.labelHashMisread(false);
         rules.cardStopsAtDate(false);
         rules.cardBorderBar(false);
         rules.licenceAnyFormat(false);
-        OwnLabelRule.nearLabelBefore(false);
-        OwnLabelRule.spentLabel(false);
-        OwnLabelRule.spentLabelNear(false);
         OwnLabelRule.finalCoverSpends(false);
         rules.cardStrayDot(false);
     }
@@ -53,8 +46,9 @@ class CheckOneLabelCausesTest {
     void underTask0382TheCardTookTheExpirysMonthAndNowStopsAtTheSlash() {
         OwnLabelRule.labelledCardFailsLuhn(true);
         String text = "Credit card number 4111 1111 1111 1111 12/27";
-        assertEquals("CREDIT_CARD_NUMBER=4111 1111 1111 1111 12", found(text, "CREDIT_CARD_NUMBER").replaceAll("@.*", ""),
-                "switch off: the month is in the card value");
+        // Switch off: the run glued to the month is cut back to the card before the next column (built in).
+        assertEquals("CREDIT_CARD_NUMBER=4111 1111 1111 1111@0.95", found(text, "CREDIT_CARD_NUMBER"),
+                "switch off: the month is not in the card value");
         rules.cardStopsAtDate(true);
         assertEquals("CREDIT_CARD_NUMBER=4111 1111 1111 1111@0.95", found(text, "CREDIT_CARD_NUMBER"));
     }
@@ -62,7 +56,9 @@ class CheckOneLabelCausesTest {
     @Test
     void withoutTask0382TheCardWasMissedAndIsNowFound() {
         String text = "Credit card number 4111 1111 1111 1111 12/27";
-        assertEquals("", found(text, "CREDIT_CARD_NUMBER"), "switch off: the 18-digit run is no card, nothing is read");
+        // Switch off: the 18-digit run is no card, but its leading 16 digits are (the card before the next column).
+        assertEquals("CREDIT_CARD_NUMBER=4111 1111 1111 1111@0.95", found(text, "CREDIT_CARD_NUMBER"),
+                "switch off: the card before the month is read");
         rules.cardStopsAtDate(true);
         assertEquals("CREDIT_CARD_NUMBER=4111 1111 1111 1111@0.95", found(text, "CREDIT_CARD_NUMBER"));
     }
@@ -106,7 +102,6 @@ class CheckOneLabelCausesTest {
     @Test
     void aLoneBarBeforeAContractNumberIsABorderNotACardDigit() {
         OwnLabelRule.labelledCardFailsLuhn(true);
-        OwnLabelRule.nearLabelBefore(true);
         // As on B's page: the title over the number, "Account / Contract" far left of the rule line (0387 then lets the
         // line above label the value), and the rule line read as a lone "|" right before the number.
         String text = " ".repeat(11) + "Credit Card Payment Authorization\nAccount / Contract    | 123-456789-012";
@@ -141,13 +136,13 @@ class CheckOneLabelCausesTest {
     }
 
     @Test
-    void anotherKindsLabelOrNoneDropsItAsToday() {
+    void anotherKindsLabelSendsALicenceLikeValueToAPerson() {
         rules.licenceAnyFormat(true);
         // The page names a licence elsewhere, so licence candidates are read; this value's own label is another field's.
         String text = "Driver License\n\n\n\n\nContract No.: 123AB45678";
-        assertEquals("", found(text, "DRIVERS_LICENSE_NUMBER"));
+        assertEquals("DRIVERS_LICENSE_NUMBER=123AB45678@0.7", found(text, "DRIVERS_LICENSE_NUMBER"), "a person, never a cover");
         rules.licenceAnyFormat(false);
-        assertEquals("", found(text, "DRIVERS_LICENSE_NUMBER"));
+        assertEquals("", found(text, "DRIVERS_LICENSE_NUMBER"), "no state's format: no candidate");
     }
 
     @Test
@@ -164,92 +159,69 @@ class CheckOneLabelCausesTest {
         assertEquals(off, found("Operator License No.: D1234567", "DRIVERS_LICENSE_NUMBER"));
     }
 
-    // --- spent-label-near (design chat 15 Dec 01:47; cause 4, ts1w-30) ------------------------------------------------
+    // --- a label is spent only by a value near it --------------------------------------------------------------------
 
     @Test
     void aRoutingNumberInTheOtherColumnDoesNotSpendTheAccountLabel() {
-        OwnLabelRule.spentLabel(true);
         // An ACH form's two columns: the routing number under its caption on the left; "Acct. No." on the same row in the
         // right column, over the account number.
         String text = "ABA/Routing\n021000021" + " ".repeat(16) + "Acct. No.\n" + " ".repeat(18) + "31004215566";
-        String off = found(text, "BANK_ACCOUNT_NUMBER");
-        OwnLabelRule.spentLabelNear(true);
-        String on = found(text, "BANK_ACCOUNT_NUMBER");
-        assertTrue(on.contains("BANK_ACCOUNT_NUMBER=31004215566@0.95"), "on: the account under its caption is covered: " + on);
-        assertFalse(off.contains("31004215566@0.95"), "switch off: the far routing number spends the label: " + off);
+        String found = found(text, "BANK_ACCOUNT_NUMBER");
+        assertTrue(found.contains("BANK_ACCOUNT_NUMBER=31004215566@0.95"), "the account under its caption is covered: " + found);
     }
 
     @Test
     void aValueRightBesideTheLabelStillSpendsIt() {
-        OwnLabelRule.spentLabel(true);
-        String text = "Acct. No. 31004215566\n77788899900";
-        String off = found(text, "BANK_ACCOUNT_NUMBER");
-        OwnLabelRule.spentLabelNear(true);
-        assertEquals(off, found(text, "BANK_ACCOUNT_NUMBER"));
+        assertEquals("BANK_ACCOUNT_NUMBER=31004215566@0.95", found("Acct. No. 31004215566\n77788899900", "BANK_ACCOUNT_NUMBER"),
+                "the number beside the label takes it; the number under it gets no label");
     }
 
-    // --- label-phrase-head --------------------------------------------------------------------------------------------
+    // --- a label phrase is named by its last word ----------------------------------------------------------------------
 
     @Test
     void anAccountRefIsAReferenceNotABankAccount() {
         String text = "Account Ref.\n31004215566"; // a statement table's column header over the number (10b)
-        assertEquals("BANK_ACCOUNT_NUMBER=31004215566@0.7", found(text, "BANK_ACCOUNT_NUMBER"),
-                "switch off: own 'Account' and other 'Ref': a person (TWO_LABELS_CLAIM)");
-        OwnLabelRule.labelPhraseHead(true);
         assertEquals("", found(text, "BANK_ACCOUNT_NUMBER"));
     }
 
     @Test
     void whenTheOwnLabelIsTheHeadItCovers() {
         String text = "Ref Account\n31004215566";
-        assertEquals("BANK_ACCOUNT_NUMBER=31004215566@0.7", found(text, "BANK_ACCOUNT_NUMBER"), "switch off");
-        OwnLabelRule.labelPhraseHead(true);
         assertEquals("BANK_ACCOUNT_NUMBER=31004215566@0.95", found(text, "BANK_ACCOUNT_NUMBER"));
     }
 
     @Test
-    void twoLabelsNotPrintedAsOnePhraseStillGoToAPerson() {
-        for (String text : List.of("Account / Ref\n31004215566", "Account Number\nRef\n31004215566")) {
-            String off = found(text, "BANK_ACCOUNT_NUMBER");
-            OwnLabelRule.labelPhraseHead(true);
-            assertEquals(off, found(text, "BANK_ACCOUNT_NUMBER"), text);
-            OwnLabelRule.labelPhraseHead(false);
-        }
+    void twoLabelsNotPrintedAsOnePhraseAreNotReadByAHead() {
+        assertEquals("BANK_ACCOUNT_NUMBER=31004215566@0.7", found("Account / Ref\n31004215566", "BANK_ACCOUNT_NUMBER"),
+                "alternatives: two labels, a person");
+        assertEquals("", found("Account Number\nRef\n31004215566", "BANK_ACCOUNT_NUMBER"), "the reference right above labels it");
     }
 
-    /** C's look 01:11 (a): a head naming another sensitive kind frees nothing: today's person stays. */
+    /** A head naming another sensitive kind frees nothing: a person decides. */
     @Test
     void aHeadOfAnotherSensitiveKindKeepsTheValueWithAPerson() {
         String text = "Routing Account\n021000021";
-        String off = found(text, "BANK_ROUTING_NUMBER") + found(text, "BANK_ACCOUNT_NUMBER");
-        OwnLabelRule.labelPhraseHead(true);
-        assertEquals(off, found(text, "BANK_ROUTING_NUMBER") + found(text, "BANK_ACCOUNT_NUMBER"));
+        assertEquals("BANK_ROUTING_NUMBER=021000021@0.7", found(text, "BANK_ROUTING_NUMBER"));
+        assertEquals("BANK_ACCOUNT_NUMBER=021000021@0.7", found(text, "BANK_ACCOUNT_NUMBER"));
     }
 
     /** C's look 01:11 (b): a card passing its own check is never freed by a rule-out head. */
     @Test
     void aCardPassingLuhnIsNotFreedByARuleOutHead() {
-        String text = "Card Ref\n4111 1111 1111 1111";
-        String off = found(text, "CREDIT_CARD_NUMBER");
-        OwnLabelRule.labelPhraseHead(true);
-        assertEquals(off, found(text, "CREDIT_CARD_NUMBER"));
+        assertEquals("CREDIT_CARD_NUMBER=4111 1111 1111 1111@0.7", found("Card Ref\n4111 1111 1111 1111", "CREDIT_CARD_NUMBER"));
     }
 
-    // --- label-hash-misread -------------------------------------------------------------------------------------------
+    // --- a misread "#" or "No" after a label abbreviation --------------------------------------------------------------
 
     @Test
     void ssnHashReadAsALetterLabelsTheSsn() {
         for (String text : List.of("Co-Owner SSNE 412-55-7531", "SSNI: 412-55-7531", "SSNNO 412-55-7531")) {
-            assertEquals("SSN=412-55-7531@0.7", found(text, "SSN"), "switch off: a strong shape with no label: " + text);
-            PageWords.labelHashMisread(true);
             assertEquals("SSN=412-55-7531@0.95", found(text, "SSN"), text);
-            PageWords.labelHashMisread(false);
         }
     }
 
     @Test
     void onlyAVowelFreeLabelAbbreviationIsRead() {
-        PageWords.labelHashMisread(true);
         assertEquals(List.of("SSN#", "DLI", "DLNO", "PINE", "POPE", "BORNE", "Ssne", "SSNEE", "SSN", "No:"),
                 PageWords.fromText("SSNE DLI DLNO PINE POPE BORNE Ssne SSNEE SSNNO:").words().stream()
                         .map(PageWord::text).toList());
@@ -259,7 +231,6 @@ class CheckOneLabelCausesTest {
     void aWordLikePineStaysAWord() {
         String text = "PINE 4471";
         String off = found(text, "PIN");
-        PageWords.labelHashMisread(true);
         assertEquals(off, found(text, "PIN"));
     }
 
@@ -278,20 +249,17 @@ class CheckOneLabelCausesTest {
 
     @Test
     void aFreeLookingLabelOnTheFinishedPageReachesTheRowBelowWithTheSwitchOff() {
-        OwnLabelRule.spentLabel(true);
         assertEquals("CVV=123@0.95", foundWithCovers(List.of(CVV_BESIDE)), "switch off: the covers are not looked at");
     }
 
     @Test
     void aCoverOfTheLabelsOwnKindBesideItSpendsTheLabel() {
-        OwnLabelRule.spentLabel(true);
         OwnLabelRule.finalCoverSpends(true);
         assertEquals("", foundWithCovers(List.of(CVV_BESIDE)));
     }
 
     @Test
     void aCoverOfAnotherKindOnAnotherRowOrFarAwayDoesNotSpendIt() {
-        OwnLabelRule.spentLabel(true);
         OwnLabelRule.finalCoverSpends(true);
         var card = com.securedoc.platform.domain.finding.EntityType.CREDIT_CARD_NUMBER;
         var cvv = com.securedoc.platform.domain.finding.EntityType.CVV;
@@ -307,7 +275,6 @@ class CheckOneLabelCausesTest {
 
     @Test
     void outsideTheFinalCheckNoCoversAreKnownSoNothingChanges() {
-        OwnLabelRule.spentLabel(true);
         OwnLabelRule.finalCoverSpends(true);
         assertEquals("CVV=123@0.95", found(FINISHED, "CVV"));
     }
@@ -315,7 +282,6 @@ class CheckOneLabelCausesTest {
     @Test
     void aCoverBeforeTheLabelSpendsItToo() {
         // "1234 (Card Verification Value)": the value before its label (ts1w-51's ACH page).
-        OwnLabelRule.spentLabel(true);
         OwnLabelRule.finalCoverSpends(true);
         String text = "     Card Verification Value\n     123";
         // Five leading spaces put the label at 0.18 of the page; the cover ends 0.02 before it.
@@ -334,6 +300,24 @@ class CheckOneLabelCausesTest {
         assertEquals("", found(text, "CREDIT_CARD_NUMBER"), "switch off: no card run");
         rules.cardStrayDot(true);
         assertEquals("CREDIT_CARD_NUMBER=4111 1111. 1111 1111@0.95", found(text, "CREDIT_CARD_NUMBER"));
+    }
+
+    @Test
+    void aCardWhoseLastGroupOcrGluedOnWithADotIsFoundUnderItsCardLabel() {
+        // A card-update form: OCR read a dot in place of the space before the card's last group.
+        String text = "New card number Card type\n6011 1111 1111.1117 Discover";
+        assertEquals("", found(text, "CREDIT_CARD_NUMBER"), "switch off: no card run");
+        rules.cardStrayDot(true);
+        assertEquals("CREDIT_CARD_NUMBER=6011 1111 1111.1117@0.95", found(text, "CREDIT_CARD_NUMBER"));
+    }
+
+    @Test
+    void aGluedDotJoinsOnlyAStrongCardBetweenTwoFourDigitGroups() {
+        rules.cardStrayDot(true);
+        assertEquals("", found("Card number 4111 1111 1111.1112", "CREDIT_CARD_NUMBER"), "the card check fails");
+        assertEquals("", found("Card number 8800 1234 5678.9010", "CREDIT_CARD_NUMBER"), "no issuer's prefix");
+        assertEquals("", found("Card number 4111 1111 1111 111.1", "CREDIT_CARD_NUMBER"), "a dot after 3 digits");
+        assertEquals("", found("Card number 4111 1111 1111 11.11", "CREDIT_CARD_NUMBER"), "an amount's cents");
     }
 
     @Test

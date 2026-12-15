@@ -12,7 +12,6 @@ import java.util.Set;
  * under a label of something else (a sale, signing or payment date: "Date", "Date signed", a signature line's caption)
  * and under no birth label, the date is no date of birth at any place on the page where it has no birth label of its own.
  * Labels are read by the own-label rule at each copy ({@link OwnLabelRule#evidence}), so every language pack counts.
- * Behind {@code securedoc.detection.date-of-birth-place.enabled}, default off; the callers ask only when it is on.
  */
 public final class DateCopies {
 

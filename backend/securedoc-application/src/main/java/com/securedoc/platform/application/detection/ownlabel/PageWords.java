@@ -24,26 +24,13 @@ public final class PageWords {
 
     private PageWords(String text, List<PageWord> words, boolean boxesKnown) {
         this.text = text == null ? "" : text;
-        List<PageWord> read = hyphenLabelWords ? hyphenSplit(words) : words;
-        this.words = List.copyOf(labelHashMisread ? hashSplit(read) : read);
+        this.words = List.copyOf(hashSplit(hyphenSplit(words)));
         this.boxesKnown = boxesKnown;
     }
 
-    /** W10 (ts1w-39): {@code securedoc.detection.hyphen-label-words.enabled}, default off. */
-    private static volatile boolean hyphenLabelWords;
 
-    /** W10 (ts1w-39): switches it (the detection service's wiring at start; tests set and reset it). */
-    public static void hyphenLabelWords(boolean on) {
-        hyphenLabelWords = on;
-    }
 
-    /** Check 1 cause 3: {@code securedoc.detection.label-hash-misread.enabled}, default off. */
-    private static volatile boolean labelHashMisread;
 
-    /** Check 1 cause 3: switches it (the detection service's wiring at start; tests set and reset it). */
-    public static void labelHashMisread(boolean on) {
-        labelHashMisread = on;
-    }
 
     /** A capitalised abbreviation with a glued "#" read as a letter (E, I, H) or a glued "NO", a stop or colon after. */
     private static final java.util.regex.Pattern HASH_MISREAD =

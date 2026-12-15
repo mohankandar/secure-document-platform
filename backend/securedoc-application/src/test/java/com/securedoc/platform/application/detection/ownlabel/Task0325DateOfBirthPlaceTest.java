@@ -4,7 +4,6 @@ import com.securedoc.platform.application.port.out.TextExtractionPort.Extraction
 import com.securedoc.platform.application.port.out.TextExtractionPort.PageText;
 import com.securedoc.platform.application.port.out.TextExtractionPort.TextSpan;
 import com.securedoc.platform.domain.finding.EntityType;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -27,11 +26,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class Task0325DateOfBirthPlaceTest {
 
     private static final double H = 0.012;
-
-    @AfterEach
-    void switchOff() {
-        OwnLabelRule.headerInItsOwnCell(false);
-    }
 
     /**
      * Words in rows: each row is its top and its words, placed left to right from {@code left}, one space apart. A typed
@@ -97,16 +91,7 @@ class Task0325DateOfBirthPlaceTest {
     }
 
     @Test
-    void offTheSentencesBornStillHeadsTheColumnAsBefore() {
-        PageText page = bornInASentence();
-        Evidence e = evidence(page, "03/14/2024", 0);
-        assertNotNull(e.ownLabel(), "unchanged with the switch off: " + e);
-        assertEquals(LabelPlace.COLUMN_HEADER, e.ownLabel().place());
-    }
-
-    @Test
     void onABirthWordInRunningTextLabelsNoDateBelowIt() {
-        OwnLabelRule.headerInItsOwnCell(true);
         PageText page = bornInASentence();
         Evidence e = evidence(page, "03/14/2024", 0);
         assertNull(e.ownLabel(), String.valueOf(e));
@@ -116,7 +101,6 @@ class Task0325DateOfBirthPlaceTest {
 
     @Test
     void onTheDateAloneIsNoDateOfBirthWhenTheSameDateStandsUnderADateLabelAtTheTop() {
-        OwnLabelRule.headerInItsOwnCell(true);
         List<Row> rows = new ArrayList<>(List.of(new Row(0.2140, 0.0882, "Date: 03/14/2024", true)));
         String sentence = "Buyer Ann Q. Lee, SSN No. 287-65-4321, born March 9, 1985, acknowledges";
         double born = 0.0882 + CHAR * sentence.indexOf("born");
@@ -131,7 +115,6 @@ class Task0325DateOfBirthPlaceTest {
 
     @Test
     void onATypedTableHeaderStillHeadsItsColumn() {
-        OwnLabelRule.headerInItsOwnCell(true);
         PageText page = page(List.of(
                 new Row(0.400, 0.300, "Date of Birth   Account number   Member ID", true),
                 new Row(0.430, 0.300, "11/02/1979", true),
@@ -143,7 +126,6 @@ class Task0325DateOfBirthPlaceTest {
 
     @Test
     void onATableHeaderInItsOwnCellStillHeadsItsColumn() {
-        OwnLabelRule.headerInItsOwnCell(true);
         List<Row> rows = new ArrayList<>(cells(0.400, 0.300, "Date of Birth", 0.600, "Member ID"));
         rows.addAll(cells(0.430, 0.300, "11/02/1979", 0.600, "AB-4471"));
         rows.addAll(cells(0.460, 0.300, "05/23/1983", 0.600, "AB-4472"));

@@ -603,9 +603,18 @@ final class OwnLabelRuleReader {
             }
             String digits = digitsOf(raw);
             if (digits.length() < 13 || digits.length() > 19 || realDigits(raw) < 10) continue;
-            String clean = raw.chars().mapToObj(c -> Character.isDigit(c) || c == ' ' || c == '-'
-                    ? String.valueOf((char) c) : String.valueOf(digitsOf(String.valueOf((char) c)))).reduce("", String::concat);
+            String clean = cardCharacters(raw);
             ValueShape shape = OwnLabelRule.shapeOf(EntityType.CREDIT_CARD_NUMBER, clean, p.today());
+            if (shape == ValueShape.NONE) {
+                int cut = cardBeforeNextColumn(raw, p.today());
+                if (cut > 0) {
+                    raw = raw.substring(0, cut);
+                    end = start + cut;
+                    digits = digitsOf(raw);
+                    clean = cardCharacters(raw);
+                    shape = OwnLabelRule.shapeOf(EntityType.CREDIT_CARD_NUMBER, clean, p.today());
+                }
+            }
             // Task 0382 (switch): under a card label on the page, a run whose check digit fails is still read (a card
             // with a misread digit, an unknown prefix); its own label decides it (OwnLabelRule.cardUnderItsLabel).
             if (shape == ValueShape.NONE && !OwnLabelRule.issuerPrefix(digits)
@@ -615,6 +624,33 @@ final class OwnLabelRuleReader {
             decide(p, EntityType.CREDIT_CARD_NUMBER, start, end, shape, misread(raw), DETECTOR_NAME);
         }
         if (cardStrayDot) strayDotCards(p);
+    }
+
+    /** The run with OCR's look-alike letters read as digits; spaces and dashes kept. */
+    private static String cardCharacters(String raw) {
+        return raw.chars().mapToObj(c -> Character.isDigit(c) || c == ' ' || c == '-'
+                ? String.valueOf((char) c) : String.valueOf(digitsOf(String.valueOf((char) c)))).reduce("", String::concat);
+    }
+
+    /**
+     * On a form's row the next column's number stands one space after the card ("5105 1051 0510 5100 123": the card,
+     * then its code; "4111 1111 1111 1111 11/29": the card, then the expiry's month), and the run takes both. When the
+     * whole run is no card, the longest leading part that ends at a space and is a card is the card; what follows is
+     * left to its own column. A card here means the card check passes and an issuer's prefix fits its length (Amex 34
+     * or 37 at 15 digits, and so on): a chance run passes the check alone one time in ten. Cut only at a space between
+     * groups, never inside a group, so a card is never shortened. The length of that part, or -1 when none is a card.
+     */
+    private static int cardBeforeNextColumn(String raw, java.time.LocalDate today) {
+        for (int gap = raw.lastIndexOf(' '); gap > 0; gap = raw.lastIndexOf(' ', gap - 1)) {
+            String head = raw.substring(0, gap).stripTrailing();
+            int digits = digitsOf(head).length();
+            if (digits < 13) return -1;
+            if (digits <= 19
+                    && OwnLabelRule.shapeOf(EntityType.CREDIT_CARD_NUMBER, cardCharacters(head), today) == ValueShape.STRONG) {
+                return head.length();
+            }
+        }
+        return -1;
     }
 
     /**
@@ -627,6 +663,9 @@ final class OwnLabelRuleReader {
      *   <li>it ends at the row's value end: no digit follows it on its row after a space or a mark;</li>
      *   <li>it stands under the card's own label, with no other label: never covered on its shape alone (otherwise dropped).</li>
      * </ul>
+     * OCR also reads a "." in place of the space between two groups of 4 digits ("6011 1111 1111.1117"). A dot glued
+     * between digits is also an amount's or a version's, so a run joined there must be a strong card as well: the
+     * check passes and an issuer's prefix fits its length.
      * Only runs the card loop could not make are looked at, so the switch never changes a card found today. PoC
      * (docs/card-stray-dot): 3,231 page traces, 3 new runs, 3 true cards, each under a card label; ":" stays out (part 2
      * joined a rewards look-alike to the next field's digits).
@@ -645,6 +684,7 @@ final class OwnLabelRuleReader {
                     && x.endOffset() > start)) continue;
             String clean = raw.replace('.', ' ').replace(',', ' ').replaceAll(" {2,}", " ");
             ValueShape shape = OwnLabelRule.shapeOf(EntityType.CREDIT_CARD_NUMBER, clean, p.today());
+            if (GLUED_DOT.matcher(raw).find() && shape != ValueShape.STRONG) continue;
             var evidence = p.evidence(EntityType.CREDIT_CARD_NUMBER, shape, ValuePlace.ofText(start, end), false);
             if (evidence.ownLabel() == null || evidence.otherLabel() != null) {
                 log.debug("CARD_STRAY_DOT_DROPPED page={} why=NO_CARD_LABEL", p.number());
@@ -657,9 +697,14 @@ final class OwnLabelRuleReader {
 
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(OwnLabelRuleReader.class);
 
-    /** Cause 4: a card's digits, with one "." or "," glued after a group of 4 or more digits before a space. */
+    /**
+     * Cause 4: a card's digits, with one "." or "," glued after a group of 4 or more digits before a space, or one "."
+     * between two groups of 4 or more digits.
+     */
     private static final Pattern STRAY_DOT_RUN = Pattern.compile(
-            "(?<![A-Za-z0-9])[0-9](?:(?:(?<=[0-9]{4})[.,] |[ -]?)[0-9]){12,18}(?![A-Za-z0-9])");
+            "(?<![A-Za-z0-9])[0-9](?:(?:(?<=[0-9]{4})[.,] |(?<=[0-9]{4})\\.(?=[0-9]{4})|[ -]?)[0-9]){12,18}(?![A-Za-z0-9])");
+    /** A "." with a digit on both sides. */
+    private static final Pattern GLUED_DOT = Pattern.compile("[0-9]\\.[0-9]");
     /** Cause 4: more digits on the row right after a run (a space, or a mark and a space, between). */
     private static final Pattern FOLLOWED_BY_DIGIT = Pattern.compile("[.,:;]? [0-9]");
 
@@ -827,8 +872,16 @@ final class OwnLabelRuleReader {
         while (m.find()) {
             int length = m.group(1).length();
             if (length < min || length > max) continue;
+            // A group of a card read on this page is that card's, never its code: under a header row such as "Account
+            // number on card | Security code" the label runs across both columns and reaches the card's last group.
+            if (insideCard(p, m.start(1), m.end(1))) continue;
             decide(p, kind, m.start(1), m.end(1), ValueShape.VALID, false, DETECTOR_NAME);
         }
+    }
+
+    private static boolean insideCard(Page p, int start, int end) {
+        return p.results().stream().anyMatch(x -> x.entityType().equals(EntityType.CREDIT_CARD_NUMBER.name())
+                && x.pageNumber() == p.number() && x.startOffset() <= start && end <= x.endOffset());
     }
 
     /**
