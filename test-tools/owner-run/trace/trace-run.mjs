@@ -3,13 +3,20 @@
 // (per worker found / missed / false hits / other; leaks; wrong covers; the Review cases, first five marked).
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { writeKey } from './trace-key.mjs';
-import { parseKey, parseTrace } from './trace-lines.mjs';
+import { keyLines, withKey, writeKey } from './trace-key.mjs';
+import { parseKey, parseTrace, quote } from './trace-lines.mjs';
 import { scoreRun, scoreText } from './trace-score.mjs';
 
 const PAGE_FILE = /^(.+)-p(\d+)\.txt$/;
+const PAGE_DIR = /^page-(\d+)$/;
 
-/** The page files of a trace folder in case and page order: [{ case, document, page, file }]. */
+/**
+ * The page files of a trace folder in case and page order: [{ case, document, page, file, trace }].
+ * Two layouts: the first one, <case>/<document>-p<N>.txt, whose key block goes at the file's top; and task 0181's,
+ * <folder>/<document>.pdf/page-<N>/trace.md (B 15 Dec: the folder is the app's installed_<id>, not the case name),
+ * whose key goes in key.txt beside trace.md, so the app's page file and readers of it are never changed.
+ * `file` is where the key block is (the page file, or key.txt); `trace` is the page file the app writes.
+ */
 export function pageFiles(traceDir) {
   if (!existsSync(traceDir)) return [];
   const out = [];
@@ -18,7 +25,16 @@ export function pageFiles(traceDir) {
     if (!statSync(dir).isDirectory()) continue;
     for (const f of readdirSync(dir).sort()) {
       const m = PAGE_FILE.exec(f);
-      if (m) out.push({ case: c, document: m[1], page: Number(m[2]), file: join(dir, f) });
+      if (m) { out.push({ case: c, document: m[1], page: Number(m[2]), file: join(dir, f), trace: join(dir, f) }); continue; }
+      const docDir = join(dir, f);
+      if (!/\.pdf$/i.test(f) || !statSync(docDir).isDirectory()) continue;
+      for (const pg of readdirSync(docDir).sort()) {
+        const pm = PAGE_DIR.exec(pg);
+        const trace = join(docDir, pg, 'trace.md');
+        if (pm && existsSync(trace)) {
+          out.push({ case: c, document: f.replace(/\.pdf$/i, ''), page: Number(pm[1]), file: join(docDir, pg, 'key.txt'), trace, markdown: true });
+        }
+      }
     }
   }
   return out.sort((a, b) => a.case.localeCompare(b.case) || a.document.localeCompare(b.document) || a.page - b.page);
@@ -26,7 +42,7 @@ export function pageFiles(traceDir) {
 
 /** The page files with no key block at their top (the app wrote them again after the keying), as case/document-pN. */
 export function unkeyedPages(traceDir) {
-  return pageFiles(traceDir).filter((p) => !readFileSync(p.file, 'utf8').startsWith('BEGIN-KEY'))
+  return pageFiles(traceDir).filter((p) => !existsSync(p.file) || !readFileSync(p.file, 'utf8').startsWith('BEGIN-KEY'))
     .map((p) => `${p.case}/${p.document}-p${p.page}`);
 }
 
@@ -47,7 +63,7 @@ export function keyCheck(traceDir) {
 
 /** The time (ms) of the newest page-file write in a trace folder; 0 with none. */
 export function newestPageWrite(traceDir) {
-  return pageFiles(traceDir).reduce((t, p) => Math.max(t, statSync(p.file).mtimeMs), 0);
+  return pageFiles(traceDir).reduce((t, p) => Math.max(t, statSync(p.trace).mtimeMs), 0);
 }
 
 /**
@@ -80,6 +96,13 @@ export function keyAndScore(traceDir, key, setName, reviewOrder = null) {
   for (const p of pages) {
     const doc = docs.get(p.document);
     if (!doc) { notInKey.push(`${p.case}/${p.document}`); continue; }
+    if (p.markdown) {
+      // Task 0181's layout: the key in key.txt; trace.md has no event lines the worker score reads, so it is keyed only.
+      const lines = keyLines(doc, p.page);
+      writeFileSync(p.file, withKey('', `set=${setName} document=${quote(doc.file)} page=${p.page} values=${lines.length}`, lines));
+      keyed += 1;
+      continue;
+    }
     writeKey(p.file, doc, p.page, setName);
     keyed += 1;
     const text = readFileSync(p.file, 'utf8');
