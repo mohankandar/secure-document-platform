@@ -146,6 +146,7 @@ public class OperationsLogLines {
                 + " licenceAnyFormat=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.LICENCE_ANY_FORMAT, com.securedoc.platform.application.settings.DetectionSettings.LICENCE_ANY_FORMAT_DEFAULT))
                 + " finalCoverSpends=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.FINAL_COVER_SPENDS, com.securedoc.platform.application.settings.DetectionSettings.FINAL_COVER_SPENDS_DEFAULT))
                 + " cardStrayDot=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.CARD_STRAY_DOT, com.securedoc.platform.application.settings.DetectionSettings.CARD_STRAY_DOT_DEFAULT))
+                + " strayMark=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.STRAY_MARK, com.securedoc.platform.application.settings.DetectionSettings.STRAY_MARK_DEFAULT))
                 // W10 (3b): the burn writes a turned OCR word turned (default off).
                 + " burnTurnedWords=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.BURN_TURNED_WORDS, com.securedoc.platform.application.settings.DetectionSettings.BURN_TURNED_WORDS_DEFAULT))
                 // Task 0317: the rules read their kind facts from the kinds list; the list's version. Task 0334: on by default.

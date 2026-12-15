@@ -252,6 +252,30 @@ final class OwnLabelRuleReader {
             // Nine digits together are many things: a weak shape, an SSN only with its own label.
             decide(p, EntityType.SSN, bare.start(1), bare.end(1), ValueShape.VALID, misread(bare.group(1)), DETECTOR_NAME);
         }
+        if (strayMark) strayMarkSsns(p);
+    }
+
+    /**
+     * The stray-mark rule for an SSN: OCR read one separator of a 3-2-4 SSN as ":", "," or "'" ("123-45:6789"), so no
+     * SSN shape matched. Only under the SSN's own label, with no other label: a 3-2-4 run with a colon is also a time
+     * or a reference, so its shape alone never covers it. Never a 9xx (an ITIN's), never where a finding already is.
+     */
+    private void strayMarkSsns(Page p) {
+        Matcher m = STRAY_MARK_SSN.matcher(p.text());
+        while (m.find()) {
+            String middle = m.group(2) != null ? m.group(2) : m.group(3);
+            String digits = m.group(1) + middle + m.group(4);
+            if (digits.charAt(0) == '9') continue;
+            int start = m.start();
+            int end = m.end();
+            if (p.results().stream().anyMatch(x -> x.pageNumber() == p.number() && x.startOffset() < end
+                    && x.endOffset() > start)) continue;
+            String clean = digits.substring(0, 3) + "-" + digits.substring(3, 5) + "-" + digits.substring(5);
+            ValueShape shape = OwnLabelRule.shapeOf(EntityType.SSN, clean, p.today());
+            var evidence = p.evidence(EntityType.SSN, shape, ValuePlace.ofText(start, end), false);
+            if (evidence.ownLabel() == null || evidence.otherLabel() != null) continue;
+            decide(p, EntityType.SSN, start, end, shape, false, DETECTOR_NAME);
+        }
     }
 
     /**
@@ -412,6 +436,14 @@ final class OwnLabelRuleReader {
 
     /** Check 1, work10c cause 4 (design chat 15 Dec 06:03): see {@link #strayDotCards}. */
     private boolean cardStrayDot;
+
+    /** See {@link #strayDotCards} and {@link #strayMarkSsns}; with it on, the card-stray-dot switch is not read. */
+    private boolean strayMark;
+
+    OwnLabelRuleReader withStrayMark(boolean on) {
+        strayMark = on;
+        return this;
+    }
 
     OwnLabelRuleReader withCardStrayDot(boolean on) {
         cardStrayDot = on;
@@ -623,7 +655,8 @@ final class OwnLabelRuleReader {
             }
             decide(p, EntityType.CREDIT_CARD_NUMBER, start, end, shape, misread(raw), DETECTOR_NAME);
         }
-        if (cardStrayDot) strayDotCards(p);
+        if (strayMark) strayDotCards(p, STRAY_MARK_RUN);
+        else if (cardStrayDot) strayDotCards(p, STRAY_DOT_RUN);
     }
 
     /** The run with OCR's look-alike letters read as digits; spaces and dashes kept. */
@@ -670,11 +703,13 @@ final class OwnLabelRuleReader {
      * (docs/card-stray-dot): 3,231 page traces, 3 new runs, 3 true cards, each under a card label; ":" stays out (part 2
      * joined a rewards look-alike to the next field's digits).
      */
-    private void strayDotCards(Page p) {
-        Matcher m = STRAY_DOT_RUN.matcher(p.text());
+    private void strayDotCards(Page p, Pattern run) {
+        Matcher m = run.matcher(p.text());
         while (m.find()) {
             String raw = m.group();
-            if (raw.indexOf('.') < 0 && raw.indexOf(',') < 0) continue; // the card loop's own business
+            long marks = raw.chars().filter(c -> STRAY_MARKS.indexOf(c) >= 0).count();
+            if (marks == 0) continue; // the card loop's own business
+            if (strayMark && marks > 1) continue; // one stray mark; two make it something else (an amount, a list)
             String digits = digitsOf(raw);
             if (digits.length() < 13 || digits.length() > 19 || !OwnLabelRule.luhn(digits)) continue;
             int start = m.start();
@@ -682,7 +717,7 @@ final class OwnLabelRuleReader {
             if (FOLLOWED_BY_DIGIT.matcher(p.text()).region(end, p.text().length()).lookingAt()) continue;
             if (p.results().stream().anyMatch(x -> x.pageNumber() == p.number() && x.startOffset() < end
                     && x.endOffset() > start)) continue;
-            String clean = raw.replace('.', ' ').replace(',', ' ').replaceAll(" {2,}", " ");
+            String clean = raw.replaceAll("[.,:']", " ").replaceAll(" {2,}", " ");
             ValueShape shape = OwnLabelRule.shapeOf(EntityType.CREDIT_CARD_NUMBER, clean, p.today());
             if (GLUED_DOT.matcher(raw).find() && shape != ValueShape.STRONG) continue;
             var evidence = p.evidence(EntityType.CREDIT_CARD_NUMBER, shape, ValuePlace.ofText(start, end), false);
@@ -703,8 +738,23 @@ final class OwnLabelRuleReader {
      */
     private static final Pattern STRAY_DOT_RUN = Pattern.compile(
             "(?<![A-Za-z0-9])[0-9](?:(?:(?<=[0-9]{4})[.,] |(?<=[0-9]{4})\\.(?=[0-9]{4})|[ -]?)[0-9]){12,18}(?![A-Za-z0-9])");
-    /** A "." with a digit on both sides. */
-    private static final Pattern GLUED_DOT = Pattern.compile("[0-9]\\.[0-9]");
+    /** A "." (or, with the stray-mark rule, a "'") with a digit on both sides. */
+    private static final Pattern GLUED_DOT = Pattern.compile("[0-9][.'][0-9]");
+
+    /** The marks OCR reads from a speck or a smudge inside a value. */
+    private static final String STRAY_MARKS = ".,:'";
+
+    /**
+     * The stray-mark rule's card run: {@link #STRAY_DOT_RUN} with ":" and "'" too. Glued after a group of 4 or more
+     * digits and then a space: any of the four marks. Between two groups of 4 or more digits: "." or "'", never ",",
+     * which joins an amount's thousands.
+     */
+    private static final Pattern STRAY_MARK_RUN = Pattern.compile(
+            "(?<![A-Za-z0-9])[0-9](?:(?:(?<=[0-9]{4})[.,:'] |(?<=[0-9]{4})[.'](?=[0-9]{4})|[ -]?)[0-9]){12,18}(?![A-Za-z0-9])");
+
+    /** The stray-mark rule's SSN: 3-2-4 with exactly one separator read as ":", "," or "'" (a "." is already one). */
+    private static final Pattern STRAY_MARK_SSN = Pattern.compile(
+            "(?<![\\w-])([0-9]{3})(?:[:,'] ?([0-9]{2})[- ]|[- ]([0-9]{2})[:,'] ?)([0-9]{4})(?![\\w-])");
     /** Cause 4: more digits on the row right after a run (a space, or a mark and a space, between). */
     private static final Pattern FOLLOWED_BY_DIGIT = Pattern.compile("[.,:;]? [0-9]");
 

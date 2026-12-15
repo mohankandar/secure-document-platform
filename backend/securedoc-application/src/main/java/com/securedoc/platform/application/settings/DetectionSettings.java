@@ -125,6 +125,11 @@ public final class DetectionSettings {
     public static final String CARD_STRAY_DOT_DEFAULT = "false";
     public static final String CARD_STRAY_DOT_VALUE = "${" + CARD_STRAY_DOT + ":" + CARD_STRAY_DOT_DEFAULT + "}";
 
+    /** One stray mark (". : , '") inside a card or SSN run, under its own label; replaces card-stray-dot when on. */
+    public static final String STRAY_MARK = "securedoc.detection.stray-mark.enabled";
+    public static final String STRAY_MARK_DEFAULT = "false";
+    public static final String STRAY_MARK_VALUE = "${" + STRAY_MARK + ":" + STRAY_MARK_DEFAULT + "}";
+
     /** Task 0313 (b): a date's role decides its kind. */
     public static final String DATE_ROLE = "securedoc.detection.date-role.enabled";
     public static final String DATE_ROLE_DEFAULT = "false";

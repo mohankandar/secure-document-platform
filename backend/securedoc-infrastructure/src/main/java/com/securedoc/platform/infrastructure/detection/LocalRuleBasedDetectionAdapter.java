@@ -135,6 +135,14 @@ public class LocalRuleBasedDetectionAdapter implements SensitiveDataDetectionPor
         ownLabelRule.withCardStrayDot(on);
     }
 
+    /** One stray mark inside a card or SSN run, under its own label ({@code securedoc.detection.stray-mark.enabled}, default off). */
+    @org.springframework.beans.factory.annotation.Autowired
+    public void strayMark(
+            @org.springframework.beans.factory.annotation.Value(com.securedoc.platform.application.settings.DetectionSettings.STRAY_MARK_VALUE)
+            boolean on) {
+        ownLabelRule.withStrayMark(on);
+    }
+
     /** Check 1, work10c leak: a licence in no known state format goes to a person ({@code securedoc.detection.licence-any-format.enabled}, default off). */
     @org.springframework.beans.factory.annotation.Autowired
     public void licenceAnyFormat(
