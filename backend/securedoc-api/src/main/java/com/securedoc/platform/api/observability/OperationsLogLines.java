@@ -98,8 +98,22 @@ public class OperationsLogLines {
                         "securedoc.schema.contract-pending", "true").strip()) ? "on" : "off")
                 // Task 0279: the own-label rule's spaced licence candidates (internal switch, default on).
                 + " spacedLicence=" + (Boolean.parseBoolean(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.SPACED_LICENCE, com.securedoc.platform.application.settings.DetectionSettings.SPACED_LICENCE_DEFAULT)) ? "on" : "off")
+                // Owner 14 Dec 08:51: every identity document's page goes to a person (default on).
+                + " idPagesToPerson=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.ID_PAGES_TO_PERSON, com.securedoc.platform.application.settings.DetectionSettings.ID_PAGES_TO_PERSON_DEFAULT))
                 // Task 0298: every other copy of a found value is covered with it (default off).
                 + " sameValue=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.SAME_VALUE, com.securedoc.platform.application.settings.DetectionSettings.SAME_VALUE_DEFAULT))
+                // Task 0380: a near copy of a proven card on its page is covered with it (default off).
+                + " nearCardCopy=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.NEAR_CARD_COPY, com.securedoc.platform.application.settings.DetectionSettings.NEAR_CARD_COPY_DEFAULT))
+                // Task 0382: a card under its own label whose check digit fails is covered (default off).
+                + " labelledCardFailsLuhn=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.LABELLED_CARD_FAILS_LUHN, com.securedoc.platform.application.settings.DetectionSettings.LABELLED_CARD_FAILS_LUHN_DEFAULT))
+                // Task 0378: a partial date under its own date-of-birth label is covered (default off).
+                + " partialDateOfBirth=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.PARTIAL_DATE_OF_BIRTH, com.securedoc.platform.application.settings.DetectionSettings.PARTIAL_DATE_OF_BIRTH_DEFAULT))
+                // Task 0377: an unreadable date of birth under its clear label is covered at its box (default off).
+                + " unreadableDateOfBirth=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.UNREADABLE_DATE_OF_BIRTH, com.securedoc.platform.application.settings.DetectionSettings.UNREADABLE_DATE_OF_BIRTH_DEFAULT))
+                // Task 0394: a cover's glyph margin stops at a word of another row (default off).
+                + " coverMarginTrim=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.COVER_MARGIN_TRIM, com.securedoc.platform.application.settings.DetectionSettings.COVER_MARGIN_TRIM_DEFAULT))
+                // Task 0396: a misread label in running text above a value is no label of it (default off).
+                + " nearMissProse=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.NEAR_MISS_PROSE, com.securedoc.platform.application.settings.DetectionSettings.NEAR_MISS_PROSE_DEFAULT))
                 // Task 0291: the machine-readable zone check (default on since task 0327).
                 + " mrzCheck=" + onOff(environment.getProperty(com.securedoc.platform.application.detection.ownlabel.MrzCheckSetting.KEY,
                         com.securedoc.platform.application.detection.ownlabel.MrzCheckSetting.DEFAULT))
@@ -112,6 +126,53 @@ public class OperationsLogLines {
                 + " checksumRun=" + onOff(environment.getProperty(
                         com.securedoc.platform.application.settings.DetectionSettings.CHECKSUM_RUN,
                         com.securedoc.platform.application.settings.DetectionSettings.CHECKSUM_RUN_DEFAULT))
+                // Task 0368: a label after the value on its row counts only when it is near (default off).
+                + " nearLabelAfter=" + onOff(environment.getProperty(
+                        com.securedoc.platform.application.settings.DetectionSettings.NEAR_LABEL_AFTER,
+                        com.securedoc.platform.application.settings.DetectionSettings.NEAR_LABEL_AFTER_DEFAULT))
+                // Task 0387: another kind's label far left of a value yields to its own label above (default off).
+                + " nearLabelBefore=" + onOff(environment.getProperty(
+                        com.securedoc.platform.application.settings.DetectionSettings.NEAR_LABEL_BEFORE,
+                        com.securedoc.platform.application.settings.DetectionSettings.NEAR_LABEL_BEFORE_DEFAULT))
+                // Task 0387 part 2: a value starting its line takes its own label ending the line above (default off).
+                + " wrappedLabel=" + onOff(environment.getProperty(
+                        com.securedoc.platform.application.settings.DetectionSettings.WRAPPED_LABEL,
+                        com.securedoc.platform.application.settings.DetectionSettings.WRAPPED_LABEL_DEFAULT))
+                // Task 0358: each page's turned lines are read and added after its text (default off).
+                + " sidewaysText=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.SIDEWAYS_TEXT, com.securedoc.platform.application.settings.DetectionSettings.SIDEWAYS_TEXT_DEFAULT))
+                // W10 cause 2: a strong card with no label, a card word within two lines, is covered (default off).
+                + " cardContextWords=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.CARD_CONTEXT_WORDS, com.securedoc.platform.application.settings.DetectionSettings.CARD_CONTEXT_WORDS_DEFAULT))
+                // W10 cause 3: an AI date of birth on a card row, under no birth label, is none (default off).
+                + " cardRowDate=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.CARD_ROW_DATE, com.securedoc.platform.application.settings.DetectionSettings.CARD_ROW_DATE_DEFAULT))
+                // W10 (ts1w-33): the own-label shape test takes a Washington licence's form (default off).
+                + " washingtonLicence=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.WASHINGTON_LICENCE, com.securedoc.platform.application.settings.DetectionSettings.WASHINGTON_LICENCE_DEFAULT))
+                // W10 (ts1w-05): a birth date's 2-digit year read into the future is of the century before (default off).
+                + " twoDigitBirthYear=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.TWO_DIGIT_BIRTH_YEAR, com.securedoc.platform.application.settings.DetectionSettings.TWO_DIGIT_BIRTH_YEAR_DEFAULT))
+                // W10 (ts1w-48): a vision card read as a masked card, its box on no valid card, is dropped (default off).
+                + " maskedCardOwnText=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.MASKED_CARD_OWN_TEXT, com.securedoc.platform.application.settings.DetectionSettings.MASKED_CARD_OWN_TEXT_DEFAULT))
+                // W10 (ts1w-25): the OCR field guard takes "SSN#:" (a run of marks) as one delimiter (default off).
+                + " fieldLabelDoubleMark=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.FIELD_LABEL_DOUBLE_MARK, com.securedoc.platform.application.settings.DetectionSettings.FIELD_LABEL_DOUBLE_MARK_DEFAULT))
+                // W10 (ts1w-25): a held vision card whose box digits pass the check and agree with the model is covered (default off).
+                + " cardDigitsAgree=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.CARD_DIGITS_AGREE, com.securedoc.platform.application.settings.DetectionSettings.CARD_DIGITS_AGREE_DEFAULT))
+                // W10 (ts1w-05): an AI or vision card proposal gets card-context-words' step (default off).
+                + " cardContextProposals=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.CARD_CONTEXT_PROPOSALS, com.securedoc.platform.application.settings.DetectionSettings.CARD_CONTEXT_PROPOSALS_DEFAULT))
+                // W10 (owner 14 Dec 14:30): a held SSN-shaped value the text AI proves to be a business number is let go (default off).
+                + " ssnNamedKindQuote=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.SSN_NAMED_KIND_QUOTE, com.securedoc.platform.application.settings.DetectionSettings.SSN_NAMED_KIND_QUOTE_DEFAULT))
+                // W10 (ts1w-13): a label followed by its field's word ("DL State") labels no number (default off).
+                + " labelFieldWord=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.LABEL_FIELD_WORD, com.securedoc.platform.application.settings.DetectionSettings.LABEL_FIELD_WORD_DEFAULT))
+                // W10 (ts1w-02): one stray letter before a wrapped value does not stop wrapped-label (default off).
+                + " wrappedLabelStrayLetter=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.WRAPPED_LABEL_STRAY_LETTER, com.securedoc.platform.application.settings.DetectionSettings.WRAPPED_LABEL_STRAY_LETTER_DEFAULT))
+                + " wrappedLabelUprightOnly=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.WRAPPED_LABEL_UPRIGHT_ONLY, com.securedoc.platform.application.settings.DetectionSettings.WRAPPED_LABEL_UPRIGHT_ONLY_DEFAULT))
+                // W10 (ts1w-13): a merged card's box as wide as the reader's card words (default off).
+                + " visionCardBoxTrim=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.VISION_CARD_BOX_TRIM, com.securedoc.platform.application.settings.DetectionSettings.VISION_CARD_BOX_TRIM_DEFAULT))
+                // W10 (ts1w-39): "Social-Security" is read as two label words (default off).
+                + " hyphenLabelWords=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.HYPHEN_LABEL_WORDS, com.securedoc.platform.application.settings.DetectionSettings.HYPHEN_LABEL_WORDS_DEFAULT))
+                // W10 (3b): the burn writes a turned OCR word turned (default off).
+                + " burnTurnedWords=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.BURN_TURNED_WORDS, com.securedoc.platform.application.settings.DetectionSettings.BURN_TURNED_WORDS_DEFAULT))
+                // Spent labels (design chat 11:52): a label owning a value on its row labels no other (default off).
+                + " spentLabel=" + onOff(environment.getProperty(
+                        com.securedoc.platform.application.settings.DetectionSettings.SPENT_LABEL,
+                        com.securedoc.platform.application.settings.DetectionSettings.SPENT_LABEL_DEFAULT))
                 // Task 0317: the rules read their kind facts from the kinds list; the list's version. Task 0334: on by default.
                 + " kindsList=" + onOff(environment.getProperty(com.securedoc.platform.domain.kinds.KindsList.SWITCH,
                         com.securedoc.platform.domain.kinds.KindsList.ON_UNLESS_SET))
@@ -121,6 +182,8 @@ public class OperationsLogLines {
                 + " beforeReviewReading=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.BEFORE_REVIEW_READING, com.securedoc.platform.application.settings.DetectionSettings.BEFORE_REVIEW_READING_DEFAULT))
                 // Task 0328: a turned copy of a covered value is covered too (default off).
                 + " turnedLineCopies=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.TURNED_LINE_COPIES, com.securedoc.platform.application.settings.DetectionSettings.TURNED_LINE_COPIES_DEFAULT))
+                // Owner guardrail 14 Dec 15:52: after review every picture page is read again before keeping (default off).
+                + " finalCheckEveryPage=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.FINAL_CHECK_EVERY_PAGE, com.securedoc.platform.application.settings.DetectionSettings.FINAL_CHECK_EVERY_PAGE_DEFAULT))
                 // Task 0390: the zone's number field counts as covered only where a cover holds it (default off).
                 + " zoneRowGuard=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.ZONE_ROW_GUARD, com.securedoc.platform.application.settings.DetectionSettings.ZONE_ROW_GUARD_DEFAULT))
                 // Task 0338: test runs only: the vision model kept off the finished file (only under a licence for tests).
@@ -138,6 +201,14 @@ public class OperationsLogLines {
                         com.securedoc.platform.application.detection.ownlabel.MrzCheckSetting.OCR_TOLERANT_KEY, com.securedoc.platform.application.detection.ownlabel.MrzCheckSetting.DEFAULT))
                 // Task 0345: the minutes a stage's work may wait with nobody taking it (processing/export).
                 + " stageGateMinutes=" + stageGateMinutes()
+                // Task 0398: the zone check's repair of OCR's check-digit and filler misreadings (default off).
+                + " mrzZoneRepair=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.MRZ_ZONE_REPAIR, com.securedoc.platform.application.settings.DetectionSettings.MRZ_ZONE_REPAIR_DEFAULT))
+                // Task 0395 (group A): exact copies of covered values on their page, in the check's reading (default off).
+                + " samePageCopies=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.SAME_PAGE_COPIES, com.securedoc.platform.application.settings.DetectionSettings.SAME_PAGE_COPIES_DEFAULT))
+                // T37: a card cover along a sloping line is turned with it (default off).
+                + " turnedCardCovers=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.TURNED_CARD_COVERS, com.securedoc.platform.application.settings.DetectionSettings.TURNED_CARD_COVERS_DEFAULT))
+                // T41: the vision model's other names for an asked kind (default off).
+                + " visionOtherNames=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.VISION_OTHER_NAMES, com.securedoc.platform.application.settings.DetectionSettings.VISION_OTHER_NAMES_DEFAULT))
                 + switches(); // 0269a and the reading switches, last
     }
 

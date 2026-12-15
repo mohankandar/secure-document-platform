@@ -35,10 +35,47 @@ public final class LanguagePack {
     /** Words naming an ID-1 card (a driving licence, an ID card) in its title. */
     static final List<List<String>> CARD_TITLE = load("card-title");
 
+    /** Owner 14 Dec 08:51: words naming an identity document (a passport, an ID card) in its title, with {@link #CARD_TITLE}. */
+    static final List<List<String>> ID_PAGE_TITLE = load("id-page-title");
+
     /** The card field codes that give a date its role (4a issue, 4b expiry), only on a card's page. */
     static final List<List<String>> CARD_DATE_ROLE_CODE = load("card-date-role-code");
 
+    /** W10 cause 2: words that say a number near them is a payment card ("Cardholder copy", "Good thru", "Visa"). */
+    static final List<List<String>> CARD_CONTEXT = load("card-context");
+
+    /** W10 (ssn-named-kind-quote): the tax-ID words a quote must not hold besides the SSN and ITIN labels. */
+    static final List<List<String>> TAX_ID_WORD = load("tax-id-word");
+
     private LanguagePack() {
+    }
+
+    /** W10 (ssn-named-kind-quote): the words, in order, hold a business identifier's phrase anywhere. */
+    public static boolean containsBusinessIdentifier(String text) {
+        return contains(words(text), BUSINESS_IDENTIFIER);
+    }
+
+    /** W10 (ssn-named-kind-quote, design chat 15:23): the longest business-identifier phrase the words hold, as the pack has it. */
+    public static java.util.Optional<String> businessIdentifierIn(String text) {
+        List<String> w = words(text);
+        List<String> longest = null;
+        for (List<String> phrase : BUSINESS_IDENTIFIER) {
+            if (Collections.indexOfSubList(w, phrase) >= 0 && (longest == null || phrase.size() > longest.size())) longest = phrase;
+        }
+        return java.util.Optional.ofNullable(longest).map(p -> String.join(" ", p));
+    }
+
+    /** W10 (ssn-named-kind-quote): the words hold an SSN or ITIN label phrase, or a tax-ID word ({@code tax-id-word}). */
+    public static boolean namesSsnOrTaxId(String text) {
+        List<String> w = words(text);
+        if (contains(w, TAX_ID_WORD)) return true;
+        for (String kind : List.of("SSN", "ITIN")) {
+            for (List<String> phrase : kindLabels(kind)) {
+                List<String> p = words(String.join(" ", phrase));
+                if (!p.isEmpty() && Collections.indexOfSubList(w, p) >= 0) return true;
+            }
+        }
+        return false;
     }
 
     /** True when the label as printed ends with a business identifier's phrase, a filler such as "No." or "#" after it allowed. */
@@ -59,6 +96,96 @@ public final class LanguagePack {
     /** True when the words, in order, contain a card title's phrase ("CARTEIRA NACIONAL DE HABILITACAO"). */
     public static boolean namesCard(String text) {
         return contains(words(text), CARD_TITLE);
+    }
+
+    /**
+     * Owner 14 Dec 08:51 (ID pages to a person): the line is an identity document's title. It holds a card or ID title's
+     * phrase with at most {@code maxBefore} words before it, and no value: no digit, no "#" or ":", and no number word
+     * after the phrase ("Driver's License No.", "Driver License: D123…" on a form are field labels, not titles).
+     */
+    public static boolean isIdTitle(String line, int maxBefore) {
+        if (line == null || line.indexOf('#') >= 0 || line.indexOf(':') >= 0) return false;
+        List<String> w = words(line);
+        for (List<List<String>> list : List.of(CARD_TITLE, ID_PAGE_TITLE)) {
+            for (List<String> phrase : list) {
+                int at = Collections.indexOfSubList(w, phrase);
+                if (at < 0 || at > maxBefore) continue;
+                List<String> before = w.subList(0, at);
+                // A number or another field's label before it ("Date of birth | Driver's license"): a table's header.
+                if (before.stream().anyMatch(x -> x.chars().anyMatch(Character::isDigit))) continue;
+                if (holdsFieldLabel(before)) continue;
+                List<String> after = w.subList(at + phrase.size(), w.size());
+                if (after.stream().noneMatch(x -> TRAILING_FILLER.contains(x) || x.chars().anyMatch(Character::isDigit))) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /** Every kind's own label phrases ({@code kind.<KEY>.words-for}), as the pack compares words. */
+    private static volatile List<List<String>> fieldLabels;
+
+    private static boolean holdsFieldLabel(List<String> words) {
+        if (words.isEmpty()) return false;
+        List<List<String>> labels = fieldLabels;
+        if (labels == null) {
+            List<List<String>> all = new ArrayList<>();
+            for (String key : keys()) {
+                if (key.startsWith("kind.") && key.endsWith(".words-for")) all.addAll(load(key));
+            }
+            fieldLabels = labels = List.copyOf(all);
+        }
+        return contains(words, labels);
+    }
+
+    /** W10 cause 3: a date-of-birth label phrase ({@code kind.DATE_OF_BIRTH.words-for}) anywhere in the words. */
+    public static boolean namesBirth(String text) {
+        List<List<String>> phrases = birthLabels;
+        if (phrases == null) {
+            List<List<String>> folded = new ArrayList<>();
+            for (List<String> phrase : kindLabels("DATE_OF_BIRTH")) {
+                List<String> w = words(String.join(" ", phrase));
+                if (!w.isEmpty()) folded.add(w);
+            }
+            birthLabels = phrases = List.copyOf(folded);
+        }
+        return contains(words(text), phrases);
+    }
+
+    private static volatile List<List<String>> birthLabels;
+
+    /**
+     * W10 cause 2: the card-context phrase (as the pack writes it) on the value's lines or within two lines above or below,
+     * or null. Only the phrase is returned, never the line: the line may hold other values. (Moved here from the rules
+     * reader for ts1w-05, so a proposal reads it the same way.)
+     */
+    public static String cardWordNear(String text, int start, int end) {
+        String[] lines = text.split("\n", -1);
+        int first = lineOf(text, start);
+        int last = lineOf(text, Math.max(start, end - 1));
+        for (int i = Math.max(0, first - 2); i <= Math.min(lines.length - 1, last + 2); i++) {
+            java.util.Optional<String> phrase = cardContextPhrase(lines[i]);
+            if (phrase.isPresent()) return phrase.get();
+        }
+        return null;
+    }
+
+    private static int lineOf(String text, int offset) {
+        int n = 0;
+        for (int i = 0; i < Math.min(offset, text.length()); i++) {
+            if (text.charAt(i) == '\n') n++;
+        }
+        return n;
+    }
+
+    /** The first card-context phrase the words hold, in order and whole (as the pack compares them), or empty. */
+    public static java.util.Optional<String> cardContextPhrase(String text) {
+        List<String> w = words(text);
+        for (List<String> phrase : CARD_CONTEXT) {
+            if (Collections.indexOfSubList(w, phrase) >= 0) return java.util.Optional.of(String.join(" ", phrase));
+        }
+        return java.util.Optional.empty();
     }
 
     private static boolean contains(List<String> words, List<List<String>> phrases) {

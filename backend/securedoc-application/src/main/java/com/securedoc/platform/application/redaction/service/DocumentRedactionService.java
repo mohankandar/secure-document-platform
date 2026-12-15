@@ -291,6 +291,151 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
         return List.copyOf(all);
     }
 
+    /** Task 0395 (group A): whether exact copies of covered values are covered on their page (default off). */
+    private boolean samePageCopies;
+
+    /** T37: whether a card cover along a sloping line is turned with it (default off). */
+    private boolean turnedCardCovers;
+
+    /**
+     * T37, turned covers (design chat 14 Dec 19:27; {@code securedoc.redaction.turned-card-covers.enabled}, default
+     * off): a vision cover that removes a card number in full, whose own groups on the page's reading lie along a slope
+     * ({@link TurnedCardCovers}), is burnt as a rectangle along that slope instead of its upright box, so the line under
+     * a tilted card stays readable. Every check that asks whether something lies under a cover asks the turned shape.
+     */
+    public DocumentRedactionService withTurnedCardCovers(boolean on) {
+        this.turnedCardCovers = on;
+        return this;
+    }
+
+    /**
+     * T37: {@code targets} (one per boxed finding, in order) with each vision card cover that {@link TurnedCardCovers}
+     * turns replaced by its turned shape. The pages are read with Find's reading, the words the cover was placed on. A
+     * reading that fails turns nothing: the covers stay upright, as before.
+     */
+    private List<RedactionTarget> withTurnedCardCovers(Artifact original, List<Finding> findings,
+                                                       List<RedactionTarget> targets, RedactDocumentCommand command,
+                                                       String moment) {
+        if (!turnedCardCovers || textExtractionPort == null || targets.isEmpty()) return targets;
+        List<Finding> boxed = findings.stream().filter(f -> f.location().hasBoundingBox()).toList();
+        if (boxed.size() != targets.size()) return targets;
+        java.util.Set<Integer> pages = new java.util.TreeSet<>();
+        for (int n = 0; n < boxed.size(); n++) {
+            if (turnable(boxed.get(n), targets.get(n))) pages.add(targets.get(n).pageNumber());
+        }
+        if (pages.isEmpty()) return targets;
+        java.util.Map<Integer, TextExtractionPort.PageText> read = new java.util.HashMap<>();
+        try (InputStream in = storagePort.retrieve(original.storageReference())) {
+            TextExtractionPort.TextExtractionOutput out = com.securedoc.platform.application.reading.ReadingScope.using(
+                    findReading, () -> textExtractionPort.extractReadable(in, REDACTED_MIME_TYPE, pages));
+            for (TextExtractionPort.PageText page : out.pages()) read.put(page.pageNumber(), page);
+        } catch (Exception failure) {
+            if (Thread.currentThread().isInterrupted()) throw new IllegalStateException("Interrupted", failure);
+            log.warn("TURNED_CARD_COVERS_NOT_READ document={} package={} moment={} type={}", command.documentId(),
+                    command.packageId(), moment, failure.getClass().getSimpleName());
+            return targets;
+        }
+        List<RedactionTarget> out = new ArrayList<>(targets);
+        int turned = 0;
+        for (int n = 0; n < boxed.size(); n++) {
+            RedactionTarget t = targets.get(n);
+            if (!turnable(boxed.get(n), t)) continue;
+            var shape = TurnedCardCovers.shape(read.get(t.pageNumber()), t);
+            if (shape.isEmpty()) continue;
+            out.set(n, t.turnedTo(shape.get().quad()));
+            turned++;
+            if (com.securedoc.platform.application.debug.DebugTrace.on()) {
+                com.securedoc.platform.application.debug.DebugTrace.record(t.pageNumber(), "redaction.turnedCover",
+                        com.securedoc.platform.application.debug.DebugTrace.data("moment", moment, "degrees",
+                                Math.round(shape.get().degrees() * 10) / 10.0, "groups", shape.get().groups()));
+            }
+        }
+        log.info("TURNED_CARD_COVERS document={} package={} moment={} pagesRead={} turned={}", command.documentId(),
+                command.packageId(), moment, read.size(), turned);
+        return List.copyOf(out);
+    }
+
+    /** T37: a vision cover that removes a card number in full. */
+    private static boolean turnable(Finding finding, RedactionTarget target) {
+        return finding.entityType() == com.securedoc.platform.domain.finding.EntityType.CREDIT_CARD_NUMBER
+                && target.kept() == null && !target.isTurned() && finding.detectorSource() != null
+                && finding.detectorSource().detectorName() != null
+                && finding.detectorSource().detectorName().startsWith("vision");
+    }
+
+    /**
+     * Owner guardrail 14 Dec 15:52 (partial-page hold; design chat 15:59): after review, the final check reads every
+     * page of the document before it is kept ({@code securedoc.redaction.final-check-every-page.enabled}, default off).
+     * The pages read clean before review (task 0316) are then not taken as read; the final check itself reads the pages
+     * a person finished again ({@link com.securedoc.platform.application.secondcheck.FinalPatternCheck#withEveryPage}).
+     */
+    private boolean finalCheckEveryPage;
+
+    public DocumentRedactionService withFinalCheckEveryPage(boolean on) {
+        this.finalCheckEveryPage = on;
+        return this;
+    }
+
+    /**
+     * Task 0395 (group A; design chat 14 Dec 02:00): the original's covered pages read again with the standard reading,
+     * the one the check of the redacted copy reads with, and a run of words equal to a value covered on its page covered
+     * too ({@code securedoc.redaction.same-page-copies.enabled}, default off). Catches a printed copy the platform's
+     * reading left out (a margin line), which the check would otherwise find and stop the case on. Only the same value,
+     * only on a page where it is covered already; the check runs after, unchanged, and still has the last word.
+     */
+    public DocumentRedactionService withSamePageCopies(boolean on) {
+        this.samePageCopies = on;
+        return this;
+    }
+
+    /**
+     * Task 0395 (group A): {@code targets} and a cover over each run of the standard reading's words equal to a value
+     * covered on its page ({@link SamePageCopies#covers}: across lines, as the check finds a value). A reading that fails adds nothing (the
+     * check still reads the finished page).
+     */
+    private List<RedactionTarget> withSamePageCopies(Artifact original, List<RedactionTarget> targets,
+                                                     java.util.Map<Finding, FoundValue> values,
+                                                     RedactDocumentCommand command, String moment) {
+        if (!samePageCopies || textExtractionPort == null || targets.isEmpty() || values.isEmpty()) return targets;
+        java.util.Map<Integer, java.util.Set<String>> byPage = new java.util.TreeMap<>();
+        values.forEach((finding, value) -> byPage.computeIfAbsent(finding.location().pageNumber(),
+                k -> new java.util.HashSet<>()).add(value.raw()));
+        long started = System.nanoTime();
+        TextExtractionPort.TextExtractionOutput extracted;
+        try (InputStream in = storagePort.retrieve(original.storageReference())) {
+            extracted = com.securedoc.platform.application.reading.ReadingScope.standard(
+                    () -> textExtractionPort.extractReadable(in, REDACTED_MIME_TYPE, byPage.keySet()));
+        } catch (Exception failure) {
+            if (Thread.currentThread().isInterrupted()) throw new IllegalStateException("Interrupted", failure);
+            log.warn("SAME_PAGE_COPIES_NOT_READ document={} package={} moment={} type={}", command.documentId(),
+                    command.packageId(), moment, failure.getClass().getSimpleName());
+            return targets;
+        }
+        java.util.Map<Integer, List<List<com.securedoc.platform.application.port.out.TurnedLinesPort.Word>>> lines =
+                new java.util.TreeMap<>();
+        for (TextExtractionPort.PageText page : extracted.pages()) {
+            if (byPage.containsKey(page.pageNumber())) lines.put(page.pageNumber(), SamePageCopies.lines(page));
+        }
+        // Owner 14 Dec 07:35: a copy of a value whose cover keeps its last four keeps the same four (SamePageCopies).
+        java.util.Map<String, PdfRedactionPort.KeptDigits> keptByValue = new java.util.HashMap<>();
+        for (RedactionTarget t : targets) {
+            if (t.kept() != null && t.covered() != null) {
+                keptByValue.putIfAbsent(RedactedValues.comparable(t.covered().toCompare()), t.kept());
+            }
+        }
+        SamePageCopies.Copies copies = SamePageCopies.covers(lines, byPage, targets, keptByValue);
+        List<RedactionTarget> added = copies.added();
+        log.info("SAME_PAGE_COPIES document={} package={} moment={} pagesRead={} added={} keptLastFour={}"
+                        + " keptNotPlaced={} durationMs={}",
+                command.documentId(), command.packageId(), moment, lines.size(), added.size(),
+                added.stream().filter(t -> t.kept() != null).count(), copies.keptNotPlaced(),
+                (System.nanoTime() - started) / 1_000_000);
+        if (added.isEmpty()) return targets;
+        List<RedactionTarget> all = new ArrayList<>(targets);
+        all.addAll(added);
+        return List.copyOf(all);
+    }
+
     private com.securedoc.platform.application.port.out.AuditQueryPort personDecisions;
 
     /** Task 0119: where the decisions a person made in Review are read from (the audit trail). */
@@ -364,9 +509,15 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
         List<Finding> placed = proposed.stream().filter(f -> f.location().hasBoundingBox()).toList();
         java.util.Map<Finding, FoundValue> placedValues = readFoundValues(original, placed, policy.enabledEntityTypes());
         // Task 0328: and the turned copies of the values as proposed.
-        List<RedactionTarget> targets = withTurnedLineCopies(original, withCoveredCharacters(placed,
-                keepLastFour(placed, buildRedactionTargets(placed), placedValues), placedValues), placedValues, command,
+        // Task 0395 (group A): and each exact copy of a value as proposed, on its page, in the check's reading.
+        // T37: a card cover along a sloping line is turned with it (off by default).
+        List<RedactionTarget> fromFindings = withTurnedCardCovers(original, placed, withCoveredCharacters(placed,
+                keepLastFour(placed, buildRedactionTargets(placed), placedValues), placedValues), command,
                 "BEFORE_REVIEW");
+        List<RedactionTarget> withTurned = withTurnedLineCopies(original, fromFindings, placedValues, command,
+                "BEFORE_REVIEW");
+        List<RedactionTarget> targets = withSamePageCopies(original, withTurned, placedValues, command, "BEFORE_REVIEW");
+        traceTargets("BEFORE_REVIEW", placed, fromFindings, withTurned, targets);
         List<Finding> dismissed = findings.stream().filter(f -> f.status() == FindingStatus.DISMISSED).toList();
         List<String> keptByAPerson = readFoundValues(original, dismissed.stream()
                 .filter(f -> f.location().endOffset() > f.location().startOffset()).toList())
@@ -391,7 +542,9 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
         try (var content = trial.redactedPdfContent()) {
             var result = finalCheck.run(command.tenantId(), command.documentId(), policy, content::openStream, targets,
                     dismissed, keptByAPerson, seen, waiting,
-                    com.securedoc.platform.application.secondcheck.FinalPatternCheck.Moment.BEFORE_REVIEW, readings);
+                    com.securedoc.platform.application.secondcheck.FinalPatternCheck.Moment.BEFORE_REVIEW, readings,
+                    () -> ssnDigits(original, findings), pages -> originalPages(original, pages),
+                    () -> releasedValues(command.tenantId(), command.documentId(), original));
             auditService.recordSuccess(command.tenantId(), SYSTEM_ACTOR, AuditAction.DOCUMENT_FINAL_CHECK, "Document",
                     command.documentId().toString(), command.packageId(), command.correlationId(),
                     "Before review: " + result.auditDetail());
@@ -575,9 +728,15 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
 
         // 8. Build targets only from policy-confirmed findings (task 0062: with the last four digits where they stay).
         // Task 0328: and a cover over each turned copy of a covered value.
-        List<RedactionTarget> targets = withTurnedLineCopies(originalArtifact, withCoveredCharacters(confirmedFindings,
-                keepLastFour(confirmedFindings, buildRedactionTargets(confirmedFindings), foundValues), foundValues),
-                foundValues, command, "FINAL");
+        // Task 0395 (group A): and a cover over each exact copy of a covered value on its page, in the check's reading.
+        // T37: a card cover along a sloping line is turned with it (off by default).
+        List<RedactionTarget> fromFindings = withTurnedCardCovers(originalArtifact, confirmedFindings,
+                withCoveredCharacters(confirmedFindings, keepLastFour(confirmedFindings,
+                        buildRedactionTargets(confirmedFindings), foundValues), foundValues), command, "FINAL");
+        List<RedactionTarget> withTurned = withTurnedLineCopies(originalArtifact, fromFindings, foundValues, command,
+                "FINAL");
+        List<RedactionTarget> targets = withSamePageCopies(originalArtifact, withTurned, foundValues, command, "FINAL");
+        traceTargets("FINAL", confirmedFindings, fromFindings, withTurned, targets);
         long keptLastFour = targets.stream().filter(t -> t.kept() != null).count();
 
         // Task 0057: under a licence for tests the output is marked. Asked before anything is made; a licence that was
@@ -661,7 +820,8 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
             java.util.Set<Integer> donePages = new java.util.TreeSet<>(
                     finishedByAPerson(command.tenantId(), command.packageId(), allFindings));
             // Task 0316 (LV-077): and the pages read clean before review, unchanged and with no box (switch on).
-            donePages.addAll(unchangedCleanPages(command, targets, redactedContent::openStream));
+            // Owner guardrail 14 Dec 15:52: not while every page is read again after review.
+            if (!finalCheckEveryPage) donePages.addAll(unchangedCleanPages(command, targets, redactedContent::openStream));
             java.util.Map<Integer, com.securedoc.platform.domain.vision.VisionPageResult> readings =
                     new java.util.concurrent.ConcurrentHashMap<>();
             if (finalCheckAsksForAPerson(command, originalArtifact, allFindings, targets, redactedContent::openStream,
@@ -736,6 +896,7 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
 
                 documentRepository.save(document);
                 artifactRepository.save(redactedArtifact);
+                discardReleases(command);
 
                 RedactionCompletedEvent event = RedactionCompletedEvent.of(
                         command.documentId(), command.packageId(), command.tenantId(),
@@ -840,7 +1001,9 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
                 .values().stream().map(FoundValue::raw).toList();
         var result = finalCheck.run(command.tenantId(), command.documentId(), policy, finished, targets, dismissed,
                 keptByAPerson, finishedByAPerson, List.of(),
-                com.securedoc.platform.application.secondcheck.FinalPatternCheck.Moment.BEFORE_KEEPING, readings);
+                com.securedoc.platform.application.secondcheck.FinalPatternCheck.Moment.BEFORE_KEEPING, readings,
+                () -> ssnDigits(original, findings), pages -> originalPages(original, pages),
+                    () -> releasedValues(command.tenantId(), command.documentId(), original));
         auditService.recordSuccess(command.tenantId(), SYSTEM_ACTOR, AuditAction.DOCUMENT_FINAL_CHECK, "Document",
                 command.documentId().toString(), command.packageId(), command.correlationId(), result.auditDetail());
         if (!result.leftOnCheckedPages().isEmpty()) {
@@ -890,6 +1053,113 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
      * Task 0047: only the pages with findings are read again (the values are only there); the final check still
      * compares every output page's text with them.
      */
+    /**
+     * C's look 10:44 on the final check's business numbers: the digits of every SSN and ITIN finding of the document
+     * (any status), read from the original. Null when one of them has no text value to read (a box only): then the
+     * final check lets no business number go (fail closed).
+     */
+    private java.util.Set<String> ssnDigits(Artifact original, List<Finding> findings) {
+        return ssnDigitsOf(original, findings);
+    }
+
+    /**
+     * W10 (ssn-named-kind-quote; design chat 16:41): the values detection let go as business numbers, each with the
+     * digits read from the original's page at its box (with the reading Find used). The file keeps no value or digits.
+     * A release whose box holds other than 9 digits is left out (its value is held as before). Asked only by the final
+     * check, only with its switch on and an SSN-shaped hit; a failure is the check's to treat as "none" (fail closed).
+     */
+    /**
+     * C's look 17:03 on ssn-release-final-check: once the document is kept, its RELEASED_VALUES file has no reader left
+     * (the final check that honours it has run), so it goes. It holds no value; a failure here is logged and never
+     * stops the kept document (the file then goes with the next detection or the erasure, as before).
+     */
+    private void discardReleases(RedactDocumentCommand command) {
+        try {
+            new com.securedoc.platform.application.pipeline.PageBatchFiles(artifactRepository, storagePort, checksumPort)
+                    .discard(ArtifactType.RELEASED_VALUES, command.documentId(), command.tenantId());
+        } catch (RuntimeException e) {
+            log.warn("RELEASED_VALUES_NOT_DISCARDED document={} reason={}", command.documentId(),
+                    e.getClass().getSimpleName());
+        }
+    }
+
+    private List<com.securedoc.platform.application.secondcheck.FinalPatternCheck.Released> releasedValues(
+            com.securedoc.platform.domain.identity.TenantId tenantId,
+            com.securedoc.platform.domain.identity.DocumentId documentId, Artifact original) {
+        List<com.securedoc.platform.application.detection.service.ReleasedValues.Release> releases = new ArrayList<>();
+        new com.securedoc.platform.application.pipeline.PageBatchFiles(artifactRepository, storagePort, checksumPort)
+                .loadAll(com.securedoc.platform.domain.artifact.ArtifactType.RELEASED_VALUES, documentId, tenantId,
+                        com.securedoc.platform.application.detection.service.ReleasedValues::read)
+                .forEach(releases::addAll);
+        if (releases.isEmpty()) return List.of();
+        java.util.Set<Integer> pages = new java.util.TreeSet<>();
+        releases.forEach(r -> pages.add(r.page()));
+        java.util.Map<Integer, TextExtractionPort.PageText> originals = originalPages(original, pages);
+        List<com.securedoc.platform.application.secondcheck.FinalPatternCheck.Released> out = new ArrayList<>();
+        for (var r : releases) {
+            TextExtractionPort.PageText page = originals.get(r.page());
+            if (page == null) continue;
+            String digits = digitsAt(page, r.box());
+            if (digits.length() != 9) continue;
+            out.add(new com.securedoc.platform.application.secondcheck.FinalPatternCheck.Released(r.page(), r.kind(),
+                    r.box(), digits));
+        }
+        log.info("FINAL_CHECK_RELEASES document={} kept={} readable={}", documentId, releases.size(), out.size());
+        return out;
+    }
+
+    /** The digits of the page's characters whose boxes lie at least half inside {@code box}, in reading order. */
+    static String digitsAt(TextExtractionPort.PageText page,
+                           com.securedoc.platform.domain.finding.FindingLocation.BoundingBox box) {
+        StringBuilder digits = new StringBuilder();
+        if (page.spans() == null) return "";
+        for (TextExtractionPort.TextSpan span : page.spans()) {
+            if (span.endOffset() > page.text().length() || span.endOffset() <= span.startOffset()) continue;
+            double w = Math.min(span.left() + span.width(), box.left() + box.width()) - Math.max(span.left(), box.left());
+            double h = Math.min(span.top() + span.height(), box.top() + box.height()) - Math.max(span.top(), box.top());
+            double area = span.width() * span.height();
+            if (w <= 0 || h <= 0 || area <= 0 || w * h < 0.5 * area) continue;
+            page.text().substring(span.startOffset(), span.endOffset()).chars().filter(Character::isDigit)
+                    .forEach(c -> digits.append((char) c));
+        }
+        return digits.toString();
+    }
+
+    private java.util.Set<String> ssnDigitsOf(Artifact original, List<Finding> findings) {
+        List<Finding> ssns = findings.stream().filter(f -> f.entityType() == com.securedoc.platform.domain.finding.EntityType.SSN
+                || f.entityType() == com.securedoc.platform.domain.finding.EntityType.ITIN).toList();
+        if (ssns.isEmpty()) return java.util.Set.of();
+        java.util.Map<Finding, FoundValue> values = readFoundValues(original, ssns);
+        if (values.size() != ssns.size()) return null;
+        java.util.Set<String> digits = new java.util.HashSet<>();
+        for (FoundValue value : values.values()) {
+            String d = value.raw().replaceAll("\\D", "");
+            if (!d.isEmpty()) digits.add(d);
+        }
+        return digits;
+    }
+
+    /**
+     * W10 cause 4: the original's pages asked for, with the reading Find used (as {@link #readFoundValues}), for the final
+     * check's page before. Read only when the check asks (its switch on and a hit on the next page).
+     */
+    private java.util.Map<Integer, TextExtractionPort.PageText> originalPages(Artifact originalArtifact,
+                                                                            java.util.Set<Integer> pageNumbers) {
+        if (textExtractionPort == null || pageNumbers == null || pageNumbers.isEmpty()) return java.util.Map.of();
+        InputStream original = storagePort.retrieve(originalArtifact.storageReference());
+        TextExtractionPort.TextExtractionOutput extracted;
+        try {
+            InputStream from = original;
+            extracted = com.securedoc.platform.application.reading.ReadingScope.using(findReading,
+                    () -> textExtractionPort.extractReadable(from, REDACTED_MIME_TYPE, pageNumbers));
+        } finally {
+            closeQuietly(original);
+        }
+        java.util.Map<Integer, TextExtractionPort.PageText> pages = new java.util.HashMap<>();
+        for (TextExtractionPort.PageText page : extracted.pages()) pages.put(page.pageNumber(), page);
+        return pages;
+    }
+
     private java.util.Map<Finding, FoundValue> readFoundValues(Artifact originalArtifact, List<Finding> confirmedFindings) {
         return readFoundValues(originalArtifact, confirmedFindings, null);
     }
@@ -1064,6 +1334,40 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
     private static boolean wantsLastFour(Finding finding) {
         return finding.redactionStyle() == com.securedoc.platform.domain.business.RedactionStyle.KEEP_LAST_FOUR
                 && com.securedoc.platform.domain.business.RedactionCatalog.lastFourAllowed().contains(finding.entityType());
+    }
+
+    /**
+     * Design chat 14 Dec 11:48 (B's 11:46): in the development debug trace only, each page's cover list, so a wrong cover
+     * of a round can be traced to the step that made it: kind, box, kept digits, and the step (a finding and its
+     * detector, a turned-line copy, a same-page copy). No value is written. Nothing when page tracing is off.
+     */
+    static void traceTargets(String moment, List<Finding> findings, List<RedactionTarget> fromFindings,
+                             List<RedactionTarget> withTurned, List<RedactionTarget> targets) {
+        if (!com.securedoc.platform.application.debug.DebugTrace.on()) return;
+        List<Finding> boxed = findings.stream().filter(f -> f.location().hasBoundingBox()).toList();
+        java.util.Map<RedactionTarget, Integer> own = new java.util.IdentityHashMap<>();
+        for (int n = 0; n < fromFindings.size(); n++) own.put(fromFindings.get(n), n);
+        java.util.Set<RedactionTarget> turned = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        turned.addAll(withTurned);
+        for (RedactionTarget t : targets) {
+            String kind = "";
+            String step;
+            Integer i = own.get(t);
+            if (i != null) {
+                Finding f = fromFindings.size() == boxed.size() ? boxed.get(i) : null;
+                kind = f == null ? "" : f.entityType().name();
+                step = f == null ? "finding" : "finding:" + f.detectorSource().detectorName();
+            } else if (turned.contains(t)) {
+                step = "turnedLineCopy";
+            } else {
+                step = "samePageCopy";
+            }
+            com.securedoc.platform.application.debug.DebugTrace.record(t.pageNumber(), "redaction.targets",
+                    com.securedoc.platform.application.debug.DebugTrace.data("moment", moment, "kind", kind, "step", step,
+                            "box", String.format(java.util.Locale.ROOT, "[%.4f,%.4f,%.4f,%.4f]", t.left(), t.top(),
+                                    t.width(), t.height()),
+                            "keptDigits", t.kept() == null ? 0 : 4, "turned", t.isTurned()));
+        }
     }
 
     private List<RedactionTarget> buildRedactionTargets(List<Finding> findings) {

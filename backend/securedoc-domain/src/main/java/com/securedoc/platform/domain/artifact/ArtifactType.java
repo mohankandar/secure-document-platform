@@ -20,6 +20,13 @@ public enum ArtifactType {
     /** Task 0064: what the vision model found on one page (kinds and boxes; no value), until it is gathered. */
     VISION_PAGE,
 
+    /**
+     * W10 (ssn-named-kind-quote, design chat 14 Dec 16:41): the places detection let an SSN-shaped business number go
+     * (page, box, kind, detector; never a value or its digits), so the final check lets the same value go at the same
+     * place. Kept until the document is finished.
+     */
+    RELEASED_VALUES,
+
     /** Task 0065: the AI's short summary of the document, until its page batches are gathered. Document text. */
     DOCUMENT_SUMMARY,
 

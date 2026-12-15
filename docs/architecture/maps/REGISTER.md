@@ -3368,3 +3368,126 @@ Every suspect id from the maps and every review id is either in an entry above o
 - Cause and fix: `MrzZone.knownLines` marked the number field as covered even when nothing covered it, so 0323 could not explain an item reading the row's start, and the hold then depended on the digits under the vision box (0199/0366). With the switch on, the field is marked only where a confirmed finding reaches it.
 - Proof: report 0390 (`Task0390ZoneNumberFieldTest` 2, `Task0390ZoneRowGuardTest` 4; 2 red without the fix).
 
+### LV-323
+
+**The labeller dropped a date of birth under its own "Date of Birth": the next column's header far right on its row ("Mobile") was read as a label after it; and the drop said no reason (ts1w-02 points contract, b1 rerun 215952)**
+
+- Severity: high (a leak as proposed: the value let go). Status: FIXED behind a switch (0368), off until its trial. Area: 01 detection (own-label rule).
+- Sources: A's read of the b1 rerun (QUEUE-A 13 Dec 17:33, the trace of round 215952), the design chat's tasks 0367/0368 (17:45), plan accepted 18:45.
+- Cause: `OwnLabelRule.afterOnRow` takes the first label word right of the value on its row, however far. "Mobile" stands 0.39 page widths right as the header of the phone below; it became the value's other label, nearer than "Date of Birth" on the line above, and `decide` dropped the weak-shape date. `Outcome.drop()` carried no reason, so the trace showed `reason=null`.
+- Fix: (1) behind `securedoc.detection.near-label-after.enabled`, a label after the value counts only within 3 of the value's heights past its right edge (`OwnLabelRule.farRight`). (2) every drop names a `DropReason` (fourth component of `Outcome`; a drop without one is refused).
+- Proof: report 0368 (`Task0368NearLabelAfterTest` 4, the main one red without the fix; PoC on 643 cases in `queue/docs/gap-poc/result.md`).
+
+
+### LV-324
+
+**A CVV under its own "Security code" on a two-column card form was dropped: the left column's "Expiration", far left on its row, was read as its label (fs1w-34, NA-0046)**
+
+- Severity: high (a locked value delivered readable as proposed, with default settings). Status: FIXED behind a switch (0387), off until its trial. Area: 01 detection (own-label rule).
+- Sources: B's rerun 13 Dec 20:31 (round 20261214-012543, manager's vision ON), A's cause 20:36, the design chat's task 0387 (20:40).
+- Cause: `OwnLabelRule.sameRowBefore` takes the first label phrase left of the value on its row, however far. "Expiration" (another kind's label) stands about 0.4 page widths left; it claimed the CVV (`DROP OTHER_LABEL`) on the rules' and the vision path, and the final check skips a page a person checks.
+- Fix: behind `securedoc.detection.near-label-before.enabled`, such a label more than 3 of the value's heights left (0368's `farRight`) yields to the value's own label right above it.
+- Proof: report 0387 (`Task0387CvvFarLeftLabelTest` 5, LINE_ABOVE only after C's second look, the main one red without the fix; PoC on 644 cases in `queue/docs/near-before-poc/result.md`).
+
+
+### LV-325
+
+**A bank account number on the line after its label word, in running text wrapped before the value, was dropped (fs1w 175145: a payoff letter, two customer letters; NA-0047)**
+
+- Severity: high (delivered readable as proposed; the payoff letter's also before review). Status: FIXED behind a switch (0387 part 2), off until its trial. Area: 01 detection (own-label rule).
+- Sources: A's read of B's fs1w round 175145 (QUEUE-A 13 Dec 20:40-20:45), the design chat's 0387 scope (20:58).
+- Cause: `OwnLabelRule.evidence` reads the value's row before and after, straight above and below it; a label ending the line above, far right of a value that starts its line, is never read (`DROP NO_LABEL`).
+- Fix: behind `securedoc.detection.wrapped-label.enabled`, a value starting its line takes its own kind's label ending the line right above it.
+- Proof: report 0387 (`Task0387WrappedLabelTest` 5, the main one red without the fix; replay 0 of 644 changed, `queue/docs/near-before-poc/result.md`).
+
+
+### LV-337
+
+**A foreign ID card's zone not confirmed because OCR misread a check digit or dropped a filler, so the number stayed whole inside a zone word (ts1w-08/21/36/46 stopped by the check of the redacted copy; 0395 group B)**
+
+- Severity: medium (the case stops fail-closed, LV-RED-005; nothing delivered). Status: FIXED behind a switch (0398, `securedoc.detection.mrz-zone-repair.enabled`, default off). Area: 01 detection (rules) and the checks.
+- Sources: A's 0395 result (group B, 14 Dec 00:46); design chat 14 Dec 02:00 (0398, lone leak fix); round 20261214-051656 (5 stops of this kind); B's fs1w-10 (round 20261214-041043).
+- Cause and fix: the zone check (0291, OCR-tolerant 0302) confirms a zone only when every check digit passes. OCR read the number's check digit 0 as the letter O (ts1w-08), or dropped one filler of the run before line 2's last check digit (ts1w-21/36/46), so no zone was found. The number's copy then stayed inside a zone word, and the check of the redacted copy stopped the case. The repair reads a letter at a check digit's place as the digit it looks like, puts dropped fillers back before a line's last check digit, and pads a TD2/TD3 first line's dropped end fillers. Every check digit must still pass. One setting is read at startup into `MrzZone.repair`, so detection and both checks read a zone alike. With the zone confirmed, a printed date of birth the rules dropped (an unknown caption) is covered when it is exactly the zone's checked date, read day first or month first, with "/", ".", "-" or a space. The stop had hidden two such dates: ts1w-21's "dd mm yyyy", and a control card's "dd/mm/yyyy" with the day 12 or less, which was read month first.
+- Not fixed: ts1w-58 (a digit of the number misread: no zone, still a stop) and fs1w-10 (the zone's fillers read as capital letters: no rule can confirm it; NA-0049).
+- Proof: report 0398 (`Task0398ZoneRepairTest` 7, 3 red on the old code; `Task0398ZoneRepairDetectionTest` 3, 2 red without the printed-date link; page replays of the 5 cases and 14 control pages).
+
+### LV-338
+
+**A state disclosure prints a card number or SSN twice. The platform's reading left the margin copy out, so only one copy was covered and the check of the redacted copy stopped the case (0395 group A: ts1w-02, -13, -19, -20, -31, -37, -39, -53, -58, -59 in round 030002)**
+
+- Severity: medium (the case stops fail-closed, LV-RED-005; nothing delivered). Status: FIXED behind a switch (0395, `securedoc.redaction.same-page-copies.enabled`, default off). Area: 01 detection (redaction step).
+- Sources: A's 0395 result (14 Dec 00:46); design chat 14 Dec 02:00 (2: PoC yes; the check stays the last word).
+- Cause and fix: detection reads with the platform's (python) reading, which drops the margin line; the check reads the burned page with the standard reading and finds the copy. Before the burn, the covered pages are now read again with the standard reading. A run of its words equal to a value covered on the page (in reading order across lines, as the check finds a value) gets a cover, one per line it crosses. The check runs after, unchanged.
+- In the candidate profile the b1 fixes (sideways text, near copy) already take group A from 10 stops to 1 (ts1w-13 in 051656).
+- Proof: report 0395 group A (`Task0395SamePageCopiesTest`; replays of the 10 disclosures off/on).
+### LV-332
+
+**SSN-shaped business references held for a person and, as proposed, covered as SSNs (ts1w-25 "Confirmation No." and "Customer service reference"; ts1w-02, ts1w-33 "Statement reference")**
+
+- Severity: medium (wrong covers as proposed, Review items; no leak). Status: FIX READY behind the existing switch `other-label-beats-shape` (0313 (a), never trialled) + one language-pack phrase (0392). Area: 01 detection (own-label rule, business holds).
+- Sources: b1 round 20261214-000103 (worker report: 2 SSN look-alikes on ts1w-25); design chat 22:37 (0392).
+- Cause and fix: a strong SSN shape under another label is held for a person (OTHER_LABEL_CLAIMS); the stand-in reviewer covers it. 0313 (a) lets such a hold go when the label right beside it is a business identifier; "statement reference" was missing from the pack.
+- Proof: `queue/docs/0392-poc/result.md` (14 of 14 look-alike holds let go, the 1 true SSN hold stays, covers unchanged); `Task0392StatementReferenceTest` (2, 1 red without the phrase).
+
+
+### LV-327
+
+**A card printed again sideways in the margin, read there with one digit wrong, stopped the case at the output check in every round (ts1w-13, LV-RED-005)**
+
+- Severity: high (a case stopped every round; batch 1's blocker; no leak: the output check stops it). Status: FIXED behind a switch (0380), off until its trial. Area: 01 detection (copies of a found value).
+- Sources: the near-card PoC (`queue/docs/0348-poc/nearcard-result.md`), A's 0389 (`queue/docs/0389-ts1w13.md`), the design chat 13 Dec 21:36.
+- Cause: the detection reading read the margin copy with one digit wrong and a colon, so the exact-copy rule (0298) never matched it; the output check's own reading read it right and found the card's digits in the output.
+- Fix: behind `securedoc.detection.near-card-copy.enabled`, a run of digits on the page with a proven card's digit count and exactly one digit different is that card, covered with it (`NearCardCopies`).
+- Proof: report 0380 (`NearCardCopiesTest` 9, `NearCardCopiesDetectionTest` 2, the switch-on one red without the call).
+
+### LV-328
+
+**A card number under its own card label whose check digit fails (one misread digit, or an issuer the rules don't know) went to a person, or was not read at all (spec PAN-ADR-002 and ADR-005; 0381 PAN-0 audit (c))**
+
+- Severity: medium (Review cost and an unread card when the issuer is unknown; the output check stops a delivered copy). Status: FIXED behind a switch (0382), off until its trial. Area: 01 detection (own-label rule, the rules' reader).
+- Sources: A's PAN-0 audit (`queue/docs/0381-pan-audit.md`, row (c)), the design chat 13 Dec 20:04 and 21:20.
+- Cause: the card shape needs a passing check digit; under its own label a failing one is SHAPE_NOT_VALID (a person), and the rules' reader skipped a failing run with no known issuer.
+- Fix: behind `securedoc.detection.labelled-card-fails-luhn.enabled`, such a run of 13-19 digits under its own card label is covered as read (`OwnLabelRule.cardUnderItsLabel`), and the reader reads it when a card label is on the page.
+- Proof: report 0382 (`Task0382CardUnderItsLabelTest`, `Task0382LabelledCardFailsLuhnTest`).
+### LV-329
+
+**A partial date of birth under its own label ("Date of birth: May 1985", "XX/XX/1985", a year) was not read, or went to a person (spec DOB-ADR-002)**
+
+- Severity: low today (0 cases on ts1w, fs1w and v6*; dob1 holds 3). Status: FIXED behind a switch (0378), off; not for a round before Wednesday (design chat 21:25). Area: 01 detection (own-label rule, the rules' reader).
+- Sources: A's PoC `queue/docs/0378-poc/result.md`, the design chat 13 Dec 20:40, 21:43 (pkg/DOB-1).
+- Cause: the date-of-birth shape needs a whole calendar date; the reader proposes whole dates only.
+- Fix: behind `securedoc.detection.partial-date-of-birth.enabled`, a partial date under its own date-of-birth label is covered as read (`OwnLabelRule.partialDateUnderItsLabel`), and the reader proposes such runs.
+- Proof: report 0378 (`Task0378PartialDateOfBirthTest`).
+
+### LV-330
+
+**A date of birth under a clear label that OCR could not read, boxed at its own words or ink, always went to a person (spec DOB-ADR-003)**
+
+- Severity: low (Review cost, never a leak: the item is boxed and held). Status: FIXED behind a switch (0377), off; not for a round before Wednesday (design chat 21:25). Area: 01 detection (the OCR field guard).
+- Sources: A's PoC `queue/docs/0377-poc/result.md` (2 of 2 measured boxes hold the true value whole, 0 touch a must-not), the design chat 13 Dec 21:43 (pkg/DOB-1).
+- Cause: every field-guard item is placed for a person, whatever its place proves.
+- Fix: behind `securedoc.detection.unreadable-date-of-birth.enabled`, a date-of-birth item placed by `UNREADABLE_AFTER_LABEL` is covered at that box (`SensitiveDataDetectionService.unreadableDateOfBirthCovered`).
+- Proof: report 0377 (`Task0377UnreadableDateOfBirthTest`).
+
+### LV-334
+
+**A cover's glyph margin reaching over a tenth of the value on the next row (ts1w-39 Oregon licence: the date of birth's cover over the document discriminator, 3 of 4 b1 scorecards)**
+
+- Severity: medium (wrong cover; no leak). Status: FIXED behind a switch (0394, `cover-margin-trim`, off; pkg/DOB-1). Area: 01 detection (finding boxes).
+- Sources: A's 0393 PoC (`queue/docs/0393-poc/result.md`, the Oregon DD's path); B 22:54 (the scorer's line is a tenth of the area, on purpose); design chat 22:57 (add to pkg/DOB-1, own switch).
+- Cause and fix: OCR's word boxes were taller than the card's row pitch, and the cover adds a 0.002 margin all round; the margin's top and bottom now stop at a word of another row across the value's width, never inside the value's own words.
+- Proof: report 0394 (`Task0394CoverMarginTrimTest` 3); replay `queue/docs/0394-poc` (94 of 890 covers trimmed, 0 true values less covered).
+
+
+### LV-336
+
+**A signing date covered as a date of birth under a control notice's sentence "no Social Security number, date of birth or bank information appears on this page" (ts1w rescission notices, 4 of the 6 signing-date wrong covers in round 18's overnight 60)**
+
+- Severity: medium (wrong cover as proposed; no leak). Status: 3 of 4 reached by the existing `date-of-birth-place` switch (0325 (a), on in the candidate profile as 0363); the 4th FIXED behind a switch (0396, `near-miss-prose`, off; pkg/DOB-1). Area: 01 detection (own-label rule).
+- Sources: B's overnight 60 (030002, 00:17); design chat 00:42 (2); A's replays (python reading, AI off).
+- Cause and fix:
+  - The rule took the sentence's "date of birth" as a column header (COLUMN_HEADER) over the purchaser's signing date. 0325 (a) already drops a label inside running text.
+  - On a scan, OCR read it "datc of birth". That is a near miss (0229), so the date went to a person, and as proposed it was covered.
+  - With the switch on, a near-miss or one-letter-off label in running text in the row above is no label of a value that another label claims (here the date's own "Date" caption). A value with no other label keeps its person.
+  - date-role (0313 (b)) changes none of the 4.
+- Proof: report 0396 (`Task0396NearMissProseTest` 5, 2 red checks); replay of the 4 notices, signing dates no longer covered; 14 documents with true dates of birth, decisions identical off and on.

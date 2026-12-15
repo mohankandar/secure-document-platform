@@ -6,6 +6,7 @@ import com.securedoc.platform.application.detection.ownlabel.Evidence;
 import com.securedoc.platform.application.detection.ownlabel.FoundLabel;
 import com.securedoc.platform.application.detection.ownlabel.LabelPlace;
 import com.securedoc.platform.application.detection.ownlabel.MrzZone;
+import com.securedoc.platform.application.detection.ownlabel.LanguagePack;
 import com.securedoc.platform.application.detection.ownlabel.Outcome;
 import com.securedoc.platform.application.detection.ownlabel.OwnLabelRule;
 import com.securedoc.platform.application.detection.ownlabel.PageWords;
@@ -61,7 +62,16 @@ final class OwnLabelRuleReader {
             + "mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)";
     private static final Pattern NUMERIC_DATE = Pattern.compile(
             "(?<![\\w/.-])([0-9OoIl|]{1,2})([/.-])([0-9OoIl|]{1,2})\\2([0-9OoIl|]{4}|\\d{2})(?![\\w/-]|\\.\\d)");
+    /** Task 0378: a partial date as a whole word run (OwnLabelRule.PARTIAL_DATE, not part of a longer number or date). */
+    private static final Pattern PARTIAL_DATE_RUN = Pattern.compile(
+            "(?<![\\w/.-])(?:" + OwnLabelRule.PARTIAL_DATE.pattern() + ")(?![\\w/-]|\\.\\d)");
     private static final Pattern ISO_DATE = Pattern.compile("(?<![\\w/.-])\\d{4}-\\d{2}-\\d{2}(?![\\w/-])");
+    /**
+     * Task 0398: a date of day, month and four-digit year with one separator ("/", ".", "-" or a space: "25 04 1951", an
+     * ID card's way), compared day first and month first.
+     */
+    private static final Pattern EITHER_ORDER_DATE = Pattern.compile(
+            "(?<![\\w/.-])(\\d{1,2})([/. -])(\\d{1,2})\\2(\\d{4})(?![\\w/-]|\\.\\d)");
     /** E3: dates written in words, "December 9, 1989", "9 de marzo de 1980". */
     private static final Pattern WORD_DATE = Pattern.compile(
             "(?i)(?<![a-z])" + MONTHS + "\\.?\\s+\\d{1,2}(?:st|nd|rd|th)?,?\\s+\\d{4}(?!\\d)"
@@ -86,7 +96,8 @@ final class OwnLabelRuleReader {
     private static final Pattern ITIN = Pattern.compile("(?<![\\w-])(9\\d{2})([- ]?)(\\d{2})\\2(\\d{4})(?![\\w-])");
     private static final Pattern EIN = Pattern.compile("(?<![\\w-])(\\d{2})(-?)(\\d{7})(?![\\w-])");
     private static final Pattern LICENCE = Pattern.compile(
-            "(?<![A-Za-z0-9-])([A-Z]{0,3}\\d[A-Z0-9\\-]{3,18}[A-Z0-9])(?![A-Za-z0-9-])");
+            "(?<![A-Za-z0-9*-])([A-Z]{0,3}\\d[A-Z0-9\\-]{3,18}[A-Z0-9]|[A-Z][A-Z*]{4}[A-Z][A-Z*]\\d{3}[A-Z0-9]{2}"
+                    + "|WDL[A-Z0-9]{9})(?![A-Za-z0-9*-])");
     /**
      * Task 0279 (v6e-20 leak, 7 Dec): a licence number printed in digit groups with single spaces ("123 456 789",
      * "D12 345 678"), the groups 2-4 digits; never part of a longer run of groups.
@@ -284,6 +295,28 @@ final class OwnLabelRuleReader {
                 decide(p, EntityType.DATE_OF_BIRTH, d.start(), d.end(), shape, false, DETECTOR_NAME);
             }
         }
+        if (OwnLabelRule.partialDateOfBirth()) partialDatesOfBirth(p);
+    }
+
+    /**
+     * Task 0378 (switch): a partial date ("May 1985", "05/1985", "XX/XX/1985", a year) never inside a whole date. Its own
+     * date-of-birth label decides it ({@link OwnLabelRule#partialDateUnderItsLabel}); with none it is dropped.
+     */
+    private void partialDatesOfBirth(Page p) {
+        List<int[]> whole = new java.util.ArrayList<>();
+        for (Pattern pattern : List.of(NUMERIC_DATE, ISO_DATE, WORD_DATE)) {
+            Matcher d = pattern.matcher(p.text());
+            while (d.find()) whole.add(new int[] {d.start(), d.end()});
+        }
+        Matcher m = PARTIAL_DATE_RUN.matcher(p.text());
+        while (m.find()) {
+            int start = m.start();
+            int end = m.end();
+            if (whole.stream().anyMatch(w -> w[0] < end && start < w[1])) continue;
+            // Only a year that can be a birth year (the last 120 years): a future year is no proposal for a person.
+            if (!OwnLabelRule.partialDate(m.group(), p.today())) continue;
+            decide(p, EntityType.DATE_OF_BIRTH, start, end, ValueShape.NONE, false, DETECTOR_NAME);
+        }
     }
 
     /** E7: the date of birth (positions 14-19) and the passport number (1-9) by their fixed place and check digits. */
@@ -438,6 +471,22 @@ final class OwnLabelRuleReader {
                 if (dob.equals(OwnLabelRule.date(lookAlikeDigits(d.group())))) out.add(new int[] {d.start(), d.end()});
             }
         }
+        // Task 0398 (ts1w-21 "dd mm yyyy", 732304493054-07 "dd/mm/yyyy" with the day 12 or less): with the zone repair on,
+        // a printed date that is exactly the zone's checked date of birth read day first or month first is that date of
+        // birth too.
+        if (MrzZone.repair()) {
+            Matcher d = EITHER_ORDER_DATE.matcher(p.text());
+            while (d.find()) {
+                int a = Integer.parseInt(d.group(1));
+                int b = Integer.parseInt(d.group(3));
+                int y = Integer.parseInt(d.group(4));
+                boolean same = y == dob.getYear() && ((a == dob.getDayOfMonth() && b == dob.getMonthValue())
+                        || (a == dob.getMonthValue() && b == dob.getDayOfMonth()));
+                int start = d.start();
+                int end = d.end();
+                if (same && out.stream().noneMatch(o -> o[0] == start && o[1] == end)) out.add(new int[] {start, end});
+            }
+        }
         return out;
     }
 
@@ -486,7 +535,12 @@ final class OwnLabelRuleReader {
             String clean = raw.chars().mapToObj(c -> Character.isDigit(c) || c == ' ' || c == '-'
                     ? String.valueOf((char) c) : String.valueOf(digitsOf(String.valueOf((char) c)))).reduce("", String::concat);
             ValueShape shape = OwnLabelRule.shapeOf(EntityType.CREDIT_CARD_NUMBER, clean, p.today());
-            if (shape == ValueShape.NONE && !OwnLabelRule.issuerPrefix(digits)) continue; // no card at all
+            // Task 0382 (switch): under a card label on the page, a run whose check digit fails is still read (a card
+            // with a misread digit, an unknown prefix); its own label decides it (OwnLabelRule.cardUnderItsLabel).
+            if (shape == ValueShape.NONE && !OwnLabelRule.issuerPrefix(digits)
+                    && !(OwnLabelRule.labelledCardFailsLuhn() && p.mayBeLabelled(EntityType.CREDIT_CARD_NUMBER))) {
+                continue; // no card at all
+            }
             decide(p, EntityType.CREDIT_CARD_NUMBER, m.start(), m.end(), shape, misread(raw), DETECTOR_NAME);
         }
     }
@@ -586,6 +640,22 @@ final class OwnLabelRuleReader {
             decide(p, EntityType.DRIVERS_LICENSE_NUMBER, spaced.start(1), spaced.end(1), ValueShape.VALID, false,
                     DETECTOR_NAME);
         }
+    }
+
+    /** W10 cause 2: whether a strong card with no label is covered when a card word stands within two lines. */
+    OwnLabelRuleReader withCardContextWords(boolean on) {
+        this.cardContextWords = on;
+        return this;
+    }
+
+    private boolean cardContextWords;
+
+    /**
+     * The card-context phrase (as the pack writes it) on the value's lines or within two lines above or below, or null.
+     * Only the phrase is returned, never the line: the line may hold other values.
+     */
+    static String cardWordNear(String text, int start, int end) {
+        return LanguagePack.cardWordNear(text, start, end);
     }
 
     /** Task 0279: whether a licence printed in spaced digit groups is a candidate (default on). */
@@ -725,11 +795,24 @@ final class OwnLabelRuleReader {
         // Task 0229 (a): a value its own label's misreading stands over ("Dare of Hirth") goes to a person, not dropped.
         Outcome outcome = OwnLabelRule.nearMiss(kind, p.words(), ValuePlace.ofText(start, end), evidence,
                 OwnLabelRule.decide(kind, evidence));
+        // Task 0382 (switch): a card under its own label whose check digit fails is covered as read.
+        outcome = OwnLabelRule.cardUnderItsLabel(kind, p.text().substring(start, Math.min(end, p.text().length())),
+                p.words(), outcome);
+        // Task 0378 (switch): a partial date of birth under its own label is covered as read.
+        outcome = OwnLabelRule.partialDateUnderItsLabel(kind, p.text().substring(start, Math.min(end, p.text().length())),
+                p.words(), outcome, p.today());
         // Task 0313 (b): a date with a role label beside it (expiry, issue, validity; 4a/4b on a card) is never a date of
         // birth or a licence number.
         if (dateRole && (kind == EntityType.DATE_OF_BIRTH || kind == EntityType.DRIVERS_LICENSE_NUMBER)
                 && !outcome.dropped() && DateRole.hasRole(p.words(), ValuePlace.ofText(start, end))) {
-            outcome = Outcome.drop();
+            outcome = Outcome.drop(com.securedoc.platform.application.detection.ownlabel.DropReason.DATE_ROLE);
+        }
+        // W10 cause 2 (card imprint slips): a strong card with no label of its own, a card word within two lines.
+        if (cardContextWords && kind == EntityType.CREDIT_CARD_NUMBER && shape == ValueShape.STRONG
+                && !outcome.dropped() && !outcome.covers()
+                && outcome.reason() == com.securedoc.platform.application.detection.ownlabel.ReasonCode.STRONG_SHAPE_NO_LABEL) {
+            String word = cardWordNear(p.text(), start, end);
+            if (word != null) outcome = Outcome.cover(word);
         }
         if (DebugTrace.on()) {
             // Task 0181: what the own-label rule saw (label, place, shape), in the development debug trace.

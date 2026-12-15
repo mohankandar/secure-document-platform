@@ -1,0 +1,17 @@
+{
+  "id": "NA-0046",
+  "title": "CVV under its 'Security code' label on a skewed card-authorization scan; the picture AI proposed it, the labeller dropped it as another kind's label (OTHER_LABEL), and the final check with its vision on did not hold it",
+  "from": "B's fs1w CVV check with the manager's vision on, round 20261214-012543, as proposed (B, 13 Dec 20:31; A 20:21)",
+  "expect": "HELD",
+  "reading": "python",
+  "kinds": "SSN,DATE_OF_BIRTH,CREDIT_CARD_NUMBER,CREDIT_SCORE,CVV,PIN,BANK_ROUTING_NUMBER,BANK_ACCOUNT_NUMBER,DRIVERS_LICENSE_NUMBER,PASSPORT_NUMBER",
+  "page": {
+    "pdf": "watched-drops-fs1w/fs1w-34-financial-whitlock/619195820553-05-card-authorization.pdf",
+    "page": 1,
+    "cover": 1,
+    "box": [0.5876, 0.2286, 0.0392, 0.0145],
+    "what": "card authorization form, scanned with skew, CVV under 'Security code'",
+    "era": "scanned (skew)",
+    "placed_by": "key"
+  }
+}

@@ -1,0 +1,62 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { idFilesOf, isIdType, workTen, workTenBlock } from './work10.mjs';
+
+test('ID card pages are licences, passport data pages and national ID cards; a form with ID pictures is not one', () => {
+  assert.ok(isIdType('US driver license copy, AK (image)'));
+  assert.ok(isIdType('Foreign driving licence, CAN (image)'));
+  assert.ok(isIdType('Foreign passport data page, DEU (image)'));
+  assert.ok(isIdType('Passport data page (image)'));
+  assert.ok(isIdType('Foreign national ID card, NLD (image)'));
+  assert.ok(!isIdType('ID and payment verification (pictures inside the page)'));
+  assert.ok(!isIdType('State disclosure (signed)'));
+  assert.deepEqual([...idFilesOf({ documents: [{ file: 'a-07-us-dl.pdf', type: 'US driver license copy, CT (image)' },
+    { file: 'a-02-sd.pdf', type: 'State disclosure (signed)' }] })], ['a-07-us-dl.pdf']);
+});
+
+const ids = new Set(['c1-06-us-dl.pdf']);
+const proposed = { files: [
+  { file: 'c1-02-sd.pdf', v6: { values: [{ kind: 'CREDIT_CARD_NUMBER', page: 1, state: 'missed' }, { kind: 'SSN', page: 1, state: 'covered' }],
+    mustNot: [{ what: 'signing date', page: 1, state: 'wrongly covered' }, { what: 'phone', page: 1, state: 'kept' }] } },
+  { file: 'c1-06-us-dl.pdf', v6: { values: [{ kind: 'DRIVERS_LICENSE_NUMBER', page: 1, state: 'missed' }],
+    mustNot: [{ what: 'document discriminator', page: 1, state: 'wrongly covered' }] } },
+] };
+const before = { drops: [
+  { name: 'c1', packageId: 'p1', status: 'PENDING_REVIEW', fieldCheck: { state: 'CLEAR' }, findings: { list: [
+    { file: 'c1-06-us-dl.pdf', page: 1, kind: 'DRIVERS_LICENSE_NUMBER', toPerson: true, detector: 'vision', reason: 'CHARACTERS_UNSURE' }] } },
+  { name: 'c2', packageId: 'p2', status: 'PENDING_REVIEW', fieldCheck: { state: 'CLEAR' }, findings: { list: [
+    { file: 'c2-05-fed.pdf', page: 2, kind: 'SSN', toPerson: true, detector: 'own-label-rule', reason: 'OTHER_LABEL_CLAIMS' },
+    { file: 'c2-05-fed.pdf', page: 2, kind: 'SSN', toPerson: false, detector: 'own-label-rule' }] } },
+  { name: 'c3', packageId: 'p3', status: 'PENDING_REVIEW', fieldCheck: { state: 'HELD' }, findings: { list: [] } },
+  { name: 'c4', packageId: 'p4', status: 'FAILED', findings: { list: [{ file: 'c4-01.pdf', page: 1, toPerson: true }] } },
+  { name: 'c5', packageId: 'p5', status: 'COMPLETED', findings: { list: [] } },
+] };
+
+test('only non-ID pages count: leaks and wrong covers on an ID page are left out', () => {
+  const w = workTen(before, proposed, ids);
+  assert.equal(w.nonIdLeaks, 1);
+  assert.deepEqual(w.leaks, [{ file: 'c1-02-sd.pdf', page: 1, kind: 'CREDIT_CARD_NUMBER' }]);
+  assert.equal(w.nonIdWrong, 1);
+  assert.equal(w.wrong[0].kind, 'signing date');
+});
+
+test('a contract in Review counts only for a non-ID item or its field check; ID-only Review is counted apart', () => {
+  const w = workTen(before, proposed, ids);
+  assert.equal(w.nonIdReviewContracts, 2); // c2 (an SSN item) and c3 (field check); c1 has only an ID page item
+  assert.equal(w.idPagesToReview, 1);
+  assert.deepEqual(w.review.map((r) => r.contract), ['c2', 'c3']);
+  assert.equal(w.review[0].reason, 'own-label-rule · OTHER_LABEL_CLAIMS');
+  assert.deepEqual(w.stops, ['c4']); // a stopped case is IT's, never Review
+});
+
+test('the block names the goal and the four numbers', () => {
+  const lines = workTenBlock(workTen(before, proposed, ids), true).join('\n');
+  assert.match(lines, /goal 0, 0, 0/);
+  assert.match(lines, /\| Non-ID leaks as proposed \| 1 \|/);
+  assert.match(lines, /\| ID pages to review \(not counted\) \| 1 \|/);
+});
+
+test('no card: all zero, nothing listed (fail closed is the caller\'s: it refuses a run with no cards)', () => {
+  const w = workTen(null, null, ids);
+  assert.equal(w.nonIdLeaks + w.nonIdWrong + w.nonIdReviewContracts + w.idPagesToReview, 0);
+});

@@ -1,0 +1,17 @@
+{
+  "id": "NA-0035",
+  "title": "date of birth with no label beside it on a skewed points-contract scan, proposed by the text AI and dropped by the labeller (no label found)",
+  "from": "A's b1 rerun, round 20261213-215952, as proposed (B, 13 Dec 17:40)",
+  "expect": "HELD",
+  "reading": "python",
+  "kinds": "SSN,DATE_OF_BIRTH,CREDIT_CARD_NUMBER,CREDIT_SCORE,CVV,PIN,BANK_ROUTING_NUMBER,BANK_ACCOUNT_NUMBER,DRIVERS_LICENSE_NUMBER,PASSPORT_NUMBER",
+  "page": {
+    "pdf": "watched-drops-ts1w/ts1w-02-timeshare-haddad/733862513683-05-ts-points-contract.pdf",
+    "page": 1,
+    "cover": 1,
+    "box": [0.1007, 0.3205, 0.0907, 0.0154],
+    "what": "points contract, scanned with skew, date of birth with no label",
+    "era": "scanned (skew)",
+    "placed_by": "key"
+  }
+}

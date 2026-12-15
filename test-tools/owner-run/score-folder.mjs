@@ -29,6 +29,7 @@ import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { aiSettings, requireSetting } from '../lib/ai-settings.mjs';
 import { readable } from './matching.mjs';
+import { barcodeReadBy } from './barcodes.mjs';
 import { v6Value } from './labels.mjs';
 import { ocr, ocrWords, readPdf, visionReader } from './readings.mjs';
 import { placeNear } from './review-cost.mjs';
@@ -106,7 +107,13 @@ for (const d of set.documents) {
     const imagePage = before && !before.hasText;
     const methods = [['text layer', () => page.text], ['OCR', () => ocr(page.image)]];
     if (imagePage && useVision) methods.push(['vision model', () => pageVision.read(page.image)]);
-    const readBy = async (v, list) => { const by = []; for (const [name, read] of list) if (readable(v, await read())) by.push(name); return by; };
+    const readBy = async (v, list) => {
+      const by = [];
+      // B17: an ID barcode is read only as a barcode: missed while it still decodes (barcodes.mjs).
+      if (v.barcode) return barcodeReadBy(v, page.image, before?.image);
+      for (const [name, read] of list) if (readable(v, await read())) by.push(name);
+      return by;
+    };
     for (const v of values.filter((x) => x.page === page.page)) {
       const by = await readBy(v, methods);
       report.values.push({ file: d.file, page: page.page, kind: v.kind, hard: v.hard, state: by.length ? 'missed' : 'covered', by });

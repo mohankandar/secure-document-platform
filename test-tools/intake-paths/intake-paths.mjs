@@ -852,7 +852,7 @@ try {
   await stop(bridge);
   await stop(app);
   for (const s of [ai, source]) { s.close(); s.closeAllConnections(); }
-  if (started && process.env.INTAKE_PATHS_KEEP_DB !== '1') spawnSync('docker', ['rm', '-f', container], { stdio: 'ignore' });
+  if (started && process.env.INTAKE_PATHS_KEEP_DB !== '1') spawnSync('docker', ['rm', '-f', '-v', container], { stdio: 'ignore' });
   writeFileSync(answersFile, answers.join('\n'));
 }
 const bad = failures();

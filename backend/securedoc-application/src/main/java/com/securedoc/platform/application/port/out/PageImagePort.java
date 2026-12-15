@@ -23,6 +23,15 @@ public interface PageImagePort {
     record CheckLine(BoundingBox routing, BoundingBox account) { }
 
     /**
+     * Task 0379 (stopgap for ADR-001 until 0376): the barcode formats (PDF417, QR, ...) that still decode to text on the
+     * page, one entry per code. Formats only: the decoded text is never returned, kept or logged. Empty where nothing
+     * decodes; an adapter that cannot look throws, so the caller holds the page rather than passing it.
+     */
+    default List<String> decodingBarcodes(InputStream pdf, int page) throws IOException {
+        throw new IOException("Barcodes are not read by this adapter");
+    }
+
+    /**
      * @param turn task 0164: how the image was turned upright before the model sees it (null: not turned); the
      *             model's boxes are on the turned image and {@link #onPage} puts them back on the page
      */

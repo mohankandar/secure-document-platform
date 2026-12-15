@@ -37,6 +37,12 @@ public interface SensitiveDataDetectionPort {
     String SAME_VALUE_DETECTOR = "same-value";
 
     /**
+     * Task 0380: the detector name of a near copy of a proven card on its page (same digit count, exactly one digit
+     * different; {@code NearCardCopies}). It takes the card's kind and label words: one wrong digit is that card misread.
+     */
+    String NEAR_CARD_COPY_DETECTOR = "near-card-copy";
+
+    /**
      * Task 0291: the detector name of a value of a machine-readable zone whose check digits all pass
      * ({@code MrzZone}; TD1, TD2 or TD3). The zone's lines were read exactly as printed, so the box is the value's share
      * of its line by that line's own count (30, 36 or 44; {@code FindingLocationMapper.resolveMrzBox}).

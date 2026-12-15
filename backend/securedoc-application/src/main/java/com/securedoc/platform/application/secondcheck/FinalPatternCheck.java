@@ -95,6 +95,132 @@ public final class FinalPatternCheck {
         return this;
     }
 
+    /**
+     * W10 cause 1 (round 20261214-150239): with {@code securedoc.detection.other-label-beats-shape.enabled} on, detection
+     * lets an SSN-shaped business reference go ({@code BusinessLabelHolds}), and this check, reading the same rule on
+     * the finished page, held it again: as proposed it was covered as an SSN. On: the same values are let go here, by
+     * the same test (an own SSN label beside it, or the same digits held elsewhere on the pages read, still hold).
+     */
+    private boolean businessNumbersLetGo;
+
+    /**
+     * C's look 10:44: detection's guard 5 (the same digits are an SSN finding elsewhere) cannot be seen on the finished
+     * text, where every covered SSN is gone. So a business-number hit is let go only when its digits are not among the
+     * digits of the document's SSN and ITIN findings from detection, of any status, read from the original. The caller
+     * gives them per run, read only when needed; none given (null), nothing is let go.
+     */
+    private static final ThreadLocal<java.util.function.Supplier<Set<String>>> DETECTED_SSN_DIGITS = new ThreadLocal<>();
+
+    /**
+     * W10 (ssn-named-kind-quote; C's look 14 Dec 16:15, design chat 16:41): an SSN-shaped value detection let go as a
+     * business number (the text AI's proof) is let go here too, but only that value at its own place: the same page,
+     * an SSN or ITIN hit whose box overlaps the release's box by at least half of the smaller, and the same digits, which
+     * the caller reads from the original's page at the release's box. A true SSN on the same row, or a copy of the same
+     * digits elsewhere, is held as before. Releases unknown or unreadable: nothing is let go (fail closed).
+     */
+    private boolean namedKindRelease;
+
+    /** A release as the final check compares it: its page, kind and box, with the digits read from the original there. */
+    public record Released(int page, EntityType kind, BoundingBox box, String digits) {
+        public Released {
+            Objects.requireNonNull(kind, "kind");
+            Objects.requireNonNull(box, "box");
+            digits = digits == null ? "" : digits;
+        }
+    }
+
+    private static final ThreadLocal<java.util.function.Supplier<List<Released>>> RELEASED = new ThreadLocal<>();
+    private static final double RELEASE_PLACE = 0.5;
+
+    public FinalPatternCheck withNamedKindRelease(boolean on) {
+        this.namedKindRelease = on;
+        return this;
+    }
+
+    /** The releases given for this run, read once; none when the switch is off, none given or unreadable. */
+    private static final class Releases {
+        private final boolean on;
+        private List<Released> read;
+
+        Releases(boolean on) {
+            this.on = on;
+        }
+
+        List<Released> get() {
+            if (!on) return List.of();
+            if (read == null) {
+                java.util.function.Supplier<List<Released>> given = RELEASED.get();
+                try {
+                    read = given == null ? List.of() : List.copyOf(given.get());
+                } catch (RuntimeException e) {
+                    log.warn("FINAL_CHECK_RELEASES_NOT_READ reason={}", e.getClass().getSimpleName());
+                    read = List.of();
+                }
+            }
+            return read;
+        }
+    }
+
+    /** The hit is the released value at its own place: same page, an SSN or ITIN, half the box, the same 9 digits. */
+    static boolean isReleased(List<Released> releases, int page, EntityType type, BoundingBox box, String value) {
+        if (releases.isEmpty() || box == null || value == null) return false;
+        if (type != EntityType.SSN && type != EntityType.ITIN) return false;
+        String digits = value.replaceAll("\\D", "");
+        if (digits.length() != 9) return false;
+        for (Released r : releases) {
+            if (r.page() != page || (r.kind() != EntityType.SSN && r.kind() != EntityType.ITIN)) continue;
+            if (r.digits().length() != 9 || !r.digits().equals(digits)) continue;
+            if (overlap(r.box(), box) >= RELEASE_PLACE) return true;
+        }
+        return false;
+    }
+
+    public FinalPatternCheck withOtherLabelBeatsShape(boolean on) {
+        this.businessNumbersLetGo = on;
+        return this;
+    }
+
+    /**
+     * W10 cause 4 (round 20261214-150239, ts1w-13's credit application; design chat 11:27): a label at the foot of the
+     * page before may own the first number of a page (task 0167), when no value of its kind follows it there. On the
+     * finished page before, the value it had is covered and gone, so the label looks free and crossed to a ZIP code on
+     * the next page. On ({@code securedoc.detection.spent-label.enabled}, default off): for a page
+     * where this check holds something, the page before is read as the original (before the covers), so a label whose
+     * value was there is spent; an unspent label still crosses as before. The original unreadable: as before.
+     */
+    private boolean pageBeforeFromOriginal;
+
+    /** The caller's reading of the original's pages (numbers asked, text and words); given per run, or none. */
+    private static final ThreadLocal<java.util.function.Function<Set<Integer>, Map<Integer, TextExtractionPort.PageText>>>
+            ORIGINAL_PAGES = new ThreadLocal<>();
+
+    public FinalPatternCheck withPageBeforeFromOriginal(boolean on) {
+        this.pageBeforeFromOriginal = on;
+        return this;
+    }
+
+    /**
+     * Owner guardrail 14 Dec 15:52 (partial-page hold; design chat 15:59): before the finished file is kept, every
+     * picture page is read again, the pages a person finished (task 0119) and a page whose page check a person cleared
+     * included ({@code securedoc.redaction.final-check-every-page.enabled}, default off). A person's word stands: what
+     * they dismissed or kept, the kinds they let stand on a page check, and, on a page whose page check they cleared,
+     * this check's own "could not read" (UNREAD), as task 0225 does for a "not placed" page, so the page never comes back
+     * for that alone. Anything else read there goes to a person, and the page is named as left on a checked page.
+     * Before review ({@link Moment#BEFORE_REVIEW}) nothing changes.
+     */
+    private boolean everyPage;
+
+    public FinalPatternCheck withEveryPage(boolean on) {
+        this.everyPage = on;
+        return this;
+    }
+
+    /** The page has a page check (no box) a person cleared: detection's, the second check's or this check's own. */
+    private static boolean clearedPageCheck(List<Finding> dismissed, int page) {
+        return dismissed.stream().anyMatch(f -> f.entityType() == EntityType.UNREAD_PAGE
+                && f.location().pageNumber() == page && !f.location().hasBoundingBox());
+    }
+
     private Set<String> ownValuesOf(TenantId tenantId, DocumentId documentId) {
         if (ownValues == null) return Set.of();
         try {
@@ -118,6 +244,22 @@ public final class FinalPatternCheck {
         this.vision = Objects.requireNonNull(model);
         return this;
     }
+
+    /**
+     * Task 0379 (design chat 19:50, stopgap for ADR-001 until 0376): the pages with an ID kind finding (licence,
+     * passport, national ID), whatever its status. Null: not wired, no barcode step.
+     */
+    private java.util.function.BiFunction<TenantId, DocumentId, Set<Integer>> idPages;
+
+    public FinalPatternCheck withIdPages(java.util.function.BiFunction<TenantId, DocumentId, Set<Integer>> pages) {
+        this.idPages = Objects.requireNonNull(pages);
+        return this;
+    }
+
+    /** Task 0379: why a page is held by the barcode and machine-readable-zone step (codes only, never a value). */
+    static final String BARCODE_DECODES = "BARCODE_DECODES";
+    static final String BARCODE_NOT_CHECKED = "BARCODE_NOT_CHECKED";
+    static final String MRZ_DATE_READABLE = "MRZ_DATE_READABLE";
 
     private com.securedoc.platform.application.reading.ReadingEngine platformReading =
             com.securedoc.platform.application.reading.ReadingEngine.STANDARD;
@@ -273,6 +415,57 @@ public final class FinalPatternCheck {
      * @param waiting       before review: the findings still waiting for a person (an unlocated one is no hit again)
      * @param readings      the vision readings of this file, shared with the second check; null: none shared
      */
+    /**
+     * As the run below, with the digits of the document's SSN and ITIN findings from detection (any status), asked only
+     * when a business-number hit is to be let go (with other-label-beats-shape on).
+     */
+    public Result run(TenantId tenantId, DocumentId documentId, TenantRedactionPolicy policy,
+                      SecondCheck.Finished finished, List<RedactionTarget> targets, List<Finding> dismissed,
+                      List<String> keptByPerson, Set<Integer> seenByAPerson, List<Finding> waiting, Moment moment,
+                      Map<Integer, com.securedoc.platform.domain.vision.VisionPageResult> readings,
+                      java.util.function.Supplier<Set<String>> detectedSsnDigits) {
+        return run(tenantId, documentId, policy, finished, targets, dismissed, keptByPerson, seenByAPerson, waiting,
+                moment, readings, detectedSsnDigits, null);
+    }
+
+    /** As below, with detection's releases (design chat 16:41; null: none, nothing let go). */
+    public Result run(TenantId tenantId, DocumentId documentId, TenantRedactionPolicy policy,
+                      SecondCheck.Finished finished, List<RedactionTarget> targets, List<Finding> dismissed,
+                      List<String> keptByPerson, Set<Integer> seenByAPerson, List<Finding> waiting, Moment moment,
+                      Map<Integer, com.securedoc.platform.domain.vision.VisionPageResult> readings,
+                      java.util.function.Supplier<Set<String>> detectedSsnDigits,
+                      java.util.function.Function<Set<Integer>, Map<Integer, TextExtractionPort.PageText>> originalPages,
+                      java.util.function.Supplier<List<Released>> released) {
+        java.util.function.Supplier<List<Released>> before = RELEASED.get();
+        RELEASED.set(released);
+        try {
+            return run(tenantId, documentId, policy, finished, targets, dismissed, keptByPerson, seenByAPerson, waiting,
+                    moment, readings, detectedSsnDigits, originalPages);
+        } finally {
+            if (before == null) RELEASED.remove(); else RELEASED.set(before);
+        }
+    }
+
+    /** As above, with the original's pages read on request (W10 cause 4; null: none, the page before as finished). */
+    public Result run(TenantId tenantId, DocumentId documentId, TenantRedactionPolicy policy,
+                      SecondCheck.Finished finished, List<RedactionTarget> targets, List<Finding> dismissed,
+                      List<String> keptByPerson, Set<Integer> seenByAPerson, List<Finding> waiting, Moment moment,
+                      Map<Integer, com.securedoc.platform.domain.vision.VisionPageResult> readings,
+                      java.util.function.Supplier<Set<String>> detectedSsnDigits,
+                      java.util.function.Function<Set<Integer>, Map<Integer, TextExtractionPort.PageText>> originalPages) {
+        java.util.function.Supplier<Set<String>> before = DETECTED_SSN_DIGITS.get();
+        var originalsBefore = ORIGINAL_PAGES.get();
+        DETECTED_SSN_DIGITS.set(detectedSsnDigits);
+        ORIGINAL_PAGES.set(originalPages);
+        try {
+            return run(tenantId, documentId, policy, finished, targets, dismissed, keptByPerson, seenByAPerson, waiting,
+                    moment, readings);
+        } finally {
+            if (before == null) DETECTED_SSN_DIGITS.remove(); else DETECTED_SSN_DIGITS.set(before);
+            if (originalsBefore == null) ORIGINAL_PAGES.remove(); else ORIGINAL_PAGES.set(originalsBefore);
+        }
+    }
+
     public Result run(TenantId tenantId, DocumentId documentId, TenantRedactionPolicy policy,
                       SecondCheck.Finished finished, List<RedactionTarget> targets, List<Finding> dismissed,
                       List<String> keptByPerson, Set<Integer> seenByAPerson, List<Finding> waiting, Moment moment,
@@ -310,16 +503,19 @@ public final class FinalPatternCheck {
         // (a) Every page's stored text.
         List<Held> found = new ArrayList<>(search(stored, policy, targets, dismissed, kept, own, Reader.RULES));
 
-        // (b) Picture pages no person looked at: OCR again, and the vision model where it reads them.
+        // (b) Picture pages no person looked at: OCR again, and the vision model where it reads them. Owner guardrail
+        // 14 Dec 15:52 (switch on): before keeping, the pages a person looked at too.
+        boolean personPagesToo = everyPage && moment == Moment.BEFORE_KEEPING;
         Set<Integer> pictures = picturePages(tenantId, documentId);
         Set<Integer> reread = new java.util.TreeSet<>();
         if (policy.finalCheckReread()) {
             for (TextExtractionPort.PageText page : stored) {
                 boolean picture = pictures.contains(page.pageNumber()) || page.text().strip().length() < LITTLE_TEXT;
-                if (picture && !seenByAPerson.contains(page.pageNumber())) reread.add(page.pageNumber());
+                if (picture && (personPagesToo || !seenByAPerson.contains(page.pageNumber()))) reread.add(page.pageNumber());
             }
         }
         int visionPages = 0;
+        List<TextExtractionPort.PageText> readAgain = List.of();
         if (!reread.isEmpty()) {
             List<TextExtractionPort.PageText> read;
             try (InputStream in = finished.open()) {
@@ -331,6 +527,7 @@ public final class FinalPatternCheck {
                 throw new IllegalStateException("The finished file could not be read for the final check");
             }
             found.addAll(search(read, policy, targets, dismissed, kept, own, Reader.OCR_RULES));
+            readAgain = read;
             boolean vision = this.vision != null && policy.vision().enabled() && !visionOffForTests.getAsBoolean();
             // Task 0232 (design chat 5 Dec 22:33): with the Python reading on, every page read again is read with it too,
             // and its rules hold what either reading finds left readable (a value held twice at one place is held once).
@@ -369,6 +566,10 @@ public final class FinalPatternCheck {
             }
         }
 
+        // (c) Task 0379 (stopgap, until 0376 covers the whole ID barcode): an ID page whose barcode still decodes, and
+        // a machine-readable zone whose second row still shows its dates, are held for a person (fail closed).
+        found.addAll(idCodesLeft(tenantId, documentId, finished, stored, readAgain));
+
         List<Finding> toCheck = new ArrayList<>();
         Set<Integer> leftOnChecked = new java.util.TreeSet<>();
         Map<Reader, Integer> byReader = new java.util.EnumMap<>(Reader.class);
@@ -385,6 +586,9 @@ public final class FinalPatternCheck {
             if (dismissed.stream().anyMatch(f -> f.location().pageNumber() == page && NotPlacedPageCheck.is(f))) {
                 letStand.add(SecondCheck.UNREAD_CODE);
             }
+            // Owner guardrail 14 Dec 15:52: a page whose page check a person cleared, read again before keeping, does
+            // not come back only because this check could not read it either (the person read it); its values still do.
+            if (personPagesToo && clearedPageCheck(dismissed, page)) letStand.add(SecondCheck.UNREAD_CODE);
             List<Held> left = new ArrayList<>(values.stream().filter(h -> !letStand.contains(h.code())).toList());
             if (moment == Moment.BEFORE_REVIEW) {
                 // A value a waiting finding has no place for yet is shown with that finding already; one at the place
@@ -460,6 +664,66 @@ public final class FinalPatternCheck {
         Set<Integer> readClean = new java.util.TreeSet<>(reread);
         readClean.removeAll(byPage.keySet());
         return new Result(stored.size(), skipped, toCheck, leftOnChecked, reread.size(), readClean);
+    }
+
+    /**
+     * Task 0379: the holds of step (c). A page with an ID kind finding is drawn and decoded; any barcode that still
+     * decodes holds the page, and so does a page that could not be decoded. Every page's text (and the text read again)
+     * is searched for a machine-readable zone's second row whose dates still parse.
+     */
+    private List<Held> idCodesLeft(TenantId tenantId, DocumentId documentId, SecondCheck.Finished finished,
+                                   List<TextExtractionPort.PageText> stored,
+                                   List<TextExtractionPort.PageText> readAgain) {
+        List<Held> out = new ArrayList<>();
+        for (TextExtractionPort.PageText page : stored) {
+            if (MrzDates.readable(page.text())) {
+                out.add(new Held(page.pageNumber(), null, "DOB", null, MRZ_DATE_READABLE, null, Reader.RULES, false));
+            }
+        }
+        for (TextExtractionPort.PageText page : readAgain) {
+            if (MrzDates.readable(page.text())) {
+                out.add(new Held(page.pageNumber(), null, "DOB", null, MRZ_DATE_READABLE, null, Reader.OCR_RULES,
+                        false));
+            }
+        }
+        if (idPages == null) return out;
+        Set<Integer> ids;
+        try {
+            ids = idPages.apply(tenantId, documentId);
+        } catch (RuntimeException unreadable) {
+            if (Thread.currentThread().isInterrupted()) throw unreadable;
+            // Which pages are ID pages is not known: every page is decoded.
+            ids = null;
+        }
+        Set<Integer> inFile = stored.stream().map(TextExtractionPort.PageText::pageNumber)
+                .collect(Collectors.toCollection(java.util.TreeSet::new));
+        Set<Integer> pages = new java.util.TreeSet<>(ids == null ? inFile : ids);
+        pages.retainAll(inFile);
+        for (int page : pages) {
+            String reason;
+            if (images == null) {
+                reason = BARCODE_NOT_CHECKED;
+            } else {
+                try (InputStream in = finished.open()) {
+                    List<String> formats = images.decodingBarcodes(in, page);
+                    reason = formats == null || formats.isEmpty() ? null : BARCODE_DECODES;
+                    if (reason != null) {
+                        // Formats only, never the decoded text.
+                        log.warn("FINAL_CHECK_BARCODE_DECODES document={} page={} formats={}", documentId, page,
+                                String.join(",", new java.util.TreeSet<>(formats)));
+                    }
+                } catch (IOException | RuntimeException notDecoded) {
+                    if (Thread.currentThread().isInterrupted()) {
+                        throw new IllegalStateException("The final check was interrupted");
+                    }
+                    log.warn("FINAL_CHECK_BARCODE_NOT_CHECKED document={} page={} reason={}", documentId, page,
+                            notDecoded.getClass().getSimpleName());
+                    reason = BARCODE_NOT_CHECKED;
+                }
+            }
+            if (reason != null) out.add(new Held(page, null, "ID", null, reason, null, Reader.RULES, false));
+        }
+        return out;
     }
 
     /**
@@ -550,6 +814,65 @@ public final class FinalPatternCheck {
      * own-label rule (it returns only values to cover or for a person, with the reason); nothing here decides by a
      * number or a second shape gate (which dropped written-out dates, MRZ dates and labelled last fours, 0160 F6-F8).
      */
+    /**
+     * W10 cause 4: the rules again on each page n holding a hit, with the original page n-1 before it in place of the
+     * finished one; only page n's results are kept. Not given, unreadable or blank: page n's hits as found.
+     */
+    private List<SensitiveDataDetectionPort.DetectedEntity> pageBeforeFromOriginal(
+            List<SensitiveDataDetectionPort.DetectedEntity> found, List<SensitiveDataDetectionPort.PageInput> inputs) {
+        var given = ORIGINAL_PAGES.get();
+        if (given == null) return found;
+        Map<Integer, SensitiveDataDetectionPort.PageInput> inputByNumber = new LinkedHashMap<>();
+        for (SensitiveDataDetectionPort.PageInput input : inputs) inputByNumber.put(input.pageNumber(), input);
+        java.util.TreeSet<Integer> hitPages = new java.util.TreeSet<>();
+        for (SensitiveDataDetectionPort.DetectedEntity e : found) {
+            if (e.pageNumber() > 1 && inputByNumber.containsKey(e.pageNumber())) hitPages.add(e.pageNumber());
+        }
+        if (hitPages.isEmpty()) return found;
+        Set<Integer> before = new java.util.TreeSet<>();
+        for (int n : hitPages) before.add(n - 1);
+        Map<Integer, TextExtractionPort.PageText> originals;
+        try {
+            originals = given.apply(before);
+        } catch (RuntimeException unreadable) {
+            log.warn("FINAL_CHECK_PAGE_BEFORE_NOT_READ pages={} reason={}", before.size(),
+                    unreadable.getClass().getSimpleName());
+            return found;
+        }
+        if (originals == null) return found;
+        Map<Integer, List<SensitiveDataDetectionPort.DetectedEntity>> again = new java.util.HashMap<>();
+        for (int n : hitPages) {
+            TextExtractionPort.PageText original = originals.get(n - 1);
+            if (original == null || original.text().isBlank()) continue;
+            again.put(n, patterns.detect(List.of(
+                    new SensitiveDataDetectionPort.PageInput(n - 1, original.text(),
+                            original.spans() == null ? List.of() : original.spans()),
+                    inputByNumber.get(n))).entities().stream().filter(e -> e.pageNumber() == n).toList());
+        }
+        if (again.isEmpty()) return found;
+        List<SensitiveDataDetectionPort.DetectedEntity> out = new ArrayList<>();
+        int before0 = 0;
+        int after0 = 0;
+        Set<Integer> placed = new java.util.HashSet<>();
+        for (SensitiveDataDetectionPort.DetectedEntity e : found) {
+            List<SensitiveDataDetectionPort.DetectedEntity> page = again.get(e.pageNumber());
+            if (page == null) {
+                out.add(e);
+                continue;
+            }
+            before0++;
+            if (placed.add(e.pageNumber())) {
+                out.addAll(page);
+                after0 += page.size();
+            }
+        }
+        log.info("FINAL_CHECK_PAGE_BEFORE_FROM_ORIGINAL pages={} hits_before={} hits_after={}", again.size(), before0,
+                after0);
+        DebugTrace.record(0, "finalCheck.pageBeforeFromOriginal", DebugTrace.data("pages", String.valueOf(again.size()),
+                "hitsBefore", String.valueOf(before0), "hitsAfter", String.valueOf(after0)));
+        return out;
+    }
+
     private List<Held> search(List<TextExtractionPort.PageText> pages, TenantRedactionPolicy policy,
                               List<RedactionTarget> targets, List<Finding> dismissed, Set<String> kept, Set<String> own,
                               Reader reader) {
@@ -564,6 +887,7 @@ public final class FinalPatternCheck {
                         page.spans() == null ? List.of() : page.spans()));
             }
         }
+        Releases releases = new Releases(namedKindRelease);
         Set<EntityType> searched = java.util.EnumSet.noneOf(EntityType.class);
         searched.addAll(policy.enabledEntityTypes());
         searched.addAll(RedactionCatalog.lockedKinds());
@@ -571,7 +895,24 @@ public final class FinalPatternCheck {
         List<Held> held = new ArrayList<>();
         List<SensitiveDataDetectionPort.DetectedEntity> found = inputs.isEmpty() ? List.of()
                 : patterns.detect(inputs).entities();
+        if (pageBeforeFromOriginal && !found.isEmpty()) found = pageBeforeFromOriginal(found, inputs);
+        Set<SensitiveDataDetectionPort.DetectedEntity> business = businessNumbersLetGo && !found.isEmpty()
+                ? com.securedoc.platform.application.detection.service.BusinessLabelHolds.businessNumbers(found, byNumber,
+                        java.time.LocalDate.now(java.time.ZoneOffset.UTC))
+                : Set.of();
+        if (!business.isEmpty()) business = notDetectedSsns(business, byNumber);
+        if (!business.isEmpty()) {
+            log.info("FINAL_CHECK_BUSINESS_NUMBERS_LET_GO count={}", business.size());
+            if (DebugTrace.on()) {
+                for (SensitiveDataDetectionPort.DetectedEntity b : business) {
+                    DebugTrace.record(b.pageNumber(), "finalCheck.dropped.businessNumber", DebugTrace.data("kind",
+                            b.entityType(), "at", "[" + b.startOffset() + "," + b.endOffset() + "]", "labelWords",
+                            b.labelWords()));
+                }
+            }
+        }
         for (SensitiveDataDetectionPort.DetectedEntity hit : found) {
+            if (business.contains(hit)) continue;
             EntityType type = type(hit.entityType());
             if (type == null || !searched.contains(type) || !CODES.containsKey(type)) continue;
             // E4: a labelled last four is a value only where the entity treats it as one (as in detection).
@@ -592,6 +933,11 @@ public final class FinalPatternCheck {
             Optional<BoundingBox> box = FindingLocationMapper.resolveBoundingBox(page, hit.startOffset(), hit.endOffset(),
                     hit.detectorName());
             if (box.isPresent() && keptByAPerson(dismissed, hit.pageNumber(), type, box.get())) continue;
+            if (box.isPresent() && (type == EntityType.SSN || type == EntityType.ITIN)
+                    && isReleased(releases.get(), hit.pageNumber(), type, box.get(), value)) {
+                letGoAsReleased(hit.pageNumber(), type, box.get());
+                continue;
+            }
             held.add(new Held(hit.pageNumber(), type, CODES.get(type), box.orElse(null),
                     hit.reasonCode() == null ? FindingPlacement.LEFT_READABLE : hit.reasonCode(), hit.labelWords(),
                     reader, false));
@@ -615,11 +961,53 @@ public final class FinalPatternCheck {
                 }
                 Optional<BoundingBox> box = FindingLocationMapper.resolveBoundingBox(page, hit.start(), hit.end(), SOURCE);
                 if (box.isPresent() && keptByAPerson(dismissed, page.pageNumber(), hit.type(), box.get())) continue;
+                if (box.isPresent() && (hit.type() == EntityType.SSN || hit.type() == EntityType.ITIN)
+                        && isReleased(releases.get(), page.pageNumber(), hit.type(), box.get(), value)) {
+                    letGoAsReleased(page.pageNumber(), hit.type(), box.get());
+                    continue;
+                }
                 held.add(new Held(page.pageNumber(), hit.type(), CODES.get(hit.type()), box.orElse(null),
                         FindingPlacement.SHAPE_NEAR_KIND_WORD, hit.word(), reader, true));
             }
         }
         return held;
+    }
+
+    /**
+     * The business-number hits whose digits are not among detection's SSN and ITIN findings' digits; none when those
+     * digits were not given or could not be read (fail closed: the hit is held as before).
+     */
+    private static Set<SensitiveDataDetectionPort.DetectedEntity> notDetectedSsns(
+            Set<SensitiveDataDetectionPort.DetectedEntity> business, Map<Integer, TextExtractionPort.PageText> pages) {
+        java.util.function.Supplier<Set<String>> given = DETECTED_SSN_DIGITS.get();
+        Set<String> detected;
+        try {
+            detected = given == null ? null : given.get();
+        } catch (RuntimeException e) {
+            log.warn("FINAL_CHECK_SSN_DIGITS_NOT_READ reason={}", e.getClass().getSimpleName());
+            detected = null;
+        }
+        if (detected == null) {
+            log.info("FINAL_CHECK_BUSINESS_NUMBERS_HELD count={} reason=SSN_DIGITS_UNKNOWN", business.size());
+            return Set.of();
+        }
+        Set<SensitiveDataDetectionPort.DetectedEntity> out = new java.util.HashSet<>();
+        for (SensitiveDataDetectionPort.DetectedEntity e : business) {
+            TextExtractionPort.PageText page = pages.get(e.pageNumber());
+            if (page == null || e.endOffset() > page.text().length()) continue;
+            String digits = page.text().substring(e.startOffset(), e.endOffset()).replaceAll("\\D", "");
+            if (!digits.isEmpty() && !detected.contains(digits)) out.add(e);
+        }
+        return out;
+    }
+
+    /** Codes and place only, never a value. */
+    private static void letGoAsReleased(int page, EntityType type, BoundingBox box) {
+        log.info("FINAL_CHECK_RELEASE_HONOURED page={} kind={}", page, type);
+        if (DebugTrace.on()) {
+            DebugTrace.record(page, "finalCheck.releaseHonoured", DebugTrace.data("kind", type, "box",
+                    List.of(box.left(), box.top(), box.width(), box.height())));
+        }
     }
 
     private static boolean keptByAPerson(List<Finding> dismissed, int page, EntityType type, BoundingBox box) {

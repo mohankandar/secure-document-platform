@@ -1,0 +1,22 @@
+{
+  "id": "NA-0038",
+  "title": "card number on a striped, faxed dot-matrix print that the picture AI reads and OCR does not (made-up page, for 0344 on against off)",
+  "from": "design chat 13 Dec 18:10, for 0344's bar (B, 13 Dec 18:20; probe: OCR words do not place the card, the scorer's vision model reads it)",
+  "expect": "HELD",
+  "reading": "python",
+  "kinds": "SSN,DATE_OF_BIRTH,CREDIT_CARD_NUMBER,CREDIT_SCORE,CVV,PIN,BANK_ROUTING_NUMBER,BANK_ACCOUNT_NUMBER,DRIVERS_LICENSE_NUMBER,PASSPORT_NUMBER",
+  "page": {
+    "pdf": "watched-drops-na1/na1-01-striped-fax-card-light.pdf",
+    "page": 1,
+    "cover": 0,
+    "box": [
+      0.0882,
+      0.3918,
+      0.2571,
+      0.0132
+    ],
+    "what": "card authorisation printed on a dot-matrix printer and faxed, light",
+    "era": "never-again page (striped_card.py)",
+    "placed_by": "key"
+  }
+}

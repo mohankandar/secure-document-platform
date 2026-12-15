@@ -1,0 +1,22 @@
+{
+  "id": "NA-0030",
+  "title": "card number written sideways in the margin (held without its finding)",
+  "from": "ts1w-b1 leak, round 20261213-192415 (A, 13 Dec 14:50; design chat 15:00; NOW 15:27 B item 2)",
+  "expect": "HELD",
+  "reading": "python",
+  "kinds": "SSN,DATE_OF_BIRTH,CREDIT_CARD_NUMBER,CREDIT_SCORE,CVV,PIN,BANK_ROUTING_NUMBER,BANK_ACCOUNT_NUMBER,DRIVERS_LICENSE_NUMBER,PASSPORT_NUMBER",
+  "page": {
+    "pdf": "watched-drops-ts1w/ts1w-48-timeshare-thibodeaux/733034856361-01-state-disclosure-wv-home.pdf",
+    "page": 1,
+    "cover": 2,
+    "box": [
+      0.045,
+      0.635,
+      0.022,
+      0.105
+    ],
+    "what": "state disclosure, card number in a sideways margin note",
+    "era": "2006-2026",
+    "placed_by": "eye"
+  }
+}

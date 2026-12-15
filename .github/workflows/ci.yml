@@ -323,7 +323,8 @@ jobs:
   # with an API description made from the controllers. Counts only; fails on a High alert.
   web-scan:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    # 14 Dec (design chat 19:27): 60, not 45. The scan now takes 42-45 min and was cancelled at 45 twice that day.
+    timeout-minutes: 60
     services:
       postgres:
         image: postgres:16-alpine
