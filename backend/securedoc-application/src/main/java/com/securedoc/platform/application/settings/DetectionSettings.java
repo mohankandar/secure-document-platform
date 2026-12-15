@@ -125,6 +125,11 @@ public final class DetectionSettings {
     public static final String CARD_STRAY_DOT_DEFAULT = "false";
     public static final String CARD_STRAY_DOT_VALUE = "${" + CARD_STRAY_DOT + ":" + CARD_STRAY_DOT_DEFAULT + "}";
 
+    /** Only a caption above a value outranks the value's own row label, never a title. */
+    public static final String ABOVE_CAPTION_ONLY = "securedoc.detection.above-caption-only.enabled";
+    public static final String ABOVE_CAPTION_ONLY_DEFAULT = "false";
+    public static final String ABOVE_CAPTION_ONLY_VALUE = "${" + ABOVE_CAPTION_ONLY + ":" + ABOVE_CAPTION_ONLY_DEFAULT + "}";
+
     /** Task 0313 (b): a date's role decides its kind. */
     public static final String DATE_ROLE = "securedoc.detection.date-role.enabled";
     public static final String DATE_ROLE_DEFAULT = "false";

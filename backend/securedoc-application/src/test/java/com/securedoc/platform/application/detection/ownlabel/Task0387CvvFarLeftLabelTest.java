@@ -46,6 +46,40 @@ class Task0387CvvFarLeftLabelTest {
                 TODAY);
     }
 
+    @org.junit.jupiter.api.AfterEach
+    void aboveCaptionOnlyOff() {
+        OwnLabelRule.aboveCaptionOnly(false);
+    }
+
+    /** 737705171435-06's card authorization, the title and the contract row, word places from the page's OCR. */
+    private static PageText titleOverContract() {
+        return new Page()
+                .line().word("Credit", 0.340, 0.126, 0.059, 0.014).word("Card", 0.399, 0.126, 0.047, 0.016)
+                .word("Payment", 0.445, 0.126, 0.085, 0.017).word("Authorization", 0.532, 0.127, 0.129, 0.014)
+                .line().word("Account", 0.092, 0.159, 0.056, 0.014).word("/", 0.144, 0.159, 0.012, 0.015)
+                .word("Contract", 0.152, 0.159, 0.057, 0.013).word("4000", 0.271, 0.159, 0.032, 0.014)
+                .word("01234", 0.299, 0.158, 0.032, 0.014).word("5670", 0.326, 0.159, 0.032, 0.014)
+                .word("Amount", 0.549, 0.159, 0.056, 0.014).word("$1290.00", 0.664, 0.159, 0.053, 0.014)
+                .build();
+    }
+
+    @Test
+    void aTitleRunningOnAboveTheValueDoesNotOutrankItsOwnCaption() {
+        Outcome off = evaluate(EntityType.CREDIT_CARD_NUMBER, titleOverContract(), "4000 01234 5670");
+        assertTrue(off.covers(), "switch off: the title's 'Credit Card' covers the contract number: " + off);
+        OwnLabelRule.aboveCaptionOnly(true);
+        Outcome on = evaluate(EntityType.CREDIT_CARD_NUMBER, titleOverContract(), "4000 01234 5670");
+        assertTrue(!on.covers(), "a title is no caption: " + on);
+    }
+
+    @Test
+    void aCaptionAboveTheValueStillOutranksTheFarLeftLabel() {
+        OwnLabelRule.aboveCaptionOnly(true);
+        Outcome on = evaluate(EntityType.CVV, cardForm(true).build(), CVV);
+        assertTrue(on.covers(), on.toString());
+        assertEquals("Security code", on.labelWords());
+    }
+
     @Test
     void theOtherColumnsLabelFarLeftYieldsToTheCvvsOwnLabelAbove() {
         Outcome on = evaluate(EntityType.CVV, cardForm(true).build(), CVV);

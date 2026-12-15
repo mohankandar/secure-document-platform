@@ -37,6 +37,7 @@ class CheckOneLabelCausesTest {
         rules.cardBorderBar(false);
         rules.licenceAnyFormat(false);
         OwnLabelRule.finalCoverSpends(false);
+        OwnLabelRule.aboveCaptionOnly(false);
         rules.cardStrayDot(false);
     }
 
@@ -157,6 +158,21 @@ class CheckOneLabelCausesTest {
         String off = found("Operator License No.: D1234567", "DRIVERS_LICENSE_NUMBER");
         rules.licenceAnyFormat(true);
         assertEquals(off, found("Operator License No.: D1234567", "DRIVERS_LICENSE_NUMBER"));
+    }
+
+    // --- above-caption-only ---------------------------------------------------------
+
+    /** A two-column form: the page's title centred over the value; the value's own caption in the left column. */
+    private static final String TITLE_OVER_CONTRACT = " ".repeat(14) + "Credit Card Payment Authorization\n"
+            + "Account / Contract    4000 01234 5670" + " ".repeat(8) + "Amount $1290.00";
+
+    @Test
+    void aTitleCentredOverAContractNumberIsNoCardLabel() {
+        assertEquals("CREDIT_CARD_NUMBER=4000 01234 5670@0.95", found(TITLE_OVER_CONTRACT, "CREDIT_CARD_NUMBER"),
+                "switch off: the title's 'Credit Card' covered the contract number (the wrong cover)");
+        OwnLabelRule.aboveCaptionOnly(true);
+        // The title still names a card on the page, and the value's own caption names a contract: a person decides.
+        assertEquals("CREDIT_CARD_NUMBER=4000 01234 5670@0.7", found(TITLE_OVER_CONTRACT, "CREDIT_CARD_NUMBER"));
     }
 
     // --- a label is spent only by a value near it --------------------------------------------------------------------

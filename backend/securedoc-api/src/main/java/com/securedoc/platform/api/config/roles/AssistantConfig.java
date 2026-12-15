@@ -388,6 +388,8 @@ public class AssistantConfig {
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.FINAL_COVER_SPENDS_VALUE) boolean finalCoverSpends,
             @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.settings.DetectionSettings.ABOVE_CAPTION_ONLY_VALUE) boolean aboveCaptionOnly,
+            @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.CHECKSUM_RUN_VALUE) boolean checksumRun,
             org.springframework.beans.factory.ObjectProvider<CaseFieldConfig.Parts> caseFieldParts,
             @org.springframework.beans.factory.annotation.Value(
@@ -474,6 +476,7 @@ public class AssistantConfig {
                 .withCardContextProposals(cardContextProposals)
                 .withSsnNamedKindQuote(ssnNamedKindQuote)
                 .withVisionCardBoxTrim(visionCardBoxTrim)
+                .withAboveCaptionOnly(aboveCaptionOnly)
                 .withFinalCoverSpends(finalCoverSpends) // check 1, work10c cause 2 (design chat 15 Dec 06:03; default off)
                 // Task 0344: card and routing numbers proven by their checksum in vision's reading (default off).
                 .withChecksumRun(checksumRun)
