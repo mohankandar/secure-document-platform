@@ -1,7 +1,6 @@
 package com.securedoc.platform.application.detection.ownlabel;
 
 import com.securedoc.platform.domain.finding.EntityType;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDate;
@@ -15,19 +14,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * W10 (ts1w-13's NV disclosure, round 20261214-212528): the final check's fresh OCR of the delivered page put an
  * authorization code, printed turned in the left margin, at the start of a body row; the row above ends with "Pinnacle
- * Savings" at the far right, and wrapped-label covered the code as a savings account. With
- * {@code securedoc.detection.wrapped-label-upright-only.enabled} on, a turned value takes no wrapped label; an upright
+ * Savings" at the far right, and the wrapped label covered the code as a savings account. Now a
+ * turned value takes no wrapped label; an upright
  * value starting the same row still does. The boxes are the page's; the values are made up.
  */
 class WrappedLabelUprightOnlyTest {
 
     private static final LocalDate TODAY = LocalDate.of(2026, 12, 14);
-
-    @AfterEach
-    void off() {
-        OwnLabelRule.wrappedLabelUprightOnly(false);
-        OwnLabelRule.wrappedLabel(false);
-    }
 
     private static PageWords page(Object[][] words) {
         StringBuilder text = new StringBuilder();
@@ -82,27 +75,14 @@ class WrappedLabelUprightOnlyTest {
     }
 
     @Test
-    void offTheTurnedCodeTakesSavingsAsBefore() {
-        OwnLabelRule.wrappedLabel(true);
-        Outcome o = at(NV, "583217");
-        assertTrue(o.covers(), o.toString());
-        assertEquals("Savings", o.labelWords());
-    }
-
-    @Test
     void onTheTurnedCodeTakesNoWrappedLabel() {
-        OwnLabelRule.wrappedLabel(true);
-        OwnLabelRule.wrappedLabelUprightOnly(true);
         assertFalse(at(NV, "583217").covers());
     }
 
     @Test
     void onAnUprightValueStartingTheRowStillTakesTheWrappedLabel() {
-        OwnLabelRule.wrappedLabel(true);
-        Outcome off = at(UPRIGHT, "583217");
-        assertTrue(off.covers(), off.toString());
-        OwnLabelRule.wrappedLabelUprightOnly(true);
-        assertEquals(off, at(UPRIGHT, "583217"));
+        Outcome o = at(UPRIGHT, "583217");
+        assertTrue(o.covers(), o.toString());
     }
 
     @Test

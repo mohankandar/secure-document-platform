@@ -239,12 +239,8 @@ class PageReplayTool {
                 event -> { }, new AuditService(record -> { }), null,
                 visionModel == null ? null : new SensitiveDataDetectionService.Vision(new Routes(),
                         new VisionPageReader(new Artifacts(), new Storage(), images, visionModel)));
-        // Task 0325: a date of birth takes its label only from its own place (REPLAY_DOB_PLACE on|off, default off).
-        detection.withDateOfBirthPlace(env("REPLAY_DOB_PLACE", "off").equalsIgnoreCase("on"));
         // Owner 14 Dec 08:51: every identity document's page to a person (REPLAY_ID_PAGES on|off, default on, as the app).
         detection.withIdPagesToPerson(!env("REPLAY_ID_PAGES", "on").equalsIgnoreCase("off"));
-        // Task 0396: a misread label in running text above a value is no label of it (REPLAY_NEAR_MISS_PROSE on|off).
-        detection.withNearMissProse(env("REPLAY_NEAR_MISS_PROSE", "off").equalsIgnoreCase("on"));
         detection.withContextLayer(contextLayer).withPageRegions(contextLayer && doclingCells
                 ? new com.securedoc.platform.infrastructure.regions.ReadingServicePageRegions(
                         env("REPLAY_CONTEXT_REGIONS_URL", "http://127.0.0.1:8786"), Duration.ofSeconds(5),

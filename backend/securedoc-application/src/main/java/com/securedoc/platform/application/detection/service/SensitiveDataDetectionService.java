@@ -234,65 +234,9 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return this;
     }
 
-    /**
-     * Task 0325 (R2) ({@code securedoc.detection.date-of-birth-place.enabled}, default off): a date of birth takes its
-     * label only from its own place: (a) a column header stands in a cell of its own ({@code OwnLabelRule}); (b) a date
-     * printed elsewhere on the page under a label of something else is no date of birth where it has no birth label of
-     * its own ({@code DateCopies}; the AI's answers here, the final check's vision in {@link VisionFindings}).
-     */
-    private boolean dateOfBirthPlace;
-
-    /** W10 cause 3 ({@code securedoc.detection.card-row-date.enabled}, default off): {@link CardRowDates}. */
-    private boolean cardRowDate;
-
-    public SensitiveDataDetectionService withCardRowDate(boolean on) {
-        this.cardRowDate = on;
-        return this;
-    }
-
-    /** W10 ({@code securedoc.detection.hyphen-label-words.enabled}, default off): see PageWords#hyphenSplit. */
-    public SensitiveDataDetectionService withHyphenLabelWords(boolean on) {
-        com.securedoc.platform.application.detection.ownlabel.PageWords.hyphenLabelWords(on);
-        return this;
-    }
-
-    /** Check 1 cause 1 A ({@code securedoc.detection.label-phrase-head.enabled}, default off): see OwnLabelRule#onePhrase. */
-    public SensitiveDataDetectionService withLabelPhraseHead(boolean on) {
-        com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.labelPhraseHead(on);
-        return this;
-    }
-
-    /** Check 1 cause 3 ({@code securedoc.detection.label-hash-misread.enabled}, default off): see PageWords#hashSplit. */
-    public SensitiveDataDetectionService withLabelHashMisread(boolean on) {
-        com.securedoc.platform.application.detection.ownlabel.PageWords.labelHashMisread(on);
-        return this;
-    }
-
     /** Check 1, work10c cause 2 ({@code securedoc.detection.final-cover-spends.enabled}, default off): see OwnLabelRule#coverBeside. */
     public SensitiveDataDetectionService withFinalCoverSpends(boolean on) {
         com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.finalCoverSpends(on);
-        return this;
-    }
-
-    /**
-     * Check 1 phase 1 ({@code securedoc.detection.label-grammar.enabled} and {@code label-grammar-modifier-aside.enabled},
-     * default off): see OwnLabelRule#headOfRun. They act only in this service's find step.
-     */
-    public SensitiveDataDetectionService withLabelGrammar(boolean on, boolean modifierAside) {
-        com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.labelGrammar(on);
-        com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.labelGrammarModifierAside(on && modifierAside);
-        return this;
-    }
-
-    /** Check 1 phase 1 ({@code securedoc.detection.label-misread-table.enabled}, default off): see KindLabels#misread. */
-    public SensitiveDataDetectionService withLabelMisreadTable(boolean on) {
-        com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.labelMisreadTable(on);
-        return this;
-    }
-
-    /** Check 1 cause 4 ({@code securedoc.detection.spent-label-near.enabled}, default off): see OwnLabelRule#spentOnItsRow. */
-    public SensitiveDataDetectionService withSpentLabelNear(boolean on) {
-        com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.spentLabelNear(on);
         return this;
     }
 
@@ -314,12 +258,6 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return this;
     }
 
-    /** W10 ({@code securedoc.detection.field-label-double-mark.enabled}, default off): see OcrSensitiveFieldSafetyPolicy. */
-    public SensitiveDataDetectionService withFieldLabelDoubleMark(boolean on) {
-        OcrSensitiveFieldSafetyPolicy.doubleMark(on);
-        return this;
-    }
-
     /** W10 ({@code securedoc.detection.card-digits-agree.enabled}, default off): {@link VisionFindings#cardDigitsAgree}. */
     public SensitiveDataDetectionService withCardDigitsAgree(boolean on) {
         VisionFindings.cardDigitsAgree(on);
@@ -332,40 +270,9 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return this;
     }
 
-    /** W10 ({@code securedoc.detection.label-field-word.enabled}, default off): see OwnLabelRule#fieldWordAfter. */
-    public SensitiveDataDetectionService withLabelFieldWord(boolean on) {
-        com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.labelFieldWord(on);
-        return this;
-    }
-
-    /** W10 ({@code securedoc.detection.wrapped-label-upright-only.enabled}, default off): see OwnLabelRule#turned. */
-    public SensitiveDataDetectionService withWrappedLabelUprightOnly(boolean on) {
-        com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.wrappedLabelUprightOnly(on);
-        return this;
-    }
-
-    /** W10 ({@code securedoc.detection.wrapped-label-stray-letter.enabled}, default off): see OwnLabelRule#strayLetter. */
-    public SensitiveDataDetectionService withWrappedLabelStrayLetter(boolean on) {
-        com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.wrappedLabelStrayLetter(on);
-        return this;
-    }
-
     /** W10 ({@code securedoc.detection.vision-card-box-trim.enabled}, default off): see VisionFindings#cardOnItsWords. */
     public SensitiveDataDetectionService withVisionCardBoxTrim(boolean on) {
         VisionFindings.cardBoxTrim(on);
-        return this;
-    }
-
-    /** Spent labels (design chat 11:52; {@code securedoc.detection.spent-label.enabled}, default off): see OwnLabelRule. */
-    public SensitiveDataDetectionService withSpentLabel(boolean on) {
-        com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.spentLabel(on);
-        return this;
-    }
-
-    public SensitiveDataDetectionService withDateOfBirthPlace(boolean on) {
-        this.dateOfBirthPlace = on;
-        VisionFindings.dateOfBirthPlace(on);
-        com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.headerInItsOwnCell(on);
         return this;
     }
 
@@ -374,32 +281,6 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
      * where the page's words show no valid shape is kept when the model's own characters pass the checksum and share a
      * run with the page's words; covered with an own label, a person's without ({@link VisionFindings#byChecksum}).
      */
-    /**
-     * Task 0368 ({@code securedoc.detection.near-label-after.enabled}, default off): a label after a value on its row is
-     * the value's only when it starts near it ({@code OwnLabelRule.nearLabelAfter}); a word far right heads another column.
-     */
-    public SensitiveDataDetectionService withNearLabelAfter(boolean on) {
-        com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.nearLabelAfter(on);
-        return this;
-    }
-
-    /**
-     * Task 0387 ({@code securedoc.detection.near-label-before.enabled}, default off): a label of another kind far left of
-     * a value on its row yields to the value's own label right above it ({@code OwnLabelRule.nearLabelBefore}).
-     */
-    public SensitiveDataDetectionService withNearLabelBefore(boolean on) {
-        com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.nearLabelBefore(on);
-        return this;
-    }
-
-    /**
-     * Task 0387 part 2 ({@code securedoc.detection.wrapped-label.enabled}, default off): a value starting its line takes
-     * its own kind's label ending the line above ({@code OwnLabelRule.wrappedLabel}).
-     */
-    public SensitiveDataDetectionService withWrappedLabel(boolean on) {
-        com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.wrappedLabel(on);
-        return this;
-    }
 
     public SensitiveDataDetectionService withChecksumRun(boolean on) {
         VisionFindings.checksumRun(on);
@@ -521,7 +402,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
      */
     private boolean contextLayer;
 
-    /** W10 ({@code securedoc.detection.ssn-named-kind-quote.enabled}, default off): see {@link #namedKindReleased}. */
+    /** Whether the text AI may let go a held SSN-shaped value it proves to be a business number: {@link #namedKindOutcome}. */
     private boolean ssnNamedKindQuote;
 
     public SensitiveDataDetectionService withSsnNamedKindQuote(boolean on) {
@@ -1419,8 +1300,9 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         // Task 0168 part 3: 3 or more proposals with a label the rules do not know on a page are one page item; their
         // label spellings are logged per entity (words only).
         LabelsNotRecognised.markAndLog(findings, String.valueOf(document.tenantId()));
-        // Per-finding policy. Only findings that individually meet confidence AND have a trusted
-        // location are auto-confirmed. Low-confidence/unlocated findings remain DETECTED for review.
+        // The reason code decides, not the score (autoConfirms): a finding is confirmed automatically only when the review
+        // mode allows it, its kind is not always reviewed, it has a box and no reason sends it to a person. Every other
+        // finding stays DETECTED for review.
         for (Finding finding : findings) {
             // Task 0105: never without a reader.
             if (finding.placement() == null) finding.applyPlacement(FindingPlacements.fallback(finding));
@@ -1596,13 +1478,13 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                 plausibility = SensitiveCandidatePlausibilityPolicy.Evaluation.reject("DATE_ROLE");
             }
             // W10 cause 3: a date the AI alone calls a date of birth, on a card row and nowhere under a birth label.
-            if (cardRowDate && plausibility.plausible() && type == EntityType.DATE_OF_BIRTH
+            if (plausibility.plausible() && type == EntityType.DATE_OF_BIRTH
                     && CardRowDates.cardRowDate(page.text(), matchedText)) {
                 plausibility = SensitiveCandidatePlausibilityPolicy.Evaluation.reject("CARD_ROW_DATE");
             }
             // Task 0325 (b): the same date printed elsewhere under a label of something else is no date of birth here.
             // A proposal the page holds more than once with no context to tell the copies apart is judged at each.
-            if (dateOfBirthPlace && plausibility.plausible() && type == EntityType.DATE_OF_BIRTH
+            if (plausibility.plausible() && type == EntityType.DATE_OF_BIRTH
                     && labelledOtherwiseElsewhere(page, offsets != null ? List.<int[]>of(offsets)
                     : ValuePlaces.of(page.text(), matchedText))) {
                 plausibility = SensitiveCandidatePlausibilityPolicy.Evaluation.reject("DATE_COPY_LABELLED");
@@ -2022,15 +1904,6 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
      */
     public SensitiveDataDetectionService withCoverMarginTrim(boolean on) {
         FindingLocationMapper.coverMarginTrim(on);
-        return this;
-    }
-
-    /**
-     * Task 0396 ({@code securedoc.detection.near-miss-prose.enabled}, default off): a misread label in running text above
-     * a value is no label of it ({@code OwnLabelRule.nearMissProse}).
-     */
-    public SensitiveDataDetectionService withNearMissProse(boolean on) {
-        com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.nearMissProse(on);
         return this;
     }
 
@@ -2596,7 +2469,6 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         }
         return map;
     }
-
 
     private Map<String, Integer> buildDiscoveryCounts(List<DiscoveredSensitiveContent> discoveries) {
         Map<String, Integer> map = new java.util.TreeMap<>();

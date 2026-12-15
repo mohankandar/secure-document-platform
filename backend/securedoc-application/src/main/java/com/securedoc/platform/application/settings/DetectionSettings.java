@@ -39,11 +39,6 @@ public final class DetectionSettings {
     public static final String COVER_MARGIN_TRIM_DEFAULT = "false";
     public static final String COVER_MARGIN_TRIM_VALUE = "${" + COVER_MARGIN_TRIM + ":" + COVER_MARGIN_TRIM_DEFAULT + "}";
 
-    /** Task 0396: a misread date-of-birth label in running text above a value labels no value (signing dates). */
-    public static final String NEAR_MISS_PROSE = "securedoc.detection.near-miss-prose.enabled";
-    public static final String NEAR_MISS_PROSE_DEFAULT = "false";
-    public static final String NEAR_MISS_PROSE_VALUE = "${" + NEAR_MISS_PROSE + ":" + NEAR_MISS_PROSE_DEFAULT + "}";
-
     /** Task 0378: a partial date ("May 1985", "XX/XX/1985", a year) under its own date-of-birth label is covered. */
     public static final String PARTIAL_DATE_OF_BIRTH = "securedoc.detection.partial-date-of-birth.enabled";
     public static final String PARTIAL_DATE_OF_BIRTH_DEFAULT = "false";
@@ -65,14 +60,6 @@ public final class DetectionSettings {
     public static final String CARD_CONTEXT_WORDS_DEFAULT = "false";
     public static final String CARD_CONTEXT_WORDS_VALUE = "${" + CARD_CONTEXT_WORDS + ":" + CARD_CONTEXT_WORDS_DEFAULT + "}";
 
-    /**
-     * W10 cause 3: a date the text AI alone calls a date of birth, printed on a card row and nowhere under a birth label,
-     * is no date of birth ({@code CardRowDates}).
-     */
-    public static final String CARD_ROW_DATE = "securedoc.detection.card-row-date.enabled";
-    public static final String CARD_ROW_DATE_DEFAULT = "false";
-    public static final String CARD_ROW_DATE_VALUE = "${" + CARD_ROW_DATE + ":" + CARD_ROW_DATE_DEFAULT + "}";
-
     /** W10 (ts1w-33): the own-label rule's shape test takes a Washington licence's form (the AI's proposals of it). */
     public static final String WASHINGTON_LICENCE = "securedoc.detection.washington-licence.enabled";
     public static final String WASHINGTON_LICENCE_DEFAULT = "false";
@@ -87,11 +74,6 @@ public final class DetectionSettings {
     public static final String MASKED_CARD_OWN_TEXT = "securedoc.detection.masked-card-own-text.enabled";
     public static final String MASKED_CARD_OWN_TEXT_DEFAULT = "false";
     public static final String MASKED_CARD_OWN_TEXT_VALUE = "${" + MASKED_CARD_OWN_TEXT + ":" + MASKED_CARD_OWN_TEXT_DEFAULT + "}";
-
-    /** W10 (ts1w-25): the OCR field guard takes a run of marks ("SSN#:") as one delimiter. */
-    public static final String FIELD_LABEL_DOUBLE_MARK = "securedoc.detection.field-label-double-mark.enabled";
-    public static final String FIELD_LABEL_DOUBLE_MARK_DEFAULT = "false";
-    public static final String FIELD_LABEL_DOUBLE_MARK_VALUE = "${" + FIELD_LABEL_DOUBLE_MARK + ":" + FIELD_LABEL_DOUBLE_MARK_DEFAULT + "}";
 
     /** W10 (ts1w-25): a held vision card whose box digits pass the check and agree with the model's reading is covered. */
     public static final String CARD_DIGITS_AGREE = "securedoc.detection.card-digits-agree.enabled";
@@ -108,29 +90,10 @@ public final class DetectionSettings {
     public static final String SSN_NAMED_KIND_QUOTE_DEFAULT = "false";
     public static final String SSN_NAMED_KIND_QUOTE_VALUE = "${" + SSN_NAMED_KIND_QUOTE + ":" + SSN_NAMED_KIND_QUOTE_DEFAULT + "}";
 
-    /** W10 (ts1w-13): a label followed in its cell by its field's word ("DL State", "Licence Class") labels no number. */
-    public static final String LABEL_FIELD_WORD = "securedoc.detection.label-field-word.enabled";
-    public static final String LABEL_FIELD_WORD_DEFAULT = "false";
-    public static final String LABEL_FIELD_WORD_VALUE = "${" + LABEL_FIELD_WORD + ":" + LABEL_FIELD_WORD_DEFAULT + "}";
-
-    /** W10 (ts1w-02): one stray letter left of a wrapped value ("DL" ending the line above) does not stop wrapped-label. */
-    public static final String WRAPPED_LABEL_STRAY_LETTER = "securedoc.detection.wrapped-label-stray-letter.enabled";
-    public static final String WRAPPED_LABEL_STRAY_LETTER_DEFAULT = "false";
-    public static final String WRAPPED_LABEL_STRAY_LETTER_VALUE = "${" + WRAPPED_LABEL_STRAY_LETTER + ":" + WRAPPED_LABEL_STRAY_LETTER_DEFAULT + "}";
-    /** W10 (ts1w-13 NV): a value printed turned takes no wrapped label from the line above (acts with wrapped-label on). */
-    public static final String WRAPPED_LABEL_UPRIGHT_ONLY = "securedoc.detection.wrapped-label-upright-only.enabled";
-    public static final String WRAPPED_LABEL_UPRIGHT_ONLY_DEFAULT = "false";
-    public static final String WRAPPED_LABEL_UPRIGHT_ONLY_VALUE = "${" + WRAPPED_LABEL_UPRIGHT_ONLY + ":" + WRAPPED_LABEL_UPRIGHT_ONLY_DEFAULT + "}";
-
     /** W10 (ts1w-13): a merged card's box is kept as wide as the reader's card words, not the wider vision box. */
     public static final String VISION_CARD_BOX_TRIM = "securedoc.detection.vision-card-box-trim.enabled";
     public static final String VISION_CARD_BOX_TRIM_DEFAULT = "false";
     public static final String VISION_CARD_BOX_TRIM_VALUE = "${" + VISION_CARD_BOX_TRIM + ":" + VISION_CARD_BOX_TRIM_DEFAULT + "}";
-
-    /** W10 (ts1w-39): a word of letters joined by hyphens ("Social-Security") is read as its parts for labels. */
-    public static final String HYPHEN_LABEL_WORDS = "securedoc.detection.hyphen-label-words.enabled";
-    public static final String HYPHEN_LABEL_WORDS_DEFAULT = "false";
-    public static final String HYPHEN_LABEL_WORDS_VALUE = "${" + HYPHEN_LABEL_WORDS + ":" + HYPHEN_LABEL_WORDS_DEFAULT + "}";
 
     /** W10 (3b): the burn writes a turned OCR word turned in the finished page's hidden text. */
     public static final String BURN_TURNED_WORDS = "securedoc.redaction.burn-turned-words.enabled";
@@ -142,25 +105,10 @@ public final class DetectionSettings {
     public static final String CARD_STOPS_AT_DATE_DEFAULT = "false";
     public static final String CARD_STOPS_AT_DATE_VALUE = "${" + CARD_STOPS_AT_DATE + ":" + CARD_STOPS_AT_DATE_DEFAULT + "}";
 
-    /** Check 1 cause 1 A (design chat 15 Dec 00:17): two labels printed as one phrase: its last word (the head) names it. */
-    public static final String LABEL_PHRASE_HEAD = "securedoc.detection.label-phrase-head.enabled";
-    public static final String LABEL_PHRASE_HEAD_DEFAULT = "false";
-    public static final String LABEL_PHRASE_HEAD_VALUE = "${" + LABEL_PHRASE_HEAD + ":" + LABEL_PHRASE_HEAD_DEFAULT + "}";
-
-    /** Check 1 cause 3 (design chat 15 Dec 00:47): "SSNE", "SSNI", "SSNNO": a short label with its "#" or "No" misread. */
-    public static final String LABEL_HASH_MISREAD = "securedoc.detection.label-hash-misread.enabled";
-    public static final String LABEL_HASH_MISREAD_DEFAULT = "false";
-    public static final String LABEL_HASH_MISREAD_VALUE = "${" + LABEL_HASH_MISREAD + ":" + LABEL_HASH_MISREAD_DEFAULT + "}";
-
     /** Check 1, B's Lambda case (design chat 15 Dec 01:47): a lone look-alike glyph at a card run's end is a border, not a digit. */
     public static final String CARD_BORDER_BAR = "securedoc.detection.card-border-bar.enabled";
     public static final String CARD_BORDER_BAR_DEFAULT = "false";
     public static final String CARD_BORDER_BAR_VALUE = "${" + CARD_BORDER_BAR + ":" + CARD_BORDER_BAR_DEFAULT + "}";
-
-    /** Check 1 cause 4 (design chat 15 Dec 01:47): only a value near a label spends it (acts with spent-label). */
-    public static final String SPENT_LABEL_NEAR = "securedoc.detection.spent-label-near.enabled";
-    public static final String SPENT_LABEL_NEAR_DEFAULT = "false";
-    public static final String SPENT_LABEL_NEAR_VALUE = "${" + SPENT_LABEL_NEAR + ":" + SPENT_LABEL_NEAR_DEFAULT + "}";
 
     /** Check 1, work10c leak (design chat 15 Dec 04:27): a licence-like value in no known state format, under its own licence label, goes to a person. */
     public static final String LICENCE_ANY_FORMAT = "securedoc.detection.licence-any-format.enabled";
@@ -177,70 +125,10 @@ public final class DetectionSettings {
     public static final String CARD_STRAY_DOT_DEFAULT = "false";
     public static final String CARD_STRAY_DOT_VALUE = "${" + CARD_STRAY_DOT + ":" + CARD_STRAY_DOT_DEFAULT + "}";
 
-    /** Check 1 phase 1 (design chat 15 Dec 08:24): a run of label words is one label named by its head (find step only). */
-    public static final String LABEL_GRAMMAR = "securedoc.detection.label-grammar.enabled";
-    public static final String LABEL_GRAMMAR_DEFAULT = "false";
-    public static final String LABEL_GRAMMAR_VALUE = "${" + LABEL_GRAMMAR + ":" + LABEL_GRAMMAR_DEFAULT + "}";
-
-    /**
-     * Check 1 phase 1 (C's look 15 Dec 10:00, after work10e run 1's ts1w-58 wrong cover): {@code label-grammar} on with
-     * {@code label-phrase-head} off is refused at start. The grammar replaces phrase-head only in the find step; the final
-     * check still reads labels with phrase-head, so without it the final check loses a17's reading. Fail-closed: the
-     * service does not start, as with 0295's refused regions value.
-     *
-     * @throws IllegalStateException for that combination
-     */
-    public static void requireCheckOneProfile(boolean labelGrammar, boolean labelPhraseHead) {
-        if (labelGrammar && !labelPhraseHead) {
-            throw new IllegalStateException(LABEL_GRAMMAR + "=true needs " + LABEL_PHRASE_HEAD
-                    + "=true: the final check still reads labels with the phrase head (labelGrammar=on labelPhraseHead=off is invalid)");
-        }
-    }
-
-    /** Check 1 phase 1, row 2 (C's should 1): a rule-out word before an own head is set aside (with label-grammar). */
-    public static final String LABEL_GRAMMAR_MODIFIER_ASIDE = "securedoc.detection.label-grammar-modifier-aside.enabled";
-    public static final String LABEL_GRAMMAR_MODIFIER_ASIDE_DEFAULT = "false";
-    public static final String LABEL_GRAMMAR_MODIFIER_ASIDE_VALUE = "${" + LABEL_GRAMMAR_MODIFIER_ASIDE + ":"
-            + LABEL_GRAMMAR_MODIFIER_ASIDE_DEFAULT + "}";
-
-    /** Check 1 phase 1: the language pack's misread table for short labels, right before a value only (find step only). */
-    public static final String LABEL_MISREAD_TABLE = "securedoc.detection.label-misread-table.enabled";
-    public static final String LABEL_MISREAD_TABLE_DEFAULT = "false";
-    public static final String LABEL_MISREAD_TABLE_VALUE = "${" + LABEL_MISREAD_TABLE + ":" + LABEL_MISREAD_TABLE_DEFAULT + "}";
-
     /** Task 0313 (b): a date's role decides its kind. */
     public static final String DATE_ROLE = "securedoc.detection.date-role.enabled";
     public static final String DATE_ROLE_DEFAULT = "false";
     public static final String DATE_ROLE_VALUE = "${" + DATE_ROLE + ":" + DATE_ROLE_DEFAULT + "}";
-
-    /** Task 0325: a date of birth takes its label only from its own place. */
-    public static final String DATE_OF_BIRTH_PLACE = "securedoc.detection.date-of-birth-place.enabled";
-    public static final String DATE_OF_BIRTH_PLACE_DEFAULT = "false";
-    public static final String DATE_OF_BIRTH_PLACE_VALUE =
-            "${" + DATE_OF_BIRTH_PLACE + ":" + DATE_OF_BIRTH_PLACE_DEFAULT + "}";
-
-    /** Task 0368: a label after the value on its row is the value's only when it is near. */
-    public static final String NEAR_LABEL_AFTER = "securedoc.detection.near-label-after.enabled";
-    public static final String NEAR_LABEL_AFTER_DEFAULT = "false";
-    public static final String NEAR_LABEL_AFTER_VALUE = "${" + NEAR_LABEL_AFTER + ":" + NEAR_LABEL_AFTER_DEFAULT + "}";
-
-    /** Task 0387: a label of another kind far left of the value yields to the value's own label right above it. */
-    public static final String NEAR_LABEL_BEFORE = "securedoc.detection.near-label-before.enabled";
-    public static final String NEAR_LABEL_BEFORE_DEFAULT = "false";
-    public static final String NEAR_LABEL_BEFORE_VALUE = "${" + NEAR_LABEL_BEFORE + ":" + NEAR_LABEL_BEFORE_DEFAULT + "}";
-
-    /** Task 0387 part 2: a value starting its line takes its own kind's label ending the line above (wrapped text). */
-    public static final String WRAPPED_LABEL = "securedoc.detection.wrapped-label.enabled";
-    public static final String WRAPPED_LABEL_DEFAULT = "false";
-    public static final String WRAPPED_LABEL_VALUE = "${" + WRAPPED_LABEL + ":" + WRAPPED_LABEL_DEFAULT + "}";
-
-    /**
-     * W10 (design chat 11:52), spent labels: a label that owns a value on its own row labels no other row, and the final
-     * check reads the page before as the original, so a label whose value was covered does not cross a page.
-     */
-    public static final String SPENT_LABEL = "securedoc.detection.spent-label.enabled";
-    public static final String SPENT_LABEL_DEFAULT = "false";
-    public static final String SPENT_LABEL_VALUE = "${" + SPENT_LABEL + ":" + SPENT_LABEL_DEFAULT + "}";
 
     /** Task 0344: card and routing numbers proven by their checksum in vision's reading. */
     public static final String CHECKSUM_RUN = "securedoc.detection.checksum-run.enabled";

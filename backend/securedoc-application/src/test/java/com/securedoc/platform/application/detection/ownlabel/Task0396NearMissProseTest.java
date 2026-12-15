@@ -4,7 +4,6 @@ import com.securedoc.platform.application.port.out.TextExtractionPort.Extraction
 import com.securedoc.platform.application.port.out.TextExtractionPort.PageText;
 import com.securedoc.platform.application.port.out.TextExtractionPort.TextSpan;
 import com.securedoc.platform.domain.finding.EntityType;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDate;
@@ -25,11 +24,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 class Task0396NearMissProseTest {
 
     private static final LocalDate TODAY = LocalDate.of(2026, 12, 14);
-
-    @AfterEach
-    void reset() {
-        OwnLabelRule.nearMissProse(false);
-    }
 
     private record W(String text, double left, double top, double width, double height) {
     }
@@ -70,21 +64,12 @@ class Task0396NearMissProseTest {
     }
 
     @Test
-    void offTheSentencesMisreadLabelSendsTheSigningDateToAPerson() {
-        Outcome outcome = evaluate(SENTENCE);
-        assertEquals(Outcome.Decision.PERSON, outcome.decision(), outcome.toString());
-        assertEquals(ReasonCode.LABEL_NOT_RECOGNISED, outcome.reason());
-    }
-
-    @Test
     void onAMisreadLabelInRunningTextLabelsNoValue() {
-        OwnLabelRule.nearMissProse(true);
         assertEquals(Outcome.Decision.DROP, evaluate(SENTENCE).decision());
     }
 
     @Test
     void onAMisreadLabelStandingAloneStillGoesToAPerson() {
-        OwnLabelRule.nearMissProse(true);
         List<W> header = List.of(new W("Datc", 0.5620, 0.2843, 0.0342, 0.0145), new W("of", 0.5990, 0.2851, 0.0187, 0.0128),
                 new W("Hirth", 0.6210, 0.2843, 0.0364, 0.0136));
         Outcome outcome = evaluate(header);
@@ -94,7 +79,6 @@ class Task0396NearMissProseTest {
 
     @Test
     void onAValueNoOtherLabelClaimsKeepsItsPerson() {
-        OwnLabelRule.nearMissProse(true);
         List<W> noCaption = SENTENCE;
         Outcome outcome = evaluateWithout(noCaption);
         assertEquals(Outcome.Decision.PERSON, outcome.decision(), outcome.toString());

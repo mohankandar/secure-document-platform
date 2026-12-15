@@ -79,7 +79,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * W10 cause 3 (round 20261214-150239): the text AI called the deposit date a date of birth with no context; it is
- * printed beside the signature and on the card row. With card-row-date on it is no date of birth; off, as before.
+ * printed beside the signature and on the card row. It is no date of birth.
  * Fixture copied from Task0313DetectionServiceTest. Made-up values.
  */
 class CardRowDateDetectionTest {
@@ -123,29 +123,21 @@ class CardRowDateDetectionTest {
     private static final String AI_DEPOSIT_DATE_AS_DOB = "{\"findings\":[" + finding("DATE_OF_BIRTH", "02/11/2024", "") + "]}";
 
     @Test
-    void onTheAisDateOfBirthOnTheCardRowIsNone() throws Exception {
+    void theAisDateOfBirthOnTheCardRowIsNone() throws Exception {
         PAGES = List.of(DISCLOSURE);
         startServer(AI_DEPOSIT_DATE_AS_DOB);
-        run(connector(), EnumSet.of(EntityType.DATE_OF_BIRTH), true);
+        run(connector(), EnumSet.of(EntityType.DATE_OF_BIRTH));
         assertEquals(List.of("March 9, 1985"), values(EntityType.DATE_OF_BIRTH), "the birth date only");
-    }
-
-    @Test
-    void offTheAisDateOfBirthOnTheCardRowGoesToAPersonAsBefore() throws Exception {
-        PAGES = List.of(DISCLOSURE);
-        startServer(AI_DEPOSIT_DATE_AS_DOB);
-        run(connector(), EnumSet.of(EntityType.DATE_OF_BIRTH), false);
-        assertTrue(values(EntityType.DATE_OF_BIRTH).contains("02/11/2024"), values(EntityType.DATE_OF_BIRTH).toString());
     }
 
     /** A copy right under the row naming a birth: that copy may be the birth date, so the date stays as before. */
     @Test
-    void onACopyUnderABirthRowKeepsTheDateAsBefore() throws Exception {
+    void aCopyUnderABirthRowKeepsTheDate() throws Exception {
         PAGES = List.of("Purchaser Pat Q. Sample, born March 9, 1985, acknowledges receipt.\n"
                 + "Pat Q. Sample 02/11/2024\n"
                 + "Deposit paid by card 4111 1111 1111 1111 on 02/11/2024.\n");
         startServer(AI_DEPOSIT_DATE_AS_DOB);
-        run(connector(), EnumSet.of(EntityType.DATE_OF_BIRTH), true);
+        run(connector(), EnumSet.of(EntityType.DATE_OF_BIRTH));
         assertTrue(values(EntityType.DATE_OF_BIRTH).contains("02/11/2024"), values(EntityType.DATE_OF_BIRTH).toString());
     }
 
@@ -182,15 +174,14 @@ class CardRowDateDetectionTest {
         server.start();
     }
 
-    private DetectSensitiveDataResult run(SensitiveContentAnalysisPort ai, EnumSet<EntityType> enabled, boolean on) {
+    private DetectSensitiveDataResult run(SensitiveContentAnalysisPort ai, EnumSet<EntityType> enabled) {
         LocalRuleBasedDetectionAdapter rules = new LocalRuleBasedDetectionAdapter();
         TenantRedactionPolicy policy = new TenantRedactionPolicy(tenantId, enabled, 0.80, ReviewMode.UNCERTAIN_ONLY,
                 true, Instant.now());
         SensitiveDataDetectionService service = new SensitiveDataDetectionService(
                 new Documents(), new Packages(), new Artifacts(), new Storage(),
                 ai, rules, rules, new Policies(policy), new Extraction(), new Findings(),
-                events::add, new AuditService(auditRecords::add))
-                .withCardRowDate(on);
+                events::add, new AuditService(auditRecords::add));
         this.service = service;
         fixture();
         return service.execute(DetectSensitiveDataCommand.of(

@@ -24,27 +24,13 @@ public final class PageWords {
 
     private PageWords(String text, List<PageWord> words, boolean boxesKnown) {
         this.text = text == null ? "" : text;
-        List<PageWord> read = hyphenLabelWords ? hyphenSplit(words) : words;
-        // Check 1 phase 1: the misread table, in the find step, replaces the hash misread (only its "NO" split stays).
-        this.words = List.copyOf(OwnLabelRule.misreadTableOn() ? noSplit(read) : labelHashMisread ? hashSplit(read) : read);
+        this.words = List.copyOf(hashSplit(hyphenSplit(words)));
         this.boxesKnown = boxesKnown;
     }
 
-    /** W10 (ts1w-39): {@code securedoc.detection.hyphen-label-words.enabled}, default off. */
-    private static volatile boolean hyphenLabelWords;
 
-    /** W10 (ts1w-39): switches it (the detection service's wiring at start; tests set and reset it). */
-    public static void hyphenLabelWords(boolean on) {
-        hyphenLabelWords = on;
-    }
 
-    /** Check 1 cause 3: {@code securedoc.detection.label-hash-misread.enabled}, default off. */
-    private static volatile boolean labelHashMisread;
 
-    /** Check 1 cause 3: switches it (the detection service's wiring at start; tests set and reset it). */
-    public static void labelHashMisread(boolean on) {
-        labelHashMisread = on;
-    }
 
     /** A capitalised abbreviation with a glued "#" read as a letter (E, I, H) or a glued "NO", a stop or colon after. */
     private static final java.util.regex.Pattern HASH_MISREAD =
@@ -80,20 +66,6 @@ public final class PageWords {
                     w.width() * cut / share, w.height(), w.confidence()));
             out.add(new PageWord("No" + m.group(3), w.start() + cut, w.end(), w.left() + w.width() * cut / share, w.top(),
                     w.width() * (t.length() - cut) / share, w.height(), w.confidence()));
-        }
-        return out;
-    }
-
-    /**
-     * Check 1 phase 1: with the misread table on, only {@link #hashSplit}'s glued "NO" ("SSNNO" → "SSN" "No") stays here;
-     * a "#" read as a letter is the misread table's, right before a value only.
-     */
-    static List<PageWord> noSplit(List<PageWord> words) {
-        List<PageWord> out = new ArrayList<>(words.size());
-        for (PageWord w : words) {
-            Matcher m = HASH_MISREAD.matcher(w.text());
-            if (m.matches() && "NO".equals(m.group(2))) out.addAll(hashSplit(List.of(w)));
-            else out.add(w);
         }
         return out;
     }

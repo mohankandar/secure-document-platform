@@ -1,7 +1,6 @@
 package com.securedoc.platform.application.detection.ownlabel;
 
 import com.securedoc.platform.domain.finding.EntityType;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDate;
@@ -14,19 +13,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * W10 (ts1w-02's DE disclosure; design chat 13:58): "... driver Ticense DL" ends one line and "P <licence>" starts the
- * next. With {@code securedoc.detection.wrapped-label-stray-letter.enabled} on, the one stray letter no longer stops
- * wrapped-label. The three rows of the replay count are the tests: the licence (covered), and the routing number and the
+ * next. The one stray letter no longer stops the
+ * wrapped label. The three rows of the replay count are the tests: the licence (covered), and the routing number and the
  * company ID behind a "|" (unchanged). The boxes are the pages'; the values are made up.
  */
 class WrappedLabelStrayLetterTest {
 
     private static final LocalDate TODAY = LocalDate.of(2026, 12, 14);
-
-    @AfterEach
-    void off() {
-        OwnLabelRule.wrappedLabelStrayLetter(false);
-        OwnLabelRule.wrappedLabel(false);
-    }
 
     private static PageWords page(Object[][] words) {
         StringBuilder text = new StringBuilder();
@@ -62,15 +55,7 @@ class WrappedLabelStrayLetterTest {
     }
 
     @Test
-    void offTheStrayLetterStopsWrappedLabelAsBefore() {
-        OwnLabelRule.wrappedLabel(true);
-        assertFalse(at(DE, EntityType.DRIVERS_LICENSE_NUMBER, "M123456789").covers());
-    }
-
-    @Test
     void onTheLicenceTakesTheDlEndingTheLineAbove() {
-        OwnLabelRule.wrappedLabel(true);
-        OwnLabelRule.wrappedLabelStrayLetter(true);
         Outcome o = at(DE, EntityType.DRIVERS_LICENSE_NUMBER, "M123456789");
         assertTrue(o.covers(), o.toString());
         assertEquals("DL", o.labelWords());
@@ -85,28 +70,25 @@ class WrappedLabelStrayLetterTest {
 
     @Test
     void onTheRoutingNumberBehindABarIsUnchanged() {
-        OwnLabelRule.wrappedLabel(true);
-        Outcome off = at(ACH, EntityType.BANK_ROUTING_NUMBER, "021000021");
-        OwnLabelRule.wrappedLabelStrayLetter(true);
-        assertEquals(off, at(ACH, EntityType.BANK_ROUTING_NUMBER, "021000021"));
+        Outcome o = at(ACH, EntityType.BANK_ROUTING_NUMBER, "021000021");
+        assertTrue(o.covers(), o.toString());
+        assertEquals("Bank routing", o.labelWords());
     }
 
     @Test
     void onACompanyIdBehindABarIsUnchanged() {
-        OwnLabelRule.wrappedLabel(true);
         Object[][] words = {
                 {"Company", .1077, .3000, .0650, .0150}, {"ID", .1767, .3000, .0200, .0150}, {"no.", .2007, .3000, .0250, .0150},
                 {"\n"},
                 {"|", .1024, .3200, .0014, .0071}, {"1234567890", .1077, .3200, .0900, .0160},
                 {"\n"}};
-        Outcome off = at(words, EntityType.BANK_ACCOUNT_NUMBER, "1234567890");
-        OwnLabelRule.wrappedLabelStrayLetter(true);
-        assertEquals(off, at(words, EntityType.BANK_ACCOUNT_NUMBER, "1234567890"));
+        Outcome o = at(words, EntityType.BANK_ACCOUNT_NUMBER, "1234567890");
+        assertTrue(o.dropped(), o.toString());
+        assertEquals(DropReason.NO_LABEL, o.dropReason());
     }
 
     @Test
     void onlyOneSingleLetterIsStray() {
-        OwnLabelRule.wrappedLabelStrayLetter(true);
         PageWords p = PageWords.fromText("P 1 | AB");
         List<PageWord> w = p.words();
         assertTrue(OwnLabelRule.nothingOrAStrayLetter(List.of(w.get(0))));
@@ -114,7 +96,5 @@ class WrappedLabelStrayLetterTest {
         assertFalse(OwnLabelRule.nothingOrAStrayLetter(List.of(w.get(2))), "a mark");
         assertFalse(OwnLabelRule.nothingOrAStrayLetter(List.of(w.get(3))), "a word");
         assertFalse(OwnLabelRule.nothingOrAStrayLetter(List.of(w.get(0), w.get(0))), "two words");
-        OwnLabelRule.wrappedLabelStrayLetter(false);
-        assertFalse(OwnLabelRule.nothingOrAStrayLetter(List.of(w.get(0))), "off");
     }
 }
