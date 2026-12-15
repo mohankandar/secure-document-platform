@@ -407,6 +407,8 @@ public class AssistantConfig {
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.LABEL_HASH_MISREAD_VALUE) boolean labelHashMisread,
             @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.settings.DetectionSettings.SPENT_LABEL_NEAR_VALUE) boolean spentLabelNear,
+            @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.CHECKSUM_RUN_VALUE) boolean checksumRun,
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.NEAR_LABEL_AFTER_VALUE) boolean nearLabelAfter,
@@ -513,6 +515,7 @@ public class AssistantConfig {
                 // Check 1 causes 1 A and 3 (design chat 15 Dec 00:17, 00:47; default off).
                 .withLabelPhraseHead(labelPhraseHead)
                 .withLabelHashMisread(labelHashMisread)
+                .withSpentLabelNear(spentLabelNear) // check 1 cause 4 (design chat 15 Dec 01:47; default off)
                 .withSpentLabel(spentLabel)
                 // Task 0344: card and routing numbers proven by their checksum in vision's reading (default off).
                 .withChecksumRun(checksumRun)

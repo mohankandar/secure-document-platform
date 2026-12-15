@@ -268,6 +268,12 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return this;
     }
 
+    /** Check 1 cause 4 ({@code securedoc.detection.spent-label-near.enabled}, default off): see OwnLabelRule#spentOnItsRow. */
+    public SensitiveDataDetectionService withSpentLabelNear(boolean on) {
+        com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.spentLabelNear(on);
+        return this;
+    }
+
     /** W10 ({@code securedoc.detection.washington-licence.enabled}, default off): see OwnLabelRule#shapeOf. */
     public SensitiveDataDetectionService withWashingtonLicence(boolean on) {
         com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.washingtonLicence(on);

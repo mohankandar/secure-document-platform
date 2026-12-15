@@ -13,6 +13,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Check 1 of the 10b run (design chat 15 Dec 00:17 and 00:47), three switches, default off, each tested both ways through
@@ -35,6 +38,10 @@ class CheckOneLabelCausesTest {
         OwnLabelRule.labelPhraseHead(false);
         PageWords.labelHashMisread(false);
         rules.cardStopsAtDate(false);
+        rules.cardBorderBar(false);
+        OwnLabelRule.nearLabelBefore(false);
+        OwnLabelRule.spentLabel(false);
+        OwnLabelRule.spentLabelNear(false);
     }
 
     // --- card-stops-at-date -------------------------------------------------------------------------------------------
@@ -89,6 +96,56 @@ class CheckOneLabelCausesTest {
         rules.cardStopsAtDate(true);
         assertEquals(off, found(text, "CREDIT_CARD_NUMBER"));
         assertEquals("CREDIT_CARD_NUMBER=3056 9309 0259 04@0.95", off);
+    }
+
+    // --- card-border-bar (design chat 15 Dec 01:47; B's Lambda case) -------------------------------------------------
+
+    @Test
+    void aLoneBarBeforeAContractNumberIsABorderNotACardDigit() {
+        OwnLabelRule.labelledCardFailsLuhn(true);
+        OwnLabelRule.nearLabelBefore(true);
+        // As on B's page: the title over the number, "Account / Contract" far left of the rule line (0387 then lets the
+        // line above label the value), and the rule line read as a lone "|" right before the number.
+        String text = " ".repeat(11) + "Credit Card Payment Authorization\nAccount / Contract    | 123-456789-012";
+        String off = found(text, "CREDIT_CARD_NUMBER");
+        rules.cardBorderBar(true);
+        assertEquals("", found(text, "CREDIT_CARD_NUMBER"), "on: 12 digits, no card (off: " + off + ")");
+        assertNotEquals("", off, "switch off: '|' read as a 1 makes a 13-digit card run under the title's card label");
+    }
+
+    @Test
+    void aLoneBarBeforeACardLeavesTheWholeCard() {
+        rules.cardBorderBar(true);
+        assertEquals("CREDIT_CARD_NUMBER=4111 1111 1111 1111@0.95", found("Card | 4111 1111 1111 1111", "CREDIT_CARD_NUMBER"));
+        assertEquals("CREDIT_CARD_NUMBER=4111 1111 1111 1111@0.95", found("Card 4111 1111 1111 1111 |", "CREDIT_CARD_NUMBER"));
+        rules.cardBorderBar(false);
+        String off = found("Card 4111 1111 1111 1111", "CREDIT_CARD_NUMBER");
+        rules.cardBorderBar(true);
+        assertEquals(off, found("Card 4111 1111 1111 1111", "CREDIT_CARD_NUMBER"), "no lone glyph: unchanged");
+    }
+
+    // --- spent-label-near (design chat 15 Dec 01:47; cause 4, ts1w-30) ------------------------------------------------
+
+    @Test
+    void aRoutingNumberInTheOtherColumnDoesNotSpendTheAccountLabel() {
+        OwnLabelRule.spentLabel(true);
+        // An ACH form's two columns: the routing number under its caption on the left; "Acct. No." on the same row in the
+        // right column, over the account number.
+        String text = "ABA/Routing\n021000021" + " ".repeat(16) + "Acct. No.\n" + " ".repeat(18) + "31004215566";
+        String off = found(text, "BANK_ACCOUNT_NUMBER");
+        OwnLabelRule.spentLabelNear(true);
+        String on = found(text, "BANK_ACCOUNT_NUMBER");
+        assertTrue(on.contains("BANK_ACCOUNT_NUMBER=31004215566@0.95"), "on: the account under its caption is covered: " + on);
+        assertFalse(off.contains("31004215566@0.95"), "switch off: the far routing number spends the label: " + off);
+    }
+
+    @Test
+    void aValueRightBesideTheLabelStillSpendsIt() {
+        OwnLabelRule.spentLabel(true);
+        String text = "Acct. No. 31004215566\n77788899900";
+        String off = found(text, "BANK_ACCOUNT_NUMBER");
+        OwnLabelRule.spentLabelNear(true);
+        assertEquals(off, found(text, "BANK_ACCOUNT_NUMBER"));
     }
 
     // --- label-phrase-head --------------------------------------------------------------------------------------------
@@ -181,6 +238,9 @@ class CheckOneLabelCausesTest {
                 continue;
             }
             if (c == ' ') {
+                // A space at a line's start or after another space moves on by 0.02 of the page (a column gap); one space
+                // between words keeps the words' usual spacing.
+                if (i == 0 || text.charAt(i - 1) == ' ' || text.charAt(i - 1) == '\n') left += 0.02;
                 i++;
                 continue;
             }

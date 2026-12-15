@@ -100,3 +100,39 @@ Commands (from `backend/`, run in the worktree `lv-a-c1` on origin/next `96ef003
 - Frontend not touched.
 
 No other product's name or behaviour in code.
+
+## Two more switches (design chat 15 Dec 01:47; for a18 = a17 + these two)
+
+New commits after `47f25243` (a17 runs on that commit, unchanged). Both default off.
+
+- `securedoc.detection.card-border-bar.enabled` (B's Lambda case 00:52): `OwnLabelRuleReader.cards` drops a run's first or
+  last group when it is one look-alike glyph that is no digit (`l I O | o S B`), set apart by a space.
+  - Cause: on Lambda, Tesseract 5.3.4 read a table's rule line as a lone "|" before a 12-digit contract number. The
+    look-alike class made it a 13-digit card run, which 0382 kept under the page title's card label, and a person held it.
+  - Replay (queue docs/card-border: 2809 reading texts, 928 card runs, 120 changed): 0 key cards lost, 0 trimmed glyphs
+    inside a key value, the aim met. 55 padded runs are no card any more (none a key value); 5 become exactly their key
+    value; 15 become exactly a must-not that was a card run before too, failing Luhn both before and after.
+- `securedoc.detection.spent-label-near.enabled` (cause 4, ts1w-30; acts with spent-label): in `OwnLabelRule.spentOnItsRow`,
+  a value spends the label only when it is near (not `farRight`, task 0368's 3 heights).
+  - Replay (queue docs/cause4, second PoC, the product's own reader on 1127 kept pages, a17 profile): 3 changes, all true
+    (ts1w-30's account, an ACH account, a W-2 SSN covered), 0 true values weakened, 0 must-not found. The first PoC's
+    must-not ("Account Ref.") stays dropped because label-phrase-head is on; so spent-near belongs only in a profile with
+    label-phrase-head on.
+- Wiring: `DetectionSettings` (2 keys); `LocalRuleBasedDetectionAdapter.cardBorderBar`; `SensitiveDataDetectionService.withSpentLabelNear`
+  and `AssistantConfig`; STARTUP_SETTINGS `cardBorderBar=`, `spentLabelNear=`. `TaskC3DetectionSettingsTest` count 50 → 52.
+- Tests (`CheckOneLabelCausesTest`, now 17):
+  - a lone "|" between "Account / Contract" and a contract number under a "Credit Card ..." title: a card off, none on;
+  - "Card | 4111 ..." and "Card 4111 ... |": the whole card on; no lone glyph: unchanged;
+  - an ACH form's two columns: the account under "Acct. No." is covered on, not off;
+  - "Acct. No." with its value right beside it: unchanged.
+- The test helper now moves on by 0.02 of the page for each space at a line's start or after another space (a column gap).
+  No earlier fixture has such spaces, so their geometry is unchanged.
+- Commands:
+  - `mvn -q -Pdev-build -pl securedoc-infrastructure -am test -Dtest=CheckOneLabelCausesTest -Dsurefire.failIfNoSpecifiedTests=false`:
+    first run 16 of 17. My own "|" fixture did not reproduce the case with the switch off (its "Contract" sat right
+    beside the "|" and dropped the value as another label). Rebuilt as on B's page: the title over the number, a wide
+    gap and 0387's near-label-before on. Then **17 of 17**.
+  - `mvn -Pdev-build test` (whole backend): domain 238, application 1539, scan bridge 149, infrastructure 621 (132 skipped), API 1720 (229 skipped): **all passed, BUILD SUCCESS**.
+  - `python docs/architecture/maps/check-refs.py .`: 0 broken.
+
+No other product's name or behaviour in code.

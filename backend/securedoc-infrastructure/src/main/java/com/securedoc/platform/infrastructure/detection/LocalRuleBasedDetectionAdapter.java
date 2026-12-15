@@ -175,6 +175,14 @@ public class LocalRuleBasedDetectionAdapter implements SensitiveDataDetectionPor
         ownLabelRule.withCardStopsAtDate(on);
     }
 
+    /** Check 1, B's Lambda case: a lone look-alike glyph ending a card run is a border ({@code securedoc.detection.card-border-bar.enabled}, default off). */
+    @org.springframework.beans.factory.annotation.Autowired
+    public void cardBorderBar(
+            @org.springframework.beans.factory.annotation.Value(com.securedoc.platform.application.settings.DetectionSettings.CARD_BORDER_BAR_VALUE)
+            boolean on) {
+        ownLabelRule.withCardBorderBar(on);
+    }
+
     /**
      * Task 0295 (context layer, hold 4): a value split over two lines after its own label whose joined characters pass
      * the kind's own check is covered ({@code securedoc.detection.context-layer.enabled}, default off; named on

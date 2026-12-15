@@ -406,6 +406,14 @@ final class OwnLabelRuleReader {
      */
     private boolean cardStopsAtDate;
 
+    private boolean cardBorderBar;
+
+    /** Check 1, B's Lambda case (design chat 15 Dec 01:47): see {@link #cards}. */
+    OwnLabelRuleReader withCardBorderBar(boolean on) {
+        cardBorderBar = on;
+        return this;
+    }
+
     OwnLabelRuleReader withCardStopsAtDate(boolean on) {
         this.cardStopsAtDate = on;
         return this;
@@ -543,7 +551,23 @@ final class OwnLabelRuleReader {
         Matcher m = (dateRole && !cardStopsAtDate ? CARD_RUN_BEFORE_DATE : CARD_RUN).matcher(p.text());
         while (m.find()) {
             String raw = m.group();
+            int start = m.start();
             int end = m.end();
+            if (cardBorderBar) {
+                // B's Lambda case (15 Dec 00:52): Tesseract read a table's rule line as a lone "|" before a 12-digit contract
+                // number, and the look-alike class made it a 13-digit card. No printed card has a one-character end group, so a
+                // first or last group of one look-alike glyph that is no digit, set apart by a space, is a border: dropped.
+                Matcher bar = BAR_FIRST.matcher(raw);
+                if (bar.find()) {
+                    start += bar.end();
+                    raw = p.text().substring(start, end);
+                }
+                bar = BAR_LAST.matcher(raw);
+                if (bar.find()) {
+                    end = start + bar.start();
+                    raw = p.text().substring(start, end);
+                }
+            }
             if (cardStopsAtDate) {
                 // C's look 01:11: only a month **after a gap** is cut ("4111 1111 1111 1111 12/27"); a slash glued to the
                 // run ("4111111111111111/12", "…1111/Visa") never cuts it, so the switch never loses a find.
@@ -551,10 +575,10 @@ final class OwnLabelRuleReader {
                 // that passes is a whole card whose last group is short ("3056 9309 0259 04/Diners", a 4-4-4-2 card).
                 Matcher month = MONTH_BEFORE_SLASH.matcher(raw);
                 if (end < p.text().length() && p.text().charAt(end) == '/' && month.find()) {
-                    String cut = p.text().substring(m.start(), m.start() + month.start());
+                    String cut = p.text().substring(start, start + month.start());
                     int left = digitsOf(cut).length();
                     if (left >= 13 && left <= 19 && !OwnLabelRule.luhn(digitsOf(raw))) {
-                        end = m.start() + month.start();
+                        end = start + month.start();
                         raw = cut;
                     }
                 }
@@ -570,11 +594,15 @@ final class OwnLabelRuleReader {
                     && !(OwnLabelRule.labelledCardFailsLuhn() && p.mayBeLabelled(EntityType.CREDIT_CARD_NUMBER))) {
                 continue; // no card at all
             }
-            decide(p, EntityType.CREDIT_CARD_NUMBER, m.start(), end, shape, misread(raw), DETECTOR_NAME);
+            decide(p, EntityType.CREDIT_CARD_NUMBER, start, end, shape, misread(raw), DETECTOR_NAME);
         }
     }
 
     /** Check 1 cause 1 B: a run's last group of 1-2 characters after a space (a date's month glued to its slash). */
+    /** Check 1, B's Lambda case: a run's first or last group of one look-alike glyph that is no digit, set apart by a space. */
+    private static final Pattern BAR_FIRST = Pattern.compile("^[lIO|oSB] ");
+    private static final Pattern BAR_LAST = Pattern.compile(" [lIO|oSB]$");
+
     private static final Pattern MONTH_BEFORE_SLASH = Pattern.compile(" [0-9lIO|oSB]{1,2}$");
 
     private void scores(Page p) {

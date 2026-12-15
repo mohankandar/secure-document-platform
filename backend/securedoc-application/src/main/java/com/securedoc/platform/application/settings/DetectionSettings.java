@@ -152,6 +152,16 @@ public final class DetectionSettings {
     public static final String LABEL_HASH_MISREAD_DEFAULT = "false";
     public static final String LABEL_HASH_MISREAD_VALUE = "${" + LABEL_HASH_MISREAD + ":" + LABEL_HASH_MISREAD_DEFAULT + "}";
 
+    /** Check 1, B's Lambda case (design chat 15 Dec 01:47): a lone look-alike glyph at a card run's end is a border, not a digit. */
+    public static final String CARD_BORDER_BAR = "securedoc.detection.card-border-bar.enabled";
+    public static final String CARD_BORDER_BAR_DEFAULT = "false";
+    public static final String CARD_BORDER_BAR_VALUE = "${" + CARD_BORDER_BAR + ":" + CARD_BORDER_BAR_DEFAULT + "}";
+
+    /** Check 1 cause 4 (design chat 15 Dec 01:47): only a value near a label spends it (acts with spent-label). */
+    public static final String SPENT_LABEL_NEAR = "securedoc.detection.spent-label-near.enabled";
+    public static final String SPENT_LABEL_NEAR_DEFAULT = "false";
+    public static final String SPENT_LABEL_NEAR_VALUE = "${" + SPENT_LABEL_NEAR + ":" + SPENT_LABEL_NEAR_DEFAULT + "}";
+
     /** Task 0313 (b): a date's role decides its kind. */
     public static final String DATE_ROLE = "securedoc.detection.date-role.enabled";
     public static final String DATE_ROLE_DEFAULT = "false";

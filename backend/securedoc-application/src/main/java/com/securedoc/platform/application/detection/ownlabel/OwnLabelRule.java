@@ -2051,12 +2051,13 @@ public final class OwnLabelRule {
         if (start < 0 || end < 0) return false;
         for (int i = end + 1; i < row.size(); i++) {
             if (label.contains(row.get(i)) || KindLabels.filler(row.get(i))) continue;
-            if (ownsKind(m, row.get(i))) return true;
+            // Check 1 cause 4 (switch): a value across a column gap (task 0368's far-right test) does not spend the label.
+            if (ownsKind(m, row.get(i)) && !(spentLabelNear && farRight(row.get(i - 1), row.get(i)))) return true;
             break;
         }
         for (int i = start - 1; i >= 0; i--) {
             if (label.contains(row.get(i)) || KindLabels.filler(row.get(i))) continue;
-            return ownsKind(m, row.get(i));
+            return ownsKind(m, row.get(i)) && !(spentLabelNear && farRight(row.get(i), row.get(i + 1)));
         }
         return false;
     }
@@ -2064,6 +2065,18 @@ public final class OwnLabelRule {
     private static boolean ownsKind(Match m, PageWord w) {
         for (EntityType k : m.kinds()) if (sameKindValue(k, w)) return true;
         return false;
+    }
+
+    /**
+     * Check 1 cause 4 ({@code securedoc.detection.spent-label-near.enabled}, default off; ts1w-30): with spent-label on, only a
+     * value near the label on its row spends it. A routing number in the other column of an ACH form (0.36 of the page away)
+     * no longer spends "Acct. No.", so the account number below keeps its label.
+     */
+    private static volatile boolean spentLabelNear;
+
+    /** Cause 4: switches it (the detection service's wiring at start; tests set and reset it). */
+    public static void spentLabelNear(boolean on) {
+        spentLabelNear = on;
     }
 
     /** Spent labels: set at start, tests set and reset it. */
