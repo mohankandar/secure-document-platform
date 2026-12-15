@@ -989,10 +989,12 @@ public class ApplicationServiceConfig {
             PackageLifecycleService packageLifecycleService,
             PackageRepository packageRepository,
             PackageProcessingDispatcher packageProcessingDispatcher,
-            AuditService auditService) {
+            AuditService auditService,
+            TenantRepository tenantRepository) {
         var holds = new com.securedoc.platform.application.lifecycle.hold.DeliveryHoldService(
                 store.getIfAvailable(() -> com.securedoc.platform.application.lifecycle.hold.DeliveryHoldStore.NONE),
                 null, auditService, java.time.Clock.systemUTC());
+        holds.entityCheck(entity -> tenantRepository.findById(entity).isPresent());
         holds.onLift(new com.securedoc.platform.application.lifecycle.hold.HeldCaseRelease(packageRepository,
                 packageLifecycleService, packageProcessingDispatcher, auditService));
         packageLifecycleService.withDeliveryHolds(holds);

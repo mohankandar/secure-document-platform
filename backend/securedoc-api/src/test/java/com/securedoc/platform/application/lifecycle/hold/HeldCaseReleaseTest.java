@@ -31,7 +31,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/** Task 0361: lifting a hold releases, once, every waiting case that no longer needs approval, past any page size. */
+/** Lifting a hold releases, once, every waiting case that no longer needs approval, past any page size. */
 class HeldCaseReleaseTest {
 
     private final PackageRepository packages = mock(PackageRepository.class);

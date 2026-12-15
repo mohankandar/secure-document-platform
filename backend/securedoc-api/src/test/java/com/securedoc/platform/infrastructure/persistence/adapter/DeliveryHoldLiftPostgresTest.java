@@ -67,7 +67,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
- * Task 0361 part 2, end to end on PostgreSQL: holds set through the service land in {@code delivery_holds}, are still in
+ * End to end on PostgreSQL: holds set through the service land in {@code delivery_holds}, are still in
  * force after a restart (a new store and service on the same database), and lifting one releases, once, exactly the
  * waiting cases no hold covers any more. Real store, JPA case repository and lifecycle service; audit and the dispatcher
  * are stand-ins. Own database ({@code lv_t_hold_<random>}) on the throwaway server named by {@code LEXAVAULT_TEST_PG_URL},

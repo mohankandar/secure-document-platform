@@ -34,7 +34,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-/** Task 0361 part 2: the Platform Operations delivery-hold API (set, list, lift), its checks and its capability. */
+/** The Platform Operations delivery-hold API (set, list, lift), its checks and its capability. */
 class DeliveryHoldControllerTest {
 
     private final List<DeliveryHold> holds = new ArrayList<>();
@@ -57,6 +57,7 @@ class DeliveryHoldControllerTest {
         }
     };
     private final TenantId ownEntity = TenantId.generate();
+    private final TenantId noSuchEntity = TenantId.generate();
     private final HttpServletRequest request = mock(HttpServletRequest.class);
     private final DeliveryHoldController controller;
 
@@ -66,7 +67,8 @@ class DeliveryHoldControllerTest {
                 "ops-person", Set.of("PLATFORM_OPERATIONS_ADMIN")));
         when(context.resolveCorrelationId(request)).thenReturn(CorrelationId.generate());
         controller = new DeliveryHoldController(context, new DeliveryHoldService(store,
-                (t, p, key) -> Optional.empty(), new AuditService(audits::add), Clock.systemUTC()));
+                (t, p, key) -> Optional.empty(), new AuditService(audits::add), Clock.systemUTC())
+                .entityCheck(entity -> !entity.equals(noSuchEntity)));
     }
 
     @Test
@@ -103,6 +105,7 @@ class DeliveryHoldControllerTest {
                 new DeliveryHoldController.SetRequest("EVERYTHING", null, null, null, null),
                 new DeliveryHoldController.SetRequest("ENTITY", "not-an-id", null, null, null),
                 new DeliveryHoldController.SetRequest("ENTITY", null, null, null, null),
+                new DeliveryHoldController.SetRequest("ENTITY", noSuchEntity.value().toString(), null, null, null),
                 new DeliveryHoldController.SetRequest("ENGINE", null, "clerk", null, null))) {
             assertThrows(ValidationException.class, () -> controller.set(wrong, request), String.valueOf(wrong));
         }

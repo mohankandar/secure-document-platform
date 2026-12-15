@@ -4,17 +4,15 @@
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.27.xsd">
 
     <!--
-        Task 0361 part 2 (leak playbook GAP 1a/1b; owner 13 Dec 2026 21:34, design (a) of C's 16:14 question; changelog
-        number 128 from B): the delivery holds Platform Operations sets while a leak is investigated. One row per hold; a
-        hold in force has no lifted_at; lifting writes lifted_at and lifted_by, and nothing is ever deleted. Codes and ids
-        only, never a value.
+        The delivery holds Platform Operations sets while a possible leak is investigated. One row per hold; a hold in
+        force has no lifted_at; lifting writes lifted_at and lifted_by, and nothing is ever deleted, so the record of who
+        held and released deliveries stays. Codes and ids only, never a document value.
 
-        Expand only. Included right after 122 in the master changelog, not at its end, so the roll-back tests that count
-        change sets from the end need no new count.
+        Expand only: a new table, nothing existing changes.
     -->
     <changeSet id="128-01-delivery-holds" author="lexavault" labels="expand">
         <createTable tableName="delivery_holds"
-                     remarks="Task 0361: holds on deliveries set by Platform Operations (all cases, one entity's, or the cases that started with one engine value). While one covers a case nothing of it is delivered and its approver can't release it. Lifted holds stay, with their lifted time; nothing is deleted. Codes and ids only.">
+                     remarks="Holds on deliveries set by Platform Operations (all cases, one entity's, or the cases that started with one engine value). While one covers a case nothing of it is delivered and its approver can't release it. Lifted holds stay, with their lifted time; nothing is deleted. Codes and ids only.">
             <column name="id" type="UUID" remarks="The hold's own id.">
                 <constraints primaryKey="true" nullable="false"/>
             </column>
@@ -24,22 +22,22 @@
             <column name="tenant_id" type="UUID" remarks="ENTITY only: the entity whose cases are held; null otherwise.">
                 <constraints nullable="true"/>
             </column>
-            <column name="engine_key" type="VARCHAR(64)" remarks="ENGINE only: the engine choice's key (for example clerk), as fixed on a case at its start (task 0351); null otherwise.">
+            <column name="engine_key" type="VARCHAR(64)" remarks="ENGINE only: the engine choice's key (for example clerk), as fixed on a case at its start; null otherwise.">
                 <constraints nullable="true"/>
             </column>
             <column name="engine_value" type="VARCHAR(64)" remarks="ENGINE only: the engine choice's value the held cases started with; null otherwise.">
                 <constraints nullable="true"/>
             </column>
-            <column name="investigation_id" type="UUID" remarks="The leak investigation the hold belongs to (leak playbook GAP 4), if any.">
+            <column name="investigation_id" type="UUID" remarks="The leak investigation the hold belongs to, if any.">
                 <constraints nullable="true"/>
             </column>
-            <column name="set_by" type="VARCHAR(200)" remarks="Who set the hold (the Platform Operations user's actor id).">
+            <column name="set_by" type="VARCHAR(200)" remarks="Who set the hold: the Platform Operations user's name as shown to people (the audit record of the change carries their actor id).">
                 <constraints nullable="false"/>
             </column>
             <column name="set_at" type="TIMESTAMP WITH TIME ZONE" remarks="When the hold was set.">
                 <constraints nullable="false"/>
             </column>
-            <column name="lifted_by" type="VARCHAR(200)" remarks="Who lifted the hold (actor id); null while it is in force.">
+            <column name="lifted_by" type="VARCHAR(200)" remarks="Who lifted the hold: the user's name as shown to people (the audit record carries their actor id); null while it is in force.">
                 <constraints nullable="true"/>
             </column>
             <column name="lifted_at" type="TIMESTAMP WITH TIME ZONE" remarks="When the hold was lifted; null while it is in force.">

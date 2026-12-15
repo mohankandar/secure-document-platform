@@ -23,7 +23,7 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Task 0361 part 2 (leak playbook GAP 1a/1b): LexaVault's Platform Operations set, list and lift delivery holds. While a
+ * LexaVault's Platform Operations set, list and lift delivery holds while a possible leak is investigated. While a
  * hold covers a case nothing of it is delivered and its approver can't release it ({@link DeliveryHoldService}). Every
  * change is audited by the service. Codes and ids only.
  */

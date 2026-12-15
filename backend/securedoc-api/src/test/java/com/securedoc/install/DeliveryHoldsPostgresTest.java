@@ -27,7 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Task 0361 part 2: migration 128 and its store, on PostgreSQL made by the schema step. Holds of each scope are kept and
+ * The delivery holds table and its store, on PostgreSQL made by the schema step. Holds of each scope are kept and
  * read back in force, oldest first; lifting writes its time and who, once; nothing is deleted; the table refuses a row
  * whose scope and fields don't agree.
  */

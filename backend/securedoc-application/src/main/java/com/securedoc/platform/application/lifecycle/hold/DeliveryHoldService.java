@@ -15,9 +15,10 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 /**
- * Task 0361 (leak playbook GAP 1a/1b): LexaVault's Platform Operations hold deliveries, for every case, one entity's
+ * LexaVault's Platform Operations hold deliveries while a possible leak is investigated, for every case, one entity's
  * cases, or the cases that started with one engine value. A covered case is not delivered (it waits at Pending final
  * approval, see {@code PackageLifecycleService#requiresFinalApproval}); its approver can't release it; its split
  * exports wait at IT. Lifting a hold releases, once, each case it no longer covers ({@link #onLift}).
@@ -27,7 +28,7 @@ import java.util.function.Consumer;
  */
 public final class DeliveryHoldService {
 
-    /** A case's engine value at its start (0351's case profile); empty when it can't be told. */
+    /** A case's engine value at its start (the case profile); empty when it can't be told. */
     @FunctionalInterface
     public interface CaseEngine {
         Optional<String> value(TenantId tenantId, PackageId packageId, String engineKey);
@@ -40,6 +41,7 @@ public final class DeliveryHoldService {
     private final AuditService audit;
     private final Clock clock;
     private volatile Consumer<CorrelationId> afterLift = c -> { };
+    private volatile Predicate<TenantId> entityExists = entity -> true;
 
     /** @param caseEngine null where cases carry no engine profile: an ENGINE hold then covers every case */
     public DeliveryHoldService(DeliveryHoldStore store, CaseEngine caseEngine, AuditService audit, Clock clock) {
@@ -52,6 +54,15 @@ public final class DeliveryHoldService {
     /** What runs after a hold is lifted: the release of the cases it no longer covers (set once at start). */
     public DeliveryHoldService onLift(Consumer<CorrelationId> release) {
         this.afterLift = Objects.requireNonNull(release);
+        return this;
+    }
+
+    /**
+     * How an ENTITY hold's entity is checked (set once at start). A hold on an id no entity has would hold nothing
+     * while the operator believes the entity is held, so such a hold is refused.
+     */
+    public DeliveryHoldService entityCheck(Predicate<TenantId> exists) {
+        this.entityExists = Objects.requireNonNull(exists);
         return this;
     }
 
@@ -96,6 +107,9 @@ public final class DeliveryHoldService {
     public DeliveryHold set(DeliveryHold.Scope scope, TenantId entity, String engineKey, String engineValue,
                             UUID investigation, TenantId actorTenant, ActorId actor, String actorName,
                             CorrelationId correlationId) {
+        if (scope == DeliveryHold.Scope.ENTITY && entity != null && !entityExists.test(entity)) {
+            throw new IllegalArgumentException("No entity has this id, so a hold on it would hold nothing: check the entity id");
+        }
         DeliveryHold hold = new DeliveryHold(UUID.randomUUID(), scope, entity, engineKey, engineValue, investigation,
                 clock.instant(), actorName == null ? actor.toString() : actorName);
         store.add(hold);

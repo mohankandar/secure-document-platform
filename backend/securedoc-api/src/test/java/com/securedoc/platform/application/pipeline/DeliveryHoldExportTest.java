@@ -34,8 +34,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
- * Task 0361 (leak playbook GAP 1a/1b): a Platform Operations delivery hold stops the case's export (as final approval
- * does, task 0357) and also its split exports, which go to IT with LV-DLV-018; its approver can't release it.
+ * A Platform Operations delivery hold stops the case's export (as final approval
+ * does) and also its split exports, which go to IT with LV-DLV-018; its approver can't release it.
  */
 class DeliveryHoldExportTest {
 

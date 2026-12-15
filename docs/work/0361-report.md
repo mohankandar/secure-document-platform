@@ -113,3 +113,14 @@ The schema change was approved by the design chat (C2 part 2). Changelog 128 was
 No other product's name or behaviour in code.
 
 **Part 2, data dictionary (14 Dec 05:35):** `scripts/Update-LexaVault-DataDictionary.sh`, run against a throwaway PostgreSQL 16 container that it then removed, on the API jar built from this branch. It added `delivery_holds` (136 tables, 1314 columns), and every table and column has a comment. That clears CI's only red test on run 49235851230 (DataDictionaryPostgresTest; 1716 of 1717 passed).
+
+## Part 2, the design chat's look (15 Dec 13:05)
+
+- **Must, review-ready comments (STANDING-RULES §4a):** the code comments, the test comments and the schema remarks of every delivery-hold file now say what and why only. No task numbers, dates or process notes. The schema remarks reach the customer's database, where a DBA or an auditor reads them. `DATA-DICTIONARY.md` is edited to match: the generator needs a full build, which isn't run beside a GPU run. CI's dictionary check confirms it.
+- **Should 1, a remark that wasn't true:** `set_by` and `lifted_by` store the name shown to people (the username), not the actor id. The remarks now say so. The stable key is already kept: each set and lift is audited with the actor id (`DELIVERY_HOLD_SET` and `DELIVERY_HOLD_LIFTED`). Storing the actor id in the row instead, and showing the name from it, is a possible later change. It needs no schema change, because the column holds text either way.
+- **Should 2, an unknown entity:** an ENTITY hold on an id no entity has is refused ("No entity has this id, so a hold on it would hold nothing"). Nothing is stored or audited. `DeliveryHoldService.entityCheck`, wired to the tenant repository. Tests: `DeliveryHoldServiceTest.anEntityHoldOnAnIdNoEntityHasIsRefusedAndNotAudited`, and one more refused request in `DeliveryHoldControllerTest`.
+- **Should 3, the change set's place: kept, with the reason.** 128 stands right after 122, as 108, 111, 117 and 122 already do. The roll-back tests in `PostgresTestDatabase` count change sets back from the end, so a new change set at the end shifts the counts of up to 16 roll-back calls in 10 test files.
+  - Moving only 128 would make it the one exception to a rule the master changelog follows five times.
+  - The real fix is for the roll-back tests to roll back **to a named change set** (Liquibase's rollback to a tag or change set id) instead of counting. After that, every new change set can go at the end, in order.
+  - Proposed as its own small task; not done here.
+- **Open choice for the owner (later, not now):** may the person who set a hold also lift it, or does a lift need a second Platform Operations person? Today one Platform Operations person may do both, and both are audited.

@@ -14,7 +14,7 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * Task 0361 part 2 (migration 128): {@code delivery_holds}. One row per hold; lifting writes {@code lifted_at} and
+ * The delivery holds, in {@code delivery_holds}. One row per hold; lifting writes {@code lifted_at} and
  * {@code lifted_by}, nothing is deleted. Codes and ids only. A failure to read throws, so the hold rule holds everything
  * (fail closed, {@code DeliveryHoldService}).
  */

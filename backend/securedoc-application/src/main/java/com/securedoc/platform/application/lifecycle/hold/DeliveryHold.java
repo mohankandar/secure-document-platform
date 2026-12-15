@@ -7,14 +7,14 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * Task 0361 (leak playbook GAP 1a/1b): a hold on deliveries set by LexaVault's Platform Operations. While it covers a
+ * A hold on deliveries set by LexaVault's Platform Operations. While it covers a
  * case, nothing of the case is delivered and its approver can't release it. Codes and ids only, never a value.
  *
  * @param scope       ALL cases; one ENTITY's cases; or the cases that started with one ENGINE value
  * @param tenantId    the entity, for ENTITY; null otherwise
  * @param engineKey   the engine choice's key (for example {@code clerk}), for ENGINE; null otherwise
  * @param engineValue the value, for ENGINE; null otherwise
- * @param investigation the leak investigation it belongs to, if any (GAP 4)
+ * @param investigation the leak investigation it belongs to, if any
  */
 public record DeliveryHold(UUID id, Scope scope, TenantId tenantId, String engineKey, String engineValue,
                            UUID investigation, Instant setAt, String setBy) {

@@ -23,7 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Task 0361 (leak playbook GAP 1a/1b): which cases a Platform Operations delivery hold covers, set and lift. */
+/** Which cases a Platform Operations delivery hold covers, set and lift. */
 class DeliveryHoldServiceTest {
 
     /** As a real store keeps them: lifted holds stay, with their lifted time. */
@@ -82,6 +82,18 @@ class DeliveryHoldServiceTest {
         set(DeliveryHold.Scope.ENTITY, entityA, null, null);
         assertTrue(service.covers(entityA, plainCase));
         assertFalse(service.covers(entityB, plainCase));
+    }
+
+    @Test
+    void anEntityHoldOnAnIdNoEntityHasIsRefusedAndNotAudited() {
+        service.entityCheck(entityA::equals);
+        IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
+                () -> set(DeliveryHold.Scope.ENTITY, entityB, null, null));
+        assertTrue(refused.getMessage().contains("No entity has this id"), refused.getMessage());
+        assertTrue(store.active().isEmpty());
+        assertTrue(audits.isEmpty());
+        set(DeliveryHold.Scope.ENTITY, entityA, null, null);
+        assertEquals(1, store.active().size(), "a known entity is held");
     }
 
     @Test

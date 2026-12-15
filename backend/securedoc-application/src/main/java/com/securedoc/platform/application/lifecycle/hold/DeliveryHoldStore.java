@@ -4,7 +4,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
-/** Task 0361: where the delivery holds are kept. A lifted hold stays, with its lifted time; nothing is deleted. */
+/** Where the delivery holds are kept. A lifted hold stays, with its lifted time; nothing is deleted. */
 public interface DeliveryHoldStore {
 
     /** No store set up: no hold is in force, and none can be set (never one kept only in memory). */

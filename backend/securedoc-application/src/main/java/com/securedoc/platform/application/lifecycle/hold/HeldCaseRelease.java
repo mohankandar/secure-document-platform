@@ -21,9 +21,9 @@ import java.util.UUID;
 import java.util.function.Consumer;
 
 /**
- * Task 0361: after a delivery hold is lifted, every case waiting at Pending final approval that no longer needs
+ * After a delivery hold is lifted, every case waiting at Pending final approval that no longer needs
  * approval (no hold covers it, and its entity's policy does not ask, or this cycle was approved) goes on, once: back
- * to processing and triggered, which queues its export or releases its held export job (task 0357). Cases whose entity
+ * to processing and triggered, which queues its export or releases its held export job. Cases whose entity
  * asks for approval stay for their approver. Every waiting case is reached (a keyset walk, no cap).
  */
 public final class HeldCaseRelease implements Consumer<CorrelationId> {
