@@ -160,7 +160,7 @@ class CheckOneLabelCausesTest {
         assertEquals(off, found("Operator License No.: D1234567", "DRIVERS_LICENSE_NUMBER"));
     }
 
-    // --- licence-letter-dash (design chat's review of run 203446) ---------------------------------------------------------
+    // --- licence-letter-dash ---------------------------------------------------------
 
     @Test
     void aLicenceWrittenWithADashAfterItsLetterIsCoveredUnderItsLicenceLabel() {
