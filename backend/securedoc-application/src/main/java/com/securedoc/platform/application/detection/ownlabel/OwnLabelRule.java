@@ -1211,16 +1211,63 @@ public final class OwnLabelRule {
         if (spentLabel && !found.labels.isEmpty()) found = withoutSpent(page, value, found);
         FoundLabel own = null;
         FoundLabel other = null;
+        Match ownMatch = null;
+        Match otherMatch = null;
         for (Match match : found.labels) {
             boolean isOwn = match.kinds().contains(kind)
                     || (kind == EntityType.CREDIT_CARD_NUMBER && shape == ValueShape.STRONG
                     && match.kinds().contains(EntityType.BANK_ACCOUNT_NUMBER)); // DET-14: a card labelled "Account Number"
-            if (isOwn && own == null) own = label(match.words(), match.place(), kind);
-            else if (!isOwn && other == null && claims(match, value)) {
+            if (isOwn && own == null) {
+                own = label(match.words(), match.place(), kind);
+                ownMatch = match;
+            } else if (!isOwn && other == null && claims(match, value)) {
                 other = label(match.words(), match.place(), match.kinds().isEmpty() ? null : match.kinds().iterator().next());
+                otherMatch = match;
+            }
+        }
+        if (labelPhraseHead && own != null && other != null) {
+            // Check 1 cause 1 A: the two labels are one phrase ("Account Ref.": own "Account", other "Ref"). Its last
+            // word, the head, names the field; the word before it only qualifies it.
+            // C's look 01:11: freed only when the head is a rule-out label (no kind: Ref, Reference, Contract); a head
+            // naming another sensitive kind keeps today's person, and a card or routing number passing its own check is
+            // never freed by a head. A freed value is logged with the words only.
+            boolean checked = (kind == EntityType.CREDIT_CARD_NUMBER || kind == EntityType.BANK_ROUTING_NUMBER)
+                    && (shape == ValueShape.VALID || shape == ValueShape.STRONG);
+            if (otherMatch.kinds().isEmpty() && !checked && onePhrase(page, ownMatch, otherMatch)) {
+                PHRASE_LOG.info("LABEL_PHRASE_HEAD_FREED kind={} head={}", kind, other.words());
+                own = null;
+            } else if (otherMatch.kinds().isEmpty() && onePhrase(page, otherMatch, ownMatch)) {
+                // The same for the other order ("Ref Account"): only a rule-out word before the own head is set aside.
+                other = null;
             }
         }
         return new Evidence(own, shape, other, charactersUnsure);
+    }
+
+    /**
+     * Check 1 cause 1 A ({@code securedoc.detection.label-phrase-head.enabled}, default off; design chat 15 Dec 00:17):
+     * the TWO_LABELS_CLAIM wrong covers of 10b ("Account Ref." over an 11-digit reference, read as own "Account" plus
+     * other "Ref"). Two labels printed as one phrase, the first right before the second on one line, are one label whose
+     * last word decides: "Account Ref" is a reference, "Ref Account" an account. Anything else between them (a slash, a
+     * word, a line break) keeps both labels and a person decides, as before.
+     */
+    private static volatile boolean labelPhraseHead;
+
+    private static final org.slf4j.Logger PHRASE_LOG = org.slf4j.LoggerFactory.getLogger(OwnLabelRule.class);
+
+    /** Set at start (the detection service's wiring); tests set and reset it. */
+    public static void labelPhraseHead(boolean on) {
+        labelPhraseHead = on;
+    }
+
+    /** {@code first} ends right before {@code second} starts on one line: only blanks, and a full stop or colon after it. */
+    private static boolean onePhrase(PageWords page, Match first, Match second) {
+        if (first == null || second == null || first.words().isEmpty() || second.words().isEmpty()) return false;
+        int from = first.words().get(first.words().size() - 1).end();
+        int to = second.words().get(0).start();
+        String text = page.text();
+        if (from < 0 || to <= from || to > text.length()) return false;
+        return text.substring(from, to).matches("[.:]?[ \\t]+");
     }
 
     /**
@@ -1994,6 +2041,7 @@ public final class OwnLabelRule {
      */
     private static boolean spentOnItsRow(PageWords page, Match m, Set<PageWord> inValue) {
         if (m.words().isEmpty() || m.kinds() == null) return false;
+        if (finalCoverSpends && coverBeside(m)) return true;
         PageWord first = m.words().get(0);
         Set<PageWord> label = new HashSet<>(m.words());
         List<PageWord> row = page.words().stream()
@@ -2004,18 +2052,93 @@ public final class OwnLabelRule {
         if (start < 0 || end < 0) return false;
         for (int i = end + 1; i < row.size(); i++) {
             if (label.contains(row.get(i)) || KindLabels.filler(row.get(i))) continue;
-            if (ownsKind(m, row.get(i))) return true;
+            // Check 1 cause 4 (switch): a value across a column gap (task 0368's far-right test) does not spend the label.
+            if (ownsKind(m, row.get(i)) && !(spentLabelNear && farRight(row.get(i - 1), row.get(i)))) return true;
             break;
         }
         for (int i = start - 1; i >= 0; i--) {
             if (label.contains(row.get(i)) || KindLabels.filler(row.get(i))) continue;
-            return ownsKind(m, row.get(i));
+            return ownsKind(m, row.get(i)) && !(spentLabelNear && farRight(row.get(i), row.get(i + 1)));
         }
         return false;
     }
 
     private static boolean ownsKind(Match m, PageWord w) {
         for (EntityType k : m.kinds()) if (sameKindValue(k, w)) return true;
+        return false;
+    }
+
+    /**
+     * Check 1 cause 4 ({@code securedoc.detection.spent-label-near.enabled}, default off; ts1w-30): with spent-label on, only a
+     * value near the label on its row spends it. A routing number in the other column of an ACH form (0.36 of the page away)
+     * no longer spends "Acct. No.", so the account number below keeps its label.
+     */
+    private static volatile boolean spentLabelNear;
+
+    /** Cause 4: switches it (the detection service's wiring at start; tests set and reset it). */
+    public static void spentLabelNear(boolean on) {
+        spentLabelNear = on;
+    }
+
+    /**
+     * Check 1, work10c cause 2 ({@code securedoc.detection.final-cover-spends.enabled}, default off; design chat 15 Dec
+     * 06:03, C's (a)-(c)). The final check reads the finished page, where a covered value is gone: its label then looks
+     * free and, as a column header, reached a rewards number two rows below (ts1w-28, ts1w-51 ACH pages; false CVV holds).
+     * With the switch on, a cover of one of the label's own kinds on the label's row, starting within the near distance
+     * ({@link #NEAR_LABEL_HEIGHTS}, task 0368) right after the label or ending right before it, spends the label.
+     * Only the covers the final check is given count: the find step's and a person's ({@link #withCovers}); nothing
+     * outside the final check sets them. PoC (docs/final-cover-spends): 641 final-check readings, 0 true values no longer
+     * held, both false CVV holds gone.
+     */
+    private static volatile boolean finalCoverSpends;
+
+    /** Cause 2: switches it (the detection service's wiring at start; tests set and reset it). */
+    public static void finalCoverSpends(boolean on) {
+        finalCoverSpends = on;
+    }
+
+    /** Cause 2: a cover on the finished page: its page, kind and box (page fractions, as the words'). */
+    public record Cover(int page, EntityType kind, double left, double top, double width, double height) {
+    }
+
+    private static final ThreadLocal<List<Cover>> COVERS = new ThreadLocal<>();
+    private static final ThreadLocal<Integer> READING_PAGE = new ThreadLocal<>();
+
+    /** Cause 2: runs {@code read} with these covers known (the final check's search); none outside it. */
+    public static <T> T withCovers(List<Cover> covers, java.util.function.Supplier<T> read) {
+        List<Cover> before = COVERS.get();
+        COVERS.set(covers == null ? List.of() : List.copyOf(covers));
+        try {
+            return read.get();
+        } finally {
+            if (before == null) COVERS.remove(); else COVERS.set(before);
+            READING_PAGE.remove(); // C's look 06:20: a pooled thread keeps no stale page number
+        }
+    }
+
+    /** Cause 2: the page the rule reader is reading now (the reader sets it before each page). */
+    public static void readingPage(int page) {
+        READING_PAGE.set(page);
+    }
+
+    private static boolean coverBeside(Match m) {
+        List<Cover> covers = COVERS.get();
+        Integer pageNumber = READING_PAGE.get();
+        if (covers == null || covers.isEmpty() || pageNumber == null) return false;
+        PageWord first = m.words().get(0);
+        PageWord last = m.words().get(m.words().size() - 1);
+        double mid = first.top() + first.height() / 2;
+        for (Cover c : covers) {
+            if (c.page() != pageNumber || !m.kinds().contains(c.kind())) continue;
+            if (Math.abs(c.top() + c.height() / 2 - mid) > Math.max(first.height(), c.height()) / 2) continue;
+            double near = NEAR_LABEL_HEIGHTS * last.height();
+            double after = c.left() - (last.left() + last.width());
+            double before = first.left() - (c.left() + c.width());
+            if ((after >= -last.height() && after <= near) || (before >= -first.height() && before <= near)) {
+                PHRASE_LOG.info("FINAL_COVER_SPENT kind={} label={}", c.kind(), joined(m.words()));
+                return true;
+            }
+        }
         return false;
     }
 

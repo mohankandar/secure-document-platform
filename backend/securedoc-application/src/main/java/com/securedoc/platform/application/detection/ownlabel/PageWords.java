@@ -24,7 +24,8 @@ public final class PageWords {
 
     private PageWords(String text, List<PageWord> words, boolean boxesKnown) {
         this.text = text == null ? "" : text;
-        this.words = List.copyOf(hyphenLabelWords ? hyphenSplit(words) : words);
+        List<PageWord> read = hyphenLabelWords ? hyphenSplit(words) : words;
+        this.words = List.copyOf(labelHashMisread ? hashSplit(read) : read);
         this.boxesKnown = boxesKnown;
     }
 
@@ -35,6 +36,57 @@ public final class PageWords {
     public static void hyphenLabelWords(boolean on) {
         hyphenLabelWords = on;
     }
+
+    /** Check 1 cause 3: {@code securedoc.detection.label-hash-misread.enabled}, default off. */
+    private static volatile boolean labelHashMisread;
+
+    /** Check 1 cause 3: switches it (the detection service's wiring at start; tests set and reset it). */
+    public static void labelHashMisread(boolean on) {
+        labelHashMisread = on;
+    }
+
+    /** A capitalised abbreviation with a glued "#" read as a letter (E, I, H) or a glued "NO", a stop or colon after. */
+    private static final java.util.regex.Pattern HASH_MISREAD =
+            java.util.regex.Pattern.compile("([B-DF-HJ-NP-TV-Z]{3,4})(E|I|H|NO)([.:#]?)");
+
+    /**
+     * Check 1 cause 3 (design chat 15 Dec 00:47; 10b's handwritten credit app and a purchase's "Co-Owner SSNE"): OCR reads
+     * the label "SSN#" as "SSNE" or "SSNI" and "SSN No" as "SSNNO", so no label is found. Such a word is read as the
+     * label word with its "#" ("SSN#", the same box), or as the label word and "No", each with its share of the box, only when the label word is one of the pack's
+     * one-word labels of 3-4 capitals **with no vowel** (SSN, DLN, CVV, RTN, PPT: none of them plus a letter is an
+     * English word, unlike PIN/PINE, POP/POPE or BORN/BORNE), and the whole word is not itself a pack word ("DLI",
+     * "DLNO" already label as written). Nothing else changes.
+     */
+    static List<PageWord> hashSplit(List<PageWord> words) {
+        List<PageWord> out = new ArrayList<>(words.size());
+        for (PageWord w : words) {
+            String t = w.text();
+            Matcher m = HASH_MISREAD.matcher(t);
+            if (!m.matches() || !ONE_WORD_LABELS.contains(m.group(1).toLowerCase(java.util.Locale.ROOT))
+                    || PACK_WORDS.contains(KindLabels.key(w))) {
+                out.add(w);
+                continue;
+            }
+            if (!"NO".equals(m.group(2))) {
+                // "SSNE" is "SSN#": one word as before, its "#" restored (KindLabels.key drops it).
+                out.add(new PageWord(m.group(1) + "#" + m.group(3), w.start(), w.end(), w.left(), w.top(), w.width(),
+                        w.height(), w.confidence()));
+                continue;
+            }
+            int cut = m.end(1);
+            double share = t.length();
+            out.add(new PageWord(m.group(1), w.start(), w.start() + cut, w.left(), w.top(),
+                    w.width() * cut / share, w.height(), w.confidence()));
+            out.add(new PageWord("No" + m.group(3), w.start() + cut, w.end(), w.left() + w.width() * cut / share, w.top(),
+                    w.width() * (t.length() - cut) / share, w.height(), w.confidence()));
+        }
+        return out;
+    }
+
+    /** The pack's labels of one word, as written (lower case). */
+    private static final java.util.Set<String> ONE_WORD_LABELS = KindLabels.ALL.stream()
+            .filter(p -> p.words().size() == 1).map(p -> p.words().get(0))
+            .collect(java.util.stream.Collectors.toUnmodifiableSet());
 
     private static final java.util.regex.Pattern LETTERS_HYPHENED = java.util.regex.Pattern.compile("\\p{L}+(?:-\\p{L}+)+");
     private static final java.util.regex.Pattern LETTERS = java.util.regex.Pattern.compile("\\p{L}+");
