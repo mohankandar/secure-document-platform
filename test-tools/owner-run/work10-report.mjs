@@ -24,9 +24,13 @@ const read = (f) => (existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : null)
 const before = read(join(run, 'score-before-review.json'));
 const proposed = read(join(run, 'score-as-proposed.json'));
 if (!before || !proposed) { console.error('STOPPED: the run has no before-review or as-proposed card'); process.exit(1); }
-const expected = read(resolve(here, '..', '..', '..', 'queue', 'test-sets', 'watched-drops-ts1w-expected.json'))
-  ?? read('C:\\dev\\lexavault\\queue\\test-sets\\watched-drops-ts1w-expected.json');
-if (!expected) { console.error('STOPPED: no ts1w answer key'); process.exit(1); }
+// The answer key of the run's own set: a batch such as ts1w-work10b is part of ts1w. Another set's key would match none
+// of the run's files, and the ink and ID-page lists would come out empty, so no key stops the report.
+const keySet = String(proposed.set ?? '').split('-')[0];
+const keyName = `watched-drops-${keySet}-expected.json`;
+const expected = [resolve(here, '..', '..', '..', 'queue', 'test-sets'), 'C:\\dev\\lexavault\\queue\\test-sets']
+  .flatMap((d) => [join(d, keyName), join(d, 'held-back', keyName)]).map(read).find(Boolean);
+if (!keySet || !expected) { console.error(`STOPPED: no answer key for set ${proposed.set}`); process.exit(1); }
 // Design chat 14 Dec 20:43: a must-not under a turned cover (T37) is judged by the ink its burn hides, not the upright box.
 // A round of several sets keeps each set's cards in sets/<name> and the pictures in the round's own folder (appRun).
 const pictures = proposed.appRun ?? run;
