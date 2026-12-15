@@ -11,6 +11,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { inkLeftVisible, rejudgeTurnedCovers } from './turned-covers.mjs';
+import { traceRoot } from './trace-folder.mjs';
 import { coversOf, doubtfulLeftVisible, idFilesOf, markTrueReview, stepsAt, workTen, workTenBlock } from './work10.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -29,7 +30,10 @@ if (!expected) { console.error('STOPPED: no ts1w answer key'); process.exit(1); 
 // Design chat 14 Dec 20:43: a must-not under a turned cover (T37) is judged by the ink its burn hides, not the upright box.
 // A round of several sets keeps each set's cards in sets/<name> and the pictures in the round's own folder (appRun).
 const pictures = proposed.appRun ?? run;
-const turnedJudged = rejudgeTurnedCovers(proposed, pictures, proposed?.traceDir ?? before?.traceDir ?? null);
+// A set of a combined round made before 15 Dec has no traceDir of its own: the round's trace folder (named after the round).
+const roundTrace = proposed.appRun ? join(traceRoot(), proposed.appRun.split(/[\\/]/).pop()) : null;
+const traceDir = proposed.traceDir ?? before.traceDir ?? (roundTrace && existsSync(roundTrace) ? roundTrace : null);
+const turnedJudged = rejudgeTurnedCovers(proposed, pictures, traceDir);
 const w = workTen(before, proposed, idFilesOf(expected));
 // Owner 14 Dec 20:58: values to cover whose ink is mostly not hidden on the delivered page, whatever the readers read (apart).
 const inkVisible = inkLeftVisible(proposed, expected, pictures);
@@ -43,7 +47,6 @@ if (dv) w.doubtfulVisible = dv.visible.filter((x) => !x.id).length;
 if (marks) markTrueReview(w, marks);
 
 // The page's trace, when the run was traced: <traceDir>\installed_*\<file>\page-<n>\trace.md.
-const traceDir = proposed.traceDir ?? before.traceDir ?? null;
 const installed = traceDir && existsSync(traceDir) ? readdirSync(traceDir).filter((d) => d.startsWith('installed_')) : [];
 function traceOf(file, page) {
   for (const d of installed) {

@@ -1706,7 +1706,7 @@ async function combinedRound() {
     }
     say(`Intake: ${drops.map((d) => `${d.name} ${d.packageId ? 'taken' : d.where === '_problem' ? 'refused' : 'waiting'}`).join(', ')}`);
     await waitForCases(run, drops);
-    const card = (b, extra) => ({ round: `${roundId}-${b.name}`, run: join(run, 'sets', b.name), appRun: run, combined: setNames,
+    const card = (b, extra) => ({ round: `${roundId}-${b.name}`, run: join(run, 'sets', b.name), appRun: run, combined: setNames, ...traceSizeOf(run),
       part: false, ...context(), ...versions, ...extra });
     say('Scoring (text layer, OCR, and the vision model for image pages)...');
     for (const b of bySet) {
