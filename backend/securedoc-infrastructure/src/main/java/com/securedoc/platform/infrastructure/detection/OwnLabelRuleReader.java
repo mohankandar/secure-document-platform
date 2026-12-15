@@ -185,6 +185,7 @@ final class OwnLabelRuleReader {
     void detect(PageInput input, PageInput previous, List<DetectedEntity> results) {
         String text = input.text();
         if (text.isBlank()) return;
+        OwnLabelRule.readingPage(input.pageNumber()); // check 1 cause 2: which page's covers apply (final check only)
         PageWords page = words(input);
         PageWords before = previous == null || previous.text().isBlank()
                 || previous.pageNumber() != input.pageNumber() - 1 ? null : words(previous);
@@ -398,6 +399,44 @@ final class OwnLabelRuleReader {
         return this;
     }
 
+    /**
+     * Check 1 cause 1 B ({@code securedoc.detection.card-stops-at-date.enabled}, default off): a card's run that ends in
+     * a spaced 1-2 digit group right before a slash ends before that group (the date's month), without the date role's
+     * other changes; with this switch on, the date role's own run pattern is not used (C's look: it lost glued cards). On an ACH form's "card number, then
+     * MM/YY" the greedy run took the month ("card + MM", 18 digits) and, with 0382's switch, became the card's value.
+     */
+    private boolean cardStopsAtDate;
+
+    /** Check 1, B's Lambda case (design chat 15 Dec 01:47): see {@link #cards}. */
+    private boolean cardBorderBar;
+
+    /** Check 1, work10c cause 4 (design chat 15 Dec 06:03): see {@link #strayDotCards}. */
+    private boolean cardStrayDot;
+
+    OwnLabelRuleReader withCardStrayDot(boolean on) {
+        cardStrayDot = on;
+        return this;
+    }
+
+    /** Check 1, work10c leak (design chat 15 Dec 04:27): see {@link #licences}. */
+    private boolean licenceAnyFormat;
+
+    /** Check 1, work10c leak (design chat 15 Dec 04:27): see {@link #licences}. */
+    OwnLabelRuleReader withLicenceAnyFormat(boolean on) {
+        licenceAnyFormat = on;
+        return this;
+    }
+
+    OwnLabelRuleReader withCardBorderBar(boolean on) {
+        cardBorderBar = on;
+        return this;
+    }
+
+    OwnLabelRuleReader withCardStopsAtDate(boolean on) {
+        this.cardStopsAtDate = on;
+        return this;
+    }
+
     /** Task 0291: whether a confirmed machine-readable zone proves its values (default off). */
     OwnLabelRuleReader withMrzCheck(boolean on) {
         this.mrzCheck = on;
@@ -527,9 +566,41 @@ final class OwnLabelRuleReader {
     private static final Pattern DATE_PART = Pattern.compile("[A-Za-z0-9|]+");
 
     private void cards(Page p) {
-        Matcher m = (dateRole ? CARD_RUN_BEFORE_DATE : CARD_RUN).matcher(p.text());
+        Matcher m = (dateRole && !cardStopsAtDate ? CARD_RUN_BEFORE_DATE : CARD_RUN).matcher(p.text());
         while (m.find()) {
             String raw = m.group();
+            int start = m.start();
+            int end = m.end();
+            if (cardBorderBar) {
+                // B's Lambda case (15 Dec 00:52): Tesseract read a table's rule line as a lone "|" before a 12-digit contract
+                // number, and the look-alike class made it a 13-digit card. No printed card has a one-character end group, so a
+                // first or last group of one look-alike glyph that is no digit, set apart by a space, is a border: dropped.
+                Matcher bar = BAR_FIRST.matcher(raw);
+                if (bar.find()) {
+                    start += bar.end();
+                    raw = p.text().substring(start, end);
+                }
+                bar = BAR_LAST.matcher(raw);
+                if (bar.find()) {
+                    end = start + bar.start();
+                    raw = p.text().substring(start, end);
+                }
+            }
+            if (cardStopsAtDate) {
+                // C's look 01:11: only a month **after a gap** is cut ("4111 1111 1111 1111 12/27"); a slash glued to the
+                // run ("4111111111111111/12", "…1111/Visa") never cuts it, so the switch never loses a find.
+                // C's re-look 01:21 (a floor): only when the cut run is still 13-19 digits and the whole run fails Luhn. A run
+                // that passes is a whole card whose last group is short ("3056 9309 0259 04/Diners", a 4-4-4-2 card).
+                Matcher month = MONTH_BEFORE_SLASH.matcher(raw);
+                if (end < p.text().length() && p.text().charAt(end) == '/' && month.find()) {
+                    String cut = p.text().substring(start, start + month.start());
+                    int left = digitsOf(cut).length();
+                    if (left >= 13 && left <= 19 && !OwnLabelRule.luhn(digitsOf(raw))) {
+                        end = start + month.start();
+                        raw = cut;
+                    }
+                }
+            }
             String digits = digitsOf(raw);
             if (digits.length() < 13 || digits.length() > 19 || realDigits(raw) < 10) continue;
             String clean = raw.chars().mapToObj(c -> Character.isDigit(c) || c == ' ' || c == '-'
@@ -541,9 +612,63 @@ final class OwnLabelRuleReader {
                     && !(OwnLabelRule.labelledCardFailsLuhn() && p.mayBeLabelled(EntityType.CREDIT_CARD_NUMBER))) {
                 continue; // no card at all
             }
-            decide(p, EntityType.CREDIT_CARD_NUMBER, m.start(), m.end(), shape, misread(raw), DETECTOR_NAME);
+            decide(p, EntityType.CREDIT_CARD_NUMBER, start, end, shape, misread(raw), DETECTOR_NAME);
+        }
+        if (cardStrayDot) strayDotCards(p);
+    }
+
+    /**
+     * Check 1, work10c cause 4 ({@code securedoc.detection.card-stray-dot.enabled}, default off; design chat 15 Dec 06:03,
+     * C's guards 05:20). OCR read a speck as "." after a card's group ("4111 1111. 1111 1111", ts1w-10), so no card run was
+     * made and only the final check found it. With the switch on, one "." or "," glued right after a group of 4 or more
+     * digits, then a space, may join the run, when:
+     * <ul>
+     *   <li>the whole run is 13-19 digits and passes Luhn (a join is where a chance run appears);</li>
+     *   <li>it ends at the row's value end: no digit follows it on its row after a space or a mark;</li>
+     *   <li>it stands under the card's own label, with no other label: never covered on its shape alone (otherwise dropped).</li>
+     * </ul>
+     * Only runs the card loop could not make are looked at, so the switch never changes a card found today. PoC
+     * (docs/card-stray-dot): 3,231 page traces, 3 new runs, 3 true cards, each under a card label; ":" stays out (part 2
+     * joined a rewards look-alike to the next field's digits).
+     */
+    private void strayDotCards(Page p) {
+        Matcher m = STRAY_DOT_RUN.matcher(p.text());
+        while (m.find()) {
+            String raw = m.group();
+            if (raw.indexOf('.') < 0 && raw.indexOf(',') < 0) continue; // the card loop's own business
+            String digits = digitsOf(raw);
+            if (digits.length() < 13 || digits.length() > 19 || !OwnLabelRule.luhn(digits)) continue;
+            int start = m.start();
+            int end = m.end();
+            if (FOLLOWED_BY_DIGIT.matcher(p.text()).region(end, p.text().length()).lookingAt()) continue;
+            if (p.results().stream().anyMatch(x -> x.pageNumber() == p.number() && x.startOffset() < end
+                    && x.endOffset() > start)) continue;
+            String clean = raw.replace('.', ' ').replace(',', ' ').replaceAll(" {2,}", " ");
+            ValueShape shape = OwnLabelRule.shapeOf(EntityType.CREDIT_CARD_NUMBER, clean, p.today());
+            var evidence = p.evidence(EntityType.CREDIT_CARD_NUMBER, shape, ValuePlace.ofText(start, end), false);
+            if (evidence.ownLabel() == null || evidence.otherLabel() != null) {
+                log.debug("CARD_STRAY_DOT_DROPPED page={} why=NO_CARD_LABEL", p.number());
+                continue;
+            }
+            log.info("CARD_STRAY_DOT_JOINED page={} digits={}", p.number(), digits.length());
+            decide(p, EntityType.CREDIT_CARD_NUMBER, start, end, shape, false, DETECTOR_NAME);
         }
     }
+
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(OwnLabelRuleReader.class);
+
+    /** Cause 4: a card's digits, with one "." or "," glued after a group of 4 or more digits before a space. */
+    private static final Pattern STRAY_DOT_RUN = Pattern.compile(
+            "(?<![A-Za-z0-9])[0-9](?:(?:(?<=[0-9]{4})[.,] |[ -]?)[0-9]){12,18}(?![A-Za-z0-9])");
+    /** Cause 4: more digits on the row right after a run (a space, or a mark and a space, between). */
+    private static final Pattern FOLLOWED_BY_DIGIT = Pattern.compile("[.,:;]? [0-9]");
+
+    /** Check 1, B's Lambda case: a run's first or last group of one look-alike glyph that is no digit, set apart by a space. */
+    private static final Pattern BAR_FIRST = Pattern.compile("^[lIO|oSB] ");
+    private static final Pattern BAR_LAST = Pattern.compile(" [lIO|oSB]$");
+
+    /** Check 1 cause 1 B: a run's last group of 1-2 characters after a space (a date's month glued to its slash). */
+    private static final Pattern MONTH_BEFORE_SLASH = Pattern.compile(" [0-9lIO|oSB]{1,2}$");
 
     private void scores(Page p) {
         if (!p.mayBeLabelled(EntityType.CREDIT_SCORE)) return;
@@ -628,7 +753,15 @@ final class OwnLabelRuleReader {
         if (!p.mayBeLabelled(EntityType.DRIVERS_LICENSE_NUMBER)) return;
         Matcher m = LICENCE.matcher(p.text());
         while (m.find()) {
-            if (!OptInPatternDetector.plausibleLicense(m.group(1))) continue;
+            if (!OptInPatternDetector.plausibleLicense(m.group(1))) {
+                // Check 1, work10c leak (switch): a licence-like value in no state format is a candidate whose shape is never
+                // valid and whose characters are unsure: its own licence label sends it to a person, any other label or none
+                // drops it. It is never covered.
+                if (licenceAnyFormat && OptInPatternDetector.licenceLikeAnyFormat(m.group(1))) {
+                    decide(p, EntityType.DRIVERS_LICENSE_NUMBER, m.start(1), m.end(1), ValueShape.NONE, true, DETECTOR_NAME);
+                }
+                continue;
+            }
             decide(p, EntityType.DRIVERS_LICENSE_NUMBER, m.start(1), m.end(1), ValueShape.VALID, false, DETECTOR_NAME);
         }
         if (!spacedLicence) return;

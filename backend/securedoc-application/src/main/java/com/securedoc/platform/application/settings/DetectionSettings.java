@@ -137,6 +137,46 @@ public final class DetectionSettings {
     public static final String BURN_TURNED_WORDS_DEFAULT = "false";
     public static final String BURN_TURNED_WORDS_VALUE = "${" + BURN_TURNED_WORDS + ":" + BURN_TURNED_WORDS_DEFAULT + "}";
 
+    /** Check 1 cause 1 B (design chat 15 Dec 00:17): a card number's run ends before a date's slash ("card, then MM/YY"). */
+    public static final String CARD_STOPS_AT_DATE = "securedoc.detection.card-stops-at-date.enabled";
+    public static final String CARD_STOPS_AT_DATE_DEFAULT = "false";
+    public static final String CARD_STOPS_AT_DATE_VALUE = "${" + CARD_STOPS_AT_DATE + ":" + CARD_STOPS_AT_DATE_DEFAULT + "}";
+
+    /** Check 1 cause 1 A (design chat 15 Dec 00:17): two labels printed as one phrase: its last word (the head) names it. */
+    public static final String LABEL_PHRASE_HEAD = "securedoc.detection.label-phrase-head.enabled";
+    public static final String LABEL_PHRASE_HEAD_DEFAULT = "false";
+    public static final String LABEL_PHRASE_HEAD_VALUE = "${" + LABEL_PHRASE_HEAD + ":" + LABEL_PHRASE_HEAD_DEFAULT + "}";
+
+    /** Check 1 cause 3 (design chat 15 Dec 00:47): "SSNE", "SSNI", "SSNNO": a short label with its "#" or "No" misread. */
+    public static final String LABEL_HASH_MISREAD = "securedoc.detection.label-hash-misread.enabled";
+    public static final String LABEL_HASH_MISREAD_DEFAULT = "false";
+    public static final String LABEL_HASH_MISREAD_VALUE = "${" + LABEL_HASH_MISREAD + ":" + LABEL_HASH_MISREAD_DEFAULT + "}";
+
+    /** Check 1, B's Lambda case (design chat 15 Dec 01:47): a lone look-alike glyph at a card run's end is a border, not a digit. */
+    public static final String CARD_BORDER_BAR = "securedoc.detection.card-border-bar.enabled";
+    public static final String CARD_BORDER_BAR_DEFAULT = "false";
+    public static final String CARD_BORDER_BAR_VALUE = "${" + CARD_BORDER_BAR + ":" + CARD_BORDER_BAR_DEFAULT + "}";
+
+    /** Check 1 cause 4 (design chat 15 Dec 01:47): only a value near a label spends it (acts with spent-label). */
+    public static final String SPENT_LABEL_NEAR = "securedoc.detection.spent-label-near.enabled";
+    public static final String SPENT_LABEL_NEAR_DEFAULT = "false";
+    public static final String SPENT_LABEL_NEAR_VALUE = "${" + SPENT_LABEL_NEAR + ":" + SPENT_LABEL_NEAR_DEFAULT + "}";
+
+    /** Check 1, work10c leak (design chat 15 Dec 04:27): a licence-like value in no known state format, under its own licence label, goes to a person. */
+    public static final String LICENCE_ANY_FORMAT = "securedoc.detection.licence-any-format.enabled";
+    public static final String LICENCE_ANY_FORMAT_DEFAULT = "false";
+    public static final String LICENCE_ANY_FORMAT_VALUE = "${" + LICENCE_ANY_FORMAT + ":" + LICENCE_ANY_FORMAT_DEFAULT + "}";
+
+    /** Check 1, work10c cause 2 (design chat 15 Dec 06:03): in the final check, a find step's cover beside a label spends it. */
+    public static final String FINAL_COVER_SPENDS = "securedoc.detection.final-cover-spends.enabled";
+    public static final String FINAL_COVER_SPENDS_DEFAULT = "false";
+    public static final String FINAL_COVER_SPENDS_VALUE = "${" + FINAL_COVER_SPENDS + ":" + FINAL_COVER_SPENDS_DEFAULT + "}";
+
+    /** Check 1, work10c cause 4 (design chat 15 Dec 06:03): a card run broken by a stray "." or "," after a group, under a card label. */
+    public static final String CARD_STRAY_DOT = "securedoc.detection.card-stray-dot.enabled";
+    public static final String CARD_STRAY_DOT_DEFAULT = "false";
+    public static final String CARD_STRAY_DOT_VALUE = "${" + CARD_STRAY_DOT + ":" + CARD_STRAY_DOT_DEFAULT + "}";
+
     /** Task 0313 (b): a date's role decides its kind. */
     public static final String DATE_ROLE = "securedoc.detection.date-role.enabled";
     public static final String DATE_ROLE_DEFAULT = "false";

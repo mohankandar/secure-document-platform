@@ -717,6 +717,21 @@ final class OptInPatternDetector {
     }
 
     /**
+     * Check 1, work10c leak (ts1w-29): every {@link #plausibleLicense} test but the known state formats. A licence read one
+     * character off (a handwritten New Hampshire 2+3+5 read 3+2+5) or a foreign licence fits no state format; it is still
+     * licence-like: 5-16 letters and digits, at least 4 digits, at most 3 letters, and no date, SSN, phone or ZIP+4 shape.
+     */
+    static boolean licenceLikeAnyFormat(String value) {
+        if (!DRIVERS_LICENSE_VALUE.matcher(value).matches()) return false;
+        String alnum = value.replace("-", "");
+        long digitCount = alnum.chars().filter(Character::isDigit).count();
+        long letters = alnum.length() - digitCount;
+        if (alnum.length() < 5 || alnum.length() > 16 || digitCount < 4 || letters > 3) return false;
+        return !(DATE_SHAPE.matcher(value).matches() && plausibleDateParts(value)) && !SSN_SHAPE.matcher(value).matches()
+                && !PHONE_SHAPE.matcher(value).matches() && !ZIP4_SHAPE.matcher(value).matches();
+    }
+
+    /**
      * Task 0130 (D12): the three parts of a date-shaped value form a real calendar date as month-day-year,
      * year-month-day or day-month-year. A year is two digits, or four from 1900 to 2100.
      */

@@ -540,11 +540,16 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
                 new java.util.concurrent.ConcurrentHashMap<>();
         List<Finding> toCheck = new ArrayList<>();
         try (var content = trial.redactedPdfContent()) {
-            var result = finalCheck.run(command.tenantId(), command.documentId(), policy, content::openStream, targets,
+            final List<RedactionTarget> trialTargets = targets;
+            final TenantRedactionPolicy trialPolicy = policy;
+            // Check 1 cause 2 (switch final-cover-spends): the check knows the find step's covers by kind.
+            var result = com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.withCovers(
+                    coversForFinalCheck(placed), () -> finalCheck.run(command.tenantId(), command.documentId(),
+                    trialPolicy, content::openStream, trialTargets,
                     dismissed, keptByAPerson, seen, waiting,
                     com.securedoc.platform.application.secondcheck.FinalPatternCheck.Moment.BEFORE_REVIEW, readings,
                     () -> ssnDigits(original, findings), pages -> originalPages(original, pages),
-                    () -> releasedValues(command.tenantId(), command.documentId(), original));
+                    () -> releasedValues(command.tenantId(), command.documentId(), original)));
             auditService.recordSuccess(command.tenantId(), SYSTEM_ACTOR, AuditAction.DOCUMENT_FINAL_CHECK, "Document",
                     command.documentId().toString(), command.packageId(), command.correlationId(),
                     "Before review: " + result.auditDetail());
@@ -999,11 +1004,15 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
         List<String> keptByAPerson = readFoundValues(original, dismissed.stream()
                 .filter(f -> f.location().endOffset() > f.location().startOffset()).toList())
                 .values().stream().map(FoundValue::raw).toList();
-        var result = finalCheck.run(command.tenantId(), command.documentId(), policy, finished, targets, dismissed,
+        final TenantRedactionPolicy finalPolicy = policy;
+        // Check 1 cause 2 (switch final-cover-spends): the check knows the covers by kind (confirmed findings).
+        var result = com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.withCovers(
+                coversForFinalCheck(findings.stream().filter(f -> f.status() == FindingStatus.CONFIRMED).toList()),
+                () -> finalCheck.run(command.tenantId(), command.documentId(), finalPolicy, finished, targets, dismissed,
                 keptByAPerson, finishedByAPerson, List.of(),
                 com.securedoc.platform.application.secondcheck.FinalPatternCheck.Moment.BEFORE_KEEPING, readings,
                 () -> ssnDigits(original, findings), pages -> originalPages(original, pages),
-                    () -> releasedValues(command.tenantId(), command.documentId(), original));
+                    () -> releasedValues(command.tenantId(), command.documentId(), original)));
         auditService.recordSuccess(command.tenantId(), SYSTEM_ACTOR, AuditAction.DOCUMENT_FINAL_CHECK, "Document",
                 command.documentId().toString(), command.packageId(), command.correlationId(), result.auditDetail());
         if (!result.leftOnCheckedPages().isEmpty()) {
@@ -1368,6 +1377,26 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
                                     t.width(), t.height()),
                             "keptDigits", t.kept() == null ? 0 : 4, "turned", t.isTurned()));
         }
+    }
+
+    /**
+     * Check 1, work10c cause 2 (C's look (b), 15 Dec 05:10): the covers the final check may count as spending a label
+     * beside them: the covered findings with a place, minus every one the final check or the second check added (a wrong
+     * cover of theirs must never free the true value under it). The rule acts only with the switch on.
+     */
+    static List<com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.Cover> coversForFinalCheck(
+            List<Finding> covered) {
+        List<com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.Cover> covers = new ArrayList<>();
+        for (Finding f : covered) {
+            if (!f.location().hasBoundingBox()) continue;
+            String detector = f.detectorSource() == null ? null : f.detectorSource().detectorName();
+            if (com.securedoc.platform.application.secondcheck.FinalPatternCheck.SOURCE.equals(detector)
+                    || com.securedoc.platform.application.secondcheck.SecondCheck.SOURCE.equals(detector)) continue;
+            FindingLocation.BoundingBox b = f.location().boundingBox();
+            covers.add(new com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.Cover(
+                    f.location().pageNumber(), f.entityType(), b.left(), b.top(), b.width(), b.height()));
+        }
+        return covers;
     }
 
     private List<RedactionTarget> buildRedactionTargets(List<Finding> findings) {
