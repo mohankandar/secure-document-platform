@@ -663,6 +663,9 @@ final class OwnLabelRuleReader {
      *   <li>it ends at the row's value end: no digit follows it on its row after a space or a mark;</li>
      *   <li>it stands under the card's own label, with no other label: never covered on its shape alone (otherwise dropped).</li>
      * </ul>
+     * OCR also reads a "." in place of the space between two groups of 4 digits ("6011 1111 1111.1117"). A dot glued
+     * between digits is also an amount's or a version's, so a run joined there must be a strong card as well: the
+     * check passes and an issuer's prefix fits its length.
      * Only runs the card loop could not make are looked at, so the switch never changes a card found today. PoC
      * (docs/card-stray-dot): 3,231 page traces, 3 new runs, 3 true cards, each under a card label; ":" stays out (part 2
      * joined a rewards look-alike to the next field's digits).
@@ -681,6 +684,7 @@ final class OwnLabelRuleReader {
                     && x.endOffset() > start)) continue;
             String clean = raw.replace('.', ' ').replace(',', ' ').replaceAll(" {2,}", " ");
             ValueShape shape = OwnLabelRule.shapeOf(EntityType.CREDIT_CARD_NUMBER, clean, p.today());
+            if (GLUED_DOT.matcher(raw).find() && shape != ValueShape.STRONG) continue;
             var evidence = p.evidence(EntityType.CREDIT_CARD_NUMBER, shape, ValuePlace.ofText(start, end), false);
             if (evidence.ownLabel() == null || evidence.otherLabel() != null) {
                 log.debug("CARD_STRAY_DOT_DROPPED page={} why=NO_CARD_LABEL", p.number());
@@ -693,9 +697,14 @@ final class OwnLabelRuleReader {
 
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(OwnLabelRuleReader.class);
 
-    /** Cause 4: a card's digits, with one "." or "," glued after a group of 4 or more digits before a space. */
+    /**
+     * Cause 4: a card's digits, with one "." or "," glued after a group of 4 or more digits before a space, or one "."
+     * between two groups of 4 or more digits.
+     */
     private static final Pattern STRAY_DOT_RUN = Pattern.compile(
-            "(?<![A-Za-z0-9])[0-9](?:(?:(?<=[0-9]{4})[.,] |[ -]?)[0-9]){12,18}(?![A-Za-z0-9])");
+            "(?<![A-Za-z0-9])[0-9](?:(?:(?<=[0-9]{4})[.,] |(?<=[0-9]{4})\\.(?=[0-9]{4})|[ -]?)[0-9]){12,18}(?![A-Za-z0-9])");
+    /** A "." with a digit on both sides. */
+    private static final Pattern GLUED_DOT = Pattern.compile("[0-9]\\.[0-9]");
     /** Cause 4: more digits on the row right after a run (a space, or a mark and a space, between). */
     private static final Pattern FOLLOWED_BY_DIGIT = Pattern.compile("[.,:;]? [0-9]");
 

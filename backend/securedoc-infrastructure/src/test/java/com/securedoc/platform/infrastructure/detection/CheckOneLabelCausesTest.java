@@ -303,6 +303,24 @@ class CheckOneLabelCausesTest {
     }
 
     @Test
+    void aCardWhoseLastGroupOcrGluedOnWithADotIsFoundUnderItsCardLabel() {
+        // A card-update form: OCR read a dot in place of the space before the card's last group.
+        String text = "New card number Card type\n6011 1111 1111.1117 Discover";
+        assertEquals("", found(text, "CREDIT_CARD_NUMBER"), "switch off: no card run");
+        rules.cardStrayDot(true);
+        assertEquals("CREDIT_CARD_NUMBER=6011 1111 1111.1117@0.95", found(text, "CREDIT_CARD_NUMBER"));
+    }
+
+    @Test
+    void aGluedDotJoinsOnlyAStrongCardBetweenTwoFourDigitGroups() {
+        rules.cardStrayDot(true);
+        assertEquals("", found("Card number 4111 1111 1111.1112", "CREDIT_CARD_NUMBER"), "the card check fails");
+        assertEquals("", found("Card number 8800 1234 5678.9010", "CREDIT_CARD_NUMBER"), "no issuer's prefix");
+        assertEquals("", found("Card number 4111 1111 1111 111.1", "CREDIT_CARD_NUMBER"), "a dot after 3 digits");
+        assertEquals("", found("Card number 4111 1111 1111 11.11", "CREDIT_CARD_NUMBER"), "an amount's cents");
+    }
+
+    @Test
     void aJoinedRunIsNeverCoveredOnItsShapeAlone() {
         rules.cardStrayDot(true);
         assertEquals("", found("Reference 4111 1111. 1111 1111", "CREDIT_CARD_NUMBER"), "no label");
