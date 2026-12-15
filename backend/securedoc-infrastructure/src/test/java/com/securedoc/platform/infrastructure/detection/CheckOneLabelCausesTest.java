@@ -330,6 +330,15 @@ class CheckOneLabelCausesTest {
     }
 
     @Test
+    void aColonJoiningARewardsNumberToTheNextFieldsDigitsIsNoCard() {
+        // A 16-digit rewards number that fails the card check, then the next column's score: the 19-digit join passes it.
+        rules.strayMark(true);
+        assertEquals("", found("Store rewards no. Pre-screen score\n4111 1111: 1111 1112 019", "CREDIT_CARD_NUMBER"));
+        assertEquals("CREDIT_CARD_NUMBER=4111 1111: 1111 1112 019@0.95",
+                found("Card number\n4111 1111: 1111 1112 019", "CREDIT_CARD_NUMBER"), "the same join under a card label");
+    }
+
+    @Test
     void anSsnWithOneSeparatorReadAsAColonIsFoundUnderItsSsnLabel() {
         String text = "SSN: 123-45:6789";
         assertEquals("", found(text, "SSN"), "switch off: no SSN shape (the miss)");

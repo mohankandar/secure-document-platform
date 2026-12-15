@@ -700,8 +700,9 @@ final class OwnLabelRuleReader {
      * between digits is also an amount's or a version's, so a run joined there must be a strong card as well: the
      * check passes and an issuer's prefix fits its length.
      * Only runs the card loop could not make are looked at, so the switch never changes a card found today. PoC
-     * (docs/card-stray-dot): 3,231 page traces, 3 new runs, 3 true cards, each under a card label; ":" stays out (part 2
-     * joined a rewards look-alike to the next field's digits).
+     * (docs/card-stray-dot): 3,231 page traces, 3 new runs, 3 true cards, each under a card label. With
+     * {@code stray-mark} on, ":" and "'" join too; a colon also ends a field, so a rewards number joined to the next
+     * column's digits can pass the check, and only the card's own label keeps such a join out.
      */
     private void strayDotCards(Page p, Pattern run) {
         Matcher m = run.matcher(p.text());
