@@ -10,6 +10,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { rejudgeTurnedCovers } from './turned-covers.mjs';
 import { coversOf, doubtfulLeftVisible, idFilesOf, markTrueReview, stepsAt, workTen, workTenBlock } from './work10.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -25,6 +26,8 @@ if (!before || !proposed) { console.error('STOPPED: the run has no before-review
 const expected = read(resolve(here, '..', '..', '..', 'queue', 'test-sets', 'watched-drops-ts1w-expected.json'))
   ?? read('C:\\dev\\lexavault\\queue\\test-sets\\watched-drops-ts1w-expected.json');
 if (!expected) { console.error('STOPPED: no ts1w answer key'); process.exit(1); }
+// Design chat 14 Dec 20:43: a must-not under a turned cover (T37) is judged by the ink its burn hides, not the upright box.
+const turnedJudged = rejudgeTurnedCovers(proposed, run, proposed?.traceDir ?? before?.traceDir ?? null);
 const w = workTen(before, proposed, idFilesOf(expected));
 // Design chat 18:59: doubtful values left visible, from the truth marks (T27); beside leaks, never inside them.
 const marks = read(resolve(here, '..', '..', '..', 'queue', 'docs', 'readability-truth-marks.json'))
@@ -71,6 +74,10 @@ const lines = [
   `## Non-ID wrong covers as proposed (${w.wrong.length})`, '',
   row(['File', 'Page', 'What', 'Finding there (scorer)', 'Cover step (trace)', 'Trace']), row(['---', '---', '---', '---', '---', '---']),
   ...w.wrong.map((x) => row([x.file, x.page, x.kind, findingOf(x), coverSteps(x), traceOf(x.file, x.page)])), '',
+  `## Must-not values under a turned cover, judged by ink (${turnedJudged.length} changed)`, '',
+  'The scorer measures a cover by its upright box; a turned cover (T37) burns only a band along the slope. A must-not value the scorer called wrongly covered is judged again by the ink the burn hides on the delivered page (CoverShare, as score-folder does): kept only when the ink says kept (design chat 14 Dec 20:43).', '',
+  row(['File', 'Page', 'What', 'Scorer (upright box)', 'By ink', 'Ink pixels / hidden on copy']), row(['---', '---', '---', '---', '---', '---']),
+  ...turnedJudged.map((x) => row([x.file, x.page, x.what, x.before, x.after, `${x.ink.ink} / ${x.ink.after - x.ink.before}`])), '',
   `## Non-ID Review items, before review (${w.review.length} items in ${w.nonIdReviewContracts} contracts)`, '',
   row(['Contract', 'File', 'Page', 'Kind', 'Reason (detector · code)', 'True review (page not readable)', 'Trace']), row(['---', '---', '---', '---', '---', '---', '---']),
   ...w.review.map((x) => row([x.contract, x.file, x.page, x.kind, x.reason, x.trueReview ? 'yes' : x.trueReview === false ? 'no' : '-', x.file === '-' ? '-' : traceOf(x.file, x.page)])), '',
