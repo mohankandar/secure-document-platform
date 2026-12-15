@@ -26,7 +26,6 @@ import java.util.List;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -119,7 +118,7 @@ class ScannedPages0131Test {
         assertTrue(OcrLabelBinding.find(page, BOTH, TODAY).isEmpty(), "never an SSN, ITIN off");
         assertEquals(List.of("ITIN"), OcrLabelBinding.find(page, Set.of(EntityType.SSN, EntityType.ITIN), TODAY)
                 .stream().map(e -> e.entityType()).toList(), "an SSN label over a 9xx value: its ITIN label");
-        assertFalse(ValueShapes.validOrUnchecked(EntityType.SSN, "987-65-4320", TODAY), "not an SSN in the final check");
+        assertEquals(ValueShapes.Shape.NONE, ValueShapes.of(EntityType.SSN, "987-65-4320", TODAY), "not an SSN in the final check");
     }
 
     /** Task 0147 (D13): a vision "date of birth" over an expiry date is never one; the real one beside it still is. */

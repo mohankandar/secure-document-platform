@@ -451,15 +451,9 @@ public final class OwnLabelRule {
     }
 
     /**
-     * Task 0229 (b): the words of the label of something else that claims the value at {@code place} on {@code page}
-     * (its own label absent), or null.
+     * The label of something else that claims the value at {@code place} on {@code page} (its own label absent), with
+     * the place it stands at; null when none.
      */
-    public static String otherLabelWords(EntityType kind, PageWords page, ValuePlace place, LocalDate today) {
-        FoundLabel other = otherLabel(kind, page, place, today);
-        return other == null ? null : other.words();
-    }
-
-    /** Task 0235 (2): as {@link #otherLabelWords}, with the place the label stands at; null when none. */
     public static FoundLabel otherLabel(EntityType kind, PageWords page, ValuePlace place, LocalDate today) {
         List<PageWord> value = page.wordsAt(place);
         if (value.isEmpty()) return null;

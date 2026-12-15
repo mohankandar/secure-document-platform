@@ -1,5 +1,6 @@
 package com.securedoc.platform.infrastructure.detection;
 
+import com.securedoc.platform.application.detection.ownlabel.OwnLabelRule;
 import com.securedoc.platform.application.port.out.SensitiveDataDetectionPort.DetectedEntity;
 import com.securedoc.platform.application.port.out.SensitiveDataDetectionPort.PageInput;
 import org.junit.jupiter.api.Test;
@@ -33,6 +34,7 @@ class LockedCardDetectionTest {
         // (CHARACTERS_UNSURE; was covered at 0.95).
         assertEquals("CREDIT_CARD_NUMBER=4lll 1111 1111 1111@0.7", found("Card 4lll 1111 1111 1111 purchase"));
         assertEquals("CREDIT_CARD_NUMBER=4000 O566 5566 5556@0.7", found("Card 4000 O566 5566 5556"));
+        assertEquals("CREDIT_CARD_NUMBER=4|11 1111 1111 1111@0.7", found("Card 4|11 1111 1111 1111 purchase"));
         assertEquals("", found("Card 4III IIII 1111 1111"), "too many letters: not read as a number");
         // Task 0103: card words and an issuer's digits, but the check digit fails (OCR may have misread one): a person.
         // Task 0162: SHAPE_NOT_VALID at the one "person" value 0.70 (was 0.60).
@@ -80,14 +82,13 @@ class LockedCardDetectionTest {
 
     @Test
     void issuerPrefixes() {
-        assertTrue(LocalRuleBasedDetectionAdapter.hasCardIssuerPrefix("4111111111111111"));
-        assertTrue(LocalRuleBasedDetectionAdapter.hasCardIssuerPrefix("5500000000000004"));
-        assertTrue(LocalRuleBasedDetectionAdapter.hasCardIssuerPrefix("2221000000000009"));
-        assertTrue(LocalRuleBasedDetectionAdapter.hasCardIssuerPrefix("378282246310005"));
-        assertTrue(LocalRuleBasedDetectionAdapter.hasCardIssuerPrefix("6011111111111117"));
-        assertFalse(LocalRuleBasedDetectionAdapter.hasCardIssuerPrefix("1234567890123452"));
-        assertFalse(LocalRuleBasedDetectionAdapter.hasCardIssuerPrefix("411111111111111"), "Visa of 15 digits");
-        assertEquals("4111 1001", LocalRuleBasedDetectionAdapter.ocrDigits("4lI| 1OO|"));
+        assertTrue(OwnLabelRule.issuerPrefix("4111111111111111"));
+        assertTrue(OwnLabelRule.issuerPrefix("5500000000000004"));
+        assertTrue(OwnLabelRule.issuerPrefix("2221000000000009"));
+        assertTrue(OwnLabelRule.issuerPrefix("378282246310005"));
+        assertTrue(OwnLabelRule.issuerPrefix("6011111111111117"));
+        assertFalse(OwnLabelRule.issuerPrefix("1234567890123452"));
+        assertFalse(OwnLabelRule.issuerPrefix("411111111111111"), "Visa of 15 digits");
     }
 
     /** Kinds of the V1, opt-in and locked rules, with their values (fake) and confidence. */

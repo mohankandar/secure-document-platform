@@ -1053,19 +1053,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return out;
     }
 
-    /**
-     * W10 (owner 14 Dec 14:30; PoC 14:39-14:55 passed its hard bar: 0 of 36 and 0 of 139 true SSNs released): each SSN or
-     * ITIN held for a person for want of its own label ({@link #CONTEXT_DECIDES}) is put to the text AI with its page, one
-     * request each. It is let go (not covered, no person) only when {@link NamedKindQuote#releases} holds for the answer;
-     * every release logs its quote with the digits masked. No answer, an unusable answer or a failure keeps every hold.
-     */
-    static List<DetectedEntity> namedKindReleased(SensitiveContentAnalysisPort semanticAnalysisPort,
-            List<DetectedEntity> entities, Map<Integer, PageText> pages,
-            com.securedoc.platform.domain.identity.TenantId tenantId, String documentId) {
-        return namedKindOutcome(semanticAnalysisPort, entities, pages, tenantId, documentId).kept();
-    }
-
-    /** What {@link #namedKindReleased} keeps, and what it let go (by identity, in order). */
+    /** What {@link #namedKindOutcome} keeps, and what it let go (by identity, in order). */
     record NamedKindOutcome(List<DetectedEntity> kept, List<DetectedEntity> released) { }
 
     /**
@@ -1084,6 +1072,12 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return out;
     }
 
+    /**
+     * Each SSN or ITIN held for a person for want of its own label ({@link #CONTEXT_DECIDES}) is put to the text AI
+     * with its page, one request each. It is let go (not covered, no person) only when {@link NamedKindQuote#releases}
+     * holds for the answer; every release logs its quote with the digits masked. No answer, an unusable answer or a
+     * failure keeps every hold.
+     */
     static NamedKindOutcome namedKindOutcome(SensitiveContentAnalysisPort semanticAnalysisPort,
             List<DetectedEntity> entities, Map<Integer, PageText> pages,
             com.securedoc.platform.domain.identity.TenantId tenantId, String documentId) {

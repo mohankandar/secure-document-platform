@@ -128,8 +128,8 @@ class SsnNamedKindQuoteTest {
         DetectedEntity tax = held(PAGE, "234-56-7891", "STRONG_SHAPE_NO_LABEL");
         Stub port = new Stub(t -> t.startsWith(REF) ? says("OTHER", "Statement reference 123-45-6789")
                 : says("OTHER", "Taxpayer ID 234-56-7891"));
-        List<DetectedEntity> out = SensitiveDataDetectionService.namedKindReleased(port, List.of(ref, tax),
-                Map.of(1, page(PAGE)), null, "doc");
+        List<DetectedEntity> out = SensitiveDataDetectionService.namedKindOutcome(port, List.of(ref, tax),
+                Map.of(1, page(PAGE)), null, "doc").kept();
         assertEquals(List.of(tax), out);
         assertEquals(AnalysisPolicy.Ask.NAMED_KIND, port.asked.get(0).policy().ask());
         assertEquals(2, port.asked.get(0).pages().size());
@@ -142,7 +142,7 @@ class SsnNamedKindQuoteTest {
         DetectedEntity unsure = held(PAGE, REF, "CHARACTERS_UNSURE");
         Stub port = new Stub(t -> says("OTHER", "Statement reference 123-45-6789"));
         List<DetectedEntity> in = List.of(covered, unsure);
-        assertSame(in, SensitiveDataDetectionService.namedKindReleased(port, in, Map.of(1, page(PAGE)), null, "doc"));
+        assertSame(in, SensitiveDataDetectionService.namedKindOutcome(port, in, Map.of(1, page(PAGE)), null, "doc").kept());
         assertTrue(port.asked.isEmpty());
     }
 
@@ -152,10 +152,10 @@ class SsnNamedKindQuoteTest {
         SensitiveContentAnalysisPort failing = request -> {
             throw new IllegalStateException("AI down");
         };
-        assertSame(in, SensitiveDataDetectionService.namedKindReleased(failing, in, Map.of(1, page(PAGE)), null, "doc"));
-        assertSame(in, SensitiveDataDetectionService.namedKindReleased(new Stub(t -> null), in, Map.of(1, page(PAGE)),
-                null, "doc"));
-        assertSame(in, SensitiveDataDetectionService.namedKindReleased(new Stub(t -> says("SSN", "Statement reference 123-45-6789")),
-                in, Map.of(1, page(PAGE)), null, "doc"));
+        assertSame(in, SensitiveDataDetectionService.namedKindOutcome(failing, in, Map.of(1, page(PAGE)), null, "doc").kept());
+        assertSame(in, SensitiveDataDetectionService.namedKindOutcome(new Stub(t -> null), in, Map.of(1, page(PAGE)),
+                null, "doc").kept());
+        assertSame(in, SensitiveDataDetectionService.namedKindOutcome(new Stub(t -> says("SSN", "Statement reference 123-45-6789")),
+                in, Map.of(1, page(PAGE)), null, "doc").kept());
     }
 }
