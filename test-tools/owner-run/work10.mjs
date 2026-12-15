@@ -131,6 +131,24 @@ function coveredShare(findings, { file, page, box }, share) {
       * Math.max(0, Math.min(f.box[1] + f.box[3], box[1] + box[3]) - Math.max(f.box[1], box[1])) >= share * area);
 }
 
+/**
+ * Owner 14 Dec 19:39: a page the truth marks call "not readable" (the owner's eye, or the blind marks) is truly unreadable:
+ * its Review items are true review. A contract counts as true review when every one of its non-ID Review items lies on such a
+ * page; the rest stay in "review left" (goal 0). Sets w.review[i].trueReview, w.trueReviewContracts and w.reviewLeftContracts.
+ */
+export function markTrueReview(w, marks) {
+  const unreadable = new Set((marks?.pages ?? []).filter((p) => p.mark === 'not readable').map((p) => p.id));
+  const byContract = new Map();
+  for (const x of w.review) {
+    x.trueReview = x.file !== '-' && unreadable.has(`${x.file}#p${x.page}`);
+    if (!byContract.has(x.contract)) byContract.set(x.contract, []);
+    byContract.get(x.contract).push(x.trueReview);
+  }
+  w.trueReviewContracts = [...byContract.values()].filter((t) => t.every(Boolean)).length;
+  w.reviewLeftContracts = [...byContract.values()].filter((t) => !t.every(Boolean)).length;
+  return w;
+}
+
 /** The four numbers as the result block's lines. */
 export function workTenBlock(w, markdown = false) {
   const rows = [
@@ -138,6 +156,9 @@ export function workTenBlock(w, markdown = false) {
     ...(w.doubtfulVisible != null ? [['Non-ID doubtful values left visible (apart, never inside 0)', w.doubtfulVisible]] : []),
     ['Non-ID wrong covers as proposed', w.nonIdWrong],
     ['Contracts in system review for a non-ID reason', w.nonIdReviewContracts],
+    ...(w.trueReviewContracts != null ? [
+      ['  of which true review (every item on a not-readable page)', w.trueReviewContracts],
+      ['  review left (goal 0)', w.reviewLeftContracts]] : []),
     ['ID pages to review (not counted)', w.idPagesToReview],
     ['Stopped (IT)', w.stops.length],
     ['Contracts not delivered as proposed (not scored)', w.notDelivered.length],

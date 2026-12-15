@@ -10,7 +10,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { coversOf, doubtfulLeftVisible, idFilesOf, stepsAt, workTen, workTenBlock } from './work10.mjs';
+import { coversOf, doubtfulLeftVisible, idFilesOf, markTrueReview, stepsAt, workTen, workTenBlock } from './work10.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
@@ -31,6 +31,8 @@ const marks = read(resolve(here, '..', '..', '..', 'queue', 'docs', 'readability
   ?? read('C:\\dev\\lexavault\\queue\\docs\\readability-truth-marks.json');
 const dv = marks ? doubtfulLeftVisible(proposed, expected, marks, idFilesOf(expected)) : null;
 if (dv) w.doubtfulVisible = dv.visible.filter((x) => !x.id).length;
+// Owner 14 Dec 19:39: Review items on a page the truth marks call not readable are true review.
+if (marks) markTrueReview(w, marks);
 
 // The page's trace, when the run was traced: <traceDir>\installed_*\<file>\page-<n>\trace.md.
 const traceDir = proposed.traceDir ?? before.traceDir ?? null;
@@ -70,8 +72,8 @@ const lines = [
   row(['File', 'Page', 'What', 'Finding there (scorer)', 'Cover step (trace)', 'Trace']), row(['---', '---', '---', '---', '---', '---']),
   ...w.wrong.map((x) => row([x.file, x.page, x.kind, findingOf(x), coverSteps(x), traceOf(x.file, x.page)])), '',
   `## Non-ID Review items, before review (${w.review.length} items in ${w.nonIdReviewContracts} contracts)`, '',
-  row(['Contract', 'File', 'Page', 'Kind', 'Reason (detector · code)', 'Trace']), row(['---', '---', '---', '---', '---', '---']),
-  ...w.review.map((x) => row([x.contract, x.file, x.page, x.kind, x.reason, x.file === '-' ? '-' : traceOf(x.file, x.page)])), '',
+  row(['Contract', 'File', 'Page', 'Kind', 'Reason (detector · code)', 'True review (page not readable)', 'Trace']), row(['---', '---', '---', '---', '---', '---', '---']),
+  ...w.review.map((x) => row([x.contract, x.file, x.page, x.kind, x.reason, x.trueReview ? 'yes' : x.trueReview === false ? 'no' : '-', x.file === '-' ? '-' : traceOf(x.file, x.page)])), '',
   `Stopped (IT): ${w.stops.length ? w.stops.join(', ') : 'none'}.`, '',
   `Not delivered as proposed (contract numbers; their values and must-nots are not scored, so the numbers above can be low): ${w.notDelivered.length ? w.notDelivered.join(', ') : 'none'}.`, '',
   `## Non-ID items not scored (${w.notScored.length})`, '',

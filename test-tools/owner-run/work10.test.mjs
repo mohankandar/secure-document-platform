@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { coversOf, idFilesOf, isIdType, stepsAt, workTen, workTenBlock, doubtfulLeftVisible } from './work10.mjs';
+import { coversOf, idFilesOf, isIdType, stepsAt, workTen, workTenBlock, doubtfulLeftVisible, markTrueReview } from './work10.mjs';
 
 test('ID card pages are licences, passport data pages and national ID cards; a form with ID pictures is not one', () => {
   assert.ok(isIdType('US driver license copy, AK (image)'));
@@ -125,4 +125,21 @@ test('doubtful values left visible: doubtful, scored covered, no cover over the 
   r = doubtfulLeftVisible(scored(['covered', 'covered'], []), key, marks, new Set());
   assert.deepEqual(r.visible, []);
   assert.deepEqual(r.notMatched, ['111111111111-04-wy.pdf#1']);
+});
+
+test('true review: a contract whose every Review item is on a not-readable page (owner 14 Dec 19:39)', () => {
+  const marks = { pages: [{ id: 'a.pdf#p2', mark: 'not readable' }, { id: 'b.pdf#p1', mark: 'readable except named areas' }] };
+  const w = { review: [
+    { contract: 'c1', file: 'a.pdf', page: 2, kind: 'UNREAD_PAGE' },
+    { contract: 'c2', file: 'a.pdf', page: 2, kind: 'UNREAD_PAGE' },
+    { contract: 'c2', file: 'b.pdf', page: 1, kind: 'SSN' },
+    { contract: 'c3', file: '-', page: '-', kind: 'field check' },
+  ] };
+  markTrueReview(w, marks);
+  assert.deepEqual(w.review.map((x) => x.trueReview), [true, true, false, false]);
+  assert.equal(w.trueReviewContracts, 1);
+  assert.equal(w.reviewLeftContracts, 2);
+  const block = workTenBlock({ ...w, nonIdLeaks: 0, nonIdWrong: 0, nonIdReviewContracts: 3, idPagesToReview: 0, stops: [], notDelivered: [], notScored: [] });
+  assert.ok(block.some((l) => /of which true review/.test(l) && /\b1$/.test(l)));
+  assert.ok(block.some((l) => /review left \(goal 0\)/.test(l) && /\b2$/.test(l)));
 });
