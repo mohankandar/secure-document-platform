@@ -73,7 +73,6 @@ class TaskC3DetectionSettingsTest {
         String line = new OperationsLogLines(new MockEnvironment(), mock(PipelineJobRepository.class)).startupSettingsLine();
         assertTrue(line.contains(" sameValue=off"), line);
         assertTrue(line.contains(" nearCardCopy=off"), line);
-        assertTrue(line.contains(" labelledCardFailsLuhn=off"), line);
         assertTrue(line.contains(" partialDateOfBirth=off"), line);
         assertTrue(line.contains(" unreadableDateOfBirth=off"), line);
         assertTrue(line.contains(" coverMarginTrim=off"), line);

@@ -615,10 +615,10 @@ final class OwnLabelRuleReader {
                     shape = OwnLabelRule.shapeOf(EntityType.CREDIT_CARD_NUMBER, clean, p.today());
                 }
             }
-            // Task 0382 (switch): under a card label on the page, a run whose check digit fails is still read (a card
-            // with a misread digit, an unknown prefix); its own label decides it (OwnLabelRule.cardUnderItsLabel).
+            // Under a card label on the page, a run that fails the card check is still read (a misread digit, an
+            // unknown issuer): its own label decides it (OwnLabelRule.cardUnderItsLabel).
             if (shape == ValueShape.NONE && !OwnLabelRule.issuerPrefix(digits)
-                    && !(OwnLabelRule.labelledCardFailsLuhn() && p.mayBeLabelled(EntityType.CREDIT_CARD_NUMBER))) {
+                    && !p.mayBeLabelled(EntityType.CREDIT_CARD_NUMBER)) {
                 continue; // no card at all
             }
             decide(p, EntityType.CREDIT_CARD_NUMBER, start, end, shape, misread(raw), DETECTOR_NAME);
@@ -981,7 +981,7 @@ final class OwnLabelRuleReader {
         // Task 0229 (a): a value its own label's misreading stands over ("Dare of Hirth") goes to a person, not dropped.
         Outcome outcome = OwnLabelRule.nearMiss(kind, p.words(), ValuePlace.ofText(start, end), evidence,
                 OwnLabelRule.decide(kind, evidence));
-        // Task 0382 (switch): a card under its own label whose check digit fails is covered as read.
+        // A card under its own label that fails the check is covered as read only when the run shows damage.
         outcome = OwnLabelRule.cardUnderItsLabel(kind, p.text().substring(start, Math.min(end, p.text().length())),
                 p.words(), outcome);
         // Task 0378 (switch): a partial date of birth under its own label is covered as read.

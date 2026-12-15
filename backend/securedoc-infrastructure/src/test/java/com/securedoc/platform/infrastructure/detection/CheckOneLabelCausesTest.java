@@ -32,7 +32,6 @@ class CheckOneLabelCausesTest {
 
     @AfterEach
     void reset() {
-        OwnLabelRule.labelledCardFailsLuhn(false);
         rules.cardStopsAtDate(false);
         rules.cardBorderBar(false);
         rules.licenceAnyFormat(false);
@@ -44,7 +43,6 @@ class CheckOneLabelCausesTest {
 
     @Test
     void underTask0382TheCardTookTheExpirysMonthAndNowStopsAtTheSlash() {
-        OwnLabelRule.labelledCardFailsLuhn(true);
         String text = "Credit card number 4111 1111 1111 1111 12/27";
         // Switch off: the run glued to the month is cut back to the card before the next column (built in).
         assertEquals("CREDIT_CARD_NUMBER=4111 1111 1111 1111@0.95", found(text, "CREDIT_CARD_NUMBER"),
@@ -101,7 +99,6 @@ class CheckOneLabelCausesTest {
 
     @Test
     void aLoneBarBeforeAContractNumberIsABorderNotACardDigit() {
-        OwnLabelRule.labelledCardFailsLuhn(true);
         // As on B's page: the title over the number, "Account / Contract" far left of the rule line (0387 then lets the
         // line above label the value), and the rule line read as a lone "|" right before the number.
         String text = " ".repeat(11) + "Credit Card Payment Authorization\nAccount / Contract    | 123-456789-012";
@@ -316,8 +313,11 @@ class CheckOneLabelCausesTest {
         rules.cardStrayDot(true);
         assertEquals("", found("Card number 4111 1111 1111.1112", "CREDIT_CARD_NUMBER"), "the card check fails");
         assertEquals("", found("Card number 8800 1234 5678.9010", "CREDIT_CARD_NUMBER"), "no issuer's prefix");
-        assertEquals("", found("Card number 4111 1111 1111 111.1", "CREDIT_CARD_NUMBER"), "a dot after 3 digits");
-        assertEquals("", found("Card number 4111 1111 1111 11.11", "CREDIT_CARD_NUMBER"), "an amount's cents");
+        // Not joined; under its card label the run before the dot fails the card check and goes to a person.
+        assertEquals("CREDIT_CARD_NUMBER=4111 1111 1111 111@0.7",
+                found("Card number 4111 1111 1111 111.1", "CREDIT_CARD_NUMBER"), "a dot after 3 digits");
+        assertEquals("CREDIT_CARD_NUMBER=4111 1111 1111 11@0.7",
+                found("Card number 4111 1111 1111 11.11", "CREDIT_CARD_NUMBER"), "an amount's cents");
     }
 
     @Test
