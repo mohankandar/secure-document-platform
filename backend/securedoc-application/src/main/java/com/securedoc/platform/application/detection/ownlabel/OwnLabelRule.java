@@ -1408,7 +1408,8 @@ public final class OwnLabelRule {
                     // Only the line right above (C's second look; design chat 21:12): a column header further up
                     // does not beat the row's own label on its left.
                     List<Match> up = above(kind, page, value).labels.stream()
-                            .filter(m -> m.place() == LabelPlace.LINE_ABOVE && m.kinds().contains(kind)).toList();
+                            .filter(m -> m.place() == LabelPlace.LINE_ABOVE && m.kinds().contains(kind))
+                            .filter(m -> !aboveCaptionOnly || standsAlone(page, m.words())).toList();
                     if (!up.isEmpty()) return new Found(up, false);
                 }
                 return new Found(List.of(new Match(left.subList(startIndex, i + 1), place, phrase.kinds())), false);
@@ -1899,7 +1900,7 @@ public final class OwnLabelRule {
                 i += n;
                 continue;
             }
-            if (endsItsCell(page, row, i + n)) {
+            if (endsItsCell(page, row, i + n, true)) {
                 hits.add(new Hit(new Match(words, at, match.kinds()), words.get(0).left(), words.get(n - 1).right()));
             }
             i += n;
@@ -1910,15 +1911,16 @@ public final class OwnLabelRule {
     /**
      * True when the words of {@code row} from {@code from} up to the next cell gap are filler, words in brackets or the
      * start of another label: a caption ends with its label ("Date of Birth (mm/dd/yyyy)"); "EIN applied for" is no
-     * caption.
+     * caption. With {@code labelMayFollow} false the caption must stand alone in its cell: another label's word after it
+     * ("Credit Card Payment Authorization", where "payment" labels a date) makes it a title.
      */
-    private static boolean endsItsCell(PageWords page, List<PageWord> row, int from) {
+    private static boolean endsItsCell(PageWords page, List<PageWord> row, int from, boolean labelMayFollow) {
         for (int j = from; j < row.size(); j++) {
             if (cellGap(page, row.get(j - 1), row.get(j))) return true;
             PageWord w = row.get(j);
             if (w.text().equals("|")) return true;
             if (KindLabels.filler(w)) continue;
-            return startsALabel(row, j);
+            return labelMayFollow && startsALabel(row, j);
         }
         return true;
     }
@@ -2072,6 +2074,28 @@ public final class OwnLabelRule {
     /** Cause 2: switches it (the detection service's wiring at start; tests set and reset it). */
     public static void finalCoverSpends(boolean on) {
         finalCoverSpends = on;
+    }
+
+    /**
+     * {@code securedoc.detection.above-caption-only.enabled} (default off): in {@link #sameRowBefore}, a label of another
+     * kind far left of the value gives way to an own-kind label above only when that label stands alone in its cell,
+     * nothing but filler after it ("Security code" over a CVV). A title that runs on ("Credit Card Payment
+     * Authorization", centred over a two-column form) names the page, not the value: its "Credit Card" took a contract
+     * number from its own "Account / Contract" caption.
+     */
+    private static volatile boolean aboveCaptionOnly;
+
+    /** Switches it (the detection service's wiring at start; tests set and reset it). */
+    public static void aboveCaptionOnly(boolean on) {
+        aboveCaptionOnly = on;
+    }
+
+    /** The label stands alone in its cell on its row ({@link #endsItsCell}, no other label after it). */
+    private static boolean standsAlone(PageWords page, List<PageWord> label) {
+        PageWord last = label.get(label.size() - 1);
+        List<PageWord> row = page.words().stream().filter(w -> PageRows.sameRow(w, last))
+                .sorted(Comparator.comparingDouble(PageWord::left)).toList();
+        return endsItsCell(page, row, row.indexOf(last) + 1, false);
     }
 
     /** Cause 2: a cover on the finished page: its page, kind and box (page fractions, as the words'). */
