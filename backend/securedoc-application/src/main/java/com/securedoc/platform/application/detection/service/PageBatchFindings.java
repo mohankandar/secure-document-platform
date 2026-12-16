@@ -204,9 +204,9 @@ final class PageBatchFindings {
     }
 
     /**
-     * The document's findings. Two findings of one kind whose places overlap are one: its place is the union of both
-     * (so the box never covers less than either) and the higher confidence is kept, with its detector. The second
-     * batch is not independent evidence, so agreement gives no confidence boost. Findings without a place cannot be
+     * The document's findings. Two findings of one kind whose places overlap are one ({@link #union}): its place is the
+     * union of both, so the box never covers less than either, and the stricter outcome wins. The second batch is not
+     * independent evidence, so agreement gives no confidence boost. Findings without a place cannot be
      * compared by place: of a page that several batches searched, the batch with the most of a kind and detector
      * counts (one batch's findings are never all dropped, and one finding is not counted twice).
      */
@@ -254,16 +254,29 @@ final class PageBatchFindings {
         located.add(candidate);
     }
 
+    /**
+     * Two candidates at one place become one. The stricter wins, never the higher score: a placement with a reason for a
+     * person over one without (with both or neither, the first). The merged item goes to a person when either did, and
+     * then keeps a box when either has one, so the cover after review has its place. An item covered without a person
+     * needs both boxes, so it never covers only part of the value. The score is kept as the higher number, for the log.
+     */
     private static Candidate union(Candidate a, Candidate b) {
-        Candidate surer = b.confidence() > a.confidence() ? b : a;
+        Candidate stricter = hasReason(b) && !hasReason(a) ? b : a;
+        Candidate other = stricter == a ? b : a;
+        BoundingBox boxA = a.location().boundingBox();
+        BoundingBox boxB = b.location().boundingBox();
+        BoundingBox box = union(boxA, boxB);
+        if (box == null && hasReason(stricter)) box = boxA != null ? boxA : boxB;
         FindingLocation place = new FindingLocation(a.location().pageNumber(),
                 Math.min(a.location().startOffset(), b.location().startOffset()),
-                Math.max(a.location().endOffset(), b.location().endOffset()),
-                union(a.location().boundingBox(), b.location().boundingBox()));
-        return new Candidate(a.type(), place, surer.confidence(), surer.source(), a.origin().with(b.origin()),
-                surer.placement() != null ? surer.placement() : a.placement() != null ? a.placement() : b.placement(),
-                fingerprint(a, b), a.kindKey(), surer.evidence() != null ? surer.evidence() : a.evidence() != null
-                        ? a.evidence() : b.evidence());
+                Math.max(a.location().endOffset(), b.location().endOffset()), box);
+        return new Candidate(a.type(), place, Math.max(a.confidence(), b.confidence()), stricter.source(),
+                a.origin().with(b.origin()), stricter.placement() != null ? stricter.placement() : other.placement(),
+                fingerprint(a, b), a.kindKey(), stricter.evidence() != null ? stricter.evidence() : other.evidence());
+    }
+
+    private static boolean hasReason(Candidate c) {
+        return c.placement() != null && c.placement().reason() != null;
     }
 
     /**

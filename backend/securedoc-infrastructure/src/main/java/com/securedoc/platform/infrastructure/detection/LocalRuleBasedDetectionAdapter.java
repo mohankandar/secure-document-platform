@@ -1,5 +1,6 @@
 package com.securedoc.platform.infrastructure.detection;
 
+import com.securedoc.platform.application.detection.decide.shapes.CardCheck;
 import com.securedoc.platform.application.port.out.SensitiveDataDetectionPort;
 import com.securedoc.platform.application.port.out.SensitiveDataValidationPort;
 import com.securedoc.platform.application.port.out.SensitiveDataValidationPort.Candidate;
@@ -318,7 +319,7 @@ public class LocalRuleBasedDetectionAdapter implements SensitiveDataDetectionPor
         if (digits.length() < 13 || digits.length() > 19) {
             return ValidationEvidence.contradicts(DETECTOR_NAME, DETECTOR_VERSION);
         }
-        return isLuhnValid(digits)
+        return CardCheck.passes(digits)
                 ? ValidationEvidence.supports(DETECTOR_NAME, DETECTOR_VERSION)
                 : ValidationEvidence.contradicts(DETECTOR_NAME, DETECTOR_VERSION);
     }
@@ -522,23 +523,6 @@ public class LocalRuleBasedDetectionAdapter implements SensitiveDataDetectionPor
         int best = -1;
         while (label.find()) best = start - label.end();
         return best;
-    }
-
-    private boolean isLuhnValid(String digits) {
-        int sum = 0;
-        boolean alternate = false;
-        for (int i = digits.length() - 1; i >= 0; i--) {
-            int n = digits.charAt(i) - '0';
-            if (alternate) {
-                n *= 2;
-                if (n > 9) {
-                    n -= 9;
-                }
-            }
-            sum += n;
-            alternate = !alternate;
-        }
-        return sum % 10 == 0;
     }
 
     /** Only the match offsets are kept; the matched text itself is never carried out (task 0015). */
