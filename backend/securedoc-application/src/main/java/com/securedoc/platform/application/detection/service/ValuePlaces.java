@@ -1,5 +1,7 @@
 package com.securedoc.platform.application.detection.service;
 
+import com.securedoc.platform.domain.text.LookAlikes;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -65,9 +67,7 @@ final class ValuePlaces {
     /** 0 for a separator; a confusion as the digit it stands for; anything else unchanged, in capitals. */
     private static char normal(char c) {
         if (Character.isWhitespace(c) || c == '-' || c == '–' || c == '—' || c == '.' || c == '/') return 0;
-        if (c == 'O' || c == 'o') return '0';
-        if (c == 'l' || c == 'I' || c == '|') return '1';
-        return Character.toUpperCase(c);
+        return Character.toUpperCase(LookAlikes.narrow(c));
     }
 
     /** Not part of a longer word or number on either side. */

@@ -1,6 +1,7 @@
 package com.securedoc.platform.application.detection.service;
 
 import com.securedoc.platform.application.detection.decide.shapes.CardCheck;
+import com.securedoc.platform.domain.text.LookAlikes;
 import com.securedoc.platform.application.debug.DebugTrace;
 import com.securedoc.platform.application.pipeline.PageBatchFiles;
 import com.securedoc.platform.application.detection.ownlabel.Outcome;
@@ -1179,8 +1180,7 @@ public final class VisionFindings {
     }
 
     private static String characters(String s) {
-        return s.toUpperCase(java.util.Locale.ROOT).replace('O', '0').replace('I', '1').replace('L', '1')
-                .replaceAll("[^0-9A-Z*]", "");
+        return LookAlikes.upperCased(s).replaceAll("[^0-9A-Z*]", "");
     }
 
     /**
@@ -1574,8 +1574,7 @@ public final class VisionFindings {
     }
 
     private static String runCharacters(String text) {
-        return text.toUpperCase(java.util.Locale.ROOT).replace('O', '0').replace('I', '1').replace('L', '1')
-                .replaceAll("[^A-Z0-9]", "");
+        return LookAlikes.upperCased(text).replaceAll("[^A-Z0-9]", "");
     }
 
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(VisionFindings.class);

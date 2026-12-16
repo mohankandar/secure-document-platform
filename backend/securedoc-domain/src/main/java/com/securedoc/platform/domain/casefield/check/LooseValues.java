@@ -1,9 +1,10 @@
 package com.securedoc.platform.domain.casefield.check;
 
+import com.securedoc.platform.domain.text.LookAlikes;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Set;
 
 /**
@@ -16,10 +17,6 @@ import java.util.Set;
 public final class LooseValues {
 
     /** OCR look-alikes, as the case-field check reads them. */
-    private static final Map<Character, Character> CONFUSABLE = Map.ofEntries(
-            Map.entry('O', '0'), Map.entry('D', '0'), Map.entry('Q', '0'),
-            Map.entry('I', '1'), Map.entry('L', '1'), Map.entry('|', '1'),
-            Map.entry('S', '5'), Map.entry('B', '8'), Map.entry('Z', '2'), Map.entry('G', '6'));
     /** Task 0147: one character off is allowed from this length on; a shorter value is matched exactly only. */
     public static final int LOOSE_FROM = 6;
     private static final String JOINERS = " \t\r\n-./";
@@ -146,7 +143,7 @@ public final class LooseValues {
     }
 
     private static char fold(char c) {
-        return CONFUSABLE.getOrDefault(c, c);
+        return LookAlikes.loose(c);
     }
 
     /** The text's letters and digits, upper case, each with its place, and whether a gap comes before it. */
