@@ -1,5 +1,6 @@
 package com.securedoc.platform.infrastructure.detection;
 
+import com.securedoc.platform.domain.text.LookAlikes;
 import com.securedoc.platform.application.detection.service.MicrLine;
 import com.securedoc.platform.application.detection.service.ValueShapes;
 import com.securedoc.platform.application.port.out.SensitiveDataDetectionPort.DetectedEntity;
@@ -492,21 +493,13 @@ final class OptInPatternDetector {
     private record MappedDigits(String digits, int substitutions) {
     }
 
-    /** Common OCR misreads in a digit field: O/o for 0, I/l for 1, S for 5, b for 6, B for 8. Null if another letter. */
+    /** A MICR group's look-alikes read as digits ({@link LookAlikes#micr}); null if another letter. */
     private static MappedDigits mapMisreads(String token) {
         StringBuilder out = new StringBuilder(token.length());
         int substitutions = 0;
         for (int i = 0; i < token.length(); i++) {
             char c = token.charAt(i);
-            char d;
-            switch (c) {
-                case 'O', 'o' -> d = '0';
-                case 'I', 'l' -> d = '1';
-                case 'S' -> d = '5';
-                case 'b' -> d = '6';
-                case 'B' -> d = '8';
-                default -> d = c;
-            }
+            char d = LookAlikes.micr(c);
             if (d != c) substitutions++;
             else if (!Character.isDigit(c)) return null;
             out.append(d);

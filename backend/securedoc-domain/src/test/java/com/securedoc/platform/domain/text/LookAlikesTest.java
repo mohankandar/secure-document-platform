@@ -27,6 +27,11 @@ class LookAlikesTest {
     }
 
     @Test
+    void aMicrLineReadsBAsSixAndKeepsTheSymbolsBar() {
+        assertEquals("0011|586ZzDQGgLi", each(LETTERS, c -> LookAlikes.micr((char) c)));
+    }
+
+    @Test
     void comparingWithoutCaseReadsEitherCaseOfOIAndLAsDigits() {
         assertEquals("0011|SBBZZDQGG11", LookAlikes.upperCased(LETTERS));
         assertEquals("STRASSE", LookAlikes.upperCased("straße"), "upper-casing may lengthen a word");
@@ -42,6 +47,7 @@ class LookAlikesTest {
         String other = "0123456789-/. aAéß";
         assertEquals(other, each(other, c -> LookAlikes.narrow((char) c)));
         assertEquals(other, each(other, c -> LookAlikes.wide((char) c)));
+        assertEquals(other, each(other, c -> LookAlikes.micr((char) c)));
         assertEquals(other, each(other, c -> LookAlikes.loose((char) c)));
     }
 }

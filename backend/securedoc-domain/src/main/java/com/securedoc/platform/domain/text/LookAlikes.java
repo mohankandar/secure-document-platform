@@ -40,6 +40,18 @@ public final class LookAlikes {
     }
 
     /**
+     * A cheque's MICR line (E-13B): O, o as 0; I, l as 1; S as 5; b as 6; B as 8. Never "|", which is a transit or on-us
+     * symbol's bar there, not a 1.
+     */
+    public static char micr(char c) {
+        return switch (c) {
+            case '|' -> c;
+            case 'b' -> '6';
+            default -> wide(c);
+        };
+    }
+
+    /**
      * Two readings compared without case (the picture AI's text against the page's): upper-cased, then O as 0 and
      * I, L as 1, so a lower-case o or l reads as its digit too.
      */

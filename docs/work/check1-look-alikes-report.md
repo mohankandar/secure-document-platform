@@ -35,4 +35,11 @@
 - Test: `Task0379BarcodeMrzStopgapTest.theZonesOtherLookAlikesForZeroAndSixAlsoReadAsADate`. Command: the small Maven run with `-Dtest=Task0379BarcodeMrzStopgapTest,*SecondCheck*Test,*FinalPattern*Test`, 0 failures.
 - The replay does not run the final check. Instead, a trace census ran both tables over every recorded reading with a "<": 627 readings, 173 readable either way, 454 neither, 0 changed.
 
+## Step 2 (d): the cheque MICR line is its own role, `micr`
+- `OptInPatternDetector.mapMisreads` calls `LookAlikes.micr` (O o→0, I l→1, S→5, b→6, B→8). Its differences from `wide` belong to the MICR font: "b" is E-13B's 6, and "|" is one of `MICR_DELIMITERS` (a transit or on-us symbol's bar), never a 1. Same table as before, no outcome change.
+- Tests: `LookAlikesTest` (6), `OptInPatternDetectorTest`, `Task0178MicrLineTest`, 0 failures.
+
+## Left for the design chat
+- `OcrLabelBinding.folded` (upper-cased; O→0, I L→1, S→5, B→8, Z→2) decides whether a word in a vision item's box is part of the value. It is nearest to `loose`, which would add D, Q→0 and G→6, so more words would count as the value's. The rules replay does not run this path, and a measure needs the word boxes of vision items. It stays as it is until the design chat decides.
+
 No other product's name or behaviour in code.
