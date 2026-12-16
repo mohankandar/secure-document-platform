@@ -43,8 +43,7 @@ final class HiddenNativeText {
                 all.append(text, lineStart, lineEnd);
                 for (TextSpan span : nativePage.spans()) {
                     if (span.startOffset() >= lineStart && span.endOffset() <= lineEnd) {
-                        spans.add(new TextSpan(span.startOffset() + shift, span.endOffset() + shift, span.left(),
-                                span.top(), span.width(), span.height(), span.confidence()));
+                        spans.add(span.shifted(shift));
                     }
                 }
                 all.append('\n');
@@ -91,8 +90,7 @@ final class HiddenNativeText {
                     all.append(text, wordStart, wordEnd);
                     for (TextSpan span : nativePage.spans()) {
                         if (span.startOffset() >= wordStart && span.endOffset() <= wordEnd) {
-                            spans.add(new TextSpan(span.startOffset() + shift, span.endOffset() + shift, span.left(),
-                                    span.top(), span.width(), span.height(), span.confidence()));
+                            spans.add(span.shifted(shift));
                         }
                     }
                 }

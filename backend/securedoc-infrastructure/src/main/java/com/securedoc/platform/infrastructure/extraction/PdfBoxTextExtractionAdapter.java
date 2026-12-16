@@ -190,8 +190,7 @@ public class PdfBoxTextExtractionAdapter implements TextExtractionPort {
                 pageText = pageText + "\n" + turned.text();
                 spans = new ArrayList<>(spans);
                 for (TextSpan span : turned.spans()) {
-                    spans.add(new TextSpan(base + span.startOffset(), base + span.endOffset(), span.left(), span.top(),
-                            span.width(), span.height()));
+                    spans.add(span.shifted(base));
                 }
             }
         }
@@ -272,7 +271,30 @@ public class PdfBoxTextExtractionAdapter implements TextExtractionPort {
                     continue;
                 }
 
-                spans.add(new TextSpan(charStart, charEnd, left, top, width, height));
+                double[] glyph = glyphExtent(tp, y);
+                spans.add(new TextSpan(charStart, charEnd, left, top, width, height, 1.0, false,
+                        Double.isNaN(glyph[0]) ? Double.NaN : clamp(glyph[0] / pageHeight),
+                        Double.isNaN(glyph[1]) ? Double.NaN : clamp(glyph[1] / pageHeight)));
+            }
+        }
+
+        /**
+         * The character's full printed height, from the font's own box at its size: the height above ({@code
+         * getHeightDir}) is the PDF library's shorter estimate, and a cover that stops there leaves the characters'
+         * tops readable. NaN, NaN when the font gives no usable box, or a Type 3 font, whose box is in its own units.
+         */
+        private static double[] glyphExtent(TextPosition tp, float baseline) {
+            double[] unknown = {Double.NaN, Double.NaN};
+            org.apache.pdfbox.pdmodel.font.PDFont font = tp.getFont();
+            if (font == null || font instanceof org.apache.pdfbox.pdmodel.font.PDType3Font) return unknown;
+            try {
+                org.apache.fontbox.util.BoundingBox box = font.getBoundingBox();
+                float size = tp.getFontSizeInPt();
+                if (box == null || size <= 0 || box.getUpperRightY() <= 0 || box.getLowerLeftY() > 0) return unknown;
+                return new double[] {baseline - box.getUpperRightY() / 1000f * size,
+                        baseline - box.getLowerLeftY() / 1000f * size};
+            } catch (IOException | RuntimeException e) {
+                return unknown;
             }
         }
 
