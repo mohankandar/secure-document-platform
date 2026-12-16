@@ -110,7 +110,8 @@ class Task0398ZoneRepairDetectionTest {
         MrzZone.repair(true);
         List<String> ids = covered(text, "NATIONAL_ID_NUMBER");
         List<String> births = covered(text, "DATE_OF_BIRTH");
-        assertEquals(2, ids.stream().filter(number::equals).count(), ids.toString());
+        // In the zone the cover runs through the check digit, as read ("O", the repair reads it as 0); the copy is the number.
+        assertTrue(ids.contains(number + "O") && ids.contains(number), ids.toString());
         assertTrue(births.contains("510425"), births.toString());
         assertTrue(births.contains("25 04 1951"), births.toString());
         assertTrue(births.stream().noneMatch(v -> v.contains("2030") || v.equals("300513")), "the expiry stays: " + births);
