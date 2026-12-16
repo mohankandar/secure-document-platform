@@ -51,7 +51,7 @@ class TaskC3DetectionSettingsTest {
     void noSourceWritesItsOwnDefaultForTheseSettings() throws Exception {
         Map<String, String> settings = settings();
         // Every setting DetectionSettings names; a built-in rule has none.
-        assertEquals(40, settings.size(), settings.keySet().toString());
+        assertEquals(39, settings.size(), settings.keySet().toString());
         Path backend = Path.of("").toAbsolutePath().getParent();
         List<String> found = new ArrayList<>();
         try (Stream<Path> files = Files.walk(backend)) {
@@ -73,7 +73,6 @@ class TaskC3DetectionSettingsTest {
         String line = new OperationsLogLines(new MockEnvironment(), mock(PipelineJobRepository.class)).startupSettingsLine();
         assertTrue(line.contains(" sameValue=off"), line);
         assertTrue(line.contains(" nearCardCopy=off"), line);
-        assertTrue(line.contains(" labelledCardFailsLuhn=off"), line);
         assertTrue(line.contains(" partialDateOfBirth=off"), line);
         assertTrue(line.contains(" unreadableDateOfBirth=off"), line);
         assertTrue(line.contains(" coverMarginTrim=off"), line);

@@ -20,11 +20,6 @@ public final class DetectionSettings {
     public static final String NEAR_CARD_COPY_DEFAULT = "false";
     public static final String NEAR_CARD_COPY_VALUE = "${" + NEAR_CARD_COPY + ":" + NEAR_CARD_COPY_DEFAULT + "}";
 
-    /** Task 0382: a card under its own label whose check digit fails is covered (a misread digit), not held. */
-    public static final String LABELLED_CARD_FAILS_LUHN = "securedoc.detection.labelled-card-fails-luhn.enabled";
-    public static final String LABELLED_CARD_FAILS_LUHN_DEFAULT = "false";
-    public static final String LABELLED_CARD_FAILS_LUHN_VALUE =
-            "${" + LABELLED_CARD_FAILS_LUHN + ":" + LABELLED_CARD_FAILS_LUHN_DEFAULT + "}";
     /** Task 0377: a date of birth OCR could not read under its clear label, boxed at its words or ink, is covered. */
     public static final String UNREADABLE_DATE_OF_BIRTH = "securedoc.detection.unreadable-date-of-birth.enabled";
     public static final String UNREADABLE_DATE_OF_BIRTH_DEFAULT = "false";

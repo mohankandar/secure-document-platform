@@ -3448,7 +3448,8 @@ Every suspect id from the maps and every review id is either in an entry above o
 - Sources: A's PAN-0 audit (`queue/docs/0381-pan-audit.md`, row (c)), the design chat 13 Dec 20:04 and 21:20.
 - Cause: the card shape needs a passing check digit; under its own label a failing one is SHAPE_NOT_VALID (a person), and the rules' reader skipped a failing run with no known issuer.
 - Fix: behind `securedoc.detection.labelled-card-fails-luhn.enabled`, such a run of 13-19 digits under its own card label is covered as read (`OwnLabelRule.cardUnderItsLabel`), and the reader reads it when a card label is on the page.
-- Proof: report 0382 (`Task0382CardUnderItsLabelTest`, `Task0382LabelledCardFailsLuhnTest`).
+- Proof: report 0382 (tests since renamed `CardUnderItsLabelThatFailsItsCheckTest`, `LabelledCardThatFailsItsCheckTest`).
+- **Check 1 §8.5 (owner 15 Dec 11:30, the card rule): the switch is gone and the rule is built in, narrowed.** The reader always reads a failing run when a card label is on the page. Under its own card label, the run is covered as read only with damage (a character inside it that is no digit: `OwnLabelRule.damagedCardRun`). A clean all-digit run of 13-19 digits that fails the check (17 and 18 included) goes to a person. This is the opposite of the switch for both kinds of run.
 ### LV-329
 
 **A partial date of birth under its own label ("Date of birth: May 1985", "XX/XX/1985", a year) was not read, or went to a person (spec DOB-ADR-002)**

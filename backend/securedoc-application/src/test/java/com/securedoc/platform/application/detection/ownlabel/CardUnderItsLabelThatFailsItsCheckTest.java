@@ -4,7 +4,6 @@ import com.securedoc.platform.application.port.out.TextExtractionPort.Extraction
 import com.securedoc.platform.application.port.out.TextExtractionPort.PageText;
 import com.securedoc.platform.application.port.out.TextExtractionPort.TextSpan;
 import com.securedoc.platform.domain.finding.EntityType;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDate;
@@ -12,21 +11,18 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Task 0382 (spec PAN-ADR-002): the own-label rule's decision for a value the AI or vision proposed as a card. Under its
- * own card label, a run of card length whose check digit fails is covered with the switch on (before: a person,
- * SHAPE_NOT_VALID). Made-up values.
+ * The own-label rule's decision for a card under its own card label whose run fails the card check, read or proposed
+ * by the AI. Damage (a character inside the run that is no digit) is covered as read; a clean all-digit run goes to a
+ * person. Made-up values.
  */
-class Task0382CardUnderItsLabelTest {
+class CardUnderItsLabelThatFailsItsCheckTest {
 
     private static final LocalDate TODAY = LocalDate.of(2026, 12, 13);
-
-    @AfterEach
-    void reset() {
-        OwnLabelRule.labelledCardFailsLuhn(false);
-    }
 
     private static PageText row(String text) {
         List<TextSpan> spans = new ArrayList<>();
@@ -56,25 +52,33 @@ class Task0382CardUnderItsLabelTest {
     }
 
     @Test
-    void aProposedCardUnderItsLabelThatFailsTheCheckIsCovered() {
+    void aCleanRunThatFailsTheCheckGoesToAPerson() {
         for (boolean proposal : new boolean[] {false, true}) {
-            Outcome off = card("Credit card number 4111 1111 1111 1121", "4111 1111 1111 1121", proposal);
-            assertEquals(ReasonCode.SHAPE_NOT_VALID, off.reason(), "switch off: a person, " + off);
-            OwnLabelRule.labelledCardFailsLuhn(true);
-            Outcome on = card("Credit card number 4111 1111 1111 1121", "4111 1111 1111 1121", proposal);
-            assertTrue(on.covers(), "switch on: " + on);
-            assertEquals("Credit card number", on.labelWords());
-            OwnLabelRule.labelledCardFailsLuhn(false);
+            Outcome outcome = card("Credit card number 4111 1111 1111 1121", "4111 1111 1111 1121", proposal);
+            assertFalse(outcome.covers(), outcome.toString());
+            assertEquals(ReasonCode.SHAPE_NOT_VALID, outcome.reason(), outcome.toString());
         }
     }
 
     @Test
-    void tooFewDigitsOrALetterStaysWithAPerson() {
-        OwnLabelRule.labelledCardFailsLuhn(true);
-        assertEquals(ReasonCode.SHAPE_NOT_VALID,
-                card("Credit card number 4111 1111 112", "4111 1111 112", false).reason());
-        Outcome letter = card("Credit card number 4111 1111 1111 112O", "4111 1111 1111 112O", false);
-        assertTrue(!letter.covers(), letter.toString());
+    void aRunWithALetterReadForADigitIsDamageAndCoveredAsRead() {
+        Outcome outcome = card("Credit card number 4111 1111 1111 112O", "4111 1111 1111 112O", false);
+        assertTrue(outcome.covers(), outcome.toString());
+        assertEquals("Credit card number", outcome.labelWords());
+    }
+
+    @Test
+    void tooFewDigitsStaysWithAPerson() {
+        assertEquals(ReasonCode.SHAPE_NOT_VALID, card("Credit card number 4111 1111 112", "4111 1111 112", false).reason());
+    }
+
+    @Test
+    void damageMeansACharacterThatIsNoDigit() {
+        assertTrue(OwnLabelRule.damagedCardRun("4111 1111 1111 112O"));
+        assertTrue(OwnLabelRule.damagedCardRun("4lll 1111 1111 1112"));
+        assertFalse(OwnLabelRule.damagedCardRun("4111 1111 1111 1121"), "clean, 16 digits");
+        assertFalse(OwnLabelRule.damagedCardRun("4111 1111 1111 1111 12"), "clean, 18 digits: not damage");
+        assertFalse(OwnLabelRule.damagedCardRun("4111 1111 112O"), "12 characters: no card length");
     }
 
     @Test
@@ -82,8 +86,9 @@ class Task0382CardUnderItsLabelTest {
         PageText page = row("Account number 4111 1111 1111 1121");
         int start = page.text().indexOf("4111");
         ValuePlace place = ValuePlace.ofText(start, page.text().length());
-        Outcome off = OwnLabelRule.evaluate(EntityType.BANK_ACCOUNT_NUMBER, PageWords.fromPageText(page), place, TODAY);
-        OwnLabelRule.labelledCardFailsLuhn(true);
-        assertEquals(off, OwnLabelRule.evaluate(EntityType.BANK_ACCOUNT_NUMBER, PageWords.fromPageText(page), place, TODAY));
+        PageWords words = PageWords.fromPageText(page);
+        Outcome outcome = OwnLabelRule.evaluate(EntityType.BANK_ACCOUNT_NUMBER, words, place, TODAY);
+        assertSame(outcome, OwnLabelRule.cardUnderItsLabel(EntityType.BANK_ACCOUNT_NUMBER, "4111 1111 1111 112O", words,
+                outcome));
     }
 }

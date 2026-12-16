@@ -452,15 +452,6 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
     }
 
     /**
-     * Task 0382 ({@code securedoc.detection.labelled-card-fails-luhn.enabled}, default off): a card under its own label
-     * whose check digit fails is covered ({@code OwnLabelRule.cardUnderItsLabel}).
-     */
-    public SensitiveDataDetectionService withLabelledCardFailsLuhn(boolean on) {
-        com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.labelledCardFailsLuhn(on);
-        return this;
-    }
-
-    /**
      * Task 0378 ({@code securedoc.detection.partial-date-of-birth.enabled}, default off): a partial date under its own
      * date-of-birth label is covered ({@code OwnLabelRule.partialDateUnderItsLabel}).
      */

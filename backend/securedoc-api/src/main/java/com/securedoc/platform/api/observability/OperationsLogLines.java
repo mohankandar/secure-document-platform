@@ -104,8 +104,6 @@ public class OperationsLogLines {
                 + " sameValue=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.SAME_VALUE, com.securedoc.platform.application.settings.DetectionSettings.SAME_VALUE_DEFAULT))
                 // Task 0380: a near copy of a proven card on its page is covered with it (default off).
                 + " nearCardCopy=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.NEAR_CARD_COPY, com.securedoc.platform.application.settings.DetectionSettings.NEAR_CARD_COPY_DEFAULT))
-                // Task 0382: a card under its own label whose check digit fails is covered (default off).
-                + " labelledCardFailsLuhn=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.LABELLED_CARD_FAILS_LUHN, com.securedoc.platform.application.settings.DetectionSettings.LABELLED_CARD_FAILS_LUHN_DEFAULT))
                 // Task 0378: a partial date under its own date-of-birth label is covered (default off).
                 + " partialDateOfBirth=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.PARTIAL_DATE_OF_BIRTH, com.securedoc.platform.application.settings.DetectionSettings.PARTIAL_DATE_OF_BIRTH_DEFAULT))
                 // Task 0377: an unreadable date of birth under its clear label is covered at its box (default off).

@@ -402,8 +402,6 @@ public class AssistantConfig {
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.NEAR_CARD_COPY_VALUE) boolean nearCardCopies,
             @org.springframework.beans.factory.annotation.Value(
-                    com.securedoc.platform.application.settings.DetectionSettings.LABELLED_CARD_FAILS_LUHN_VALUE) boolean labelledCardFailsLuhn,
-            @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.PARTIAL_DATE_OF_BIRTH_VALUE) boolean partialDateOfBirth,
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.UNREADABLE_DATE_OF_BIRTH_VALUE) boolean unreadableDateOfBirth,
@@ -441,8 +439,6 @@ public class AssistantConfig {
                 .withSameValueCopies(sameValueCopies)
                 // Task 0380: a run of digits one digit from a proven card on its page is covered with it (default off).
                 .withNearCardCopies(nearCardCopies)
-                // Task 0382: a card under its own label whose check digit fails is covered (default off).
-                .withLabelledCardFailsLuhn(labelledCardFailsLuhn)
                 // Task 0378: a partial date under its own date-of-birth label is covered (default off).
                 .withPartialDateOfBirth(partialDateOfBirth)
                 // Task 0377: an unreadable date of birth under its clear label, boxed at its words or ink, is covered.

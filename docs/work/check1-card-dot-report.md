@@ -36,7 +36,8 @@ Orders: design chat 15 Dec 14:10 (the second leak: cause from the trace, then a 
 - `mvn -o -q -Pdev-build -pl securedoc-infrastructure -am test -Dtest=CheckOneLabelCausesTest,CardUnderColumnHeaderTest`: CheckOneLabelCausesTest 33, CardUnderColumnHeaderTest 5, 0 failures (red first: 33 run, 1 failure, the new test).
 - Full backend (`mvn -o -q -Pdev-build clean test`): domain 238, application 1534, scan bridge 149, infrastructure 654, API 1718, 0 failures.
 - Replay against 0c69f2b8 (`replay_compare.sh`, rules reader on every recorded reading): find step 5359 readings, outside 5397, 0 errors. **1 change in each: 611797183302-04's true card, no finding before, now covered.** H1 (true values freed) 0, H2 (new covers not true) 0.
-  - 617374118052-07 does not change in the replay: its find-step readings cut the last group short, and the whole card with its dot is only in the final check's rereads, which the replay does not run. B's card-authorization run on this branch is its proof.
+  - 617374118052-07 does not change in the replay: its find-step readings cut the last group short, and the whole card with its dot is only in the final check's rereads, which the replay does not run.
+- The replay and the measurement only show where the fix acts. The proof is the design chat's marks (by eye) on B's card-authorization run of this branch.
 
 ## Next
 

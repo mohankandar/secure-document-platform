@@ -574,35 +574,28 @@ public final class OwnLabelRule {
     }
 
     /**
-     * Task 0382 ({@code securedoc.detection.labelled-card-fails-luhn.enabled}, default off; spec PAN-ADR-002): under its
-     * own card label, a run of 13-19 digits (spaces and dashes only) whose check digit fails, a card with a misread
-     * digit, is covered at its place as read, not sent to a person for its shape. As for the SSN above, only on a page
-     * read with word places; a letter in it (a misread character) still goes to a person.
+     * Under its own card label, a run that fails the card check is covered as read only when it shows damage: a
+     * character inside it that is no digit (a letter OCR read for a digit, a stray mark between groups). A clean
+     * all-digit run of card length that fails the check stays with a person: it may be another number printed under
+     * the card's column (a rewards number), or a card with one wrong digit. Only on a page read with word places.
      */
     public static Outcome cardUnderItsLabel(EntityType kind, String text, PageWords page, Outcome outcome) {
-        if (!labelledCardFailsLuhn || kind != EntityType.CREDIT_CARD_NUMBER
-                || outcome.reason() != ReasonCode.SHAPE_NOT_VALID || !page.boxesKnown() || text == null) {
+        if (kind != EntityType.CREDIT_CARD_NUMBER || outcome.reason() != ReasonCode.SHAPE_NOT_VALID
+                || !page.boxesKnown() || text == null) {
             return outcome;
         }
-        return cardRun(clean(text)) ? Outcome.cover(outcome.labelWords()) : outcome;
+        return damagedCardRun(clean(text)) ? Outcome.cover(outcome.labelWords()) : outcome;
     }
 
-    /** Task 0382: 13-19 digits, written with digits, spaces and dashes only. */
-    static boolean cardRun(String t) {
-        int digits = t.replaceAll("\\D", "").length();
-        return digits >= 13 && digits <= 19 && t.matches("[0-9 -]+");
+    /** 13-19 digits or look-alike letters, spaces and dashes between, with at least one character that is no digit. */
+    static boolean damagedCardRun(String t) {
+        String run = t.replaceAll("[ -]", "");
+        long readable = run.chars().filter(c -> Character.isDigit(c) || CARD_LOOK_ALIKES.indexOf(c) >= 0).count();
+        return readable >= 13 && readable <= 19 && run.length() <= readable + 1 && !run.matches("\\d+");
     }
 
-    /** Task 0382: set at start, tests set and reset it. */
-    private static volatile boolean labelledCardFailsLuhn;
-
-    public static void labelledCardFailsLuhn(boolean on) {
-        labelledCardFailsLuhn = on;
-    }
-
-    public static boolean labelledCardFailsLuhn() {
-        return labelledCardFailsLuhn;
-    }
+    /** The letters OCR reads for a digit in a card's run (l I | for 1, O o for 0, S for 5, B for 8). */
+    private static final String CARD_LOOK_ALIKES = "lI|OoSB";
 
     /**
      * Task 0378 ({@code securedoc.detection.partial-date-of-birth.enabled}, default off; spec DOB-ADR-002): under its own
