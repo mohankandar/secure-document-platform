@@ -87,7 +87,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-060](#lv-060) | Rule reader: a damaged or Luhn-valid number bound to a business label ("Reference no.") becomes a card when card words are anywhere within 160 characters | medium | OPEN | 01 detection | 01 rules S2 | `LocalRuleBasedDetectionAdapter.java@1f51b926:846-854` |
 | [LV-061](#lv-061) | Rule reader sends every unlabelled 8-17 digit number, letter+digit token, old date or lone 3-4 digit number near a card to Review; the final check then blocks on them too | medium | OPEN | 01 detection | 01 rules S3 | `OptInPatternDetector.java:289-307` |
 | [LV-062](#lv-062) | Unlabelled SSN-shaped values are covered automatically at 0.90; a business label in the header row above does not count | medium | OPEN | 01 detection | 01 rules S4 | `LocalRuleBasedDetectionAdapter.java@1f51b926:615-633` |
-| [LV-063](#lv-063) | Value validation covers only SSN, card, DOB and score; the SSN validator ignores never-issued ranges and supports on any SSN word in the window | medium | OPEN | 01 detection | 01 rules S5, 01 AI reader S4 | `LocalRuleBasedDetectionAdapter.java:203-217` |
+| [LV-063](#lv-063) | Value validation covers only SSN, card, DOB and score; the SSN validator ignores never-issued ranges and supports on any SSN word in the window | medium | OPEN | 01 detection | 01 rules S5, 01 AI reader S4 | `LocalRuleBasedDetectionAdapter.java:195-209` |
 | [LV-064](#lv-064) | No reader compares values with the case's own fields, so a contract or member number shaped like an SSN or account is decided by label words only | medium | FIXED (0130) | 01 detection | 01 rules S6, 01 orchestration S7, 01 AI reader S9 | `CaseFieldRedactionRule.java:30-39` |
 | [LV-065](#lv-065) | Vision findings are never checked against the page: no value, no OCR-text-in-box check, no document-kind or format check, also on finished pages | medium | PARTLY FIXED (0131) | 01 detection | 01 rules S7, 01 OCR S1, 01 redaction S4 | `VisionPageResult.java:29` |
 | [LV-066](#lv-066) | Business-label distance is measured on both sides, so the next field's label can send a real SSN or card to Review | medium | OPEN | 01 detection | 01 AI reader S2 | `SensitiveCandidatePlausibilityPolicy.java:190-193` |
@@ -207,11 +207,11 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-180](#lv-180) | GPU sampler reads the first GPU only | low | OPEN | 15 leftovers | 15 #6 | `GpuSampler.java:36-41` |
 | [LV-181](#lv-181) | Three router packages in the lockfile have no integrity hash | low | OPEN | 15 leftovers | 15 #7 | `frontend/securedoc-ui/package-lock.json:870` |
 | [LV-182](#lv-182) | LV-PRC-001 comes only from text extraction; other staging callers surface a raw IOException for a damaged PDF | low | OPEN | 15 leftovers | 15 #9 | `PdfBoxTextExtractionAdapter.java:80` |
-| [LV-183](#lv-183) | Rule confidence constants are hard-coded to the 0.80 default threshold | low | OPEN | 01 detection | 01 rules S8 | `LocalRuleBasedDetectionAdapter.java:458-465` |
+| [LV-183](#lv-183) | Rule confidence constants are hard-coded to the 0.80 default threshold | low | OPEN | 01 detection | 01 rules S8 | `LocalRuleBasedDetectionAdapter.java:450-457` |
 | [LV-184](#lv-184) | "DLN" licence label is not recognised | low | OPEN | 01 detection | 01 rules S9 | `OptInPatternDetector.java:75-78` |
 | [LV-185](#lv-185) | Licence formats in code and catalog doc differ (KS) | low | OPEN | 01 detection | 01 rules S10 | `OptInPatternDetector.java@1f51b926:739` |
-| [LV-186](#lv-186) | DOB age limit is 125 years in the validator, 120 in the rules | low | OPEN | 01 detection | 01 rules S11 | `LocalRuleBasedDetectionAdapter.java:351` |
-| [LV-187](#lv-187) | Regex patterns compiled per call or per run | low | OPEN | 01 detection | 01 rules S12 | `LocalRuleBasedDetectionAdapter.java:369` |
+| [LV-186](#lv-186) | DOB age limit is 125 years in the validator, 120 in the rules | low | OPEN | 01 detection | 01 rules S11 | `LocalRuleBasedDetectionAdapter.java:343` |
+| [LV-187](#lv-187) | Regex patterns compiled per call or per run | low | OPEN | 01 detection | 01 rules S12 | `LocalRuleBasedDetectionAdapter.java:361` |
 | [LV-188](#lv-188) | A Luhn failure is never a reject for an AI card, even in business context with no card words | low | FIXED (0130) | 01 detection | 01 AI reader S3 | `SensitiveCandidatePlausibilityPolicy.java:265-275` |
 | [LV-189](#lv-189) | No direct test of `FindingEvidenceConfidencePolicy` | low | OPEN | 01 detection | 01 AI reader S10 | `FindingEvidenceConfidencePolicy.java:1` |
 | [LV-190](#lv-190) | Box-only OCR signals on pages two batches share are kept twice | low | OPEN | 01 detection | 01 orchestration S4 | `PageBatchFindings.java:55-59` |
@@ -901,9 +901,9 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: medium. Status: OPEN. Area: 01 detection.
 - Sources: 01 rules S5, 01 AI reader S4.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:170-184`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:265-283`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveCandidatePlausibilityPolicy.java:107-123`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:162-176`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:257-275`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveCandidatePlausibilityPolicy.java:107-123`.
 - AI-found routing, account, ITIN, EIN, licence and passport numbers get NOT_APPLICABLE although the format checks exist in `OptInPatternDetector`; any number the model calls a bank account passes with its own confidence (D10). Against owner point 1.
-- **0130:** routing (ABA check digit; failing contradicts unless a routing label owns it) and licence (US state formats, else no opinion) added (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:177-215`); a never-issued SSN with no SSN word in the window contradicts (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:238-245`, `:248-254`); with an SSN word it is still supported (synthetic test SSNs; owner 30 Nov: keep, fail closed; this replaces the 29 Nov 23:58 note in QUEUE.md). Without an SSN label a never-issued value under a business label is dropped; an issued-range one goes to a person (owner 30 Nov, option B). Area 9xx is not on the never-issued list (owner 30 Nov: an ITIN is treated as an SSN; follow-up branch `feature/0130-owner-answers`). Account, passport, ITIN, EIN: still no opinion; "supports on any SSN word in the window" unchanged.
+- **0130:** routing (ABA check digit; failing contradicts unless a routing label owns it) and licence (US state formats, else no opinion) added (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:169-207`); a never-issued SSN with no SSN word in the window contradicts (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:230-237`, `:248-254`); with an SSN word it is still supported (synthetic test SSNs; owner 30 Nov: keep, fail closed; this replaces the 29 Nov 23:58 note in QUEUE.md). Without an SSN label a never-issued value under a business label is dropped; an issued-range one goes to a person (owner 30 Nov, option B). Area 9xx is not on the never-issued list (owner 30 Nov: an ITIN is treated as an SSN; follow-up branch `feature/0130-owner-answers`). Account, passport, ITIN, EIN: still no opinion; "supports on any SSN word in the window" unchanged.
 
 ### LV-064
 
@@ -2001,7 +2001,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: low. Status: OPEN. Area: 01 detection.
 - Sources: 01 rules S11.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:326`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:501`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:318`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:493`.
 
 ### LV-187
 
@@ -2009,7 +2009,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: low. Status: OPEN. Area: 01 detection.
 - Sources: 01 rules S12.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:344`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java@1f51b926:790`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/OptInPatternDetector.java:226-227`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:336`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java@1f51b926:790`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/OptInPatternDetector.java:226-227`.
 - Performance only.
 
 ### LV-188

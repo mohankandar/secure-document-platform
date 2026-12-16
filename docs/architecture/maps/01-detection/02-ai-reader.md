@@ -50,7 +50,7 @@ Paths are relative to `/tmp/sdp`. `B/` = `backend/`. `AI/` = `backend/securedoc-
 - **Second check answers carry confidence 0.0** — `:119-133`; kinds `SECOND_CHECK_KINDS` :116-117. Task 0083. IN USE (SecondCheck).
 - **Known-names: unanswered = person, confidence 0.7** — `:171-190`. Task 0065. IN USE when document context on.
 
-**Validation (rule reader's opinion on an AI candidate)** — `B/securedoc-infrastructure/.../detection/LocalRuleBasedDetectionAdapter.java:168-368` (other reader's file; summarised because it feeds this area)
+**Validation (rule reader's opinion on an AI candidate)** — `B/securedoc-infrastructure/.../detection/LocalRuleBasedDetectionAdapter.java:160-360` (other reader's file; summarised because it feeds this area)
 - SSN: EIN shape 2-7 -> CONTRADICTS (:151-153); closer tax-ID label -> CONTRADICTS (:154-156); 4 digits with SSN words -> SUPPORTS (:157-162); not 9 digits -> CONTRADICTS (:163-165); SSN words in the 220-char window -> SUPPORTS else NOT_APPLICABLE (:171-173). No SSN issuance rules (area 000/666/9xx, group 00, serial 0000) on purpose: synthetic test SSNs must be protected (:167-170).
 - Card: length 13-19 and Luhn -> SUPPORTS, else CONTRADICTS (:202-210). No issuer-prefix check on this path.
 - DOB: M/D/YYYY strict, not future, not >125 years; SUPPORTS only with birth words (:212-236).

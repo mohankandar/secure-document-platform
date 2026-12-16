@@ -47,7 +47,7 @@ The live product path is staged only. `TPPS` no longer calls detection itself (s
    - checks that every page is covered (`SDDS:404-411`).
    - loads the batch files and the vision files (`SDDS:365-374`).
    - compares the policy stamp. If the stamp changed (enabled kinds, maskSsnLastFour, or the context setting; `SDDS:419-427`), it searches the whole document again (`SDDS:377-381`).
-   - otherwise merges the batch results with `PageBatchFindings.merge` (`PBF:213-238`), then runs `withVision` and `complete` (`SDDS:385-387`).
+   - otherwise merges the batch results with `PageBatchFindings.merge` (`PBF:141-167`), then runs `withVision` and `complete` (`SDDS:385-387`).
 6. **Inside one text search, `findOnPages` (`SDDS:572-708`). The readers run in this order:**
    1. Page text with positions. Text from the PDF itself or from OCR, via `extractReadable` when vision is wired, as it is in production (`SDDS:1529-1550`; wiring at `Cfg:980-990`).
    2. **AI model** (`semanticAnalysisPort.analyze`). Asked for the enabled kinds that are also in `RedactionCatalog.askedOfAi()` (`SDDS:585-604`, task 0103). It is skipped when no page has text. **0139:** an answer of the wrong shape (after the connector's retries) or no AI set up no longer fails the document: the rule findings stay, the known-names pass is skipped, and every text page gets a page-to-check item (`UNREAD_PAGE`, detector `ai-page-check`, reason `AI_ANSWER_NOT_USABLE` or `AI_NOT_CONFIGURED`) for a person (`SDDS:596-603`, `586-590`, `988-1007`). An outage is still thrown and waits. Test: `AiPagesForAPersonDetectionTest` (new, not yet committed).
@@ -75,7 +75,7 @@ The live product path is staged only. `TPPS` no longer calls detection itself (s
 8. **Decision, `complete` (`SDDS:837-932`)**, per finding:
    - a missing placement gets a fallback (`SDDS:847`, `FP:312-325`, task 0105).
    - the style is set. Anything the vision path touched is REMOVE_FULLY (`SDDS:850-852`, task 0064).
-   - **auto-confirm test** (`SDDS:1277-1292`).
+   - **auto-confirm test** (`SDDS:867-874`).
    - each finding is auto-confirmed when `autoConfirms` allows it (`SDDS:1277-1280`, called at `SDDS:1320-1323`): the one cover test `coversWithoutAPerson` (`SDDS:1287-1292`): review mode UNCERTAIN_ONLY, not a name, a box, and **0163 (audit bug 2):** no placement reason asking for a person (`MODEL_BOX_IMPLAUSIBLE`, `KINDS_DISAGREE`, `KIND_UNSURE`, `UNREADABLE_AFTER_LABEL`, …). Test: `AutoConfirm0163Test`.
    - **0163 items 2-3 (D1, D2):** the score is not compared with the threshold any more; "no reason on the placement" is the rule's COVER. A rule reader's reason arrives on `DetectedEntity.reasonCode` (0162); an AI value is decided at its place by `byRule` (`SDDS:1118-1127`), a vision box by `VF.decide` (`VF:186-309`); `createFindings` puts the decision on the placement (`SDDS:1555`); in a merge the reader that asks for a person wins (`SDDS:1423`). Tests: `AutoConfirm0163Test.theRulesDecisionDecidesNotTheScore`, `DetectionScoring0130Test`.
    - everything is saved (`SDDS:892`). The document moves to REDACTING whatever the result (`SDDS:905-906`). Events and an audit record are written (`SDDS:905-927`).
@@ -90,7 +90,7 @@ The live product path is staged only. `TPPS` no longer calls detection itself (s
 
 Status changes (search `git grep -n "markRedacted(\|\.confirm(\|\.override(" -- 'backend/*/src/main/*'`):
 - DETECTED is set when a finding is created (`Finding:57`).
-- CONFIRMED is set automatically at `SDDS:1322`, or by a person at `FocRS:213`, `FocRS:277` (drawn box), `FRS:65` and `ManualFallbackService.java:209`.
+- CONFIRMED is set automatically at `SDDS:888`, or by a person at `FocRS:213`, `FocRS:277` (drawn box), `FRS:65` and `ManualFallbackService.java:209`.
 - DISMISSED is set at `FocRS:214` and `FocRS:282`, and by `FRS:84`.
 - REDACTED is set at `DocumentRedactionService.java:616`.
 - OVERRIDDEN is set only by `ManualFallbackService.java:236`.
@@ -138,7 +138,7 @@ Status changes (search `git grep -n "markRedacted(\|\.confirm(\|\.override(" -- 
 | Setting | Stored | Read here | Effect | Label |
 |---|---|---|---|---|
 | `autoRedactThreshold` (default 0.80) | `TenantRedactionPolicyEntity.java:19`, default `TRP:141` | no decision in detection (0163; check 1 §8.2 removed the last use, the other-kind hold); audit text and `FocRS:324` (review reason label only) | stored and shown; the cover test never compares it | STORED, NOT COMPARED |
-| `reviewMode` UNCERTAIN_ONLY / REVIEW_ALL | `TRP` | `SDDS:1288` | REVIEW_ALL: nothing is auto-confirmed | IN USE |
+| `reviewMode` UNCERTAIN_ONLY / REVIEW_ALL | `TRP` | `SDDS:867` | REVIEW_ALL: nothing is auto-confirmed | IN USE |
 | `enabledEntityTypes` | `TRP` | `SDDS:583-595, 967, 1350, 1470`; `VF:70,98` | kinds found; kinds asked of the AI | IN USE |
 | `maskSsnLastFour` | `TRP` | `SDDS:426, 589, 609, 976` | last-four SSN from the AI kept or dropped; part of the batch stamp | IN USE |
 | `styleOf(kind)` | `TRP` | `SDDS:852` | redaction style stored on the finding (not for vision) | IN USE |
