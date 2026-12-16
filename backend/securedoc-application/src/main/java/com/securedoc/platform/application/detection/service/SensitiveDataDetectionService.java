@@ -240,6 +240,12 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return this;
     }
 
+    /** Check 1 ({@code securedoc.detection.above-caption-only.enabled}, default off): see OwnLabelRule#aboveCaptionOnly. */
+    public SensitiveDataDetectionService withAboveCaptionOnly(boolean on) {
+        com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.aboveCaptionOnly(on);
+        return this;
+    }
+
     /** W10 ({@code securedoc.detection.washington-licence.enabled}, default off): see OwnLabelRule#shapeOf. */
     public SensitiveDataDetectionService withWashingtonLicence(boolean on) {
         com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.washingtonLicence(on);
