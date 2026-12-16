@@ -125,6 +125,11 @@ public final class DetectionSettings {
     public static final String CARD_STRAY_DOT_DEFAULT = "false";
     public static final String CARD_STRAY_DOT_VALUE = "${" + CARD_STRAY_DOT + ":" + CARD_STRAY_DOT_DEFAULT + "}";
 
+    /** A card run never joins digits across a column gap: two fields side by side are two values. */
+    public static final String CARD_COLUMN_GAP = "securedoc.detection.card-column-gap.enabled";
+    public static final String CARD_COLUMN_GAP_DEFAULT = "false";
+    public static final String CARD_COLUMN_GAP_VALUE = "${" + CARD_COLUMN_GAP + ":" + CARD_COLUMN_GAP_DEFAULT + "}";
+
     /** Task 0313 (b): a date's role decides its kind. */
     public static final String DATE_ROLE = "securedoc.detection.date-role.enabled";
     public static final String DATE_ROLE_DEFAULT = "false";
