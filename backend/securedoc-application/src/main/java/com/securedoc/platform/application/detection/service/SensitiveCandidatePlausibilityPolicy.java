@@ -413,7 +413,7 @@ final class SensitiveCandidatePlausibilityPolicy {
     }
 
     /**
-     * {@code securedoc.detection.date-stray-mark.enabled} (default off): OCR reads a speck after a birth date's month word
+     * {@code securedoc.detection.date-stray-mark.enabled} (default on since round 24): OCR reads a speck after a birth date's month word
      * as ":" or "." ("born July: 27, 1964"); the text AI names the date with the mark, and no date format reads it, so a
      * date the AI found was dropped as no date. With this on, one ":" or "." right after a leading month word is read
      * away; the formats still decide whether the rest is a date.

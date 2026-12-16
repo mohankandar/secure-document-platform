@@ -122,22 +122,22 @@ public final class DetectionSettings {
 
     /** A licence written with a dash after its leading letters, under a licence label. */
     public static final String LICENCE_LETTER_DASH = "securedoc.detection.licence-letter-dash.enabled";
-    public static final String LICENCE_LETTER_DASH_DEFAULT = "false";
+    public static final String LICENCE_LETTER_DASH_DEFAULT = "true";
     public static final String LICENCE_LETTER_DASH_VALUE = "${" + LICENCE_LETTER_DASH + ":" + LICENCE_LETTER_DASH_DEFAULT + "}";
 
     /** Only a caption above a value outranks the value's own row label, never a title. */
     public static final String ABOVE_CAPTION_ONLY = "securedoc.detection.above-caption-only.enabled";
-    public static final String ABOVE_CAPTION_ONLY_DEFAULT = "false";
+    public static final String ABOVE_CAPTION_ONLY_DEFAULT = "true";
     public static final String ABOVE_CAPTION_ONLY_VALUE = "${" + ABOVE_CAPTION_ONLY + ":" + ABOVE_CAPTION_ONLY_DEFAULT + "}";
 
     /** One stray mark (". : , '") inside a card or SSN run, under its own label; replaces card-stray-dot when on. */
     public static final String STRAY_MARK = "securedoc.detection.stray-mark.enabled";
-    public static final String STRAY_MARK_DEFAULT = "false";
+    public static final String STRAY_MARK_DEFAULT = "true";
     public static final String STRAY_MARK_VALUE = "${" + STRAY_MARK + ":" + STRAY_MARK_DEFAULT + "}";
 
     /** A stray ":" or "." OCR glued after a birth date's month word. */
     public static final String DATE_STRAY_MARK = "securedoc.detection.date-stray-mark.enabled";
-    public static final String DATE_STRAY_MARK_DEFAULT = "false";
+    public static final String DATE_STRAY_MARK_DEFAULT = "true";
     public static final String DATE_STRAY_MARK_VALUE = "${" + DATE_STRAY_MARK + ":" + DATE_STRAY_MARK_DEFAULT + "}";
 
     /** Task 0313 (b): a date's role decides its kind. */

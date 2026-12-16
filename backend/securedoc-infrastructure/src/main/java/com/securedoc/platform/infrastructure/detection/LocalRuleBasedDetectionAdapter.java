@@ -136,7 +136,7 @@ public class LocalRuleBasedDetectionAdapter implements SensitiveDataDetectionPor
         ownLabelRule.withCardStrayDot(on);
     }
 
-    /** Check 1: a licence written with a dash after its leading letters ({@code securedoc.detection.licence-letter-dash.enabled}, default off). */
+    /** Check 1: a licence written with a dash after its leading letters ({@code securedoc.detection.licence-letter-dash.enabled}, default on since round 24). */
     @org.springframework.beans.factory.annotation.Autowired
     public void licenceLetterDash(
             @org.springframework.beans.factory.annotation.Value(com.securedoc.platform.application.settings.DetectionSettings.LICENCE_LETTER_DASH_VALUE)
@@ -144,7 +144,7 @@ public class LocalRuleBasedDetectionAdapter implements SensitiveDataDetectionPor
         ownLabelRule.withLicenceLetterDash(on);
     }
 
-    /** One stray mark inside a card or SSN run, under its own label ({@code securedoc.detection.stray-mark.enabled}, default off). */
+    /** One stray mark inside a card or SSN run, under its own label ({@code securedoc.detection.stray-mark.enabled}, default on since round 24). */
     @org.springframework.beans.factory.annotation.Autowired
     public void strayMark(
             @org.springframework.beans.factory.annotation.Value(com.securedoc.platform.application.settings.DetectionSettings.STRAY_MARK_VALUE)

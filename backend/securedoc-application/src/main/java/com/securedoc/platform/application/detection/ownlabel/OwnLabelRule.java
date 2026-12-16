@@ -2077,7 +2077,7 @@ public final class OwnLabelRule {
     }
 
     /**
-     * {@code securedoc.detection.above-caption-only.enabled} (default off): in {@link #sameRowBefore}, a label of another
+     * {@code securedoc.detection.above-caption-only.enabled} (default on since round 24): in {@link #sameRowBefore}, a label of another
      * kind far left of the value gives way to an own-kind label above only when that label stands alone in its cell,
      * nothing but filler after it ("Security code" over a CVV). A title that runs on ("Credit Card Payment
      * Authorization", centred over a two-column form) names the page, not the value: its "Credit Card" took a contract

@@ -241,7 +241,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return this;
     }
 
-    /** Check 1 ({@code securedoc.detection.above-caption-only.enabled}, default off): see OwnLabelRule#aboveCaptionOnly. */
+    /** Check 1 ({@code securedoc.detection.above-caption-only.enabled}, default on since round 24): see OwnLabelRule#aboveCaptionOnly. */
     public SensitiveDataDetectionService withAboveCaptionOnly(boolean on) {
         com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.aboveCaptionOnly(on);
         return this;
@@ -259,7 +259,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return this;
     }
 
-    /** Check 1 ({@code securedoc.detection.date-stray-mark.enabled}, default off): see {@link SensitiveCandidatePlausibilityPolicy}. */
+    /** Check 1 ({@code securedoc.detection.date-stray-mark.enabled}, default on since round 24): see {@link SensitiveCandidatePlausibilityPolicy}. */
     public SensitiveDataDetectionService withDateStrayMark(boolean on) {
         SensitiveCandidatePlausibilityPolicy.strayMarkAfterMonth(on);
         return this;
