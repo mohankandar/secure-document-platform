@@ -35,6 +35,7 @@ class CheckOneLabelCausesTest {
         rules.cardStopsAtDate(false);
         rules.cardBorderBar(false);
         rules.licenceAnyFormat(false);
+        rules.licenceLetterDash(false);
         OwnLabelRule.finalCoverSpends(false);
         rules.cardStrayDot(false);
     }
@@ -154,6 +155,32 @@ class CheckOneLabelCausesTest {
         String off = found("Operator License No.: D1234567", "DRIVERS_LICENSE_NUMBER");
         rules.licenceAnyFormat(true);
         assertEquals(off, found("Operator License No.: D1234567", "DRIVERS_LICENSE_NUMBER"));
+    }
+
+    // --- licence-letter-dash ---------------------------------------------------------
+
+    @Test
+    void aLicenceWrittenWithADashAfterItsLetterIsCoveredUnderItsLicenceLabel() {
+        // A handwritten licence, a letter and four digit groups, then the licence class.
+        String text = "Drivers License Number: A-123-456-789-012 CD";
+        assertEquals("", found(text, "DRIVERS_LICENSE_NUMBER"), "switch off: no candidate at all (the miss)");
+        rules.licenceLetterDash(true);
+        assertEquals("DRIVERS_LICENSE_NUMBER=A-123-456-789-012@0.95", found(text, "DRIVERS_LICENSE_NUMBER"));
+    }
+
+    @Test
+    void aDashedFileNumberWithNoLicenceLabelIsNeverTaken() {
+        rules.licenceLetterDash(true);
+        for (String text : List.of("Escrow File No.: AB-123456", "Invoice AB-1234567", "Ticket: A-123-456-789-012")) {
+            assertEquals("", found(text, "DRIVERS_LICENSE_NUMBER"), text);
+        }
+    }
+
+    @Test
+    void aDashedValueInNoLicenceFormatIsNotTakenUnderALicenceLabel() {
+        rules.licenceLetterDash(true);
+        // Three letters take exactly six digits; seven fit no state.
+        assertEquals("", found("Driver License: ABC-1234567", "DRIVERS_LICENSE_NUMBER"));
     }
 
     // --- a label is spent only by a value near it --------------------------------------------------------------------
