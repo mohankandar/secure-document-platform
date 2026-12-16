@@ -47,7 +47,15 @@ public final class LanguagePack {
     /** W10 (ssn-named-kind-quote): the tax-ID words a quote must not hold besides the SSN and ITIN labels. */
     static final List<List<String>> TAX_ID_WORD = load("tax-id-word");
 
+    /** Single words naming a business's own number, a veto near a value ({@code BusinessIdentifierLabels}). */
+    private static final List<String> BUSINESS_WORD = load("business-word").stream().map(p -> String.join(" ", p)).toList();
+
     private LanguagePack() {
+    }
+
+    /** The business words, in the pack's order. */
+    public static List<String> businessWords() {
+        return BUSINESS_WORD;
     }
 
     /** W10 (ssn-named-kind-quote): the words, in order, hold a business identifier's phrase anywhere. */
