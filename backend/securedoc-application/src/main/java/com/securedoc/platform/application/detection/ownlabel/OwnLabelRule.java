@@ -1755,7 +1755,30 @@ public final class OwnLabelRule {
         if (phrase == null || phrase.misreadOnly() || !phrase.kinds().contains(kind)) return new Found(List.of(), false);
         int start = i - phrase.words().size() + 1;
         if (row.get(start).left() <= value.get(value.size() - 1).right()) return new Found(List.of(), false);
+        if (wrappedLabelOneColumn && !oneColumn(page, row, first, start)) return new Found(List.of(), false);
         return new Found(List.of(new Match(row.subList(start, i + 1), LabelPlace.LINE_ABOVE, phrase.kinds())), false);
+    }
+
+    /**
+     * {@code securedoc.detection.wrapped-label-one-column.enabled} (default off): a label wraps onto the value only along
+     * running text, so the line above runs without a cell gap from over the value's start to the label. A label ending
+     * another column's line names that column's value, never this one.
+     */
+    private static volatile boolean wrappedLabelOneColumn;
+
+    /** Switches it (the detection service's wiring at start; tests set and reset it). */
+    public static void wrappedLabelOneColumn(boolean on) {
+        wrappedLabelOneColumn = on;
+    }
+
+    /** No cell gap in {@code row} between the first word reaching over {@code first}'s start and {@code labelStart}. */
+    private static boolean oneColumn(PageWords page, List<PageWord> row, PageWord first, int labelStart) {
+        int from = 0;
+        while (from < labelStart && row.get(from).right() <= first.left()) from++;
+        for (int j = from + 1; j <= labelStart; j++) {
+            if (cellGap(page, row.get(j - 1), row.get(j))) return false;
+        }
+        return true;
     }
 
 

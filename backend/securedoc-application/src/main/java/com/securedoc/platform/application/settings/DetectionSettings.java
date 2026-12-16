@@ -125,6 +125,12 @@ public final class DetectionSettings {
     public static final String CARD_STRAY_DOT_DEFAULT = "false";
     public static final String CARD_STRAY_DOT_VALUE = "${" + CARD_STRAY_DOT + ":" + CARD_STRAY_DOT_DEFAULT + "}";
 
+    /** A label wrapped onto the line above labels a value only from the value's own column. */
+    public static final String WRAPPED_LABEL_ONE_COLUMN = "securedoc.detection.wrapped-label-one-column.enabled";
+    public static final String WRAPPED_LABEL_ONE_COLUMN_DEFAULT = "false";
+    public static final String WRAPPED_LABEL_ONE_COLUMN_VALUE =
+            "${" + WRAPPED_LABEL_ONE_COLUMN + ":" + WRAPPED_LABEL_ONE_COLUMN_DEFAULT + "}";
+
     /** Task 0313 (b): a date's role decides its kind. */
     public static final String DATE_ROLE = "securedoc.detection.date-role.enabled";
     public static final String DATE_ROLE_DEFAULT = "false";

@@ -271,6 +271,12 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
     }
 
     /** W10 ({@code securedoc.detection.vision-card-box-trim.enabled}, default off): see VisionFindings#cardOnItsWords. */
+    /** Check 1 ({@code securedoc.detection.wrapped-label-one-column.enabled}, default off): see OwnLabelRule#wrappedLabelOneColumn. */
+    public SensitiveDataDetectionService withWrappedLabelOneColumn(boolean on) {
+        com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.wrappedLabelOneColumn(on);
+        return this;
+    }
+
     public SensitiveDataDetectionService withVisionCardBoxTrim(boolean on) {
         VisionFindings.cardBoxTrim(on);
         return this;
