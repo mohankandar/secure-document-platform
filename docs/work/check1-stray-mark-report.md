@@ -23,6 +23,7 @@
   - an SSN with a colon for one separator;
   - an SSN's colon shape needs the SSN label, never a 9xx, and never two marks.
 - C's look (should): a 6th test, a colon joining a 16-digit rewards number that fails the card check to the next column's 3-digit score. The 19-digit join passes it; under "Store rewards no." it is no card, under a card label the same join is one. The `strayDotCards` comment now says ":" joins with this switch and that only the own label keeps such a join out.
+- Stated test change (C's view 19:20): in `theStrayMarkRuleKeepsEveryCaseOfTheDotFix`, "Card number 4111 1111 1111 11.11" now asserts only what this rule owns: no join across the cents. It used to assert no finding at all. After the card rule, the card loop sends the 14-digit run to a person, which is that rule's to pin.
 - Stated test change: `TaskC3DetectionSettingsTest` setting count 40 → 41, and its two log-line lists gain `strayMark`.
 - Command: `mvn -o -q -Pdev-build test -pl securedoc-infrastructure,securedoc-api -am -Dmaven.install.skip=true -Dtest='CheckOneLabelCausesTest,Task0279SpacedLicenceTest,*Ssn*Test,*Card*Test,TaskC3DetectionSettingsTest,OperationsLogLinesTest' -Dsurefire.failIfNoSpecifiedTests=false`. Result: 33 classes, 224 tests, 0 failures. The full backend runs in CI.
 

@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -316,7 +317,8 @@ class CheckOneLabelCausesTest {
         assertEquals("CREDIT_CARD_NUMBER=6011 1111 1111.1117@0.95",
                 found("New card number Card type\n6011 1111 1111.1117 Discover", "CREDIT_CARD_NUMBER"));
         assertEquals("", found("Card number 4111 1111 1111.1112", "CREDIT_CARD_NUMBER"), "the card check fails");
-        assertEquals("", found("Card number 4111 1111 1111 11.11", "CREDIT_CARD_NUMBER"), "an amount's cents");
+        assertFalse(found("Card number 4111 1111 1111 11.11", "CREDIT_CARD_NUMBER").contains("11.11"),
+                "no join across an amount's cents");
         assertEquals("", found("Reference 4111 1111. 1111 1111", "CREDIT_CARD_NUMBER"), "no label");
         assertEquals("", found("Card number 4111 1111. 1111 1111: 22", "CREDIT_CARD_NUMBER"), "more digits follow");
     }
