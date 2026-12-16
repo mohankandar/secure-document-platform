@@ -89,9 +89,24 @@ class MrzZoneTest {
         MrzZone.Zone zone = zones.get(0);
         assertEquals(MrzZone.Format.TD3, zone.format());
         assertEquals(EntityType.PASSPORT_NUMBER, zone.number().kind());
-        assertEquals("ZX1234567", at(text, zone.number()));
+        assertEquals("ZX1234567" + cd("ZX1234567"), at(text, zone.number()));
         assertEquals("850315", at(text, zone.birth()));
         assertEquals(List.of(), zone.personal(), "no personal number");
+    }
+
+    @Test
+    @DisplayName("the number's place runs on through its check digit, fillers between included; its value is the number")
+    void theNumbersPlaceRunsThroughItsCheckDigit() {
+        String td3 = td3("P<", "ZX1234567", "850315", "310101", "");
+        MrzZone.Zone passport = MrzZone.find(td3).get(0);
+        assertEquals("ZX1234567" + cd("ZX1234567"), at(td3, passport.number()));
+        assertEquals("ZX1234567", passport.number().value());
+
+        String td2 = td2("I<", "Q8765432", "920101", "300606", "77<12");
+        assertEquals("Q8765432<" + cd("Q8765432<"), at(td2, MrzZone.find(td2).get(0).number()));
+
+        String td1 = td1("I<", "K0Z12345", "", "880229", "290101", "4401235550");
+        assertEquals("K0Z12345<" + cd("K0Z12345<"), at(td1, MrzZone.find(td1).get(0).number()));
     }
 
     @Test
@@ -111,7 +126,7 @@ class MrzZoneTest {
         MrzZone.Zone zone = MrzZone.find(text).get(0);
         assertEquals(MrzZone.Format.TD2, zone.format());
         assertEquals(EntityType.NATIONAL_ID_NUMBER, zone.number().kind());
-        assertEquals("Q8765432", at(text, zone.number()), "trailing filler taken off");
+        assertEquals("Q8765432<" + cd("Q8765432<"), at(text, zone.number()), "the filler and the check digit with it");
         assertEquals("920101", at(text, zone.birth()));
         assertEquals("7712", zone.personal().get(0).value());
     }
@@ -126,7 +141,7 @@ class MrzZoneTest {
             MrzZone.Zone zone = zones.get(0);
             assertEquals(MrzZone.Format.TD1, zone.format());
             assertEquals(EntityType.NATIONAL_ID_NUMBER, zone.number().kind(), code);
-            assertEquals("K0Z12345", at(text, zone.number()));
+            assertEquals("K0Z12345<" + cd("K0Z12345<"), at(text, zone.number()));
             assertEquals("880229", at(text, zone.birth()));
             assertEquals("4401235550", at(text, zone.personal().get(0)));
         }
@@ -143,7 +158,7 @@ class MrzZoneTest {
         String text = l1 + "\n" + l2body + cd(composite) + "\n" + pad("SAMPLE<<ALEX", 30);
         MrzZone.Zone zone = MrzZone.find(text).get(0);
         assertEquals(number, zone.number().value());
-        assertTrue(at(text, zone.number()).startsWith("AB1234567") && at(text, zone.number()).endsWith("89"));
+        assertTrue(at(text, zone.number()).startsWith("AB1234567") && at(text, zone.number()).endsWith("89" + cd(whole)));
         assertEquals(List.of(), zone.personal());
     }
 
@@ -186,7 +201,7 @@ class MrzZoneTest {
         String good = td1("I<", "K0Z12345", "", "880229", "290101", "4401235550");
         String spaced = good.replace("K0Z1", "K0Z 1").replace("<<<", "«<<");
         MrzZone.Zone zone = MrzZone.find(spaced).get(0);
-        assertEquals("K0Z 12345", at(spaced, zone.number()));
+        assertEquals("K0Z 12345<" + cd("K0Z12345<"), at(spaced, zone.number()));
         assertEquals("K0Z12345", zone.number().value());
     }
 
@@ -224,7 +239,7 @@ class MrzZoneTest {
         assertEquals(0, MrzZone.find(text, false).size(), "switch off: as 0291");
         List<MrzZone.Zone> zones = MrzZone.find(text, true);
         assertEquals(1, zones.size());
-        assertEquals("K0Z12345", at(text, zones.get(0).number()));
+        assertEquals("K0Z12345<" + cd("K0Z12345<"), at(text, zones.get(0).number()));
         assertEquals("880229", at(text, zones.get(0).birth()));
     }
 
@@ -237,7 +252,7 @@ class MrzZoneTest {
         String text = first + "\n" + l[1] + "\n" + third;
         assertEquals(0, MrzZone.find(text, false).size());
         MrzZone.Zone zone = MrzZone.find(text, true).get(0);
-        assertEquals("K0Z12345", at(text, zone.number()));
+        assertEquals("K0Z12345<" + cd("K0Z12345<"), at(text, zone.number()));
         assertEquals(List.of(), zone.personal(), "the fillers hold no national number");
     }
 
@@ -250,7 +265,7 @@ class MrzZoneTest {
         assertEquals(0, MrzZone.find(text, false).size());
         List<MrzZone.Zone> zones = MrzZone.find(text, true);
         assertEquals(1, zones.size());
-        assertEquals("K0Z12345", at(text, zones.get(0).number()));
+        assertEquals("K0Z12345<" + cd("K0Z12345<"), at(text, zones.get(0).number()));
         assertEquals(List.of(), zones.get(0).personal(), "the letter is no national number");
     }
 
@@ -295,7 +310,7 @@ class MrzZoneTest {
         String[] lines = good.split("\n");
         String text = lines[0] + "<\n" + lines[1];
         assertEquals(0, MrzZone.find(text, false).size());
-        assertEquals("ZX1234567", at(text, MrzZone.find(text, true).get(0).number()));
+        assertEquals("ZX1234567" + cd("ZX1234567"), at(text, MrzZone.find(text, true).get(0).number()));
     }
 
     @Test
@@ -307,8 +322,9 @@ class MrzZoneTest {
         String[] lines = text.split("\n");
         assertEquals(3, known.size());
         char c = MrzZone.COVERED;
-        String nine = String.valueOf(c).repeat(8);
-        assertEquals("I<XXA" + nine + lines[1].substring(13), known.get(0), "number covered, its check digit known");
+        String numberFillerAndCheckDigit = String.valueOf(c).repeat(10);
+        assertEquals("I<XXA" + numberFillerAndCheckDigit + lines[1].substring(15), known.get(0),
+                "the number covered through its check digit");
         assertEquals(String.valueOf(c).repeat(6) + lines[2].substring(6, 18) + String.valueOf(c).repeat(10)
                 + lines[2].substring(28), known.get(1), "birth date and the optional national number covered");
         assertEquals(lines[3], known.get(2), "names: all known");

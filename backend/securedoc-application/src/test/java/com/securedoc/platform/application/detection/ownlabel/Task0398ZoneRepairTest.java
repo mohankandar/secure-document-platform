@@ -91,7 +91,8 @@ class Task0398ZoneRepairTest {
         assertEquals(1, zones.size());
         assertEquals(EntityType.NATIONAL_ID_NUMBER, zones.get(0).number().kind());
         assertEquals(number, zones.get(0).number().value());
-        assertEquals(number, text.substring(zones.get(0).number().start(), zones.get(0).number().end()));
+        assertEquals(number + "O", text.substring(zones.get(0).number().start(), zones.get(0).number().end()),
+                "the number and its check digit as read");
         assertEquals("510425", zones.get(0).birth().value());
         assertEquals(List.of(), MrzZone.find(text, false), "the strict reading never repairs");
     }

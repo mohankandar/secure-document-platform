@@ -50,6 +50,8 @@ class Task0302NationalIdTest {
     }
 
     private static final String CARD = "IDENTITY CARD\nSurname SAMPLE\nCard K0Z12345\n" + misreadZone("K0Z12345", "880229") + "\n";
+    /** The zone's number, its filler and its check digit. */
+    private static final String IN_ZONE = "K0Z12345<" + cd("K0Z12345<");
 
     private static List<TextSpan> words(String text) {
         List<TextSpan> spans = new ArrayList<>();
@@ -89,7 +91,8 @@ class Task0302NationalIdTest {
         List<DetectedEntity> ids = found(true, true, CARD, "NATIONAL_ID_NUMBER");
         assertEquals(2, ids.size(), ids.toString());
         for (DetectedEntity id : ids) {
-            assertEquals("K0Z12345", at(CARD, id));
+            boolean zone = SensitiveDataDetectionPort.MRZ_ZONE_DETECTOR.equals(id.detectorName());
+            assertEquals(zone ? IN_ZONE : "K0Z12345", at(CARD, id), "in the zone the cover runs through the check digit");
             assertNull(id.reasonCode(), "covered");
         }
         assertTrue(ids.stream().anyMatch(e -> SensitiveDataDetectionPort.MRZ_ZONE_DETECTOR.equals(e.detectorName())));
