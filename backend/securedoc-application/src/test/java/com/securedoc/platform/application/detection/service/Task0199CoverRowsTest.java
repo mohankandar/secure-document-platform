@@ -22,7 +22,6 @@ import java.util.EnumSet;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -85,7 +84,7 @@ class Task0199CoverRowsTest {
         assertEquals(1, found.size());
         Candidate ssn = found.get(0);
         assertEquals(EntityType.SSN, ssn.type());
-        assertNull(ssn.placement().reason(), "still covered (0184's lift)");
+        assertEquals("CHARACTERS_UNSURE", ssn.placement().reason(), "OCR read no value in the box: a person, never the model's word alone");
         BoundingBox box = ssn.location().boundingBox();
         assertTrue(bottom(box) <= bottom(MODEL) + 1e-9, "was 0.196; the EIN starts at 0.1916: " + bottom(box));
         assertTrue(box.top() <= MODEL.top() && box.left() <= MODEL.left(), "the model's own box is kept");

@@ -1,5 +1,6 @@
 package com.securedoc.platform.application.detection.service;
 
+import com.securedoc.platform.application.detection.decide.shapes.CardCheck;
 import com.securedoc.platform.application.detection.ownlabel.OwnLabelRule;
 import com.securedoc.platform.domain.finding.EntityType;
 
@@ -198,7 +199,7 @@ public final class ValueShapes {
 
     private static Shape card(String t, String digits) {
         if (masked(t, digits)) return Shape.MASKED;
-        if (digits.length() >= 13 && digits.length() <= 19) return luhn(digits) ? Shape.VALID : Shape.DAMAGED;
+        if (digits.length() >= 13 && digits.length() <= 19) return CardCheck.passes(digits) ? Shape.VALID : Shape.DAMAGED;
         if (isDate(t)) return Shape.NONE;
         return digits.length() >= 10 ? Shape.DAMAGED : Shape.NONE;
     }
@@ -244,21 +245,6 @@ public final class ValueShapes {
     /** Only the last digits shown, the rest X, * or dots (card rules allow the last four). */
     private static boolean masked(String t, String digits) {
         return MASK.matcher(t).find() && digits.length() <= 4;
-    }
-
-    static boolean luhn(String digits) {
-        int sum = 0;
-        boolean twice = false;
-        for (int i = digits.length() - 1; i >= 0; i--) {
-            int d = digits.charAt(i) - '0';
-            if (twice) {
-                d *= 2;
-                if (d > 9) d -= 9;
-            }
-            sum += d;
-            twice = !twice;
-        }
-        return sum % 10 == 0;
     }
 
     /** The ABA checksum of a 9-digit routing number. */

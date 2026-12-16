@@ -1,5 +1,6 @@
 package com.securedoc.platform.application.detection.service;
 
+import com.securedoc.platform.application.detection.decide.shapes.CardCheck;
 import com.securedoc.platform.application.debug.DebugTrace;
 import com.securedoc.platform.application.pipeline.PageBatchFiles;
 import com.securedoc.platform.application.detection.ownlabel.Outcome;
@@ -597,7 +598,7 @@ public final class VisionFindings {
         String boxDigits = inBox.replaceAll("\\D", "");
         String ownDigits = item.text().replaceAll("\\D", "");
         if (boxDigits.length() < 13 || boxDigits.length() > 19 || ownDigits.length() != boxDigits.length()
-                || !ValueShapes.luhn(boxDigits)) return false;
+                || !CardCheck.passes(boxDigits)) return false;
         int different = 0;
         for (int i = 0; i < boxDigits.length(); i++) if (boxDigits.charAt(i) != ownDigits.charAt(i)) different++;
         return different <= 1;
@@ -955,7 +956,8 @@ public final class VisionFindings {
      * Task 0184 (E1 on the model's own words; design chat to confirm "lift only"): an item the page's words leave to a
      * person for want of a label or for unsure characters is covered when the model's own label words and characters,
      * read by the same own-label rule as any text (label lists, rule-outs, 0174's fit, the shape), give its own label and
-     * a valid shape, and the page's characters inside the box, where there are any, are the same characters. Never
+     * a valid shape, and the page's characters inside the box are the same characters. A box with no value in it is never
+     * lifted: the model's reading alone is not proof, and its box may sit on another field. Never
      * anything else: a covered or dropped item, another label's claim, a check line and a picture stay as they are, and
      * the model's own words never drop an item. Null: not lifted.
      */
@@ -982,7 +984,7 @@ public final class VisionFindings {
                     || scoreOneDigitApart(type, page, box, value, item.text())
                     ? new Decision(null, own.labelWords()) : null;
         }
-        if (!value.isEmpty() && !sameCharacters(value, item.text())) return null;
+        if (!sameCharacters(value, item.text())) return null;
         return new Decision(null, own.labelWords());
     }
 
@@ -1531,7 +1533,7 @@ public final class VisionFindings {
         if (type != EntityType.CREDIT_CARD_NUMBER && type != EntityType.BANK_ROUTING_NUMBER) return null;
         String digits = item.text().replaceAll("\\D", "");
         boolean valid = type == EntityType.CREDIT_CARD_NUMBER
-                ? digits.length() >= 13 && digits.length() <= 19 && OwnLabelRule.luhn(digits)
+                ? digits.length() >= 13 && digits.length() <= 19 && CardCheck.passes(digits)
                 : digits.length() == 9 && OwnLabelRule.aba(digits);
         if (!valid || sharedRun(inBox, item.text()) < SHARED_RUN) return null;
         String label = OcrLabelBinding.ownLabelIn(type, item.labelWords());

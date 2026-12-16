@@ -1,5 +1,6 @@
 package com.securedoc.platform.application.secondcheck;
 
+import com.securedoc.platform.application.detection.decide.shapes.CardCheck;
 import com.securedoc.platform.application.debug.DebugTrace;
 import com.securedoc.platform.application.detection.service.BankContext;
 import com.securedoc.platform.application.detection.service.CaseValuePlaces;
@@ -967,8 +968,7 @@ public final class SecondCheck {
             String digits = run.group().replaceAll("[ -]", "");
             for (int length = 13; length <= Math.min(19, digits.length()); length++) {
                 for (int from = 0; from + length <= digits.length(); from++) {
-                    if (com.securedoc.platform.application.detection.ownlabel.OwnLabelRule
-                            .luhn(digits.substring(from, from + length))) {
+                    if (CardCheck.passes(digits.substring(from, from + length))) {
                         return true;
                     }
                 }

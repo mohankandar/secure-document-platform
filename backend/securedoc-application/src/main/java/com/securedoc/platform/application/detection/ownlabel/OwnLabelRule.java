@@ -1,5 +1,6 @@
 package com.securedoc.platform.application.detection.ownlabel;
 
+import com.securedoc.platform.application.detection.decide.shapes.CardCheck;
 import com.securedoc.platform.application.detection.ownlabel.KindLabels.Phrase;
 import com.securedoc.platform.domain.finding.EntityType;
 
@@ -1013,7 +1014,7 @@ public final class OwnLabelRule {
 
     private static ValueShape card(String t, String digits) {
         if (digits.length() < 13 || digits.length() > 19 || !t.matches("[0-9 -]+")) return ValueShape.NONE;
-        boolean luhn = luhn(digits);
+        boolean luhn = CardCheck.passes(digits);
         boolean issuer = issuerPrefix(digits);
         if (luhn && issuer) return ValueShape.STRONG;
         return luhn ? ValueShape.VALID : ValueShape.NONE;
@@ -1032,21 +1033,6 @@ public final class OwnLabelRule {
         if (four >= 3528 && four <= 3589) return n >= 16;
         if (two == 36 || two == 38 || (three >= 300 && three <= 305)) return n == 14;
         return false;
-    }
-
-    public static boolean luhn(String digits) {
-        int sum = 0;
-        boolean twice = false;
-        for (int i = digits.length() - 1; i >= 0; i--) {
-            int d = digits.charAt(i) - '0';
-            if (twice) {
-                d *= 2;
-                if (d > 9) d -= 9;
-            }
-            sum += d;
-            twice = !twice;
-        }
-        return sum % 10 == 0;
     }
 
     /** The ABA check digit of a 9-digit routing number (not all one digit). */

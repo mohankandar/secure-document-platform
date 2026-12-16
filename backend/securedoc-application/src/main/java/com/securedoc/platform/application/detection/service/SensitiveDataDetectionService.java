@@ -856,7 +856,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         mergedEntities = mergeEvidence(ninesAreItins(mergedEntities, pagesByNumber, enabledTypes), List.of(), enabledTypes,
                 pagesByNumber);
         mergedEntities = new ArrayList<>(itinWinsOverSsn(mergedEntities));
-        mergedEntities = notAnotherKindWhereCovered(mergedEntities, tenantPolicy.autoRedactThreshold());
+        mergedEntities = notAnotherKindWhereCovered(mergedEntities, tenantPolicy, pagesByNumber);
         List<DetectedEntity> beforeOwnValues = mergedEntities;
         mergedEntities = notTheCasesOwnValues(mergedEntities, pagesByNumber, ownValuesOf(command, document));
         // Round 13: the context layer confirms first; what it lets go gives no copies.
@@ -1262,17 +1262,24 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
     }
 
     /**
-     * Whether a finding is covered without a person: review mode "uncertain only", not a kind a person always decides
-     * (task 0072: names), a trusted box, and no reason for a person on its placement: neither the own-label rule's
-     * (task 0163, D1: own label and valid shape, nothing else) nor a placement step's ({@code MODEL_BOX_IMPLAUSIBLE},
-     * audit bug 2). Task 0163 (D1): the score is no longer compared with the entity's auto-redact threshold; the
-     * threshold stays stored, unused, and the score stays a number in the logs.
+     * Whether a finding is covered without a person: {@link #coversWithoutAPerson}, with the reason on its placement
+     * (the own-label rule's, or a placement step's such as {@code MODEL_BOX_IMPLAUSIBLE}).
      */
     static boolean autoConfirms(Finding finding, TenantRedactionPolicy tenantPolicy) {
-        return tenantPolicy.reviewMode() == ReviewMode.UNCERTAIN_ONLY
-                && !com.securedoc.platform.domain.business.RedactionCatalog.alwaysReviewed().contains(finding.entityType())
-                && finding.location().hasBoundingBox()
-                && (finding.placement() == null || finding.placement().reason() == null);
+        return coversWithoutAPerson(finding.entityType(), finding.location().hasBoundingBox(),
+                finding.placement() != null && finding.placement().reason() != null, tenantPolicy);
+    }
+
+    /**
+     * The one cover test: review mode "uncertain only", not a kind a person always decides (names), a box to cover, and
+     * no reason that sends it to a person. The score is never compared: the reason decides; the entity's auto-redact
+     * threshold stays stored, unused.
+     */
+    static boolean coversWithoutAPerson(EntityType kind, boolean hasBox, boolean hasReason, TenantRedactionPolicy policy) {
+        return policy.reviewMode() == ReviewMode.UNCERTAIN_ONLY
+                && !com.securedoc.platform.domain.business.RedactionCatalog.alwaysReviewed().contains(kind)
+                && hasBox
+                && !hasReason;
     }
 
     /** Policy, findings, state, events and audit of the document (whole document or gathered batches). */
@@ -2180,17 +2187,19 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
     }
 
     /**
-     * Task 0188 (item 5, real-10): a value held for a person because the label of something else claims it ({@code
-     * OTHER_LABEL_CLAIMS}: a driver's licence number with a routing number's check digit, under "Driver License") is not
+     * A value held for a person because the label of something else claims it ({@code OTHER_LABEL_CLAIMS}: a driver's
+     * licence number with a routing number's check digit, under "Driver License") is not
      * offered when a finding of another kind covers the same place without a person: that kind's own label already
-     * decided it, and the value stays covered. Covered: no reason and at least the entity's threshold. Codes only in the
-     * log.
+     * decided it, and the value stays covered. "Covers" is the same test as the cover itself ({@link
+     * #coversWithoutAPerson}), so a covering finding with no box, of a kind a person always decides, or under a review
+     * mode that covers nothing on its own keeps the hold. Codes only in the log.
      */
-    static List<DetectedEntity> notAnotherKindWhereCovered(List<DetectedEntity> entities, double threshold) {
+    static List<DetectedEntity> notAnotherKindWhereCovered(List<DetectedEntity> entities, TenantRedactionPolicy policy,
+                                                           Map<Integer, PageText> pages) {
         List<DetectedEntity> out = new ArrayList<>(entities.size());
         for (DetectedEntity e : entities) {
             boolean redundant = ReasonCode.OTHER_LABEL_CLAIMS.name().equals(e.reasonCode())
-                    && entities.stream().anyMatch(c -> c != e && c.reasonCode() == null && c.confidence() >= threshold
+                    && entities.stream().anyMatch(c -> c != e && covers(c, policy, pages)
                     && !c.entityType().equals(e.entityType()) && c.pageNumber() == e.pageNumber()
                     && c.startOffset() <= e.startOffset() && e.endOffset() <= c.endOffset());
             if (redundant) {
@@ -2201,6 +2210,13 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
             out.add(e);
         }
         return out;
+    }
+
+    private static boolean covers(DetectedEntity e, TenantRedactionPolicy policy, Map<Integer, PageText> pages) {
+        PageText page = pages.get(e.pageNumber());
+        boolean hasBox = page != null && FindingLocationMapper.resolveBoundingBox(page, e.startOffset(), e.endOffset(),
+                e.detectorName()).isPresent();
+        return coversWithoutAPerson(parseEntityType(e.entityType()), hasBox, e.reasonCode() != null, policy);
     }
 
     private List<DetectedEntity> itinWinsOverSsn(List<DetectedEntity> entities) {

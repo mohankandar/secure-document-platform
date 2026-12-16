@@ -10,12 +10,16 @@ import com.securedoc.platform.application.port.out.SensitiveDataDetectionPort.De
 import com.securedoc.platform.application.port.out.TextExtractionPort.ExtractionSource;
 import com.securedoc.platform.application.port.out.TextExtractionPort.PageText;
 import com.securedoc.platform.application.port.out.TextExtractionPort.TextSpan;
+import com.securedoc.platform.domain.business.ReviewMode;
+import com.securedoc.platform.domain.business.TenantRedactionPolicy;
 import com.securedoc.platform.domain.finding.EntityType;
 import com.securedoc.platform.domain.finding.FindingLocation.BoundingBox;
+import com.securedoc.platform.domain.identity.TenantId;
 import com.securedoc.platform.domain.vision.VisionPageResult;
 import com.securedoc.platform.domain.vision.VisionPageResult.Kind;
 import org.junit.jupiter.api.Test;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.EnumSet;
 import java.util.List;
@@ -139,21 +143,46 @@ class Task0188NoOverRedactionTest {
     @Test
     void aLicenceNumberCoveredAsALicenceIsNotAlsoOfferedAsARoutingNumber() {
         // real-10: "Driver License 068562807" has a routing number's check digit; the licence covers it.
-        String text = "Driver License 068562807 Phone (652) 555-0119";
+        PageText page = row("Driver", "License", "068562807", "Phone", "(652)", "555-0119");
+        String text = page.text();
+        Map<Integer, PageText> pages = Map.of(1, page);
         DetectedEntity licence = at(text, "DRIVERS_LICENSE_NUMBER", "068562807");
         DetectedEntity routing = held(text, "BANK_ROUTING_NUMBER", "068562807", "OTHER_LABEL_CLAIMS");
-        assertEquals(List.of(licence),
-                SensitiveDataDetectionService.notAnotherKindWhereCovered(List.of(licence, routing), 0.80));
-        // Not covered (a person decides the licence too, or it is below the threshold): the hold stays.
-        DetectedEntity licenceHeld = held(text, "DRIVERS_LICENSE_NUMBER", "068562807", "SHAPE_NOT_VALID");
-        assertEquals(2, SensitiveDataDetectionService.notAnotherKindWhereCovered(List.of(licenceHeld, routing), 0.80)
-                .size());
+        assertEquals(List.of(licence), SensitiveDataDetectionService.notAnotherKindWhereCovered(List.of(licence, routing),
+                policy(ReviewMode.UNCERTAIN_ONLY), pages));
+        // The score plays no part: a covering licence read with a low number still covers.
         DetectedEntity low = new DetectedEntity("DRIVERS_LICENSE_NUMBER", 1, licence.startOffset(), licence.endOffset(),
                 0.70, "reader", "1");
-        assertEquals(2, SensitiveDataDetectionService.notAnotherKindWhereCovered(List.of(low, routing), 0.80).size());
-        // Any other reason stays as it was.
+        assertEquals(List.of(low), SensitiveDataDetectionService.notAnotherKindWhereCovered(List.of(low, routing),
+                policy(ReviewMode.UNCERTAIN_ONLY), pages));
+    }
+
+    @Test
+    void theHoldStaysWhenTheOtherKindIsNotCoveredWithoutAPerson() {
+        PageText page = row("Driver", "License", "068562807", "Phone", "(652)", "555-0119");
+        String text = page.text();
+        DetectedEntity licence = at(text, "DRIVERS_LICENSE_NUMBER", "068562807");
+        DetectedEntity routing = held(text, "BANK_ROUTING_NUMBER", "068562807", "OTHER_LABEL_CLAIMS");
+        // A person decides the licence too.
+        DetectedEntity licenceHeld = held(text, "DRIVERS_LICENSE_NUMBER", "068562807", "SHAPE_NOT_VALID");
+        assertEquals(2, SensitiveDataDetectionService.notAnotherKindWhereCovered(List.of(licenceHeld, routing),
+                policy(ReviewMode.UNCERTAIN_ONLY), Map.of(1, page)).size());
+        // No box to cover it: nothing is covered without a person, so the hold stays.
+        PageText noPlaces = new PageText(1, 612, 792, text, List.of(), ExtractionSource.OCR, 0.9);
+        assertEquals(2, SensitiveDataDetectionService.notAnotherKindWhereCovered(List.of(licence, routing),
+                policy(ReviewMode.UNCERTAIN_ONLY), Map.of(1, noPlaces)).size());
+        // A review mode where a person sees everything covers nothing on its own.
+        assertEquals(2, SensitiveDataDetectionService.notAnotherKindWhereCovered(List.of(licence, routing),
+                policy(ReviewMode.REVIEW_ALL), Map.of(1, page)).size());
+        // Any other reason on the hold stays as it was.
         DetectedEntity strong = held(text, "BANK_ROUTING_NUMBER", "068562807", "STRONG_SHAPE_NO_LABEL");
-        assertEquals(2, SensitiveDataDetectionService.notAnotherKindWhereCovered(List.of(licence, strong), 0.80).size());
+        assertEquals(2, SensitiveDataDetectionService.notAnotherKindWhereCovered(List.of(licence, strong),
+                policy(ReviewMode.UNCERTAIN_ONLY), Map.of(1, page)).size());
+    }
+
+    private static TenantRedactionPolicy policy(ReviewMode mode) {
+        return new TenantRedactionPolicy(TenantId.generate(), EnumSet.of(EntityType.DRIVERS_LICENSE_NUMBER,
+                EntityType.BANK_ROUTING_NUMBER), 0.80, mode, true, Instant.now());
     }
 
     // ----------------------------------------------------------------------------------------------- helpers
