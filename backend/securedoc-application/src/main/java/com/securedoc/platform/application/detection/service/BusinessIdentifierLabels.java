@@ -11,11 +11,9 @@ import java.util.regex.Pattern;
  */
 public final class BusinessIdentifierLabels {
 
-    /** The words, as a regular-expression alternation (case is ignored where it is used). */
-    public static final String WORDS = "contract|member|account|acct|loan|reference|ref|form|document|invoice|order|"
-            + "routing|phone|telephone|fax|tel|servicing|confirmation|reservation|policy|claim|case|"
-            + "tracking|serial|ticket|employee|student|patient|docket|file|batch|part|"
-            + "lot|item|sku|model|plate|licen[cs]e|permit";
+    /** The language pack's business words, as a regular-expression alternation (case is ignored where it is used). */
+    private static final String WORDS = String.join("|", com.securedoc.platform.application.detection.ownlabel.LanguagePack
+            .businessWords().stream().map(Pattern::quote).toList());
 
     /**
      * Tax-ID labels. They own the value right after them ({@link #OWNS_NEXT}), but they are not counted as a business
