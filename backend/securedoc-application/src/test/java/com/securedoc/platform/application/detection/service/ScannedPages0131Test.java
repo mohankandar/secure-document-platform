@@ -137,6 +137,12 @@ class ScannedPages0131Test {
                 "a damaged date with a future year");
     }
 
+    @Test
+    void aDamagedBirthDateReadsABarInItsYearAsAOne() {
+        assertEquals(ValueShapes.Shape.DAMAGED, ValueShapes.of(EntityType.DATE_OF_BIRTH, "42/43/|970", TODAY));
+        assertEquals(ValueShapes.Shape.DAMAGED, ValueShapes.of(EntityType.DATE_OF_BIRTH, "42/43/l97O", TODAY));
+    }
+
     /** Task 0147 (D14 to D16): no bank words, no bank number; the case's own value is never an ID-like finding. */
     @Test
     void bankContextAndTheCasesOwnValuesOnTheVisionPath() {

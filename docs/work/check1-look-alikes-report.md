@@ -21,4 +21,9 @@
 ## Pointers (not proof)
 - Replay (rules reader, all recorded pages, 5,838 readings; old: next 749a8f2a; new: this branch): 0 changes, H1 0, H2 0.
 
+## Step 2 (a): `ValueShapes`' damaged birth year takes `narrow`
+- The year inside a damaged date of birth now also reads "|" as 1 ("42/43/|970" is a damaged birth date). Before, the table was narrow without "|".
+- Test: `ScannedPages0131Test.aDamagedBirthDateReadsABarInItsYearAsAOne`. Command: the small Maven run with `-Dtest=ScannedPages0131Test,TwoDigitBirthYearTest,Task0317ProofChecksTest,*Dob*Test,OwnLabelRuleEvaluateTest`, 0 failures.
+- Replay: 0 changes (the rules reader does not use `ValueShapes`). Trace census (every recorded reading): no date with a "|" in its year, so no recorded page changes.
+
 No other product's name or behaviour in code.

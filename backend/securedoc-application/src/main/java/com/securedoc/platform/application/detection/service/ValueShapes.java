@@ -1,5 +1,6 @@
 package com.securedoc.platform.application.detection.service;
 
+import com.securedoc.platform.domain.text.LookAlikes;
 import com.securedoc.platform.application.detection.ownlabel.OwnLabelRule;
 import com.securedoc.platform.domain.finding.EntityType;
 
@@ -126,7 +127,7 @@ public final class ValueShapes {
         if (digits.isEmpty()) return Shape.NONE;
         // "4243/1970": the day and month misread, the year still there.
         // Task 0147 (D13): OCR's letters for digits read as digits, so "2O31" is a year too.
-        Matcher year = YEAR.matcher(t.replace('O', '0').replace('o', '0').replace('l', '1').replace('I', '1'));
+        Matcher year = YEAR.matcher(LookAlikes.narrow(t));
         if (year.find()) {
             int y = Integer.parseInt(year.group());
             if (y <= today.getYear() && y >= today.getYear() - 120 && digits.length() >= 6 && digits.length() <= 9) {
