@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -39,6 +40,7 @@ class CheckOneLabelCausesTest {
         OwnLabelRule.finalCoverSpends(false);
         OwnLabelRule.aboveCaptionOnly(false);
         rules.cardStrayDot(false);
+        rules.strayMark(false);
     }
 
     // --- card-stops-at-date -------------------------------------------------------------------------------------------
@@ -330,6 +332,70 @@ class CheckOneLabelCausesTest {
         String off = found(text, "CVV");
         assertNotEquals("", off, "the label reaches the row below without the cover");
         assertEquals("", OwnLabelRule.withCovers(List.of(before), () -> found(text, "CVV")));
+    }
+
+    // --- stray-mark: one stray mark inside a card or SSN run ------------------------------------------------------------
+
+    @Test
+    void aCardWithAStrayColonAfterAGroupIsFoundUnderItsCardLabel() {
+        // An American Express card, OCR's colon after its first group.
+        String text = "Amex No. 3714: 496353 98431 Exp. 09/28";
+        assertEquals("", found(text, "CREDIT_CARD_NUMBER"), "switch off: no card run (the miss)");
+        rules.cardStrayDot(true);
+        assertEquals("", found(text, "CREDIT_CARD_NUMBER"), "the dot fix leaves a colon out");
+        rules.strayMark(true);
+        assertEquals("CREDIT_CARD_NUMBER=3714: 496353 98431@0.95", found(text, "CREDIT_CARD_NUMBER"));
+        assertEquals("CREDIT_CARD_NUMBER=4111 1111 1111' 1111@0.95", found("Card number 4111 1111 1111' 1111",
+                "CREDIT_CARD_NUMBER"), "an apostrophe after a group");
+    }
+
+    @Test
+    void theStrayMarkRuleKeepsEveryCaseOfTheDotFix() {
+        rules.strayMark(true);
+        assertEquals("CREDIT_CARD_NUMBER=4111 1111. 1111 1111@0.95",
+                found("Deposit paid by card 4111 1111. 1111 1111 on 03/14/2026", "CREDIT_CARD_NUMBER"));
+        assertEquals("CREDIT_CARD_NUMBER=6011 1111 1111.1117@0.95",
+                found("New card number Card type\n6011 1111 1111.1117 Discover", "CREDIT_CARD_NUMBER"));
+        assertEquals("", found("Card number 4111 1111 1111.1112", "CREDIT_CARD_NUMBER"), "the card check fails");
+        assertFalse(found("Card number 4111 1111 1111 11.11", "CREDIT_CARD_NUMBER").contains("11.11"),
+                "no join across an amount's cents");
+        assertEquals("", found("Reference 4111 1111. 1111 1111", "CREDIT_CARD_NUMBER"), "no label");
+        assertEquals("", found("Card number 4111 1111. 1111 1111: 22", "CREDIT_CARD_NUMBER"), "more digits follow");
+    }
+
+    @Test
+    void aRunWithTwoMarksOrACommaBetweenDigitsIsNoCard() {
+        rules.strayMark(true);
+        assertEquals("", found("Amex No. 3714: 4963.53 98431", "CREDIT_CARD_NUMBER"), "two marks");
+        assertEquals("", found("Card number 4111 1111 1111,1111", "CREDIT_CARD_NUMBER"), "a comma joins an amount");
+        assertEquals("", found("Ref. 3714: 496353 98431", "CREDIT_CARD_NUMBER"), "no card label");
+    }
+
+    @Test
+    void aColonJoiningARewardsNumberToTheNextFieldsDigitsIsNoCard() {
+        // A 16-digit rewards number that fails the card check, then the next column's score: the 19-digit join passes it.
+        rules.strayMark(true);
+        assertEquals("", found("Store rewards no. Pre-screen score\n4111 1111: 1111 1112 019", "CREDIT_CARD_NUMBER"));
+        assertEquals("CREDIT_CARD_NUMBER=4111 1111: 1111 1112 019@0.95",
+                found("Card number\n4111 1111: 1111 1112 019", "CREDIT_CARD_NUMBER"), "the same join under a card label");
+    }
+
+    @Test
+    void anSsnWithOneSeparatorReadAsAColonIsFoundUnderItsSsnLabel() {
+        String text = "SSN: 123-45:6789";
+        assertEquals("", found(text, "SSN"), "switch off: no SSN shape (the miss)");
+        rules.strayMark(true);
+        assertEquals("SSN=123-45:6789@0.95", found(text, "SSN"));
+        assertEquals("SSN=123:45-6789@0.95", found("Social Security No. 123:45-6789", "SSN"));
+    }
+
+    @Test
+    void aColonSsnShapeNeedsTheSsnsOwnLabel() {
+        rules.strayMark(true);
+        assertEquals("", found("Ticket 123-45:6789", "SSN"), "no label");
+        assertEquals("", found("Phone 123-45:6789", "SSN"), "another kind's label");
+        assertEquals("", found("SSN: 923-45:6789", "SSN"), "a 9xx is an ITIN's");
+        assertEquals("", found("SSN: 123-45:67:89", "SSN"), "two marks");
     }
 
     // --- card-stray-dot (work10c cause 4) ------------------------------------------------------------------------------
