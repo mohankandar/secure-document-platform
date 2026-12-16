@@ -412,7 +412,28 @@ final class SensitiveCandidatePlausibilityPolicy {
         return gap >= 0 && gap <= maxGapChars;
     }
 
+    /**
+     * {@code securedoc.detection.date-stray-mark.enabled} (default off): OCR reads a speck after a birth date's month word
+     * as ":" or "." ("born July: 27, 1964"); the text AI names the date with the mark, and no date format reads it, so a
+     * date the AI found was dropped as no date. With this on, one ":" or "." right after a leading month word is read
+     * away; the formats still decide whether the rest is a date.
+     */
+    private static volatile boolean strayMarkAfterMonth;
+
+    static void strayMarkAfterMonth(boolean on) {
+        strayMarkAfterMonth = on;
+    }
+
+    private static final Pattern STRAY_MARK_AFTER_MONTH = Pattern.compile("^(\\p{L}{3,9})[:.](?=\\s)");
+
     private LocalDate parsePlausibleBirthDate(String value) {
+        LocalDate date = parseBirthDate(value);
+        if (date != null || !strayMarkAfterMonth) return date;
+        var mark = STRAY_MARK_AFTER_MONTH.matcher(value);
+        return mark.find() ? parseBirthDate(mark.group(1) + value.substring(mark.end())) : null;
+    }
+
+    private LocalDate parseBirthDate(String value) {
         LocalDate today = LocalDate.now();
         for (DateTimeFormatter formatter : DOB_FORMATTERS) {
             try {

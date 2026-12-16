@@ -135,6 +135,11 @@ public final class DetectionSettings {
     public static final String STRAY_MARK_DEFAULT = "false";
     public static final String STRAY_MARK_VALUE = "${" + STRAY_MARK + ":" + STRAY_MARK_DEFAULT + "}";
 
+    /** A stray ":" or "." OCR glued after a birth date's month word. */
+    public static final String DATE_STRAY_MARK = "securedoc.detection.date-stray-mark.enabled";
+    public static final String DATE_STRAY_MARK_DEFAULT = "false";
+    public static final String DATE_STRAY_MARK_VALUE = "${" + DATE_STRAY_MARK + ":" + DATE_STRAY_MARK_DEFAULT + "}";
+
     /** Task 0313 (b): a date's role decides its kind. */
     public static final String DATE_ROLE = "securedoc.detection.date-role.enabled";
     public static final String DATE_ROLE_DEFAULT = "false";
