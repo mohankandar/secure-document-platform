@@ -221,6 +221,11 @@ public final class DetectionSettings {
      * dropped before a line's last check digit, and a TD2/TD3 first line's dropped end fillers; every check digit must
      * still pass. Read once at startup into {@code MrzZone.repair}, for detection and the checks alike.
      */
+    /** A passport's zone known by its number's check digit when another check digit fails. */
+    public static final String MRZ_NUMBER_CHECK = "securedoc.detection.mrz-number-check.enabled";
+    public static final String MRZ_NUMBER_CHECK_DEFAULT = "false";
+    public static final String MRZ_NUMBER_CHECK_VALUE = "${" + MRZ_NUMBER_CHECK + ":" + MRZ_NUMBER_CHECK_DEFAULT + "}";
+
     public static final String MRZ_ZONE_REPAIR = "securedoc.detection.mrz-zone-repair.enabled";
     public static final String MRZ_ZONE_REPAIR_DEFAULT = "false";
     public static final String MRZ_ZONE_REPAIR_VALUE = "${" + MRZ_ZONE_REPAIR + ":" + MRZ_ZONE_REPAIR_DEFAULT + "}";

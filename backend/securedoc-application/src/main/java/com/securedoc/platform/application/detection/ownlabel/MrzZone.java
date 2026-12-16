@@ -95,6 +95,20 @@ public final class MrzZone {
         return repair;
     }
 
+    /**
+     * {@code securedoc.detection.mrz-number-check.enabled} (default off): in the OCR-tolerant reading, a passport's two
+     * 44-character lines whose number keeps its check digit are a zone even when another check digit fails. Stripes or
+     * specks cost a digit of the birth date or the expiry (fs1w-02's striped passport), and the zone line was left
+     * readable. Measure (queue/docs/check1-map/zone_partial_check_measure.py, every recorded reading): all 24 such lines
+     * are passports' zones.
+     */
+    private static volatile boolean numberCheck;
+
+    /** Sets it (startup, from its setting; tests). */
+    public static void numberCheck(boolean on) {
+        numberCheck = on;
+    }
+
     /** Task 0398: the check-digit positions of each line of each format. */
     private static int[][] checkPositions(Format format) {
         return switch (format) {
@@ -279,7 +293,23 @@ public final class MrzZone {
                 if (zone != null) return zone;
             }
         }
-        return null;
+        return numberCheck && format == Format.TD3 ? passportByNumber(read) : null;
+    }
+
+    /** A passport's zone known by its number's check digit alone ({@link #numberCheck}). */
+    private static Zone passportByNumber(List<Line> lines) {
+        Line first = lines.get(0);
+        Line second = lines.get(1);
+        String l = second.joined();
+        if (!first.joined().matches("P[A-Z<]{43}") || !l.matches("[A-Z0-9<]{44}") || !passes(l, 0, 9, 9)) return null;
+        Field number = field(EntityType.PASSPORT_NUMBER, second, 0, 9);
+        if (number == null) return null;
+        // The birth date's own check failed, so a letter there is read as the digit it looks like; never a non-digit.
+        StringBuilder born = new StringBuilder(6);
+        for (char c : l.substring(13, 19).toCharArray()) born.append(lookAlikeDigit(c));
+        if (!born.toString().matches("[0-9]{6}")) return null;
+        Field birth = new Field(EntityType.DATE_OF_BIRTH, born.toString(), second.at()[13], second.at()[18] + 1);
+        return new Zone(Format.TD3, first.joined().substring(0, 2), starts(lines), ends(lines), number, birth, List.of());
     }
 
     /**

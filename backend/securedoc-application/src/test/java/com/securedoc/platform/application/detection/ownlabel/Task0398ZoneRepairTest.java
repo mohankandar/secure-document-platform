@@ -20,6 +20,7 @@ class Task0398ZoneRepairTest {
     @AfterEach
     void off() {
         MrzZone.repair(false);
+        MrzZone.numberCheck(false);
     }
 
     // ---- ICAO 9303 check digit ----
@@ -76,6 +77,53 @@ class Task0398ZoneRepairTest {
 
     private static String page(String... lines) {
         return "PERSONALAUSWEIS\n" + String.join("\n", lines) + "\nSignature\n";
+    }
+
+    /** The passport's second line with one birth digit misread: the birth's and the final check digits fail. */
+    private static String[] passportWithAMisreadBirthDigit() {
+        String[] z = td3();
+        char was = z[1].charAt(14);
+        z[1] = z[1].substring(0, 14) + (was == '3' ? '8' : '3') + z[1].substring(15);
+        return z;
+    }
+
+    @Test
+    void aPassportWhoseNumberKeepsItsCheckDigitIsAZoneWithTheNumberCheck() {
+        String text = page(passportWithAMisreadBirthDigit());
+        MrzZone.repair(true);
+        assertEquals(List.of(), MrzZone.find(text, true), "off: the failing birth check leaves no zone");
+        MrzZone.numberCheck(true);
+        List<MrzZone.Zone> zones = MrzZone.find(text, true);
+        assertEquals(1, zones.size());
+        assertEquals(EntityType.PASSPORT_NUMBER, zones.get(0).number().kind());
+        assertEquals("XK731906", zones.get(0).number().value());
+        assertEquals(List.of(), MrzZone.find(text, false), "the strict reading still asks every check digit");
+    }
+
+    @Test
+    void aBirthDateLetterInANumberCheckZoneIsReadAsItsDigitOrNoZone() {
+        String[] z = td3();
+        z[1] = z[1].substring(0, 14) + "B" + z[1].substring(15);
+        MrzZone.repair(true);
+        MrzZone.numberCheck(true);
+        List<MrzZone.Zone> zones = MrzZone.find(page(z), true);
+        assertEquals(1, zones.size());
+        assertEquals("680817", zones.get(0).birth().value(), "B read as 8");
+        z[1] = z[1].substring(0, 14) + "X" + z[1].substring(15);
+        assertEquals(List.of(), MrzZone.find(page(z), true), "a letter that is no digit's look-alike");
+    }
+
+    @Test
+    void aZoneWhoseNumberFailsItsCheckDigitIsNoZoneEvenWithTheNumberCheck() {
+        String[] z = passportWithAMisreadBirthDigit();
+        char was = z[1].charAt(2);
+        z[1] = z[1].substring(0, 2) + (was == '7' ? 'Q' : '7') + z[1].substring(3);
+        MrzZone.repair(true);
+        MrzZone.numberCheck(true);
+        assertEquals(List.of(), MrzZone.find(page(z), true));
+        String[] card = td1(numberCheckingTo0());
+        card[1] = card[1].substring(0, 2) + (card[1].charAt(2) == '3' ? '8' : '3') + card[1].substring(3);
+        assertEquals(List.of(), MrzZone.find(page(card), true), "an ID card's zone is not read by its number alone");
     }
 
     @Test
