@@ -1,5 +1,6 @@
 package com.securedoc.platform.application.secondcheck;
 
+import com.securedoc.platform.domain.text.LookAlikes;
 import com.securedoc.platform.application.port.out.PageImagePort;
 import com.securedoc.platform.application.port.out.PageRouteRepository;
 import com.securedoc.platform.application.port.out.SensitiveDataDetectionPort;
@@ -120,6 +121,15 @@ class Task0379BarcodeMrzStopgapTest {
         assertTrue(MrzDates.readable("7408122F12O4IS9UTO<<<<<<<<<<<6"), "an ID card's misread expiry");
         assertTrue(MrzDates.date("74O8I2"));
         assertFalse(MrzDates.date("7413B2"), "month 13 stays no date");
+    }
+
+    @Test
+    void theZonesOtherLookAlikesForZeroAndSixAlsoReadAsADate() {
+        assertTrue(MrzDates.readable("L898902C36UTO74D8I2<F12Q4IG9ZE184226B<<<<<10"), "D and Q for 0, G for 6");
+        assertTrue(MrzDates.date("74D8I2"));
+        for (char c : "ODQILZSGB".toCharArray()) {
+            assertTrue(Character.isDigit(LookAlikes.loose(c)), c + " is a look-alike the date pattern lets in");
+        }
     }
 
     // ------------------------------------------------------------------------------------------------- helpers

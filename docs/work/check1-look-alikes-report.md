@@ -30,4 +30,9 @@
 - `MrzZone.lookAlikeDigit` is gone; `checkDigitsRead` calls `LookAlikes.loose`. The only difference, "|", never reaches it: `fillers` refuses a line that is not `[A-Z0-9<]` first. A test written to show a "|" check digit read back failed for that reason (0 zones), so it was not kept; no outcome change.
 - Command: the small Maven run with `-Dtest=*Mrz*Test,Task0398ZoneRepairTest,LookAlikesTest`, 0 failures. Replay: 0 changes.
 
+## Step 2 (c): the final check's zone dates take `loose`
+- `MrzDates` reads a zone date's look-alikes with `LookAlikes.loose`, and its digit class lets in D, Q (for 0) and G (for 6) as well. Leak side only: a zone row whose date reads as a date is held for a person, so more rows can be held, never fewer.
+- Test: `Task0379BarcodeMrzStopgapTest.theZonesOtherLookAlikesForZeroAndSixAlsoReadAsADate`. Command: the small Maven run with `-Dtest=Task0379BarcodeMrzStopgapTest,*SecondCheck*Test,*FinalPattern*Test`, 0 failures.
+- The replay does not run the final check. Instead, a trace census ran both tables over every recorded reading with a "<": 627 readings, 173 readable either way, 454 neither, 0 changed.
+
 No other product's name or behaviour in code.

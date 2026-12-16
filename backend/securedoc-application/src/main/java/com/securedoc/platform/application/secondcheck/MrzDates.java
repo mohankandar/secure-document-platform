@@ -1,5 +1,6 @@
 package com.securedoc.platform.application.secondcheck;
 
+import com.securedoc.platform.domain.text.LookAlikes;
 import java.time.DateTimeException;
 import java.time.LocalDate;
 import java.util.Locale;
@@ -15,14 +16,14 @@ import java.util.regex.Pattern;
  * <ul>
  *   <li>OCR may give a row in short pieces on separate lines (B's 0390 trace): runs of consecutive zone-like lines
  *       (only letters, digits and '<' once spaces are gone) are joined and read as well as each line alone;</li>
- *   <li>OCR's digit look-alikes in the date of birth and the expiry (O for 0, I and L for 1, Z for 2, S for 5, B for 8)
- *       still make a date a person reads: they are read as those digits.</li>
+ *   <li>OCR's digit look-alikes in the date of birth and the expiry (the zone's, {@link LookAlikes#loose}) still make a
+ *       date a person reads: they are read as those digits.</li>
  * </ul>
  */
 final class MrzDates {
 
-    /** A digit as OCR may read it. */
-    private static final String D = "[0-9OILZSB]";
+    /** A digit as OCR may read it: a digit, or a capital {@link LookAlikes#loose} reads as one. */
+    private static final String D = "[0-9ODQILZSGB]";
     /** TD3 / TD2 row 2: number (9), check, nationality (3), birth (6), check, sex, expiry (6). */
     private static final Pattern PASSPORT_ROW =
             Pattern.compile("[A-Z0-9<]{9}[0-9<][A-Z<]{3}(" + D + "{6})[0-9<][MFX<]" + D + "{6}");
@@ -85,7 +86,8 @@ final class MrzDates {
 
     /** OCR's look-alikes read as the digits they stand for. */
     private static String digits(String read) {
-        return read.replace('O', '0').replace('I', '1').replace('L', '1').replace('Z', '2').replace('S', '5')
-                .replace('B', '8');
+        StringBuilder out = new StringBuilder(read.length());
+        for (char c : read.toCharArray()) out.append(LookAlikes.loose(c));
+        return out.toString();
     }
 }
