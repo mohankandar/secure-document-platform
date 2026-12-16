@@ -1,5 +1,6 @@
 package com.securedoc.platform.application.detection.ownlabel;
 
+import com.securedoc.platform.domain.text.LookAlikes;
 import com.securedoc.platform.domain.finding.EntityType;
 
 import java.util.ArrayList;
@@ -101,19 +102,6 @@ public final class MrzZone {
             case TD1 -> new int[][]{{14}, {6, 14, 29}, {}};
             case TD2 -> new int[][]{{}, {9, 19, 27, 35}};
             case TD3 -> new int[][]{{}, {9, 19, 27, 42, 43}};
-        };
-    }
-
-    /** Task 0398: the digit a letter at a check digit's place is read as; the character itself when none. */
-    private static char lookAlikeDigit(char c) {
-        return switch (c) {
-            case 'O', 'Q', 'D' -> '0';
-            case 'I', 'L' -> '1';
-            case 'Z' -> '2';
-            case 'S' -> '5';
-            case 'G' -> '6';
-            case 'B' -> '8';
-            default -> c;
         };
     }
 
@@ -353,7 +341,7 @@ public final class MrzZone {
         boolean changed = false;
         for (int at : positions) {
             if (at >= chars.length) continue;
-            char digit = lookAlikeDigit(chars[at]);
+            char digit = LookAlikes.loose(chars[at]);
             if (digit != chars[at]) {
                 chars[at] = digit;
                 changed = true;

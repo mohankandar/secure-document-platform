@@ -26,4 +26,8 @@
 - Test: `ScannedPages0131Test.aDamagedBirthDateReadsABarInItsYearAsAOne`. Command: the small Maven run with `-Dtest=ScannedPages0131Test,TwoDigitBirthYearTest,Task0317ProofChecksTest,*Dob*Test,OwnLabelRuleEvaluateTest`, 0 failures.
 - Replay: 0 changes (the rules reader does not use `ValueShapes`). Trace census (every recorded reading): no date with a "|" in its year, so no recorded page changes.
 
+## Step 2 (b): `MrzZone`'s check digits take `loose`
+- `MrzZone.lookAlikeDigit` is gone; `checkDigitsRead` calls `LookAlikes.loose`. The only difference, "|", never reaches it: `fillers` refuses a line that is not `[A-Z0-9<]` first. A test written to show a "|" check digit read back failed for that reason (0 zones), so it was not kept; no outcome change.
+- Command: the small Maven run with `-Dtest=*Mrz*Test,Task0398ZoneRepairTest,LookAlikesTest`, 0 failures. Replay: 0 changes.
+
 No other product's name or behaviour in code.
