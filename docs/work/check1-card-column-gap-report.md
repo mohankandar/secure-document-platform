@@ -16,6 +16,7 @@
 
 ## Pointers (not proof; the design chat's marks by eye are the result)
 - Measure (`queue/docs/check1-map/column_gap_measure.py`): every card run the rules reader makes on all recorded pages, with a gap wider than 1.2 heights between two of its words. 49 true cards, each with gaps of at most 1.5 heights. 7 runs hold a must-not: 6 at 26-27 heights (this form's template, 6 files), 1 at 1.9 heights (kept: below the bar).
+- C's look (should): only `cards()` cuts at a column gap; the stray-dot run and the stray-mark run match their own patterns. I ran the same measure over the stray-mark branch's reader (`feature/check1-stray-mark`, `stray-mark` on; all recorded pages, 5,775 readings). The card runs crossing a gap are the same 62 as without it (49 true, 7 holding a must-not, 6 not a key value), and the only run with a mark among them is a true card at 1.5 heights or less. No mark join crosses a column gap, so the stray runs are left as they are.
 - Replay (rules reader, all recorded pages, 5,958 readings; old: next 749a8f2a; new: this branch with the switch on): 6 changes, each this form's joined run going from cover to none. H1 0, H2 0.
 
 No other product's name or behaviour in code.
