@@ -4,6 +4,8 @@ import com.securedoc.platform.application.port.out.SensitiveDataValidationPort.V
 import com.securedoc.platform.domain.finding.EntityType;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -284,5 +286,36 @@ class SensitiveCandidatePlausibilityPolicyTest {
                                                                      String context,
                                                                      ValidationOutcome validation) {
         return policy.evaluate(type, value, context, true, validation);
+    }
+
+    // --- date-stray-mark -----------------------------------------------------
+
+    @org.junit.jupiter.api.AfterEach
+    void strayMarkOff() {
+        SensitiveCandidatePlausibilityPolicy.strayMarkAfterMonth(false);
+    }
+
+    @Test
+    void aBirthDateWithAStrayColonAfterItsMonthIsADateWhenTheSwitchIsOn() {
+        // "born" read as "bom.": no birth label is left, so the date goes to a person, never dropped.
+        String context = "Applicant Jane Q. Sample, SSN 123-45-6789, bom. July: 27, 1964, residing at 1 Main Street";
+        var off = evaluate(EntityType.DATE_OF_BIRTH, "July: 27, 1964", context, ValidationOutcome.NOT_APPLICABLE);
+        assertEquals("DOB_VALUE_NOT_DATE", off.reasonCode(), "switch off: dropped (the miss)");
+        SensitiveCandidatePlausibilityPolicy.strayMarkAfterMonth(true);
+        var on = evaluate(EntityType.DATE_OF_BIRTH, "July: 27, 1964", context, ValidationOutcome.NOT_APPLICABLE);
+        assertEquals("DOB_NO_BIRTH_LABEL", on.reasonCode());
+        assertTrue(on.review(), "a person decides");
+        // Under its birth label the same date is a birth date; "Jul." reads the same way.
+        assertTrue(evaluate(EntityType.DATE_OF_BIRTH, "Jul. 27, 1964", "born Jul. 27, 1964",
+                ValidationOutcome.NOT_APPLICABLE).plausible());
+    }
+
+    @Test
+    void onlyOneMarkRightAfterAMonthWordIsReadAway() {
+        SensitiveCandidatePlausibilityPolicy.strayMarkAfterMonth(true);
+        for (String value : List.of("July:: 27, 1964", "Name: 27, 1964", "July 27:, 1964", "27: July 1964")) {
+            assertEquals("DOB_VALUE_NOT_DATE", evaluate(EntityType.DATE_OF_BIRTH, value, "Date of Birth " + value,
+                    ValidationOutcome.NOT_APPLICABLE).reasonCode(), value);
+        }
     }
 }

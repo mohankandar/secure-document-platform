@@ -258,6 +258,12 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return this;
     }
 
+    /** Check 1 ({@code securedoc.detection.date-stray-mark.enabled}, default off): see {@link SensitiveCandidatePlausibilityPolicy}. */
+    public SensitiveDataDetectionService withDateStrayMark(boolean on) {
+        SensitiveCandidatePlausibilityPolicy.strayMarkAfterMonth(on);
+        return this;
+    }
+
     /** W10 ({@code securedoc.detection.masked-card-own-text.enabled}, default off): {@link VisionFindings#maskedCardOwnText}. */
     public SensitiveDataDetectionService withMaskedCardOwnText(boolean on) {
         VisionFindings.maskedCardOwnText(on);
