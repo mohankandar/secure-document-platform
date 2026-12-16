@@ -1,5 +1,6 @@
 package com.securedoc.platform.application.detection.service;
 
+import com.securedoc.platform.domain.text.LookAlikes;
 import com.securedoc.platform.application.debug.DebugTrace;
 import com.securedoc.platform.domain.error.LvErrorCode;
 import com.securedoc.platform.application.detection.ownlabel.ContextLayer;
@@ -2128,7 +2129,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
     static String agreedCharacters(String text, int start, int end) {
         if (text == null || start < 0 || end > text.length() || start >= end) return null;
         String raw = text.substring(start, end);
-        String mapped = raw.replace('O', '0').replace('o', '0').replace('I', '1').replace('l', '1').replace('|', '1');
+        String mapped = LookAlikes.narrow(raw);
         // Separators stay for the shape check (a date, a 3-2-4 SSN); the comparison takes letters and digits only.
         return mapped.strip().replaceAll("\\s+", " ");
     }

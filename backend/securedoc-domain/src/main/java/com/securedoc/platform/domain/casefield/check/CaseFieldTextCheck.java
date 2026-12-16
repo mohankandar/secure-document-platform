@@ -1,5 +1,7 @@
 package com.securedoc.platform.domain.casefield.check;
 
+import com.securedoc.platform.domain.text.LookAlikes;
+
 import java.math.BigDecimal;
 import java.text.Normalizer;
 import java.time.DateTimeException;
@@ -9,7 +11,6 @@ import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -263,10 +264,6 @@ public final class CaseFieldTextCheck {
     /** One printed token, for OCR-confusable characters inside a number: "77900112700O". */
     private static final Pattern TOKEN = Pattern.compile("[\\p{L}\\d|]+");
     private static final Pattern GROUP = Pattern.compile("[\\p{L}\\d|]+");
-    private static final Map<Character, Character> CONFUSABLE = Map.ofEntries(
-            Map.entry('O', '0'), Map.entry('D', '0'), Map.entry('Q', '0'),
-            Map.entry('I', '1'), Map.entry('L', '1'), Map.entry('|', '1'),
-            Map.entry('S', '5'), Map.entry('B', '8'), Map.entry('Z', '2'), Map.entry('G', '6'));
 
     /** Exact and look-alike matching of a number or an id, on whole groups of the text (never inside a longer number). */
     private record Characters(String target, boolean digitsOnly, Others others) implements Matcher_ {
@@ -339,7 +336,7 @@ public final class CaseFieldTextCheck {
 
     private static String fold(String s) {
         StringBuilder out = new StringBuilder(s.length());
-        for (char c : s.toCharArray()) out.append(CONFUSABLE.getOrDefault(c, c));
+        for (char c : s.toCharArray()) out.append(LookAlikes.loose(c));
         return out.toString();
     }
 
