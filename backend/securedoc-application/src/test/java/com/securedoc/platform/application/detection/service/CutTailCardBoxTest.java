@@ -5,12 +5,15 @@ import com.securedoc.platform.application.port.out.TextExtractionPort.Extraction
 import com.securedoc.platform.application.port.out.TextExtractionPort.PageText;
 import com.securedoc.platform.application.port.out.TextExtractionPort.TextSpan;
 import com.securedoc.platform.domain.finding.FindingLocation;
+import com.securedoc.platform.domain.finding.FindingPlacement;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -97,5 +100,46 @@ class CutTailCardBoxTest {
         FindingLocation.BoundingBox merged = box(page, "6011 1111 1111.1",
                 "ai:model+" + SensitiveDataDetectionPort.CARD_CUT_TAIL_DETECTOR);
         assertEquals(right(asRead) + 3 * EACH, right(merged), 1e-9);
+    }
+
+    private static SensitiveDataDetectionPort.DetectedEntity card(PageText page, String value, String detector,
+                                                                  String reason) {
+        int at = page.text().indexOf(value);
+        return new SensitiveDataDetectionPort.DetectedEntity("CREDIT_CARD", 1, at, at + value.length(), 0.95, detector,
+                "1", reason, null);
+    }
+
+    @Test
+    void whenTheNextWordStopsTheReachWhatFitsIsCoveredAndAPersonChecksIt() {
+        PageText page = row("6011 1111 1111.1 Discover", 3, 0.0);
+        var e = card(page, "6011 1111 1111.1", SensitiveDataDetectionPort.CARD_CUT_TAIL_DETECTOR, null);
+        assertTrue(FindingLocationMapper.cutTailStopsShort(page, e.startOffset(), e.endOffset(), e.detectorName()));
+        assertEquals(FindingPlacement.UNREADABLE_AFTER_LABEL, SensitiveDataDetectionService.reasonOf(e, page));
+        // The cover still holds what fits: wider than the box as read.
+        assertTrue(right(box(page, "6011 1111 1111.1", e.detectorName()))
+                > right(box(page, "6011 1111 1111.1", "own-label-rule")));
+    }
+
+    @Test
+    void thePagesEdgeStopsTheReachToo() {
+        PageText page = row("6011 1111 1111.1", 0, 0.82);
+        var e = card(page, "6011 1111 1111.1", SensitiveDataDetectionPort.CARD_CUT_TAIL_DETECTOR, null);
+        assertEquals(FindingPlacement.UNREADABLE_AFTER_LABEL, SensitiveDataDetectionService.reasonOf(e, page));
+    }
+
+    @Test
+    void aFullReachOrAWholeGroupNeedsNoPersonAndAReadersOwnReasonStays() {
+        PageText page = row("6011 1111 1111.1 Discover", 3, 0.35);
+        var reached = card(page, "6011 1111 1111.1", SensitiveDataDetectionPort.CARD_CUT_TAIL_DETECTOR, null);
+        assertFalse(FindingLocationMapper.cutTailStopsShort(page, reached.startOffset(), reached.endOffset(),
+                reached.detectorName()));
+        assertNull(SensitiveDataDetectionService.reasonOf(reached, page));
+        PageText whole = row("6011 1111 1111.1117 Discover", 3, 0.0);
+        assertNull(SensitiveDataDetectionService.reasonOf(
+                card(whole, "6011 1111 1111.1117", SensitiveDataDetectionPort.CARD_CUT_TAIL_DETECTOR, null), whole));
+        PageText close = row("6011 1111 1111.1 Discover", 3, 0.0);
+        assertNull(SensitiveDataDetectionService.reasonOf(card(close, "6011 1111 1111.1", "own-label-rule", null), close));
+        assertEquals("OTHER_LABEL", SensitiveDataDetectionService.reasonOf(
+                card(close, "6011 1111 1111.1", SensitiveDataDetectionPort.CARD_CUT_TAIL_DETECTOR, "OTHER_LABEL"), close));
     }
 }

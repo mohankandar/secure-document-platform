@@ -2163,7 +2163,21 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         PageText page = pages.get(e.pageNumber());
         boolean hasBox = page != null && FindingLocationMapper.resolveBoundingBox(page, e.startOffset(), e.endOffset(),
                 e.detectorName()).isPresent();
-        return coversWithoutAPerson(parseEntityType(e.entityType()), hasBox, e.reasonCode() != null, policy);
+        return coversWithoutAPerson(parseEntityType(e.entityType()), hasBox, e.reasonCode() != null
+                || FindingLocationMapper.cutTailStopsShort(page, e.startOffset(), e.endOffset(), e.detectorName()), policy);
+    }
+
+    /**
+     * The reason a text finding goes to a person: the reader's own, else {@link com.securedoc.platform.domain.finding.FindingPlacement#UNREADABLE_AFTER_LABEL}
+     * for a card whose cut-short last group the cover cannot reach in full (the next word or the page's edge is nearer):
+     * what fits is covered, and a person checks the rest. Null: no person.
+     */
+    static String reasonOf(DetectedEntity e, PageText page) {
+        if (e.reasonCode() != null) return e.reasonCode();
+        if (!FindingLocationMapper.cutTailStopsShort(page, e.startOffset(), e.endOffset(), e.detectorName())) return null;
+        log.info("CARD_CUT_TAIL_SHORT page={} reason={}", e.pageNumber(),
+                com.securedoc.platform.domain.finding.FindingPlacement.UNREADABLE_AFTER_LABEL);
+        return com.securedoc.platform.domain.finding.FindingPlacement.UNREADABLE_AFTER_LABEL;
     }
 
     private List<DetectedEntity> itinWinsOverSsn(List<DetectedEntity> entities) {
@@ -2273,7 +2287,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
             // Task 0163 (D1): the own-label rule's decision (no reason: covered; a reason: a person decides).
             finding.applyPlacement(FindingPlacements.ofText(page, entity.startOffset(), entity.endOffset(), byModel,
                     location.hasBoundingBox(), matched.contains(placeKey(entity.pageNumber(), entity.startOffset(),
-                            entity.endOffset()))).decided(entity.reasonCode(), entity.labelWords()));
+                            entity.endOffset()))).decided(reasonOf(entity, page), entity.labelWords()));
             if (otherLabelBeatsShape && valueFingerprints != null && page != null
                     && CaseBusinessNumbers.KINDS.contains(entityType)) {
                 finding.applyValueFingerprint(CaseBusinessNumbers.fingerprint(valueFingerprints, document.tenantId(),

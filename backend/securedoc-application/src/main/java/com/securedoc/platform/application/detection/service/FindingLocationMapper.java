@@ -126,24 +126,49 @@ public final class FindingLocationMapper {
      * into the next word on its row. Empty when the value is no such run; the caller then takes the box as read.
      */
     static Optional<FindingLocation.BoundingBox> resolveCutTailBox(PageText page, int startOffset, int endOffset) {
+        CutTailReach reach = cutTailReach(page, startOffset, endOffset);
+        return reach == null ? Optional.empty() : Optional.of(reach.box());
+    }
+
+    /**
+     * Whether a cut-tail card's cover stops short of the characters its last group misses: the next word on its row, or
+     * the page's edge, is nearer. Its cover is then what fits, and a person checks it ({@link #resolveCutTailBox}).
+     */
+    public static boolean cutTailStopsShort(PageText page, int startOffset, int endOffset, String detectorName) {
+        if (!isCutTail(detectorName) || page == null) return false;
+        CutTailReach reach = cutTailReach(page, startOffset, endOffset);
+        return reach != null && !reach.full();
+    }
+
+    private static boolean isCutTail(String detectorName) {
+        return detectorName != null && java.util.Arrays.asList(detectorName.split("\\+")).contains(
+                com.securedoc.platform.application.port.out.SensitiveDataDetectionPort.CARD_CUT_TAIL_DETECTOR);
+    }
+
+    /** A cut-tail card's box and whether it holds every missing character. */
+    record CutTailReach(FindingLocation.BoundingBox box, boolean full) { }
+
+    static CutTailReach cutTailReach(PageText page, int startOffset, int endOffset) {
         Optional<FindingLocation.BoundingBox> read = resolveBoundingBox(page, startOffset, endOffset);
-        if (read.isEmpty() || page.text() == null || endOffset > page.text().length()) return Optional.empty();
+        if (read.isEmpty() || page.text() == null || endOffset > page.text().length()) return null;
         String value = page.text().substring(startOffset, endOffset);
         java.util.regex.Matcher m = CUT_TAIL.matcher(value);
-        if (!m.matches()) return Optional.empty();
+        if (!m.matches()) return null;
         String[] groups = m.group(1).split("[ -]");
         boolean amex = groups.length == 2 && groups[0].length() == 4 && groups[1].length() == 6;
         int missing = (amex ? 5 : 4) - m.group(2).length();
-        if (missing <= 0) return read;
+        if (missing <= 0) return new CutTailReach(read.get(), true);
         TextSpan last = null;
         for (TextSpan span : page.spans()) {
             if (span.startOffset() < endOffset && span.endOffset() > startOffset
                     && (last == null || span.endOffset() > last.endOffset())) last = span;
         }
-        if (last == null || last.endOffset() <= last.startOffset()) return read;
+        // No word to measure a character by: the box as read, which does not hold the missing characters.
+        if (last == null || last.endOffset() <= last.startOffset()) return new CutTailReach(read.get(), false);
         double each = last.width() / (last.endOffset() - last.startOffset());
         FindingLocation.BoundingBox box = read.get();
-        double right = box.left() + box.width() + missing * each;
+        double wanted = box.left() + box.width() + missing * each;
+        double right = wanted;
         for (TextSpan span : page.spans()) {
             boolean sameRow = Math.abs(span.top() - last.top()) < last.height();
             if (sameRow && span.startOffset() >= endOffset && span.left() > last.left()) {
@@ -151,8 +176,10 @@ public final class FindingLocationMapper {
             }
         }
         right = Math.min(1.0, right);
-        if (right <= box.left() + box.width()) return read;
-        return Optional.of(FindingLocation.BoundingBox.of(box.left(), box.top(), right - box.left(), box.height()));
+        boolean full = right >= wanted;
+        if (right <= box.left() + box.width()) return new CutTailReach(box, full);
+        return new CutTailReach(FindingLocation.BoundingBox.of(box.left(), box.top(), right - box.left(), box.height()),
+                full);
     }
 
     /** Digit groups apart by a space or dash, then a dot and the last group's digits as read. */
@@ -179,8 +206,7 @@ public final class FindingLocationMapper {
                     n -> n == 30 || n == 36 || n == 44);
             if (share.isPresent()) return share;
         }
-        if (detectorName != null && java.util.Arrays.asList(detectorName.split("\\+")).contains(
-                com.securedoc.platform.application.port.out.SensitiveDataDetectionPort.CARD_CUT_TAIL_DETECTOR)) {
+        if (isCutTail(detectorName)) {
             Optional<FindingLocation.BoundingBox> reached = resolveCutTailBox(page, startOffset, endOffset);
             if (reached.isPresent()) return reached;
         }
