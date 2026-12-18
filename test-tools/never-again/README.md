@@ -3,8 +3,7 @@
 Owner, 11 Dec 16:35: every leak, wrong cover or found-but-asked item that is fixed becomes a case that every later
 qualification run must pass. `qualify.mjs` runs the whole library as its first step.
 
-- **A case** is one file in `cases/`, `NA-nnnn-<short-name>.json`. It holds the id, a title, where it came from (task and
-  date), what must happen (`expect`), the reading (`standard` or `python`), the kinds switched on, and the page:
+- **A case** is one file in `cases/`, `NA-nnnn-<short-name>.json`. It holds the id, a title that states the behaviour, what must happen (`expect`), the reading (`standard` or `python`), the kinds switched on, and the page:
   a test-set page in the test pages folder (`watched-drops-.../...pdf`), its page number, the value's place (`box`) and
   `cover`. **Never a value, never a customer page, never a held-back page** (`never-again.mjs` refuses them).
 - **expect HELD**: with detection's finding at the place taken away, the final check must still hold the file. That
@@ -87,3 +86,6 @@ Added 18 Dec from R25-B2 (round 25 `74bcda92`, fs1w-01..05; design chat 08:45, b
 `queue/review/r25b2/MARKS-design-chat.md`), answers from that run's trace 20261218-132644, open on arrival:
 NA-0082 UK licence number COVERED (R26-A9, leak with licences on), NA-0083 one cover never spans two table cells
 (R26-A10), NA-0084 wire date VISIBLE and NA-0085 ACH first debit PERSON (design chat 09:19: a date with no birth label is held for a person) (R26-A11). Library: 84 cases, 15 open.
+
+From 18 Dec, new cases carry no `from` (no task, round, date or reviewer in the file): where a case came from goes in its
+commit message. Older cases keep their `from` until the cleanup.

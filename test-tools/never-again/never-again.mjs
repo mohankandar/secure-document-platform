@@ -25,7 +25,8 @@ const ID = /^NA-\d{4}$/;
 export function checkCase(c, file = '') {
   const where = `${file || c?.id || 'a case'}`;
   if (!c || !ID.test(c.id)) throw new Error(`STOPPED: ${where}: id NA-nnnn`);
-  if (!c.title || !c.from) throw new Error(`STOPPED: ${where}: title and from (task and date) are required`);
+  // The title states the behaviour the case holds the product to; where a case came from goes in its commit message.
+  if (!c.title) throw new Error(`STOPPED: ${where}: a title (the behaviour) is required`);
   if (!EXPECTS.includes(c.expect)) throw new Error(`STOPPED: ${where}: expect ${c.expect} has no runner yet (${EXPECTS.join(', ')})`);
   if (!['standard', 'python'].includes(c.reading)) throw new Error(`STOPPED: ${where}: reading standard or python`);
   if (typeof c.kinds !== 'string' || !/^[A-Z_]+(,[A-Z_]+)*$/.test(c.kinds)) throw new Error(`STOPPED: ${where}: kinds`);

@@ -12,7 +12,7 @@ const good = { id: 'NA-0100', title: 't', from: 'task 9999, 1 Jan', expect: 'HEL
 test('a good case passes; anything unclear stops the run', () => {
   assert.equal(checkCase(good), good);
   for (const [change, why] of [
-    [{ id: 'NA-1' }, /id/], [{ from: '' }, /from/], [{ expect: 'KEPT' }, /no runner yet/], [{ reading: 'vision' }, /reading/],
+    [{ id: 'NA-1' }, /id/], [{ title: '' }, /title/], [{ expect: 'KEPT' }, /no runner yet/], [{ reading: 'vision' }, /reading/],
     [{ kinds: 'ssn' }, /kinds/], [{ page: { ...good.page, pdf: 'watched-drops-ts1h/a/b.pdf' } }, /held-back/],
     [{ page: { ...good.page, pdf: 'C:/customer/a.pdf' } }, /test set/], [{ page: { ...good.page, box: [1, 2] } }, /box/],
     [{ page: { ...good.page, value: '123-45-6789' } }, /never holds a value/],
