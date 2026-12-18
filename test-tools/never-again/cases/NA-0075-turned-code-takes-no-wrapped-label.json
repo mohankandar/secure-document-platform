@@ -19,6 +19,7 @@
     "what": "State disclosure (signed), scanned (fax); the key's authorization code (must stay item 3)",
     "era": "scanned (fax)",
     "placed_by": "key",
-    "answers": "20261215-155230"
+    "answers": "20261215-155230",
+    "must_stay": true
   }
 }

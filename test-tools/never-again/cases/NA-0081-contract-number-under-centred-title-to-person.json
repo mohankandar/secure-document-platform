@@ -19,6 +19,7 @@
     "what": "Credit card authorization, scanned (noisy); the key's contract number (must stay item 0)",
     "era": "scanned (noisy)",
     "placed_by": "key",
-    "answers": "20261215-203446"
+    "answers": "20261215-203446",
+    "must_stay": true
   }
 }

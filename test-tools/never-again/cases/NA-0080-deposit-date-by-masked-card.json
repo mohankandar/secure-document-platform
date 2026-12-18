@@ -19,6 +19,7 @@
     "what": "State disclosure (home), scanned (skew); the key's card deposit date (must stay item 3)",
     "era": "scanned (skew)",
     "placed_by": "key",
-    "answers": "20261215-155230"
+    "answers": "20261215-155230",
+    "must_stay": true
   }
 }

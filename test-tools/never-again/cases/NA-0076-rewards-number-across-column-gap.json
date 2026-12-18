@@ -19,6 +19,7 @@
     "what": "card update form, scanned (faded); the key's look-alike: rewards number (must stay item 4)",
     "era": "scanned (faded)",
     "placed_by": "key",
-    "answers": "20261215-185354"
+    "answers": "20261215-185354",
+    "must_stay": true
   }
 }

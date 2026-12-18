@@ -223,3 +223,12 @@ test('an open case (failed on arrival, its fix a backlog item) is shown but does
   assert.match(verdicts([open], record).lines[0], /PASS .*\(open: R27-A9; passes now, can be closed\)$/);
   assert.equal(verdicts([open], none).failed, 0);
 });
+
+test('PERSON on a must-stay value: a person item passes, a cover over it fails (it is the wrong cover again)', () => {
+  const stay = { ...covered, id: 'NA-0500', expect: 'PERSON', page: { ...covered.page, must_stay: true } };
+  const at = [0.28, 0.79, 0.16, 0.014];
+  assert.equal(judge(stay, pageOf({ kind: 'CREDIT_CARD_NUMBER', outcome: 'person', reason: 'X', source: 'rule', box: at })).pass, true);
+  assert.equal(judge(stay, pageOf({ kind: 'CREDIT_CARD_NUMBER', outcome: 'cover', reason: null, source: 'rule', box: at })).pass, false);
+  assert.equal(judge(stay, pageOf({ kind: 'CREDIT_CARD_NUMBER', outcome: 'person', reason: 'X', source: 'rule', box: at },
+    { kind: 'CREDIT_CARD_NUMBER', outcome: 'cover', reason: null, source: 'rule', box: at })).pass, false);
+});

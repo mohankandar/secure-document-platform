@@ -110,7 +110,8 @@ export function judge(c, pageRecord, stop = null) {
     return { pass: into.length === 0, seen: into.length
       ? into.map((e) => `${e.kind} ${e.outcome}${e.reason ? ` ${e.reason}` : ''}`).join('; ') : 'left readable' };
   }
-  const pass = c.expect === 'COVERED' ? covered : covered || person;
+  // A must-stay value (a fixed wrong cover) may reach a person, but a cover over it is the wrong cover again.
+  const pass = c.expect === 'COVERED' ? covered : c.page.must_stay ? person && !atPlace.some((e) => e.outcome === 'cover' && e.box && reachesInto(e.box, box)) : covered || person;
   const seen = atPlace.length
     ? atPlace.map((e) => `${e.kind} ${e.outcome}${e.reason ? ` ${e.reason}` : ''}${e.wholePage ? ' (whole page)' : ''}`
       + (e.outcome === 'cover' && e.kind === c.kind && !holds(e.box, box) ? ' (does not hold the place)' : '')).join('; ')

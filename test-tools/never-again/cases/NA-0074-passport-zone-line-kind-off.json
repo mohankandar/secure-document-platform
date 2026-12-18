@@ -19,6 +19,7 @@
     "what": "Passport data page (image), image, scanned; the key's passport number (must stay item 2)",
     "era": "image, scanned",
     "placed_by": "key",
-    "answers": "20261215-153929"
+    "answers": "20261215-153929",
+    "must_stay": true
   }
 }

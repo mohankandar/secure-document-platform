@@ -19,6 +19,7 @@
     "what": "Driver license copy (image), image (photo copy); the key's document discriminator (must stay item 3)",
     "era": "image (photo copy)",
     "placed_by": "key",
-    "answers": "20261215-153929"
+    "answers": "20261215-153929",
+    "must_stay": true
   }
 }

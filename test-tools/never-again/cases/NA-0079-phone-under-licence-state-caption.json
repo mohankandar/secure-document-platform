@@ -19,6 +19,7 @@
     "what": "Timeshare credit application, scanned (carbon); the key's phone (must stay item 2)",
     "era": "scanned (carbon)",
     "placed_by": "key",
-    "answers": "20261215-155230"
+    "answers": "20261215-155230",
+    "must_stay": true
   }
 }

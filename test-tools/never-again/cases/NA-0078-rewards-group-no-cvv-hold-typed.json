@@ -19,6 +19,7 @@
     "what": "Timeshare ACH and card down payment, typed; the key's look-alike: rewards number (must stay item 5)",
     "era": "typed",
     "placed_by": "key",
-    "answers": "20261215-162505"
+    "answers": "20261215-162505",
+    "must_stay": true
   }
 }
