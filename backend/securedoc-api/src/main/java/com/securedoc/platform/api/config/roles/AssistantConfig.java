@@ -373,6 +373,7 @@ public class AssistantConfig {
                     com.securedoc.platform.application.settings.DetectionSettings.COLUMN_HEADER_WORDS_VALUE) boolean columnHeaderWords,
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.LABEL_INSIDE_CAPTION_VALUE) boolean labelInsideCaption,
+                    com.securedoc.platform.application.settings.DetectionSettings.SLASHED_LABEL_AFTER_VALUE_VALUE) boolean slashedLabelAfterValue,
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.WASHINGTON_LICENCE_VALUE) boolean washingtonLicence,
             @org.springframework.beans.factory.annotation.Value(
@@ -483,12 +484,14 @@ public class AssistantConfig {
                 .withDateRole(dateRole)
                 // Owner 14 Dec 08:51: every identity document's page to a person (default on).
                 .withIdPagesToPerson(idPagesToPerson)
-                // A rule's cover is kept where only the AI would hold the same place (default off).
+                // A rule's cover is kept where only the AI would hold the same place (default on).
                 .withMergeKeepsCover(mergeKeepsCover)
-                // A header word of a kind over a column labels the values under it (default off).
+                // A header word of a kind over a column labels the values under it (default on).
                 .withColumnHeaderWords(columnHeaderWords)
-                // The caption over a value labels it when its own label stands one letter off among other words, as in a caption of several languages (default off).
+                // The caption over a value labels it when its own label stands one letter off among other words, as in a caption of several languages (default on).
                 .withLabelInsideCaption(labelInsideCaption)
+                // A label after the value that a slash joins to the label of another thing ("(Account / Contract)") is no proof alone: both labels stand and a person decides (default on).
+                .withSlashedLabelAfterValue(slashedLabelAfterValue)
                 .withWashingtonLicence(washingtonLicence)
                 .withTwoDigitBirthYear(twoDigitBirthYear)
                 .withHeldCoverWholeValue(heldCoverWholeValue)

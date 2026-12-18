@@ -239,7 +239,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return this;
     }
 
-    /** {@code securedoc.detection.column-header-words.enabled} (default off): see OwnLabelRule#columnHeaderWords. */
+    /** {@code securedoc.detection.column-header-words.enabled} (default on): see OwnLabelRule#columnHeaderWords. */
     public SensitiveDataDetectionService withColumnHeaderWords(boolean on) {
         com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.columnHeaderWords(on);
         return this;
@@ -248,6 +248,12 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
     /** {@code securedoc.detection.label-inside-caption.enabled} (default on): see OwnLabelRule#labelInsideCaption. */
     public SensitiveDataDetectionService withLabelInsideCaption(boolean on) {
         com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.labelInsideCaption(on);
+        return this;
+    }
+
+    /** {@code securedoc.detection.slashed-label-after-value.enabled} (default on): see OwnLabelRule#slashedLabelAfterValue. */
+    public SensitiveDataDetectionService withSlashedLabelAfterValue(boolean on) {
+        com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.slashedLabelAfterValue(on);
         return this;
     }
 

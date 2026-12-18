@@ -78,6 +78,7 @@ final class ReplaySwitches {
         FIND.put("VALUE_ACROSS_MARKS", (t, on) -> t.search().withValueAcrossMarks(on));
         FIND.put("HELD_COVER_WHOLE_VALUE", (t, on) -> t.search().withHeldCoverWholeValue(on));
         FIND.put("SPACED_ACCOUNT", (t, on) -> t.rules().spacedAccount(on));
+        FIND.put("SLASHED_LABEL_AFTER_VALUE", (t, on) -> t.search().withSlashedLabelAfterValue(on));
     }
 
     private ReplaySwitches() {
