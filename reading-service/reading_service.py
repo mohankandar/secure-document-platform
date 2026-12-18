@@ -349,6 +349,10 @@ class Service:
         cleanup = query.get("cleanup", ["off"])[0]
         if cleanup not in ("on", "off"):
             raise ReadingError(400, "BAD_REQUEST")
+        # Text printed sideways is read again turned (LexaVault's securedoc.reading.python.turned-text); page mode only.
+        turned = query.get("turned", ["off"])[0]
+        if turned not in ("on", "off"):
+            raise ReadingError(400, "BAD_REQUEST")
         size = png_size(body)
         if not self.slots.acquire(timeout=self.wait_seconds):
             raise ReadingError(503, "BUSY")
@@ -367,6 +371,8 @@ class Service:
                 # Task 0266: every box back on the page that was sent (redaction is drawn on the original).
                 words = cleaned.words_on_original(words)
                 steps = list(cleaned.steps)
+            if turned == "on" and mode == "page":
+                words = self._turned(body, words, language, psm)
         finally:
             self.slots.release()
         answer = {"contract": CONTRACT, "engine": self.engine.name, "engineVersion": version, "mode": mode,
@@ -377,6 +383,18 @@ class Service:
             answer["cleanup"] = cleanup
             answer["cleanupSteps"] = steps
         return answer
+
+    def _turned(self, body: bytes, words: list, language: str, psm: int) -> list:
+        """The words with any turned column read again; the upright reading as it was when that fails (the extra read
+        never stops a reading). Its type only is logged, nothing about the page."""
+        try:
+            import turned_text
+            return turned_text.reread(body, words, lambda image: (
+                self.engine.read_mode(image, language, psm, "page") if hasattr(self.engine, "read_mode")
+                else self.engine.read(image, language, psm)))
+        except Exception as e:  # noqa: BLE001 - a turned read that fails or runs out of time keeps the upright reading
+            log.warning("turned text not read again type=%s", type(e).__name__)
+            return words
 
     def _cleaned(self, body: bytes):
         """Task 0266: the page cleaned, or False when the clean-up fails (the page is then read as sent: the

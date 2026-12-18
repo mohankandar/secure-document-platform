@@ -101,6 +101,8 @@ public class ReadingServiceClient {
     private final Duration recheck;
     /** Task 0266: whether each page is sent with cleanup=on (securedoc.reading.python.clean-up; off by default). */
     private final boolean cleanUp;
+    /** Whether each page is sent with turned=on: text printed sideways is read again turned. Off by default. */
+    private volatile boolean turnedText;
     /** Task 0263: since when the service is down (null while it is used), and when its health was last asked. */
     private Instant downSince;
     private Instant lastHealth;
@@ -136,6 +138,17 @@ public class ReadingServiceClient {
      * Task C1 (design chat 11 Dec 19:48): every page's answer must name this engine, else the page is not read
      * ({@code OTHER_ENGINE}). Blank is refused: the setting {@code securedoc.reading.python.engine} must say which.
      */
+    /** {@code on} asks the service to read again, turned, any text printed sideways on a page. */
+    public ReadingServiceClient withTurnedText(boolean on) {
+        this.turnedText = on;
+        return this;
+    }
+
+    /** Whether page readings ask for turned text to be read again. */
+    public boolean turnedText() {
+        return turnedText;
+    }
+
     public ReadingServiceClient expectEngine(String engine) {
         if (engine == null || engine.isBlank()) {
             throw new IllegalStateException("securedoc.reading.python.engine is empty: say which reading engine the "
@@ -234,7 +247,8 @@ public class ReadingServiceClient {
         if (base == null) throw new Unavailable("NOT_CONFIGURED");
         if (!usable()) throw new Unavailable("SERVICE_DOWN");
         String query = "v1/read?mode=" + (sparse ? "sparse" : "page") + "&language="
-                + URLEncoder.encode(language, StandardCharsets.UTF_8) + "&psm=" + psm + (cleanUp ? "&cleanup=on" : "");
+                + URLEncoder.encode(language, StandardCharsets.UTF_8) + "&psm=" + psm + (cleanUp ? "&cleanup=on" : "")
+                + (turnedText && !sparse ? "&turned=on" : "");
         HttpRequest request = HttpRequest.newBuilder(base.resolve(query))
                 .timeout(answerTimeout)
                 .header("Content-Type", mimeType)

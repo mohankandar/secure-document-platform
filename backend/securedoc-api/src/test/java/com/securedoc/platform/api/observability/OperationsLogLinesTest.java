@@ -244,7 +244,7 @@ class OperationsLogLinesTest {
         String line = new OperationsLogLines(env, mock(PipelineJobRepository.class)).startupSettingsLine();
         assertTrue(line.startsWith("STARTUP_SETTINGS aiProvider=openai-compatible aiHost=ai.internal:8443 textModel=text-model:9b"
                 + " visionHost=ai.internal:8443 visionModel=set reasoningEffort=none parallelism=2 requestsAtOnce=learned"
-                + " pageBatch=1/14000 readingCleanUp=off workFolder="), line);
+                + " pageBatch=1/14000 readingCleanUp=off readingTurnedText=off workFolder="), line);
         assertTrue(line.contains(" logFile=") && line.contains(" logLevel="), line);
         assertTrue(line.contains(" nameComparison=false "), "task 0268 part 6: the switch, off unless set: " + line);
         assertTrue(new OperationsLogLines(env.withProperty("securedoc.casefields.name-comparison", "true"),

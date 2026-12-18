@@ -116,7 +116,8 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
  * covered values read with detection's reading and, under python, places vision items on the python reading of the
  * finished page too, as the app does now) or {@code off} (as a python round ran before 0228); task 0266:
  * {@code REPLAY_CLEAN_UP} {@code on} (under python: the service cleans each page before reading it) or {@code off}
- * (default); task 0295: {@code REPLAY_CONTEXT_LAYER} {@code on} (the context layer's confirm step, in detection and
+ * (default); {@code REPLAY_READING_TURNED} {@code on} (under python: text printed sideways is read again turned) or
+ * {@code off} (default); {@code REPLAY_CONTEXT_LAYER} {@code on} (the context layer's confirm step, in detection and
  * the rules) or {@code off} (default), with {@code REPLAY_CONTEXT_REGIONS} {@code docling} (table cells from
  * {@code REPLAY_CONTEXT_REGIONS_URL}, default {@code http://127.0.0.1:8786}) or {@code reader-lines} (default);
  * task 0300: {@code REPLAY_TURNED_TEXT} {@code on} (default, as the app; turned text read as words, in detection's reading and in
@@ -270,6 +271,7 @@ class PageReplayTool {
             reading.setUrl(env("REPLAY_READING_URL", "http://127.0.0.1:8765"));
             // Task 0266: REPLAY_CLEAN_UP=on asks the service to clean each page first (the app's internal switch).
             reading.setCleanUp(env("REPLAY_CLEAN_UP", "off").equalsIgnoreCase("on"));
+            reading.setTurnedText(env("REPLAY_READING_TURNED", "off").equalsIgnoreCase("on"));
             tesseract = new TesseractOcrAdapter(ocrSettings, reading);
         }
         // Task 0300: REPLAY_TURNED_TEXT=on reads turned text as words, as the app's switch does.

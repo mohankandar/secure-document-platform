@@ -77,6 +77,8 @@ public class OperationsLogLines {
                 + "/" + word(environment.getProperty("securedoc.ai.page-batch-max-characters", ""), "default")
                 + " readingCleanUp=" + (Boolean.parseBoolean(environment.getProperty(
                         "securedoc.reading.python.clean-up", "false").strip()) ? "on" : "off")
+                + " readingTurnedText=" + (Boolean.parseBoolean(environment.getProperty(
+                        "securedoc.reading.python.turned-text", "false").strip()) ? "on" : "off")
                 + " workFolder=" + path(environment.getProperty("securedoc.work-folder.path", ""))
                 + " nameComparison=" + word(environment.getProperty("securedoc.casefields.name-comparison", ""), "false")
                 + " logFile=" + logFile()
