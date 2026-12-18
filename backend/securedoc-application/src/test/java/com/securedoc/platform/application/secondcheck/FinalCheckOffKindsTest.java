@@ -55,13 +55,30 @@ class FinalCheckOffKindsTest {
     @Test
     void anOffKindInAReadingSharedFromAnotherCheckIsNeverHeld() {
         Map<Integer, VisionPageResult> readings = new HashMap<>();
+        // R25-A2: no characters, so it can't be shown to be an on kind (one whose characters fit an on kind: below).
         readings.put(1, VisionPageResult.read(1, MODEL,
-                List.of(new VisionPageResult.Item(Kind.ROUTING_NUMBER, ROUTING_BOX, false, "021000021", "Routing")),
+                List.of(new VisionPageResult.Item(Kind.ROUTING_NUMBER, ROUTING_BOX, false, null, "Routing")),
                 false));
         VisionModelPort notAsked = (image, page, kinds) -> {
             throw new AssertionError("the page was read already");
         };
         assertTrue(read(SecondCheck.sharing(notAsked, readings)).isEmpty());
+    }
+
+    /**
+     * R25-A2 (design chat 17 Dec 03:30): the model names nine digits something else while SSN is on. The item is weighed
+     * as an SSN, never dropped: the final check sees it.
+     */
+    @Test
+    void nineDigitsTheModelNamedAnOffKindAreSeenAsAnSsnWhileSsnIsOn() {
+        Map<Integer, VisionPageResult> readings = new HashMap<>();
+        readings.put(1, VisionPageResult.read(1, MODEL,
+                List.of(new VisionPageResult.Item(Kind.BANK_ACCOUNT, ROUTING_BOX, false, "589-26-2241", null)), false));
+        VisionModelPort notAsked = (image, page, kinds) -> {
+            throw new AssertionError("the page was read already");
+        };
+        List<SecondCheck.Seen> seen = read(SecondCheck.sharing(notAsked, readings));
+        assertEquals(1, seen.size(), seen.toString());
     }
 
     private static List<SecondCheck.Seen> read(VisionModelPort model) {
