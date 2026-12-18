@@ -368,6 +368,13 @@ test('0131: each page-check reason has its own plain sentence; an AI error code 
   assert.equal(pageCheckLabel(undefined), UNREAD_PAGE_WORDS.label);
 });
 
+test('an item the vision model could not place is shown as "Place unknown", in the label, the sentence and the reason', async () => {
+  const { pageCheckLabel, pageCheckWhy, reviewReason } = await import('./words.ts');
+  assert.equal(pageCheckLabel('ITEM_NOT_PLACED'), 'Place unknown: check by hand');
+  assert.match(pageCheckWhy('ITEM_NOT_PLACED'), /its place is unknown/);
+  assert.match(reviewReason({ entityType: 'UNREAD_PAGE', pageCheck: 'ITEM_NOT_PLACED' } as never), /its place is unknown/);
+});
+
 test('ID page wording: every page check the backend sends has its own sentence and label, or is on the named general list', async () => {
   const { pageCheckLabel, pageCheckWhy, reviewReason, UNREAD_PAGE_WORDS } = await import('./words.ts');
   const app = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..', 'backend', 'securedoc-application', 'src', 'main', 'java',

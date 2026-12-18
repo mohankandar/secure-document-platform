@@ -256,9 +256,10 @@ export const PAGE_CHECK_WORDS: Record<string, { label: string; why: string }> = 
     label: 'Text not readable: check by hand',
     why: 'The text on this page could not be read (a poor scan or handwriting). The vision model read it, but its reading alone is not enough: look over the whole page and mark anything sensitive.',
   },
+  // The reviewer is told the place is unknown rather than shown a cover on a field the model only guessed.
   ITEM_NOT_PLACED: {
-    label: 'Item not placed: check by hand',
-    why: 'The vision model saw something sensitive on this page but could not say where. Look over the whole page and mark it.',
+    label: 'Place unknown: check by hand',
+    why: 'The vision model saw something sensitive on this page, but its place is unknown. Look over the whole page and mark it.',
   },
   // Task 0190: the vision model's answer stopped before the end of the page; what it gave is listed.
   READ_IN_PART: {
@@ -428,7 +429,7 @@ const REASONS: Record<string, (kind: string, label: string | null) => string> = 
 const PAGE_CHECK_REASONS: Record<string, string> = {
   GROUP_INCOMPLETE: 'A date of birth was found but no Social Security Number: check the page for one.',
   TEXT_NOT_READABLE: 'The text on this page could not be read; the photo reading alone is not enough.',
-  ITEM_NOT_PLACED: 'The photo reading saw something sensitive here, but not where it is.',
+  ITEM_NOT_PLACED: 'The photo reading saw something sensitive here; its place is unknown.',
   READ_IN_PART: 'The photo reading stopped part-way through this page; look over all of it.',
   VISION_OFF: 'This page needs the photo reading, which is off for your entity.',
   ID_PAGE_TO_PERSON: 'This page looks like an ID card. Please check it.',

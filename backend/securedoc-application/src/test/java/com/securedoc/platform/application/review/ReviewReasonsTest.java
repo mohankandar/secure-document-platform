@@ -86,4 +86,10 @@ class ReviewReasonsTest {
                 ReviewReasonWords.words("FINAL_CHECK:SSN"));
         assertEquals("not sure it is an ITIN", ReviewReasonWords.words("LOW_CONFIDENCE:ITIN"));
     }
+
+    @Test
+    void anItemTheVisionModelCouldNotPlaceReadsAsPlaceUnknownAsOnTheReviewScreen() {
+        assertEquals("something sensitive was seen on the page, but its place is unknown",
+                ReviewReasonWords.words("PAGE_CHECK:ITEM_NOT_PLACED"));
+    }
 }
