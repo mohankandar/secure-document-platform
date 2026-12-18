@@ -158,6 +158,10 @@ class PageReplayTool {
                 "REPLAY_FILE or REPLAY_LIST not set: the page-replay tool runs only from its scripts");
         if (list.isBlank()) {
             String answers = env("REPLAY_ANSWERS", "");
+            String ai = env("REPLAY_AI", "");
+            if (!answers.isBlank() && !ai.isBlank() && !ai.equalsIgnoreCase("recorded")) {
+                throw new IllegalArgumentException("REPLAY_ANSWERS is set but REPLAY_AI is " + ai + ": answers mean recorded");
+            }
             replayFile(new Entry(Path.of(file).toAbsolutePath(), env("REPLAY_PAGES", ""),
                     answers.isBlank() ? null : Path.of(answers).toAbsolutePath()));
             return;
