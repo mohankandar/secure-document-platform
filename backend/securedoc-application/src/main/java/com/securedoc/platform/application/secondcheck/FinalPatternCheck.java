@@ -232,17 +232,32 @@ public final class FinalPatternCheck {
     }
 
     /**
-     * R25-A4 (architecture v2, Verify: "no barcode decodes on any page"): every page of the finished file is decoded,
-     * not only the pages with an ID kind finding (task 0379's stopgap). Off: not wired, no barcode step.
+     * Verify: every page of the finished file is decoded, as a barcode is one more reading of the page. A barcode whose
+     * text holds a value of an on kind holds its page; one with nothing sensitive in it (a postal code, a link), or
+     * whose text is exactly one of the entity's routing markers, stays and is not held. A page that could not be
+     * decoded is held where it has an ID kind finding (or where that is not known), as before every page was decoded;
+     * elsewhere it is counted ({@link Result#barcodesUnreadable}) to be measured before deciding. Off: not wired.
      */
     private boolean barcodeCheck;
+    /** The pages with an ID kind finding; null where that is not known (every page counts as one). */
+    private java.util.function.BiFunction<TenantId, DocumentId, Set<Integer>> idPages = (tenant, document) -> null;
+    private java.util.function.Function<TenantId, Set<String>> routingMarkers = tenant -> Set.of();
 
+    /** Without the entity's ID pages and routing markers: an undecodable page is always held, no marker is let stay. */
     public FinalPatternCheck withBarcodeCheck() {
         this.barcodeCheck = true;
         return this;
     }
 
-    /** Task 0379: why a page is held by the barcode and machine-readable-zone step (codes only, never a value). */
+    public FinalPatternCheck withBarcodeCheck(java.util.function.BiFunction<TenantId, DocumentId, Set<Integer>> idPages,
+                                              java.util.function.Function<TenantId, Set<String>> routingMarkers) {
+        this.barcodeCheck = true;
+        this.idPages = Objects.requireNonNull(idPages);
+        this.routingMarkers = Objects.requireNonNull(routingMarkers);
+        return this;
+    }
+
+    /** Why a page is held by the barcode and machine-readable-zone step (codes only, never a value). */
     static final String BARCODE_DECODES = "BARCODE_DECODES";
     static final String BARCODE_NOT_CHECKED = "BARCODE_NOT_CHECKED";
     static final String MRZ_DATE_READABLE = "MRZ_DATE_READABLE";
@@ -333,7 +348,13 @@ public final class FinalPatternCheck {
      * @param pagesReread        task 0119: pages read again with OCR (and the vision model where it reads them)
      */
     public record Result(int pagesChecked, int pagesSkipped, List<Finding> pagesToCheck,
-                         Set<Integer> leftOnCheckedPages, int pagesReread, Set<Integer> readClean) {
+                         Set<Integer> leftOnCheckedPages, int pagesReread, Set<Integer> readClean,
+                         int barcodesUnreadable) {
+        public Result(int pagesChecked, int pagesSkipped, List<Finding> pagesToCheck, Set<Integer> leftOnCheckedPages,
+                      int pagesReread, Set<Integer> readClean) {
+            this(pagesChecked, pagesSkipped, pagesToCheck, leftOnCheckedPages, pagesReread, readClean, 0);
+        }
+
         public Result(int pagesChecked, int pagesSkipped, List<Finding> pagesToCheck) {
             this(pagesChecked, pagesSkipped, pagesToCheck, Set.of(), 0, Set.of());
         }
@@ -361,6 +382,7 @@ public final class FinalPatternCheck {
                                     .replace(',', '+'))
                             .collect(Collectors.joining(" ")) + "]")
                     + ", readAgain=" + pagesReread
+                    + (barcodesUnreadable == 0 ? "" : ", barcodesUnreadable=" + barcodesUnreadable)
                     + (leftOnCheckedPages.isEmpty() ? "" : ", leftOnCheckedPages=[" + leftOnCheckedPages.stream()
                             .sorted().limit(MAX_PAGES_NAMED).map(p -> "p" + p).collect(Collectors.joining(" ")) + "]");
         }
@@ -552,9 +574,10 @@ public final class FinalPatternCheck {
             }
         }
 
-        // (c) Task 0379, R25-A4: a page of the finished file whose barcode still decodes, any page, and a
+        // (c) A barcode on any page of the finished file whose text holds a value of an on kind, and a
         // machine-readable zone whose second row still shows its dates, are held for a person (fail closed).
-        found.addAll(idCodesLeft(tenantId, documentId, finished, stored, readAgain));
+        int[] barcodesUnreadable = {0};
+        found.addAll(idCodesLeft(tenantId, documentId, policy, finished, stored, readAgain, barcodesUnreadable));
 
         List<Finding> toCheck = new ArrayList<>();
         Set<Integer> leftOnChecked = new java.util.TreeSet<>();
@@ -649,17 +672,17 @@ public final class FinalPatternCheck {
         // Task 0316: read again, and nothing held on the page by any reader (the strictest sense of clean).
         Set<Integer> readClean = new java.util.TreeSet<>(reread);
         readClean.removeAll(byPage.keySet());
-        return new Result(stored.size(), skipped, toCheck, leftOnChecked, reread.size(), readClean);
+        return new Result(stored.size(), skipped, toCheck, leftOnChecked, reread.size(), readClean, barcodesUnreadable[0]);
     }
 
     /**
-     * Task 0379, R25-A4: the holds of step (c). Every page of the finished file is drawn and decoded; any barcode that
-     * still decodes holds the page, and so does a page that could not be decoded. Every page's text (and the text read
-     * again) is searched for a machine-readable zone's second row whose dates still parse.
+     * The holds of step (c). Every page's text (and the text read again) is searched for a machine-readable zone's
+     * second row whose dates still parse. With the barcode check, every page of the finished file is drawn and decoded:
+     * see {@link #barcodeCheck} for what holds a page. Values and decoded text are never logged; formats and kinds are.
      */
-    private List<Held> idCodesLeft(TenantId tenantId, DocumentId documentId, SecondCheck.Finished finished,
-                                   List<TextExtractionPort.PageText> stored,
-                                   List<TextExtractionPort.PageText> readAgain) {
+    private List<Held> idCodesLeft(TenantId tenantId, DocumentId documentId, TenantRedactionPolicy policy,
+                                   SecondCheck.Finished finished, List<TextExtractionPort.PageText> stored,
+                                   List<TextExtractionPort.PageText> readAgain, int[] unreadable) {
         List<Held> out = new ArrayList<>();
         for (TextExtractionPort.PageText page : stored) {
             if (MrzDates.readable(page.text())) {
@@ -673,33 +696,80 @@ public final class FinalPatternCheck {
             }
         }
         if (!barcodeCheck) return out;
-        Set<Integer> pages = stored.stream().map(TextExtractionPort.PageText::pageNumber)
-                .collect(Collectors.toCollection(java.util.TreeSet::new));
-        for (int page : pages) {
-            String reason;
-            if (images == null) {
-                reason = BARCODE_NOT_CHECKED;
-            } else {
+        Set<EntityType> on = policy == null ? Set.of() : policy.enabledEntityTypes();
+        java.time.LocalDate today = java.time.LocalDate.now(java.time.ZoneOffset.UTC);
+        Set<String> markers = markersOf(tenantId);
+        Set<Integer> ids = null;
+        boolean idsKnown = false;
+        for (TextExtractionPort.PageText text : stored) {
+            int page = text.pageNumber();
+            String reason = null;
+            try {
+                if (images == null) throw new IOException("Barcodes are not read: no page images");
+                List<com.securedoc.platform.application.port.out.PageImagePort.Barcode> codes;
                 try (InputStream in = finished.open()) {
-                    List<String> formats = images.decodingBarcodes(in, page);
-                    reason = formats == null || formats.isEmpty() ? null : BARCODE_DECODES;
-                    if (reason != null) {
-                        // Formats only, never the decoded text.
-                        log.warn("FINAL_CHECK_BARCODE_DECODES document={} page={} formats={}", documentId, page,
-                                String.join(",", new java.util.TreeSet<>(formats)));
+                    codes = images.decodingBarcodes(in, page);
+                }
+                Set<EntityType> kinds = java.util.EnumSet.noneOf(EntityType.class);
+                Set<String> formats = new java.util.TreeSet<>();
+                for (var code : codes == null ? List.<com.securedoc.platform.application.port.out.PageImagePort.Barcode>of() : codes) {
+                    if (code == null || code.text() == null || markers.contains(code.text().strip())) continue;
+                    Set<EntityType> inCode = BarcodeValues.onKindsIn(code.text(), on, today);
+                    if (!inCode.isEmpty()) {
+                        kinds.addAll(inCode);
+                        formats.add(code.format());
                     }
-                } catch (IOException | RuntimeException notDecoded) {
-                    if (Thread.currentThread().isInterrupted()) {
-                        throw new IllegalStateException("The final check was interrupted");
-                    }
+                }
+                if (!kinds.isEmpty()) {
+                    reason = BARCODE_DECODES;
+                    log.warn("FINAL_CHECK_BARCODE_DECODES document={} page={} formats={} kinds={}", documentId, page,
+                            String.join(",", formats), kinds);
+                }
+            } catch (IOException | RuntimeException notDecoded) {
+                if (Thread.currentThread().isInterrupted()) {
+                    throw new IllegalStateException("The final check was interrupted");
+                }
+                if (!idsKnown) {
+                    ids = idPagesOf(tenantId, documentId);
+                    idsKnown = true;
+                }
+                if (ids == null || ids.contains(page)) {
                     log.warn("FINAL_CHECK_BARCODE_NOT_CHECKED document={} page={} reason={}", documentId, page,
                             notDecoded.getClass().getSimpleName());
                     reason = BARCODE_NOT_CHECKED;
+                } else {
+                    log.info("FINAL_CHECK_BARCODE_UNREADABLE document={} page={} reason={}", documentId, page,
+                            notDecoded.getClass().getSimpleName());
+                    unreadable[0]++;
                 }
             }
             if (reason != null) out.add(new Held(page, null, "ID", null, reason, null, Reader.RULES, false));
         }
         return out;
+    }
+
+    /** The entity's routing markers, exactly as its rules write them; none where they can't be read (nothing let stay). */
+    private Set<String> markersOf(TenantId tenantId) {
+        try {
+            Set<String> markers = routingMarkers.apply(tenantId);
+            return markers == null ? Set.of() : markers.stream().filter(Objects::nonNull).map(String::strip)
+                    .filter(m -> !m.isEmpty()).collect(Collectors.toSet());
+        } catch (RuntimeException unreadable) {
+            if (Thread.currentThread().isInterrupted()) throw unreadable;
+            log.warn("FINAL_CHECK_ROUTING_MARKERS_UNREAD tenant={} reason={}", tenantId,
+                    unreadable.getClass().getSimpleName());
+            return Set.of();
+        }
+    }
+
+    /** The pages with an ID kind finding; null where that can't be read (every page then counts as one). */
+    private Set<Integer> idPagesOf(TenantId tenantId, DocumentId documentId) {
+        try {
+            return idPages.apply(tenantId, documentId);
+        } catch (RuntimeException unreadable) {
+            if (Thread.currentThread().isInterrupted()) throw unreadable;
+            return null;
+        }
     }
 
     /**

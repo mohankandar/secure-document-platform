@@ -13,15 +13,18 @@ import com.google.zxing.multi.GenericMultipleBarcodeReader;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
+import com.securedoc.platform.application.port.out.PageImagePort.Barcode;
+
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 
 /**
- * Task 0379: which barcodes on an image still decode to text, by format only. The same reader as the routing markers
+ * Task 0379: which barcodes on an image still decode to text, with that text. The same reader as the routing markers
  * (task 0326's {@code PdfRoutingMarkerDetectionAdapter}): every format ZXing knows, PDF417 and QR included, trying
- * harder. The decoded text is looked at only to see that it is not empty; it is never returned, kept or logged.
+ * harder. The text is returned to the final check, which looks in it for a value of an on kind; it is never kept or
+ * logged.
  *
  * <p>Task 0379 bar (B, 14 Dec 06:35, id1w-22): a licence's PDF417 on a scan-like page that the full drawing does not
  * decode can decode at half its size, where the scan's grain averages out; the scorer read it so, and the page went out
@@ -34,8 +37,8 @@ final class BarcodeFormats {
     private BarcodeFormats() {
     }
 
-    static List<String> decoding(BufferedImage image) {
-        List<String> formats = decoding(image, null);
+    static List<Barcode> decoding(BufferedImage image) {
+        List<Barcode> formats = decoding(image, null);
         if (!formats.isEmpty()) return formats;
         BufferedImage half = half(image);
         try {
@@ -45,9 +48,9 @@ final class BarcodeFormats {
         }
     }
 
-    /** The formats that decode on {@code image}; {@code only} null for every format ZXing knows. */
-    private static List<String> decoding(BufferedImage image, List<BarcodeFormat> only) {
-        List<String> formats = new ArrayList<>();
+    /** The barcodes that decode on {@code image}; {@code only} null for every format ZXing knows. */
+    private static List<Barcode> decoding(BufferedImage image, List<BarcodeFormat> only) {
+        List<Barcode> formats = new ArrayList<>();
         try {
             BinaryBitmap bitmap = new BinaryBitmap(new HybridBinarizer(new BufferedImageLuminanceSource(image)));
             Map<DecodeHintType, Object> hints = new EnumMap<>(DecodeHintType.class);
@@ -59,7 +62,7 @@ final class BarcodeFormats {
             if (results != null) {
                 for (Result result : results) {
                     if (result == null || result.getText() == null || result.getText().isBlank()) continue;
-                    formats.add(result.getBarcodeFormat().name());
+                    formats.add(new Barcode(result.getBarcodeFormat().name(), result.getText()));
                 }
             }
         } catch (NotFoundException nothing) {
