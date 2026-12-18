@@ -89,7 +89,7 @@ public final class SearchRecordFromSettings implements SearchRecordSource {
         settings.put("policy.vision", Boolean.toString(policy.vision().enabled()));
         settings.put("policy.visionOcrThreshold", Double.toString(policy.vision().ocrThreshold()));
         settings.put("policy.secondCheck", Boolean.toString(policy.secondCheck()));
-        settings.put("policy.caseInstructions", Boolean.toString(policy.documentContext()));
+        settings.put("policy.caseInstructions", Boolean.toString(policy.caseInstructions()));
         settings.put("policy.finalCheckReread", Boolean.toString(policy.finalCheckReread()));
         settings.put("policy.searchableRedactedPages", Boolean.toString(policy.searchableRedactedPages()));
         settings.put("policy.changedAt", policy.updatedAt() == null ? "never" : policy.updatedAt().toString());
