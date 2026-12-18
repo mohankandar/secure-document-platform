@@ -188,7 +188,7 @@ public final class FinalPatternCheck {
     /**
      * Owner guardrail 14 Dec 15:52 (partial-page hold; design chat 15:59): before the finished file is kept, every
      * picture page is read again, the pages a person finished (task 0119) and a page whose page check a person cleared
-     * included ({@code securedoc.redaction.final-check-every-page.enabled}, default off). A person's word stands: what
+     * included ({@code securedoc.redaction.final-check-every-page.enabled}, default on). A person's word stands: what
      * they dismissed or kept, the kinds they let stand on a page check, and, on a page whose page check they cleared,
      * this check's own "could not read" (UNREAD), as task 0225 does for a "not placed" page, so the page never comes back
      * for that alone. Anything else read there goes to a person, and the page is named as left on a checked page.

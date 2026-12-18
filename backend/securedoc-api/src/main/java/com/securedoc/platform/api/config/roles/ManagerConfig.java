@@ -79,7 +79,7 @@ public class ManagerConfig {
                     com.securedoc.platform.application.settings.DetectionSettings.BEFORE_REVIEW_READING_VALUE) boolean beforeReviewReading,
             org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.port.out.BeforeReviewReadings>
                     beforeReviewReadings,
-            // Owner guardrail 14 Dec 15:52: after review, every picture page is read again before keeping (default off).
+            // Owner guardrail 14 Dec 15:52: after review, every picture page is read again before keeping (default on).
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.FINAL_CHECK_EVERY_PAGE_VALUE)
             boolean finalCheckEveryPage,
