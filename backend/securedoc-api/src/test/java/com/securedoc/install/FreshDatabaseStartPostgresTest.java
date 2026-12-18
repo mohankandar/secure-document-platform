@@ -252,9 +252,13 @@ class FreshDatabaseStartPostgresTest {
         // Put back as it was: the tests after this one count rows and read that slot.
         try (Connection c = db.connect(); Statement s = c.createStatement()) {
             String second2 = "(select id from tenants where slug = 'ent-demo-0002')";
+            // The database keeps audit rows until the entity's years have passed; this throwaway database's own account
+            // (a superuser) sets them aside for the clean-up of its test entity only, then turns them back on.
+            s.execute("set session_replication_role = replica");
             for (String table : List.of("audit_records", "tenant_capabilities", "tenant_redaction_catalog", "tenant_regulation_packs", "tenant_redaction_policies")) {
                 s.execute("delete from " + table + " where tenant_id = " + second2);
             }
+            s.execute("set session_replication_role = origin");
             s.execute("delete from tenants where slug = 'ent-demo-0002'");
             s.execute("update idn_entity set status = 'NOT_ACTIVATED', display_name = null, activated_by = null, activated_at = null"
                     + " where slot_id = 'ENT-DEMO-0002'");
