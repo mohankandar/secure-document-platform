@@ -25,6 +25,7 @@ import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -78,24 +79,58 @@ class PageReplayToolKeepingTest {
         assertEquals(Set.of(1, 3), PageReplayTool.pagesAPersonWillSee(List.of(one, three)));
     }
 
+    /** One {@code @Value} of a boolean parameter: the expression as written, then the type and the name. */
+    private static final Pattern BOOLEAN_VALUE = Pattern.compile(
+            "@(?:org\\.springframework\\.beans\\.factory\\.annotation\\.)?Value\\(\\s*([^)]*?)\\s*\\)\\s*(boolean|Boolean)\\s+(\\w+)");
+    private static final Pattern PLACEHOLDER = Pattern.compile("^\\$\\{([^:}]+):([^}]*)}$");
+    private static final Pattern CONSTANT = Pattern.compile("^([a-z][\\w.]*\\.[A-Z]\\w*)\\.([A-Z][A-Z0-9_]*)$");
+
     @Test
     void everySwitchOfTheCheckBeforeKeepingThatIsOnByDefaultIsSetByTheReplay() throws Exception {
         Path backend = Path.of("").toAbsolutePath().getParent();
         String config = Files.readString(backend.resolve(
                 "securedoc-api/src/main/java/com/securedoc/platform/api/config/roles/ManagerConfig.java"),
                 StandardCharsets.UTF_8);
-        Matcher m = Pattern.compile("DetectionSettings\\.([A-Z_]+)_VALUE\\b").matcher(config);
+        Matcher m = BOOLEAN_VALUE.matcher(config);
         Set<String> onByDefault = new TreeSet<>();
+        int switches = 0;
         while (m.find()) {
-            String name = m.group(1);
-            Object value = com.securedoc.platform.application.settings.DetectionSettings.class
-                    .getField(name + "_DEFAULT").get(null);
-            if ("true".equals(String.valueOf(value).strip())) onByDefault.add(name);
+            switches++;
+            String[] keyAndDefault = resolve(m.group(1).replaceAll("\\s+", ""), m.group(3));
+            if ("true".equals(keyAndDefault[1].strip())) onByDefault.add(keyAndDefault[0]);
         }
-        assertFalse(onByDefault.isEmpty(), "ManagerConfig names no switch that is on by default");
+        assertTrue(switches > 0, "ManagerConfig has no boolean setting");
         Set<String> missing = new TreeSet<>(onByDefault);
         missing.removeAll(PageReplayTool.KEEPING_SWITCHES_SET);
         assertEquals(Set.of(), missing, "switches on by default in the app's redaction that the replay leaves off");
+    }
+
+    @Test
+    void aSettingWrittenAnyOtherWayStopsTheGuard() {
+        assertThrows(AssertionError.class, () -> resolve("someMethod()", "x"));
+        assertThrows(AssertionError.class, () -> resolve("com.example.Nowhere.VALUE", "x"));
+        assertEquals("on", resolve("\"${securedoc.x.enabled:on}\"", "x")[1]);
+    }
+
+    /**
+     * A setting's property name and default, from a literal placeholder or a constant holding one; anything else fails
+     * the guard (a switch it cannot read could be on by default).
+     */
+    private static String[] resolve(String expression, String parameter) {
+        String text = expression;
+        Matcher constant = CONSTANT.matcher(expression);
+        if (constant.matches()) {
+            try {
+                text = String.valueOf(Class.forName(constant.group(1)).getField(constant.group(2)).get(null));
+            } catch (ReflectiveOperationException e) {
+                throw new AssertionError("cannot read the setting of " + parameter + ": " + expression, e);
+            }
+        } else if (text.startsWith("\"") && text.endsWith("\"")) {
+            text = text.substring(1, text.length() - 1);
+        }
+        Matcher placeholder = PLACEHOLDER.matcher(text);
+        if (!placeholder.matches()) throw new AssertionError("cannot read the setting of " + parameter + ": " + expression);
+        return new String[] {placeholder.group(1), placeholder.group(2)};
     }
 
     private Finding finding(EntityType type, boolean box) {

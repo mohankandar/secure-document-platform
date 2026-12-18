@@ -497,10 +497,18 @@ class PageReplayTool {
     }
 
     /**
-     * The app's switches for the check before keeping that are on by default, each set by the replay as the app sets it
-     * ({@code PageReplayToolKeepingTest} fails when the app's redaction reads another one that is on by default).
+     * The app's switches for the check before keeping that are on by default, by property name, each set by the replay
+     * as the app sets it; beside each, the replay setting that sets it ({@code PageReplayToolKeepingTest} fails when the
+     * app's redaction reads another one that is on by default).
      */
-    static final Set<String> KEEPING_SWITCHES_SET = Set.of("FINAL_CHECK_EVERY_PAGE", "FINAL_CHECK_VISION");
+    static final Set<String> KEEPING_SWITCHES_SET = Set.of(
+            // REPLAY_FINAL_CHECK_EVERY_PAGE (on unless off): the check and the redaction service.
+            "securedoc.redaction.final-check-every-page.enabled",
+            // The check reads with vision whenever the replay has a vision answer (REPLAY_AI recorded or live).
+            "securedoc.test.final-check-vision.enabled",
+            // REPLAY_MRZ_CHECK (on unless off): the rules and the redaction service's zone lines, both settings.
+            "securedoc.detection.mrz-check.enabled",
+            "securedoc.detection.mrz-check.ocr-tolerant.enabled");
 
     /** As many keeping rounds as a run's stand-in reviewer gives one case. */
     static final int STAND_IN_ROUNDS = 6;
