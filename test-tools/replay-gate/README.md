@@ -1,0 +1,29 @@
+# Replay gate
+
+Shows every change in what Find decided between two builds, on a fixed set of test pages, before a merge.
+
+- **run**: `node test-tools/replay-gate/replay-gate.mjs run <record.json> [--traps]` replays the case set on this
+  checkout's build in one Maven run (`PageReplayTool` with a list file, `REPLAY_LIST`), each page with its recorded
+  AI and vision answers and the built-in reader (no model, no reading service, no GPU), then records it. `--traps`:
+  only the leak-trap pages. A heavy CPU job: book the slot. The page traces go to `.run/replay-gate/`.
+- **record**: `node test-tools/replay-gate/replay-gate.mjs record <case folder> <record.json>` reads the page
+  traces the page replay (`test-tools/page-replay/Replay-Page.ps1`) wrote for one case and writes a record: per
+  page, every value Find saw with its kind, outcome (cover, person, visible), reason, reader (rule, AI, both,
+  vision) and place (box, or reading offsets for a value left visible), plus counts per kind and outcome.
+  Verify's own steps are left out.
+- **compare**: `node test-tools/replay-gate/replay-gate.mjs compare <before.json> <after.json>` lists each added,
+  removed, moved or changed entry, one line each. A box counts as moved when it no longer holds the whole earlier
+  box (a cover that shrinks or shifts, by any amount above the 0.001 rounding) or grew by more than 0.005 of the page
+  on a side. The last line counts the changes on pages whose reading changed apart. Exit 0 no change, 1 changes, 2 a
+  record could not be read.
+- **Verify's stop:** when the redacted copy's safety check stops a file (a cover not covering, or a covered value
+  still in its text), the replay reports it as stopped, not failed; the record lists those files with the check's
+  code, and compare lists a stop that appears or goes away. Any other failure still fails the whole run.
+- **Values:** a record holds no values and no label words; the page traces it reads do (test pages only).
+- **Reading:** each page carries a fingerprint of its first reading. When it differs, the page's changes are
+  marked `[reading changed]`: the reading moved, not necessarily a decision.
+- **Case set:** `corpus.json`: the kept traces of the five-set baseline (each traced file found exactly once in
+  its set's test-PDF folder, its trace folder holding the recorded AI and vision answers) plus the leak-trap
+  pages no run traced, each pinned to one earlier live replay's bundle. `cases.mjs` builds the list and refuses
+  anything it can't find exactly. 691 files, 781 pages.
+- **Tests:** `node --test test-tools/replay-gate/covers.test.mjs test-tools/replay-gate/cases.test.mjs` (made-up traces and folders).
