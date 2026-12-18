@@ -98,6 +98,31 @@ class PageReadingFilesTest {
     }
 
     @Test
+    void thePagesTextKeptAgainKeepsWhatThePictureAiFoundThere() {
+        PageReading withVision = scanned(1);
+        keep(withVision);
+        PageReading textAgain = new PageReading(1, withVision.stamp(), withVision.text(), null);
+        keep(textAgain);
+        assertEquals(withVision.vision(), files.kept(TENANT, DOCUMENT).get(1).vision());
+    }
+
+    @Test
+    void aRefusedPageIsLeftOutAndTheOthersAreStillUsed() {
+        keep(ownText(1, "first"));
+        keep(ownText(2, "second"));
+        String pageTwo = memory.stored().keySet().stream().filter(k -> k.contains("/p2-")).findFirst().orElseThrow();
+        memory.stored().computeIfPresent(pageTwo, (k, bytes) -> {
+            byte[] changed = bytes.clone();
+            changed[changed.length - 1] ^= 1;
+            return changed;
+        });
+        assertThrows(IllegalStateException.class, () -> files.kept(TENANT, DOCUMENT, java.util.Set.of(1, 2)));
+        Map<Integer, PageReading> each = files.keptEach(TENANT, DOCUMENT, java.util.Set.of(1, 2));
+        assertEquals(java.util.Set.of(1), each.keySet());
+        assertEquals("first", each.get(1).text().text());
+    }
+
+    @Test
     void aDocumentWithNoReadingHasNoneAndDiscardLetsAllGo() {
         assertTrue(files.kept(TENANT, DOCUMENT).isEmpty());
         keep(scanned(1));

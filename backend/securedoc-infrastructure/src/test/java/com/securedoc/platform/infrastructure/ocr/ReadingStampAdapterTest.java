@@ -33,13 +33,26 @@ class ReadingStampAdapterTest {
     }
 
     @Test
-    void anOcrPageIsTheEngineTheReaderReportedForTheLastPageReadOnThisThread() {
+    void anOcrPageIsTheEngineTheReaderReportedForThatPage() {
         PageText ocr = new PageText(2, 612, 792, "SSN", List.of(), ExtractionSource.OCR, 0.8);
         Stamp stamp = ReadingScope.using(ReadingEngine.PYTHON, () -> {
-            ReadingScope.reported("doctr", "0.10.0");
+            ReadingScope.reported(2, "doctr", "0.10.0");
             return stamps.stampOf(ocr);
         });
         assertEquals(new Stamp("PYTHON", "doctr", "0.10.0", 220, ReadingStampAdapter.OCR_MODES), stamp);
+    }
+
+    @Test
+    void eachPageIsStampedWithTheEngineThatReadItWhenTheReaderChangesBetweenPages() {
+        PageText first = new PageText(1, 612, 792, "a", List.of(), ExtractionSource.OCR, 0.8);
+        PageText second = new PageText(2, 612, 792, "b", List.of(), ExtractionSource.OCR, 0.8);
+        ReadingScope.reported(1, "doctr", "0.10.0");
+        ReadingScope.reported(2, "tesseract", "5.4.0");
+        assertEquals("doctr", stamps.stampOf(first).engine());
+        assertEquals("0.10.0", stamps.stampOf(first).engineVersion());
+        assertEquals("tesseract", stamps.stampOf(second).engine());
+        assertEquals(Stamp.UNKNOWN, stamps.stampOf(new PageText(3, 612, 792, "c", List.of(), ExtractionSource.OCR, 0.8))
+                .engine(), "a page no engine reported");
     }
 
     @Test

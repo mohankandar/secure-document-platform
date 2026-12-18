@@ -134,19 +134,25 @@ public final class ReadingScope {
     /** The engine that read a page and its version, as the reader reported them. */
     public record Reported(String engine, String version) { }
 
-    private static final ThreadLocal<Reported> REPORTED = new ThreadLocal<>();
+    private static final ThreadLocal<java.util.Map<Integer, Reported>> REPORTED = new ThreadLocal<>();
 
-    /** The OCR adapter: the engine that read the page just read on this thread, as the reader reported it. */
-    public static void reported(String engine, String version) {
-        REPORTED.set(new Reported(engine, version));
+    /** The OCR adapter: the engine that read {@code page} on this thread, as the reader reported it. */
+    public static void reported(int page, String engine, String version) {
+        java.util.Map<Integer, Reported> byPage = REPORTED.get();
+        if (byPage == null) {
+            byPage = new java.util.HashMap<>();
+            REPORTED.set(byPage);
+        }
+        byPage.put(page, new Reported(engine, version));
     }
 
-    /** The engine that read the last page read on this thread; null when no page was read by OCR since {@link #forget}. */
-    public static Reported lastReported() {
-        return REPORTED.get();
+    /** The engine that read {@code page} on this thread since {@link #forget}; null when OCR did not read it. */
+    public static Reported reportedFor(int page) {
+        java.util.Map<Integer, Reported> byPage = REPORTED.get();
+        return byPage == null ? null : byPage.get(page);
     }
 
-    /** Forgets the engine last reported on this thread (before a page is read). */
+    /** Forgets every engine reported on this thread (before pages are read). */
     public static void forget() {
         REPORTED.remove();
     }

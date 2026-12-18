@@ -2451,7 +2451,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         } catch (RuntimeException refused) {
             log.warn("READING_REFUSED document={} pages={} reasonCode={}", document.id(), wanted.size(),
                     refused.getClass().getSimpleName());
-            kept = Map.of();
+            kept = savedReadings.files().keptEach(tenantId, document.id(), wanted);
         }
         Set<Integer> missing = new java.util.TreeSet<>(wanted);
         missing.removeAll(kept.keySet());

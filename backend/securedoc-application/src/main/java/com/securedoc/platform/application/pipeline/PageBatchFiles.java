@@ -66,7 +66,8 @@ public final class PageBatchFiles {
 
     /**
      * As {@link #save}, the file's stored name starting with {@code prefix} (letters, digits and '-' only), so a file
-     * can be found by its name ({@link #loadWhere}) without opening every file of the document.
+     * can be found by its name ({@link #loadWhere}) without opening every file of the document. The name is the last
+     * part of the storage key, as every store here keeps it; a store that renamed keys would find no file by its name.
      */
     public void save(ArtifactType type, PageBatchCommand command, String prefix, Body body) {
         if (!prefix.matches("[A-Za-z0-9-]*")) throw new IllegalArgumentException("A file name prefix is a code");

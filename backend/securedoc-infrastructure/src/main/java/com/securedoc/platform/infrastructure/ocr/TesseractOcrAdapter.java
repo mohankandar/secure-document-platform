@@ -278,7 +278,7 @@ public class TesseractOcrAdapter implements OcrPort {
                     log.warn("OCR_SPARSE_READ_FAILED page={} reasonCode={}", input.pageNumber(), failed.failureCode());
                 }
             }
-            ReadingScope.reported("tesseract", tesseractVersion());
+            ReadingScope.reported(input.pageNumber(), "tesseract", tesseractVersion());
             return parseTsv(first, sparse, input.pixelWidth(), input.pixelHeight(), input.pageNumber());
         } catch (IOException e) {
             // The exception message can hold the executable path or a temp path: log the type only.
@@ -308,7 +308,7 @@ public class TesseractOcrAdapter implements OcrPort {
                         input.pixelHeight(), properties.getLanguage(), SPARSE_TEXT_PSM, true).tsv();
             }
             long ms = (System.nanoTime() - started) / 1_000_000;
-            ReadingScope.reported(first.engine(), first.engineVersion());
+            ReadingScope.reported(input.pageNumber(), first.engine(), first.engineVersion());
             log.debug("READING_SERVICE page={} engine={} version={} words={} ms={}", input.pageNumber(), first.engine(),
                     first.engineVersion(), first.words(), ms);
             DebugTrace.record(input.pageNumber(), "reading.service", DebugTrace.data("engine", first.engine(),

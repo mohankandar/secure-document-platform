@@ -42,13 +42,26 @@ public final class PageReadingFiles {
         this.files = Objects.requireNonNull(files);
     }
 
-    /** Keeps this page's reading, replacing the one kept before. */
+    /**
+     * Keeps this page's reading, replacing the one kept before. A reading with no picture AI result keeps the one the
+     * page's earlier reading holds, so the page's text read again never loses what the picture AI found there.
+     */
     public void keep(PackageId caseId, TenantId tenant, DocumentId document, CorrelationId correlation,
                      PageReading reading) {
-        PageBatchCommand page = new PageBatchCommand(new PageBatch(UUID.randomUUID(), reading.page(), reading.page()),
+        if (reading.vision() == null) {
+            PageReading before = null;
+            try {
+                before = kept(tenant, document, java.util.Set.of(reading.page())).get(reading.page());
+            } catch (RuntimeException refused) {
+                // A refused file holds nothing that can be trusted to carry over.
+            }
+            if (before != null && before.vision() != null) reading = reading.withVision(before.vision());
+        }
+        PageReading keeping = reading;
+        PageBatchCommand page = new PageBatchCommand(new PageBatch(UUID.randomUUID(), keeping.page(), keeping.page()),
                 document, caseId, tenant, correlation);
-        files.discardWhere(ArtifactType.PAGE_READING, document, tenant, name -> pageOf(name) == reading.page());
-        files.save(ArtifactType.PAGE_READING, page, prefix(reading.page()), out -> write(out, reading));
+        files.discardWhere(ArtifactType.PAGE_READING, document, tenant, name -> pageOf(name) == keeping.page());
+        files.save(ArtifactType.PAGE_READING, page, prefix(keeping.page()), out -> write(out, keeping));
     }
 
     /** These pages' readings, by page; a page with none is left out. Only these pages' files are opened. */
@@ -59,6 +72,22 @@ public final class PageReadingFiles {
             if (!pages.contains(reading.page())) throw new IllegalStateException("A page reading is of another page");
             if (byPage.put(reading.page(), reading) != null) {
                 throw new IllegalStateException("A page has more than one reading");
+            }
+        }
+        return byPage;
+    }
+
+    /**
+     * These pages' readings, by page, each page on its own: a page whose file is refused is left out (it is read again)
+     * and the others are still used. For after {@link #kept(TenantId, DocumentId, java.util.Set)} refused.
+     */
+    public Map<Integer, PageReading> keptEach(TenantId tenant, DocumentId document, java.util.Set<Integer> pages) {
+        Map<Integer, PageReading> byPage = new TreeMap<>();
+        for (int page : pages) {
+            try {
+                byPage.putAll(kept(tenant, document, java.util.Set.of(page)));
+            } catch (RuntimeException refused) {
+                // This page is read again.
             }
         }
         return byPage;

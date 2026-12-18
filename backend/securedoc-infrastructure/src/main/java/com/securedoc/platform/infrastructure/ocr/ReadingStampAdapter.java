@@ -11,7 +11,7 @@ import java.util.Objects;
 
 /**
  * Stamps a page reading: a page's own text is the PDF library's (its version); an OCR page is the engine the reader
- * reported for the last page read on this thread ({@link ReadingScope#lastReported}), at the OCR resolution, with the
+ * reported for that page on this thread ({@link ReadingScope#reportedFor}), at the OCR resolution, with the
  * page mode and, on a page with a picture, the sparse mode too.
  */
 @Component
@@ -30,7 +30,7 @@ public class ReadingStampAdapter implements PageReadingStampPort {
         if (page.source() == ExtractionSource.NATIVE_PDF_TEXT) {
             return new Stamp("NATIVE", "pdfbox", code(org.apache.pdfbox.util.Version.getVersion()), 0, "text");
         }
-        ReadingScope.Reported reported = ReadingScope.lastReported();
+        ReadingScope.Reported reported = ReadingScope.reportedFor(page.pageNumber());
         return new Stamp(ReadingScope.current().name(), code(reported == null ? null : reported.engine()),
                 code(reported == null ? null : reported.version()), properties.getRenderDpi(), OCR_MODES);
     }

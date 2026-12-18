@@ -247,6 +247,8 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
                 log.warn("READING_REFUSED document={} pages={} reasonCode={}", originalArtifact.documentId(),
                         pageNumbers.size(), refused.getClass().getSimpleName());
                 pages.clear();
+                savedReadings.keptEach(originalArtifact.tenantId(), originalArtifact.documentId(), pageNumbers)
+                        .forEach((page, reading) -> pages.put(page, reading.text()));
             }
             missing.removeAll(pages.keySet());
             if (!missing.isEmpty()) {
