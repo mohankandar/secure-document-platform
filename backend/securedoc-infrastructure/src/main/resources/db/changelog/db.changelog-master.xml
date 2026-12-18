@@ -145,4 +145,6 @@
     <include file="db/changelog/096-retired-document-intelligence.xml"/>
     <!-- Task 0310: after 090, whose comments on derived_deliveries.status and destination_settings it replaces. -->
     <include file="db/changelog/112-routed-delivery-comments.xml"/>
+    <!-- R26-C7: the three retired Document intelligence tables dropped; after 096 (their remarks), last (see the file). -->
+    <include file="db/changelog/131-drop-retired-document-intelligence.xml"/>
 </databaseChangeLog>
