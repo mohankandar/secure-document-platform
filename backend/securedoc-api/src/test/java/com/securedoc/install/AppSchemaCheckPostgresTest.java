@@ -129,9 +129,11 @@ class AppSchemaCheckPostgresTest {
     @Test
     @Order(5)
     void aChangesetOfThisReleaseMissingIsAnOlderSchemaAndRefused() throws SQLException {
-        owner("create table lv_test_kept as select * from databasechangelog where orderexecuted = "
-                + "(select max(orderexecuted) from databasechangelog)");
-        owner("delete from databasechangelog where orderexecuted = (select max(orderexecuted) from databasechangelog)");
+        // The newest changeset that is not a contract step: a missing contract step alone is a rolling patch.
+        String newest = "(select max(orderexecuted) from databasechangelog"
+                + " where coalesce(labels, '') not like '%contract%')";
+        owner("create table lv_test_kept as select * from databasechangelog where orderexecuted = " + newest);
+        owner("delete from databasechangelog where orderexecuted = " + newest);
         try {
             assertEquals("APP_SCHEMA_OLDER", refusal(RUNTIME_USER));
             assertDoesNotThrow(() -> start(RUNTIME_USER, "false"));

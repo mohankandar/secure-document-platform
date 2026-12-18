@@ -26,11 +26,11 @@ Labels (relabelled 2026-11-29 after two independent reviews found DEAD over-appl
 | CONTRACT | 9 |
 | TEST_ONLY | 22 |
 | CONFIG_DEPENDENT | 10 |
-| SUPERSEDED | 21 |
+| SUPERSEDED | 20 |
 | OUT_OF_DATE | 28 |
 | UNKNOWN | 37 |
-| **total** | **185** |
-| REMOVED (record only) | 2 |
+| **total** | **184** |
+| REMOVED (record only) | 3 |
 
 CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md).
 
@@ -152,7 +152,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 | [CL-112](#cl-112) | SUPERSEDED | OUT OF DATE | `CaseBatchService` javadoc "Not yet wired into the intakes" | 02 O1, 04 C10 |
 | [CL-113](#cl-113) | SUPERSEDED | OUT OF DATE | `case_batches.source` remark lists WATCHED_FOLDER, API, POLLING, SCAN or UPLOAD; code writes PUSH_API / SCANNER | 02 O3 |
 | [CL-114](#cl-114) | SUPERSEDED | OUT OF DATE | `JdbcCaseBatchStore.openCaseFor` joins `package_lifecycles` but never uses it | 04 C10 |
-| [CL-115](#cl-115) | SUPERSEDED | OUT OF DATE | Document Intelligence tables retired by task 0117: `document_intelligence_bundles`, `tenant_document_intelligence_policies`, `package_processing_intelligence_snapshots` (and their FKs and lookup index) | 12, 15 #9 |
+| [CL-115](#cl-115) | REMOVED (R26-C7) | was OUT OF DATE | Document Intelligence tables retired by task 0117: `document_intelligence_bundles`, `tenant_document_intelligence_policies`, `package_processing_intelligence_snapshots` (and their FKs and lookup index) | 12, 15 #9 |
 | [CL-116](#cl-116) | SUPERSEDED | DOES NOTHING | Audit actions retired by 0117: DOCUMENT_INTELLIGENCE_CONFIGURATION_CHANGED, _LAST_KNOWN_GOOD_CHANGED, _ROLLED_BACK (also on the appendix allow-list) | 11 |
 | [CL-117](#cl-117) | SUPERSEDED | DOES NOTHING | "AI fills in" / `extractable` switch and column for case fields | 08 #3, 13b #4 |
 | [CL-118](#cl-118) | SUPERSEDED | OUT OF DATE | Qwen model names in defaults, scripts and docs (**0139:** gone from the code, defaults and scripts; left: the 023 seed text (cleared by migration 098), docs; `application-local-qwen.yml` removed with the owner's word) | 09, 14 #4, 14 #5, 14 #7, 14 docs, 15 #1 |
@@ -389,7 +389,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 - Candidate: `FindingPlacement.How.GENEROUS_COVER` (never produced)
 - Label: STORED_VALUE (map kind: DOES NOTHING). Sources: 01 orchestration.
 - Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/finding/FindingPlacement.java:52`; `git grep -n GENEROUS_COVER` -> enum and a column comment only. Stored enum: check data first.
-- Review 2026-11-29: a value of the stored column `findings.placement` (column remark `090-schema-comments.xml:157`). Needs a data check and a migration note.
+- Review 2026-11-29: a value of the stored column `findings.placement` (column remark `090-schema-comments.xml:142`). Needs a data check and a migration note.
 
 ### CL-023
 
@@ -470,7 +470,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 - Candidate: `markInvestigationHold` beyond the 0115 leftovers: `ProcessingIncidentStatus.ESCALATED` and event ESCALATED (no writer)
 - Label: STORED_VALUE (map kind: NOT CALLED). Sources: 11.
 - Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/processing/ProcessingIncidentStatus.java:11`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/processing/ProcessingIncidentEventType.java:17`.
-- Review 2026-11-29: values of the stored columns `processing_incidents.status` and `processing_incident_events.event_type` (remarks `090-schema-comments.xml:766`, `090-schema-comments.xml:796`). Needs a data check.
+- Review 2026-11-29: values of the stored columns `processing_incidents.status` and `processing_incident_events.event_type` (remarks `090-schema-comments.xml:735`, `090-schema-comments.xml:765`). Needs a data check.
 
 ### CL-034
 
@@ -550,7 +550,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 - Candidate: `PackageStatus.VAULTED` / `DocumentPackage.vault()` (never set; still tested in several places)
 - Label: STORED_VALUE (map kind: NOT CALLED). Sources: 04 C2, 07.
 - Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/document/DocumentPackage.java:332-338`; `git grep -n -F ".vault()" -- 'backend/*/src/main/java/*'` -> none. Checks at `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:492`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/vault/service/VaultService.java:82`. Stored status value: check data.
-- Review 2026-11-29: `document_packages.status` is a stored string; VAULTED is read in main (its check in `PackageLifecycleService.stopUndeliveredAtKeepLimit` was removed in 0141; `app/port/out/PackageLifecycleRepository.java:18` (`PURGE_STATUSES`, task 0137), `VaultService.java:82`) and named in the reporting remark `090-schema-comments.xml:892`. Needs a data check.
+- Review 2026-11-29: `document_packages.status` is a stored string; VAULTED is read in main (its check in `PackageLifecycleService.stopUndeliveredAtKeepLimit` was removed in 0141; `app/port/out/PackageLifecycleRepository.java:18` (`PURGE_STATUSES`, task 0137), `VaultService.java:82`) and named in the reporting remark `090-schema-comments.xml:861`. Needs a data check.
 
 ### CL-045
 
@@ -572,7 +572,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 - Candidate: `DocumentType` WORD/SPREADSHEET/TEXT/EMAIL/IMAGE/OTHER (upload accepts PDF only)
 - Label: STORED_VALUE (map kind: DOES NOTHING). Sources: 04 C11.
 - Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/service/UploadDocumentService.java:50`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/service/UploadDocumentService.java:250-272`. Stored enum: check data.
-- Review 2026-11-29: values of the stored column `documents.document_type` (remark `090-schema-comments.xml:122`). Needs a data check.
+- Review 2026-11-29: values of the stored column `documents.document_type` (remark `090-schema-comments.xml:107`). Needs a data check.
 
 ### CL-048
 
@@ -594,7 +594,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 - Candidate: Tenant capabilities other than DOCUMENT_UPLOAD (stored, never checked; four never used), `CapabilityStatus.TRIAL/PENDING_CONFIGURATION`
 - Label: STORED_VALUE (map kind: DOES NOTHING). Sources: 09, 10.
 - Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/tenant/Capability.java:13-41`; count of `Capability.<NAME>` in main = 0 except DOCUMENT_UPLOAD (3 calls). Stored rows: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/identity/EntitySlotStore.java:40-42`.
-- Review 2026-11-29: capability names and statuses are stored in `tenant_capabilities` rows (`EntitySlotStore.java:40-42`; remark `090-schema-comments.xml:913`). Needs a migration.
+- Review 2026-11-29: capability names and statuses are stored in `tenant_capabilities` rows (`EntitySlotStore.java:40-42`; remark `090-schema-comments.xml:882`). Needs a migration.
 
 ### CL-051
 
@@ -1029,7 +1029,8 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 ### CL-115
 
 - Candidate: Document Intelligence tables retired by task 0117: `document_intelligence_bundles`, `tenant_document_intelligence_policies`, `package_processing_intelligence_snapshots` (and their FKs and lookup index)
-- Label: SUPERSEDED (map kind: OUT OF DATE). Sources: 12, 15 #9.
+- Label: REMOVED (R26-C7; was SUPERSEDED, map kind OUT OF DATE). Sources: 12, 15 #9.
+- **Removed in R26-C7** (design chat 18 Dec 09:46): changelog 131 drops the three tables with their rows (contract), last in the master list; their remarks left 090 and the test helper's delete left `Remove-TestPackage.ps1`.
 - Evidence: Changelog 096 line 14 records the drop decision; FKs in `backend/securedoc-infrastructure/src/main/resources/db/changelog/023-document-intelligence-foundation.xml:51-83`, index at line 87. Drop with a migration.
 
 ### CL-116
