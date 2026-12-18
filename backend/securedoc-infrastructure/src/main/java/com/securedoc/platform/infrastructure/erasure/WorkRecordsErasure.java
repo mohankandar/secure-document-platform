@@ -19,6 +19,7 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -141,10 +142,19 @@ public class WorkRecordsErasure implements WorkRecordsPort {
     private static final String OLD_POLLING_RUNS = " from polling_runs where tenant_id = ? and coalesce(completed_at, started_at) < ?";
     private static final List<String> INTAKE_ROWS = List.of("delete" + OLD_OBSERVATIONS, "delete" + OLD_REFUSALS,
             "delete" + OLD_POLLING_RUNS);
+    /** A kind's older rows with their time, and whether its query asks for the tenant a second time (the audit rows). */
+    private record TimedRows(String sql, boolean tenantTwice) {
+        Object[] values(UUID tenant, Instant cutoff) {
+            return tenantTwice ? new Object[]{tenant, cutoff, tenant} : new Object[]{tenant, cutoff};
+        }
+    }
+
     /** Each kind's older rows with their time, for {@link #batchCutoff}; the same rows the erasing takes. */
-    private static final List<String> TIMED_ROWS = List.of("select a.occurred_at as t" + OLD_AUDIT_ROWS,
-            "select o.updated_at as t" + OLD_OBSERVATIONS, "select occurred_at as t" + OLD_REFUSALS,
-            "select coalesce(completed_at, started_at) as t" + OLD_POLLING_RUNS);
+    private static final List<TimedRows> TIMED_ROWS = List.of(
+            new TimedRows("select a.occurred_at as t" + OLD_AUDIT_ROWS, true),
+            new TimedRows("select o.updated_at as t" + OLD_OBSERVATIONS, false),
+            new TimedRows("select occurred_at as t" + OLD_REFUSALS, false),
+            new TimedRows("select coalesce(completed_at, started_at) as t" + OLD_POLLING_RUNS, false));
 
     private final DataSource database;
     private final StoredFileErasure files;
@@ -205,15 +215,14 @@ public class WorkRecordsErasure implements WorkRecordsPort {
         UUID tenant = tenantId.value();
         return read(c -> {
             Instant upTo = cutoff;
-            for (String rows : TIMED_ROWS) {
-                // The tenant and the cutoff, and the tenant again where the rows ask for it (the audit rows).
-                Object[] values = rows.chars().filter(ch -> ch == '?').count() == 3
-                        ? new Object[]{tenant, cutoff, tenant} : new Object[]{tenant, cutoff};
+            for (TimedRows timed : TIMED_ROWS) {
+                String rows = timed.sql();
+                Object[] values = timed.values(tenant, cutoff);
                 Instant past = time(c, "select t from (" + rows + ") r order by t offset " + ROWS_PER_RUN + " limit 1", values);
                 if (past == null) continue;
                 Instant oldest = time(c, "select min(t) from (" + rows + ") r", values);
                 if (!past.isAfter(oldest)) {
-                    Object[] after = java.util.Arrays.copyOf(values, values.length + 1);
+                    Object[] after = Arrays.copyOf(values, values.length + 1);
                     after[values.length] = past;
                     Instant next = time(c, "select min(t) from (" + rows + ") r where t > ?", after);
                     past = next == null ? cutoff : next;

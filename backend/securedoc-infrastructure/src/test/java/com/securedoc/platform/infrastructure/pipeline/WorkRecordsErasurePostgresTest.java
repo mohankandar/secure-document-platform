@@ -277,6 +277,39 @@ class WorkRecordsErasurePostgresTest {
         assertEquals(cutoff, records.batchCutoff(tenant, cutoff), "the next run takes the rest");
     }
 
+    @Test
+    void rowsThatShareTheOldestTimeAreNeverSplitEvenPastTheLimit() {
+        manyAuditRows(50_001, "12 years");
+        UUID later = audit(null, "9 years");
+        UUID latest = audit(null, "8 years");
+        Instant cutoff = records.cutoff(7);
+
+        Instant upTo = records.batchCutoff(tenant, cutoff);
+        erasures.eraseWorkRecordsBefore(tenant, upTo, RULE);
+        assertEquals(0, count("select count(*) from audit_records where action = 'TEST' and detail = 'many'"),
+                "all 50,001 rows of one time go together");
+        assertEquals(1, count("select count(*) from audit_records where id = '" + later + "'"),
+                "the next time is the run's cutoff, so its row waits");
+        assertEquals(1, count("select count(*) from audit_records where id = '" + latest + "'"));
+    }
+
+    @Test
+    void whenEveryOldRowSharesOneTimeTheEntitysCutoffStands() {
+        manyAuditRows(50_001, "12 years");
+        Instant cutoff = records.cutoff(7);
+        assertEquals(cutoff, records.batchCutoff(tenant, cutoff));
+    }
+
+    /** This many audit rows of one time, in one statement. */
+    private void manyAuditRows(int rows, String ago) {
+        jdbc.update("""
+                insert into audit_records (id, tenant_id, actor_id, action, resource_type, resource_id, outcome,
+                    correlation_id, detail, occurred_at, created_at)
+                select gen_random_uuid(), :t, gen_random_uuid(), 'TEST', 'Test', 'x', 'SUCCESS', gen_random_uuid(), 'many',
+                    now() - cast(:ago as interval), now() from generate_series(1, :n)""",
+                new MapSqlParameterSource("t", tenant.value()).addValue("ago", ago).addValue("n", rows));
+    }
+
     // ------------------------------------------------------------------------------------------- audit and intake rows
 
     @Test
