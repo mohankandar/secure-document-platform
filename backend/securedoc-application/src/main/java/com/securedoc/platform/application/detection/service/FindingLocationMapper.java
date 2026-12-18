@@ -120,6 +120,46 @@ public final class FindingLocationMapper {
     }
 
     /**
+     * A card whose last group the reading cut short ("6011 1111 1111.1": three digits under a stamp were not read): its box
+     * as read, reaching right by the characters the last group misses, at the width of the characters of its own last
+     * word. The group's full length is 5 after a 4-6 run (an American Express card's 4-6-5), else 4. It never reaches
+     * into the next word on its row. Empty when the value is no such run; the caller then takes the box as read.
+     */
+    static Optional<FindingLocation.BoundingBox> resolveCutTailBox(PageText page, int startOffset, int endOffset) {
+        Optional<FindingLocation.BoundingBox> read = resolveBoundingBox(page, startOffset, endOffset);
+        if (read.isEmpty() || page.text() == null || endOffset > page.text().length()) return Optional.empty();
+        String value = page.text().substring(startOffset, endOffset);
+        java.util.regex.Matcher m = CUT_TAIL.matcher(value);
+        if (!m.matches()) return Optional.empty();
+        String[] groups = m.group(1).split("[ -]");
+        boolean amex = groups.length == 2 && groups[0].length() == 4 && groups[1].length() == 6;
+        int missing = (amex ? 5 : 4) - m.group(2).length();
+        if (missing <= 0) return read;
+        TextSpan last = null;
+        for (TextSpan span : page.spans()) {
+            if (span.startOffset() < endOffset && span.endOffset() > startOffset
+                    && (last == null || span.endOffset() > last.endOffset())) last = span;
+        }
+        if (last == null || last.endOffset() <= last.startOffset()) return read;
+        double each = last.width() / (last.endOffset() - last.startOffset());
+        FindingLocation.BoundingBox box = read.get();
+        double right = box.left() + box.width() + missing * each;
+        for (TextSpan span : page.spans()) {
+            boolean sameRow = Math.abs(span.top() - last.top()) < last.height();
+            if (sameRow && span.startOffset() >= endOffset && span.left() > last.left()) {
+                right = Math.min(right, span.left() - 0.002);
+            }
+        }
+        right = Math.min(1.0, right);
+        if (right <= box.left() + box.width()) return read;
+        return Optional.of(FindingLocation.BoundingBox.of(box.left(), box.top(), right - box.left(), box.height()));
+    }
+
+    /** Digit groups apart by a space or dash, then a dot and the last group's digits as read. */
+    private static final java.util.regex.Pattern CUT_TAIL =
+            java.util.regex.Pattern.compile("([0-9]{3,6}(?:[ -][0-9]{3,6}){1,4})\\.([0-9]{1,6})");
+
+    /**
      * Task 0169: the box of a finding by its detector. A value read from a passport's MRZ line
      * ({@link com.securedoc.platform.application.port.out.SensitiveDataDetectionPort#MRZ_DETECTOR}) gets its share of
      * the line ({@link #resolveMrzBox}); everything else, and an MRZ line not read as 44 characters, the union of its
@@ -138,6 +178,11 @@ public final class FindingLocationMapper {
             Optional<FindingLocation.BoundingBox> share = resolveMrzShare(page, startOffset, endOffset,
                     n -> n == 30 || n == 36 || n == 44);
             if (share.isPresent()) return share;
+        }
+        if (detectorName != null && java.util.Arrays.asList(detectorName.split("\\+")).contains(
+                com.securedoc.platform.application.port.out.SensitiveDataDetectionPort.CARD_CUT_TAIL_DETECTOR)) {
+            Optional<FindingLocation.BoundingBox> reached = resolveCutTailBox(page, startOffset, endOffset);
+            if (reached.isPresent()) return reached;
         }
         if (com.securedoc.platform.application.port.out.SensitiveDataDetectionPort.MRZ_WORD_DETECTOR.equals(detectorName)) {
             Optional<FindingLocation.BoundingBox> share = resolveMrzWordBox(page, startOffset, endOffset);

@@ -31,6 +31,12 @@ public interface SensitiveDataDetectionPort {
     String MRZ_WORD_DETECTOR = "own-label-rule-mrz-word";
 
     /**
+     * The detector name of a card whose last group the reading glued on by a dot and cut short, decided under its own
+     * label (card-cut-tail). Its box reaches the characters the reading missed ({@code FindingLocationMapper.resolveCutTailBox}).
+     */
+    String CARD_CUT_TAIL_DETECTOR = "own-label-rule-card-cut-tail";
+
+    /**
      * Task 0298: the detector name of another copy of a value already found (same characters, whole words, same
      * pages searched; {@code SameValueCopies}). Its proof is the equality: it takes its value's kind and decision.
      */

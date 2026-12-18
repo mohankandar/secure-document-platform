@@ -747,7 +747,8 @@ final class OwnLabelRuleReader {
             var evidence = p.evidence(EntityType.CREDIT_CARD_NUMBER, shape, ValuePlace.ofText(start, end), false);
             if (evidence.ownLabel() == null || evidence.otherLabel() != null) continue;
             log.info("CARD_CUT_TAIL page={} digits={} strong={}", p.number(), digits.length(), shape == ValueShape.STRONG);
-            decide(p, EntityType.CREDIT_CARD_NUMBER, start, end, shape, false, DETECTOR_NAME);
+            decide(p, EntityType.CREDIT_CARD_NUMBER, start, end, shape, false,
+                    com.securedoc.platform.application.port.out.SensitiveDataDetectionPort.CARD_CUT_TAIL_DETECTOR);
         }
     }
 
