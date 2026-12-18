@@ -1,0 +1,24 @@
+{
+  "id": "NA-0068",
+  "title": "A date of birth with a stray mark after its month word reaches a person, not dropped",
+  "from": "check1-dob-stray-mark-report.md (fix since round 18); R26-B1, B, 18 Dec; design chat 06:46",
+  "expect": "PERSON",
+  "reading": "standard",
+  "kinds": "SSN,DATE_OF_BIRTH,CREDIT_CARD_NUMBER,CREDIT_SCORE,CVV,PIN,BANK_ACCOUNT_NUMBER,DRIVERS_LICENSE_NUMBER,PASSPORT_NUMBER,NATIONAL_ID_NUMBER",
+  "kind": "DATE_OF_BIRTH",
+  "page": {
+    "pdf": "watched-drops-ts1w/ts1w-20-timeshare-villanueva/733840384057-06-state-disclosure-co-signed.pdf",
+    "page": 1,
+    "cover": 1,
+    "box": [
+      0.3985,
+      0.5283,
+      0.0797,
+      0.0148
+    ],
+    "what": "State disclosure (signed), scanned (noisy); the key's date of birth (expected item 1)",
+    "era": "scanned (noisy)",
+    "placed_by": "key",
+    "answers": "20261215-203446"
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "id": "NA-0058",
+  "title": "A card whose last group the reading glued on with a dot is covered under its card label",
+  "from": "check1-card-dot-report.md (fix since round 18); R26-B1, B, 18 Dec; design chat 06:46",
+  "expect": "COVERED",
+  "reading": "standard",
+  "kinds": "SSN,DATE_OF_BIRTH,CREDIT_CARD_NUMBER,CREDIT_SCORE,CVV,PIN,BANK_ACCOUNT_NUMBER,DRIVERS_LICENSE_NUMBER,PASSPORT_NUMBER,NATIONAL_ID_NUMBER",
+  "kind": "CREDIT_CARD_NUMBER",
+  "page": {
+    "pdf": "watched-drops-fs1w/fs1w-14-financial-westbrook/617374118052-07-card-update-form.pdf",
+    "page": 1,
+    "cover": 0,
+    "box": [
+      0.0928,
+      0.2535,
+      0.1366,
+      0.0146
+    ],
+    "what": "card update form, scanned (faded); the key's credit card number (expected item 0)",
+    "era": "scanned (faded)",
+    "placed_by": "key",
+    "answers": "20261215-185354"
+  }
+}

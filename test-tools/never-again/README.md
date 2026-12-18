@@ -7,9 +7,24 @@ qualification run must pass. `qualify.mjs` runs the whole library as its first s
   date), what must happen (`expect`), the reading (`standard` or `python`), the kinds switched on, and the page:
   a test-set page in the test pages folder (`watched-drops-.../...pdf`), its page number, the value's place (`box`) and
   `cover`. **Never a value, never a customer page, never a held-back page** (`never-again.mjs` refuses them).
-- **expect HELD** (the only one with a runner today): with detection's finding at the place taken away, the final check
-  must still hold the file. That is the leak trap's test; the run goes through `run-leak-traps.mjs`.
-- **Add a case in the same commit as its fix.** COVERED, KEPT and NOT_ASKED get their runner with their first case.
+- **expect HELD**: with detection's finding at the place taken away, the final check must still hold the file. That
+  is the leak trap's test; the run goes through `run-leak-traps.mjs`.
+- **expect COVERED**: the page, replayed with the AI and vision answers a trace run recorded (the replay gate's tool,
+  no GPU), has a cover of the case's `kind` that holds the case's box (within the replay's 0.005).
+- **expect PERSON**: the value reaches a person before delivery: an item of the case's `kind` at the place, or an item
+  for the whole page; a cover passes too. COVERED and PERSON cases name `kind` and `page.answers`, the trace run
+  (`yyyymmdd-hhmmss` under `C:\dev\lexavault\trace`) whose answers they replay.
+- **Add a case in the same commit as its fix.** KEPT and NOT_ASKED get their runner with their first case.
+
+### Running COVERED and PERSON
+
+    node test-tools/never-again/never-again-replay.mjs                    # replays every case page (one Maven run per reading and kinds)
+    node test-tools/never-again/never-again-replay.mjs --record <file>    # judges the cases against a replay gate record, no replay
+
+One line per case (`NA-nnnn PASS|FAIL <expect> <file> p<n> <kind>: <what the replay did at the place>`, kinds,
+outcomes and reasons only) and `NEVER_AGAIN_REPLAY passed=<n> of <n>`. Exit 0 all passed, 1 a case failed, 2 the run
+could not be made. A page the redacted copy's safety check stopped fails its case, and so does a page that was not
+replayed. The gate's record holds Find's outcome, not the final check's, so a COVERED or PERSON case judges Find.
 
 Seeded on 11 Dec with the 29 leak traps (NA-0001 to NA-0014 from `traps.json`, NA-0015 to NA-0029 from
 `traps-ts1w.json`). `node --test` in this folder checks every case and that the seed matches the trap lists.
@@ -31,3 +46,10 @@ Added 13 Dec 20:31 (B, standing duty): **NA-0046**, the as-proposed leak of B's 
 Added 13 Dec 20:46 (B, standing duty; A's causes 20:38-20:40): **NA-0047** and **NA-0048**, two of the 4 bank-account leaks in fs1w round 20261213-175145. In NA-0047 (a typed payoff letter), the label word 'account' ends a line and the number starts the next one, so the labeller reads no label. NA-0048 is a skewed bank statement whose account number under 'Acct #' was left uncovered (0368's case). Both expect HELD.
 
 Added 14 Dec 02:05 (B, standing duty; design chat 02:00 (3)): **NA-0049**, an as-proposed leak of Lambda step s3 (0387's fs1w bar, round 20261214-041043). On a scanned Canadian passport data page (fs1w-10), the printed birth date is covered, but the machine-readable zone is left whole: its passport number and its birth date (YYMMDD) stay readable, and the final check did not hold the file. Not 0387's (the zone's passport number leaks without it too); A's fix is 0398. Expect HELD.
+
+Added 18 Dec (B, R26-B1, design chat 06:46): **NA-0050 to NA-0071** (no NA-0054 yet), the fixed leaks since round 18
+in the leak direction, one per fix, named by behaviour: 15 COVERED, 6 PERSON. Every box comes from the set's key
+(`placed_by: key`), never drawn; every page is a made-up working-set page; the answers are the corpus run's for the
+page (`test-tools/replay-gate/corpus.json`) or, for pages outside it, a traced run of 15 Dec. Reading `standard` (the
+product's one default since R25-C2), kinds as NA-0049 without routing (removed in round 25) and with national IDs.
+NA-0054 is kept for ts1w-13's sideways margin card (0380), whose key has no box: placed by eye first.

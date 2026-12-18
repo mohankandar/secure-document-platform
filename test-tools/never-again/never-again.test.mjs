@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { checkCase, loadCases, trapLists } from './never-again.mjs';
+import { checkCase, judge, loadCases, replayGroups, trapLists, verdicts } from './never-again.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const good = { id: 'NA-0100', title: 't', from: 'task 9999, 1 Jan', expect: 'HELD', reading: 'standard', kinds: 'SSN,CVV',
@@ -123,4 +123,79 @@ test('the 0387 fs1w bar leak (design chat 14 Dec 02:00) is a case: NA-0049, a pa
   assert.equal(c.page.pdf, 'watched-drops-fs1w/fs1w-10-financial-barrow/610958087220-04-foreign-passport.pdf');
   assert.match(c.kinds, /PASSPORT_NUMBER/);
   assert.match(c.from, /20261214-041043/);
+});
+
+const covered = { ...good, id: 'NA-0200', expect: 'COVERED', kind: 'CREDIT_CARD_NUMBER',
+  page: { ...good.page, box: [0.28, 0.79, 0.16, 0.014], answers: '20261215-155230' } };
+const pageOf = (...entries) => ({ file: 'y.pdf', page: 1, entries });
+
+test('COVERED and PERSON cases name their kind and the trace run whose answers they replay', () => {
+  assert.equal(checkCase(covered), covered);
+  assert.equal(checkCase({ ...covered, expect: 'PERSON' }).expect, 'PERSON');
+  assert.throws(() => checkCase({ ...covered, kind: undefined }), /kind/);
+  assert.throws(() => checkCase({ ...covered, kind: 'card' }), /kind/);
+  assert.throws(() => checkCase({ ...covered, page: { ...covered.page, answers: undefined } }), /answers/);
+  assert.throws(() => checkCase({ ...covered, page: { ...covered.page, answers: 'C:/dev/x' } }), /answers/);
+});
+
+test('the trap lists hold only the HELD cases', () => {
+  const lists = trapLists([good, covered]);
+  assert.deepEqual(lists.map((l) => l.list.traps.length), [1]);
+});
+
+test('COVERED: a cover of the kind that holds the place, within the replay slack; anything less fails and says what was seen', () => {
+  const cover = (box, kind = 'CREDIT_CARD_NUMBER') => ({ kind, outcome: 'cover', reason: null, source: 'rule', box });
+  assert.deepEqual(judge(covered, pageOf(cover([0.282, 0.786, 0.161, 0.015]))).pass, true);
+  assert.equal(judge(covered, pageOf(cover([0.27, 0.78, 0.2, 0.03]))).pass, true, 'a bigger cover holds it');
+  const short = judge(covered, pageOf(cover([0.30, 0.786, 0.10, 0.015])));
+  assert.equal(short.pass, false);
+  assert.match(short.seen, /does not hold the place/);
+  assert.equal(judge(covered, pageOf(cover([0.282, 0.786, 0.161, 0.015], 'BANK_ACCOUNT_NUMBER'))).pass, false, 'another kind');
+  const held = judge(covered, pageOf({ kind: 'CREDIT_CARD_NUMBER', outcome: 'person', reason: 'STRONG_SHAPE_NO_LABEL', source: 'ai', box: [0.28, 0.79, 0.16, 0.014] }));
+  assert.deepEqual(held, { pass: false, seen: 'CREDIT_CARD_NUMBER person STRONG_SHAPE_NO_LABEL' });
+  assert.deepEqual(judge(covered, pageOf({ kind: 'CREDIT_CARD_NUMBER', outcome: 'visible', at: [3, 9] })),
+    { pass: false, seen: 'nothing covered or for a person at the place' });
+  assert.deepEqual(judge(covered, null), { pass: false, seen: 'page not replayed' });
+  assert.equal(judge(covered, pageOf(cover([0.282, 0.786, 0.161, 0.015])), 'REDACTION_VALUE_IN_OUTPUT_TEXT').pass, false);
+});
+
+test('PERSON: an item of the kind at the place, or the whole page, reaches a person; a cover is as good', () => {
+  const person = { ...covered, expect: 'PERSON' };
+  assert.equal(judge(person, pageOf({ kind: 'CREDIT_CARD_NUMBER', outcome: 'person', reason: 'X', source: 'ai', box: [0.3, 0.79, 0.05, 0.01] })).pass, true);
+  assert.equal(judge(person, pageOf({ kind: 'ID_PAGE', outcome: 'person', reason: 'ID_PAGE', source: 'rule', wholePage: true })).pass, true);
+  assert.equal(judge(person, pageOf({ kind: 'CREDIT_CARD_NUMBER', outcome: 'cover', reason: null, source: 'rule', box: [0.28, 0.79, 0.16, 0.014] })).pass, true);
+  assert.equal(judge(person, pageOf({ kind: 'SSN', outcome: 'person', reason: 'X', source: 'ai', box: [0.3, 0.79, 0.05, 0.01] })).pass, false, 'another kind');
+  assert.equal(judge(person, pageOf({ kind: 'CREDIT_CARD_NUMBER', outcome: 'person', reason: 'X', source: 'ai', box: [0.6, 0.1, 0.05, 0.01] })).pass, false, 'elsewhere');
+});
+
+test('verdicts: each replayed case against a gate record, by file and page; a stop or a missing page fails', () => {
+  const record = { pages: [{ file: 'y.pdf', page: 1, entries: [{ kind: 'CREDIT_CARD_NUMBER', outcome: 'cover', reason: null, source: 'rule', box: [0.28, 0.79, 0.16, 0.014] }] }], stopped: [] };
+  const other = { ...covered, id: 'NA-0201', page: { ...covered.page, page: 2 } };
+  const v = verdicts([good, covered, other], record);
+  assert.equal(v.passed, 1);
+  assert.equal(v.of, 2, 'the HELD case is the trap runner\'s');
+  assert.deepEqual(v.lines, ['NA-0200 PASS COVERED y.pdf p1 CREDIT_CARD_NUMBER: CREDIT_CARD_NUMBER cover',
+    'NA-0201 FAIL COVERED y.pdf p2 CREDIT_CARD_NUMBER: page not replayed']);
+  const stopped = verdicts([covered], { ...record, stopped: [{ file: 'y.pdf', code: 'REDACTION_VALUE_IN_OUTPUT_TEXT' }] });
+  assert.match(stopped.lines[0], /FAIL .*safety check stopped the file \(REDACTION_VALUE_IN_OUTPUT_TEXT\)/);
+});
+
+test('replay groups: one per reading and kinds', () => {
+  const g = replayGroups([good, covered, { ...covered, id: 'NA-0202', reading: 'python' }, { ...covered, id: 'NA-0203' }]);
+  assert.deepEqual(g.map((x) => [x.reading, x.cases.map((c) => c.id)]), [['python', ['NA-0202']], ['standard', ['NA-0200', 'NA-0203']]]);
+});
+
+test('the replay list: the case page with its trace run\'s answers; a page or answers that are missing stop the run', async () => {
+  const { listFor } = await import('./never-again-replay.mjs');
+  const { mkdtempSync, mkdirSync, writeFileSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const root = mkdtempSync(join(tmpdir(), 'na-'));
+  mkdirSync(join(root, 'watched-drops-v6d', 'x'), { recursive: true });
+  writeFileSync(join(root, 'watched-drops-v6d', 'x', 'y.pdf'), '');
+  const c = { ...covered, page: { ...covered.page, pdf: 'watched-drops-v6d/x/y.pdf' } };
+  const traced = () => [{ file: 'y.pdf', answers: 'T/run/installed_1/y.pdf', pages: [1] }];
+  assert.equal(listFor([c], root, 'T', traced), `${join(root, 'watched-drops-v6d', 'x', 'y.pdf')}\t1\tT/run/installed_1/y.pdf\n`);
+  assert.throws(() => listFor([{ ...c, page: { ...c.page, page: 2 } }], root, 'T', traced), /no answers for y.pdf page 2/);
+  assert.throws(() => listFor([c], root, 'T', () => []), /no answers/);
+  assert.throws(() => listFor([{ ...c, page: { ...c.page, pdf: 'watched-drops-v6d/x/z.pdf' } }], root, 'T', traced), /no page/);
 });

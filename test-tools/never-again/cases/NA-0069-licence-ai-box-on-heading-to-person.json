@@ -1,0 +1,24 @@
+{
+  "id": "NA-0069",
+  "title": "A licence the AI boxed on the card's heading reaches a person; the heading is not covered in its place",
+  "from": "check1-empty-box-no-lift-report.md (fix since round 18); R26-B1, B, 18 Dec; design chat 06:46",
+  "expect": "PERSON",
+  "reading": "standard",
+  "kinds": "SSN,DATE_OF_BIRTH,CREDIT_CARD_NUMBER,CREDIT_SCORE,CVV,PIN,BANK_ACCOUNT_NUMBER,DRIVERS_LICENSE_NUMBER,PASSPORT_NUMBER,NATIONAL_ID_NUMBER",
+  "kind": "DRIVERS_LICENSE_NUMBER",
+  "page": {
+    "pdf": "watched-drops-ts1w/ts1w-28-timeshare-underhill/732654571528-09-id-payment-verification.pdf",
+    "page": 1,
+    "cover": 0,
+    "box": [
+      0.1537,
+      0.3513,
+      0.0462,
+      0.0159
+    ],
+    "what": "ID and payment verification (pictures inside the page), scanned (skew); the key's driver's license number (expected item 0)",
+    "era": "scanned (skew)",
+    "placed_by": "key",
+    "answers": "20261215-162505"
+  }
+}
