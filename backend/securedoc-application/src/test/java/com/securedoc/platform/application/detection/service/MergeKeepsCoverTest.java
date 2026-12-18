@@ -5,11 +5,14 @@ import com.securedoc.platform.domain.finding.EntityType;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * An AI may add a cover or a reason to look, never take a cover away alone: where a rule covers a date of birth and
@@ -60,5 +63,39 @@ class MergeKeepsCoverTest {
     void onTwoAiReadingsWithAHoldStayAHold() {
         SensitiveDataDetectionService.mergeKeepsCover(true);
         assertEquals("LABEL_NOT_RECOGNISED", reasonOf(List.of(ai(null), ai("LABEL_NOT_RECOGNISED")), List.of()));
+    }
+
+    private static List<DetectedEntity> kept(List<DetectedEntity> semantic, List<DetectedEntity> deterministic) {
+        List<DetectedEntity> kept = new ArrayList<>();
+        SensitiveDataDetectionService.mergeEvidence(semantic, deterministic, DOB, java.util.Map.of(), kept);
+        return kept;
+    }
+
+    @Test
+    void onAKeptCoverIsListedSoItCanBeCountedAndMarked() {
+        SensitiveDataDetectionService.mergeKeepsCover(true);
+        List<DetectedEntity> kept = kept(List.of(ai("LABEL_NOT_RECOGNISED")), List.of(rule(null)));
+        assertEquals(1, kept.size());
+        assertEquals("own-label-rule", kept.get(0).detectorName());
+    }
+
+    @Test
+    void offOrWhereARuleHoldsNothingIsListed() {
+        assertTrue(kept(List.of(ai("LABEL_NOT_RECOGNISED")), List.of(rule(null))).isEmpty());
+        SensitiveDataDetectionService.mergeKeepsCover(true);
+        assertTrue(kept(List.of(ai(null)), List.of(rule("LABEL_NOT_RECOGNISED"))).isEmpty());
+    }
+
+    @Test
+    void aFindingOverlappingAKeptCoverOfItsKindOnItsPageIsWhereTheAiWasOverruled() {
+        List<DetectedEntity> kept = List.of(rule(null));
+        assertTrue(SensitiveDataDetectionService.overrules(kept,
+                new DetectedEntity("DATE_OF_BIRTH", 1, 285, 295, 0.9, "x", "1", null, null)));
+        assertFalse(SensitiveDataDetectionService.overrules(kept,
+                new DetectedEntity("SSN", 1, 289, 299, 0.9, "x", "1", null, null)));
+        assertFalse(SensitiveDataDetectionService.overrules(kept,
+                new DetectedEntity("DATE_OF_BIRTH", 2, 289, 299, 0.9, "x", "1", null, null)));
+        assertFalse(SensitiveDataDetectionService.overrules(kept,
+                new DetectedEntity("DATE_OF_BIRTH", 1, 299, 309, 0.9, "x", "1", null, null)));
     }
 }

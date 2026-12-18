@@ -28,6 +28,15 @@ Design chat 14:51, point (b): the owner's 17 Dec rule is that an AI may add a co
 - `python docs/architecture/maps/check-refs.py .`: 0 broken.
 - Full build: GitHub CI on the tip.
 
+## Review should (C, design chat): the AI's overrule is seen
+
+- A value-free log line once per document when any cover was kept: `MERGE_KEPT_COVER document=<id> count=<places> kinds=[...]`. `mergeEvidence` collects each kept rule cover (`keptCovers`); a place merged again later counts once.
+- The finding's evidence record (when `evidence-record` is on) says the AI **disagreed** on a finding that stands where a cover was kept (`CandidateEvidence.Ai.DISAGREED`, the slot that already exists; no new field, no schema change). Before, it said AGREED, because the AI had read the value. The AI's own reason code has no slot in the evidence record. It stays in the development trace (`merge.keepsCover`).
+- Note 1 (C): the joined entry spans both sides (min start, max end), with the rule's reason. Where the AI's span is wider, the kept cover is widened by the AI's part: more is covered, which an AI may add, but it is not exactly the rule's cover.
+- Tests: `MergeKeepsCoverTest` 7 (3 new: the kept cover is listed; nothing is listed when off or where a rule holds; the overlap test for marking a finding).
+- Run (16:20): `mvn -o -q -Pdev-build -pl securedoc-application -am install -DskipTests` exit 0; `mvn -o -q -Pdev-build -pl securedoc-application test` 1573 tests, 0 failures. (The run above says application 1583. That figure doesn't match this branch's base. This run's own count is 1573, the 3 new tests included.)
+- No test drives the whole detect flow to the log line or the evidence mark; both are one call each on the listed places.
+
 ## Measure
 
 The follow-up rules gate, with the column-header label. 733305846057-06 is the page to look at: its date of birth should be covered again.

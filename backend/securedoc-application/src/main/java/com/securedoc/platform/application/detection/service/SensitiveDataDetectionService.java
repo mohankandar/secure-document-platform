@@ -838,17 +838,26 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                 .filter(e -> tenantPolicy.maskSsnLastFour()
                         || !SensitiveDataDetectionPort.SSN_LAST_FOUR_DETECTOR.equals(e.detectorName()))
                 .toList();
+        // The places where a rule's cover was kept over the AI's hold, to be counted and marked on their findings.
+        List<DetectedEntity> keptCovers = new ArrayList<>();
         List<DetectedEntity> mergedEntities = mergeEvidence(semanticResolution.located(), deterministicEntities, enabledTypes,
-                pagesByNumber);
+                pagesByNumber, keptCovers);
 
         // OCR fail-safe: a strong structured field label must not silently disappear between OCR
         // and policy evaluation. Exact OCR credit-score values become normal located findings;
         // unresolved non-empty sensitive fields become review-only signals that block export.
         OcrSensitiveFieldSafetyPolicy.Evaluation ocrSafety = ocrSensitiveFieldSafetyPolicy.evaluate(
                 pagesByNumber, mergedEntities, enabledTypes);
-        mergedEntities = mergeEvidence(mergedEntities, ocrSafety.locatedEntities(), enabledTypes, pagesByNumber);
+        mergedEntities = mergeEvidence(mergedEntities, ocrSafety.locatedEntities(), enabledTypes, pagesByNumber, keptCovers);
         mergedEntities = mergeEvidence(ninesAreItins(mergedEntities, pagesByNumber, enabledTypes), List.of(), enabledTypes,
-                pagesByNumber);
+                pagesByNumber, keptCovers);
+        if (!keptCovers.isEmpty()) {
+            // How often the AI was overruled, with no value: the places counted once, and their kinds.
+            log.info("MERGE_KEPT_COVER document={} count={} kinds={}", command.documentId(),
+                    keptCovers.stream().map(e -> List.of(e.entityType(), e.pageNumber(), e.startOffset(), e.endOffset()))
+                            .distinct().count(),
+                    keptCovers.stream().map(DetectedEntity::entityType).distinct().sorted().toList());
+        }
         mergedEntities = new ArrayList<>(itinWinsOverSsn(mergedEntities));
         mergedEntities = notAnotherKindWhereCovered(mergedEntities, tenantPolicy, pagesByNumber);
         List<DetectedEntity> beforeOwnValues = mergedEntities;
@@ -920,7 +929,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         List<AiModel> models = new ArrayList<>(semanticOutput.models());
         List<Finding> findings = createFindings(new DetectionOutput(mergedEntities), document, pagesByNumber,
                 enabledTypes, aiNames, models, semanticResolution.matched(), businessHolds, semanticTypes,
-                aiNotRead != null);
+                aiNotRead != null, keptCovers);
         findings.addAll(createUnlocatedSemanticFindings(semanticResolution.unlocated(), document, models, pagesByNumber));
         findings.addAll(listKindFindings(document, pagesByNumber));
         findings.addAll(createOcrSafetyReviewFindings(ocrSafety.reviewSignals(), document, pagesByNumber));
@@ -1935,6 +1944,15 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                                                List<DetectedEntity> deterministic,
                                                Set<EntityType> enabledTypes,
                                                Map<Integer, PageText> pages) {
+        return mergeEvidence(semantic, deterministic, enabledTypes, pages, new ArrayList<>());
+    }
+
+    /** As above; each rule's cover kept over an AI-only hold is added to {@code keptCovers}. */
+    static List<DetectedEntity> mergeEvidence(List<DetectedEntity> semantic,
+                                               List<DetectedEntity> deterministic,
+                                               Set<EntityType> enabledTypes,
+                                               Map<Integer, PageText> pages,
+                                               List<DetectedEntity> keptCovers) {
         List<DetectedEntity> all = new ArrayList<>();
         all.addAll(semantic);
         deterministic.stream()
@@ -1993,6 +2011,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                             "kind", existing.entityType(), "aiReason", aiHold.reasonCode()));
                 }
                 decides = ruleCover;
+                keptCovers.add(ruleCover);
             }
             // Task 0179 (owner option A, 3 Dec 09:10): an unsure character is settled when two readers read the same
             // value under its own label, with a valid shape: covered.
@@ -2013,6 +2032,13 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
             merged.set(existingIndex, joined);
         }
         return intoMicrValues(merged);
+    }
+
+    /** A kept cover of the entity's kind on its page overlaps it: the finding stands where the AI was overruled. */
+    static boolean overrules(List<DetectedEntity> keptCovers, DetectedEntity entity) {
+        return keptCovers.stream().anyMatch(k -> k.entityType().equals(entity.entityType())
+                && k.pageNumber() == entity.pageNumber()
+                && k.startOffset() < entity.endOffset() && entity.startOffset() < k.endOffset());
     }
 
     /** The side a rule covers (no reason to look) when the other side is the AI's alone and sends it to a person. */
@@ -2271,7 +2297,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                                          Set<EntityType> enabledTypes, Set<String> aiNames,
                                          List<AiModel> models, Set<String> matched,
                                          Set<DetectedEntity> businessHolds, Set<EntityType> aiAsked,
-                                         boolean aiNotRead) {
+                                         boolean aiNotRead, List<DetectedEntity> keptCovers) {
         List<Finding> findings = new ArrayList<>();
         // Task 0131: per OCR page, the values bound to their own label on their row (OcrLabelBinding).
         Map<Integer, List<DetectedEntity>> labelled = new HashMap<>();
@@ -2328,9 +2354,12 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                         page.text(), entity.startOffset(), entity.endOffset(), businessHolds.contains(entity)));
             }
             if (evidenceRecord) {
+                // A rule's cover kept over the AI's hold records the AI as disagreeing, not agreeing.
+                boolean aiOverruled = overrules(keptCovers, entity);
                 finding.applyEvidence(EvidenceOf.text(evidenceKinds(), new EvidenceOf.Known(entityType.name(), page,
-                        entity.startOffset(), entity.endOffset(), finding.placement(), entity.detectorVersion(), byModel,
-                        aiAsked.contains(entityType), aiNotRead, businessHolds.contains(entity)), today));
+                        entity.startOffset(), entity.endOffset(), finding.placement(), entity.detectorVersion(),
+                        byModel && !aiOverruled, aiAsked.contains(entityType) || aiOverruled, aiNotRead,
+                        businessHolds.contains(entity)), today));
             }
             repeatFingerprint(finding, document, page, entity.startOffset(), entity.endOffset());
             findings.add(finding);
