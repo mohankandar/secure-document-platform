@@ -75,6 +75,9 @@ public class PdfBoxBurnFlatRedactionAdapter implements PdfRedactionPort {
     /** The dates of the output (task 0050). Fixed by tests that compare two outputs byte for byte. */
     java.time.Clock clock = java.time.Clock.systemUTC();
 
+    /** The smallest cover drawn, in pixels of the page image (about 2 mm at {@link #RENDER_DPI}). */
+    static final int SMALLEST_COVER_PIXELS = 12;
+
     /** Null when built without OCR (tests of today's output); a searchable request then refuses. */
     private final OcrPort ocr;
 
@@ -153,6 +156,8 @@ public class PdfBoxBurnFlatRedactionAdapter implements PdfRedactionPort {
             // Task 0111 (R6): the same annotations as on a copied page; a comment note's icon is not drawn.
             renderer.setAnnotationsFilter(PdfOutputCleaner::drawnIntoThePage);
             int totalRedactions = 0;
+            int copiesCovered = 0;
+            java.util.Set<String> coveredValues = StillReadable.coveredValues(safeTargets);
 
             for (int pageIndex = 0; pageIndex < pageCount; pageIndex++) {
                 int pageNumber = pageIndex + 1;
@@ -162,14 +167,19 @@ public class PdfBoxBurnFlatRedactionAdapter implements PdfRedactionPort {
                 if (!pageTargets.isEmpty() || mustBeDrawn(sourceDoc, sourcePage)) {
                     BufferedImage pageImage = renderer.renderImageWithDPI(pageIndex, RENDER_DPI);
                     try {
+                        OcrPort.OcrPageOutput reading = null;
                         if (!pageTargets.isEmpty()) {
                             applyRedactionBoxes(pageImage, pageTargets);
                             totalRedactions += pageTargets.size();
+                            StillCovered still = coverWhatIsStillReadable(pageNumber, pageImage, coveredValues);
+                            copiesCovered += still.covers();
+                            reading = still.reading();
                         }
                         PDPage outputPage = addImagePage(outputDoc, pageImage);
                         if (searchable) {
                             // Option B: OCR of the already-redacted image, so a covered value cannot reach the text.
-                            addInvisibleText(outputDoc, outputPage, recognize(pageNumber, pageImage));
+                            addInvisibleText(outputDoc, outputPage,
+                                    reading != null ? reading : recognize(pageNumber, pageImage));
                         }
                         if (mark) NonProductionMark.draw(outputDoc, outputPage, pageTargets);
                     } finally {
@@ -188,7 +198,7 @@ public class PdfBoxBurnFlatRedactionAdapter implements PdfRedactionPort {
             PdfBoxTempFileSupport.saveInto(outputDoc, outputPath);
             content = TempFileReplayableContent.owned(outputPath);
             outputPath = null;
-            return new RedactionOutput(content, pageCount, totalRedactions, signed);
+            return new RedactionOutput(content, pageCount, totalRedactions, signed, copiesCovered);
         } catch (IOException e) {
             // Task 0023 B9 (#373): also reached when closing the staged source fails after the
             // output was created; the caller never receives it, so remove it here.
@@ -204,6 +214,29 @@ public class PdfBoxBurnFlatRedactionAdapter implements PdfRedactionPort {
                 TempFileCleanup.deleteQuietly(outputPath, "REDACTION_OUTPUT");
             }
         }
+    }
+
+    /**
+     * Another copy of a covered value printed elsewhere on the page (a card's machine-readable line, a margin note) is
+     * covered too: the redacted image is read, and each copy still readable gets its cover ({@link StillReadable}).
+     * Returns the reading of the image as it is now (null when nothing could be read or nothing was asked), so the text
+     * layer is made from the finished image, and how many covers it drew, so the copy's count of covers is what it carries.
+     * The check of the finished copy still runs after, unchanged.
+     */
+    private StillCovered coverWhatIsStillReadable(int pageNumber, BufferedImage pageImage,
+                                                  java.util.Set<String> coveredValues) throws IOException {
+        if (ocr == null || coveredValues.isEmpty()) return new StillCovered(null, 0);
+        OcrPort.OcrPageOutput reading = recognize(pageNumber, pageImage);
+        List<RedactionTarget> copies = StillReadable.covers(pageNumber, reading, coveredValues);
+        if (copies.isEmpty()) return new StillCovered(reading, 0);
+        applyRedactionBoxes(pageImage, copies);
+        org.slf4j.LoggerFactory.getLogger(PdfBoxBurnFlatRedactionAdapter.class)
+                .info("STILL_READABLE_COVERED page={} covers={}", pageNumber, copies.size());
+        return new StillCovered(recognize(pageNumber, pageImage), copies.size());
+    }
+
+    /** The page's reading after the extra covers, and how many were drawn. */
+    private record StillCovered(OcrPort.OcrPageOutput reading, int covers) {
     }
 
     /** A page that could show a hidden layer, or whose content cannot be read, is never copied. */
@@ -241,13 +274,20 @@ public class PdfBoxBurnFlatRedactionAdapter implements PdfRedactionPort {
                     g2d.draw(shape);
                     continue;
                 }
-                int x = (int) Math.round(target.left() * imgWidth);
-                int y = (int) Math.round(target.top() * imgHeight);
-                int w = (int) Math.round(target.width() * imgWidth);
-                int h = (int) Math.round(target.height() * imgHeight);
-
-                w = Math.max(w, 1);
-                h = Math.max(h, 1);
+                // Outward, never rounded inward: the cover holds every pixel of its target. A cover of a few pixels is
+                // grown to the smallest one that still reads as covered at a lower resolution (the check's).
+                int x = (int) Math.floor(target.left() * imgWidth);
+                int y = (int) Math.floor(target.top() * imgHeight);
+                int w = (int) Math.ceil((target.left() + target.width()) * imgWidth) - x;
+                int h = (int) Math.ceil((target.top() + target.height()) * imgHeight) - y;
+                if (w < SMALLEST_COVER_PIXELS) {
+                    x -= (SMALLEST_COVER_PIXELS - w) / 2;
+                    w = SMALLEST_COVER_PIXELS;
+                }
+                if (h < SMALLEST_COVER_PIXELS) {
+                    y -= (SMALLEST_COVER_PIXELS - h) / 2;
+                    h = SMALLEST_COVER_PIXELS;
+                }
 
                 x = Math.max(0, Math.min(x, imgWidth - 1));
                 y = Math.max(0, Math.min(y, imgHeight - 1));

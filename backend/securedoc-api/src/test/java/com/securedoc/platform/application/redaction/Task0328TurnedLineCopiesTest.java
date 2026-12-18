@@ -67,7 +67,6 @@ import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -77,9 +76,10 @@ import static org.mockito.Mockito.when;
 
 /**
  * Task 0328 (R1/R3; design chat 10 Dec 09:40): a scanned-style page whose SSN is covered where it stands, with a copy in
- * a note printed up the margin. Without the switch the final check reads the copy on the finished page and stops the
- * document (LV-RED-005); with it the copy is read before the burn, as the final check reads, and covered, and the same
- * final check passes. Only the same value is covered. The product's own burn, OCR and final check; made-up values.
+ * a note printed up the margin. With the switch the copy is read before the burn, as the final check reads, and
+ * covered, and the same final check passes. Without it, the burn now reads its own redacted page and covers the copy it
+ * still finds there ({@code StillReadable}); before that, the final check stopped the document (LV-RED-005). Only the
+ * same value is covered. The product's own burn, OCR and final check; made-up values.
  */
 class Task0328TurnedLineCopiesTest {
 
@@ -115,13 +115,13 @@ class Task0328TurnedLineCopiesTest {
     }
 
     @Test
-    void switchedOffTheTurnedCopyStopsTheDocumentAsBefore() throws Exception {
+    void switchedOffTheBurnStillCoversTheCopyItReadsAndTheSameFinalCheckPasses() throws Exception {
+        // Before the burn looked at its own page (this test then expected the stop), the copy stopped the document.
         given("File copy for buyer " + SSN + " kept with this disclosure");
 
-        RuntimeException stop = assertThrows(RuntimeException.class, () -> service().execute(command()));
+        assertDoesNotThrow(() -> service().execute(command()));
 
-        assertTrue(String.valueOf(stop.getMessage()).contains("SSN@p1"), stop.getMessage());
-        assertEquals(1, burned.get(0).size(), "only the upright cover");
+        assertEquals(1, burned.get(0).size(), "only the upright cover is asked for; the burn adds the copy's");
     }
 
     @Test
@@ -148,13 +148,14 @@ class Task0328TurnedLineCopiesTest {
     }
 
     @Test
-    void aReadingThatFailsAddsNothingAndTheFinalCheckStillStops() throws Exception {
+    void aReadingThatFailsAddsNothingAndTheBurnStillCoversTheCopy() throws Exception {
+        // Before the burn looked at its own page (this test then expected the stop), the copy stopped the document.
         given("File copy for buyer " + SSN + " kept with this disclosure");
         TurnedLinesPort failing = (pdf, pages) -> {
             throw new IllegalStateException("reader down");
         };
 
-        assertThrows(RuntimeException.class, () -> service().withTurnedLines(failing).execute(command()));
+        assertDoesNotThrow(() -> service().withTurnedLines(failing).execute(command()));
 
         assertEquals(1, burned.get(0).size());
     }
