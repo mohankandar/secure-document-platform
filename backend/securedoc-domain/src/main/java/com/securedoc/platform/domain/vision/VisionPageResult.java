@@ -122,7 +122,7 @@ public record VisionPageResult(int page, boolean read, String code, String reaso
 
     /**
      * The items of the asked kinds only: an item of a kind that was not asked is never weighed, unless its own characters
-     * have the shape of an asked kind (R25-A2, design chat 17 Dec: 0 leaks first). Such an item is weighed as that kind
+     * have the shape of an asked kind (0 leaks first). Such an item is weighed as that kind
      * (the first that fits, in {@link #SHAPE_ORDER}), through the decision table like any other: nine digits the model
      * named something else while SSN is asked are an SSN item. An item with no characters, or whose characters fit no
      * asked kind, is discarded.

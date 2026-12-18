@@ -13,7 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 /**
- * R25-A2 (design chat 17 Dec): an item of a kind that was not asked is discarded only if its characters can't be an
+ * An item of a kind that was not asked is discarded only if its characters can't be an
  * asked kind; if they fit one, it is weighed as that kind (0 leaks first). Made-up values only.
  */
 class VisionPageResultOnlyOfTest {

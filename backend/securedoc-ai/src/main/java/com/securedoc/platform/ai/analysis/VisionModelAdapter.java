@@ -133,7 +133,7 @@ public final class VisionModelAdapter implements VisionModelPort {
             Answer first = askReadable(image, page, 0);
             VisionPageResult result = first.result();
             if (first.cutShort() || first.repeats()) result = again(image, page, first);
-            // R25-A2 (design chat 17 Dec 03:46): the model is asked every kind (prompt v5; a prompt naming only the on
+            // The model is asked every kind (prompt v5; a prompt naming only the on
             // kinds lost on-kind items). Its items of a kind not asked are discarded here unless their characters fit
             // an asked kind, which they are then weighed as (VisionPageResult.onlyOf).
             result = result.onlyOf(asked);

@@ -861,7 +861,7 @@ class VisionModelAdapterTest {
         return "\"" + text.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
     }
 
-    /** R25-A2 (design chat 17 Dec 03:46): the model is asked every kind, whatever the entity has on (prompt v5). */
+    /** The model is asked every kind, whatever the entity has on (prompt v5). */
     @Test
     void theModelIsAskedEveryKindWhateverIsOn() {
         adapter().read(IMAGE, 1, java.util.EnumSet.of(VisionPageResult.Kind.SSN));
@@ -869,7 +869,7 @@ class VisionModelAdapterTest {
                 && asked.get(0).contains("- CVV:"), "every kind is named");
     }
 
-    /** R25-A2: an item of a kind not asked, whose characters fit no asked kind, is never returned. */
+    /** An item of a kind not asked, whose characters fit no asked kind, is never returned. */
     @Test
     void anItemOfAKindNotAskedIsNeverReturned() {
         answer = "{\"items\": [{\"type\": \"SSN\", \"box\": [100, 200, 300, 220], \"text\": \"\"},"
@@ -879,7 +879,7 @@ class VisionModelAdapterTest {
         assertEquals(List.of(VisionPageResult.Kind.SSN), result.items().stream().map(VisionPageResult.Item::kind).toList());
     }
 
-    /** R25-A2 (design chat 17 Dec 03:30): nine digits the model named another kind, while SSN is asked, are an SSN item. */
+    /** Nine digits the model named another kind, while SSN is asked, are an SSN item. */
     @Test
     void anOffKindItemWhoseCharactersFitAnAskedKindIsWeighedAsThatKind() {
         answer = "{\"items\": [{\"type\": \"BANK_ACCOUNT\", \"box\": [100, 300, 300, 320], \"text\": \"589262241\","

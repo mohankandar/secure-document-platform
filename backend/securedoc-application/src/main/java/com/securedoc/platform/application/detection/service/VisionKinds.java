@@ -8,7 +8,9 @@ import java.util.Set;
 
 /**
  * The picture kinds the vision model is asked for: those that stand for a kind the entity has on
- * ({@link VisionFindings#type}). A kind that is off is never asked, so it is never looked for or weighed.
+ * ({@link VisionFindings#type}). The model itself is asked every kind (a prompt naming only some lost on-kind items);
+ * these are the kinds whose items are kept: an item of another kind is discarded unless its characters fit one of
+ * them ({@code VisionPageResult.onlyOf}), so a kind that is off is never weighed as itself.
  */
 public final class VisionKinds {
 

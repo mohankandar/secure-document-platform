@@ -55,7 +55,7 @@ class FinalCheckOffKindsTest {
     @Test
     void anOffKindInAReadingSharedFromAnotherCheckIsNeverHeld() {
         Map<Integer, VisionPageResult> readings = new HashMap<>();
-        // R25-A2: no characters, so it can't be shown to be an on kind (one whose characters fit an on kind: below).
+        // No characters, so it can't be shown to be an on kind (one whose characters fit an on kind: below).
         readings.put(1, VisionPageResult.read(1, MODEL,
                 List.of(new VisionPageResult.Item(Kind.ROUTING_NUMBER, ROUTING_BOX, false, null, "Routing")),
                 false));
@@ -66,7 +66,7 @@ class FinalCheckOffKindsTest {
     }
 
     /**
-     * R25-A2 (design chat 17 Dec 03:30): the model names nine digits something else while SSN is on. The item is weighed
+     * The model names nine digits something else while SSN is on. The item is weighed
      * as an SSN, never dropped: the final check sees it.
      */
     @Test
