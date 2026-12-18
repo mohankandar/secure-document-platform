@@ -905,7 +905,7 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
 
                 RedactionCompletedEvent event = RedactionCompletedEvent.of(
                         command.documentId(), command.packageId(), command.tenantId(),
-                        redactedArtifact.id(), redactionOutput.redactionsApplied(), correlationId);
+                        redactedArtifact.id(), redactionOutput.coversDrawn(), correlationId);
                 eventPublisher.publish(event);
 
                 auditService.recordSuccess(
@@ -915,7 +915,9 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
                         "Document",
                         command.documentId().toString(), command.packageId(),
                         correlationId,
-                        "Redaction completed: redactions=" + redactionOutput.redactionsApplied()
+                        "Redaction completed: redactions=" + redactionOutput.coversDrawn()
+                                + (redactionOutput.copiesCovered() == 0 ? ""
+                                        : ", copiesCovered=" + redactionOutput.copiesCovered())
                                 + ", pages=" + redactionOutput.pagesRendered()
                                 + ", artifactSize=" + redactedSize
                                 + (keptLastFour == 0 ? "" : ", keptLastFour=" + keptLastFour)
@@ -931,7 +933,7 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
 
                 return RedactDocumentResult.of(
                         command.documentId(), redactedArtifact.id(),
-                        document.status(), redactionOutput.redactionsApplied());
+                        document.status(), redactionOutput.coversDrawn());
             } finally {
                 if (delivered != redactedContent) delivered.close();
             }

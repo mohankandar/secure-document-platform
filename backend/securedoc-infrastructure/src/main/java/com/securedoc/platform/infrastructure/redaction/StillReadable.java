@@ -93,10 +93,14 @@ final class StillReadable {
      */
     private static RedactionTarget inside(int pageNumber, OcrPort.OcrTextSpan word, String raw, int comparedAt,
                                           int length) {
-        int[] rawIndex = new int[raw.length()];
+        // Walked as RedactedValues.comparable walks it (by code point, letters and digits, lower case), so each char of the
+        // compared text has the raw index it came from.
+        int[] rawIndex = new int[2 * raw.length()];
         int n = 0;
-        for (int k = 0; k < raw.length(); k++) {
-            if (Character.isLetterOrDigit(raw.charAt(k))) rawIndex[n++] = k;
+        for (int k = 0; k < raw.length(); k += Character.charCount(raw.codePointAt(k))) {
+            int cp = raw.codePointAt(k);
+            if (!Character.isLetterOrDigit(cp)) continue;
+            for (int unit = 0; unit < Character.charCount(Character.toLowerCase(cp)); unit++) rawIndex[n++] = k;
         }
         int first = Math.max(0, rawIndex[comparedAt] - 1);
         int last = Math.min(raw.length() - 1, rawIndex[comparedAt + length - 1] + 1);

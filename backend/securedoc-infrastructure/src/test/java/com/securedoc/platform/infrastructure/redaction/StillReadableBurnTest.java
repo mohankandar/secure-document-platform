@@ -68,7 +68,15 @@ class StillReadableBurnTest {
         }
     }
 
+    /** The finished page, and the copy's count of covers. */
+    private record Burned(BufferedImage page, int covers) {
+    }
+
     private static BufferedImage burn(OcrPort ocr, boolean searchable) throws Exception {
+        return burned(ocr, searchable).page();
+    }
+
+    private static Burned burned(OcrPort ocr, boolean searchable) throws Exception {
         RedactionTarget found = new RedactionTarget(1, 0.10, 0.10, 0.20, 0.02, null, new CoveredCharacters(VALUE));
         RedactionOutput output = new PdfBoxBurnFlatRedactionAdapter(ocr)
                 .redact(new ByteArrayInputStream(blankPage()), List.of(found), new RedactionOptions(searchable));
@@ -79,7 +87,8 @@ class StillReadableBurnTest {
             output.redactedPdfContent().close();
         }
         try (PDDocument doc = Loader.loadPDF(pdf)) {
-            return new PDFRenderer(doc).renderImageWithDPI(0, 72);
+            assertEquals(1, output.redactionsApplied(), "the asked cover, as the service holds it to its targets");
+            return new Burned(new PDFRenderer(doc).renderImageWithDPI(0, 72), output.coversDrawn());
         }
     }
 
@@ -90,9 +99,11 @@ class StillReadableBurnTest {
     @Test
     void aSecondCopyStillReadableIsCoveredAndTheTextLayerIsReadFromTheFinishedImage() throws Exception {
         CopyThenCovered ocr = new CopyThenCovered(true);
-        BufferedImage page = burn(ocr, true);
+        Burned burned = burned(ocr, true);
+        BufferedImage page = burned.page();
 
         assertTrue(darkAt(page, 0.15, 0.11), "the found value's cover");
+        assertEquals(2, burned.covers(), "the copy's count holds the found cover and the copy's");
         assertTrue(darkAt(page, 0.65, 0.61), "the copy's cover");
         assertFalse(darkAt(page, 0.56, 0.61), "the word beside it stays");
         assertEquals(2, ocr.calls, "read once to look, once more after the copy's cover; the text layer uses that");
@@ -101,7 +112,9 @@ class StillReadableBurnTest {
     @Test
     void withNoCopyNothingElseIsCoveredAndThePageIsReadOnce() throws Exception {
         CopyThenCovered ocr = new CopyThenCovered(false);
-        BufferedImage page = burn(ocr, true);
+        Burned burned = burned(ocr, true);
+        BufferedImage page = burned.page();
+        assertEquals(1, burned.covers());
 
         assertTrue(darkAt(page, 0.15, 0.11));
         assertFalse(darkAt(page, 0.65, 0.61));

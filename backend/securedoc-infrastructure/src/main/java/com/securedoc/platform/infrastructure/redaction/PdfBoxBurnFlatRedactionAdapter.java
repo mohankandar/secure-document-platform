@@ -156,6 +156,7 @@ public class PdfBoxBurnFlatRedactionAdapter implements PdfRedactionPort {
             // Task 0111 (R6): the same annotations as on a copied page; a comment note's icon is not drawn.
             renderer.setAnnotationsFilter(PdfOutputCleaner::drawnIntoThePage);
             int totalRedactions = 0;
+            int copiesCovered = 0;
             java.util.Set<String> coveredValues = StillReadable.coveredValues(safeTargets);
 
             for (int pageIndex = 0; pageIndex < pageCount; pageIndex++) {
@@ -170,7 +171,9 @@ public class PdfBoxBurnFlatRedactionAdapter implements PdfRedactionPort {
                         if (!pageTargets.isEmpty()) {
                             applyRedactionBoxes(pageImage, pageTargets);
                             totalRedactions += pageTargets.size();
-                            reading = coverWhatIsStillReadable(pageNumber, pageImage, coveredValues);
+                            StillCovered still = coverWhatIsStillReadable(pageNumber, pageImage, coveredValues);
+                            copiesCovered += still.covers();
+                            reading = still.reading();
                         }
                         PDPage outputPage = addImagePage(outputDoc, pageImage);
                         if (searchable) {
@@ -195,7 +198,7 @@ public class PdfBoxBurnFlatRedactionAdapter implements PdfRedactionPort {
             PdfBoxTempFileSupport.saveInto(outputDoc, outputPath);
             content = TempFileReplayableContent.owned(outputPath);
             outputPath = null;
-            return new RedactionOutput(content, pageCount, totalRedactions, signed);
+            return new RedactionOutput(content, pageCount, totalRedactions, signed, copiesCovered);
         } catch (IOException e) {
             // Task 0023 B9 (#373): also reached when closing the staged source fails after the
             // output was created; the caller never receives it, so remove it here.
@@ -217,18 +220,23 @@ public class PdfBoxBurnFlatRedactionAdapter implements PdfRedactionPort {
      * Another copy of a covered value printed elsewhere on the page (a card's machine-readable line, a margin note) is
      * covered too: the redacted image is read, and each copy still readable gets its cover ({@link StillReadable}).
      * Returns the reading of the image as it is now (null when nothing could be read or nothing was asked), so the text
-     * layer is made from the finished image. The check of the finished copy still runs after, unchanged.
+     * layer is made from the finished image, and how many covers it drew, so the copy's count of covers is what it carries.
+     * The check of the finished copy still runs after, unchanged.
      */
-    private OcrPort.OcrPageOutput coverWhatIsStillReadable(int pageNumber, BufferedImage pageImage,
-                                                           java.util.Set<String> coveredValues) throws IOException {
-        if (ocr == null || coveredValues.isEmpty()) return null;
+    private StillCovered coverWhatIsStillReadable(int pageNumber, BufferedImage pageImage,
+                                                  java.util.Set<String> coveredValues) throws IOException {
+        if (ocr == null || coveredValues.isEmpty()) return new StillCovered(null, 0);
         OcrPort.OcrPageOutput reading = recognize(pageNumber, pageImage);
         List<RedactionTarget> copies = StillReadable.covers(pageNumber, reading, coveredValues);
-        if (copies.isEmpty()) return reading;
+        if (copies.isEmpty()) return new StillCovered(reading, 0);
         applyRedactionBoxes(pageImage, copies);
         org.slf4j.LoggerFactory.getLogger(PdfBoxBurnFlatRedactionAdapter.class)
                 .info("STILL_READABLE_COVERED page={} covers={}", pageNumber, copies.size());
-        return recognize(pageNumber, pageImage);
+        return new StillCovered(recognize(pageNumber, pageImage), copies.size());
+    }
+
+    /** The page's reading after the extra covers, and how many were drawn. */
+    private record StillCovered(OcrPort.OcrPageOutput reading, int covers) {
     }
 
     /** A page that could show a hidden layer, or whose content cannot be read, is never copied. */
