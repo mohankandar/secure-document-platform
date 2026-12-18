@@ -80,6 +80,11 @@ public final class DetectionSettings {
     public static final String CARD_CONTEXT_PROPOSALS_DEFAULT = "false";
     public static final String CARD_CONTEXT_PROPOSALS_VALUE = "${" + CARD_CONTEXT_PROPOSALS + ":" + CARD_CONTEXT_PROPOSALS_DEFAULT + "}";
 
+    /** The final check lets go a picture date of birth that its page's own label gives another meaning (a wire or debit date). */
+    public static final String FINAL_CHECK_OTHER_DATE = "securedoc.detection.final-check-other-date.enabled";
+    public static final String FINAL_CHECK_OTHER_DATE_DEFAULT = "false";
+    public static final String FINAL_CHECK_OTHER_DATE_VALUE = "${" + FINAL_CHECK_OTHER_DATE + ":" + FINAL_CHECK_OTHER_DATE_DEFAULT + "}";
+
     /** W10 (owner 14 Dec 14:30): a held SSN-shaped value is let go only on the text AI's checked quote naming a business number. */
     public static final String SSN_NAMED_KIND_QUOTE = "securedoc.detection.ssn-named-kind-quote.enabled";
     public static final String SSN_NAMED_KIND_QUOTE_DEFAULT = "false";

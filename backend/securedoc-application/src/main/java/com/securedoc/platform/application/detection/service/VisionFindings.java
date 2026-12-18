@@ -553,6 +553,35 @@ public final class VisionFindings {
         dateRole = on;
     }
 
+    /** {@code securedoc.detection.final-check-other-date.enabled}, default off: {@link #dateUnderAnotherDatesLabel}. */
+    private static volatile boolean finalCheckOtherDate;
+
+    /** Switches it (the detection service's wiring at start; tests set and reset it). */
+    static void finalCheckOtherDate(boolean on) {
+        finalCheckOtherDate = on;
+    }
+
+    /**
+     * The final check's picture date of birth that the page's own labels give another meaning ("Wire date" above it):
+     * every date the finished page's words show in its box stands under the label of something else and none under a
+     * birth label, as the own-label rule reads it at that date's own words ({@code OTHER_LABEL}). Such an item is no date
+     * of birth and is not held. A date with no label at all, a box with no date in its words, or any date there under a
+     * birth label: false, and it is held as before (the final check is a safety net). Off: always false.
+     */
+    public static boolean dateUnderAnotherDatesLabel(EntityType type, BoundingBox box, PageText page, LocalDate today) {
+        if (!finalCheckOtherDate || type != EntityType.DATE_OF_BIRTH || page == null || box == null) return false;
+        PageWords words = PageWords.fromPageText(page);
+        boolean found = false;
+        for (OcrLabelBinding.Word w : OcrLabelBinding.inReadingOrder(page, box)) {
+            if (!onlyADate(w.raw())) continue;
+            com.securedoc.platform.application.detection.ownlabel.Evidence evidence = OwnLabelRule.evidence(type,
+                    OwnLabelRule.shapeOf(type, w.raw(), today), words, ValuePlace.ofText(w.start(), w.end()), false);
+            if (evidence.hasOwnLabel() || !evidence.hasOtherLabel()) return false;
+            found = true;
+        }
+        return found;
+    }
+
     /** W10 (ts1w-25): {@code securedoc.detection.card-digits-agree.enabled}, default off. */
     private static volatile boolean cardDigitsAgree;
 

@@ -134,6 +134,7 @@ public class OperationsLogLines {
                 + " cardDigitsAgree=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.CARD_DIGITS_AGREE, com.securedoc.platform.application.settings.DetectionSettings.CARD_DIGITS_AGREE_DEFAULT))
                 // W10 (ts1w-05): an AI or vision card proposal gets card-context-words' step (default off).
                 + " cardContextProposals=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.CARD_CONTEXT_PROPOSALS, com.securedoc.platform.application.settings.DetectionSettings.CARD_CONTEXT_PROPOSALS_DEFAULT))
+                + " finalCheckOtherDate=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.FINAL_CHECK_OTHER_DATE, com.securedoc.platform.application.settings.DetectionSettings.FINAL_CHECK_OTHER_DATE_DEFAULT))
                 // W10 (owner 14 Dec 14:30): a held SSN-shaped value the text AI proves to be a business number is let go (default off).
                 + " ssnNamedKindQuote=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.SSN_NAMED_KIND_QUOTE, com.securedoc.platform.application.settings.DetectionSettings.SSN_NAMED_KIND_QUOTE_DEFAULT))
                 // W10 (ts1w-13): a merged card's box as wide as the reader's card words (default off).
