@@ -67,7 +67,6 @@ public final class SearchRecordFromSettings implements SearchRecordSource {
         Map<String, String> engines = new TreeMap<>();
         engines.put("kindsList", KindsList.builtIn().version());
         engines.put("textPrompt", OpenAiCompatibleSensitiveContentAnalysisAdapter.VERSION);
-        engines.put("textPrompt.names", SensitiveContentPromptBuilder.NAMES_VERSION);
         engines.put("textPrompt.secondCheck", SensitiveContentPromptBuilder.SECOND_CHECK_VERSION);
         engines.put("textPrompt.namedKind", SensitiveContentPromptBuilder.NAMED_KIND_VERSION);
         engines.put("visionPrompt", VisionModelAdapter.PROMPT_VERSION);
