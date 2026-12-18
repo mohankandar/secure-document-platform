@@ -19,9 +19,9 @@ public class TesseractOcrProperties {
     /**
      * Whether a page scanned a quarter or half turn is read turned upright: the orientation is asked also when most
      * words read are taller than wide (a sideways page read as it lies gives confident junk), and the turned page is
-     * what is read. Off: the orientation is asked only under the minimum confidence, and the page as given is read.
+     * what is read (default on). Off: the orientation is asked only under the minimum confidence, and the page as given is read.
      */
-    private boolean pageTurn;
+    private boolean pageTurn = true;
     private double blankPageDarkPixelRatio = 0.0015;
 
     public String getExecutable() {

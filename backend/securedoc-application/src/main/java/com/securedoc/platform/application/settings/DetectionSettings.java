@@ -61,7 +61,7 @@ public final class DetectionSettings {
     public static final String SPACED_ACCOUNT_VALUE = "${" + SPACED_ACCOUNT + ":" + SPACED_ACCOUNT_DEFAULT + "}";
     /** An account number with letters among its digits ("CHK-4402917730") is a candidate under its own label. */
     public static final String ACCOUNT_WITH_LETTERS = "securedoc.detection.account-with-letters.enabled";
-    public static final String ACCOUNT_WITH_LETTERS_DEFAULT = "false";
+    public static final String ACCOUNT_WITH_LETTERS_DEFAULT = "true";
     public static final String ACCOUNT_WITH_LETTERS_VALUE = "${" + ACCOUNT_WITH_LETTERS + ":" + ACCOUNT_WITH_LETTERS_DEFAULT + "}";
 
     /** W10 (ts1w-33): the own-label rule's shape test takes a Washington licence's form (the AI's proposals of it). */
@@ -76,31 +76,31 @@ public final class DetectionSettings {
 
     /** A vision item held for a person covers the whole value its box reaches, as a covered one does. */
     public static final String HELD_COVER_WHOLE_VALUE = "securedoc.detection.held-cover-whole-value.enabled";
-    public static final String HELD_COVER_WHOLE_VALUE_DEFAULT = "false";
+    public static final String HELD_COVER_WHOLE_VALUE_DEFAULT = "true";
     public static final String HELD_COVER_WHOLE_VALUE_VALUE = "${" + HELD_COVER_WHOLE_VALUE + ":" + HELD_COVER_WHOLE_VALUE_DEFAULT + "}";
     /** A lone mark between two parts of a labelled value (a misread separator) is part of the value. */
     public static final String VALUE_ACROSS_MARKS = "securedoc.detection.value-across-marks.enabled";
-    public static final String VALUE_ACROSS_MARKS_DEFAULT = "false";
+    public static final String VALUE_ACROSS_MARKS_DEFAULT = "true";
     public static final String VALUE_ACROSS_MARKS_VALUE = "${" + VALUE_ACROSS_MARKS + ":" + VALUE_ACROSS_MARKS_DEFAULT + "}";
     /** An identity document's ways of writing a date of birth: a slash-glued label of several languages, "DD MM YYYY". */
     public static final String ID_DATE_FORMS = "securedoc.detection.id-date-forms.enabled";
-    public static final String ID_DATE_FORMS_DEFAULT = "false";
+    public static final String ID_DATE_FORMS_DEFAULT = "true";
     public static final String ID_DATE_FORMS_VALUE = "${" + ID_DATE_FORMS + ":" + ID_DATE_FORMS_DEFAULT + "}";
     /** A label glued to its value by a colon or semicolon with no space ("CVV2:482") is read as label and value. */
     public static final String GLUED_LABEL_VALUE = "securedoc.detection.glued-label-value.enabled";
-    public static final String GLUED_LABEL_VALUE_DEFAULT = "false";
+    public static final String GLUED_LABEL_VALUE_DEFAULT = "true";
     public static final String GLUED_LABEL_VALUE_VALUE = "${" + GLUED_LABEL_VALUE + ":" + GLUED_LABEL_VALUE_DEFAULT + "}";
     /** A value after a bare number word ("NO.") takes its kind from the page's title ("OPERATOR LICENSE"). */
     public static final String TITLE_NUMBER = "securedoc.detection.title-number.enabled";
-    public static final String TITLE_NUMBER_DEFAULT = "false";
+    public static final String TITLE_NUMBER_DEFAULT = "true";
     public static final String TITLE_NUMBER_VALUE = "${" + TITLE_NUMBER + ":" + TITLE_NUMBER_DEFAULT + "}";
     /** On a page titled as a driving licence, a bare "LIC" or "LICENSE" labels the licence number. */
     public static final String LICENCE_WORD_ON_LICENCE = "securedoc.detection.licence-word-on-licence.enabled";
-    public static final String LICENCE_WORD_ON_LICENCE_DEFAULT = "false";
+    public static final String LICENCE_WORD_ON_LICENCE_DEFAULT = "true";
     public static final String LICENCE_WORD_ON_LICENCE_VALUE = "${" + LICENCE_WORD_ON_LICENCE + ":" + LICENCE_WORD_ON_LICENCE_DEFAULT + "}";
     /** An SSN's last four as running text wraps and words it: "ending with", the four on the next line. */
     public static final String LAST_FOUR_FORMS = "securedoc.detection.last-four-forms.enabled";
-    public static final String LAST_FOUR_FORMS_DEFAULT = "false";
+    public static final String LAST_FOUR_FORMS_DEFAULT = "true";
     public static final String LAST_FOUR_FORMS_VALUE = "${" + LAST_FOUR_FORMS + ":" + LAST_FOUR_FORMS_DEFAULT + "}";
 
     /** W10 (ts1w-48): a vision card item read as a masked card, its box on no valid card, is the masked card (dropped). */
@@ -120,11 +120,11 @@ public final class DetectionSettings {
 
     /** A date written day, month's name, year with "-" or "." between them ("01-SEP-1941") is read as a date. */
     public static final String MONTH_NAME_DASH_DATE = "securedoc.detection.month-name-dash-date.enabled";
-    public static final String MONTH_NAME_DASH_DATE_DEFAULT = "false";
+    public static final String MONTH_NAME_DASH_DATE_DEFAULT = "true";
     public static final String MONTH_NAME_DASH_DATE_VALUE = "${" + MONTH_NAME_DASH_DATE + ":" + MONTH_NAME_DASH_DATE_DEFAULT + "}";
     /** A score model's number between a credit score label and the score ("FICO 2 696") is part of the label. */
     public static final String SCORE_MODEL_NUMBER = "securedoc.detection.score-model-number.enabled";
-    public static final String SCORE_MODEL_NUMBER_DEFAULT = "false";
+    public static final String SCORE_MODEL_NUMBER_DEFAULT = "true";
     public static final String SCORE_MODEL_NUMBER_VALUE = "${" + SCORE_MODEL_NUMBER + ":" + SCORE_MODEL_NUMBER_DEFAULT + "}";
 
     /** W10 (owner 14 Dec 14:30): a held SSN-shaped value is let go only on the text AI's checked quote naming a business number. */
@@ -230,13 +230,13 @@ public final class DetectionSettings {
     public static final String ID_PAGES_TO_PERSON_DEFAULT = "true";
     public static final String ID_PAGES_TO_PERSON_VALUE = "${" + ID_PAGES_TO_PERSON + ":" + ID_PAGES_TO_PERSON_DEFAULT + "}";
 
-    /** Where a rule covers a value, an AI hold at the same place never replaces the cover (default off). */
+    /** Where a rule covers a value, an AI hold at the same place never replaces the cover (default on). */
     public static final String MERGE_KEEPS_COVER = "securedoc.detection.merge-keeps-cover.enabled";
-    public static final String MERGE_KEEPS_COVER_DEFAULT = "false";
+    public static final String MERGE_KEEPS_COVER_DEFAULT = "true";
     public static final String MERGE_KEEPS_COVER_VALUE = "${" + MERGE_KEEPS_COVER + ":" + MERGE_KEEPS_COVER_DEFAULT + "}";
-    /** A header word of a kind over a column labels the values under it (default off). */
+    /** A header word of a kind over a column labels the values under it (default on). */
     public static final String COLUMN_HEADER_WORDS = "securedoc.detection.column-header-words.enabled";
-    public static final String COLUMN_HEADER_WORDS_DEFAULT = "false";
+    public static final String COLUMN_HEADER_WORDS_DEFAULT = "true";
     public static final String COLUMN_HEADER_WORDS_VALUE = "${" + COLUMN_HEADER_WORDS + ":" + COLUMN_HEADER_WORDS_DEFAULT + "}";
 
     /** Task 0279: the own-label rule's spaced licence candidates. */

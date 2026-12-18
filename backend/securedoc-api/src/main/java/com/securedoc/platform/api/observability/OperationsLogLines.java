@@ -82,9 +82,9 @@ public class OperationsLogLines {
                 + "/" + word(environment.getProperty("securedoc.ai.page-batch-max-characters", ""), "default")
                 + " readingCleanUp=" + (Boolean.parseBoolean(environment.getProperty(
                         "securedoc.reading.python.clean-up", "false").strip()) ? "on" : "off")
-                // A page scanned sideways or upside down is read turned upright (default off).
+                // A page scanned sideways or upside down is read turned upright (default on).
                 + " pageTurn=" + (Boolean.parseBoolean(environment.getProperty(
-                        "securedoc.ocr.tesseract.page-turn", "false").strip()) ? "on" : "off")
+                        "securedoc.ocr.tesseract.page-turn", "true").strip()) ? "on" : "off")
                 + " workFolder=" + path(environment.getProperty("securedoc.work-folder.path", ""))
                 + " nameComparison=" + word(environment.getProperty("securedoc.casefields.name-comparison", ""), "false")
                 + " logFile=" + logFile()
