@@ -65,6 +65,11 @@ public final class DetectionSettings {
     public static final String TWO_DIGIT_BIRTH_YEAR_DEFAULT = "false";
     public static final String TWO_DIGIT_BIRTH_YEAR_VALUE = "${" + TWO_DIGIT_BIRTH_YEAR + ":" + TWO_DIGIT_BIRTH_YEAR_DEFAULT + "}";
 
+    /** On a page titled as a driving licence, a bare "LIC" or "LICENSE" labels the licence number. */
+    public static final String LICENCE_WORD_ON_LICENCE = "securedoc.detection.licence-word-on-licence.enabled";
+    public static final String LICENCE_WORD_ON_LICENCE_DEFAULT = "false";
+    public static final String LICENCE_WORD_ON_LICENCE_VALUE = "${" + LICENCE_WORD_ON_LICENCE + ":" + LICENCE_WORD_ON_LICENCE_DEFAULT + "}";
+
     /** W10 (ts1w-48): a vision card item read as a masked card, its box on no valid card, is the masked card (dropped). */
     public static final String MASKED_CARD_OWN_TEXT = "securedoc.detection.masked-card-own-text.enabled";
     public static final String MASKED_CARD_OWN_TEXT_DEFAULT = "false";

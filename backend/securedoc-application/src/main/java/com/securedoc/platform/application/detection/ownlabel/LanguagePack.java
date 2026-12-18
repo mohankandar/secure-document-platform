@@ -101,6 +101,15 @@ public final class LanguagePack {
         return contains(words(text), DATE_ROLE);
     }
 
+    /** A card title's phrases that name a driving licence ("driver license"), not an ID card's. */
+    private static final List<List<String>> LICENCE_TITLE = CARD_TITLE.stream()
+            .filter(p -> p.stream().anyMatch(w -> w.startsWith("licen"))).toList();
+
+    /** True when the words, in order, contain a title that names a driving licence ("TENNESSEE DRIVER LICENSE"). */
+    public static boolean namesDrivingLicence(String text) {
+        return contains(words(text), LICENCE_TITLE);
+    }
+
     /** True when the words, in order, contain a card title's phrase ("CARTEIRA NACIONAL DE HABILITACAO"). */
     public static boolean namesCard(String text) {
         return contains(words(text), CARD_TITLE);

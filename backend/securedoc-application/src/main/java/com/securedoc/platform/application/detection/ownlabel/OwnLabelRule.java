@@ -629,6 +629,28 @@ public final class OwnLabelRule {
     }
 
     /** Task 0378: set at start, tests set and reset it. */
+    private static volatile boolean licenceWordOnLicence;
+
+    /**
+     * Whether, on a page titled as a driving licence, the bare word "LIC", "LICENSE" or "LICENCE" ("LIC#", "LIC NO")
+     * labels the licence number. Elsewhere such a word names some other licence and labels nothing, as before.
+     */
+    public static void licenceWordOnLicence(boolean on) {
+        licenceWordOnLicence = on;
+    }
+
+    public static boolean licenceWordOnLicence() {
+        return licenceWordOnLicence;
+    }
+
+    private static final Set<String> LICENCE_WORDS = Set.of("lic", "license", "licence");
+
+    /** The word is a bare licence word and the page's title names a driving licence (switch on). */
+    private static boolean licenceWordHere(PageWords page, PageWord w) {
+        return licenceWordOnLicence && LICENCE_WORDS.contains(KindLabels.key(w).replaceAll("[^a-z]", ""))
+                && LanguagePack.namesDrivingLicence(page.text());
+    }
+
     private static volatile boolean partialDateOfBirth;
 
     public static void partialDateOfBirth(boolean on) {
@@ -1103,6 +1125,9 @@ public final class OwnLabelRule {
         for (List<String> phrase : KindLabels.OWN.getOrDefault(kind, List.of())) {
             if (keys.contains(phrase.get(0))) return true;
         }
+        if (kind == EntityType.DRIVERS_LICENSE_NUMBER && page.words().stream().anyMatch(w -> licenceWordHere(page, w))) {
+            return true;
+        }
         // DET-14: a card may carry an account label.
         return kind == EntityType.CREDIT_CARD_NUMBER && mayBeLabelled(EntityType.BANK_ACCOUNT_NUMBER, page);
     }
@@ -1392,6 +1417,10 @@ public final class OwnLabelRule {
             Phrase phrase = phraseEndingAt(left, i);
             int span = phrase == null ? 0 : phrase.words().size();
             if (phrase == null && (phrase = gluedPhrase(left.get(i))) != null) span = 1;
+            if (phrase == null && licenceWordHere(page, left.get(i))) {
+                phrase = new Phrase(List.of(KindLabels.key(left.get(i))), Set.of(EntityType.DRIVERS_LICENSE_NUMBER));
+                span = 1;
+            }
             if (phrase != null) {
                 int startIndex = i - span + 1;
                 LabelPlace place = startIndex > 0 && KindLabels.fieldCode(KindLabels.key(left.get(startIndex - 1)))
@@ -1883,6 +1912,9 @@ public final class OwnLabelRule {
                     match = phrase;
                     break;
                 }
+            }
+            if (match == null && licenceWordHere(page, row.get(i))) {
+                match = new Phrase(List.of(KindLabels.key(row.get(i))), Set.of(EntityType.DRIVERS_LICENSE_NUMBER));
             }
             if (match == null) {
                 i++;
