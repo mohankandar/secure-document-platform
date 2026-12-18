@@ -86,6 +86,7 @@ class StartupSettingsLineTest {
         assertTrue(line.contains(" finalCheckOtherDate=off"), line);
         assertTrue(line.contains(" monthNameDashDate=off"), line);
         assertTrue(line.contains(" scoreModelNumber=off"), line);
+        assertTrue(line.contains(" captionValueNotRead=off"), line);
         assertTrue(line.contains(" ssnNamedKindQuote=off"), line);
         assertTrue(line.contains(" visionCardBoxTrim=off"), line);
         assertTrue(line.contains(" burnTurnedWords=off"), line);
@@ -140,6 +141,7 @@ class StartupSettingsLineTest {
                 " evidenceRecord=on", " contextLayer=on", " contextRegions=DOCLING", " spacedLicence=off", " idPagesToPerson=off", " cardContextWords=on", " maskedCardOwnText=on", " twoDigitBirthYear=on", " washingtonLicence=on", " cardDigitsAgree=on", " cardContextProposals=on", " finalCheckOtherDate=on", " visionCardBoxTrim=on", " ssnNamedKindQuote=on", " burnTurnedWords=on",
                 " evidenceRecord=on", " contextLayer=on", " contextRegions=DOCLING", " spacedLicence=off", " idPagesToPerson=off", " cardContextWords=on", " maskedCardOwnText=on", " twoDigitBirthYear=on", " washingtonLicence=on", " cardDigitsAgree=on", " cardContextProposals=on", " monthNameDashDate=on", " visionCardBoxTrim=on", " ssnNamedKindQuote=on", " burnTurnedWords=on",
                 " evidenceRecord=on", " contextLayer=on", " contextRegions=DOCLING", " spacedLicence=off", " idPagesToPerson=off", " cardContextWords=on", " maskedCardOwnText=on", " twoDigitBirthYear=on", " washingtonLicence=on", " cardDigitsAgree=on", " cardContextProposals=on", " scoreModelNumber=on", " visionCardBoxTrim=on", " ssnNamedKindQuote=on", " burnTurnedWords=on",
+                " evidenceRecord=on", " contextLayer=on", " contextRegions=DOCLING", " spacedLicence=off", " idPagesToPerson=off", " cardContextWords=on", " maskedCardOwnText=on", " twoDigitBirthYear=on", " washingtonLicence=on", " cardDigitsAgree=on", " cardContextProposals=on", " captionValueNotRead=on", " visionCardBoxTrim=on", " ssnNamedKindQuote=on", " burnTurnedWords=on",
                 " beforeReviewReading=on", " finalCheckEveryPage=off", " turnedLineCopies=on", " coverMarginTrim=on", " zoneRowGuard=on", " turnedText=off", " reading=STANDARD", " mrzZoneRepair=on", " samePageCopies=on",
                 " evidenceRecord=on", " contextLayer=on", " contextRegions=DOCLING", " spacedLicence=off", " idPagesToPerson=off", " cardContextWords=on", " maskedCardOwnText=on", " twoDigitBirthYear=on", " washingtonLicence=on", " cardDigitsAgree=on", " cardContextProposals=on", " visionCardBoxTrim=on", " ssnNamedKindQuote=on", " burnTurnedWords=on",
                 " beforeReviewReading=on", " finalCheckEveryPage=off", " mrzHoldBox=on", " turnedLineCopies=on", " coverMarginTrim=on", " zoneRowGuard=on", " turnedText=off", " reading=STANDARD", " mrzZoneRepair=on", " samePageCopies=on",

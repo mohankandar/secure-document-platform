@@ -382,6 +382,7 @@ public class AssistantConfig {
                     com.securedoc.platform.application.settings.DetectionSettings.FINAL_CHECK_OTHER_DATE_VALUE) boolean finalCheckOtherDate,
                     com.securedoc.platform.application.settings.DetectionSettings.MONTH_NAME_DASH_DATE_VALUE) boolean monthNameDashDate,
                     com.securedoc.platform.application.settings.DetectionSettings.SCORE_MODEL_NUMBER_VALUE) boolean scoreModelNumber,
+                    com.securedoc.platform.application.settings.DetectionSettings.CAPTION_VALUE_NOT_READ_VALUE) boolean captionValueNotRead,
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.SSN_NAMED_KIND_QUOTE_VALUE) boolean ssnNamedKindQuote,
             @org.springframework.beans.factory.annotation.Value(
@@ -474,6 +475,7 @@ public class AssistantConfig {
                 .withFinalCheckOtherDate(finalCheckOtherDate)
                 .withMonthNameDashDate(monthNameDashDate)
                 .withScoreModelNumber(scoreModelNumber)
+                .withCaptionValueNotRead(captionValueNotRead)
                 .withSsnNamedKindQuote(ssnNamedKindQuote)
                 .withVisionCardBoxTrim(visionCardBoxTrim)
                 .withAboveCaptionOnly(aboveCaptionOnly)

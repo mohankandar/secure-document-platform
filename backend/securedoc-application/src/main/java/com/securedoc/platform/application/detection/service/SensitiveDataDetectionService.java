@@ -281,6 +281,9 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
     /** {@code securedoc.detection.score-model-number.enabled}, default off: see {@code OwnLabelRule#scoreModelNumber}. */
     public SensitiveDataDetectionService withScoreModelNumber(boolean on) {
         OwnLabelRule.scoreModelNumber(on);
+    /** {@code securedoc.detection.caption-value-not-read.enabled}, default off: see OcrSensitiveFieldSafetyPolicy. */
+    public SensitiveDataDetectionService withCaptionValueNotRead(boolean on) {
+        OcrSensitiveFieldSafetyPolicy.captionValueNotRead(on);
         return this;
     }
 
