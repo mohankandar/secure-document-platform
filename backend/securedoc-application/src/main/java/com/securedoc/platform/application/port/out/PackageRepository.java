@@ -90,4 +90,12 @@ public interface PackageRepository {
      * After discovery, processing must continue using each package's own tenantId.
      */
     List<DocumentPackage> findByStatus(PackageStatus status, int limit);
+
+    /**
+     * Task 0361: the cases in {@code status} whose id comes after {@code after} (null: from the start), in id order, at
+     * most {@code limit}: a keyset walk, so every case is reached. Every entity's cases (system work).
+     */
+    default List<DocumentPackage> findByStatusAfter(PackageStatus status, PackageId after, int limit) {
+        throw new UnsupportedOperationException("findByStatusAfter");
+    }
 }

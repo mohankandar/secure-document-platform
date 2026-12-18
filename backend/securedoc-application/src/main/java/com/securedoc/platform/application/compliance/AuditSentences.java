@@ -33,6 +33,8 @@ public final class AuditSentences {
             entry("PACKAGE_CANCELLED", "Cancelled the case"),
             entry("PACKAGE_FINAL_APPROVAL_REQUIRED", "Asked for delivery approval"),
             entry("PACKAGE_FINAL_APPROVED", "Approved delivery"),
+            entry("DELIVERY_HOLD_SET", "Held deliveries"),
+            entry("DELIVERY_HOLD_LIFTED", "Lifted a hold on deliveries"),
             entry("CASE_FIELD_CHECK_CLEAR", "Found the case fields in the documents"),
             entry("CASE_FIELD_CHECK_HELD", "Held the case: a case field does not match the documents"),
             entry("CASE_FIELD_CHECK_DECIDED", "Decided the case-field check"),
