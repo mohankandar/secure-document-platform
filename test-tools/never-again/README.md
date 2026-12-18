@@ -28,6 +28,9 @@ One line per case (`NA-nnnn PASS|FAIL <expect> <file> p<n> <kind>: <what the rep
 outcomes and reasons only) and `NEVER_AGAIN_REPLAY passed=<n> of <n>`. Exit 0 all passed, 1 a case failed, 2 the run
 could not be made. A page the redacted copy's safety check stopped fails its case, and so does a page that was not
 replayed. The gate's record holds Find's outcome, not the final check's, so a COVERED or PERSON case judges Find.
+COVERED forgives 0.005 on each side of the key's box (the key's boxes are placed by a generator, not by the reader),
+so a cover up to 0.005 short still passes. That is more slack than the replay gate allows between two builds, where
+any shrink is listed.
 
 Seeded on 11 Dec with the 29 leak traps (NA-0001 to NA-0014 from `traps.json`, NA-0015 to NA-0029 from
 `traps-ts1w.json`). `node --test` in this folder checks every case and that the seed matches the trap lists.
@@ -53,8 +56,11 @@ Added 14 Dec 02:05 (B, standing duty; design chat 02:00 (3)): **NA-0049**, an as
 Added 18 Dec (B, R26-B1, design chat 06:46): **NA-0050 to NA-0071** (no NA-0054 yet), the fixed leaks since round 18
 in the leak direction, one per fix, named by behaviour: 15 COVERED, 6 PERSON. Every box comes from the set's key
 (`placed_by: key`), never drawn; every page is a made-up working-set page; the answers are the corpus run's for the
-page (`test-tools/replay-gate/corpus.json`) or, for pages outside it, a traced run of 15 Dec. Reading `standard` (the
-product's one default since R25-C2), kinds as NA-0049 without routing (removed in round 25) and with national IDs.
+page (`test-tools/replay-gate/corpus.json`) or, for pages outside it, a traced run of 15 Dec. Kinds as NA-0049 without
+routing (removed in round 25) and with national IDs. Reading `standard`, **a stand-in**: the product's one default is
+the Python reading service (0230, R25-C2), and under it a page is never read the standard way. The cases read
+`standard` because the replay gate's baseline does and the reading service is not always running; the design chat
+decides whether they move to `python` (B, 18 Dec).
 NA-0054 is kept for ts1w-13's sideways margin card (0380), whose key has no box: placed by eye first.
 
 Added 18 Dec (B, R26-B1, over-redaction batch): **NA-0072 to NA-0081**, fixed wrong covers and false holds: 9 VISIBLE
