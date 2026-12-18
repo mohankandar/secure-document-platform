@@ -31,7 +31,7 @@ record's id. Never a name, a file name or a value.
 | `document` | the originals of an intake that was never completed |
 | `working-file` | text of a case that is processed again |
 | `unrecorded-file` | a stored file no record points to |
-| `delivery-leftover` | the redacted copies a server left under `.staging` in the export location when it was killed in the middle of a folder delivery (task 0097; below) |
+| `delivery-leftover` | the redacted copies a server left under `.staging` in the export location when it was killed in the middle of a folder delivery (task 0097; below). Since R27-C2 also in an entity's own folder (its main destination): those entries name the connection (record type `entity-folder-delivery`), so a replay finds the folder again |
 | `case-fields` | every case of a business record has been purged: the record's case field values (task 0061, `CASE_FIELDS.md`) |
 
 Each erasure also gives an audit record `FILES_ERASED` (`CASE_FIELDS_ERASED` for case fields). If the log can't be written, **nothing is erased** (LV-SYS-014); it
@@ -81,7 +81,8 @@ again.
 - **The replay says `ERASE_VERIFY_FAILED`:** something erased can still be read, or a storage folder is missing. Mount every
   storage folder an erased file was in, or make it as an empty folder if that storage is gone for good, and run it again.
   With deliveries to a folder, the export location counts as one of them. Only the location in the settings is looked at: if it
-  was moved, remove a restored `.staging` at the old one by hand.
+  was moved, remove a restored `.staging` at the old one by hand. An entity's own folder (its main destination) counts too
+  while its connection names it, retired or not.
 - **A database older than the log keeps entries for** (`ERASE_LOG_GAP`) can't be used.
 
 ## Health and codes

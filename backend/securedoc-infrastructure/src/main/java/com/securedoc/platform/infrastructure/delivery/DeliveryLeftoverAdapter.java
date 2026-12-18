@@ -2,11 +2,12 @@ package com.securedoc.platform.infrastructure.delivery;
 
 import com.securedoc.platform.application.port.out.DeliveryLeftoverPort;
 import com.securedoc.platform.application.port.out.ErasurePort;
+import com.securedoc.platform.application.port.out.IntegrationConnectionRepository;
 import com.securedoc.platform.domain.identity.TenantId;
+import com.securedoc.platform.domain.integration.IntegrationConnection;
 import com.securedoc.platform.infrastructure.erasure.LexaVaultErasures;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -34,9 +35,9 @@ import java.util.UUID;
  *   <li>it can be set aside (on Windows not while a file in it is open).</li>
  * </ul>
  * Anything else is kept, and so are the destination check's own test files (no case data). Links are never followed.
+ * R27-C2: on every install, in the install's folder when it is there, and in every entity's own main-destination folder.
  */
 @Component
-@ConditionalOnProperty(name = "securedoc.delivery.type", havingValue = "local")
 public class DeliveryLeftoverAdapter implements DeliveryLeftoverPort {
     private static final Logger log = LoggerFactory.getLogger(DeliveryLeftoverAdapter.class);
 
@@ -51,20 +52,29 @@ public class DeliveryLeftoverAdapter implements DeliveryLeftoverPort {
     private final Path root;
     private final NamedParameterJdbcTemplate jdbc;
     private final LexaVaultErasures erasures;
+    private final IntegrationConnectionRepository connections;
 
+    @org.springframework.beans.factory.annotation.Autowired
     public DeliveryLeftoverAdapter(LocalDeliveryProperties properties, NamedParameterJdbcTemplate jdbc,
-                                   LexaVaultErasures erasures) {
+                                   LexaVaultErasures erasures, IntegrationConnectionRepository connections) {
         this.root = Path.of(properties.getOutputPath()).toAbsolutePath().normalize();
         this.jdbc = jdbc;
         this.erasures = erasures;
+        this.connections = connections;
+    }
+
+    /** The install's folder only. */
+    public DeliveryLeftoverAdapter(LocalDeliveryProperties properties, NamedParameterJdbcTemplate jdbc,
+                                   LexaVaultErasures erasures) {
+        this(properties, jdbc, erasures, null);
     }
 
     @Override
     public Map<TenantId, Integer> removeLeftovers(Duration quiet, int limit) {
         Map<TenantId, Integer> removed = new HashMap<>();
-        if (!Files.isDirectory(root)) return removed;
         Instant quietSince = earlier(databaseTime(), Instant.now()).minus(quiet);
-        int total = 0;
+        int total = entityFolders(quietSince, limit, removed);
+        if (total >= limit || !Files.isDirectory(root)) return removed;
         for (Path entity : list(root)) {
             if (!StagingFolder.isId(entity.getFileName().toString())) continue;
             TenantId tenantId = TenantId.of(UUID.fromString(entity.getFileName().toString()));
@@ -88,11 +98,50 @@ public class DeliveryLeftoverAdapter implements DeliveryLeftoverPort {
         return removed;
     }
 
+    /**
+     * R27-C2: the same in each entity's own main-destination folder (switched on or off), under the same rules; each
+     * removal is logged with the main destination it was in.
+     */
+    private int entityFolders(Instant quietSince, int limit, Map<TenantId, Integer> removed) {
+        if (connections == null) return 0;
+        int total = 0;
+        for (IntegrationConnection c : connections.findFolderConnections()) {
+            if (!c.isMainDestinationFolder()) continue;
+            Optional<Path> folder = MainDestinationFolders.parse(c.fileShareRoot());
+            if (folder.isEmpty()) continue;
+            Optional<Path> staging;
+            try {
+                staging = StagingFolder.stagingIn(folder.get());
+            } catch (IOException unsure) {
+                skipped(unsure);
+                continue;
+            }
+            if (staging.isEmpty()) continue;
+            for (Path candidate : list(staging.get())) {
+                if (total >= limit) return total;
+                Optional<StagingFolder> found = StagingFolder.parse(candidate.getFileName().toString());
+                if (found.isPresent() && remove(c.tenantId(), c.id().value(), staging.get(), candidate, found.get(), quietSince)) {
+                    total++;
+                    removed.merge(c.tenantId(), 1, Integer::sum);
+                }
+            }
+        }
+        return total;
+    }
+
     private boolean remove(TenantId tenantId, Path staging, Path candidate, StagingFolder folder, Instant quietSince) {
+        return remove(tenantId, null, staging, candidate, folder, quietSince);
+    }
+
+    /** @param connectionId the entity's own folder's main destination, or null for the install's folder */
+    private boolean remove(TenantId tenantId, UUID connectionId, Path staging, Path candidate, StagingFolder folder,
+                           Instant quietSince) {
         try {
             if (!isOwnAndQuiet(candidate, quietSince) || !isIdle(tenantId, folder)) return false;
             folder.setAside(staging);
-            return erasures.eraseDeliveryLeftover(tenantId, folder, ErasurePort.Reason.rule("delivery-leftover-sweep"));
+            ErasurePort.Reason reason = ErasurePort.Reason.rule("delivery-leftover-sweep");
+            return connectionId == null ? erasures.eraseDeliveryLeftover(tenantId, folder, reason)
+                    : erasures.eraseEntityFolderLeftover(tenantId, connectionId, folder, reason);
         } catch (IOException | RuntimeException e) {
             log.warn("DELIVERY_LEFTOVER_NOT_REMOVED package={} cycle={} type={}", folder.packageId(), folder.exportCycle(),
                     e.getClass().getSimpleName());

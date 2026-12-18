@@ -8,14 +8,12 @@ import com.securedoc.platform.application.exception.ValidationException;
 import com.securedoc.platform.application.integration.DocumentStoreConnectionTestService;
 import com.securedoc.platform.domain.identity.IntegrationConnectionId;
 import jakarta.servlet.http.HttpServletRequest;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
 
 @RestController
-@ConditionalOnProperty(name = "securedoc.delivery.type", havingValue = "document-store")
 @RequestMapping("/api/v1/integrations/{connectionId}/document-store")
 public class DocumentStoreIntegrationController {
     private final DocumentStoreConnectionTestService service;

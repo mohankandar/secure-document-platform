@@ -10,6 +10,7 @@ import type {
   IntegrationPurpose,
   PollingConnectionStatus,
   PlatformAdminOverview,
+  MainDestinationNow,
   WatchedFolderAdminStatus,
   WatchedFolderSettings,
   EntityWatchedFolderStatus,
@@ -28,7 +29,7 @@ import { MINUTE_UNITS } from './adminRules';
 import {
   ACK_NAMES, AUTH_NAMES, DEFAULT_MAX_PDF_SIZE_BYTES, INTAKE_TYPES, INTAKE_TYPE_FIELD, intakeTypeOf, RECEIVE_METHODS, SEND_METHODS, SOURCE_FILES_HINT, SOURCE_MAX_FILES, SOURCE_MAX_PAGES, SOURCE_PAGES_HINT, VIEWS,
   advancedSummary, attentionLine, attentionTitle, authName, capToCaseLimits,
-  connectionStatus, connectionTag, draftTestResult, entityFolderStatus, failureReason, folderCheckResult, hostList, isPolling, methodOf, slashParts, watchedFolderStatus,
+  connectionStatus, connectionTag, draftTestResult, entityFolderStatus, failureReason, folderCheckResult, hostList, isPolling, mainDestinationNow, mayRetire, methodOf, RETIRE_CONSEQUENCE, slashParts, watchedFolderStatus,
   checksDraft, checksPayload, PRESENCE_ID,
   type ChecksDraft, type Method, type StatusLine, type View,
 } from './integrationRules';
@@ -82,6 +83,8 @@ function applyMethod(cur: Draft, method: Method): Draft {
       destination: cur.destination ?? emptyDestination(), // task 0309: its OAuth 2.0 token settings
     });
     case 'DOCUMENT_STORE': return { ...base, destination: cur.destination ?? emptyDestination(), purpose: 'DOCUMENT_STORE_DELIVERY', direction: 'OUTBOUND', providerType: 'HTTP_API', endpoint: cur.endpoint, acknowledgementMode: 'SUBMISSION_ACK' };
+    // R27-C2: the entity's own folder as its main destination (written by LexaVault's own account; no sign-in).
+    case 'MAIN_FOLDER': return { ...base, purpose: 'DOCUMENT_STORE_DELIVERY', direction: 'OUTBOUND', providerType: 'FILE_SHARE', authenticationType: 'NONE', fileShareRoot: cur.fileShareRoot, acknowledgementMode: 'DURABLE_FILE_WRITE' };
     case 'BARCODE_WEB': return { ...base, checks: cur.checks ?? checksDraft(null), purpose: 'DERIVED_DOCUMENT_DELIVERY', direction: 'OUTBOUND', providerType: 'HTTP_API', endpoint: cur.endpoint, acknowledgementMode: 'DESTINATION_RECEIPT' };
     case 'BARCODE_SHARE': return { ...base, purpose: 'DERIVED_DOCUMENT_DELIVERY', direction: 'OUTBOUND', providerType: 'FILE_SHARE', authenticationType: 'NONE', fileShareRoot: cur.fileShareRoot, acknowledgementMode: 'DURABLE_FILE_WRITE' };
   }
@@ -97,7 +100,7 @@ function toDraft(c: IntegrationConnection): Draft {
     maxPdfPages: c.maxPdfPages, pollingScheduleType: c.pollingScheduleType || undefined, pollingIntervalMinutes: c.pollingIntervalMinutes || undefined,
     pollingLocalTime: c.pollingLocalTime || undefined, pollingTimeZone: c.pollingTimeZone || undefined, pollingBatchLimit: c.pollingBatchLimit || undefined,
     acknowledgementMode: c.acknowledgementMode, enabled: c.enabled,
-    destination: c.purpose === 'DOCUMENT_STORE_DELIVERY' || (c.purpose === 'INGESTION_SOURCE' && c.providerType === 'HTTP_API')
+    destination: (c.purpose === 'DOCUMENT_STORE_DELIVERY' && c.providerType === 'HTTP_API') || (c.purpose === 'INGESTION_SOURCE' && c.providerType === 'HTTP_API')
       ? { ...emptyDestination(), ...c.destination } : undefined, secretReference: '', secretConfigured: c.secretConfigured,
     clientCertificateAlso: !!c.clientCertificateAlso,
     checks: c.purpose === 'DERIVED_DOCUMENT_DELIVERY' && c.providerType === 'HTTP_API' ? checksDraft(c.derivedChecks) : undefined,
@@ -134,7 +137,7 @@ function toPayload(d: Draft, profile?: DestinationProfile): IntegrationConnectio
     enabled: d.connectionId ? undefined : Boolean(d.enabled),
     clientCertificateAlso: mayAlsoPresent(d) && Boolean(d.clientCertificateAlso), // task 0309
     // Without a profile nothing is sent: a stored one stays, and a new connection is saved switched off.
-    destination: d.purpose === 'DOCUMENT_STORE_DELIVERY' && d.destination?.profileFile ? toDestination(d.destination, d.authenticationType, profile)
+    destination: d.purpose === 'DOCUMENT_STORE_DELIVERY' && d.providerType === 'HTTP_API' && d.destination?.profileFile ? toDestination(d.destination, d.authenticationType, profile)
       // Task 0309: a polling source signing in with OAuth 2.0 keeps only its token settings.
       : polling && d.authenticationType === 'OAUTH2_CLIENT_CREDENTIALS' && d.destination ? toSourceToken(d.destination) : undefined,
     // Task 0310: a routed-document destination over HTTP sends its checks (a problem is shown before saving).
@@ -151,7 +154,7 @@ function checksOrNone(c: ChecksDraft) {
 
 /** Which saved connections LexaVault can test: the ones it connects to itself. */
 const testKind = (c: Pick<IntegrationConnection, 'purpose' | 'providerType'>): 'document-store' | 'derived' | 'polling' | null =>
-  c.purpose === 'DOCUMENT_STORE_DELIVERY' && c.providerType === 'HTTP_API' ? 'document-store'
+  c.purpose === 'DOCUMENT_STORE_DELIVERY' ? 'document-store' // R27-C2: a folder too (a test file is written and deleted)
     : c.purpose === 'DERIVED_DOCUMENT_DELIVERY' ? 'derived'
       : isPolling(c) ? 'polling' : null;
 
@@ -163,10 +166,12 @@ export default function IntegrationsArea() {
   const [view, setView] = useState<View>('INGESTION_SOURCE');
   const showsReceiving = view === 'INGESTION_SOURCE' || view === 'ALL';
   const overview = useSWR<PlatformAdminOverview>('platform-overview', () => apiClient.getPlatformAdminOverview(), { revalidateOnFocus: false });
+  const mainNow = useSWR<MainDestinationNow>(view === 'DOCUMENT_STORE_DELIVERY' ? 'main-destination' : null, () => apiClient.getMainDestination(), { revalidateOnFocus: false });
   const attention = useSWR<DerivedDelivery[]>('derived-attention', () => apiClient.listDerivedDeliveryAttention().catch(() => []), { revalidateOnFocus: false });
   const [draft, setDraft] = useState<Draft | null>(null);
   useUnsavedWork(draft !== null);
   const [toggling, setToggling] = useState<IntegrationConnection | null>(null);
+  const [retiring, setRetiring] = useState<IntegrationConnection | null>(null);
 
   if (!conns.data) return <Loading error={conns.error} retry={() => conns.mutate()} label="Integrations" />;
   const all = [...conns.data].sort((a, b) => a.name.localeCompare(b.name));
@@ -184,7 +189,7 @@ export default function IntegrationsArea() {
   const failed = (attention.data ?? []).filter((d) => d.status === 'ATTENTION_REQUIRED' || d.status === 'RETRY_PENDING' || d.status === 'UNCONFIRMED'); // 0310: a maybe waits for IT
 
   const refresh = async () => {
-    await Promise.all([conns.mutate(), attention.mutate(), overview.mutate(), globalMutate('routing-destinations'), globalMutate('routing-rules'), globalMutate((k) => Array.isArray(k) && k[0] === 'polling')]);
+    await Promise.all([conns.mutate(), attention.mutate(), overview.mutate(), globalMutate('main-destination'), globalMutate('routing-destinations'), globalMutate('routing-rules'), globalMutate((k) => Array.isArray(k) && k[0] === 'polling')]);
   };
 
   const empty = visible.length === 0 && !(folderRow && showsReceiving);
@@ -206,13 +211,14 @@ export default function IntegrationsArea() {
 
       <section className="cf-ad-card" aria-label={viewCfg.title}>
         <header className="cf-ad-card-head"><div><div className="cf-ad-title"><h2>{viewCfg.title}</h2><HelpTip topic={VIEW_HELP[view]} /></div><p>{viewCfg.note}</p></div></header>
+        {view === 'DOCUMENT_STORE_DELIVERY' && mainNow.data?.kind && <div className="cf-ad-card-body"><p className="cf-ad-hint" role="status">{mainDestinationNow(mainNow.data.kind)}</p></div>}
         {empty ? (
           <div className="cf-ad-card-body"><p className="cf-ad-hint">{viewCfg.empty}</p></div>
         ) : (
           <ul className="cf-ad-conns">
             {visible.map((c) => (
               <Connection key={c.connectionId} c={c} showGroup={view === 'ALL'} folder={c.connectionId === folderOn ? folder : undefined}
-                onChanged={refresh} onEdit={() => setDraft(toDraft(c))} onToggle={() => setToggling(c)} />
+                onChanged={refresh} onEdit={() => setDraft(toDraft(c))} onToggle={() => setToggling(c)} onRetire={() => setRetiring(c)} />
             ))}
             {folderRow && showsReceiving && folder && <FolderRow folder={folder} onChanged={refresh} />}
           </ul>
@@ -232,6 +238,7 @@ export default function IntegrationsArea() {
         onSaved={async (saved) => { if (view !== 'ALL') setView(saved.purpose); await refresh(); }} />
 
       <ToggleConfirm conn={toggling} onClose={() => setToggling(null)} onDone={refresh} />
+      <RetireConfirm conn={retiring} onClose={() => setRetiring(null)} onDone={refresh} />
     </div>
   );
 }
@@ -249,8 +256,8 @@ function StatusText({ s }: { s: StatusLine }) {
   );
 }
 
-function Connection({ c, showGroup, folder, onChanged, onEdit, onToggle }: {
-  c: IntegrationConnection; showGroup: boolean; folder?: WatchedFolderAdminStatus; onChanged: () => Promise<unknown>; onEdit: () => void; onToggle: () => void;
+function Connection({ c, showGroup, folder, onChanged, onEdit, onToggle, onRetire }: {
+  c: IntegrationConnection; showGroup: boolean; folder?: WatchedFolderAdminStatus; onChanged: () => Promise<unknown>; onEdit: () => void; onToggle: () => void; onRetire: () => void;
 }) {
   const toast = useToast();
   const [busy, setBusy] = useState<null | 'collect' | 'check'>(null);
@@ -314,7 +321,7 @@ function Connection({ c, showGroup, folder, onChanged, onEdit, onToggle }: {
           <dl className="cf-ad-facts cf-ad-facts-compact">
             <div><dt>Provider</dt><dd>{c.providerType} · {c.direction}</dd></div>
             <div><dt>Sign-in</dt><dd>{authName(c.authenticationType)}{c.clientCertificateAlso && ' and a client certificate'}{c.authenticationType !== 'NONE' && c.authenticationType !== 'MTLS' && (c.secretConfigured ? ' · key stored' : ' · no key stored')}</dd></div>
-            {c.purpose === 'DOCUMENT_STORE_DELIVERY' && <div><dt>Profile</dt><dd>{c.destination ? `${c.destination.profileName ?? c.destination.profileFile} ${c.destination.profileVersion ?? ''}` : 'Not chosen: nothing is sent'}</dd></div>}
+            {c.purpose === 'DOCUMENT_STORE_DELIVERY' && c.providerType === 'HTTP_API' && <div><dt>Profile</dt><dd>{c.destination ? `${c.destination.profileName ?? c.destination.profileFile} ${c.destination.profileVersion ?? ''}` : 'Not chosen: nothing is sent'}</dd></div>}
             {c.clientPrincipal && <div><dt>Signs in as</dt><dd className="cf-mono">{c.clientPrincipal}</dd></div>}
             <div><dt>Settings</dt><dd>{advancedSummary(c)}</dd></div>
             {polls && <div><dt>Next collection</dt><dd>{pollStatus.data?.nextScheduledAt ? when(pollStatus.data.nextScheduledAt) : 'not scheduled'}</dd></div>}
@@ -331,8 +338,10 @@ function Connection({ c, showGroup, folder, onChanged, onEdit, onToggle }: {
       <div className="cf-ad-conn-actions">
         {polls && <button type="button" className="cf-btn" data-size="sm" disabled={!c.enabled || !!busy} onClick={() => void collect()}>{busy === 'collect' && <Spinner label="Collecting" />}Collect now</button>}
         {(folder || own) && <button type="button" className="cf-btn" data-size="sm" disabled={(folder ? !folder.enabled : !c.enabled || !mine?.perEntitySwitchOn || !!mine?.refusal) || !!busy} onClick={() => void check()}>{busy === 'check' && <Spinner label="Checking" />}Check now</button>}
-        <button type="button" className="cf-btn" data-size="sm" data-variant="ghost" disabled={!!busy} onClick={onToggle}>{c.enabled ? 'Switch off' : 'Switch on'}</button>
-        <button type="button" className="cf-btn" data-size="sm" onClick={onEdit}>Edit</button>
+        {/* R27-C2: a retired main destination is never switched on or changed again. */}
+        {!c.retiredAt && <button type="button" className="cf-btn" data-size="sm" data-variant="ghost" disabled={!!busy} onClick={onToggle}>{c.enabled ? 'Switch off' : 'Switch on'}</button>}
+        {mayRetire(c) && <button type="button" className="cf-btn" data-size="sm" data-variant="ghost" onClick={onRetire}>Stop using</button>}
+        {!c.retiredAt && <button type="button" className="cf-btn" data-size="sm" onClick={onEdit}>Edit</button>}
       </div>
     </li>
   );
@@ -525,7 +534,7 @@ function ToggleConfirm({ conn, onClose, onDone }: { conn: IntegrationConnection 
     ? conn.purpose === 'INGESTION_SOURCE'
       ? 'It stops receiving or collecting new documents. Cases already received are not affected.'
       : conn.purpose === 'DOCUMENT_STORE_DELIVERY'
-        ? "Delivered cases can't be sent to the document store through it until it is switched on again."
+        ? 'Delivered cases wait for IT until it is switched on again. They are never sent anywhere else, not even to the install\'s export folder.'
         : 'Rules that send pages here stop sending until it is switched on again.'
     : 'It starts again with its saved settings.';
 
@@ -534,6 +543,46 @@ function ToggleConfirm({ conn, onClose, onDone }: { conn: IntegrationConnection 
       confirmLabel={off ? 'Switch off' : 'Switch on'} busy={busy} error={error}
       facts={conn ? [['Connection', conn.name], ['What it does', connectionTag(conn)]] : []}
       consequence={consequence} onConfirm={confirm} onCancel={onClose} />
+  );
+}
+
+/**
+ * R27-C2 (design chat 18 Dec 08:45): IT stops using a switched-off main destination for good, with a reason. It stays
+ * in the list, marked Retired; the entity then uses the install's export folder, or a new main destination.
+ */
+function RetireConfirm({ conn, onClose, onDone }: { conn: IntegrationConnection | null; onClose: () => void; onDone: () => Promise<unknown> }) {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [reason, setReason] = useState('');
+  const [lastId, setLastId] = useState<string | undefined>();
+  if (conn?.connectionId !== lastId) { setLastId(conn?.connectionId); setError(null); setReason(''); }
+
+  async function confirm() {
+    if (!conn) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await apiClient.retireIntegrationConnection(conn.connectionId, reason.trim());
+      await onDone();
+      toast(`${conn.name} is no longer used.`);
+      onClose();
+    } catch (e) {
+      setError(errorMessage(e, `${conn.name} couldn't be retired.`));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <ConfirmDialog open={!!conn} title={`Stop using ${conn?.name ?? ''} for good?`} danger confirmLabel="Stop using for good"
+      busy={busy} error={error} confirmDisabled={!reason.trim()}
+      facts={conn ? [['Connection', conn.name], ['What it does', connectionTag(conn)]] : []}
+      consequence={<>
+        <p>{RETIRE_CONSEQUENCE}</p>
+        <TextField label="Why it is no longer used" required value={reason} maxLength={500} onChange={setReason} hint="Kept in the audit record." />
+      </>}
+      acknowledge="I understand it can never be switched on again." onConfirm={confirm} onCancel={onClose} />
   );
 }
 
@@ -638,7 +687,7 @@ function ConnectionEditor({ draft, original, onChange, onClose, onSaved }: {
   const key = draft ? draft.connectionId ?? 'new' : null;
   if (key !== openKey) { setOpenKey(key); setError(null); setTested(null); setStep(draft?.connectionId ? 2 : 1); }
 
-  const profiles = useSWR<DestinationProfile[]>(draft?.purpose === 'DOCUMENT_STORE_DELIVERY' ? 'destination-profiles' : null, () => apiClient.listDestinationProfiles(), { revalidateOnFocus: false });
+  const profiles = useSWR<DestinationProfile[]>(draft?.purpose === 'DOCUMENT_STORE_DELIVERY' && draft.providerType === 'HTTP_API' ? 'destination-profiles' : null, () => apiClient.listDestinationProfiles(), { revalidateOnFocus: false });
   if (!draft) return <Sheet open={false} title="" onClose={onClose}>{null}</Sheet>;
   const d = draft;
   const editing = !!d.connectionId;
@@ -726,7 +775,7 @@ function ConnectionEditor({ draft, original, onChange, onClose, onSaved }: {
             <div className="cf-ad-radios" data-layout="row">
               {([
                 ['receive', 'Receive documents', 'A system sends them, LexaVault collects them, or a folder or scanner supplies them.'],
-                ['send', 'Send documents', 'To the document store, or pages by barcode to another place.'],
+                ['send', 'Send documents', 'To the main destination (a document store or a folder), or pages by barcode to another place.'],
               ] as const).map(([v, label, hint]) => (
                 <label key={v} className="cf-ad-radio">
                   <input type="radio" name="cf-int-direction" checked={(v === 'receive') === receive}
@@ -770,6 +819,10 @@ function ConnectionEditor({ draft, original, onChange, onClose, onSaved }: {
                   <div className="cf-ad-span"><TextField label="Internal hosts allowed" mono value={d.allowedHostsText || ''} placeholder="archive.corp.local" onChange={(v) => set('allowedHostsText', v)}
                     hint="Only for a system inside your network. Its host name (not an address), if the address above is internal. Plain http only if you write it as http://host name. Leave empty for a service on the internet, which must use https." /></div>
                 )}
+                {method === 'MAIN_FOLDER' && (
+                  <div className="cf-ad-span"><TextField label="This entity's folder" required mono value={d.fileShareRoot || ''} placeholder="\\server\share\entity" onChange={(v) => set('fileShareRoot', v)}
+                    hint="The full redacted case is written here, one folder per case. The folder must already exist, and LexaVault needs permission to write to it. It may not be inside, or hold, any other folder LexaVault uses." /></div>
+                )}
                 {method === 'BARCODE_SHARE' && (
                   <div className="cf-ad-span"><TextField label="Folder on the file share" required mono value={d.fileShareRoot || ''} placeholder="\\server\share\folder" onChange={(v) => set('fileShareRoot', v)}
                     hint="Files are written here. LexaVault needs permission to write to it." /></div>
@@ -778,7 +831,7 @@ function ConnectionEditor({ draft, original, onChange, onClose, onSaved }: {
                   <div className="cf-ad-span"><TextField label="Account it signs in with" mono value={d.clientPrincipal || ''} onChange={(v) => set('clientPrincipal', v)}
                     hint="The sign-in name the sending system uses (its OIDC subject or user name). Only this account can send documents here." /></div>
                 )}
-                {method !== 'BARCODE_SHARE' && (
+                {method !== 'BARCODE_SHARE' && method !== 'MAIN_FOLDER' && (
                   <SelectField label={outbound ? 'How LexaVault proves who it is' : 'How the system proves who it is'} value={d.authenticationType}
                     options={method === 'DOCUMENT_STORE' ? AUTH_NAMES.filter(([a]) => a === d.authenticationType || signInsOf(profile).includes(a)) : AUTH_NAMES}
                     onChange={(v) => set('authenticationType', v)} hint="The sign-in method the other side expects." />
@@ -871,8 +924,8 @@ function ConnectionEditor({ draft, original, onChange, onClose, onSaved }: {
           <dl className="cf-ad-facts" aria-label="What will be saved">
             <div><dt>Name</dt><dd>{d.name}</dd></div>
             <div><dt>{receive ? 'How documents arrive' : 'Where documents go'}</dt><dd>{methodLabel}</dd></div>
-            {(d.endpoint || d.fileShareRoot) && <div className="cf-ad-span"><dt>{method === 'BARCODE_SHARE' ? 'Folder' : 'Address'}</dt><dd className="cf-mono cf-ad-address">{slashParts((hasAddress ? d.endpoint : d.fileShareRoot) ?? '').map((part, i) => <span key={i}>{part}<wbr /></span>)}</dd></div>}
-            {method !== 'BARCODE_SHARE' && method !== 'FOLDER' && <div><dt>Sign-in</dt><dd>{authName(d.authenticationType)}{mayAlsoPresent(d) && d.clientCertificateAlso && ' and a client certificate'}</dd></div>}
+            {(d.endpoint || d.fileShareRoot) && <div className="cf-ad-span"><dt>{method === 'BARCODE_SHARE' || method === 'MAIN_FOLDER' ? 'Folder' : 'Address'}</dt><dd className="cf-mono cf-ad-address">{slashParts((hasAddress ? d.endpoint : d.fileShareRoot) ?? '').map((part, i) => <span key={i}>{part}<wbr /></span>)}</dd></div>}
+            {method !== 'BARCODE_SHARE' && method !== 'MAIN_FOLDER' && method !== 'FOLDER' && <div><dt>Sign-in</dt><dd>{authName(d.authenticationType)}{mayAlsoPresent(d) && d.clientCertificateAlso && ' and a client certificate'}</dd></div>}
             {method === 'DOCUMENT_STORE' && <div><dt>Profile</dt><dd>{profile ? `${profile.name} ${profile.version}` : d.destination?.profileFile || 'Not chosen: nothing is sent'}</dd></div>}
             <div><dt>Advanced</dt><dd>{advancedSummary(d)}</dd></div>
             {!editing && <div><dt>When saved</dt><dd>{d.enabled ? 'Switched on' : 'Switched off'}</dd></div>}

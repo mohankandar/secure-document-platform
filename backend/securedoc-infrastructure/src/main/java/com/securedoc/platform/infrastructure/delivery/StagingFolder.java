@@ -61,6 +61,21 @@ public record StagingFolder(UUID packageId, int exportCycle, UUID deliveryId) {
         return Optional.of(place);
     }
 
+    /**
+     * R27-C2: the staging place in an entity's own folder ({@code <folder>/.staging}, with no entity sub-folder); empty
+     * when there is none. The folder itself must be a real folder.
+     */
+    public static Optional<Path> stagingIn(Path folder) throws IOException {
+        Optional<BasicFileAttributes> root = look(folder);
+        if (root.isEmpty()) return Optional.empty();
+        if (!isRealFolder(root.get())) throw new NotAFolderException();
+        Path place = folder.resolve(DIRECTORY);
+        Optional<BasicFileAttributes> found = look(place);
+        if (found.isEmpty()) return Optional.empty();
+        if (!isRealFolder(found.get())) throw new NotAFolderException();
+        return Optional.of(place);
+    }
+
     /** Whether something of this delivery is there. */
     public boolean isIn(Path staging) throws IOException {
         return look(staging.resolve(name())).isPresent() || look(staging.resolve(name() + ERASING)).isPresent();

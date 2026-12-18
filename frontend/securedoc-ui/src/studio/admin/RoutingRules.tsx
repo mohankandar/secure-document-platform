@@ -148,7 +148,7 @@ export default function RoutingRules() {
               onChange={(v) => set('destinationConnectionId', v)}
               hint={currentUnavailable ? 'This place is switched off or gone. Choose one that is switched on before saving.' : 'The places are the connections listed above.'} />
             <SelectField<RuleScope> label="Applies to" value={draft.appliesTo ?? 'LIVE_ONLY'} options={RULE_SCOPES} onChange={(v) => set('appliesTo', v)} hint={RULE_SCOPE_HINT} />
-            <Toggle label="Also send to the document store" checked={draft.alsoToDocumentStore ?? false} onChange={(v) => set('alsoToDocumentStore', v)} hint={ALSO_TO_STORE_HINT} />
+            <Toggle label="Also send to the main destination" checked={draft.alsoToDocumentStore ?? false} onChange={(v) => set('alsoToDocumentStore', v)} hint={ALSO_TO_STORE_HINT} />
             <Toggle label="Switched on" checked={draft.enabled} onChange={(v) => set('enabled', v)} hint="Only rules that are switched on are used." />
             {formError && <Notice tone="danger">{formError}</Notice>}
           </div>

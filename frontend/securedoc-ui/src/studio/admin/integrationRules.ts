@@ -20,16 +20,35 @@ import type {
   SourceIntakeType,
   WatchedFolderAdminStatus,
   EntityWatchedFolderStatus,
+  MainDestinationNow,
 } from '../../types';
 
 export type View = IntegrationPurpose | 'ALL';
 
 export const VIEWS: { id: View; label: string; title: string; note: string; empty: string }[] = [
   { id: 'INGESTION_SOURCE', label: 'Receiving', title: 'Receiving documents', note: 'Systems, folders and scanners that bring documents into LexaVault.', empty: 'Nothing is set up to receive documents yet.' },
-  { id: 'DOCUMENT_STORE_DELIVERY', label: 'Sending to the document store', title: 'Sending to the document store', note: 'Where the full redacted case goes when it is delivered.', empty: 'Nothing is set up to send to the document store yet.' },
-  { id: 'DERIVED_DOCUMENT_DELIVERY', label: 'Sending by barcode', title: 'Sending by barcode', note: 'Pages with a barcode or text marker are also sent, as separate files, to the place their rule names. The full redacted case still goes to the document store.', empty: 'No places to send pages by barcode yet.' },
+  { id: 'DOCUMENT_STORE_DELIVERY', label: 'Sending to the main destination', title: 'Sending to the main destination', note: "Where this entity's full redacted case goes when it is delivered: its own document store or its own folder.", empty: 'This entity has no main destination of its own.' },
+  { id: 'DERIVED_DOCUMENT_DELIVERY', label: 'Sending by barcode', title: 'Sending by barcode', note: 'Pages with a barcode or text marker are also sent, as separate files, to the place their rule names. The full redacted case still goes to the main destination.', empty: 'No places to send pages by barcode yet.' },
   { id: 'ALL', label: 'All', title: 'All connections', note: 'Every connection, receiving and sending.', empty: 'No connections are set up yet.' },
 ];
+
+/** R27-C2 (design chat 18 Dec 08:45): only a switched-off main destination may be retired, and only once. */
+export const mayRetire = (c: Pick<IntegrationConnection, 'purpose' | 'enabled' | 'retiredAt'>): boolean =>
+  c.purpose === 'DOCUMENT_STORE_DELIVERY' && !c.enabled && !c.retiredAt;
+
+/** R27-C2: what retiring a main destination does, said before it is done. */
+export const RETIRE_CONSEQUENCE = "It is never used or switched on again. It stays in this list, marked Retired, for its history. Without another main destination, this entity's delivered cases go to the install's export folder if this install has one, and otherwise wait for IT.";
+
+/** R27-C2: the line that says where this entity's delivered cases go now. */
+export function mainDestinationNow(kind: MainDestinationNow['kind']): string {
+  switch (kind) {
+    case 'ENTITY_FOLDER': return "Delivered cases go to this entity's own folder.";
+    case 'ENTITY_STORE': return "Delivered cases go to this entity's own document store.";
+    case 'INSTALL_FOLDER': return "This entity has no main destination of its own, so delivered cases go to the install's export folder.";
+    case 'SWITCHED_OFF': return "This entity's main destination is switched off. Delivered cases wait for IT until it is switched on again; they are never sent anywhere else.";
+    case 'NOT_SET_UP': return 'Not set up: this entity has no main destination and this install has no export folder. Delivered cases wait for IT.';
+  }
+}
 
 /* ---------- Time ---------- */
 
@@ -67,7 +86,7 @@ export function connectionTag(c: Pick<IntegrationConnection, 'purpose' | 'provid
     if (c.providerType === 'WATCHED_FOLDER') return 'Folder';
     if (c.providerType === 'SCANNER') return 'Scanner';
   }
-  if (c.purpose === 'DOCUMENT_STORE_DELIVERY') return 'Document store';
+  if (c.purpose === 'DOCUMENT_STORE_DELIVERY') return c.providerType === 'FILE_SHARE' ? 'Folder (main destination)' : 'Document store';
   if (c.providerType === 'FILE_SHARE') return 'File share';
   if (c.providerType === 'HTTP_API') return 'Web address';
   return 'Connection';
@@ -104,7 +123,8 @@ export interface StatusLine { tone: Tone; word: string; rest: string[] }
  * One plain status line: "Working · last worked 14 min ago", "Having problems · last try failed: Source system can't be reached · LV-INT-040",
  * "Switched off". Health comes from the connection's last operation (a collection, a delivery or a test).
  */
-export function connectionStatus(c: Pick<IntegrationConnection, 'enabled' | 'healthStatus' | 'lastSuccessAt' | 'lastFailureAt' | 'lastFailureCategory' | 'purpose' | 'providerType'>, now: number): StatusLine {
+export function connectionStatus(c: Pick<IntegrationConnection, 'enabled' | 'healthStatus' | 'lastSuccessAt' | 'lastFailureAt' | 'lastFailureCategory' | 'purpose' | 'providerType' | 'retiredAt'>, now: number): StatusLine {
+  if (c.retiredAt) return { tone: 'off', word: 'Retired', rest: [`not used since ${ago(c.retiredAt, now)}`] }; // R27-C2
   if (!c.enabled) return { tone: 'off', word: 'Switched off', rest: [] };
   const rest: string[] = [];
   const polling = isPolling(c);
@@ -177,8 +197,8 @@ export function ruleSentence(rule: { destinationLabel: string; markerType: Routi
   return `${rule.destinationLabel}: ${marker}, ${REGION_WORDS[rule.scanRegion] ?? 'anywhere on the page'} → ${destinationName ?? 'a place that no longer exists'}${SCOPE_NOTES[rule.appliesTo ?? 'LIVE_ONLY']}${rule.alsoToDocumentStore ? ', and to the document store' : ''}`;
 }
 
-/** Task 0312 (R13): the hint under "Also send to the document store". */
-export const ALSO_TO_STORE_HINT = 'The split documents also go to the document store, with the case’s documents, so they can be sent again from there. Off unless you switch it on.';
+/** Task 0312 (R13): the hint under "Also send to the main destination" (R27-C2: the entity's main destination, whatever kind). */
+export const ALSO_TO_STORE_HINT = 'The split documents also go to the main destination, with the case’s documents, so they can be sent again from there. Off unless you switch it on.';
 
 /* ---------- Live or migration (task 0307, R12) ---------- */
 
@@ -233,7 +253,7 @@ export const attentionTitle = (n: number) => `${n} file${n === 1 ? '' : 's'} cou
 
 /* ---------- Connection editor ---------- */
 
-export type Method = 'PUSH' | 'POLL' | 'FOLDER' | 'SCANNER' | 'DOCUMENT_STORE' | 'BARCODE_WEB' | 'BARCODE_SHARE';
+export type Method = 'PUSH' | 'POLL' | 'FOLDER' | 'SCANNER' | 'DOCUMENT_STORE' | 'MAIN_FOLDER' | 'BARCODE_WEB' | 'BARCODE_SHARE';
 
 export const RECEIVE_METHODS: [Method, string][] = [
   ['PUSH', 'A system sends them to LexaVault'],
@@ -242,13 +262,14 @@ export const RECEIVE_METHODS: [Method, string][] = [
   ['SCANNER', 'From a scanner'],
 ];
 export const SEND_METHODS: [Method, string][] = [
-  ['DOCUMENT_STORE', 'To the document store (the full redacted case)'],
+  ['DOCUMENT_STORE', 'To a document store (the full redacted case)'],
+  ['MAIN_FOLDER', 'To a folder (the full redacted case)'],
   ['BARCODE_WEB', 'Pages by barcode, to a web address'],
   ['BARCODE_SHARE', 'Pages by barcode, to a file share'],
 ];
 
 export function methodOf(d: { purpose: IntegrationPurpose; providerType: IntegrationProviderType }): Method {
-  if (d.purpose === 'DOCUMENT_STORE_DELIVERY') return 'DOCUMENT_STORE';
+  if (d.purpose === 'DOCUMENT_STORE_DELIVERY') return d.providerType === 'FILE_SHARE' ? 'MAIN_FOLDER' : 'DOCUMENT_STORE';
   if (d.purpose === 'DERIVED_DOCUMENT_DELIVERY') return d.providerType === 'FILE_SHARE' ? 'BARCODE_SHARE' : 'BARCODE_WEB';
   if (d.providerType === 'HTTP_API') return 'POLL';
   if (d.providerType === 'WATCHED_FOLDER') return 'FOLDER';

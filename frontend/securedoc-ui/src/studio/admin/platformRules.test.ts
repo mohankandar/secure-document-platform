@@ -44,6 +44,8 @@ test('services in plain words', () => {
   assert.equal(serviceName({ key: 'ai', label: 'Sensitive-content AI', provider: 'openai-compatible' }), 'AI model');
   assert.equal(serviceName({ key: 'delivery', label: 'Final delivery', provider: 'document-store' }), 'Delivery to the document store');
   assert.equal(serviceName({ key: 'delivery', label: 'Final delivery', provider: 'local' }), 'Delivery to a local folder');
+  assert.equal(serviceName({ key: 'delivery', label: 'Final delivery', provider: 'entity-folder' }), "Delivery to the entity's own folder");
+  assert.equal(serviceName({ key: 'delivery', label: 'Final delivery', provider: 'main-destination' }), 'Delivery to the main destination');
   assert.equal(serviceName({ key: 'new-thing', label: 'New thing', provider: '' }), 'New thing');
   assert.equal(serviceProduct({ provider: 'tesseract' }), 'Tesseract');
   assert.equal(serviceProduct({ provider: 'managed' }), '');

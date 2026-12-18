@@ -22,14 +22,14 @@ Labels (relabelled 2026-11-29 after two independent reviews found DEAD over-appl
 |---|---|
 | DEAD | 28 |
 | DOES_NOTHING | 15 |
-| STORED_VALUE | 15 |
+| STORED_VALUE | 16 |
 | CONTRACT | 9 |
 | TEST_ONLY | 22 |
 | CONFIG_DEPENDENT | 10 |
 | SUPERSEDED | 21 |
 | OUT_OF_DATE | 28 |
 | UNKNOWN | 37 |
-| **total** | **185** |
+| **total** | **186** |
 | REMOVED (record only) | 2 |
 
 CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md).
@@ -226,6 +226,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 | [CL-186](#cl-186) | DOES_NOTHING | DOES NOTHING | `OperationalNotices.Sources.needsIt` (filled with `ExportJobService.needsItGroups`, read by nothing since the `export.cases-need-it` event was removed in 0141) | 11 (task 0141) |
 | [CL-187](#cl-187) | DEAD | NOT CALLED | `ProcessingIncidentService.markInvestigationHoldReleased` (its only caller, RELEASE_HOLD, removed in 0141) | 11 (task 0141) |
 | [CL-188](#cl-188) | STORED_VALUE | NOT CALLED | Audit actions no longer written since task 0141: `RETENTION_HOLD_RELEASED`, `UNDELIVERED_CASE_STOPPED` (older audit rows keep them; sentences and allow-list read them) | 11 (task 0141) |
+| [CL-190](#cl-190) | STORED_VALUE | OUT OF DATE | The stored purpose value `DOCUMENT_STORE_DELIVERY` now means "main destination" (a document store or, since R27-C2, an entity's own folder) | 06 (R27-C2) |
 
 ## Entries
 
@@ -272,8 +273,8 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: `FailDocumentProcessingUseCase` / `DocumentProcessingService.execute(FailDocumentProcessingCommand)` / `FailDocumentProcessingCommand`
 - Label: DOES_NOTHING (map kind: NOT CALLED). Sources: 03 #6, IR (checked).
-- Evidence: Bean definition only (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:665`), never injected; `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/DocumentProcessingService.java:134-220`. Duplicate of `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/TriggerPackageProcessingService.java:271`. The bean definition goes with it.
-- Review 2026-11-29: a bean is registered for it (`ApplicationServiceConfig.java:665`, framework registration) and `DocumentProcessingService` implements it; nothing injects it. Removing it is a change to the bean config and a live class.
+- Evidence: Bean definition only (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:667`), never injected; `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/DocumentProcessingService.java:134-220`. Duplicate of `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/TriggerPackageProcessingService.java:271`. The bean definition goes with it.
+- Review 2026-11-29: a bean is registered for it (`ApplicationServiceConfig.java:667`, framework registration) and `DocumentProcessingService` implements it; nothing injects it. Removing it is a change to the bean config and a live class.
 
 ### CL-007
 
@@ -337,7 +338,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: Settings `export-jobs.retry-delay-ms`, `pause-after-failures` and `ExportJobSettings.retryDelay/pauseAfterFailures`
 - Label: CONTRACT (map kind: DOES NOTHING). Sources: 03 #10, 06, 09.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobSettings.java:23-30`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:922-938`; own comment says unused. A setting is a config contract: remove from docs and defaults together.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobSettings.java:23-30`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:924-940`; own comment says unused. A setting is a config contract: remove from docs and defaults together.
 - Review 2026-11-29: config keys in `application.yml:281-283` (env `SECUREDOC_EXPORT_JOBS_RETRY_DELAY_MS` etc.) that do nothing; an install may set them. Retire with docs and defaults.
 
 ### CL-016
@@ -536,7 +537,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 - Candidate: Artifact types OCR_TEXT, THUMBNAIL, EXTRACTED_DATA, ANNOTATED (never created)
 - Label: STORED_VALUE (map kind: DOES NOTHING). Sources: 07.
 - Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/artifact/ArtifactType.java:27-42`; `git grep -n "ArtifactType\.<name>"` in main: none. Stored enum: check data.
-- Review 2026-11-29: values of the stored column `artifacts.artifact_type` (remark `090-schema-comments.xml:26`), still mapped in `EraseRecord.java:47-48`. Needs a data check and an erase-map change.
+- Review 2026-11-29: values of the stored column `artifacts.artifact_type` (remark `090-schema-comments.xml:26`), still mapped in `EraseRecord.java:49-50`. Needs a data check and an erase-map change.
 
 ### CL-043
 
@@ -666,21 +667,21 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 - Candidate: `IntegrationHealthStatus.UNAVAILABLE`, `IntegrationAcknowledgementMode.HTTP_SUCCESS`
 - Label: STORED_VALUE (map kind: DOES NOTHING). Sources: 06.
 - Evidence: Never set or required (map 06 searches). Stored enums: check data.
-- Review 2026-11-29: values of stored columns; HTTP_SUCCESS is also offered on the screen (`integrationRules.ts:240`) and accepted by the REST request (CONTRACT too).
+- Review 2026-11-29: values of stored columns; HTTP_SUCCESS is also offered on the screen (`integrationRules.ts:260`) and accepted by the REST request (CONTRACT too).
 
 ### CL-061
 
 - Candidate: `enabled` in PUT `/integrations/{id}` (kept from the stored flag)
 - Label: CONTRACT (map kind: DOES NOTHING). Sources: 06.
-- Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/integration/IntegrationConnectionController.java:129`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/integration/IntegrationConnection.java:257-268`. API field: document or drop.
-- Review 2026-11-29: a REST request field of PUT `/integrations/{id}` (`IntegrationConnectionController.java:129`).
+- Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/integration/IntegrationConnectionController.java:180`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/integration/IntegrationConnection.java:315-326`. API field: document or drop.
+- Review 2026-11-29: a REST request field of PUT `/integrations/{id}` (`IntegrationConnectionController.java:180`).
 
 ### CL-062
 
 - Candidate: Connection `retryMaxAttempts` for deliveries (always one try in job mode); inline retry loops `deliverBatch` / `withRetry`
 - Label: CONTRACT (map kind: DOES NOTHING). Sources: 06.
-- Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/DestinationDeliveryConfig.java:48-49`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/routing/DerivedDestinationDeliveryAdapter.java:36`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/delivery/ProfileDestinationDeliveryAdapter.java:126-143`. Polling may still read it (unsure).
-- Review 2026-11-29: `retryMaxAttempts` is a REST request field and a stored column (`IntegrationConnectionController.java:125`); the inline retry loops are DOES_NOTHING code.
+- Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/DestinationDeliveryConfig.java:56-57`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/routing/DerivedDestinationDeliveryAdapter.java:36`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/delivery/ProfileDestinationDeliveryAdapter.java:126-143`. Polling may still read it (unsure).
+- Review 2026-11-29: `retryMaxAttempts` is a REST request field and a stored column (`IntegrationConnectionController.java:176`); the inline retry loops are DOES_NOTHING code.
 
 ### CL-063
 
@@ -709,8 +710,8 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: Confirm/dismiss `reason` and task `comment` (sanitised, never stored)
 - Label: CONTRACT (map kind: DOES NOTHING). Sources: 05.
-- Evidence: Frontend sends fixed strings (`frontend/securedoc-ui/src/api/client.ts:911`, `frontend/securedoc-ui/src/api/client.ts:927`). Either store them or stop sending them.
-- Review 2026-11-29: REST request fields of the confirm/dismiss endpoints; the screen sends them (`client.ts:911`, `client.ts:927`).
+- Evidence: Frontend sends fixed strings (`frontend/securedoc-ui/src/api/client.ts:922`, `frontend/securedoc-ui/src/api/client.ts:938`). Either store them or stop sending them.
+- Review 2026-11-29: REST request fields of the confirm/dismiss endpoints; the screen sends them (`client.ts:922`, `client.ts:938`).
 
 ### CL-067
 
@@ -901,7 +902,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: Legacy worker: `ProcessingWorker`, `ProcessingWorkCoordinator`, `ProcessingWorkerConfig`, `WorkerModule`, settings `securedoc.worker.*` (whole `securedoc-worker` module); runs extract/detect/redact inline, bypassing jobs, review and export
 - Label: CONFIG_DEPENDENT (map kind: NOT CALLED (default config)). Sources: 03 #2, 09, 01 orchestration, 01 redaction.
-- Evidence: Bean only when `securedoc.worker.enabled=true` (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:1611-1618`), false in `backend/securedoc-api/src/main/resources/application.yml:333-334`; `git grep -n pollAndProcess` -> `backend/securedoc-worker/src/main/java/com/securedoc/platform/worker/processing/ProcessingWorker.java:28`, `:51` and `docs/work/0022-failure-inventory.md:501` only; no tests. `securedoc-api` depends on it (`backend/securedoc-api/pom.xml:55`). Reachable only with the setting; owner decision 0121 says staged pipeline only.
+- Evidence: Bean only when `securedoc.worker.enabled=true` (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:1613-1620`), false in `backend/securedoc-api/src/main/resources/application.yml:333-334`; `git grep -n pollAndProcess` -> `backend/securedoc-worker/src/main/java/com/securedoc/platform/worker/processing/ProcessingWorker.java:28`, `:51` and `docs/work/0022-failure-inventory.md:501` only; no tests. `securedoc-api` depends on it (`backend/securedoc-api/pom.xml:55`). Reachable only with the setting; owner decision 0121 says staged pipeline only.
 
 ### CL-095
 
@@ -975,7 +976,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: Technical-hold extension: `POST /packages/{id}/technical-hold`, `ExtendTechnicalHoldUseCase`, `ExtendTechnicalHoldCommand`, `apiClient.extendTechnicalHold` (`PackageLifecycle.extendTechnicalHold` removed in 0141)
 - Label: SUPERSEDED (map kind: DOES NOTHING). Sources: 04 C1, 07, 11, 13a, 13b #1.
-- Evidence: Always refuses (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:282-287`, text since 0141: "A case that is not delivered is kept until IT acts; there is no deletion time to extend"); `git grep -n extendTechnicalHold -- frontend/securedoc-ui/src` -> only `frontend/securedoc-ui/src/api/client.ts:823`. Since task 0141 (owner Q2) a case not delivered has no deletion time, so the endpoint has nothing to act on. Clean-up candidate (with `TECHNICAL_HOLD_MANAGE` on it, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/controller/PackageLifecycleController.java:91-103`). REST endpoint: check no outside caller.
+- Evidence: Always refuses (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:282-287`, text since 0141: "A case that is not delivered is kept until IT acts; there is no deletion time to extend"); `git grep -n extendTechnicalHold -- frontend/securedoc-ui/src` -> only `frontend/securedoc-ui/src/api/client.ts:834`. Since task 0141 (owner Q2) a case not delivered has no deletion time, so the endpoint has nothing to act on. Clean-up candidate (with `TECHNICAL_HOLD_MANAGE` on it, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/controller/PackageLifecycleController.java:91-103`). REST endpoint: check no outside caller.
 
 ### CL-107
 
@@ -1056,7 +1057,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: `demo-okta` provider id and "Northwind" fake company names
 - Label: SUPERSEDED (map kind: OUT OF DATE). Sources: 09 (demo-okta), 15 #10.
-- Evidence: `install/demo/signin-demo.json:5`, `install/demo/README.md:38`, `frontend/securedoc-ui/src/studio/admin/platformRules.ts:222`. Owner Q4 20:52: local testing only, removed from the repo.
+- Evidence: `install/demo/signin-demo.json:5`, `install/demo/README.md:38`, `frontend/securedoc-ui/src/studio/admin/platformRules.ts:228`. Owner Q4 20:52: local testing only, removed from the repo.
 
 ### CL-120
 
@@ -1107,7 +1108,7 @@ removed: see LV-206
 - Candidate: `pollingTaskExecutor` javadoc "post-review continuation"
 - Label: OUT_OF_DATE (map kind: OUT OF DATE). Sources: 02 O8, 09.
 - **Status 2026-11-30:** Fixed in 0143: the javadoc describes the polling intake executor.
-- Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:1017-1020`.
+- Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:1019-1022`.
 
 ### CL-128
 
@@ -1149,14 +1150,14 @@ removed: see LV-206
 - Candidate: Export comments: `LocalFolderDeliveryAdapter` "Local development delivery destination"
 - Label: OUT_OF_DATE (map kind: OUT OF DATE). Sources: 06.
 - **Status 2026-11-30:** Fixed in 0143.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/delivery/LocalFolderDeliveryAdapter.java:35`; it is a product destination.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/delivery/LocalFolderDeliveryAdapter.java:33`; it is a product destination.
 
 ### CL-134
 
 - Candidate: Retention wording: "any investigation extension is released"; `RetryTechnicalFailureService` "full tenant-configured investigation period"; `AuditService` "Strips potentially sensitive values"; `AuditAction` "nothing writes it yet" for COMPLIANCE_REPORT_CREATED and "notifications module (later)"; `PdfBoxComplianceReportAdapter` "four sections"
 - Label: OUT_OF_DATE (map kind: OUT OF DATE). Sources: 07, 11.
 - **Status 2026-11-30:** Fixed in 0143, including the audit detail text "any investigation extension is released" (dropped; no test or reader uses it).
-- Evidence: (the first two texts were removed in 0141 with RELEASE_HOLD and the retry hold restart); `backend/securedoc-application/src/main/java/com/securedoc/platform/application/service/AuditService.java:169`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/audit/AuditAction.java:143-146`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/audit/AuditAction.java:210`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/compliance/PdfBoxComplianceReportAdapter.java:32`.
+- Evidence: (the first two texts were removed in 0141 with RELEASE_HOLD and the retry hold restart); `backend/securedoc-application/src/main/java/com/securedoc/platform/application/service/AuditService.java:169`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/audit/AuditAction.java:143-146`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/audit/AuditAction.java:212`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/compliance/PdfBoxComplianceReportAdapter.java:32`.
 
 ### CL-135
 
@@ -1226,7 +1227,7 @@ removed: see LV-206
 - Candidate: Frontend cases comments: `caseRules.ts` header, `caseActionRunner`/`CaseDrawer` "action button on the Cases row", `data.ts` "Mirrors PackageDetailPage", tile and action-column comments, orphaned `listPackages` doc
 - Label: OUT_OF_DATE (map kind: OUT OF DATE). Sources: 13a, 13b #6.
 - **Status 2026-11-30:** Fixed in 0143: `caseRules.ts` header, `caseActionRunner`, `CaseDrawer`, `data.ts` (tiles, `tileOf`, `caseActions`), `exportRules.ts`, the `studio.css` action-column comments, and the `listPackages` doc moved onto `listPackages`.
-- Evidence: `frontend/securedoc-ui/src/studio/caseRules.ts:1-7`, `frontend/securedoc-ui/src/studio/caseActionRunner.ts:8`, `frontend/securedoc-ui/src/studio/CaseDrawer.tsx:49`, `frontend/securedoc-ui/src/studio/data.ts:50-54`, `frontend/securedoc-ui/src/studio/data.ts:119-123`, `frontend/securedoc-ui/src/studio/exportRules.ts:114-117`, `frontend/securedoc-ui/src/api/client.ts:701`.
+- Evidence: `frontend/securedoc-ui/src/studio/caseRules.ts:1-7`, `frontend/securedoc-ui/src/studio/caseActionRunner.ts:8`, `frontend/securedoc-ui/src/studio/CaseDrawer.tsx:49`, `frontend/securedoc-ui/src/studio/data.ts:50-54`, `frontend/securedoc-ui/src/studio/data.ts:119-123`, `frontend/securedoc-ui/src/studio/exportRules.ts:114-117`, `frontend/securedoc-ui/src/api/client.ts:712`.
 
 ### CL-145
 
@@ -1347,7 +1348,7 @@ removed: see LV-206
 
 - Candidate: `/finalize` + `PackageFinalizationService` + `FinalizePackageUseCase` + `finalizePackage` client method (legacy approval, skips export and the 0107 check)
 - Label: UNKNOWN (map kind: OUT OF DATE). Sources: 03 S5, 03 #14, 15 #5, 13a, 13b #1.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/PackageFinalizationService.java:54-115`; `frontend/securedoc-ui/src/api/client.ts:869-871` not called; test tools call it (`test-tools/install-proof/install-proof.mjs:537-538`, `test-tools/owner-run/owner-run.mjs:897-899`), so fix those first. Register: LV-031.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/PackageFinalizationService.java:54-115`; `frontend/securedoc-ui/src/api/client.ts:880-882` not called; test tools call it (`test-tools/install-proof/install-proof.mjs:537-538`, `test-tools/owner-run/owner-run.mjs:897-899`), so fix those first. Register: LV-031.
 
 ### CL-164
 
@@ -1438,7 +1439,7 @@ removed: see LV-206
 
 - Candidate: Frontend helpers: `humanize` x3, relative time x3, `everyText` x2, `durationText` x2 (different units), `isRecord` x2, month names x3, `STAGE_NAMES` two meanings, `ROLE_OPTIONS`/`ROLE_WORDS`, `BULK_WORDS` two meanings, capability tests spelled twice
 - Label: UNKNOWN (map kind: DUPLICATE (in use)). Sources: 13a, 13b #7.
-- Evidence: `frontend/securedoc-ui/src/studio/data.ts:163-169`, `frontend/securedoc-ui/src/studio/admin/shared.tsx:312`, `frontend/securedoc-ui/src/studio/admin/integrationRules.ts:33`, `frontend/securedoc-ui/src/studio/support/supportRules.ts:161`, `frontend/securedoc-ui/src/studio/admin/adminRules.ts:42`, `frontend/securedoc-ui/src/studio/admin/platformRules.ts:49`, `frontend/securedoc-ui/src/studio/caseRules.ts:12-16`, `frontend/securedoc-ui/src/studio/data.ts:75-94`, `frontend/securedoc-ui/src/studio/rejectRules.ts:28-29`.
+- Evidence: `frontend/securedoc-ui/src/studio/data.ts:163-169`, `frontend/securedoc-ui/src/studio/admin/shared.tsx:312`, `frontend/securedoc-ui/src/studio/admin/integrationRules.ts:52`, `frontend/securedoc-ui/src/studio/support/supportRules.ts:161`, `frontend/securedoc-ui/src/studio/admin/adminRules.ts:42`, `frontend/securedoc-ui/src/studio/admin/platformRules.ts:49`, `frontend/securedoc-ui/src/studio/caseRules.ts:12-16`, `frontend/securedoc-ui/src/studio/data.ts:75-94`, `frontend/securedoc-ui/src/studio/rejectRules.ts:28-29`.
 
 ### CL-179
 
@@ -1450,7 +1451,7 @@ removed: see LV-206
 
 - Candidate: `getOperationalReports` accepts an old `{source,outcome}` shape no caller sends
 - Label: UNKNOWN (map kind: DUPLICATE (in use)). Sources: 13b #7.
-- Evidence: `frontend/securedoc-ui/src/api/client.ts:316`.
+- Evidence: `frontend/securedoc-ui/src/api/client.ts:317`.
 
 ### CL-181
 
@@ -1505,3 +1506,10 @@ removed: see LV-206
 - Candidate: the rule readers replaced by task 0162: `LocalRuleBasedDetectionAdapter` `detectSsns`, `detectSsnsByShape`, `detectDatesOfBirth`, `detectDatesByShape`, `detectCreditCards`, `detectCardsByShape`, `detectCreditScores`, `detectScoresByLabel` and their patterns; `OptInPatternDetector.detect` and its label binding (the MICR check-line part stays in use); `LockedItemDetector` (whole class).
 - Label: DEAD (map kind: NOT CALLED). Sources: 01 (task 0162).
 - Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java:362-372` (`detectInPage` calls only email, phone, `OptInPatternDetector.detectCheckLinesOnly` and `OwnLabelRuleReader.detect`); `git grep -n "lockedItems\|optInPatterns.detect(" -- backend/*/src/main` finds no caller. `LockedItemDetectorTest` still tests the class directly. `LRB.validate` and `LRB.ownLabelOnLine` (AI path, 0163) still use some of the old patterns.
+
+### CL-190
+
+- Candidate: the stored purpose value `DOCUMENT_STORE_DELIVERY` (`integration_connections.purpose`), which since R27-C2 means "main destination": a document store or an entity's own folder (FILE_SHARE).
+- Label: STORED_VALUE (map kind: OUT OF DATE). Sources: 06 (R27-C2; design chat 18 Dec 08:29: the stored value stays for now, renaming it isn't worth a migration in that item).
+- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/integration/IntegrationConnection.java:307-314` (`isMainDestinationFolder`, `isMainDestination`); the partial unique index `uk_integration_connection_enabled_document_store` and the frontend's `IntegrationPurpose` use the value.
+- Removal: a migration renaming the value (data, index and check), the enum and the frontend type together; code and screens already say "main destination".

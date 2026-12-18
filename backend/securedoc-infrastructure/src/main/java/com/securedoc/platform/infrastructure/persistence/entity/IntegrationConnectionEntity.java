@@ -87,6 +87,10 @@ public class IntegrationConnectionEntity {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
+    /** R27-C2: when IT stopped using this main destination (null: in use). */
+    @Column(name = "retired_at")
+    private Instant retiredAt;
+
     public UUID getId() { return id; }
     public void setId(UUID id) { this.id = id; }
     public UUID getTenantId() { return tenantId; }
@@ -157,4 +161,6 @@ public class IntegrationConnectionEntity {
     public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
     public void setUpdatedAt(Instant updatedAt) { this.updatedAt = updatedAt; }
+    public Instant getRetiredAt() { return retiredAt; }
+    public void setRetiredAt(Instant retiredAt) { this.retiredAt = retiredAt; }
 }

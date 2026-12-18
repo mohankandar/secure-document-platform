@@ -41,5 +41,7 @@ public record IntegrationConnectionResponse(
         /* Task 0309: also presents the client certificate with the sign-in type. */
         boolean clientCertificateAlso,
         /* Task 0310: a routed-document destination's checks (Expect: 100-continue, presence check); null otherwise. */
-        com.securedoc.platform.domain.integration.DerivedDeliveryChecks derivedChecks) {
+        com.securedoc.platform.domain.integration.DerivedDeliveryChecks derivedChecks,
+        /* R27-C2: when IT stopped using this main destination for good; null while in use. */
+        Instant retiredAt) {
 }

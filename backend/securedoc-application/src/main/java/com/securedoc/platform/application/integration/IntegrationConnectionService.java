@@ -161,6 +161,7 @@ public final class IntegrationConnectionService {
                                                 boolean checkAddress) {
         Objects.requireNonNull(input, "Integration connection input is required");
         IntegrationConnection existing = get(tenantId, id);
+        refuseRetired(existing);
         ensureUniqueName(tenantId, input.name(), id);
         ensureUniqueClientPrincipal(tenantId, input, id);
         ensureSingleEnabledDocumentStore(tenantId, input.purpose(), existing.enabled(), id);
@@ -232,6 +233,7 @@ public final class IntegrationConnectionService {
                                             ActorId actorId, CorrelationId correlationId) {
         IntegrationConnection existing = get(tenantId, id);
         if (existing.enabled() == enabled) return existing;
+        refuseRetired(existing);
         ensureSingleEnabledDocumentStore(tenantId, existing.purpose(), enabled, id);
         IntegrationConnection updated;
         try {
@@ -240,6 +242,8 @@ public final class IntegrationConnectionService {
         } catch (IllegalArgumentException e) {
             throw new ValidationException(LvErrorCode.CFG_001, e.getMessage());
         }
+        // R27-C2: a main-destination folder is checked again when it is switched on (other folders may have come since).
+        if (enabled && updated.isMainDestinationFolder()) folderChecked(updated);
         repository.save(updated);
         auditService.recordSuccess(tenantId, actorId,
                 enabled ? AuditAction.INTEGRATION_CONNECTION_ENABLED : AuditAction.INTEGRATION_CONNECTION_DISABLED,
@@ -313,7 +317,9 @@ public final class IntegrationConnectionService {
                 && wanted.enabled() && settings == null) {
             throw new ValidationException(LvErrorCode.CFG_003, "Enter the source's token address and client ID before switching it on");
         }
-        if (destinationProfiles == null || wanted.purpose() != IntegrationPurpose.DOCUMENT_STORE_DELIVERY) return wanted;
+        // R27-C2: a main-destination folder has no profile (the domain refuses destination settings on it).
+        if (destinationProfiles == null || wanted.purpose() != IntegrationPurpose.DOCUMENT_STORE_DELIVERY
+                || wanted.isMainDestinationFolder()) return wanted;
         if (settings == null) {
             if (!wanted.enabled()) return wanted;
             throw new ValidationException(LvErrorCode.CFG_003, "Choose the destination's profile before switching the connection on");
@@ -326,7 +332,42 @@ public final class IntegrationConnectionService {
         boolean another = repository.findByTenantId(tenantId).stream()
                 .anyMatch(c -> c.enabled() && c.purpose() == IntegrationPurpose.DOCUMENT_STORE_DELIVERY
                         && (excludeId == null || !c.id().equals(excludeId)));
-        if (another) throw new ValidationException(LvErrorCode.CFG_005, "Only one document store delivery connection may be enabled per tenant");
+        if (another) throw new ValidationException(LvErrorCode.CFG_005, "Only one main destination may be switched on per entity");
+    }
+
+    /** R27-C2: what a retired main destination says when it is changed or switched on. */
+    public static final String RETIRED = "This main destination is retired: it is never used again. Add a new one instead";
+    static final int MAX_RETIRE_REASON = 500;
+
+    /**
+     * R27-C2 (design chat 18 Dec 08:45, (a)): IT stops using a main destination that is switched off, with a reason.
+     * Final: it is never switched on or changed again, and stays in the list for history (cases delivered to it, its
+     * attempts and jobs keep pointing at it). The entity then uses the install's export folder, or a new main
+     * destination. Audited with the reason.
+     */
+    public IntegrationConnection retire(TenantId tenantId, IntegrationConnectionId id, String reason, ActorId actorId,
+                                        CorrelationId correlationId) {
+        IntegrationConnection existing = get(tenantId, id);
+        String why = reason == null ? "" : reason.strip();
+        if (why.isEmpty()) throw new ValidationException(LvErrorCode.CFG_003, "Give the reason for retiring it");
+        if (why.length() > MAX_RETIRE_REASON) {
+            throw new ValidationException(LvErrorCode.CFG_003, "The reason may be at most " + MAX_RETIRE_REASON + " characters");
+        }
+        IntegrationConnection retired;
+        try {
+            retired = existing.retire(Instant.now(clock));
+        } catch (IllegalArgumentException | IllegalStateException refused) {
+            throw new ValidationException(LvErrorCode.CFG_003, refused.getMessage());
+        }
+        repository.save(retired);
+        auditService.recordSuccess(tenantId, actorId, AuditAction.INTEGRATION_CONNECTION_RETIRED,
+                "IntegrationConnection", retired.id().toString(), correlationId,
+                safeAuditDetail(retired) + ",retired=true,reason=" + why.replaceAll("\\s+", " "));
+        return retired;
+    }
+
+    private static void refuseRetired(IntegrationConnection connection) {
+        if (connection.isRetired()) throw new ValidationException(LvErrorCode.CFG_003, RETIRED);
     }
 
     private String safeAuditDetail(IntegrationConnection connection) {
@@ -447,8 +488,27 @@ public final class IntegrationConnectionService {
         return this;
     }
 
-    /** Task 0274: a watched folder's path is checked on save; the error gives the reason, never the path. */
+    private com.securedoc.platform.application.port.out.MainDestinationFolderRule mainFolders =
+            com.securedoc.platform.application.port.out.MainDestinationFolderRule.REFUSE_ALL;
+
+    /** R27-C2: where an entity's own main-destination folder may be (no link, no overlap with any other folder). */
+    public IntegrationConnectionService withMainDestinationFolders(
+            com.securedoc.platform.application.port.out.MainDestinationFolderRule rule) {
+        this.mainFolders = Objects.requireNonNull(rule);
+        return this;
+    }
+
+    /**
+     * Task 0274: a watched folder's path is checked on save; R27-C2: so is a main-destination folder's. The error gives
+     * the reason, never the path.
+     */
     private IntegrationConnection folderChecked(IntegrationConnection connection) {
+        if (connection.isMainDestinationFolder()) {
+            mainFolders.refusal(connection.tenantId(), connection.id(), connection.fileShareRoot()).ifPresent(reason -> {
+                throw new ValidationException(LvErrorCode.CFG_003, "fileShareRoot: " + reason);
+            });
+            return connection;
+        }
         if (connection.providerType() != com.securedoc.platform.domain.integration.IntegrationProviderType.WATCHED_FOLDER
                 || connection.fileShareRoot() == null || connection.fileShareRoot().isBlank()) return connection;
         folderPaths.refusal(connection.tenantId(), connection.id(), connection.fileShareRoot()).ifPresent(reason -> {

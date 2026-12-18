@@ -21,14 +21,71 @@ class IntegrationConnectionTest {
         assertFalse(connection.enabled());
         assertEquals(IntegrationHealthStatus.DISABLED, connection.healthStatus());
 
+        // R27-C2: a main destination over HTTP still needs submission acknowledgement.
         assertThrows(IllegalArgumentException.class, () -> IntegrationConnection.create(tenantId, "Bad store", null,
-                IntegrationPurpose.DOCUMENT_STORE_DELIVERY, IntegrationDirection.OUTBOUND, IntegrationProviderType.FILE_SHARE,
-                IntegrationAuthenticationType.NONE, null, null, "/share", null, 60, 2, 24, 50, 262144000L, 500,
+                IntegrationPurpose.DOCUMENT_STORE_DELIVERY, IntegrationDirection.OUTBOUND, IntegrationProviderType.HTTP_API,
+                IntegrationAuthenticationType.NONE, null, "https://store.example.test", null, null, 60, 2, 24, 50, 262144000L, 500,
                 IntegrationAcknowledgementMode.DURABLE_FILE_WRITE, false, now));
     }
 
     @Test
-    void fileShareIsOnlyDerivedDeliveryAndUsesDurableWriteAcknowledgement() {
+    void anEntitysMainDestinationMayBeItsOwnFolderWithDurableWriteNoSignInAndNoProfile() {
+        var folder = IntegrationConnection.create(tenantId, "Own folder", null,
+                IntegrationPurpose.DOCUMENT_STORE_DELIVERY, IntegrationDirection.OUTBOUND, IntegrationProviderType.FILE_SHARE,
+                IntegrationAuthenticationType.NONE, null, null, "/share/entity-a", null, 60, 2, 24, 50, 262144000L, 500,
+                IntegrationAcknowledgementMode.DURABLE_FILE_WRITE, true, now);
+        assertTrue(folder.isMainDestinationFolder());
+        assertTrue(folder.isMainDestination());
+        // A folder answers by writing the file, never by a submission receipt.
+        assertThrows(IllegalArgumentException.class, () -> IntegrationConnection.create(tenantId, "Folder ack", null,
+                IntegrationPurpose.DOCUMENT_STORE_DELIVERY, IntegrationDirection.OUTBOUND, IntegrationProviderType.FILE_SHARE,
+                IntegrationAuthenticationType.NONE, null, null, "/share/entity-a", null, 60, 2, 24, 50, 262144000L, 500,
+                IntegrationAcknowledgementMode.SUBMISSION_ACK, false, now));
+        // No address and no sign-in: the service's own account writes it.
+        assertThrows(IllegalArgumentException.class, () -> IntegrationConnection.create(tenantId, "Folder address", null,
+                IntegrationPurpose.DOCUMENT_STORE_DELIVERY, IntegrationDirection.OUTBOUND, IntegrationProviderType.FILE_SHARE,
+                IntegrationAuthenticationType.NONE, null, "https://store.example.test", "/share/entity-a", null, 60, 2, 24, 50,
+                262144000L, 500, IntegrationAcknowledgementMode.DURABLE_FILE_WRITE, false, now));
+        assertThrows(IllegalArgumentException.class, () -> IntegrationConnection.create(tenantId, "Folder sign-in", null,
+                IntegrationPurpose.DOCUMENT_STORE_DELIVERY, IntegrationDirection.OUTBOUND, IntegrationProviderType.FILE_SHARE,
+                IntegrationAuthenticationType.BASIC, null, null, "/share/entity-a", "app-secret", 60, 2, 24, 50, 262144000L, 500,
+                IntegrationAcknowledgementMode.DURABLE_FILE_WRITE, false, now));
+        // Still never an inbound folder, and a document store is never a watched folder.
+        assertThrows(IllegalArgumentException.class, () -> IntegrationConnection.create(tenantId, "Inbound", null,
+                IntegrationPurpose.DOCUMENT_STORE_DELIVERY, IntegrationDirection.INBOUND, IntegrationProviderType.FILE_SHARE,
+                IntegrationAuthenticationType.NONE, null, null, "/share/entity-a", null, 60, 2, 24, 50, 262144000L, 500,
+                IntegrationAcknowledgementMode.DURABLE_FILE_WRITE, false, now));
+    }
+
+    /** R27-C2 (design chat 18 Dec 08:45): only a switched-off main destination is retired, once, and never switched on. */
+    @Test
+    void aSwitchedOffMainDestinationIsRetiredOnceAndNeverSwitchedOnAgain() {
+        var folder = IntegrationConnection.create(tenantId, "Own folder", null,
+                IntegrationPurpose.DOCUMENT_STORE_DELIVERY, IntegrationDirection.OUTBOUND, IntegrationProviderType.FILE_SHARE,
+                IntegrationAuthenticationType.NONE, null, null, "/share/entity-a", null, 60, 2, 24, 50, 262144000L, 500,
+                IntegrationAcknowledgementMode.DURABLE_FILE_WRITE, true, now);
+        assertFalse(folder.isRetired());
+        assertThrows(IllegalStateException.class, () -> folder.retire(now), "switched on");
+        var off = folder.setEnabled(false, now);
+        var retired = off.retire(now.plusSeconds(60));
+        assertTrue(retired.isRetired());
+        assertEquals(now.plusSeconds(60), retired.retiredAt());
+        assertEquals(off.configurationVersion() + 1, retired.configurationVersion());
+        assertThrows(IllegalStateException.class, () -> retired.retire(now), "once");
+        assertThrows(IllegalArgumentException.class, () -> retired.setEnabled(true, now), "never switched on again");
+        // It stays retired whatever else is recorded on it.
+        assertTrue(retired.recordOperationalFailure("X", now).isRetired());
+        assertTrue(retired.withAllowedHosts(java.util.Set.of()).isRetired());
+        // Only a main destination.
+        var split = IntegrationConnection.create(tenantId, "Split", null,
+                IntegrationPurpose.DERIVED_DOCUMENT_DELIVERY, IntegrationDirection.OUTBOUND, IntegrationProviderType.FILE_SHARE,
+                IntegrationAuthenticationType.NONE, null, null, "/share/splits", null, 60, 2, 24, 50, 262144000L, 500,
+                IntegrationAcknowledgementMode.DURABLE_FILE_WRITE, false, now);
+        assertThrows(IllegalArgumentException.class, () -> split.retire(now));
+    }
+
+    @Test
+    void aSplitFileShareUsesDurableWriteAcknowledgement() {
         var connection = IntegrationConnection.create(tenantId, "Atlanta Share", null,
                 IntegrationPurpose.DERIVED_DOCUMENT_DELIVERY, IntegrationDirection.OUTBOUND,
                 IntegrationProviderType.FILE_SHARE, IntegrationAuthenticationType.NONE, null, null, "/secure/title", null,

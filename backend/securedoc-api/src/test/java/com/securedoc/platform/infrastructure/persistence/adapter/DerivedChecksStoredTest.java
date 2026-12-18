@@ -48,4 +48,30 @@ class DerivedChecksStoredTest {
         assertNull(row.get().getDestinationSettings(), "none: nothing stored");
         assertNull(adapter.findByTenantIdAndId(tenant, routed.id()).orElseThrow().derivedChecks());
     }
+
+    /** R27-C2: a retired main destination's time is stored in {@code retired_at} and read back; null while in use. */
+    @Test
+    void aRetiredMainDestinationIsStoredAndReadBackRetired() {
+        AtomicReference<IntegrationConnectionEntity> row = new AtomicReference<>();
+        SpringDataIntegrationConnectionRepository repository = mock(SpringDataIntegrationConnectionRepository.class);
+        when(repository.findById(any())).thenAnswer(call -> Optional.ofNullable(row.get()));
+        when(repository.save(any())).thenAnswer(call -> { row.set(call.getArgument(0)); return call.getArgument(0); });
+        when(repository.findByIdAndTenantId(any(), any())).thenAnswer(call -> Optional.ofNullable(row.get()));
+        var adapter = new JpaIntegrationConnectionRepositoryAdapter(repository);
+        TenantId tenant = TenantId.generate();
+        IntegrationConnection folder = IntegrationConnection.create(tenant, "Own folder", null,
+                IntegrationPurpose.DOCUMENT_STORE_DELIVERY, IntegrationDirection.OUTBOUND, IntegrationProviderType.FILE_SHARE,
+                IntegrationAuthenticationType.NONE, null, null, "/share/entity-a", null, 60, 2, 24, 50, 262144000L, 500,
+                IntegrationAcknowledgementMode.DURABLE_FILE_WRITE, false, Instant.now());
+        adapter.save(folder);
+        assertNull(row.get().getRetiredAt());
+        assertFalse(adapter.findByTenantIdAndId(tenant, folder.id()).orElseThrow().isRetired());
+
+        Instant at = Instant.parse("2026-12-18T09:00:00Z");
+        adapter.save(folder.retire(at));
+        assertEquals(at, row.get().getRetiredAt());
+        IntegrationConnection read = adapter.findByTenantIdAndId(tenant, folder.id()).orElseThrow();
+        assertEquals(at, read.retiredAt());
+        assertTrue(read.isMainDestinationFolder());
+    }
 }

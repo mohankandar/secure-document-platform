@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.27.xsd">
+
+    <!--
+        R27-C2 (owner 17 Dec 21:47; design chat 18 Dec 08:29 and 08:45, (a)): an entity's main destination (its own
+        document store or its own folder) can be retired by IT once it is switched off. A retired one is never used
+        again and stays for history: connections are never deleted (delivery attempts, jobs and splits refer to them).
+        The entity then uses the install's export folder again, or a new main destination.
+
+        Expand only. Included right after 117, not at the end (the roll-back tests count change sets from the end).
+    -->
+    <changeSet id="132-01-main-destination-retired-at" author="lexavault" labels="expand">
+        <addColumn tableName="integration_connections">
+            <column name="retired_at" type="TIMESTAMP WITH TIME ZONE"
+                    remarks="When IT stopped using this connection; never used again; kept for history. Null: in use.">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="integration_connections" columnName="retired_at"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

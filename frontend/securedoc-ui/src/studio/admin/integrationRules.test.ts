@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   DEFAULT_MAX_PDF_SIZE_BYTES, SOURCE_FILES_HINT, SOURCE_MAX_FILES, SOURCE_MAX_PAGES, SOURCE_PAGES_HINT, VIEWS, advancedSummary, capToCaseLimits, ago, folderCheckResult, attentionLine, attentionTitle, connectionStatus, connectionTag, draftTestResult, everyText, failureReason,
-  hostList, methodOf, pagesText, ruleSentence, slashParts, statusText, watchedFolderStatus, entityFolderStatus,
+  hostList, mainDestinationNow, mayRetire, methodOf, RETIRE_CONSEQUENCE, pagesText, ruleSentence, slashParts, statusText, watchedFolderStatus, entityFolderStatus,
   checksDraft, checksPayload, statusList,
   INTAKE_TYPES, RULE_SCOPES, intakeTypeOf,
 } from './integrationRules.ts';
@@ -11,8 +11,34 @@ const NOW = Date.parse('2026-11-18T12:00:00Z');
 const minsAgo = (m: number) => new Date(NOW - m * 60000).toISOString();
 
 test('view names are the vocabulary words', () => {
-  assert.deepEqual(VIEWS.map((v) => v.label), ['Receiving', 'Sending to the document store', 'Sending by barcode', 'All']);
+  assert.deepEqual(VIEWS.map((v) => v.label), ['Receiving', 'Sending to the main destination', 'Sending by barcode', 'All']);
   for (const v of VIEWS) assert.doesNotMatch(`${v.label} ${v.title} ${v.note}`, /intake|master|derived/i);
+});
+
+test('R27-C2: a main destination is a document store or a folder, and the screen says where cases go now', () => {
+  assert.equal(methodOf({ purpose: 'DOCUMENT_STORE_DELIVERY', providerType: 'HTTP_API' }), 'DOCUMENT_STORE');
+  assert.equal(methodOf({ purpose: 'DOCUMENT_STORE_DELIVERY', providerType: 'FILE_SHARE' }), 'MAIN_FOLDER');
+  assert.equal(methodOf({ purpose: 'DERIVED_DOCUMENT_DELIVERY', providerType: 'FILE_SHARE' }), 'BARCODE_SHARE');
+  assert.match(mainDestinationNow('INSTALL_FOLDER'), /install's export folder/);
+  // Switched off: it waits for IT, never another place.
+  assert.match(mainDestinationNow('SWITCHED_OFF'), /wait for IT .*never sent anywhere else/);
+  assert.match(mainDestinationNow('NOT_SET_UP'), /^Not set up: .*wait for IT\.$/);
+  for (const kind of ['ENTITY_FOLDER', 'ENTITY_STORE', 'INSTALL_FOLDER', 'SWITCHED_OFF', 'NOT_SET_UP'] as const) {
+    assert.doesNotMatch(mainDestinationNow(kind), /DOCUMENT_STORE|FILE_SHARE|tenant|master/i);
+  }
+});
+
+test('R27-C2: only a switched-off main destination may be retired, once; a retired one says so', () => {
+  const main = { purpose: 'DOCUMENT_STORE_DELIVERY' as const, enabled: false, retiredAt: null };
+  assert.equal(mayRetire(main), true);
+  assert.equal(mayRetire({ ...main, enabled: true }), false);
+  assert.equal(mayRetire({ ...main, retiredAt: minsAgo(5) }), false);
+  assert.equal(mayRetire({ ...main, purpose: 'DERIVED_DOCUMENT_DELIVERY' }), false);
+  const retired = { enabled: false, healthStatus: 'DISABLED', lastSuccessAt: minsAgo(9000), lastFailureAt: null, lastFailureCategory: null,
+    purpose: 'DOCUMENT_STORE_DELIVERY' as const, providerType: 'FILE_SHARE' as const, retiredAt: minsAgo(60) };
+  assert.equal(statusText(connectionStatus(retired, NOW)), 'Retired · not used since 1 h ago');
+  assert.match(RETIRE_CONSEQUENCE, /never used or switched on again/);
+  assert.doesNotMatch(RETIRE_CONSEQUENCE, /DOCUMENT_STORE|FILE_SHARE|tenant|master|retired_at/i);
 });
 
 test('times and intervals in words', () => {
@@ -34,6 +60,7 @@ test('one tag says what each connection does', () => {
   assert.equal(connectionTag({ ...base, purpose: 'INGESTION_SOURCE', providerType: 'WATCHED_FOLDER' }), 'Folder');
   assert.equal(connectionTag({ ...base, purpose: 'INGESTION_SOURCE', providerType: 'SCANNER' }), 'Scanner');
   assert.equal(connectionTag({ ...base, purpose: 'DOCUMENT_STORE_DELIVERY', providerType: 'HTTP_API' }), 'Document store');
+  assert.equal(connectionTag({ ...base, purpose: 'DOCUMENT_STORE_DELIVERY', providerType: 'FILE_SHARE' }), 'Folder (main destination)');
   assert.equal(connectionTag({ ...base, purpose: 'DERIVED_DOCUMENT_DELIVERY', providerType: 'FILE_SHARE' }), 'File share');
   assert.equal(connectionTag({ ...base, purpose: 'DERIVED_DOCUMENT_DELIVERY', providerType: 'HTTP_API' }), 'Web address');
 });

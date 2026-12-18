@@ -23,6 +23,7 @@ import com.securedoc.platform.domain.identity.TenantId;
 import com.securedoc.platform.infrastructure.delivery.DeliveryLeftoverAdapter;
 import com.securedoc.platform.infrastructure.delivery.LocalDeliveryProperties;
 import com.securedoc.platform.infrastructure.delivery.LocalFolderDeliveryAdapter;
+import com.securedoc.platform.infrastructure.delivery.MainDestinationTestRepository;
 import com.securedoc.platform.infrastructure.erasure.CaseFieldErasure;
 import com.securedoc.platform.infrastructure.erasure.DeliveryLeftoverErasure;
 import com.securedoc.platform.infrastructure.erasure.LexaVaultEraseHandlers;
@@ -77,6 +78,8 @@ class DeliveryLeftoverPostgresTest {
     private final InMemoryEraseLogStore logStore = new InMemoryEraseLogStore();
     private final InMemoryErasePosition position = new InMemoryErasePosition();
     private final List<AuditRecord> audits = new ArrayList<>();
+    /** R27-C2: the entities' main destinations. */
+    private final MainDestinationTestRepository connections = new MainDestinationTestRepository();
 
     @BeforeEach
     void database() throws Exception {
@@ -268,6 +271,52 @@ class DeliveryLeftoverPostgresTest {
         assertFalse(there(back));
     }
 
+    // ------------------------------------------------------------------------------- an entity's own folder
+
+    /**
+     * R27-C2: an entity's own main-destination folder (switched on or off) is swept under the same rules: only its
+     * staging place, only its own idle cases; a delivered case is never touched. The erasure names the main destination,
+     * so a replay finds the folder again; a folder that is gone is a failure, never "erased".
+     */
+    @Test
+    void anEntitysOwnFolderIsSweptUnderTheSameRulesAndItsErasureFindsTheFolderAgain() throws Exception {
+        TenantId other = TenantId.generate();
+        TestRows.tenant(jdbc, other);
+        Path own = Files.createDirectories(work.resolve("shares/entity-a"));
+        connections.mainFolder(tenant, own.toString(), false);
+        Path removed = leftoverIn(own, newCase(tenant), OLD);
+        Path young = leftoverIn(own, newCase(tenant), YOUNG);
+        Path notItsCase = leftoverIn(own, newCase(other), OLD);
+        PackageId deliveredCase = newCase(tenant);
+        Path delivered = aged(own.resolve(deliveredCase + "/cycle-1"), UUID.randomUUID() + "/a.pdf");
+        // A split folder of the entity is not a main destination: not swept.
+        Path splits = Files.createDirectories(work.resolve("shares/splits"));
+        connections.splitShare(tenant, splits.toString());
+        Path splitLeftover = leftoverIn(splits, newCase(tenant), OLD);
+
+        assertEquals(1, run());
+
+        assertFalse(there(removed));
+        for (Path kept : List.of(young, notItsCase, delivered, splitLeftover)) assertTrue(there(kept), kept.toString());
+        assertEquals(1, logStore.size());
+        assertEquals(1, count("select count(*) from audit_records where action = 'FILES_ERASED' and resource_type = 'FolderDelivery'"));
+
+        // What a restore brought back is erased again by the replay, in the entity's folder.
+        write(removed.resolve(UUID.randomUUID() + "/a.pdf"));
+        assertTrue(replay("document-store").passed());
+        assertFalse(there(removed));
+        // The folder gone (a share not mounted): a failure, never "erased".
+        write(removed.resolve(UUID.randomUUID() + "/a.pdf"));
+        Path away = work.resolve("shares/away");
+        Files.move(own, away);
+        EraseReplay.Report missing = replay("document-store");
+        assertFalse(missing.passed());
+        assertEquals("LV_SYS_002", missing.handlerCode());
+        Files.move(away, own);
+        assertTrue(replay("document-store").passed());
+        assertFalse(there(removed));
+    }
+
     // ------------------------------------------------------------------------------------ never half a delivery
 
     /** Every check above wrong at once (a stalled delivery without a claim): it is tried again, and no part is published. */
@@ -329,7 +378,7 @@ class DeliveryLeftoverPostgresTest {
         storage.setRootPath(work.resolve("storage").toString());
         StoredFileErasure files = new StoredFileErasure(jdbc.getJdbcTemplate().getDataSource(), none, storage);
         EraseHandler handler = new LexaVaultEraseHandlers().deliveryLeftoverEraseHandler(
-                new DeliveryLeftoverErasure(files, properties(), deliveryType));
+                new DeliveryLeftoverErasure(files, properties(), deliveryType, connections));
         return EraseHandlers.of(handler);
     }
 
@@ -342,7 +391,7 @@ class DeliveryLeftoverPostgresTest {
         LexaVaultErasures erasures = new LexaVaultErasures(eraser, jdbc.getJdbcTemplate(),
                 new CaseFieldErasure(jdbc.getJdbcTemplate()), CaseFieldLock.NONE,
                 new DataSourceTransactionManager(jdbc.getJdbcTemplate().getDataSource()));
-        return new DeliveryLeftoverService(Optional.of(new DeliveryLeftoverAdapter(properties(), jdbc, erasures)),
+        return new DeliveryLeftoverService(Optional.of(new DeliveryLeftoverAdapter(properties(), jdbc, erasures, connections)),
                 new AuditService(audits::add), Duration.ofMinutes(2)).run(SYSTEM, CorrelationId.generate());
     }
 
@@ -377,7 +426,16 @@ class DeliveryLeftoverPostgresTest {
     }
 
     private Path leftover(TenantId entity, PackageId pkg, Duration old) throws IOException {
-        Path folder = staging(entity).resolve(pkg + "-cycle-1-" + UUID.randomUUID());
+        return leftoverAt(staging(entity), pkg, old);
+    }
+
+    /** R27-C2: in an entity's own folder: its staging place is {@code <folder>/.staging}. */
+    private Path leftoverIn(Path entityFolder, PackageId pkg, Duration old) throws IOException {
+        return leftoverAt(entityFolder.resolve(".staging"), pkg, old);
+    }
+
+    private Path leftoverAt(Path stagingPlace, PackageId pkg, Duration old) throws IOException {
+        Path folder = stagingPlace.resolve(pkg + "-cycle-1-" + UUID.randomUUID());
         write(folder.resolve(UUID.randomUUID() + "/a.pdf"));
         write(folder.resolve(UUID.randomUUID() + "/b.pdf"));
         age(folder, old);

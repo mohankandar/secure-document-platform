@@ -48,6 +48,89 @@ class IntegrationConnectionServiceTest {
         assertTrue(audits.isEmpty());
     }
 
+    /**
+     * R27-C2: an entity's own folder as its main destination. Its folder is checked on save and again when it is
+     * switched on (the reason is given, never the path); it needs no profile; still only one main destination is on.
+     */
+    @Test
+    void aMainDestinationFolderIsCheckedOnSaveAndWhenSwitchedOnAndNeedsNoProfile() {
+        Set<String> refused = new HashSet<>(Set.of("/share/lexavault-export"));
+        IntegrationConnectionService folders = new IntegrationConnectionService(repository, new AuditService(auditPort))
+                .withMainDestinationFolders((entity, id, path) -> refused.contains(path)
+                        ? Optional.of("the folder overlaps one of LexaVault's own folders") : Optional.empty())
+                .withDestinationProfiles(new com.securedoc.platform.application.port.out.DestinationProfilePort() {
+                    @Override public List<Profile> list() { return List.of(); }
+                    @Override public IntegrationConnection checked(IntegrationConnection c) { throw new AssertionError("a folder has no profile"); }
+                });
+        ValidationException overlap = assertThrows(ValidationException.class,
+                () -> folders.create(tenantA, actor, correlation, mainFolder("Own folder", "/share/lexavault-export", true)));
+        assertEquals(com.securedoc.platform.domain.error.LvErrorCode.CFG_003, overlap.lvCode());
+        assertEquals("fileShareRoot: the folder overlaps one of LexaVault's own folders", overlap.getMessage());
+        assertTrue(repository.findByTenantId(tenantA).isEmpty());
+
+        IntegrationConnection off = folders.create(tenantA, actor, correlation, mainFolder("Own folder", "/share/entity-a", false));
+        assertTrue(off.isMainDestinationFolder());
+        // Another folder came there since it was saved: switching it on checks again.
+        refused.add("/share/entity-a");
+        assertThrows(ValidationException.class, () -> folders.setEnabled(tenantA, off.id(), true, actor, correlation));
+        assertFalse(folders.get(tenantA, off.id()).enabled());
+        refused.remove("/share/entity-a");
+        assertTrue(folders.setEnabled(tenantA, off.id(), true, actor, correlation).enabled(), "no profile asked for");
+
+        ValidationException second = assertThrows(ValidationException.class,
+                () -> folders.create(tenantA, actor, correlation, mainFolder("Second folder", "/share/entity-a2", true)));
+        assertEquals(com.securedoc.platform.domain.error.LvErrorCode.CFG_005, second.lvCode());
+        assertDoesNotThrow(() -> folders.create(tenantB, actor, correlation, mainFolder("Own folder", "/share/entity-b", true)));
+    }
+
+    /**
+     * R27-C2 (design chat 18 Dec 08:45): IT retires a switched-off main destination with a reason (audited); it is never
+     * switched on or changed again, and the entity may add a new one.
+     */
+    @Test
+    void aSwitchedOffMainDestinationIsRetiredWithAReasonAndIsFinal() {
+        IntegrationConnectionService folders = new IntegrationConnectionService(repository, new AuditService(auditPort))
+                .withMainDestinationFolders((entity, id, path) -> Optional.empty());
+        IntegrationConnection on = folders.create(tenantA, actor, correlation, mainFolder("Own folder", "/share/entity-a", true));
+        assertEquals(com.securedoc.platform.domain.error.LvErrorCode.CFG_003, assertThrows(ValidationException.class,
+                () -> folders.retire(tenantA, on.id(), "Moved", actor, correlation)).lvCode(), "switched on");
+        folders.setEnabled(tenantA, on.id(), false, actor, correlation);
+        assertThrows(ValidationException.class, () -> folders.retire(tenantA, on.id(), "  ", actor, correlation), "a reason");
+        assertThrows(ValidationException.class, () -> folders.retire(tenantA, on.id(), "x".repeat(501), actor, correlation));
+        assertThrows(NotFoundException.class, () -> folders.retire(tenantB, on.id(), "Moved", actor, correlation), "own entity only");
+        audits.clear();
+
+        IntegrationConnection retired = folders.retire(tenantA, on.id(), " Moved to\nthe new archive ", actor, correlation);
+
+        assertTrue(retired.isRetired());
+        assertTrue(folders.get(tenantA, on.id()).isRetired(), "saved");
+        assertEquals(1, audits.size());
+        assertEquals(AuditAction.INTEGRATION_CONNECTION_RETIRED, audits.get(0).action());
+        assertTrue(audits.get(0).detail().endsWith(",retired=true,reason=Moved to the new archive"), audits.get(0).detail());
+        ValidationException again = assertThrows(ValidationException.class,
+                () -> folders.setEnabled(tenantA, on.id(), true, actor, correlation));
+        assertEquals(IntegrationConnectionService.RETIRED, again.getMessage());
+        assertThrows(ValidationException.class, () -> folders.update(tenantA, on.id(), actor, correlation,
+                mainFolder("Own folder", "/share/entity-a", false)));
+        assertThrows(ValidationException.class, () -> folders.retire(tenantA, on.id(), "Again", actor, correlation));
+        // A new main destination may be added and switched on.
+        assertTrue(folders.create(tenantA, actor, correlation, mainFolder("New folder", "/share/entity-a-new", true)).enabled());
+    }
+
+    /** R27-C2: an install that has not set up the folder rule lets no entity choose a folder. */
+    @Test
+    void withoutTheFolderRuleNoFolderIsTaken() {
+        assertThrows(ValidationException.class,
+                () -> service.create(tenantA, actor, correlation, mainFolder("Own folder", "/share/entity-a", false)));
+    }
+
+    private static IntegrationConnectionService.ConnectionInput mainFolder(String name, String root, boolean enabled) {
+        return new IntegrationConnectionService.ConnectionInput(name, null, IntegrationPurpose.DOCUMENT_STORE_DELIVERY,
+                IntegrationDirection.OUTBOUND, IntegrationProviderType.FILE_SHARE, IntegrationAuthenticationType.NONE,
+                null, null, root, null, false, 60, 2, 24, 50, 262144000L, 500,
+                IntegrationAcknowledgementMode.DURABLE_FILE_WRITE, enabled);
+    }
+
     @Test
     void tenantScopeIsAppliedToListAndGet() {
         var a = service.create(tenantA, actor, correlation, input("Source A"));

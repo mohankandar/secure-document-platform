@@ -126,6 +126,12 @@ async function openIntegrations(page: Page, calls: Call[], connections: readonly
       return json({ username: 'it.user@example.test', roles: ['TENANT_IT_ADMIN'], tenantName: ENTITY.name, tenantSlug: ENTITY.slug, authenticationMode: 'OIDC', capabilities: CAPS });
     }
     if (url.pathname === '/api/v1/integrations' && request.method() === 'GET') return json(connections);
+    // R27-C2: where the entity's delivered cases go now; a main destination retired.
+    if (url.pathname.endsWith('/retire') && request.method() === 'POST') {
+      const id = url.pathname.split('/').at(-2);
+      return json({ ...(connections as { connectionId: string }[]).find((c) => c.connectionId === id), enabled: false, retiredAt: minsAgo(0) });
+    }
+    if (url.pathname === '/api/v1/integrations/main-destination') return json({ kind: 'ENTITY_STORE', connectionId: 'c-store' });
     if (url.pathname === '/api/v1/integrations' && request.method() === 'POST') return json({ ...connection({ connectionId: 'c-new' }), ...calls.at(-1)!.body });
     if (url.pathname === '/api/v1/platform-admin/overview') return json(OVERVIEW);
     // Task 0021: the watched folder's level (Standard until Tenant IT changes it).
@@ -205,7 +211,7 @@ const mainText = (card: ReturnType<Page['getByRole']>) =>
 test('Receiving: plain view names, one tag and one status line each, the watched folder once', async ({ page }) => {
   await openIntegrations(page, []);
   const groups = page.getByRole('group', { name: 'Connection groups' });
-  for (const [name, n] of [['Receiving', 3], ['Sending to the document store', 1], ['Sending by barcode', 1], ['All', 5]] as const) {
+  for (const [name, n] of [['Receiving', 3], ['Sending to the main destination', 1], ['Sending by barcode', 1], ['All', 5]] as const) {
     await expect(groups.getByRole('button', { name: `${name} ${n}`, exact: true })).toBeVisible();
   }
   const card = page.getByRole('region', { name: 'Receiving documents' });
@@ -408,7 +414,7 @@ test('Add a connection: three steps, plain labels, Advanced closed, and what is 
   await expect(sheet).toContainText('Step 1 of 3');
   await expect(sheet.getByRole('radio', { name: /^Receive documents/ })).toBeChecked();
   await expect(sheet.getByRole('radio', { name: /^Send documents/ })).toBeVisible();
-  await expect(sheet.getByText('To the document store, or pages by barcode to another place.')).toBeVisible();
+  await expect(sheet.getByText('To the main destination (a document store or a folder), or pages by barcode to another place.')).toBeVisible();
   await sheet.getByRole('button', { name: 'Next', exact: true }).click();
 
   await expect(sheet).toContainText('Step 2 of 3');
@@ -503,8 +509,8 @@ test('0310: a barcode web destination: ask before sending (off by default) and w
 test('Edit a saved connection: Test connection tests the saved settings, and after a change tests the new ones before saving', async ({ page }) => {
   const calls: Call[] = [];
   await openIntegrations(page, calls);
-  await page.getByRole('group', { name: 'Connection groups' }).getByRole('button', { name: /^Sending to the document store/ }).click();
-  await page.getByRole('region', { name: 'Sending to the document store' }).getByRole('button', { name: 'Edit' }).click();
+  await page.getByRole('group', { name: 'Connection groups' }).getByRole('button', { name: /^Sending to the main destination/ }).click();
+  await page.getByRole('region', { name: 'Sending to the main destination' }).getByRole('button', { name: 'Edit' }).click();
   const sheet = page.getByRole('dialog');
   await expect(sheet).toContainText('Step 2 of 3');
   await expect(sheet.getByLabel('Where documents go')).toHaveValue('DOCUMENT_STORE');
@@ -532,11 +538,67 @@ test('Edit a saved connection: Test connection tests the saved settings, and aft
   expect(calls.some((c) => c.method === 'PUT')).toBe(false);
 });
 
+test('R27-C2: the main destination says where cases go now, and can be the entity’s own folder: no address, sign-in or profile', async ({ page }) => {
+  const calls: Call[] = [];
+  await openIntegrations(page, calls);
+  await page.getByRole('group', { name: 'Connection groups' }).getByRole('button', { name: /^Sending to the main destination/ }).click();
+  const region = page.getByRole('region', { name: 'Sending to the main destination' });
+  await expect(region.getByRole('status')).toHaveText("Delivered cases go to this entity's own document store.");
+  await page.getByRole('button', { name: 'Add a connection' }).click();
+  const sheet = page.getByRole('dialog');
+  await sheet.getByRole('radio', { name: /^Send documents/ }).check();
+  await sheet.getByRole('button', { name: 'Next', exact: true }).click();
+  await sheet.getByLabel('Name').fill('Own folder');
+  await sheet.getByLabel('Where documents go').selectOption({ label: 'To a folder (the full redacted case)' });
+  await sheet.getByLabel("This entity's folder").fill('\\\\files\\cases\\northwind');
+  await expect(sheet.getByLabel('Address')).toHaveCount(0);
+  await expect(sheet.getByLabel('Destination’s profile')).toHaveCount(0);
+  await expect(sheet.getByLabel('How LexaVault proves who it is')).toHaveCount(0);
+  await sheet.getByRole('button', { name: 'Next: test and save' }).click();
+  await expect(sheet.getByRole('button', { name: 'Test connection' })).toBeVisible();
+  await sheet.getByRole('button', { name: 'Save' }).click();
+  await expect.poll(() => calls.find((c) => c.method === 'POST' && c.path === '/api/v1/integrations')?.body).toMatchObject({
+    name: 'Own folder', purpose: 'DOCUMENT_STORE_DELIVERY', direction: 'OUTBOUND', providerType: 'FILE_SHARE', authenticationType: 'NONE',
+    fileShareRoot: '\\\\files\\cases\\northwind', acknowledgementMode: 'DURABLE_FILE_WRITE',
+  });
+  const saved = calls.find((c) => c.method === 'POST' && c.path === '/api/v1/integrations')!.body as Record<string, unknown>;
+  expect(saved.endpoint).toBeUndefined();
+  expect(saved.destination).toBeUndefined();
+});
+
+test('R27-C2: a switched-off main destination can be retired for good, with a reason; a retired one is never switched on or changed', async ({ page }) => {
+  const calls: Call[] = [];
+  const off = connection({ connectionId: 'c-old', name: 'Old store', purpose: 'DOCUMENT_STORE_DELIVERY', direction: 'OUTBOUND', providerType: 'HTTP_API',
+    endpoint: 'https://old-store.northwind.example/api', acknowledgementMode: 'SUBMISSION_ACK', enabled: false, healthStatus: 'DISABLED' });
+  const retired = connection({ connectionId: 'c-gone', name: 'Former folder', purpose: 'DOCUMENT_STORE_DELIVERY', direction: 'OUTBOUND', providerType: 'FILE_SHARE',
+    fileShareRoot: '\\\\files01\\old', acknowledgementMode: 'DURABLE_FILE_WRITE', enabled: false, healthStatus: 'DISABLED', retiredAt: minsAgo(60 * 24 * 3) });
+  await openIntegrations(page, calls, [...CONNECTIONS, off, retired]);
+  await page.getByRole('group', { name: 'Connection groups' }).getByRole('button', { name: /^Sending to the main destination/ }).click();
+  const region = page.getByRole('region', { name: 'Sending to the main destination' });
+  const rowOf = (name: string) => region.getByRole('listitem').filter({ hasText: name });
+  // Switched on: no "Stop using". Retired: said so, and nothing to switch or change.
+  await expect(rowOf('https://store.northwind.example/api').getByRole('button', { name: 'Stop using' })).toHaveCount(0);
+  await expect(rowOf('Former folder')).toContainText('Retired · not used since 3 days ago');
+  for (const name of ['Switch on', 'Edit', 'Stop using']) await expect(rowOf('Former folder').getByRole('button', { name })).toHaveCount(0);
+
+  await rowOf('Old store').getByRole('button', { name: 'Stop using' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Stop using Old store for good?' });
+  await expect(sheet.getByText('It is never used or switched on again.', { exact: false })).toBeVisible();
+  const confirm = sheet.getByRole('button', { name: 'Stop using for good' });
+  await expect(confirm).toBeDisabled();
+  await sheet.getByLabel('Why it is no longer used').fill('  Moved to the new archive  ');
+  await expect(confirm).toBeDisabled();
+  await sheet.getByLabel('I understand it can never be switched on again.').check();
+  await confirm.click();
+  await expect.poll(() => calls.find((c) => c.path === '/api/v1/integrations/c-old/retire')?.body).toEqual({ reason: 'Moved to the new archive' });
+  await expect(page.getByText('Old store is no longer used.')).toBeVisible();
+});
+
 test('0087: a destination: choose its profile, its sign-in and its field names; what it can’t carry is said; the draft holds it all', async ({ page }) => {
   const calls: Call[] = [];
   await openIntegrations(page, calls);
-  await page.getByRole('group', { name: 'Connection groups' }).getByRole('button', { name: /^Sending to the document store/ }).click();
-  const region = page.getByRole('region', { name: 'Sending to the document store' });
+  await page.getByRole('group', { name: 'Connection groups' }).getByRole('button', { name: /^Sending to the main destination/ }).click();
+  const region = page.getByRole('region', { name: 'Sending to the main destination' });
   await region.getByRole('button', { name: 'Edit' }).click();
   const sheet = page.getByRole('dialog');
   await expect(sheet.getByText('damaged.json can’t be used: INT_PROFILE_SCHEMA /steps')).toBeVisible();

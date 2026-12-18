@@ -134,7 +134,7 @@ public class PlatformHealthService {
         String deliveryType = environment.getProperty("securedoc.delivery.type", "local");
         String identityMode = environment.getProperty("securedoc.security.mode", "OIDC").trim().toUpperCase();
         boolean documentStoreConfigured = integrationConnections.findEnabledDocumentStoreByTenantId(tenantId)
-                .filter(c -> c.destination() != null).isPresent(); // task 0087: without its profile nothing is sent
+                .filter(c -> c.isMainDestinationFolder() || c.destination() != null).isPresent(); // 0087: a store needs its profile; R27-C2: a folder none
         var integrationSummary = new PlatformAdminOverviewResponse.IntegrationSummary(
                 deliveryType, documentStoreConfigured, identityMode, "OIDC".equals(identityMode));
 
@@ -353,20 +353,34 @@ public class PlatformHealthService {
 
     private PlatformHealthItem deliveryHealth(TenantId tenantId, boolean probe) {
         String type = environment.getProperty("securedoc.delivery.type", "document-store").trim().toLowerCase();
-        if ("document-store".equals(type)) {
-            var configured = integrationConnections.findEnabledDocumentStoreByTenantId(tenantId);
-            if (configured.isEmpty()) {
-                return item("delivery", "Final delivery", "Delivery", "document-store", "NOT_CONFIGURED", false,
-                        "No enabled tenant document store connection");
+        // R27-C2: the entity's own main destination, else the install's folder (when the install has one).
+        var choice = com.securedoc.platform.application.export.MainDestination.choose(
+                integrationConnections.findByTenantId(tenantId), "local".equals(type));
+        switch (choice) {
+            case com.securedoc.platform.application.export.MainDestination.EntityStore store -> {
+                var c = store.connection();
+                if (c.destination() == null) {
+                    return item("delivery", "Final delivery", "Delivery", "document-store", "NOT_CONFIGURED", false,
+                            "The destination's profile is not chosen; nothing is sent (Integrations)");
+                }
+                return item("delivery", "Final delivery", "Delivery", "document-store", c.healthStatus().name(), true,
+                        "The entity's own document store; secrets are protected");
             }
-            var c = configured.get();
-            if (c.destination() == null) {
-                return item("delivery", "Final delivery", "Delivery", "document-store", "NOT_CONFIGURED", false,
-                        "The destination's profile is not chosen; nothing is sent (Integrations)");
+            case com.securedoc.platform.application.export.MainDestination.EntityFolder folder -> {
+                return item("delivery", "Final delivery", "Delivery", "entity-folder",
+                        folder.connection().healthStatus().name(), true, "The entity's own folder");
             }
-            String status = c.healthStatus().name();
-            return item("delivery", "Final delivery", "Delivery", "document-store", status, true,
-                    "Tenant document store connection configured; secrets are protected");
+            case com.securedoc.platform.application.export.MainDestination.SwitchedOff off -> {
+                return item("delivery", "Final delivery", "Delivery", "main-destination", "NOT_CONFIGURED", false,
+                        "The entity's main destination is switched off; cases wait for IT (Integrations)");
+            }
+            case com.securedoc.platform.application.export.MainDestination.NotSetUp none -> {
+                return item("delivery", "Final delivery", "Delivery", "main-destination", "NOT_CONFIGURED", false,
+                        "No main destination for this entity, and this install has no export folder (Integrations)");
+            }
+            case com.securedoc.platform.application.export.MainDestination.InstallFolder install -> {
+                // The install's export folder, below.
+            }
         }
         Path output = Path.of(localDelivery.getOutputPath()).toAbsolutePath().normalize();
         if (!probe) return item("delivery", "Final delivery", "Delivery", "local", "CONFIGURED", true,

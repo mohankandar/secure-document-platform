@@ -67,12 +67,12 @@ export const HELP = {
     text: 'The systems, folders and scanners that bring documents into LexaVault. Each one has its own sign-in details and status. Switching one off stops new documents coming in from it.',
   },
   sendingToDocumentStore: {
-    name: 'Sending to the document store',
-    text: 'Where the full redacted case goes when it is delivered, and the sign-in details LexaVault uses there. Test a change before you save it, so delivery is not interrupted.',
+    name: 'Sending to the main destination',
+    text: "Where this entity's full redacted case goes when it is delivered: its own document store or its own folder. With neither, the install's export folder, if this install has one. A main destination that is switched off holds delivered cases for IT; they are never sent anywhere else. Test a change before you save it, so delivery is not interrupted.",
   },
   sendingByBarcode: {
     name: 'Sending by barcode',
-    text: 'Also sends chosen pages, as separate files, to other places, picked by a barcode or text marker on the page. The full redacted case still goes to the document store. Nothing is sent this way until a rule names a place.',
+    text: 'Also sends chosen pages, as separate files, to other places, picked by a barcode or text marker on the page. The full redacted case still goes to the main destination. Nothing is sent this way until a rule names a place.',
   },
   allConnections: {
     name: 'All connections',

@@ -56,7 +56,9 @@ public record IntegrationConnection(
         /* Task 0309: also present the connection's client certificate (mutual TLS) together with its sign-in type. */
         boolean clientCertificateAlso,
         /* Task 0310 (R14): a routed-document destination's checks (Expect: 100-continue, presence); null for the rest. */
-        DerivedDeliveryChecks derivedChecks) {
+        DerivedDeliveryChecks derivedChecks,
+        /* R27-C2 (design chat 18 Dec 08:45): when IT stopped using this main destination; never used again. Null: in use. */
+        Instant retiredAt) {
 
     public static final int DEFAULT_TIMEOUT_SECONDS = 60;
     public static final int DEFAULT_RETRY_MAX_ATTEMPTS = 2;
@@ -134,10 +136,56 @@ public record IntegrationConnection(
                 .filter(java.util.Objects::nonNull).map(h -> h.trim().toLowerCase(java.util.Locale.ROOT))
                 .filter(h -> !h.isEmpty()).collect(java.util.stream.Collectors.toUnmodifiableSet());
         validateDestination(purpose, authenticationType, destination);
+        if (destination != null && providerType == IntegrationProviderType.FILE_SHARE) {
+            throw new IllegalArgumentException("A folder destination has no destination profile settings");
+        }
         validateClientCertificate(direction, providerType, authenticationType, clientCertificateAlso);
+        if (retiredAt != null && (enabled || purpose != IntegrationPurpose.DOCUMENT_STORE_DELIVERY)) {
+            throw new IllegalArgumentException("Only a main destination is retired, and a retired one is never switched on");
+        }
         if (derivedChecks != null && (purpose != IntegrationPurpose.DERIVED_DOCUMENT_DELIVERY || providerType != IntegrationProviderType.HTTP_API)) {
             throw new IllegalArgumentException("Only a routed-document destination over HTTP has delivery checks");
         }
+    }
+
+    /** Before R27-C2: not retired. */
+    public IntegrationConnection(IntegrationConnectionId id, TenantId tenantId, String name, String description,
+                                 IntegrationPurpose purpose, IntegrationDirection direction, IntegrationProviderType providerType,
+                                 IntegrationAuthenticationType authenticationType, String clientPrincipal, String endpoint,
+                                 String fileShareRoot, String secretReference, int timeoutSeconds, int retryMaxAttempts,
+                                 int incompleteWindowHours, int maxDocumentsPerIntake, long maxPdfSizeBytes, int maxPdfPages,
+                                 IntegrationPollingScheduleType pollingScheduleType, Integer pollingIntervalMinutes,
+                                 LocalTime pollingLocalTime, String pollingTimeZone, Integer pollingBatchLimit,
+                                 IntegrationAcknowledgementMode acknowledgementMode, boolean enabled, int configurationVersion,
+                                 IntegrationHealthStatus healthStatus, Instant lastSuccessAt, Instant lastFailureAt,
+                                 String lastFailureCategory, Instant createdAt, Instant updatedAt,
+                                 DestinationSettings destination, java.util.Set<String> allowedHosts,
+                                 boolean clientCertificateAlso, DerivedDeliveryChecks derivedChecks) {
+        this(id, tenantId, name, description, purpose, direction, providerType, authenticationType, clientPrincipal, endpoint,
+                fileShareRoot, secretReference, timeoutSeconds, retryMaxAttempts, incompleteWindowHours, maxDocumentsPerIntake,
+                maxPdfSizeBytes, maxPdfPages, pollingScheduleType, pollingIntervalMinutes, pollingLocalTime, pollingTimeZone,
+                pollingBatchLimit, acknowledgementMode, enabled, configurationVersion, healthStatus, lastSuccessAt, lastFailureAt,
+                lastFailureCategory, createdAt, updatedAt, destination, allowedHosts, clientCertificateAlso, derivedChecks, null);
+    }
+
+    /** R27-C2: whether IT stopped using this main destination (never used again, kept for history). */
+    public boolean isRetired() {
+        return retiredAt != null;
+    }
+
+    /**
+     * R27-C2 (design chat 18 Dec 08:45): IT stops using this main destination. Only a switched-off one, once: it is
+     * never switched on again (IT adds a new one instead).
+     */
+    public IntegrationConnection retire(Instant now) {
+        if (!isMainDestination()) throw new IllegalArgumentException("Only a main destination is retired");
+        if (enabled) throw new IllegalStateException("Switch the main destination off before it is retired");
+        if (retiredAt != null) throw new IllegalStateException("The main destination is retired already");
+        return new IntegrationConnection(id, tenantId, name, description, purpose, direction, providerType, authenticationType,
+                clientPrincipal, endpoint, fileShareRoot, secretReference, timeoutSeconds, retryMaxAttempts, incompleteWindowHours,
+                maxDocumentsPerIntake, maxPdfSizeBytes, maxPdfPages, pollingScheduleType, pollingIntervalMinutes, pollingLocalTime,
+                pollingTimeZone, pollingBatchLimit, acknowledgementMode, false, configurationVersion + 1, healthStatus, lastSuccessAt,
+                lastFailureAt, lastFailureCategory, createdAt, now, destination, allowedHosts, clientCertificateAlso, derivedChecks, now);
     }
 
     /** Before tasks 0309 and 0310: no client certificate together with the sign-in type, no routed-document delivery checks. */
@@ -165,7 +213,7 @@ public record IntegrationConnection(
                 clientPrincipal, endpoint, fileShareRoot, secretReference, timeoutSeconds, retryMaxAttempts, incompleteWindowHours,
                 maxDocumentsPerIntake, maxPdfSizeBytes, maxPdfPages, pollingScheduleType, pollingIntervalMinutes, pollingLocalTime,
                 pollingTimeZone, pollingBatchLimit, acknowledgementMode, enabled, configurationVersion, healthStatus, lastSuccessAt,
-                lastFailureAt, lastFailureCategory, createdAt, updatedAt, destination, allowedHosts, also, derivedChecks);
+                lastFailureAt, lastFailureCategory, createdAt, updatedAt, destination, allowedHosts, also, derivedChecks, retiredAt);
     }
 
     /** Task 0310: the same connection with these routed-document delivery checks (null: none). */
@@ -174,7 +222,7 @@ public record IntegrationConnection(
                 clientPrincipal, endpoint, fileShareRoot, secretReference, timeoutSeconds, retryMaxAttempts, incompleteWindowHours,
                 maxDocumentsPerIntake, maxPdfSizeBytes, maxPdfPages, pollingScheduleType, pollingIntervalMinutes, pollingLocalTime,
                 pollingTimeZone, pollingBatchLimit, acknowledgementMode, enabled, configurationVersion, healthStatus, lastSuccessAt,
-                lastFailureAt, lastFailureCategory, createdAt, updatedAt, destination, allowedHosts, clientCertificateAlso, checks);
+                lastFailureAt, lastFailureCategory, createdAt, updatedAt, destination, allowedHosts, clientCertificateAlso, checks, retiredAt);
     }
 
     /** Task 0309: whether a call presents a client certificate: certificate only (MTLS), or with the sign-in type. */
@@ -225,7 +273,7 @@ public record IntegrationConnection(
                 clientPrincipal, endpoint, fileShareRoot, secretReference, timeoutSeconds, retryMaxAttempts, incompleteWindowHours,
                 maxDocumentsPerIntake, maxPdfSizeBytes, maxPdfPages, pollingScheduleType, pollingIntervalMinutes, pollingLocalTime,
                 pollingTimeZone, pollingBatchLimit, acknowledgementMode, enabled, configurationVersion, healthStatus, lastSuccessAt,
-                lastFailureAt, lastFailureCategory, createdAt, updatedAt, destination, hosts, clientCertificateAlso, derivedChecks);
+                lastFailureAt, lastFailureCategory, createdAt, updatedAt, destination, hosts, clientCertificateAlso, derivedChecks, retiredAt);
     }
 
     /** Without destination settings (every connection that is not a document store's). */
@@ -252,7 +300,17 @@ public record IntegrationConnection(
                 clientPrincipal, endpoint, fileShareRoot, secretReference, timeoutSeconds, retryMaxAttempts, incompleteWindowHours,
                 maxDocumentsPerIntake, maxPdfSizeBytes, maxPdfPages, pollingScheduleType, pollingIntervalMinutes, pollingLocalTime,
                 pollingTimeZone, pollingBatchLimit, acknowledgementMode, enabled, configurationVersion, healthStatus, lastSuccessAt,
-                lastFailureAt, lastFailureCategory, createdAt, updatedAt, settings, allowedHosts, clientCertificateAlso, derivedChecks);
+                lastFailureAt, lastFailureCategory, createdAt, updatedAt, settings, allowedHosts, clientCertificateAlso, derivedChecks, retiredAt);
+    }
+
+    /** R27-C2: the entity's main destination is its own folder (stored purpose {@code DOCUMENT_STORE_DELIVERY}, FILE_SHARE). */
+    public boolean isMainDestinationFolder() {
+        return purpose == IntegrationPurpose.DOCUMENT_STORE_DELIVERY && providerType == IntegrationProviderType.FILE_SHARE;
+    }
+
+    /** R27-C2: one of the entity's main destinations (a document store or a folder), enabled or not. */
+    public boolean isMainDestination() {
+        return purpose == IntegrationPurpose.DOCUMENT_STORE_DELIVERY;
     }
 
     private static void validateDestination(IntegrationPurpose purpose, IntegrationAuthenticationType authenticationType,
@@ -370,7 +428,7 @@ public record IntegrationConnection(
                 incompleteWindowHours, maxDocumentsPerIntake, maxPdfSizeBytes, maxPdfPages, pollingScheduleType, pollingIntervalMinutes,
                 pollingLocalTime, pollingTimeZone, pollingBatchLimit, acknowledgementMode, enabled, configurationVersion + 1,
                 enabled ? IntegrationHealthStatus.UNKNOWN : IntegrationHealthStatus.DISABLED,
-                lastSuccessAt, lastFailureAt, lastFailureCategory, createdAt, now, destination, allowedHosts, clientCertificateAlso, derivedChecks);
+                lastSuccessAt, lastFailureAt, lastFailureCategory, createdAt, now, destination, allowedHosts, clientCertificateAlso, derivedChecks, retiredAt);
     }
 
     public IntegrationConnection recordOperationalSuccess(Instant now) {
@@ -378,7 +436,7 @@ public record IntegrationConnection(
                 clientPrincipal, endpoint, fileShareRoot, secretReference, timeoutSeconds, retryMaxAttempts, incompleteWindowHours,
                 maxDocumentsPerIntake, maxPdfSizeBytes, maxPdfPages, pollingScheduleType, pollingIntervalMinutes, pollingLocalTime,
                 pollingTimeZone, pollingBatchLimit, acknowledgementMode, enabled, configurationVersion,
-                enabled ? IntegrationHealthStatus.HEALTHY : IntegrationHealthStatus.DISABLED, now, lastFailureAt, null, createdAt, now, destination, allowedHosts, clientCertificateAlso, derivedChecks);
+                enabled ? IntegrationHealthStatus.HEALTHY : IntegrationHealthStatus.DISABLED, now, lastFailureAt, null, createdAt, now, destination, allowedHosts, clientCertificateAlso, derivedChecks, retiredAt);
     }
 
     public IntegrationConnection recordOperationalFailure(String failureCategory, Instant now) {
@@ -386,7 +444,7 @@ public record IntegrationConnection(
                 clientPrincipal, endpoint, fileShareRoot, secretReference, timeoutSeconds, retryMaxAttempts, incompleteWindowHours,
                 maxDocumentsPerIntake, maxPdfSizeBytes, maxPdfPages, pollingScheduleType, pollingIntervalMinutes, pollingLocalTime,
                 pollingTimeZone, pollingBatchLimit, acknowledgementMode, enabled, configurationVersion,
-                enabled ? IntegrationHealthStatus.DEGRADED : IntegrationHealthStatus.DISABLED, lastSuccessAt, now, failureCategory, createdAt, now, destination, allowedHosts, clientCertificateAlso, derivedChecks);
+                enabled ? IntegrationHealthStatus.DEGRADED : IntegrationHealthStatus.DISABLED, lastSuccessAt, now, failureCategory, createdAt, now, destination, allowedHosts, clientCertificateAlso, derivedChecks, retiredAt);
     }
 
     public boolean pollingSource() {
@@ -450,8 +508,10 @@ public record IntegrationConnection(
                 }
             }
             case FILE_SHARE -> {
-                if (direction != IntegrationDirection.OUTBOUND || purpose != IntegrationPurpose.DERIVED_DOCUMENT_DELIVERY) {
-                    throw new IllegalArgumentException("FILE_SHARE is only valid for outbound derived-document delivery in V1");
+                // R27-C2: also an entity's main destination (its own folder), besides a split destination.
+                if (direction != IntegrationDirection.OUTBOUND || (purpose != IntegrationPurpose.DERIVED_DOCUMENT_DELIVERY
+                        && purpose != IntegrationPurpose.DOCUMENT_STORE_DELIVERY)) {
+                    throw new IllegalArgumentException("FILE_SHARE is only valid for outbound delivery (main destination or split)");
                 }
                 if (fileShareRoot == null) throw new IllegalArgumentException("FILE_SHARE root path is required");
                 if (endpoint != null) throw new IllegalArgumentException("FILE_SHARE connection cannot define an HTTP endpoint");
@@ -461,8 +521,9 @@ public record IntegrationConnection(
             }
         }
 
-        if (purpose == IntegrationPurpose.DOCUMENT_STORE_DELIVERY && providerType != IntegrationProviderType.HTTP_API) {
-            throw new IllegalArgumentException("Document store delivery requires HTTP_API provider in V1");
+        if (purpose == IntegrationPurpose.DOCUMENT_STORE_DELIVERY && providerType != IntegrationProviderType.HTTP_API
+                && providerType != IntegrationProviderType.FILE_SHARE) {
+            throw new IllegalArgumentException("A main destination is a document store (HTTP_API) or a folder (FILE_SHARE)");
         }
         if (purpose == IntegrationPurpose.DERIVED_DOCUMENT_DELIVERY
                 && providerType != IntegrationProviderType.HTTP_API
@@ -489,7 +550,7 @@ public record IntegrationConnection(
                 && acknowledgementMode != IntegrationAcknowledgementMode.DURABLE_FILE_WRITE) {
             throw new IllegalArgumentException("FILE_SHARE delivery must use durable-file-write acknowledgement");
         }
-        if (purpose == IntegrationPurpose.DOCUMENT_STORE_DELIVERY
+        if (purpose == IntegrationPurpose.DOCUMENT_STORE_DELIVERY && providerType == IntegrationProviderType.HTTP_API
                 && acknowledgementMode != IntegrationAcknowledgementMode.SUBMISSION_ACK) {
             throw new IllegalArgumentException("Document store delivery must use submission acknowledgement");
         }

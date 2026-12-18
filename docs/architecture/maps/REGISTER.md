@@ -15,9 +15,9 @@ How to read it:
 |---|---|---|---|---|---|---|---|---|
 | critical | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 1 |
 | high | 4 | 1 | 0 | 3 | 1 | 3 | 19 | 31 |
-| medium | 46 | 2 | 0 | 0 | 0 | 3 | 37 | 88 |
+| medium | 47 | 2 | 0 | 0 | 0 | 3 | 37 | 89 |
 | low | 110 | 7 | 9 | 0 | 1 | 11 | 10 | 148 |
-| **total** | 160 | 10 | 9 | 3 | 2 | 17 | 67 | **268** |
+| **total** | 161 | 10 | 9 | 3 | 2 | 17 | 67 | **269** |
 
 Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, LV-074) are counted under FIXED.
 
@@ -78,7 +78,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-051](#lv-051) | `lockForUpdate` silently does nothing outside a transaction, and no scheduled job opens one; every scheduled write path runs unlocked | medium | OPEN | 04 / 02 / 07 (scheduled jobs) | X-10, 02 S11 | `JpaPackageRepositoryAdapter.java:59-70` |
 | [LV-052](#lv-052) | Production sends no context size to the model (`num_ctx` 0), so a long page prompt can be cut by the server without notice | medium | OPEN | 01 detection | X-13 | `backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/OpenAiCompatibleSensitiveContentAnalysisAdapter.java:366-376` |
 | [LV-053](#lv-053) | Cases list cuts long contract numbers and squeezes chosen columns into one ellipsised line; chosen column order is ignored (owner defect D6) | medium | FIXED (0132) | 13a frontend-cases | 13a S3 | `Desk.tsx:481` |
-| [LV-054](#lv-054) | Cases list stops at 5,000 cases (50 pages); counts and groups are then wrong without a warning | medium | OPEN | 13a frontend-cases | 13a S5, 13b S15 | `api/client.ts:701-727` |
+| [LV-054](#lv-054) | Cases list stops at 5,000 cases (50 pages); counts and groups are then wrong without a warning | medium | OPEN | 13a frontend-cases | 13a S5, 13b S15 | `api/client.ts:712-738` |
 | [LV-055](#lv-055) | Cases list cost: every 4 s up to 50 x 100 cases, each with a separate documents query, case fields and a reject/incident lookup (N+1) | medium | OPEN | 04 cases / 12 database | 04 S9, 12 (N+1 reads) | `JpaPackageRepositoryAdapter.java:135-141` |
 | [LV-056](#lv-056) | Review screen polling every 5 s loads up to 250 cases with documents, findings, a policy read per finding and the extracted text (up to 20 MB) of each document | medium | OPEN | 05 review | 05 #3 | `studio/data.ts:235` |
 | [LV-057](#lv-057) | `Test-LexaVault-OidcSessionContinuity.ps1` cannot run: it needs `frontend/securedoc-ui/e2e/`, which no longer exists | medium | OPEN | 14 build-ci-tools | 14 #3 | `scripts/testing/Test-LexaVault-OidcSessionContinuity.ps1:52-60` |
@@ -139,10 +139,10 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-112](#lv-112) | Manual fallback start is not guarded against a double start | low | OPEN | 05 review | 05 #9 | `ManualFallbackService.java:118-123` |
 | [LV-113](#lv-113) | Removing a manual box does not check the document is still REDACTING (adding does) | low | OPEN | 05 review | 05 #10 | `ManualFallbackService.java:231-233` |
 | [LV-114](#lv-114) | Preview of an item whose case left review answers 409 INVALID_STATE instead of REV_002 | low | OPEN | 05 review | 05 #13 | `ReviewPagePreviewService.java:92` |
-| [LV-115](#lv-115) | Reviewer reasons (`reason`, task `comment`) are sanitised and then dropped | low | OPEN | 05 review | 05 #14 | `api/client.ts:911` |
+| [LV-115](#lv-115) | Reviewer reasons (`reason`, task `comment`) are sanitised and then dropped | low | OPEN | 05 review | 05 #14 | `api/client.ts:922` |
 | [LV-116](#lv-116) | Draft test of a document store throws LV-CFG-003 instead of answering "address not allowed"; saving an enabled store with an unresolved name is refused | low | OPEN | 06 export | 06 S7 | `DestinationProfiles.java:145-149` |
-| [LV-117](#lv-117) | Enabling a connection does not re-check its address | low | OPEN | 06 export | 06 S8 | `IntegrationConnectionService.java:205-223` |
-| [LV-118](#lv-118) | Local folder refuses names containing `..` (NEEDS_IT) and does not clean Windows-illegal characters | low | OPEN | 06 export | 06 S9 | `LocalFolderDeliveryAdapter.java:294-296` |
+| [LV-117](#lv-117) | Enabling a connection does not re-check its address | low | OPEN | 06 export | 06 S8 | `IntegrationConnectionService.java:206-224` |
+| [LV-118](#lv-118) | Local folder refuses names containing `..` (NEEDS_IT) and does not clean Windows-illegal characters | low | OPEN | 06 export | 06 S9 | `LocalFolderDeliveryAdapter.java:325-327` |
 | [LV-119](#lv-119) | PUT export retention resets the master period when the field is omitted | low | OPEN | 06 export | 06 S11 | `ExportRetentionService.java:131-137` |
 | [LV-120](#lv-120) | Routing-rule validation with no destination id calls the repository with null | low | OPEN | 06 export | 06 S12 | `RoutingRuleService.java:48` |
 | [LV-121](#lv-121) | File-share root is any server path IT types, created if missing | low | OPEN | 06 export | 06 S13 | `DerivedDestinationDeliveryAdapter.java:84` |
@@ -192,7 +192,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-165](#lv-165) | "Apply" closes the sheet and looks like saving (owner defect D2) | low | FIXED (0132) | 13b frontend-admin | 13b S2 | `FieldsArea.tsx:192-203` |
 | [LV-166](#lv-166) | Sign-in admin ignores load errors and shows an empty card | low | OPEN | 13b frontend-admin | 13b S4 | `IdentityArea.tsx:22` |
 | [LV-167](#lv-167) | Branding changes do not show until reload | low | OPEN | 13b frontend-admin | 13b S5 | `BrandingContext.tsx:1` |
-| [LV-168](#lv-168) | Direct `fetch` calls skip session-expired handling and the tenant-revision check | low | OPEN | 13b frontend-admin | 13b S6 | `api/client.ts:455` |
+| [LV-168](#lv-168) | Direct `fetch` calls skip session-expired handling and the tenant-revision check | low | OPEN | 13b frontend-admin | 13b S6 | `api/client.ts:461` |
 | [LV-169](#lv-169) | Audit trail shows only 50 rows with no paging | low | OPEN | 13b frontend-admin | 13b S8 | `AuditArea.tsx:156-158` |
 | [LV-170](#lv-170) | Sign-in address check allows `http://` while its message says https | low | OPEN | 13b frontend-admin | 13b S10 | `signInRules.ts:18` |
 | [LV-171](#lv-171) | Manual case reloads the big page image after every mark and does not register drawn boxes as unsaved work | low | OPEN | 13b frontend-admin | 13b S13 | `ManualCase.tsx:184` |
@@ -302,6 +302,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-293](#lv-293) | A handwritten contract or owner number (11 or 12 digits) that the final check's vision called a payment card went to a person and was covered as proposed, though no reading held a card number's shape (over-redaction) | high | FIXED (0220, 0221) | 01 detection | B's benchmark 4 Dec 22:02 (v6-05 `732253320587-02`), tasks 0220 and 0221 | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/SecondCheck.java` |
 | [LV-294](#lv-294) | A vision item whose box could not be built (outside the page or no size) stopped the whole document (LV-REV-006) instead of sending its page to a person | medium | FIXED (0222) | 01 detection | B's v6 re-run 5 Dec (v6-16, QUEUE-B 00:15), task 0222 | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java` |
 | [LV-295](#lv-295) | A reader that reads a passport's MRZ line as one word (docTR) gave an unsure MRZ date of birth the box of the whole line, so accepting it covered the passport number (over-redaction) | high | FIXED (0224) | 01 detection | B's `--quick --reading python` 5 Dec 08:06 (v6d-24 `464715447455-03`, v6-14 `584130093536-05`), task 0224 | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/FindingLocationMapper.java` |
+| [LV-339](#lv-339) | A split (barcode) file share's folder has no overlap or link check: one entity's split folder may be set inside another entity's folder or LexaVault's own | medium | OPEN | 06 export | R27-C2 (C, 18 Dec) | `MainDestinationFolders.java:30` |
 
 ## Entries
 
@@ -360,7 +361,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: high. Status: OPEN. Area: 06 export.
 - Sources: 06 S2, IR-7, CODE-009.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/adapter/JpaIntegrationConnectionRepositoryAdapter.java:81-120`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/delivery/ProfileDestinationDeliveryAdapter.java:123-145`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/routing/service/DerivedDeliveryService.java:109-122`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/integration/IntegrationConnectionService.java:230-240`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/adapter/JpaIntegrationConnectionRepositoryAdapter.java:81-120`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/delivery/ProfileDestinationDeliveryAdapter.java:123-145`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/routing/service/DerivedDeliveryService.java:109-122`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/integration/IntegrationConnectionService.java:231-242`.
 - The connection entity has no `@Version` and `save` writes every column. Deliveries, connection tests and polling save the object they read at the start. A security change (disable, tighter allowed hosts) can be reversed without anyone noticing. Fix: narrow UPDATE of the health columns for delivery outcomes; `@Version` for admin edits.
 
 ### LV-007
@@ -818,7 +819,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: medium. Status: OPEN. Area: 13a frontend-cases.
 - Sources: 13a S5, 13b S15.
-- Evidence: `frontend/securedoc-ui/src/api/client.ts:701-727`.
+- Evidence: `frontend/securedoc-ui/src/api/client.ts:712-738`.
 - The comment says it fetches all pages "so the counts are true". The command palette loads the same list on open. Fix: server-side counts.
 
 ### LV-055
@@ -827,7 +828,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: medium. Status: OPEN. Area: 04 cases / 12 database.
 - Sources: 04 S9, 12 (N+1 reads).
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/adapter/JpaPackageRepositoryAdapter.java:135-141`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/service/ListPackagesQueryService.java:46-61`, `frontend/securedoc-ui/src/api/client.ts:717-723`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/adapter/JpaPackageRepositoryAdapter.java:135-141`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/service/ListPackagesQueryService.java:46-61`, `frontend/securedoc-ui/src/api/client.ts:728-734`.
 - Large entities will be slow. No performance test of the list.
 
 ### LV-056
@@ -1388,7 +1389,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: low. Status: OPEN. Area: 05 review.
 - Sources: 05 #14.
-- Evidence: `frontend/securedoc-ui/src/api/client.ts:911`, `frontend/securedoc-ui/src/api/client.ts:927`.
+- Evidence: `frontend/securedoc-ui/src/api/client.ts:922`, `frontend/securedoc-ui/src/api/client.ts:938`.
 - Unsure whether the product promises them in the audit.
 
 ### LV-116
@@ -1397,7 +1398,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: low. Status: OPEN. Area: 06 export.
 - Sources: 06 S7.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/delivery/DestinationProfiles.java:145-149`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/delivery/DestinationProfiles.java:196-199`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/integration/IntegrationConnectionService.java:116`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/integration/IntegrationConnectionService.java:197`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/delivery/DestinationProfiles.java:145-149`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/delivery/DestinationProfiles.java:196-199`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/integration/IntegrationConnectionService.java:116`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/integration/IntegrationConnectionService.java:198`.
 
 ### LV-117
 
@@ -1405,7 +1406,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: low. Status: OPEN. Area: 06 export.
 - Sources: 06 S8.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/integration/IntegrationConnectionService.java:205-223`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/integration/IntegrationConnectionService.java:206-224`.
 - Delivery re-checks.
 
 ### LV-118
@@ -1414,7 +1415,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: low. Status: OPEN. Area: 06 export.
 - Sources: 06 S9.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/delivery/LocalFolderDeliveryAdapter.java:294-296`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/delivery/LocalFolderDeliveryAdapter.java:325-327`.
 
 ### LV-119
 
@@ -1844,7 +1845,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: low. Status: OPEN. Area: 13b frontend-admin.
 - Sources: 13b S6.
-- Evidence: `frontend/securedoc-ui/src/api/client.ts:455`, `frontend/securedoc-ui/src/api/client.ts:850-857`.
+- Evidence: `frontend/securedoc-ui/src/api/client.ts:461`, `frontend/securedoc-ui/src/api/client.ts:861-868`.
 
 ### LV-169
 
@@ -2182,7 +2183,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: low. Status: TO BUILD (owner Q14 19:26: Business Admin owns routing rules, choosing only active IT-made connections). Area: 06 export.
 - Sources: IR-29, 06 cleanup (routing rules ownership).
-- Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/routing/RoutingRuleController.java:25-27`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/security/ProductAuthorizationPolicy.java:45-54`, `frontend/securedoc-ui/src/studio/admin/IntegrationsArea.tsx:486`.
+- Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/routing/RoutingRuleController.java:25-27`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/security/ProductAuthorizationPolicy.java:45-54`, `frontend/securedoc-ui/src/studio/admin/IntegrationsArea.tsx:495`.
 - Give rules a Business Admin permission, list only active connections in the picker, and flag rules that use a switched-off destination.
 
 ### LV-207
@@ -2210,7 +2211,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: low. Status: TO BUILD (owner Q4 20:52: Northwind and demo-okta only in local testing, removed from the repo). Area: 09 / 15 / 13b.
 - Sources: 15 #10, 09 cleanup (demo-okta), 14 #4 (part: demo sign-in in the package), DOC-003, IR-19.
-- Evidence: `install/demo/signin-demo.json:5`, `frontend/securedoc-ui/src/studio/admin/platformRules.ts:222`.
+- Evidence: `install/demo/signin-demo.json:5`, `frontend/securedoc-ui/src/studio/admin/platformRules.ts:228`.
 - The earlier contradiction between the two Q4 answers (IR-19, DOC-003) is settled by the 20:52 answer. Also `integration-reference` demo assets.
 
 ### LV-210
@@ -2228,7 +2229,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: low. Status: TO BUILD (owner Q4 19:29-19:34: visible name from one setting; outside tools named only where a customer chooses them). Area: 13b / 11 / 10 / 14.
 - Sources: 13b S11, 11 #19, 10 #14 (part), 13b cleanup (index.html title, index.css comment).
-- Evidence: `frontend/securedoc-ui/index.html:6`, `frontend/securedoc-ui/src/studio/admin/platformRules.ts:102-110`, `frontend/securedoc-ui/src/studio/admin/NotificationsArea.tsx:85`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/notifications/EntityMailServers.java:46-49`.
+- Evidence: `frontend/securedoc-ui/index.html:6`, `frontend/securedoc-ui/src/studio/admin/platformRules.ts:108-116`, `frontend/securedoc-ui/src/studio/admin/NotificationsArea.tsx:85`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/notifications/EntityMailServers.java:46-49`.
 - Microsoft 365 is a customer choice in settings and may stay named there. Internal package and module names (and the `017-sdv-delivery.xml` file name) stay until the brand is final. The product-name guard checks only the owner's other names.
 
 ### LV-212
@@ -3420,6 +3421,14 @@ Every suspect id from the maps and every review id is either in an entry above o
 - Cause and fix: detection reads with the platform's (python) reading, which drops the margin line; the check reads the burned page with the standard reading and finds the copy. Before the burn, the covered pages are now read again with the standard reading. A run of its words equal to a value covered on the page (in reading order across lines, as the check finds a value) gets a cover, one per line it crosses. The check runs after, unchanged.
 - In the candidate profile the b1 fixes (sideways text, near copy) already take group A from 10 stops to 1 (ts1w-13 in 051656).
 - Proof: report 0395 group A (`Task0395SamePageCopiesTest`; replays of the 10 disclosures off/on).
+### LV-339
+
+**A split (barcode) file share's folder has no overlap or link check (found while building R27-C2)**
+
+- Severity: medium (Tenant IT of one entity could point a split folder at another entity's folder or at LexaVault's own folders; only an IT admin can set it). Status: OPEN. Area: 06 export.
+- Sources: R27-C2 (C, 18 Dec): the design chat's rule (08:29) "one entity's documents must never be able to land where another entity's are" is built for the main destination's folder only (`MainDestinationFolders.java:30`, checked on save, on switching on and at each use: `IntegrationConnectionService.java:505-518`, `MainDestinationDeliveryAdapter.java:97-104`).
+- Fix proposed: give split FILE_SHARE folders the same rule (a main-destination folder already refuses to overlap them, since they are among the "other folders"). Out of scope of R27-C2.
+
 ### LV-332
 
 **SSN-shaped business references held for a person and, as proposed, covered as SSNs (ts1w-25 "Confirmation No." and "Customer service reference"; ts1w-02, ts1w-33 "Statement reference")**

@@ -19,7 +19,7 @@ type AreaKey = 'policy' | 'entities' | 'notifications' | 'fields' | 'integration
 const AREAS: { key: AreaKey; label: string; short: string; hint: string; allowed: (caps: string[]) => boolean }[] = [
   { key: 'policy', label: 'Redaction & retention', short: 'Redaction', hint: 'What gets redacted, how long copies are kept, and the targets Reports measures against.', allowed: (c) => c.includes(CAP.policy) },
   { key: 'fields', label: 'Case fields', short: 'Fields', hint: 'The fields captured for each new case, and the columns shown on Cases.', allowed: (c) => c.includes(CAP.identifiers) || c.includes(CAP.policy) },
-  { key: 'integrations', label: 'Integrations', short: 'Integrations', hint: 'Where documents come from and where they are sent: the document store, and pages by barcode.', allowed: (c) => c.includes(CAP.integrations) },
+  { key: 'integrations', label: 'Integrations', short: 'Integrations', hint: 'Where documents come from and where they are sent: the main destination, and pages by barcode.', allowed: (c) => c.includes(CAP.integrations) },
   { key: 'identity', label: 'Sign-in', short: 'Sign-in', hint: 'How people sign in, and a change of it, prepared and tested before anyone notices.', allowed: (c) => c.includes(CAP.auth) },
   { key: 'entities', label: 'Entities', short: 'Entities', hint: 'Activate, name, suspend and resume your entities, and set their time zones.', allowed: (c) => c.includes(CAP.policy) },
   { key: 'notifications', label: 'Notifications', short: 'Notify', hint: 'What people are told by e-mail, and the mail account it is sent from.', allowed: (c) => c.includes(CAP.integrations) || c.includes(CAP.policy) },

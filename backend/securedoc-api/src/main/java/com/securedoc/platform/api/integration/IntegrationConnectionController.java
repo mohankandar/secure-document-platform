@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.time.LocalTime;
 
 @RestController
@@ -40,6 +41,40 @@ public class IntegrationConnectionController {
     public ResponseEntity<List<IntegrationConnectionResponse>> list(HttpServletRequest request) {
         var principal = contextResolver.resolvePrincipal(request);
         return ResponseEntity.ok(service.list(principal.tenantId()).stream().map(this::toResponse).toList());
+    }
+
+    /** R27-C2: whether this install has an export folder ({@code securedoc.delivery.type=local}). */
+    @org.springframework.beans.factory.annotation.Value("${securedoc.delivery.type:}")
+    private String deliveryType = "";
+
+    /**
+     * R27-C2: where the entity's finished cases go now: its own folder or document store, the install's folder, or
+     * nowhere (switched off, or not set up). The kind and the connection's id only, never a path.
+     */
+    @GetMapping("/main-destination")
+    @RequireCapability(UserCapability.TENANT_INTEGRATION_MANAGE)
+    public ResponseEntity<Map<String, Object>> mainDestination(HttpServletRequest request) {
+        var principal = contextResolver.resolvePrincipal(request);
+        var choice = com.securedoc.platform.application.export.MainDestination.choose(service.list(principal.tenantId()),
+                "local".equalsIgnoreCase(deliveryType.trim()));
+        Map<String, Object> body = new java.util.LinkedHashMap<>();
+        switch (choice) {
+            case com.securedoc.platform.application.export.MainDestination.EntityFolder f -> {
+                body.put("kind", "ENTITY_FOLDER");
+                body.put("connectionId", f.connection().id().value());
+            }
+            case com.securedoc.platform.application.export.MainDestination.EntityStore s -> {
+                body.put("kind", "ENTITY_STORE");
+                body.put("connectionId", s.connection().id().value());
+            }
+            case com.securedoc.platform.application.export.MainDestination.SwitchedOff off -> {
+                body.put("kind", "SWITCHED_OFF");
+                body.put("connectionId", off.connection().id().value());
+            }
+            case com.securedoc.platform.application.export.MainDestination.InstallFolder i -> body.put("kind", "INSTALL_FOLDER");
+            case com.securedoc.platform.application.export.MainDestination.NotSetUp n -> body.put("kind", "NOT_SET_UP");
+        }
+        return ResponseEntity.ok(body);
     }
 
     /** Task 0087: the destinations' published profiles in the installation's profile folder (names and codes only). */
@@ -88,6 +123,22 @@ public class IntegrationConnectionController {
     public ResponseEntity<IntegrationConnectionResponse> disable(@PathVariable String connectionId, HttpServletRequest request) {
         return setEnabled(connectionId, false, request);
     }
+
+    /**
+     * R27-C2 (design chat 18 Dec 08:45): IT stops using a main destination that is switched off, for good, with a
+     * reason (audited). It stays in the list, marked retired; the entity then uses the install's folder or a new one.
+     */
+    @PostMapping("/{connectionId}/retire")
+    @RequireCapability(UserCapability.TENANT_INTEGRATION_MANAGE)
+    public ResponseEntity<IntegrationConnectionResponse> retire(@PathVariable String connectionId,
+                                                                @RequestBody RetireRequest body, HttpServletRequest request) {
+        var principal = contextResolver.resolvePrincipal(request);
+        return ResponseEntity.ok(toResponse(service.retire(principal.tenantId(), parseId(connectionId),
+                body == null ? null : body.reason(), principal.actorId(), contextResolver.resolveCorrelationId(request))));
+    }
+
+    /** R27-C2: why IT stops using the main destination. */
+    public record RetireRequest(String reason) { }
 
     /**
      * Tests settings before they are saved. Same body as Save; {@code connectionId} (optional) names the saved
@@ -173,6 +224,6 @@ public class IntegrationConnectionController {
                 connection.healthStatus().name(), connection.lastSuccessAt(), connection.lastFailureAt(),
                 connection.lastFailureCategory(), connection.createdAt(), connection.updatedAt(), connection.destination(),
                 new java.util.TreeSet<>(connection.allowedHosts()), connection.clientCertificateAlso(),
-                connection.derivedChecks());
+                connection.derivedChecks(), connection.retiredAt());
     }
 }

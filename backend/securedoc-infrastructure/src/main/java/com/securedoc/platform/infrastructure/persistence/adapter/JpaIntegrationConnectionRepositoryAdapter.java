@@ -119,6 +119,7 @@ public class JpaIntegrationConnectionRepositoryAdapter implements IntegrationCon
                 : connection.derivedChecks() != null ? JSON.writeValueAsString(new StoredDerivedChecks(connection.derivedChecks())) : null);
         entity.setCreatedAt(connection.createdAt());
         entity.setUpdatedAt(connection.updatedAt());
+        entity.setRetiredAt(connection.retiredAt());
         repository.save(entity);
     }
 
@@ -142,7 +143,8 @@ public class JpaIntegrationConnectionRepositoryAdapter implements IntegrationCon
                         : java.util.Set.of(entity.getAllowedHosts().split(",")),
                 entity.isClientCertificateAlso(),
                 entity.getDestinationSettings() == null || !derived(entity) ? null
-                        : JSON.readValue(entity.getDestinationSettings(), StoredDerivedChecks.class).derivedChecks());
+                        : JSON.readValue(entity.getDestinationSettings(), StoredDerivedChecks.class).derivedChecks(),
+                entity.getRetiredAt());
     }
 
     private static boolean derived(IntegrationConnectionEntity entity) {
@@ -158,5 +160,13 @@ public class JpaIntegrationConnectionRepositoryAdapter implements IntegrationCon
         return repository.findByPurposeAndDirectionAndProviderTypeAndEnabledTrueOrderByNameAsc(
                 IntegrationPurpose.INGESTION_SOURCE.name(), IntegrationDirection.INBOUND.name(),
                 IntegrationProviderType.WATCHED_FOLDER.name()).stream().map(this::toDomain).toList();
+    }
+
+    /** R27-C2: every connection with a folder (file shares and watched folders), enabled or not, of every entity. */
+    @Override
+    public List<IntegrationConnection> findFolderConnections() {
+        return repository.findByProviderTypeInOrderByNameAsc(List.of(IntegrationProviderType.FILE_SHARE.name(),
+                        IntegrationProviderType.WATCHED_FOLDER.name())).stream().map(this::toDomain)
+                .filter(c -> c.fileShareRoot() != null && !c.fileShareRoot().isBlank()).toList();
     }
 }

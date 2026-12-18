@@ -178,7 +178,7 @@ test.describe('Admin (IT Administrator)', () => {
     await expect(page.getByRole('region', { name: 'Receiving documents' })).toBeVisible();
     await scan(page, 'Admin: Integrations, Receiving');
     const groups = page.getByRole('group', { name: 'Connection groups' });
-    for (const [view, region] of [['Sending to the document store', 'Sending to the document store'], ['Sending by barcode', 'Sending by barcode'], ['All', 'All connections']] as const) {
+    for (const [view, region] of [['Sending to the main destination', 'Sending to the main destination'], ['Sending by barcode', 'Sending by barcode'], ['All', 'All connections']] as const) {
       await groups.getByRole('button', { name: new RegExp(`^${view} \\d`) }).click();
       await expect(page.getByRole('region', { name: region })).toBeVisible();
       await scan(page, `Admin: Integrations, ${view}`);
@@ -194,8 +194,8 @@ test.describe('Admin (IT Administrator)', () => {
 
   test('Integrations: a destination with its profile', async ({ page }) => {
     await signInAs(page, 'it', '/admin/integrations');
-    await page.getByRole('group', { name: 'Connection groups' }).getByRole('button', { name: /^Sending to the document store/ }).click();
-    await page.getByRole('region', { name: 'Sending to the document store' }).getByRole('button', { name: 'Edit' }).click();
+    await page.getByRole('group', { name: 'Connection groups' }).getByRole('button', { name: /^Sending to the main destination/ }).click();
+    await page.getByRole('region', { name: 'Sending to the main destination' }).getByRole('button', { name: 'Edit' }).click();
     const sheet = page.getByRole('dialog');
     await sheet.getByLabel('Destination’s profile').selectOption('archive.json');
     await expect(sheet.getByLabel('A case above Standard')).toBeVisible();
