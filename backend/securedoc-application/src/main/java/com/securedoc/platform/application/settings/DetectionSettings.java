@@ -55,6 +55,11 @@ public final class DetectionSettings {
     public static final String CARD_CONTEXT_WORDS_DEFAULT = "false";
     public static final String CARD_CONTEXT_WORDS_VALUE = "${" + CARD_CONTEXT_WORDS + ":" + CARD_CONTEXT_WORDS_DEFAULT + "}";
 
+    /** An account number printed in digit groups with single spaces is a candidate under its own label. */
+    public static final String SPACED_ACCOUNT = "securedoc.detection.spaced-account.enabled";
+    public static final String SPACED_ACCOUNT_DEFAULT = "false";
+    public static final String SPACED_ACCOUNT_VALUE = "${" + SPACED_ACCOUNT + ":" + SPACED_ACCOUNT_DEFAULT + "}";
+
     /** W10 (ts1w-33): the own-label rule's shape test takes a Washington licence's form (the AI's proposals of it). */
     public static final String WASHINGTON_LICENCE = "securedoc.detection.washington-licence.enabled";
     public static final String WASHINGTON_LICENCE_DEFAULT = "false";

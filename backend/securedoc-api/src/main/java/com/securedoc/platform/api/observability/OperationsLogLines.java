@@ -124,6 +124,8 @@ public class OperationsLogLines {
                 + " sidewaysText=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.SIDEWAYS_TEXT, com.securedoc.platform.application.settings.DetectionSettings.SIDEWAYS_TEXT_DEFAULT))
                 // W10 cause 2: a strong card with no label, a card word within two lines, is covered (default off).
                 + " cardContextWords=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.CARD_CONTEXT_WORDS, com.securedoc.platform.application.settings.DetectionSettings.CARD_CONTEXT_WORDS_DEFAULT))
+                // An account number printed in spaced digit groups is a candidate under its own label (default off).
+                + " spacedAccount=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.SPACED_ACCOUNT, com.securedoc.platform.application.settings.DetectionSettings.SPACED_ACCOUNT_DEFAULT))
                 // W10 (ts1w-33): the own-label shape test takes a Washington licence's form (default off).
                 + " washingtonLicence=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.WASHINGTON_LICENCE, com.securedoc.platform.application.settings.DetectionSettings.WASHINGTON_LICENCE_DEFAULT))
                 // W10 (ts1w-05): a birth date's 2-digit year read into the future is of the century before (default off).
