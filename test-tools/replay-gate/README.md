@@ -6,6 +6,11 @@ Shows every change in what Find decided between two builds, on a fixed set of te
   checkout's build in one Maven run (`PageReplayTool` with a list file, `REPLAY_LIST`), each page with its recorded
   AI and vision answers and the built-in reader (no model, no reading service, no GPU), then records it. `--traps`:
   only the leak-trap pages. A heavy CPU job: book the slot. The page traces go to `.run/replay-gate/`.
+- **Side by side:** `run ... --workers <n>` (1 to 16; default 1, one Maven run as above) compiles the build once
+  and writes its test classpath (`target/replay-classpath.txt`), then deals the files out in turn over n JVMs
+  (`PageReplayWorker`, the replay outside the test runner) writing into one case folder. The record is the same as
+  one run's: a parallel gate on the same code must give 0 changes against a one-at-a-time gate, and if two runs of
+  the same code ever differ, side by side is off until the cause is found. A share that fails fails the run.
 - **record**: `node test-tools/replay-gate/replay-gate.mjs record <case folder> <record.json>` reads the page
   traces the page replay (`test-tools/page-replay/Replay-Page.ps1`) wrote for one case and writes a record: per
   page, every value Find saw with its kind, outcome (cover, person, visible), reason, reader (rule, AI, both,
@@ -26,4 +31,4 @@ Shows every change in what Find decided between two builds, on a fixed set of te
   its set's test-PDF folder, its trace folder holding the recorded AI and vision answers) plus the leak-trap
   pages no run traced, each pinned to one earlier live replay's bundle. `cases.mjs` builds the list and refuses
   anything it can't find exactly. 691 files, 781 pages.
-- **Tests:** `node --test test-tools/replay-gate/covers.test.mjs test-tools/replay-gate/cases.test.mjs` (made-up traces and folders).
+- **Tests:** `node --test test-tools/replay-gate/covers.test.mjs test-tools/replay-gate/cases.test.mjs test-tools/replay-gate/replay-gate.test.mjs` (made-up traces, folders and lists).
