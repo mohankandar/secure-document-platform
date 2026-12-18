@@ -9,7 +9,7 @@ Shows every change in what Find decided between two builds, on a fixed set of te
 - **Side by side:** `run ... --workers <n>` (1 to 16; default 1, one Maven run as above) compiles the build once
   and writes its test classpath (`target/replay-classpath.txt`), then deals the files out in turn over n JVMs
   (`PageReplayWorker`, the replay outside the test runner) writing into one case folder. The record is the same as
-  one run's: a parallel gate on the same code must give 0 changes against a one-at-a-time gate, and if two runs of
+  one run's (each JVM capped at a 4 GB heap): a parallel gate on the same code must give 0 changes against a one-at-a-time gate, and if two runs of
   the same code ever differ, side by side is off until the cause is found. A share that fails fails the run.
 - **Saved page readings:** `run ... --saved-readings <folder>` (built-in reader only) keeps each OCR reading of a page
   image and gives it back when the same image is read again with the same reader. The key holds the exact image bytes,
@@ -18,6 +18,9 @@ Shows every change in what Find decided between two builds, on a fixed set of te
   version and its model files. Any change to one of them reads fresh; anything that can't be found stops the run. A
   redacted page whose covers changed is a new image, so the final check reads it fresh. **Fresh reading for the gates
   that matter:** before anything goes into `next`, before a milestone and once a night, run without it.
+  The fingerprint also takes the whole OCR model folder (configs and word lists included), the content of every
+  SNAPSHOT jar, and `TESSDATA_PREFIX` / `OMP_THREAD_LIMIT`. **Clearing:** readings of an old reader are never used
+  again but stay on disk; delete the folder after a reader change and once a week.
 - **record**: `node test-tools/replay-gate/replay-gate.mjs record <case folder> <record.json>` reads the page
   traces the page replay (`test-tools/page-replay/Replay-Page.ps1`) wrote for one case and writes a record: per
   page, every value Find saw with its kind, outcome (cover, person, visible), reason, reader (rule, AI, both,

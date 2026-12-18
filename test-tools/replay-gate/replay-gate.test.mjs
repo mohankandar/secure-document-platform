@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { closureOf, listDone, savedCounts, shares, workerCount } from './replay-gate.mjs';
+import { delimiter } from 'node:path';
+import { classpathUsesThisBuild, closureOf, listDone, savedCounts, shares, workerCount } from './replay-gate.mjs';
 
 test('the files are dealt out in turn, so every share gets long and short files and none is lost', () => {
   const list = ['a\t1\tx', 'b\t1\tx', 'c\t1,2\tx', 'd\t1\tx', 'e\t1\tx'].join('\n') + '\n';
@@ -44,4 +45,11 @@ test('the reader\'s classes are the start class, its nested classes and everythi
 test('saved and reused readings add up over the shares; no line at all is no count', () => {
   assert.deepEqual(savedCounts(['REPLAY_SAVED_READINGS saved=3 reused=1', 'x\nREPLAY_SAVED_READINGS saved=0 reused=4\n']), { saved: 3, reused: 5 });
   assert.equal(savedCounts(['REPLAY_LIST_DONE files=1 stopped=0 failed=0']), null);
+});
+
+test('a classpath with the application module from an installed jar instead of this build\'s classes is refused', () => {
+  const ours = ['C:\\b\\securedoc-domain\\target\\classes', 'C:\\b\\securedoc-application\\target\\classes', 'C:\\m2\\x.jar'].join(delimiter);
+  const jar = ['C:\\b\\securedoc-domain\\target\\classes', 'C:\\m2\\securedoc-application-0.1.0-SNAPSHOT.jar'].join(delimiter);
+  assert.equal(classpathUsesThisBuild(ours), true);
+  assert.equal(classpathUsesThisBuild(jar), false);
 });

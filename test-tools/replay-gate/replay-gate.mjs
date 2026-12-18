@@ -119,6 +119,11 @@ export function closureOf(jdepsText, prefix) {
   return [...seen].sort();
 }
 
+/** Every file under a folder, sorted, with full paths. */
+function filesUnder(dir) {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? filesUnder(join(dir, e.name)) : [join(dir, e.name)])).sort();
+}
+
 function sha256(data) {
   return createHash('sha256').update(data).digest('hex');
 }
@@ -144,14 +149,29 @@ export function readerFingerprint(classDirs, classpathEntries) {
     if (!dir) throw new Error(`class file not found for ${c}: the saved readings' key can't be made`);
     parts.push(`${c} ${sha256(readFileSync(join(dir, rel)))}`);
   }
-  for (const jar of classpathEntries.filter((e) => e.endsWith('.jar')).map((e) => e.split(/[\\/]/).pop()).sort()) parts.push(`jar ${jar}`);
+  // Jars by name; a SNAPSHOT jar by its content too, as it can be rebuilt under the same name.
+  for (const jar of classpathEntries.filter((e) => e.endsWith('.jar')).sort((a, b) => a.split(/[\\/]/).pop().localeCompare(b.split(/[\\/]/).pop()))) {
+    const name = jar.split(/[\\/]/).pop();
+    parts.push(name.includes('-SNAPSHOT') ? `jar ${name} ${sha256(readFileSync(jar))}` : `jar ${name}`);
+  }
   const version = spawnSync('tesseract', ['--version'], { encoding: 'utf8' });
   const langs = spawnSync('tesseract', ['--list-langs'], { encoding: 'utf8' });
   const dataDir = /"([^"]+)"/.exec(`${langs.stdout}${langs.stderr}`)?.[1];
   if (version.status !== 0 || !dataDir || !existsSync(dataDir)) throw new Error('the OCR program or its model folder was not found: the saved readings\' key can\'t be made');
   parts.push(`ocr ${`${version.stdout}${version.stderr}`.trim()}`);
-  for (const f of readdirSync(dataDir).filter((f) => f.endsWith('.traineddata')).sort()) parts.push(`model ${f} ${sha256(readFileSync(join(dataDir, f)))}`);
+  // The whole model folder (models, configs, word and pattern lists), so an edited config never reuses a reading.
+  for (const f of filesUnder(dataDir)) parts.push(`model ${f.slice(dataDir.length)} ${sha256(readFileSync(f))}`);
+  // The environment the OCR program reads that can choose its models or change its output.
+  for (const name of ['TESSDATA_PREFIX', 'OMP_THREAD_LIMIT']) parts.push(`env ${name}=${process.env[name] ?? ''}`);
   return { key: sha256(parts.join('\n')), classes: classes.length };
+}
+
+/** Each side-by-side JVM's heap cap (one replay JVM held under 4 GB in the one-at-a-time gate). */
+const WORKER_HEAP = '4g';
+
+/** True when the test classpath takes the application module from this build's classes folder, not from a jar. */
+export function classpathUsesThisBuild(classpathText) {
+  return classpathText.split(delimiter).some((e) => /securedoc-application[\\/]target[\\/]classes$/.test(e.trim()));
 }
 
 /** The --workers value: a whole number from 1 to 16; anything else is refused, never guessed. */
@@ -237,8 +257,10 @@ export async function replayListSideBySide(listText, name, envIn, n) {
   if (build.status !== 0) throw new Error(`the build failed (exit ${build.status}); log: ${out}/${caseName}-build.log`);
   // The classpath goes in an argument file: too long for a Windows command line. Forward slashes, as backslashes
   // escape inside an argument file's quotes.
-  const classpath = [join(api, 'target', 'test-classes'), join(api, 'target', 'classes'),
-    readFileSync(join(api, 'target', 'replay-classpath.txt'), 'utf8').trim()].join(delimiter).replace(/\\/g, '/');
+  const built = readFileSync(join(api, 'target', 'replay-classpath.txt'), 'utf8').trim();
+  // The other modules must come from this build's own classes, never from a jar installed earlier.
+  if (!classpathUsesThisBuild(built)) throw new Error(`the classpath does not name this build's securedoc-application/target/classes: ${out}/${caseName}-build.log`);
+  const classpath = [join(api, 'target', 'test-classes'), join(api, 'target', 'classes'), built].join(delimiter).replace(/\\/g, '/');
   if (env.REPLAY_SAVED_READINGS) {
     const backend = join(REPO, 'backend');
     const classDirs = [join(api, 'target', 'test-classes'), join(api, 'target', 'classes'),
@@ -250,7 +272,8 @@ export async function replayListSideBySide(listText, name, envIn, n) {
     console.log(`saved readings: ${env.REPLAY_SAVED_READINGS} (reader key ${print.key.slice(0, 12)}, ${print.classes} classes)`);
   }
   const argFile = join(out, `${caseName}-java.args`);
-  writeFileSync(argFile, `-cp "${classpath}"\ncom.securedoc.platform.api.debug.PageReplayWorker\n`);
+  // A heap cap per JVM, so n of them side by side can't take the laptop's memory between them.
+  writeFileSync(argFile, `-Xmx${WORKER_HEAP}\n-cp "${classpath}"\ncom.securedoc.platform.api.debug.PageReplayWorker\n`);
   const runs = shares(listText, n).map((share, i) => {
     const list = join(out, `${caseName}-w${i + 1}.tsv`);
     writeFileSync(list, share);
