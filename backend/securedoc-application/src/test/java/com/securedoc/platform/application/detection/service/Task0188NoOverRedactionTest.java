@@ -93,6 +93,21 @@ class Task0188NoOverRedactionTest {
         assertEquals(Decision.PERSON, proposal(EntityType.SSN, "Reference No. 412-55-7531", "412-55-7531").decision());
     }
 
+    /**
+     * R25-A3 never-again (C's look 23:02): routing number and EIN are no kinds any more, but their label words stay in the
+     * language pack as other kinds' labels. A routing or employer number is never covered as an SSN or an account.
+     */
+    @Test
+    void aRoutingNumberAndAnEinAreNeverCoveredAsAnSsnOrAnAccount() {
+        for (EntityType kind : List.of(EntityType.SSN, EntityType.BANK_ACCOUNT_NUMBER)) {
+            for (String[] row : new String[][]{{"Routing Number 021000021", "021000021"},
+                    {"EIN: 12-3456789", "12-3456789"}}) {
+                // DROP, not only "not covered": without the label words an SSN-shaped value here would go to a person.
+                assertEquals(Decision.DROP, proposal(kind, row[0], row[1]).decision(), kind + " under " + row[0]);
+            }
+        }
+    }
+
     // -------------------------------------------------------------------------- item 1: every finding, any reader
 
     @Test
