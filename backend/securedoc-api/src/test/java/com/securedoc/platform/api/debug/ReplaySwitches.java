@@ -39,6 +39,7 @@ final class ReplaySwitches {
         FIND.put("LICENCE_LETTER_DASH", (t, on) -> t.rules().licenceLetterDash(on));
         FIND.put("STRAY_MARK", (t, on) -> t.rules().strayMark(on));
         FIND.put("LICENCE_ANY_FORMAT", (t, on) -> t.rules().licenceAnyFormat(on));
+        FIND.put("CARD_COLUMN_GAP", (t, on) -> t.rules().cardColumnGap(on));
         // Date role is read by both, as in the app.
         FIND.put("DATE_ROLE", (t, on) -> {
             t.rules().dateRole(on);
