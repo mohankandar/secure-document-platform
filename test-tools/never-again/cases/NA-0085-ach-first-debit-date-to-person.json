@@ -1,8 +1,8 @@
 {
   "id": "NA-0085",
-  "title": "An ACH authorization's first debit date stays readable; it is no date of birth",
-  "from": "R25-B2 by-eye marks (queue/review/r25b2/MARKS-design-chat.md), round 25 74bcda92; R26-B1, B, 18 Dec; design chat 08:45",
-  "expect": "VISIBLE",
+  "title": "An ACH authorization's first debit date (no birth label) is held for a person, never covered on its own",
+  "from": "R25-B2 by-eye marks (queue/review/r25b2/MARKS-design-chat.md), round 25 74bcda92; R26-B1, B, 18 Dec; design chat 08:45; PERSON, design chat 09:19",
+  "expect": "PERSON",
   "reading": "python",
   "kinds": "SSN,DATE_OF_BIRTH,CREDIT_CARD_NUMBER,CREDIT_SCORE,CVV,PIN,BANK_ACCOUNT_NUMBER,DRIVERS_LICENSE_NUMBER,PASSPORT_NUMBER,NATIONAL_ID_NUMBER",
   "kind": "DATE_OF_BIRTH",
@@ -19,7 +19,8 @@
     "what": "ach authorization, scanned (clean); the key's first debit date (must stay item 3)",
     "era": "scanned (clean)",
     "placed_by": "key",
-    "answers": "20261218-132644"
+    "answers": "20261218-132644",
+    "must_stay": true
   },
   "open": "R26-A11"
 }
