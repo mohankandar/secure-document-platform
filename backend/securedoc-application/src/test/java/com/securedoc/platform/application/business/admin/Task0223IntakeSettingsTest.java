@@ -75,7 +75,7 @@ class Task0223IntakeSettingsTest {
         assertEquals(stored.keepLastFour(), after.keepLastFour());
         assertEquals(stored.vision(), after.vision());
         assertEquals(stored.secondCheck(), after.secondCheck());
-        assertEquals(stored.documentContext(), after.documentContext());
+        assertEquals(stored.caseInstructions(), after.caseInstructions());
         assertEquals(stored.finalCheckReread(), after.finalCheckReread());
     }
 

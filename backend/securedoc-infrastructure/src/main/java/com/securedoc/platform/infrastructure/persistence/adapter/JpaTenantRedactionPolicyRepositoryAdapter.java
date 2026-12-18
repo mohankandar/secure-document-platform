@@ -47,7 +47,7 @@ public class JpaTenantRedactionPolicyRepositoryAdapter implements TenantRedactio
         entity.setVisionEnabled(policy.vision().enabled());
         entity.setVisionOcrThreshold(policy.vision().ocrThreshold());
         entity.setSecondCheckEnabled(policy.secondCheck());
-        entity.setDocumentContextEnabled(policy.documentContext());
+        entity.setCaseInstructionsEnabled(policy.caseInstructions());
         entity.setFinalCheckRereadEnabled(policy.finalCheckReread());
         entity.setAcceptDuplicateDocuments(policy.acceptDuplicateDocuments());
         entity.setAcceptRepeatedDropNames(policy.acceptRepeatedDropNames());
@@ -70,7 +70,7 @@ public class JpaTenantRedactionPolicyRepositoryAdapter implements TenantRedactio
                 stored.packs(), stored.keepLastFour(), entity.isLockedItemsOn(),
                 new com.securedoc.platform.domain.business.VisionSettings(
                         entity.isVisionEnabled(), entity.getVisionOcrThreshold()),
-                entity.isSecondCheckEnabled(), entity.isDocumentContextEnabled(), entity.isFinalCheckRereadEnabled(),
+                entity.isSecondCheckEnabled(), entity.isCaseInstructionsEnabled(), entity.isFinalCheckRereadEnabled(),
                 entity.isAcceptDuplicateDocuments(), entity.isAcceptRepeatedDropNames());
     }
 }

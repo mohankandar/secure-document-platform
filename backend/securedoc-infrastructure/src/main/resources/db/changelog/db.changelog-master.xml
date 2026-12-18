@@ -137,6 +137,8 @@
     <include file="db/changelog/084-second-check.xml"/>
     <include file="db/changelog/072-intake-refusals.xml"/>
     <include file="db/changelog/085-document-context.xml"/>
+    <!-- Right after 085, whose column it copies, not at the end: the roll-back tests count change sets from the end. -->
+    <include file="db/changelog/129-case-instructions-setting.xml"/>
     <include file="db/changelog/067-destination-profiles.xml"/>
     <include file="db/changelog/091-final-check-reread.xml"/>
     <!-- Task 0118: last, after every table and column exists. -->

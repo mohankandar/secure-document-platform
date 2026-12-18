@@ -325,15 +325,15 @@ public final class BusinessAdminConfigurationService {
                                                             Boolean visionEnabled,
                                                             Double visionOcrThreshold,
                                                             Boolean secondCheckEnabled,
-                                                            Boolean documentContextEnabled) {
+                                                            Boolean caseInstructionsEnabled) {
         return updateSensitiveDataPolicy(tenantId, actorId, correlationId, enabledTypes, autoRedactThreshold,
                 reviewMode, maskSsnLastFour, searchableRedactedPages, pageBatchSize, pageBatchOverlap, packs,
-                keepLastFour, visionEnabled, visionOcrThreshold, secondCheckEnabled, documentContextEnabled, null);
+                keepLastFour, visionEnabled, visionOcrThreshold, secondCheckEnabled, caseInstructionsEnabled, null);
     }
 
     /**
-     * Task 0065: with the document context; null keeps the stored value (off). No pack turns it on. Task 0119: and the
-     * final check's re-read of picture pages; null keeps the stored value (on).
+     * Task 0065: with the case instructions box; null keeps the stored value (off). No pack turns it on. Task 0119:
+     * and the final check's re-read of picture pages; null keeps the stored value (on).
      */
     public TenantRedactionPolicy updateSensitiveDataPolicy(TenantId tenantId, ActorId actorId,
                                                             CorrelationId correlationId,
@@ -349,7 +349,7 @@ public final class BusinessAdminConfigurationService {
                                                             Boolean visionEnabled,
                                                             Double visionOcrThreshold,
                                                             Boolean secondCheckEnabled,
-                                                            Boolean documentContextEnabled,
+                                                            Boolean caseInstructionsEnabled,
                                                             Boolean finalCheckRereadEnabled) {
         if (enabledTypes == null || enabledTypes.isEmpty()) {
             throw new ValidationException(LvErrorCode.CFG_001, "At least one sensitive-data category must be enabled");
@@ -393,8 +393,8 @@ public final class BusinessAdminConfigurationService {
         boolean storedCheck = previous.map(TenantRedactionPolicy::secondCheck).orElse(false);
         boolean secondCheck = secondCheckEnabled != null ? secondCheckEnabled : storedCheck
                 || newPacks.stream().anyMatch(pack -> pack.secondCheck() && !storedPacks.contains(pack));
-        boolean storedContext = previous.map(TenantRedactionPolicy::documentContext).orElse(false);
-        boolean documentContext = documentContextEnabled != null ? documentContextEnabled : storedContext;
+        boolean storedContext = previous.map(TenantRedactionPolicy::caseInstructions).orElse(false);
+        boolean caseInstructions = caseInstructionsEnabled != null ? caseInstructionsEnabled : storedContext;
         boolean storedReread = previous.map(TenantRedactionPolicy::finalCheckReread).orElse(true);
         boolean finalCheckReread = finalCheckRereadEnabled != null ? finalCheckRereadEnabled : storedReread;
         // Task 0223: Accept duplicate documents is saved on its own card (updateIntakeSettings); this save keeps it.
@@ -403,7 +403,7 @@ public final class BusinessAdminConfigurationService {
         boolean acceptRepeatedNames = previous.map(TenantRedactionPolicy::acceptRepeatedDropNames).orElse(true);
         TenantRedactionPolicy policy = new TenantRedactionPolicy(
                 tenantId, enabledTypes, autoRedactThreshold, reviewMode, maskSsnLastFour, Instant.now(),
-                searchableRedactedPages, batches, newPacks, lastFour, true, vision, secondCheck, documentContext,
+                searchableRedactedPages, batches, newPacks, lastFour, true, vision, secondCheck, caseInstructions,
                 finalCheckReread, acceptDuplicates, acceptRepeatedNames);
         if (previous.isPresent() && sameSensitiveDataPolicy(previous.get(), policy.enabledEntityTypes(),
                 autoRedactThreshold, reviewMode, maskSsnLastFour)
@@ -411,7 +411,7 @@ public final class BusinessAdminConfigurationService {
                 && storedBatches.equals(batches)
                 && storedVision.equals(vision)
                 && storedCheck == secondCheck
-                && storedContext == documentContext
+                && storedContext == caseInstructions
                 && storedReread == finalCheckReread
                 && previous.get().packs().equals(policy.packs())
                 && previous.get().keepLastFour().equals(policy.keepLastFour())
@@ -456,7 +456,7 @@ public final class BusinessAdminConfigurationService {
         TenantRedactionPolicy policy = new TenantRedactionPolicy(stored.tenantId(), stored.enabledEntityTypes(),
                 stored.autoRedactThreshold(), stored.reviewMode(), stored.maskSsnLastFour(), Instant.now(),
                 stored.searchableRedactedPages(), stored.pageBatches(), stored.packs(), stored.keepLastFour(),
-                stored.lockedItemsOn(), stored.vision(), stored.secondCheck(), stored.documentContext(),
+                stored.lockedItemsOn(), stored.vision(), stored.secondCheck(), stored.caseInstructions(),
                 stored.finalCheckReread(), acceptDuplicateDocuments, repeated);
         policyRepository.save(policy);
         auditService.recordSuccess(tenantId, actorId, AuditAction.INTAKE_SETTINGS_CHANGED, "IntakeSettings",
@@ -497,7 +497,7 @@ public final class BusinessAdminConfigurationService {
                 // Task 0083: written only when on.
                 + (policy.secondCheck() ? ", secondCheck=true" : "")
                 // Task 0065: written only when on.
-                + (policy.documentContext() ? ", documentContext=true" : "")
+                + (policy.caseInstructions() ? ", caseInstructions=true" : "")
                 // Task 0119: written only when off.
                 + (policy.finalCheckReread() ? "" : ", finalCheckReread=false")
                 // Task 0062: packs and styles, written only when there are any (no key = none).

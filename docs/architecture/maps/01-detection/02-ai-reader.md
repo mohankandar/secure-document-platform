@@ -87,7 +87,7 @@ Paths are relative to `/tmp/sdp`. `B/` = `backend/`. `AI/` = `backend/securedoc-
 - **Failover logged** — `ResilientSensitiveContentAnalysisPort.java:45-61`. Task 0023 C7. IN USE (secondary off by default). Test: `ResilientSensitiveContentAnalysisPortTest`.
 - **Port records hide values** — `PageContent.toString`, `DiscoveredSensitiveContent.toString` (`SensitiveContentAnalysisPort.java:135-139, 183-187`). Task 0015. IN USE.
 - **Analysis policy refuses kinds not asked of AI** — `SensitiveContentAnalysisPort.java:107-117`. IN USE.
-- **Known names** — deleted in R25-A3 (`KnownNames.java` and its tests). `DocumentContextTest` keeps the case-instructions tests and `withTheSettingOnOnlyTheKindsAreAsked`.
+- **Known names** — deleted in R25-A3 (`KnownNames.java` and its tests). `CaseInstructionsStorageTest` (was `DocumentContextTest`, R26-C6) keeps the case-instructions tests and `withTheSettingOnOnlyTheKindsAreAsked`.
 
 ### Settings and switches read here
 (all under `securedoc.ai` in `B/securedoc-api/src/main/resources/application.yml`, bound to `AiRuntimeProperties` at `ApplicationServiceConfig.java:693-697`, read at :729-742 and per tenant :757-789)
@@ -104,7 +104,7 @@ Paths are relative to `/tmp/sdp`. `B/` = `backend/`. `AI/` = `backend/securedoc-
 - `secondary-*` (yml:188-193, disabled) -> failover. Config-dependent.
 - `warmup-enabled` (false), `warmup-fail-on-error`, `warmup-timeout-seconds` (yml:182-185) -> `AiModelWarmup` (one one-word chat request per server; skipped when the AI is not configured, `B/securedoc-api/.../config/AiModelWarmup.java:44-49`). Config-dependent.
 - Entity policy `maskSsnLastFour` -> prompt (:127-129) and plausibility (:156-163). IN USE.
-- Entity policy `documentContext` -> case instructions only (`app/intake/CaseInstructionsService.java:134`); no AI pass since R25-A3. Off by default (`OptInKindsPolicySaveTest.theDocumentContextIsOffUntilTheEntityTurnsItOn`).
+- Entity policy `caseInstructions` (was `documentContext`, renamed in R26-C6) -> case instructions only (`app/intake/CaseInstructionsService.java:134`); no AI pass since R25-A3. Off by default (`OptInKindsPolicySaveTest.theCaseInstructionsAreOffUntilTheEntityTurnsItOn`).
 - Entity policy `autoRedactThreshold` (default 0.80) -> `DS/SensitiveDataDetectionService.java:972`. Not in this area, but decides the effect of the 0.75 caps.
 
 ### Which adapters are actually used in the product

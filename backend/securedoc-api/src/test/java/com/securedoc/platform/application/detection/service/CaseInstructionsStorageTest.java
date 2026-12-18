@@ -86,7 +86,7 @@ import static org.mockito.Mockito.when;
  * Task 0065: the case's instructions are kept in encrypted storage only. R25-A3: the document summary and the names
  * search went with person name; only the kinds are asked. The AI is a stand-in; invented names only.
  */
-class DocumentContextTest {
+class CaseInstructionsStorageTest {
     private List<String> texts = TEXTS;
     private SensitiveContentAnalysisPort ai = this::answer;
     private static final List<String> TEXTS = List.of(

@@ -46,7 +46,14 @@ public class TenantRedactionPolicyEntity {
     @Column(name = "second_check_enabled", nullable = false)
     private boolean secondCheckEnabled;
 
-    /** Migration 085 (task 0065): a document summary and case instructions for the names search. */
+    /** Migration 129: the case instructions box on New case and the case panel (was document_context_enabled). */
+    @Column(name = "case_instructions_enabled", nullable = false)
+    private boolean caseInstructionsEnabled;
+
+    /**
+     * Migration 085's column, the earlier name of the same setting: written alike for one release, so the release
+     * before still reads the entity's setting if it is put back; never read. Dropped in the release after.
+     */
     @Column(name = "document_context_enabled", nullable = false)
     private boolean documentContextEnabled;
 
@@ -74,8 +81,14 @@ public class TenantRedactionPolicyEntity {
     public void setVisionOcrThreshold(double visionOcrThreshold) { this.visionOcrThreshold = visionOcrThreshold; }
     public boolean isSecondCheckEnabled() { return secondCheckEnabled; }
     public void setSecondCheckEnabled(boolean secondCheckEnabled) { this.secondCheckEnabled = secondCheckEnabled; }
-    public boolean isDocumentContextEnabled() { return documentContextEnabled; }
-    public void setDocumentContextEnabled(boolean enabled) { this.documentContextEnabled = enabled; }
+    public boolean isCaseInstructionsEnabled() { return caseInstructionsEnabled; }
+    public void setCaseInstructionsEnabled(boolean enabled) {
+        this.caseInstructionsEnabled = enabled;
+        this.documentContextEnabled = enabled;
+    }
+
+    /** The earlier column's value, for the test that both are written alike. */
+    boolean documentContextEnabled() { return documentContextEnabled; }
     public boolean isFinalCheckRereadEnabled() { return finalCheckRereadEnabled; }
     public void setFinalCheckRereadEnabled(boolean enabled) { this.finalCheckRereadEnabled = enabled; }
     public boolean isAcceptDuplicateDocuments() { return acceptDuplicateDocuments; }

@@ -23,8 +23,8 @@ import java.util.Set;
  *
  * <p>Task 0083: {@code secondCheck} (off by default) has a second AI read the finished file before it is kept.
  *
- * <p>Task 0065: {@code documentContext} (off by default) gives every page batch of the names search a short summary of
- * its document and the case's instructions.
+ * <p>Task 0065: {@code caseInstructions} (off by default) shows a box for the case's instructions on New case and the
+ * case panel, kept with the case for the people who work on it. No search reads them.
  *
  * <p>Task 0064: {@code vision} says whether routed pages are read by the vision model, and the routing threshold.
  *
@@ -52,7 +52,7 @@ public record TenantRedactionPolicy(
         boolean lockedItemsOn,
         VisionSettings vision,
         boolean secondCheck,
-        boolean documentContext,
+        boolean caseInstructions,
         boolean finalCheckReread,
         boolean acceptDuplicateDocuments,
         boolean acceptRepeatedDropNames
@@ -62,11 +62,11 @@ public record TenantRedactionPolicy(
                                  ReviewMode reviewMode, boolean maskSsnLastFour, Instant updatedAt,
                                  boolean searchableRedactedPages, PageBatchSettings pageBatches,
                                  Set<RegulationPack> packs, Set<EntityType> keepLastFour, boolean lockedItemsOn,
-                                 VisionSettings vision, boolean secondCheck, boolean documentContext,
+                                 VisionSettings vision, boolean secondCheck, boolean caseInstructions,
                                  boolean finalCheckReread, boolean acceptDuplicateDocuments) {
         this(tenantId, enabledEntityTypes, autoRedactThreshold, reviewMode, maskSsnLastFour, updatedAt,
                 searchableRedactedPages, pageBatches, packs, keepLastFour, lockedItemsOn, vision, secondCheck,
-                documentContext, finalCheckReread, acceptDuplicateDocuments, true);
+                caseInstructions, finalCheckReread, acceptDuplicateDocuments, true);
     }
 
     /** The policy as it was before task 0223: a file received before is taken in as a new arrival (on). */
@@ -74,11 +74,11 @@ public record TenantRedactionPolicy(
                                  ReviewMode reviewMode, boolean maskSsnLastFour, Instant updatedAt,
                                  boolean searchableRedactedPages, PageBatchSettings pageBatches,
                                  Set<RegulationPack> packs, Set<EntityType> keepLastFour, boolean lockedItemsOn,
-                                 VisionSettings vision, boolean secondCheck, boolean documentContext,
+                                 VisionSettings vision, boolean secondCheck, boolean caseInstructions,
                                  boolean finalCheckReread) {
         this(tenantId, enabledEntityTypes, autoRedactThreshold, reviewMode, maskSsnLastFour, updatedAt,
                 searchableRedactedPages, pageBatches, packs, keepLastFour, lockedItemsOn, vision, secondCheck,
-                documentContext, finalCheckReread, true);
+                caseInstructions, finalCheckReread, true);
     }
 
     /** The policy as it was before task 0119: the final check reads picture pages again (on). */
@@ -86,13 +86,13 @@ public record TenantRedactionPolicy(
                                  ReviewMode reviewMode, boolean maskSsnLastFour, Instant updatedAt,
                                  boolean searchableRedactedPages, PageBatchSettings pageBatches,
                                  Set<RegulationPack> packs, Set<EntityType> keepLastFour, boolean lockedItemsOn,
-                                 VisionSettings vision, boolean secondCheck, boolean documentContext) {
+                                 VisionSettings vision, boolean secondCheck, boolean caseInstructions) {
         this(tenantId, enabledEntityTypes, autoRedactThreshold, reviewMode, maskSsnLastFour, updatedAt,
                 searchableRedactedPages, pageBatches, packs, keepLastFour, lockedItemsOn, vision, secondCheck,
-                documentContext, true);
+                caseInstructions, true);
     }
 
-    /** The policy as it was before task 0065: no document context. */
+    /** The policy as it was before task 0065: no case instructions. */
     public TenantRedactionPolicy(TenantId tenantId, Set<EntityType> enabledEntityTypes, double autoRedactThreshold,
                                  ReviewMode reviewMode, boolean maskSsnLastFour, Instant updatedAt,
                                  boolean searchableRedactedPages, PageBatchSettings pageBatches,

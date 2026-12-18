@@ -28,14 +28,14 @@ public final class PolicyHistory {
     public record SensitivePolicy(Set<String> types, Integer enabledCount, Double threshold, String reviewMode,
                                   Boolean maskSsnLastFour, String preset, Set<String> packs,
                                   Set<String> keepLastFour, VisionSettings vision, boolean secondCheck,
-                                  boolean documentContext, boolean finalCheckReread) {
+                                  boolean caseInstructions, boolean finalCheckReread) {
 
         /** Before task 0119: the final check reads picture pages again (on). */
         public SensitivePolicy(Set<String> types, Integer enabledCount, Double threshold, String reviewMode,
                                Boolean maskSsnLastFour, String preset, Set<String> packs, Set<String> keepLastFour,
-                               VisionSettings vision, boolean secondCheck, boolean documentContext) {
+                               VisionSettings vision, boolean secondCheck, boolean caseInstructions) {
             this(types, enabledCount, threshold, reviewMode, maskSsnLastFour, preset, packs, keepLastFour, vision,
-                    secondCheck, documentContext, true);
+                    secondCheck, caseInstructions, true);
         }
 
         /** Without packs or styles (before task 0062: none). */
@@ -47,24 +47,24 @@ public final class PolicyHistory {
 
         public SensitivePolicy with(Set<String> packNames, Set<String> lastFour) {
             return new SensitivePolicy(types, enabledCount, threshold, reviewMode, maskSsnLastFour, preset,
-                    new TreeSet<>(packNames), new TreeSet<>(lastFour), vision, secondCheck, documentContext,
+                    new TreeSet<>(packNames), new TreeSet<>(lastFour), vision, secondCheck, caseInstructions,
                     finalCheckReread);
         }
 
         /** Task 0064. */
         public SensitivePolicy withVision(VisionSettings settings) {
             return new SensitivePolicy(types, enabledCount, threshold, reviewMode, maskSsnLastFour, preset, packs,
-                    keepLastFour, settings, secondCheck, documentContext, finalCheckReread);
+                    keepLastFour, settings, secondCheck, caseInstructions, finalCheckReread);
         }
 
         /** Task 0083. */
         public SensitivePolicy withSecondCheck(boolean on) {
             return new SensitivePolicy(types, enabledCount, threshold, reviewMode, maskSsnLastFour, preset, packs,
-                    keepLastFour, vision, on, documentContext, finalCheckReread);
+                    keepLastFour, vision, on, caseInstructions, finalCheckReread);
         }
 
         /** Task 0065. */
-        public SensitivePolicy withDocumentContext(boolean on) {
+        public SensitivePolicy withCaseInstructions(boolean on) {
             return new SensitivePolicy(types, enabledCount, threshold, reviewMode, maskSsnLastFour, preset, packs,
                     keepLastFour, vision, secondCheck, on, finalCheckReread);
         }
@@ -72,7 +72,7 @@ public final class PolicyHistory {
         /** Task 0119. */
         public SensitivePolicy withFinalCheckReread(boolean on) {
             return new SensitivePolicy(types, enabledCount, threshold, reviewMode, maskSsnLastFour, preset, packs,
-                    keepLastFour, vision, secondCheck, documentContext, on);
+                    keepLastFour, vision, secondCheck, caseInstructions, on);
         }
 
         public static SensitivePolicy of(Set<String> types, double threshold, ReviewMode mode, boolean mask) {
@@ -230,9 +230,9 @@ public final class PolicyHistory {
             lines.add("Pages are hard below text-reading confidence: " + percent(before.vision().ocrThreshold()) + " → "
                     + percent(after.vision().ocrThreshold()));
         }
-        if (before.documentContext() != after.documentContext()) {
-            lines.add("Document summary and case instructions: " + yesNo(before.documentContext()) + " → "
-                    + yesNo(after.documentContext()));
+        if (before.caseInstructions() != after.caseInstructions()) {
+            lines.add("Case instructions: " + yesNo(before.caseInstructions()) + " → "
+                    + yesNo(after.caseInstructions()));
         }
         if (before.finalCheckReread() != after.finalCheckReread()) {
             lines.add("Final check reads picture pages again: " + yesNo(before.finalCheckReread()) + " → "
@@ -308,7 +308,8 @@ public final class PolicyHistory {
                 enumWord(k.get("reviewMode")), k.containsKey("maskSsnLastFour") ? parseBoolean(k.get("maskSsnLastFour")) : null,
                 enumWord(k.get("preset"))).with(list(k.get("packs")), list(k.get("keepLastFour")))
                 .withVision(vision(k)).withSecondCheck("true".equals(k.get("secondCheck")))
-                .withDocumentContext("true".equals(k.get("documentContext")))
+                // Details written before the setting's rename say documentContext.
+                .withCaseInstructions("true".equals(k.get("caseInstructions")) || "true".equals(k.get("documentContext")))
                 .withFinalCheckReread(!"false".equals(k.get("finalCheckReread")));
     }
 

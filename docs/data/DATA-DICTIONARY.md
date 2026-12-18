@@ -6,7 +6,7 @@ Meanings ending in "(to confirm)" are drafted from the code and wait for the own
 
 The links between the main tables are drawn in [RELATIONSHIPS.md](RELATIONSHIPS.md).
 
-136 tables, 1317 columns.
+136 tables, 1318 columns.
 
 ## LexaVault tables
 
@@ -2244,7 +2244,8 @@ An entity's sensitive-data policy: review rules, thresholds and processing switc
 | `vision_enabled` | boolean | yes | `true` | Whether routed pages are read by the vision model, on by default. |
 | `vision_ocr_threshold` | double precision | yes | `0.85` | Text-reading confidence below which a page is routed to the vision model, 0.50 to 0.99, default 0.85. |
 | `second_check_enabled` | boolean | yes | `false` | Whether a second AI reads the finished file before it is kept, off by default. |
-| `document_context_enabled` | boolean | yes | `false` | Whether the names search gets a short summary of the document and the case instructions, off by default. |
+| `document_context_enabled` | boolean | yes | `false` | The earlier name of case_instructions_enabled, written alike for one release so the release before can be put back; never read. Dropped in the release after. |
+| `case_instructions_enabled` | boolean | yes | `false` | Whether New case and the case panel show a box for the case's instructions, kept with the case for the people who work on it; no search reads them. Off by default. |
 | `final_check_reread_enabled` | boolean | yes | `true` | Whether the final check reads again, with OCR and the vision model, the picture pages no person looked at in the case, on by default. |
 
 - Primary key: `tenant_id`

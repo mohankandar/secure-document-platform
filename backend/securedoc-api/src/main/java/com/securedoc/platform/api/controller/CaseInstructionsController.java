@@ -70,6 +70,6 @@ public class CaseInstructionsController {
 
     private boolean enabled(HttpServletRequest request) {
         return policies.findByTenantId(contextResolver.resolvePrincipal(request).tenantId())
-                .map(TenantRedactionPolicy::documentContext).orElse(false);
+                .map(TenantRedactionPolicy::caseInstructions).orElse(false);
     }
 }

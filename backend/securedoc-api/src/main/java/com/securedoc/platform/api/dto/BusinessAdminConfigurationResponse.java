@@ -84,7 +84,7 @@ public record BusinessAdminConfigurationResponse(
             double visionOcrThreshold,
             /* Task 0083: a second AI reads the finished file (off by default). */
             boolean secondCheckEnabled,
-            boolean documentContextEnabled,
+            boolean caseInstructionsEnabled,
             /* Task 0119: the final check reads picture pages no person looked at again (on by default). */
             boolean finalCheckRereadEnabled,
             /* Task 0322: the entity has saved this policy at least once (false: it still follows our suggestions). */
