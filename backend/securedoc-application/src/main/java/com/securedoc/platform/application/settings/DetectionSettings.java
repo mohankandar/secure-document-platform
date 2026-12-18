@@ -65,6 +65,11 @@ public final class DetectionSettings {
     public static final String TWO_DIGIT_BIRTH_YEAR_DEFAULT = "false";
     public static final String TWO_DIGIT_BIRTH_YEAR_VALUE = "${" + TWO_DIGIT_BIRTH_YEAR + ":" + TWO_DIGIT_BIRTH_YEAR_DEFAULT + "}";
 
+    /** A vision item held for a person covers the whole value its box reaches, as a covered one does. */
+    public static final String HELD_COVER_WHOLE_VALUE = "securedoc.detection.held-cover-whole-value.enabled";
+    public static final String HELD_COVER_WHOLE_VALUE_DEFAULT = "false";
+    public static final String HELD_COVER_WHOLE_VALUE_VALUE = "${" + HELD_COVER_WHOLE_VALUE + ":" + HELD_COVER_WHOLE_VALUE_DEFAULT + "}";
+
     /** W10 (ts1w-48): a vision card item read as a masked card, its box on no valid card, is the masked card (dropped). */
     public static final String MASKED_CARD_OWN_TEXT = "securedoc.detection.masked-card-own-text.enabled";
     public static final String MASKED_CARD_OWN_TEXT_DEFAULT = "false";
