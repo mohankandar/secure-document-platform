@@ -145,6 +145,10 @@ public class LocalFolderDeliveryAdapter implements DeliveryPort {
                 try (InputStream content = open(item)) {
                     Files.copy(content, stagedFile, StandardCopyOption.REPLACE_EXISTING);
                 }
+                try (java.nio.channels.FileChannel written = java.nio.channels.FileChannel.open(stagedFile,
+                        java.nio.file.StandardOpenOption.WRITE)) {
+                    written.force(true);
+                }
                 // Read back from the disk before anything is published: the file there is exactly the redacted copy.
                 if (!WrittenFileChecksum.matches(stagedFile, item.checksumAlgorithm(), item.checksumValue())) {
                     throw notAsWritten();

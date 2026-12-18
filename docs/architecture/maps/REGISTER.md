@@ -142,7 +142,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-115](#lv-115) | Reviewer reasons (`reason`, task `comment`) are sanitised and then dropped | low | OPEN | 05 review | 05 #14 | `api/client.ts:911` |
 | [LV-116](#lv-116) | Draft test of a document store throws LV-CFG-003 instead of answering "address not allowed"; saving an enabled store with an unresolved name is refused | low | OPEN | 06 export | 06 S7 | `DestinationProfiles.java:145-149` |
 | [LV-117](#lv-117) | Enabling a connection does not re-check its address | low | OPEN | 06 export | 06 S8 | `IntegrationConnectionService.java:205-223` |
-| [LV-118](#lv-118) | Local folder refuses names containing `..` (NEEDS_IT) and does not clean Windows-illegal characters | low | OPEN | 06 export | 06 S9 | `LocalFolderDeliveryAdapter.java:304-306` |
+| [LV-118](#lv-118) | Local folder refuses names containing `..` (NEEDS_IT) and does not clean Windows-illegal characters | low | OPEN | 06 export | 06 S9 | `LocalFolderDeliveryAdapter.java:308-310` |
 | [LV-119](#lv-119) | PUT export retention resets the master period when the field is omitted | low | OPEN | 06 export | 06 S11 | `ExportRetentionService.java:131-137` |
 | [LV-120](#lv-120) | Routing-rule validation with no destination id calls the repository with null | low | OPEN | 06 export | 06 S12 | `RoutingRuleService.java:48` |
 | [LV-121](#lv-121) | File-share root is any server path IT types, created if missing | low | OPEN | 06 export | 06 S13 | `DerivedDestinationDeliveryAdapter.java:84` |
@@ -1414,7 +1414,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: low. Status: OPEN. Area: 06 export.
 - Sources: 06 S9.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/delivery/LocalFolderDeliveryAdapter.java:304-306`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/delivery/LocalFolderDeliveryAdapter.java:308-310`.
 
 ### LV-119
 
