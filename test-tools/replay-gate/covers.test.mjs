@@ -1,0 +1,80 @@
+// Tests for the replay gate's pure parts (node --test test-tools/replay-gate/covers.test.mjs). Made-up traces.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { compareRuns, entriesOfPage, lineOf, pageRecord, reasonOf, sourceOf } from './covers.mjs';
+
+const SECRET = '123-45-6789';
+
+function trace(steps, rows = ['SSN', SECRET]) {
+  return { steps: [{ step: 'reading.ocr', data: { rows } }, ...steps] };
+}
+const cover = (box, extra = {}) => ({
+  step: 'finding',
+  data: { kind: 'SSN', value: SECRET, decision: 'COVER', labelWords: 'SSN', detector: 'own-label-rule', box, ...extra },
+});
+const dropped = (at, reason = 'OTHER_LABEL') => ({
+  step: 'rules.decision',
+  data: { kind: 'SSN', value: SECRET, at, decision: 'DROP', outcome: `Outcome[decision=DROP, reason=${reason}, labelWords=null]` },
+});
+
+test('a record holds kinds, outcomes and places, never a value or label words', () => {
+  const t = trace([cover([0.1, 0.2, 0.1, 0.01]), dropped([5, 16]),
+    { step: 'vision.proposal', data: { kind: 'SSN', box: [0.3, 0.4, 0.1, 0.01], wordsInBox: SECRET, decision: 'DROP' } }]);
+  const text = JSON.stringify(pageRecord('a.pdf', 1, t));
+  assert.ok(!text.includes(SECRET), text);
+  assert.ok(!text.includes('labelWords'), text);
+  assert.equal(entriesOfPage(t).length, 3);
+});
+
+test('Verify\'s own steps are not part of what Find decided', () => {
+  const t = trace([cover([0.1, 0.2, 0.1, 0.01]), { step: 'finalCheck.rules.decision', data: { kind: 'SSN', at: [1, 2], decision: 'DROP' } }]);
+  assert.deepEqual(entriesOfPage(t).map((e) => e.outcome), ['cover']);
+});
+
+test('a person item and a visible value keep their reasons', () => {
+  const t = trace([cover([0.1, 0.2, 0.1, 0.01], { decision: 'PERSON', reason: 'NO_OWN_LABEL' }), dropped([5, 16], 'WEAK_SHAPE')]);
+  assert.deepEqual(entriesOfPage(t).map((e) => [e.outcome, e.reason]), [['person', 'NO_OWN_LABEL'], ['visible', 'WEAK_SHAPE']]);
+});
+
+test('the reader is named by kind of reader, not by model', () => {
+  assert.equal(sourceOf('ai:some-model:9b+own-label-rule'), 'ai+rule');
+  assert.equal(sourceOf('ai:some-model:9b'), 'ai');
+  assert.equal(sourceOf('vision'), 'vision');
+  assert.equal(sourceOf('own-label-rule-mrz-word'), 'rule');
+  assert.equal(reasonOf('Outcome[decision=DROP, reason=null, labelWords=null]'), null);
+});
+
+test('the same decisions on the same reading are no change', () => {
+  const a = [pageRecord('a.pdf', 1, trace([cover([0.1, 0.2, 0.1, 0.01]), dropped([5, 16])]))];
+  const b = [pageRecord('a.pdf', 1, trace([dropped([5, 16]), cover([0.1002, 0.2, 0.1, 0.01])]))];
+  assert.deepEqual(compareRuns(a, b), []);
+});
+
+test('a cover that becomes visible is one changed line, not a removal and an addition', () => {
+  const a = [pageRecord('a.pdf', 1, trace([cover([0.1, 0.2, 0.1, 0.01])]))];
+  const b = [pageRecord('a.pdf', 1, trace([{ step: 'vision.proposal', data: { kind: 'SSN', box: [0.1, 0.2, 0.1, 0.01], decision: 'DROP' } }]))];
+  const changes = compareRuns(a, b);
+  assert.equal(changes.length, 1);
+  assert.equal(changes[0].change, 'changed');
+  assert.match(lineOf(changes[0]), /SSN cover by rule, .* -> SSN visible by vision/);
+});
+
+test('added, removed and moved covers are each listed', () => {
+  const a = [pageRecord('a.pdf', 1, trace([cover([0.1, 0.2, 0.1, 0.01]), cover([0.5, 0.6, 0.1, 0.01])]))];
+  const b = [pageRecord('a.pdf', 1, trace([cover([0.12, 0.2, 0.1, 0.01]), cover([0.5, 0.9, 0.1, 0.01], { kind: 'CREDIT_CARD_NUMBER' })]))];
+  assert.deepEqual(compareRuns(a, b).map((c) => c.change).sort(), ['added', 'moved', 'removed']);
+});
+
+test('a changed reading is flagged on the page\'s changes', () => {
+  const a = [pageRecord('a.pdf', 1, trace([cover([0.1, 0.2, 0.1, 0.01])]))];
+  const b = [pageRecord('a.pdf', 1, trace([], ['SSN', 'l23-45-6789']))];
+  const [c] = compareRuns(a, b);
+  assert.equal(c.readingChanged, true);
+  assert.match(lineOf(c), /removed SSN cover .*\[reading changed\]/);
+});
+
+test('a page in only one run is reported', () => {
+  const a = [pageRecord('a.pdf', 1, trace([]))];
+  const b = [pageRecord('a.pdf', 2, trace([]))];
+  assert.deepEqual(compareRuns(a, b).map((c) => c.change), ['page missing after', 'page missing before']);
+});

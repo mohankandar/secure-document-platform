@@ -1,0 +1,15 @@
+# Replay gate
+
+Shows every change in what Find decided between two builds, on a fixed set of test pages, before a merge.
+
+- **record**: `node test-tools/replay-gate/replay-gate.mjs record <case folder> <record.json>` reads the page
+  traces the page replay (`test-tools/page-replay/Replay-Page.ps1`) wrote for one case and writes a record: per
+  page, every value Find saw with its kind, outcome (cover, person, visible), reason, reader (rule, AI, both,
+  vision) and place (box, or reading offsets for a value left visible). Verify's own steps are left out.
+- **compare**: `node test-tools/replay-gate/replay-gate.mjs compare <before.json> <after.json>` lists each added,
+  removed, moved (more than 0.005 of the page) or changed entry, one line each. Exit 0 no change, 1 changes, 2 a
+  record could not be read.
+- **Values:** a record holds no values and no label words; the page traces it reads do (test pages only).
+- **Reading:** each page carries a fingerprint of its first reading. When it differs, the page's changes are
+  marked `[reading changed]`: the reading moved, not necessarily a decision.
+- **Tests:** `node --test test-tools/replay-gate/covers.test.mjs` (made-up traces).
