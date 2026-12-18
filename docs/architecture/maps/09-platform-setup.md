@@ -67,7 +67,7 @@ one customer (`:248-267`) → `DemoNaming.choose` (`install/DemoNaming.java:38`)
 (`DemoStep.java:209-216`, context `:269-301`, `install/DemoStepContext.java:1-24`).
 
 ### F3. Business Admin changes an entity (Admin > Entities)
-Screen `frontend/securedoc-ui/src/studio/admin/EntitiesArea.tsx` → `src/api/client.ts:599-619` →
+Screen `frontend/securedoc-ui/src/studio/admin/EntitiesArea.tsx` → `src/api/client.ts:600-620` →
 `EntitySlotController` (`api/identity/EntitySlotController.java:42-83`, all `TENANT_POLICY_MANAGE`) →
 `EntitySlotService.activate/rename/suspend/resume/setTimeZone` (`EntitySlotService.java:121-167`):
 1. `requireManaged` (`:251-266`): finds the person's customer, the slots they manage (`managed` `:268-275`: by verified
@@ -104,7 +104,7 @@ If the licence can't be read / entity not in licence / product not listed, the r
 `recordWaiting` (`:80-94`) retries every reading.
 
 ### F6. Admin > Licensing (read)
-`LicensingArea.tsx` → `client.ts:652` → `GET /api/v1/licensing` `LicensingController.licence`
+`LicensingArea.tsx` → `client.ts:653` → `GET /api/v1/licensing` `LicensingController.licence`
 (`api/controller/LicensingController.java:51-63`): intake allowed + stop code, licence view (`:65-72`), this month's
 use per allowance from the ledger (`:74-93`).
 
@@ -179,13 +179,13 @@ and manual-fallback audit records (`:131-167`), watched-folder status (`WatchedF
 
 | Endpoint / job / command | Class:line | What it does | Called by | Label |
 |---|---|---|---|---|
-| `GET /api/v1/admin/entities` | `EntitySlotController.java:42` | slots the person may see (no-store) | `EntitiesArea.tsx` (`client.ts:599`) | IN USE |
-| `POST /api/v1/admin/entities/{slot}/activate` | `:49` | activate + name | `client.ts:603` | IN USE |
-| `PUT /api/v1/admin/entities/{slot}/name` | `:57` | rename | `client.ts:607` | IN USE |
-| `POST .../{slot}/suspend` | `:65` | suspend | `client.ts:611` | IN USE |
-| `POST .../{slot}/resume` | `:71` | resume | `client.ts:615` | IN USE |
-| `PUT .../{slot}/time-zone` | `:77` | own time zone / clear | `client.ts:619` | IN USE |
-| `GET /api/v1/licensing` | `LicensingController.java:51` (`TENANT_POLICY_MANAGE`) | licence, stop reason, month's use | `LicensingArea.tsx` (`client.ts:652`) | IN USE, no backend test found |
+| `GET /api/v1/admin/entities` | `EntitySlotController.java:42` | slots the person may see (no-store) | `EntitiesArea.tsx` (`client.ts:600`) | IN USE |
+| `POST /api/v1/admin/entities/{slot}/activate` | `:49` | activate + name | `client.ts:604` | IN USE |
+| `PUT /api/v1/admin/entities/{slot}/name` | `:57` | rename | `client.ts:608` | IN USE |
+| `POST .../{slot}/suspend` | `:65` | suspend | `client.ts:612` | IN USE |
+| `POST .../{slot}/resume` | `:71` | resume | `client.ts:616` | IN USE |
+| `PUT .../{slot}/time-zone` | `:77` | own time zone / clear | `client.ts:620` | IN USE |
+| `GET /api/v1/licensing` | `LicensingController.java:51` (`TENANT_POLICY_MANAGE`) | licence, stop reason, month's use | `LicensingArea.tsx` (`client.ts:653`) | IN USE, no backend test found |
 | `GET /api/v1/platform-admin/overview` | `PlatformAdminController.java:39` (`TECHNICAL_ADMIN_VIEW`) | config state, no probes | `HealthArea.tsx`, `IntegrationsArea.tsx` | IN USE |
 | `POST /api/v1/platform-admin/health-check` | `:46` (`PLATFORM_OPERATIONS`) | probes + audit `PLATFORM_HEALTH_CHECKED` | `HealthArea.tsx` | IN USE |
 | `POST /api/v1/platform-admin/watched-folder/scan` | `:57` (`TENANT_INTEGRATION_MANAGE`) | manual scan, only for the configured folder tenant | `IntegrationsArea.tsx` (`scanPlatformWatchedFolder`) | IN USE |
@@ -229,11 +229,11 @@ and manual-fallback audit records (`:131-167`), watched-folder status (`WatchedF
 | `securedoc.build.version` | not in any yml | `ApplicationServiceConfig.java:186` (default `0.1.0-SNAPSHOT`) | processing fingerprint | IN USE; never set, so always the default |
 | `securedoc.processing.pipeline-mode / export-mode` | `application.yml:262-263` | `ApplicationServiceConfig.java:887-888`, `:949`, `DestinationDeliveryConfig.java:47` | staged only | IN USE |
 | `securedoc.processing.stage-jobs.*` | `application.yml:264-275` | `ApplicationServiceConfig.java:889-891`; workers by `ProcessingCapacity` | stage jobs | IN USE |
-| `securedoc.processing.export-jobs.retry-delay-ms`, `pause-after-failures` | `application.yml:283`, `:280` | `ApplicationServiceConfig.java:1001,1547` | read and range-checked, not used | DOES NOTHING (own comments `ApplicationServiceConfig.java:1014`, `application.yml:281-282`) |
+| `securedoc.processing.export-jobs.retry-delay-ms`, `pause-after-failures` | `application.yml:283`, `:280` | `ApplicationServiceConfig.java:1001,1557` | read and range-checked, not used | DOES NOTHING (own comments `ApplicationServiceConfig.java:1014`, `application.yml:281-282`) |
 | other `securedoc.processing.export-jobs.*` | `application.yml:285-307` | `ApplicationServiceConfig.java:998-1029`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/roles/ManagerConfig.java:61-66` | export jobs, finished-job cleanup (7-3650 days) | IN USE |
 | `securedoc.processing.enabled` | `application.yml:247` (false) | nothing (search `processing.enabled` in `backend/*/src/main`: no hit) | none | DOES NOTHING |
 | `securedoc.processing.coordination.max-processing-attempts` | `application.yml:256` | `PlatformHealthService.java:117-118` (display), processing area | | IN USE |
-| `securedoc.worker.enabled/poll-interval-seconds/batch-size` | `application.yml:325-328` | `ProcessingWorkerConfig` (`ApplicationServiceConfig.java:1274-1278`), `@ConditionalOnProperty` `:1242` | legacy worker bean | DOES NOTHING (false; and `ProcessingWorker.pollAndProcess` has no caller, search `pollAndProcess`: none outside its class) |
+| `securedoc.worker.enabled/poll-interval-seconds/batch-size` | `application.yml:325-328` | `ProcessingWorkerConfig` (`ApplicationServiceConfig.java:1284-1288`), `@ConditionalOnProperty` `:1242` | legacy worker bean | DOES NOTHING (false; and `ProcessingWorker.pollAndProcess` has no caller, search `pollAndProcess`: none outside its class) |
 | `securedoc.lifecycle.unrecorded-files-keep-hours` | `application.yml:240` | `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/roles/ManagerConfig.java:124` | orphan files kept 1..8760 h | IN USE; see OUT OF DATE |
 | `securedoc.cases.empty-case-expiry-days` | `application.yml:92` | `CaseViewConfig.java:19` | default 7 days | IN USE |
 | `platform.erase-log.backup-retention-days` | not in yml (default 35) | `ApplicationServiceConfig.java:608` | compliance report text | IN USE |
@@ -272,7 +272,7 @@ and manual-fallback audit records (`:131-167`), watched-folder status (`WatchedF
 - **Intake area:** licence asked by intake services (F4); `WatchedFolderScheduler` and settings endpoints live in `api/platform` but the scan logic is `WatchedFolderIntakeService` (`WatchedFolderScheduler.java:160-175`); `IntakeGate` used by `ProcessingCapacityController.java:67`.
 - **Redaction area:** meter call and test mark (`DocumentRedactionService.java:613-616`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/roles/AssistantConfig.java:346`).
 - **Protection/erase log:** `EraseLogWorkGate` stops work for the first-entity command (`EraseLogWorkGate.java:32-34`); work gate interceptor (`WebMvcConfig.java:32`).
-- **Processing/pipeline:** `ProcessingCapacity`, `QueueView`, `StageJobWorkers` (wired, owned elsewhere); dispatcher wiring `ApplicationServiceConfig.java:1135-1154`.
+- **Processing/pipeline:** `ProcessingCapacity`, `QueueView`, `StageJobWorkers` (wired, owned elsewhere); dispatcher wiring `ApplicationServiceConfig.java:1145-1164`.
 - **Compliance/reports:** `IntakeLicence.customerName` (`ApplicationServiceConfig.java:612`), `PipelineQueueController.of` for reports (`ReportTabsController.java:76`).
 - **Errors:** `LvErrorCodes.of(LicenseEnforcementException)` maps statuses to LIC codes (`application/error/LvErrorCodes.java:313-320`, `:384-385`); `GlobalExceptionHandler.java:129` answers licence refusals.
 - **Detection:** not touched here (AI/vision adapters only wired; see detection map).
@@ -290,11 +290,11 @@ and manual-fallback audit records (`:131-167`), watched-folder status (`WatchedF
 - **DUPLICATE inactive-entity refusal** — `TenantContextService.resolveAndValidate` (TenantInactiveException, AUT_005) and `PlatformLicence.refusal` `ENTITY_NOT_ACTIVE` (`:195-197`) both refuse a suspended entity at create/upload/submit; which one answers depends on call order (`CreatePackageService.java:111-112`).
 - **DUPLICATE telemetry event list** — `ProductTelemetryController.java:31-38` hard-codes the names that `ProductTelemetryService.java:52-118` emits.
 - **DUPLICATE demo ids** — `application.yml:109-111` and `application-local.yml:38-42` (same values).
-- **Legacy worker** — `ProcessingWorkCoordinator` bean (`ApplicationServiceConfig.java:1280-1290`) and `ProcessingWorker` bean (`:1241-1248`); `pollAndProcess` has no caller anywhere. NOT CALLED; OUT OF DATE against "staged pipeline only" (0121). Settings `securedoc.worker.*` DOES NOTHING.
+- **Legacy worker** — `ProcessingWorkCoordinator` bean (`ApplicationServiceConfig.java:1290-1300`) and `ProcessingWorker` bean (`:1241-1248`); `pollAndProcess` has no caller anywhere. NOT CALLED; OUT OF DATE against "staged pipeline only" (0121). Settings `securedoc.worker.*` DOES NOTHING.
 - **`securedoc.processing.enabled`** (`application.yml:247`) — DOES NOTHING.
 - **`export-jobs.retry-delay-ms`, `pause-after-failures`** — DOES NOTHING (own comments).
 - **Unused profiles** — `local-document-store` (`local-qwen` removed in 0139), infrastructure `local-demo`, and `demo` in `CorsConfig`. NOT CALLED.
-- **`pollingTaskExecutor` comment** — the Javadoc says "post-review continuation" (`ApplicationServiceConfig.java:1104-1107`) but the bean is the polling scheduler's executor (`PollingScheduler.java:18`); the review one is `reviewResumeTaskExecutor`. OUT OF DATE comment. **Fixed in 0143.**
+- **`pollingTaskExecutor` comment** — the Javadoc says "post-review continuation" (`ApplicationServiceConfig.java:1114-1117`) but the bean is the polling scheduler's executor (`PollingScheduler.java:18`); the review one is `reviewResumeTaskExecutor`. OUT OF DATE comment. **Fixed in 0143.**
 - **OUT OF DATE comments/defaults:**
   - `SchemaStep.java:30-31` says LexaVault's own use of licensing "comes with task 0038"; it is in use since 0057. Fixed in 0143.
   - `SchemaStep.java:43-45` (usage) says `--runtime-user` sets rights on platform tables only; since 0114 it also sets LexaVault tables (`:279-295`). Fixed in 0143.

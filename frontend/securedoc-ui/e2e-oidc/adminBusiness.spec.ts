@@ -85,6 +85,16 @@ async function openAdmin(page: Page, writes: { path: string; body: Body }[]) {
     }
     if (url.pathname === '/api/v1/business-admin/configuration') return json(configuration());
     if (url.pathname === '/api/v1/business-admin/kinds') return json(KINDS_LIST);
+    // The records about the work: kept 7 years; 3 cases, 120 audit entries and 4 intake records are older than 2 years.
+    if (url.pathname === '/api/v1/business-admin/record-retention/due') {
+      writes.push({ path: url.pathname, body: { years: Number(url.searchParams.get('years')) } });
+      return json({ years: Number(url.searchParams.get('years')), cases: 3, auditRows: 120, intakeRows: 4 });
+    }
+    if (url.pathname === '/api/v1/business-admin/record-retention') {
+      const years = request.method() === 'PUT' ? Number((JSON.parse(request.postData() || '{}') as Body).years) : 7;
+      if (request.method() === 'PUT') writes.push({ path: url.pathname, body: { years } });
+      return json({ years, minYears: 1, maxYears: 30, defaultYears: 7 });
+    }
     if (request.method() === 'PUT' && url.pathname.startsWith('/api/v1/business-admin/')) {
       const body = JSON.parse(request.postData() || '{}') as Body;
       writes.push({ path: url.pathname, body });
@@ -106,6 +116,29 @@ test('0117: Document intelligence is retired: no card, no "?" for it', async ({ 
   await openAdmin(page, []);
   await expect(page.getByRole('region', { name: 'Document intelligence' })).toHaveCount(0);
   await expect(page.getByText('Document intelligence')).toHaveCount(0);
+});
+
+test('Keeping records: fewer years say what the next clean-up erases and save only after a yes', async ({ page }) => {
+  const writes: { path: string; body: Body }[] = [];
+  await openAdmin(page, writes);
+  const card = page.getByRole('region', { name: 'Keeping records about the work' });
+  await expect(card.getByLabel('Keep records for', { exact: true })).toHaveValue('7');
+  await expect(card.getByText('1 to 30 years after a case ends. Default: 7 years.')).toBeVisible();
+
+  await card.getByLabel('Keep records for', { exact: true }).fill('31');
+  await expect(card.getByText('Enter a whole number of years from 1 to 30.')).toBeVisible();
+  await expect(card.getByRole('button', { name: 'Save changes' })).toBeDisabled();
+
+  await card.getByLabel('Keep records for', { exact: true }).fill('2');
+  await expect(card.getByText('With 2 years, the next daily clean-up erases 3 cases with all their records, 120 audit entries and 4 intake records.')).toBeVisible();
+  await card.getByRole('button', { name: 'Save changes' }).click();
+  await expect(card.getByText(/Confirm below to go ahead/)).toBeVisible();
+  expect(writes.filter((w) => w.path.endsWith('/record-retention'))).toEqual([]);
+
+  await card.getByRole('switch', { name: /I understand these records will be erased/ }).check();
+  await card.getByRole('button', { name: 'Save changes' }).click();
+  await expect.poll(() => writes.filter((w) => w.path.endsWith('/record-retention'))).toEqual(
+    [{ path: '/api/v1/business-admin/record-retention', body: { years: 2 } }]);
 });
 
 test('Keeping and deleting: plain names, days where whole days, originals in hours, and the saved hours', async ({ page }) => {

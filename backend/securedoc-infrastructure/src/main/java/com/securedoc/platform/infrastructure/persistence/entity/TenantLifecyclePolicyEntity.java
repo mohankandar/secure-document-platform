@@ -24,6 +24,9 @@ public class TenantLifecyclePolicyEntity {
     private boolean finalApprovalRequired;
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
+    /** Years the records about the work are kept after a case ends. */
+    @Column(name = "record_retention_years", nullable = false)
+    private int recordRetentionYears = 7;
 
     public UUID getTenantId() { return tenantId; }
     public void setTenantId(UUID tenantId) { this.tenantId = tenantId; }
@@ -37,4 +40,6 @@ public class TenantLifecyclePolicyEntity {
     public void setFinalApprovalRequired(boolean value) { this.finalApprovalRequired = value; }
     public Instant getUpdatedAt() { return updatedAt; }
     public void setUpdatedAt(Instant updatedAt) { this.updatedAt = updatedAt; }
+    public int getRecordRetentionYears() { return recordRetentionYears; }
+    public void setRecordRetentionYears(int value) { this.recordRetentionYears = value; }
 }

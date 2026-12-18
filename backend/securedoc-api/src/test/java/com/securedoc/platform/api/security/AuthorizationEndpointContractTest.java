@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Method;
 import java.util.Arrays;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -18,6 +19,21 @@ class AuthorizationEndpointContractTest {
         assertCapability(PackageController.class, "submitPackage", UserCapability.DOCUMENT_INTAKE);
         assertCapability(PackageController.class, "getPackageDetail", UserCapability.DASHBOARD_ACCESS);
         assertCapability(PackageController.class, "listPackages", UserCapability.DASHBOARD_ACCESS);
+    }
+
+    /** The Business admin sets and previews the years the records are kept; IT can only read them. */
+    @Test
+    void recordRetentionIsSetByTheBusinessAdminAndReadByIt() throws Exception {
+        assertCapability(RecordRetentionController.class, "update", UserCapability.TENANT_POLICY_MANAGE);
+        assertCapability(RecordRetentionController.class, "due", UserCapability.TENANT_POLICY_MANAGE);
+        assertCapability(RecordRetentionController.class, "get", UserCapability.TENANT_POLICY_MANAGE);
+        assertCapability(RecordRetentionController.class, "get", UserCapability.TECHNICAL_ADMIN_VIEW);
+        for (String change : new String[]{"update", "due"}) {
+            Method method = Arrays.stream(RecordRetentionController.class.getDeclaredMethods())
+                    .filter(m -> m.getName().equals(change)).findFirst().orElseThrow();
+            assertEquals(List.of(UserCapability.TENANT_POLICY_MANAGE),
+                    Arrays.asList(method.getAnnotation(RequireCapability.class).value()), change + " is the Business admin's only");
+        }
     }
 
     @Test

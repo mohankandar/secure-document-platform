@@ -161,8 +161,9 @@ class SchemaStepPostgresTest {
 
     /**
      * Task 0114 (install proof): the app runs with an everyday account, so it has the rights it needs on LexaVault's own
-     * tables: the audit trail added to and read only, on Liquibase's tables only four columns read (task 0276), no table
-     * of its own.
+     * tables: the audit trail added to and read, never changed, and deleted only by the daily erase run past the entity's
+     * years (the database's guard refuses any other delete); on Liquibase's tables only the four columns the start check
+     * reads; no table of its own.
      */
     @Test
     @Order(2)

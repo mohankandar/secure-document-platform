@@ -11,6 +11,10 @@ import useSWR from 'swr';
 import { RETENTION_WORDS, retentionPlaceholder, retentionValueError, type RetentionSettings } from '../exportRules';
 import { HelpTip } from './HelpTip';
 import KindsSection from './KindsSection';
+import {
+  RECORD_RETENTION_WORDS, dueSentence, isRecordRetention, isRecordRetentionDue, needsDueCheck, saveBlocked, yearsError, yearsHint,
+  type RecordRetention, type RecordRetentionDue,
+} from './recordRetentionRules';
 import { KINDS_WORDS } from './kindsRules';
 import { MAX_MINUTES_PER_PAGE, MIN_MINUTES_PER_PAGE, MINUTES_PER_PAGE_ERROR, TIME_SAVED_SETTING_IS_NEW, minutesPerPageError } from '../reports/timeSavedRules';
 import { sensitiveTypeName, SEARCHABLE_PAGES_WORDS, DOCUMENT_CONTEXT_WORDS, FINAL_CHECK_WORDS, SECOND_CHECK_WORDS, VISION_WORDS } from '../words';
@@ -382,6 +386,67 @@ function ExportRetentionCard() {
   );
 }
 
+/**
+ * The years the records about the work are kept after a case ends. Fewer years make older records due: the card asks the
+ * server what the next daily clean-up would erase, says so, and saves only after the Business admin's yes.
+ */
+function RecordRetentionCard() {
+  const { data, error, mutate } = useSWR<RecordRetention>('record-retention',
+    () => checked('GET /business-admin/record-retention', apiClient.getRecordRetention(), isRecordRetention),
+    { revalidateOnFocus: false });
+  const value = useMemo(() => (data ? { years: data.years, acknowledged: false } : null), [data]);
+  if (!data || !value) return <Loading error={error} retry={() => mutate()} label="Keeping records" request="GET /business-admin/record-retention" />;
+  return (
+    <SettingsCard
+      title={RECORD_RETENTION_WORDS.title}
+      description={RECORD_RETENTION_WORDS.description}
+      value={value}
+      savedMessage={RECORD_RETENTION_WORDS.saved}
+      invalid={(d) => yearsError(d.years, data.minYears, data.maxYears) !== null}
+      onSave={async (d) => {
+        const wrong = yearsError(d.years, data.minYears, data.maxYears);
+        if (wrong) throw new Error(wrong);
+        if (needsDueCheck(data.years, d.years)) {
+          const due = await checked(`GET /business-admin/record-retention/due`, apiClient.getRecordRetentionDue(d.years), isRecordRetentionDue);
+          if (saveBlocked(data.years, d.years, due, d.acknowledged)) throw new Error(`${dueSentence(due)} Confirm below to go ahead.`);
+        }
+        return mutate(await apiClient.updateRecordRetention(d.years), { revalidate: false });
+      }}
+    >
+      {(d, set) => (
+        <div data-testid="record-retention">
+          <div className="cf-ad-grid">
+            <DurationField label={RECORD_RETENTION_WORDS.field} units={[{ name: 'years', one: 'year', factor: 1 }]} fixedUnit="years"
+              min={data.minYears} max={data.maxYears} value={d.years} hint={yearsError(d.years, data.minYears, data.maxYears) ?? yearsHint(data)}
+              onChange={(v) => set({ ...d, years: v, acknowledged: false })} />
+          </div>
+          {needsDueCheck(data.years, d.years) && yearsError(d.years, data.minYears, data.maxYears) === null
+            ? <DuePreview years={d.years} acknowledged={d.acknowledged} onAcknowledge={(v) => set({ ...d, acknowledged: v })} />
+            : null}
+        </div>
+      )}
+    </SettingsCard>
+  );
+}
+
+/** What fewer years would erase, counts only, and the switch the Business admin turns on to go ahead. */
+function DuePreview({ years, acknowledged, onAcknowledge }: { years: number; acknowledged: boolean; onAcknowledge: (v: boolean) => void }) {
+  const { data, error } = useSWR<RecordRetentionDue>(['record-retention-due', years],
+    () => checked('GET /business-admin/record-retention/due', apiClient.getRecordRetentionDue(years), isRecordRetentionDue),
+    { revalidateOnFocus: false });
+  if (error) return <Notice tone="danger">What fewer years would erase couldn't be checked. Saving checks again.</Notice>;
+  if (!data) return <p className="cf-muted"><Spinner label="Checking" /> {RECORD_RETENTION_WORDS.checking}</p>;
+  const anything = data.cases + data.auditRows + data.intakeRows > 0;
+  return (
+    <div data-testid="record-retention-due">
+      <Notice tone={anything ? 'mark' : 'neutral'}>{dueSentence(data)}</Notice>
+      {anything
+        ? <Toggle label={RECORD_RETENTION_WORDS.acknowledge} checked={acknowledged} onChange={onAcknowledge} />
+        : null}
+    </div>
+  );
+}
+
 /** Empty is the default: the box shows its hours greyed and the line under it says "Same as …". */
 function HoursField({ label, value, min, max, defaultHours, defaultText, onChange }: {
   label: string; value: number | null; min: number; max: number; defaultHours: number; defaultText: string; onChange: (v: number | null) => void;
@@ -525,6 +590,7 @@ export default function PolicyArea({ entityName }: { entityName: string }) {
         <ErrorBoundary title="Report targets couldn't be shown" request="GET /business-admin/configuration"><ReportingCard data={data} mutate={apply} /></ErrorBoundary>
       </div>
       <ErrorBoundary title="Keeping exported copies couldn't be shown" request="GET /business-admin/export-retention"><ExportRetentionCard /></ErrorBoundary>
+      <ErrorBoundary title="Keeping records couldn't be shown" request="GET /business-admin/record-retention"><RecordRetentionCard /></ErrorBoundary>
       <ErrorBoundary title="Cases page settings couldn't be shown" request="GET /business-admin/case-page-settings"><CasePageCard /></ErrorBoundary>
       <ErrorBoundary title="Taking in documents couldn't be shown" request="GET /business-admin/configuration"><IntakeCard data={data} mutate={apply} /></ErrorBoundary>
     </div>

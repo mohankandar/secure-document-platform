@@ -95,6 +95,41 @@ public class LexaVaultEraseHandlers {
         };
     }
 
+    /** A case's records, after the entity's years. */
+    @Bean
+    public EraseHandler caseRecordsEraseHandler(WorkRecordsErasure records) {
+        return new RecordsHandler(EraseRecord.CASE_RECORDS, records);
+    }
+
+    /** An entity's audit rows older than its years. */
+    @Bean
+    public EraseHandler auditBeforeEraseHandler(WorkRecordsErasure records) {
+        return new RecordsHandler(EraseRecord.AUDIT_BEFORE, records);
+    }
+
+    /** An entity's intake rows older than its years. */
+    @Bean
+    public EraseHandler intakeBeforeEraseHandler(WorkRecordsErasure records) {
+        return new RecordsHandler(EraseRecord.INTAKE_BEFORE, records);
+    }
+
+    private record RecordsHandler(String kind, WorkRecordsErasure records) implements EraseHandler {
+        @Override
+        public void check(EraseRequest request) {
+            records.check(request);
+        }
+
+        @Override
+        public Applied apply(EraseEntry entry, Context context) {
+            return EraseRecord.CASE_RECORDS.equals(kind) ? records.eraseCase(entry, context) : records.eraseBefore(entry, context);
+        }
+
+        @Override
+        public Verified verify(EraseEntry entry) {
+            return records.verify(entry);
+        }
+    }
+
     private static class FileHandler implements EraseHandler {
         private final String kind;
         private final StoredFileErasure files;

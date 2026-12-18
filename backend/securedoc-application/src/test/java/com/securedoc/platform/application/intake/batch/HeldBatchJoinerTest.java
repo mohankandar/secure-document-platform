@@ -224,6 +224,8 @@ class HeldBatchJoinerTest {
                 @Override public void eraseArtifact(Artifact artifact, Reason reason) { erased.add(artifact); }
                 @Override public void eraseCaseFiles(TenantId t, PackageId p, Reason reason) { }
                 @Override public int eraseUnusedCaseFields(int limit, Reason reason) { return 0; }
+                @Override public void eraseCaseRecords(TenantId t, PackageId p, Instant cutoff, Reason reason) { }
+                @Override public void eraseWorkRecordsBefore(TenantId t, Instant cutoff, Reason reason) { }
             };
             PackageDashboardVisibilityPort visibility = new PackageDashboardVisibilityPort() {
                 @Override public void hide(PackageId p, TenantId t, ActorId a, Instant at) { }

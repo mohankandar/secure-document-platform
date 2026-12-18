@@ -689,6 +689,8 @@ class CaseFieldCheckServiceTest {
             @Override public void eraseArtifact(Artifact artifact, Reason reason) { }
             @Override public void eraseCaseFiles(TenantId t, PackageId p, Reason reason) { }
             @Override public int eraseUnusedCaseFields(int limit, Reason reason) { return 0; }
+            @Override public void eraseCaseRecords(TenantId t, PackageId p, Instant cutoff, Reason reason) { }
+            @Override public void eraseWorkRecordsBefore(TenantId t, Instant cutoff, Reason reason) { }
         };
         return new CaseFieldCheckDecisions(service(), new Store(), fields, batches(), intake, packageRepository(),
                 findings(), artifacts(), storage(), erasure, command -> dispatched.add(command.packageId()),

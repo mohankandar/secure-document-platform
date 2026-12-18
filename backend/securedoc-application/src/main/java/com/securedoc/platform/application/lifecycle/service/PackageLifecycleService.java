@@ -244,7 +244,8 @@ public final class PackageLifecycleService implements GetPackageLifecycleQuery,
         int masterCopyHours = exportRetention.masterCopyHours(policy);
         TenantLifecyclePolicy clockPolicy = masterCopyHours == policy.redactedCacheHours() ? policy
                 : new TenantLifecyclePolicy(policy.tenantId(), policy.originalRetentionHours(), masterCopyHours,
-                        policy.neverExportedHoldHours(), policy.finalApprovalRequired(), policy.updatedAt());
+                        policy.neverExportedHoldHours(), policy.finalApprovalRequired(), policy.updatedAt(),
+                        policy.recordRetentionYears());
         lifecycle.recordSuccessfulExport(cycleNumber, exportedAt, clockPolicy,
                 caseBatches.cyclesBeforeCurrentBatch(tenantId, packageId));
         PackageExportRecord record = PackageExportRecord.create(

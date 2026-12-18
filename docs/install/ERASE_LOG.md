@@ -33,8 +33,12 @@ record's id. Never a name, a file name or a value.
 | `unrecorded-file` | a stored file no record points to |
 | `delivery-leftover` | the redacted copies a server left under `.staging` in the export location when it was killed in the middle of a folder delivery (task 0097; below) |
 | `case-fields` | every case of a business record has been purged: the record's case field values (task 0061, `CASE_FIELDS.md`) |
+| `case-records` | the entity's record years have passed since the case's files went: the case and every record about it (below) |
+| `audit-before` | the entity's audit entries older than its record years, but those of a case still there |
+| `intake-before` | the entity's intake records (refusals, observations of no case, polling runs) older than its record years |
 
-Each erasure also gives an audit record `FILES_ERASED` (`CASE_FIELDS_ERASED` for case fields). If the log can't be written, **nothing is erased** (LV-SYS-014); it
+Each erasure also gives an audit record `FILES_ERASED` (`CASE_FIELDS_ERASED` for case fields, `RECORDS_ERASED` for the
+three record kinds, with the cutoff). If the log can't be written, **nothing is erased** (LV-SYS-014); it
 is tried again at the next run.
 
 **Delivery leftovers.** With deliveries to a folder, every server looks for them at its start and with each clean-up (every
@@ -43,6 +47,17 @@ default settings), its case is in this database and entity, and the case is not 
 same name with `.erasing`; if the log can't be written it stays so, with its files, and is erased at a later run. One that
 holds anything else, or that can't be renamed (a program has a file in it open), is kept. One audit record per run and entity,
 counts only (`DELIVERY_LEFTOVERS_CLEANED`). Finished deliveries and the `lexavault-check-*.tmp` files are never touched.
+
+**Records about the work.** Each entity keeps them for its own years after a case ends: 1 to 30, 7 unless the Business
+admin sets otherwise (Admin, Policy, "Keeping records about the work"; IT sees the years on the health screen). Once a day
+the clean-up erases, per entity, the cases whose files went before the cutoff and that have nothing open (no export job
+still running or waiting, no open incident): the case, its documents, findings, deliveries, batches, incidents, redaction
+records, report rows and its audit entries older than the cutoff. At most 500 cases a day; the rest go the next days.
+Then the entity's older audit entries and intake records go. A case whose files were never purged (one waiting for IT)
+is never erased by this, and its audit entries stay with it. The licence count of processed documents is kept.
+The log's entry for a case is `<case>/<cutoff>`; for the audit and intake kinds it is the cutoff. The database itself
+refuses any delete of an audit entry or a redaction record unless the transaction is the erase run's
+(`lexavault.records_erase`) and the row is older than its entity's years; updating or emptying them stays refused.
 
 ## Backup retention
 

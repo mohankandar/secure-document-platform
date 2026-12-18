@@ -241,6 +241,7 @@ const SENTENCES: Record<string, string> = {
   DELIVERY_LEFTOVERS_CLEANED: 'Removed what an interrupted folder delivery left behind',
   FILES_ERASED: 'Erased stored files (recorded in the erase log)',
   CASE_FIELDS_ERASED: 'Case field values erased',
+  RECORDS_ERASED: 'Erased records about the work after the entity’s retention years',
   // Staged processing (task 0048)
   PIPELINE_JOB_QUEUED: 'Queued a document for its next processing step',
   PIPELINE_JOB_STATUS_CHANGED: 'A processing step moved on',

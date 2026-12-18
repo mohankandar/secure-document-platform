@@ -287,5 +287,11 @@ public enum AuditAction {
     /** Task 0060: stored files were erased, written to the erase log first. Ids, kind, rule and entry number only. */
     /** Task 0061: the case field values of a business record erased, through the erase log. */
     CASE_FIELDS_ERASED,
-    FILES_ERASED
+    FILES_ERASED,
+
+    /**
+     * Records about the work (a case's records, or the audit and intake rows older than the entity's years) were erased
+     * after the entity's retention years, through the erase log. Ids, kind, rule, cutoff and entry number only.
+     */
+    RECORDS_ERASED
 }

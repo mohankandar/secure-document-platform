@@ -153,9 +153,9 @@ This area decides **who is calling** and **what they may do**.
 ## Screens, API endpoints and jobs (endpoint/job/screen → class:line → what it does; who calls it; label)
 
 Own endpoints of this area:
-- `GET /api/v1/me` → `CurrentUserController.currentUser` (`api/controller/CurrentUserController.java:31-41`) → who am I, roles, capabilities, entity, zone. Called by `src/api/client.ts:160` and App start. OPEN. IN USE.
+- `GET /api/v1/me` → `CurrentUserController.currentUser` (`api/controller/CurrentUserController.java:31-41`) → who am I, roles, capabilities, entity, zone. Called by `src/api/client.ts:161` and App start. OPEN. IN USE.
 - `GET /api/v1/me/tenants` → `OidcTenantDiscoveryController.list` (`:78-102`). Called by App sign-in flow. OPEN. IN USE.
-- `POST /api/v1/me/entity` → `EnteredEntityController.entered` (`api/identity/EnteredEntityController.java:37-50`). Called by `src/api/client.ts:168`. OPEN. IN USE.
+- `POST /api/v1/me/entity` → `EnteredEntityController.entered` (`api/identity/EnteredEntityController.java:37-50`). Called by `src/api/client.ts:169`. OPEN. IN USE.
 - `GET|POST|PUT /api/v1/admin/enterprise-identity[/test-sign-in|/draft|/draft/discard|/draft/test-sign-in|/draft/activate|/rollback]` → `EnterpriseIdentityAdminController` (`:54-139`). Screen Admin › Sign-in (`IdentityArea.tsx`). TENANT_AUTH_MANAGE. IN USE.
 - `GET /api/v1/admin/entities`, `POST …/{slotId}/activate|suspend|resume`, `PUT …/{slotId}/name|time-zone` → `EntitySlotController` (`:42-92`). Screen Admin › Entities (`src/studio/admin/EntitiesArea.tsx`, not read). TENANT_POLICY_MANAGE. IN USE.
 - Command `--activate-first-entity` → `FirstEntityCommand.run` (`:177-189`). Called by install scripts (docs/install/SETUP.md). IN USE.
@@ -466,6 +466,7 @@ Docs checked against code: docs/product/AUTHORIZATION.md 111 (matrix matches), d
 | TENANT_POLICY_MANAGE | `GET /api/v1/business-admin/case-page-settings` | CasePageSettingsController.read :45 |
 | TENANT_POLICY_MANAGE | `GET /api/v1/business-admin/export-retention` | ExportRetentionController.get :37 |
 | TENANT_POLICY_MANAGE | `GET /api/v1/business-admin/sensitive-data-policy/estimate` | PolicyEstimateController.estimate :35 |
+| TENANT_POLICY_MANAGE | `GET /api/v1/business-admin/record-retention/due` | RecordRetentionController.due :59 |
 | TENANT_POLICY_MANAGE | `GET /api/v1/licensing` | LicensingController.licence :51 |
 | TENANT_POLICY_MANAGE | `POST /api/v1/admin/entities/{slotId}/activate` | EntitySlotController.activate :49 |
 | TENANT_POLICY_MANAGE | `POST /api/v1/admin/entities/{slotId}/resume` | EntitySlotController.resume :71 |
@@ -476,6 +477,8 @@ Docs checked against code: docs/product/AUTHORIZATION.md 111 (matrix matches), d
 | TENANT_POLICY_MANAGE | `PUT /api/v1/business-admin/case-page-settings` | CasePageSettingsController.save :53 |
 | TENANT_POLICY_MANAGE | `PUT /api/v1/business-admin/export-retention` | ExportRetentionController.update :44 |
 | TENANT_POLICY_MANAGE | `PUT /api/v1/business-admin/lifecycle-policy` | BusinessAdminController.updateLifecyclePolicy :140 |
+| TENANT_POLICY_MANAGE | `PUT /api/v1/business-admin/record-retention` | RecordRetentionController.update :71 |
 | TENANT_POLICY_MANAGE | `PUT /api/v1/business-admin/reporting-configuration` | BusinessAdminController.updateReportingConfiguration :155 |
 | TENANT_POLICY_MANAGE | `PUT /api/v1/business-admin/sensitive-data-policy` | BusinessAdminController.updateSensitiveDataPolicy :107 |
 | TENANT_POLICY_MANAGE,TENANT_IDENTIFIER_MANAGE | `GET /api/v1/business-admin/configuration` | BusinessAdminController.getConfiguration :56 |
+| TENANT_POLICY_MANAGE,TECHNICAL_ADMIN_VIEW | `GET /api/v1/business-admin/record-retention` | RecordRetentionController.get :52 (the Business admin sets the years, IT reads them; `AuthorizationEndpointContractTest`) |

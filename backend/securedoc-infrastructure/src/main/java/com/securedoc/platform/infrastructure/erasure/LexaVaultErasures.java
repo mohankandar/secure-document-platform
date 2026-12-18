@@ -81,6 +81,18 @@ public class LexaVaultErasures implements ErasurePort {
         return erased;
     }
 
+    @Override
+    public void eraseCaseRecords(TenantId tenantId, PackageId packageId, Instant cutoff, Reason reason) {
+        erase(tenantId, EraseRecord.CASE_RECORDS, EraseRecord.CASE_BEFORE,
+                new EraseRecord.CaseBefore(packageId.value(), cutoff).toString(), reason);
+    }
+
+    @Override
+    public void eraseWorkRecordsBefore(TenantId tenantId, Instant cutoff, Reason reason) {
+        erase(tenantId, EraseRecord.AUDIT_BEFORE, EraseRecord.ENTITY_BEFORE, cutoff.toString(), reason);
+        erase(tenantId, EraseRecord.INTAKE_BEFORE, EraseRecord.ENTITY_BEFORE, cutoff.toString(), reason);
+    }
+
     /** A file no record points to (the sweep). */
     public void eraseUnrecorded(TenantId tenantId, UUID packageId, UUID documentId, UUID fileId, Reason reason) {
         erase(tenantId, EraseRecord.UNRECORDED_FILE, EraseRecord.FILE,

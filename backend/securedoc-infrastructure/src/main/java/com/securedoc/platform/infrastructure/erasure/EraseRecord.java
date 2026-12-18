@@ -5,6 +5,7 @@ import com.documentplatform.eraselog.EraseRequest;
 import com.securedoc.platform.domain.artifact.ArtifactType;
 import com.securedoc.platform.infrastructure.delivery.StagingFolder;
 
+import java.time.Instant;
 import java.util.UUID;
 
 /**
@@ -32,6 +33,20 @@ public final class EraseRecord {
 
     /** Task 0097: the redacted copies a killed server left of a delivery to a folder. */
     public static final String DELIVERY_LEFTOVER = "delivery-leftover";
+
+    /**
+     * The records about the work of a case whose files went long ago: the case, its documents, findings, deliveries,
+     * report rows, and its audit rows older than the cutoff. Record type {@link #CASE_BEFORE}, id {@code <case>/<cutoff>}.
+     */
+    public static final String CASE_RECORDS = "case-records";
+    /** An entity's audit rows older than the cutoff. Record type {@link #ENTITY_BEFORE}, id {@code <cutoff>}. */
+    public static final String AUDIT_BEFORE = "audit-before";
+    /** An entity's intake rows (observations, refusals, polling runs) older than the cutoff; the same record type and id. */
+    public static final String INTAKE_BEFORE = "intake-before";
+    /** A case and the cutoff its records were erased before. */
+    public static final String CASE_BEFORE = "case-before";
+    /** An entity and the cutoff its rows were erased before. */
+    public static final String ENTITY_BEFORE = "entity-before";
 
     /** Task 0061: the case field values of a business record; platform-core's own kind and handler. */
     public static final String CASE_FIELDS = com.documentplatform.eraselog.fields.CaseFieldsEraseHandler.KIND;
@@ -76,6 +91,35 @@ public final class EraseRecord {
     static UUID caseId(EraseRequest request) {
         if (!CASE.equals(request.recordType())) throw unknown();
         return id(request.recordId());
+    }
+
+    /** A case and its cutoff, as the case-records kind writes them. */
+    record CaseBefore(UUID caseId, Instant cutoff) {
+        static CaseBefore of(EraseRequest request) {
+            String[] parts = request.recordId().split("/", -1);
+            if (!CASE_BEFORE.equals(request.recordType()) || parts.length != 2) throw unknown();
+            return new CaseBefore(id(parts[0]), instant(parts[1]));
+        }
+
+        @Override
+        public String toString() {
+            return caseId + "/" + cutoff;
+        }
+    }
+
+    static Instant entityBefore(EraseRequest request) {
+        if (!ENTITY_BEFORE.equals(request.recordType())) throw unknown();
+        return instant(request.recordId());
+    }
+
+    private static Instant instant(String text) {
+        try {
+            Instant at = Instant.parse(text);
+            if (at.toString().equals(text)) return at;
+        } catch (java.time.format.DateTimeParseException notATime) {
+            // Refused below.
+        }
+        throw unknown();
     }
 
     private static UUID id(String text) {

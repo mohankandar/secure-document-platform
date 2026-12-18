@@ -8,6 +8,8 @@ import java.util.Objects;
 /**
  * Tenant-owned lifecycle policy for temporary internal artifacts and final-delivery approval.
  * Customer-delivered redacted output is durable at the configured destination; internal artifacts are temporary.
+ * The records about the work (cases, audit, intake; never document content) are kept for {@code recordRetentionYears}
+ * after a case ends, then erased.
  */
 public record TenantLifecyclePolicy(
         TenantId tenantId,
@@ -15,8 +17,14 @@ public record TenantLifecyclePolicy(
         int redactedCacheHours,
         int neverExportedHoldHours,
         boolean finalApprovalRequired,
-        Instant updatedAt
+        Instant updatedAt,
+        int recordRetentionYears
 ) {
+    /** The records about the work are kept this many years by default, and at least one and at most thirty. */
+    public static final int DEFAULT_RECORD_RETENTION_YEARS = 7;
+    public static final int MIN_RECORD_RETENTION_YEARS = 1;
+    public static final int MAX_RECORD_RETENTION_YEARS = 30;
+
     public static final int DEFAULT_ORIGINAL_RETENTION_HOURS = 24;
     public static final int DEFAULT_REDACTED_CACHE_HOURS = 24;
     public static final int MIN_NEVER_EXPORTED_HOLD_HOURS = 72;
@@ -42,6 +50,23 @@ public record TenantLifecyclePolicy(
             throw new IllegalArgumentException("neverExportedHoldHours must be between "
                     + MIN_NEVER_EXPORTED_HOLD_HOURS + " and " + MAX_NEVER_EXPORTED_HOLD_HOURS);
         }
+        if (recordRetentionYears < MIN_RECORD_RETENTION_YEARS || recordRetentionYears > MAX_RECORD_RETENTION_YEARS) {
+            throw new IllegalArgumentException("Records about the work are kept " + MIN_RECORD_RETENTION_YEARS + " to "
+                    + MAX_RECORD_RETENTION_YEARS + " years");
+        }
+    }
+
+    /** A policy with the default years for the records about the work. */
+    public TenantLifecyclePolicy(TenantId tenantId, int originalRetentionHours, int redactedCacheHours,
+                                 int neverExportedHoldHours, boolean finalApprovalRequired, Instant updatedAt) {
+        this(tenantId, originalRetentionHours, redactedCacheHours, neverExportedHoldHours, finalApprovalRequired,
+                updatedAt, DEFAULT_RECORD_RETENTION_YEARS);
+    }
+
+    /** The same policy with other years for the records about the work. */
+    public TenantLifecyclePolicy withRecordRetentionYears(int years, Instant changedAt) {
+        return new TenantLifecyclePolicy(tenantId, originalRetentionHours, redactedCacheHours, neverExportedHoldHours,
+                finalApprovalRequired, changedAt, years);
     }
 
     /**
@@ -51,10 +76,19 @@ public record TenantLifecyclePolicy(
      */
     public static TenantLifecyclePolicy fromStored(TenantId tenantId, int originalRetentionHours, int redactedCacheHours,
                                                    int neverExportedHoldHours, boolean finalApprovalRequired, Instant updatedAt) {
+        return fromStored(tenantId, originalRetentionHours, redactedCacheHours, neverExportedHoldHours,
+                finalApprovalRequired, updatedAt, DEFAULT_RECORD_RETENTION_YEARS);
+    }
+
+    /** As stored, with the years for the records about the work (the database keeps them in range; read within it). */
+    public static TenantLifecyclePolicy fromStored(TenantId tenantId, int originalRetentionHours, int redactedCacheHours,
+                                                   int neverExportedHoldHours, boolean finalApprovalRequired,
+                                                   Instant updatedAt, int recordRetentionYears) {
         return new TenantLifecyclePolicy(tenantId, within(originalRetentionHours, 1, MAX_KEEP_HOURS),
                 within(redactedCacheHours, 1, MAX_REDACTED_CACHE_HOURS),
                 within(neverExportedHoldHours, MIN_NEVER_EXPORTED_HOLD_HOURS, MAX_NEVER_EXPORTED_HOLD_HOURS),
-                finalApprovalRequired, updatedAt);
+                finalApprovalRequired, updatedAt,
+                within(recordRetentionYears, MIN_RECORD_RETENTION_YEARS, MAX_RECORD_RETENTION_YEARS));
     }
 
     private static int within(int value, int min, int max) {

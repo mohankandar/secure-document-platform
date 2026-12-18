@@ -412,6 +412,9 @@ export async function mockApi(page: Page, who: Who, options: MockOptions = {}) {
     if (path === '/support/export-destinations/alert') return json(ex ? ex.alert : INLINE_EXPORT.alert);
     if (/^\/packages\/[^/]+\/export-jobs$/.test(path)) return json(ex ? ex.caseExport(path.split('/')[2]) : INLINE_EXPORT.caseExport);
     if (path === '/business-admin/export-retention') return json(retentionSettings());
+    // The years the records about the work are kept (the default), and what fewer years would erase.
+    if (path === '/business-admin/record-retention') return json({ years: 7, minYears: 1, maxYears: 30, defaultYears: 7 });
+    if (path === '/business-admin/record-retention/due') return json({ years: Number(url.searchParams.get('years') ?? 7), cases: 3, auditRows: 120, intakeRows: 4 });
     // Task 0108: the entity's Cases-page settings (the defaults).
     if (path === '/business-admin/case-page-settings') return json({ waitAmberMinutes: 240, waitRedMinutes: 480, emptyCaseExpiryDays: 7, defaultEmptyCaseExpiryDays: 7 });
     if (path === '/packages' && method === 'GET') return json(ex ? [...EXPORT_CASES, ...CASES] : CASES);

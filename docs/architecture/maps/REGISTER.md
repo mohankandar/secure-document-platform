@@ -27,7 +27,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 |---|---|---|---|---|---|---|
 | [LV-001](#lv-001) | Review queue reads only the first 250 cases of an entity, unsorted; later cases in Review vanish from the queue and the badge | critical | FIXED (0135) | 05 review | 05 #1, IR-1, 16 (known) | `FocusedReviewService.java:137` |
 | [LV-002](#lv-002) | Plain copies of customer PDFs, decrypted PDFs, OCR images and uploads in the OS temp folder; never swept after a crash | high | FIXED (0144) | 15 leftovers / 02 / 03 / 07 | IR-3, X-1 | `PdfBoxTempFileSupport.java:26-30` |
-| [LV-003](#lv-003) | Retention purge takes the 100 oldest due cases of all entities, then skips some in memory; 100 skipped or failing cases stop purging everywhere | high | FIXED (0137) | 07 retention | X-4 | `RetentionPurgeScheduler.java:48` |
+| [LV-003](#lv-003) | Retention purge takes the 100 oldest due cases of all entities, then skips some in memory; 100 skipped or failing cases stop purging everywhere | high | FIXED (0137) | 07 retention | X-4 | `RetentionPurgeScheduler.java:53` |
 | [LV-004](#lv-004) | An allow-listed host name skips every outbound address check, cloud metadata and the HTTPS rule included | high | FIXED (0145) | 10 security / 06 export | 10 #1, 06 S3 (part), IR-8, CODE-008, DOC-001 | `OutboundAddressRule.java:71-73` |
 | [LV-005](#lv-005) | Reload-then-copy saves defeat `@Version`: an older copy of a case (or document, artifact, lifecycle, finding) silently overwrites a newer status | high | OPEN | 04 cases / 12 database | 04 S3, IR-6, X-11 | `JpaPackageRepositoryAdapter.java:34-43` |
 | [LV-006](#lv-006) | Delivery saves the whole connection read at its start; an IT change made meanwhile (disable, allowed hosts, address, secret) is silently put back | high | OPEN | 06 export | 06 S2, IR-7, CODE-009 | `JpaIntegrationConnectionRepositoryAdapter.java:81-120` |
@@ -65,8 +65,8 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-038](#lv-038) | Outbound address check and connect resolve the name separately (DNS rebinding) on the app-side HTTP clients | medium | OPEN | 06 export / 10 security | 06 S3 (part), 10 #2, CODE-010 | `DerivedDestinationDeliveryAdapter.java:119-127` |
 | [LV-039](#lv-039) | "Accepted, check later" from a destination is treated as rate-limited: a worker is taken away and "asked to slow down" is audited each time | medium | OPEN | 06 export | 06 S5 | `ProfileDestinationDeliveryAdapter.java:328-334` |
 | [LV-040](#lv-040) | Direct split sends (`/derived-deliveries/{id}/send`, `/technical-retry`) bypass the export job and can race a SPLIT_EXPORT job | medium | OPEN | 06 export | 06 S6, CODE-012 | `DerivedDeliveryController.java:25-30` |
-| [LV-041](#lv-041) | Turning off the purge scheduler or a closed work gate silently suspends all deletion; no "deletions overdue" alert | medium | OPEN | 07 retention | 07 #3 | `RetentionPurgeScheduler.java:25` |
-| [LV-042](#lv-042) | Some stored-file deletes bypass the erase log, so they can come back after a restore; the unrecorded-file sweep does not cover them all | medium | OPEN | 07 retention | 07 #8, CODE-015 | `ErasurePort.java:11` |
+| [LV-041](#lv-041) | Turning off the purge scheduler or a closed work gate silently suspends all deletion; no "deletions overdue" alert | medium | OPEN | 07 retention | 07 #3 | `RetentionPurgeScheduler.java:27` |
+| [LV-042](#lv-042) | Some stored-file deletes bypass the erase log, so they can come back after a restore; the unrecorded-file sweep does not cover them all | medium | OPEN | 07 retention | 07 #8, CODE-015 | `ErasurePort.java:12` |
 | [LV-043](#lv-043) | A held case-field check stays "held" after the case is rejected or cancelled, so a rejected case keeps appearing in Review | medium | OPEN | 08 casefields-admin | 08 S2 | `JdbcCaseFieldCheckStore.java:76-96` |
 | [LV-044](#lv-044) | Page metering can starve: the 200 oldest unrecorded rows are retried for ever if their entity is not in the licence, so newer usage is never counted | medium | OPEN | 09 platform-setup | 09 #1 | `PlatformUsageMeter.java:82-87` |
 | [LV-045](#lv-045) | Platform Operations may name any entity id in platform endpoints without checking it is one of the admitted customer's entities | medium | OPEN | 10 security | 10 #7, CODE-014 | `BrandingController.java:43-80` |
@@ -78,7 +78,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-051](#lv-051) | `lockForUpdate` silently does nothing outside a transaction, and no scheduled job opens one; every scheduled write path runs unlocked | medium | OPEN | 04 / 02 / 07 (scheduled jobs) | X-10, 02 S11 | `JpaPackageRepositoryAdapter.java:59-70` |
 | [LV-052](#lv-052) | Production sends no context size to the model (`num_ctx` 0), so a long page prompt can be cut by the server without notice | medium | OPEN | 01 detection | X-13 | `backend/securedoc-ai/src/main/java/com/securedoc/platform/ai/analysis/OpenAiCompatibleSensitiveContentAnalysisAdapter.java:366-376` |
 | [LV-053](#lv-053) | Cases list cuts long contract numbers and squeezes chosen columns into one ellipsised line; chosen column order is ignored (owner defect D6) | medium | FIXED (0132) | 13a frontend-cases | 13a S3 | `Desk.tsx:481` |
-| [LV-054](#lv-054) | Cases list stops at 5,000 cases (50 pages); counts and groups are then wrong without a warning | medium | OPEN | 13a frontend-cases | 13a S5, 13b S15 | `api/client.ts:701-727` |
+| [LV-054](#lv-054) | Cases list stops at 5,000 cases (50 pages); counts and groups are then wrong without a warning | medium | OPEN | 13a frontend-cases | 13a S5, 13b S15 | `api/client.ts:702-728` |
 | [LV-055](#lv-055) | Cases list cost: every 4 s up to 50 x 100 cases, each with a separate documents query, case fields and a reject/incident lookup (N+1) | medium | OPEN | 04 cases / 12 database | 04 S9, 12 (N+1 reads) | `JpaPackageRepositoryAdapter.java:135-141` |
 | [LV-056](#lv-056) | Review screen polling every 5 s loads up to 250 cases with documents, findings, a policy read per finding and the extracted text (up to 20 MB) of each document | medium | OPEN | 05 review | 05 #3 | `studio/data.ts:235` |
 | [LV-057](#lv-057) | `Test-LexaVault-OidcSessionContinuity.ps1` cannot run: it needs `frontend/securedoc-ui/e2e/`, which no longer exists | medium | OPEN | 14 build-ci-tools | 14 #3 | `scripts/testing/Test-LexaVault-OidcSessionContinuity.ps1:52-60` |
@@ -104,14 +104,14 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-077](#lv-077) | "One review stop per case" is not absolute: after review the final/second check sends unseen pages to a person again, and the second check is skipped (`\|\|`) when the final check holds pages | medium | PART FIXED (0316, switch) | 01 detection / 05 review | 05 #12, 01 redaction S10, CODE-007 | `DocumentRedactionService.java:554-561` |
 | [LV-078](#lv-078) | The trial-file check before review swallows every runtime failure as "nothing to review" | medium | OPEN | 01 detection | CODE-002, 05 #12 (part), 01 redaction S5 (part) | `DocumentRedactionService.java:227-235` |
 | [LV-079](#lv-079) | Routing reads the redacted file: a covered marker is lost, and substring matching lets a short marker value match inside other text | medium | OPEN | 01 detection / 06 export | 01 redaction S12 | `PdfRoutingMarkerDetectionAdapter.java:103-113` |
-| [LV-080](#lv-080) | A delivered case whose split or master export job never finishes keeps its originals (and master copy) past the keep time | medium | OPEN | 07 retention / 06 export | 07 #2 | `PackageLifecycleService.java:301` |
+| [LV-080](#lv-080) | A delivered case whose split or master export job never finishes keeps its originals (and master copy) past the keep time | medium | OPEN | 07 retention / 06 export | 07 #2 | `PackageLifecycleService.java:302` |
 | [LV-081](#lv-081) | Code still joins, holds and versions cases (batches, holding cases, version recognition, "Link as new version", 409 on a reused source id) | high | TO BUILD (owner Q3 19:17) | 02 intake / 04 cases | CODE-003, DOC-002, IR-27, 13a S9, 02 O5 | `DocumentPackage.java:208-222` |
 | [LV-082](#lv-082) | Duplicate-file rule: whole-file fingerprint per entity, atomic, kept after erasure, not billed; today's copy check works only inside a later batch and races | medium | TO BUILD (owner Q3 19:17) | 02 intake | 02 S4, X-12, ARCH-002, IR-20 | `CaseBatchIntake.java:159-164` |
 | [LV-083](#lv-083) | Start check refuses a non-local text model and pins a digest (task 0110); only the default server is checked; the AI code is Ollama-specific | medium | FIXED (0139) | 09 platform-setup / 01 detection | IR-10, 09 #5, 01 AI reader S7, 01 AI reader S8 | `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/AiPinStartCheck.java:38-60` |
 | [LV-084](#lv-084) | Qwen model names are product defaults, a Java fallback, a live-table seed, benchmark defaults and script defaults | medium | FIXED (0139) | 09 / 12 / 14 / 15 | OWNER Q1, 12 (public repository: 023 seed), 15 #1, 14 #2, 14 cleanup (scripts and docs) | `backend/securedoc-api/src/main/resources/application.yml:149-152` |
 | [LV-085](#lv-085) | View menu drops below the heading and its panel opens off to the left when the toolbar wraps (owner defect D5) | medium | FIXED (0132; cause was different) | 13a frontend-cases | 13a S2 | `Desk.tsx:481` |
 | [LV-086](#lv-086) | A RUNNING export is not stopped by the keep-limit rule and may complete a case failed in the same sweep | medium | MOOT (owner Q2 19:18) | 03 / 07 | 03 S4, 07 #7 | `MasterExportCompletion.java:61-62` |
-| [LV-087](#lv-087) | Final purge races a next batch and can erase the new originals | medium | MOOT after LV-081 (live until built) | 07 / 04 | X-9 | `PackageLifecycleService.java:373-386` |
+| [LV-087](#lv-087) | Final purge races a next batch and can erase the new originals | medium | MOOT after LV-081 (live until built) | 07 / 04 | X-9 | `PackageLifecycleService.java:374-387` |
 | [LV-088](#lv-088) | Files of a case waiting in Review or Approval have no delete time | medium | MOOT (owner Q2 19:06) | 07 retention | 07 #1, OWNER Q2 | `PackageLifecycle.java:152-164` |
 | [LV-089](#lv-089) | Polling stages PDFs in a fixed, shared temp folder created with default permissions | low | FIXED (0144) | 02 intake | X-3 | `HttpPollingSourceAdapter.java:46` |
 | [LV-090](#lv-090) | The PDF password is cleared but `new String(password)` makes a copy that cannot be cleared; the controller comment promises more | low | OPEN | 02 intake / 10 | IR-28, X-14 | `PdfBoxDecryptionAdapter.java:39` |
@@ -128,7 +128,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-101](#lv-101) | SUBMITTED recovery reads 100 unordered rows and filters live leases in memory | low | OPEN | 03 pipeline | X-7 | `PackageProcessingRecoveryScheduler.java:95-109` |
 | [LV-102](#lv-102) | The per-node `dispatchFailures` map keeps entries whose retry succeeded on another node; attempts are counted per node | low | OPEN | 03 pipeline | X-16 | `InProcessPackageProcessingDispatcher.java:49` |
 | [LV-103](#lv-103) | `outbox_events` is written on every domain event and never read or deleted | low | OPEN | 03 / 12 / 01 | 03 S6, 12 (outbox), 01 DETECTION-MAP #12 | `OutboxDomainEventPublisher.java:54-68` |
-| [LV-104](#lv-104) | A purge or clean-up that always fails writes a failure audit row every sweep for ever | low | OPEN | 11 / 07 | X-15 | `PackageLifecycleService.java:465-475` |
+| [LV-104](#lv-104) | A purge or clean-up that always fails writes a failure audit row every sweep for ever | low | OPEN | 11 / 07 | X-15 | `PackageLifecycleService.java:466-476` |
 | [LV-105](#lv-105) | Cancelled cases can stay on the Cases list (contract-check move and intake expiry cancel without hiding) | low | OPEN | 04 cases | 04 S4 | `SpringDataDocumentPackageRepository.java:43` |
 | [LV-106](#lv-106) | Single approval has no four-eyes check (bulk approval has) | low | OPEN | 04 cases | 04 S5 | `FinalDeliveryApprovalService.java:37-55` |
 | [LV-107](#lv-107) | Approve is not one transaction: a crash between grant and status change makes the case skip approval on resume | low | OPEN | 04 cases | 04 S6 | `PackageLifecycleController.java:80-89` |
@@ -139,7 +139,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-112](#lv-112) | Manual fallback start is not guarded against a double start | low | OPEN | 05 review | 05 #9 | `ManualFallbackService.java:118-123` |
 | [LV-113](#lv-113) | Removing a manual box does not check the document is still REDACTING (adding does) | low | OPEN | 05 review | 05 #10 | `ManualFallbackService.java:231-233` |
 | [LV-114](#lv-114) | Preview of an item whose case left review answers 409 INVALID_STATE instead of REV_002 | low | OPEN | 05 review | 05 #13 | `ReviewPagePreviewService.java:92` |
-| [LV-115](#lv-115) | Reviewer reasons (`reason`, task `comment`) are sanitised and then dropped | low | OPEN | 05 review | 05 #14 | `api/client.ts:911` |
+| [LV-115](#lv-115) | Reviewer reasons (`reason`, task `comment`) are sanitised and then dropped | low | OPEN | 05 review | 05 #14 | `api/client.ts:926` |
 | [LV-116](#lv-116) | Draft test of a document store throws LV-CFG-003 instead of answering "address not allowed"; saving an enabled store with an unresolved name is refused | low | OPEN | 06 export | 06 S7 | `DestinationProfiles.java:145-149` |
 | [LV-117](#lv-117) | Enabling a connection does not re-check its address | low | OPEN | 06 export | 06 S8 | `IntegrationConnectionService.java:205-223` |
 | [LV-118](#lv-118) | Local folder refuses names containing `..` (NEEDS_IT) and does not clean Windows-illegal characters | low | OPEN | 06 export | 06 S9 | `LocalFolderDeliveryAdapter.java:294-296` |
@@ -192,7 +192,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-165](#lv-165) | "Apply" closes the sheet and looks like saving (owner defect D2) | low | FIXED (0132) | 13b frontend-admin | 13b S2 | `FieldsArea.tsx:192-203` |
 | [LV-166](#lv-166) | Sign-in admin ignores load errors and shows an empty card | low | OPEN | 13b frontend-admin | 13b S4 | `IdentityArea.tsx:22` |
 | [LV-167](#lv-167) | Branding changes do not show until reload | low | OPEN | 13b frontend-admin | 13b S5 | `BrandingContext.tsx:1` |
-| [LV-168](#lv-168) | Direct `fetch` calls skip session-expired handling and the tenant-revision check | low | OPEN | 13b frontend-admin | 13b S6 | `api/client.ts:455` |
+| [LV-168](#lv-168) | Direct `fetch` calls skip session-expired handling and the tenant-revision check | low | OPEN | 13b frontend-admin | 13b S6 | `api/client.ts:456` |
 | [LV-169](#lv-169) | Audit trail shows only 50 rows with no paging | low | OPEN | 13b frontend-admin | 13b S8 | `AuditArea.tsx:156-158` |
 | [LV-170](#lv-170) | Sign-in address check allows `http://` while its message says https | low | OPEN | 13b frontend-admin | 13b S10 | `signInRules.ts:18` |
 | [LV-171](#lv-171) | Manual case reloads the big page image after every mark and does not register drawn boxes as unsaved work | low | OPEN | 13b frontend-admin | 13b S13 | `ManualCase.tsx:184` |
@@ -232,7 +232,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-205](#lv-205) | The compliance report still hides rejected cases (`SHOW_REJECTED_ROWS = false`) | low | TO BUILD (owner Q13 19:26) | 11 operations | IR-29, 11 cleanup (SHOW_REJECTED_ROWS) | `ComplianceReportService.java:78` |
 | [LV-206](#lv-206) | Routing-rule endpoints need the IT permission `TENANT_INTEGRATION_MANAGE` and the screen sits under Admin > Integrations | low | TO BUILD (owner Q14 19:26) | 06 export | IR-29, 06 cleanup (routing rules ownership) | `RoutingRuleController.java:25-27` |
 | [LV-207](#lv-207) | With two or more destinations, pausing one writes only an audit row, no notification | low | TO BUILD (owner Q11 19:22) | 06 export | 06 S10 (b), IR-29 | `ExportJobService.java:881-891` |
-| [LV-208](#lv-208) | Redacted copy is capped at 72 h and the original at 168 h; the screen has no 168 h cap for redacted copies | low | FIXED (0141) | 07 / 13b | IR-25, 13b S7, 13b cleanup (e2e fixture 720 h) | `TenantLifecyclePolicy.java:27` |
+| [LV-208](#lv-208) | Redacted copy is capped at 72 h and the original at 168 h; the screen has no 168 h cap for redacted copies | low | FIXED (0141) | 07 / 13b | IR-25, 13b S7, 13b cleanup (e2e fixture 720 h) | `TenantLifecyclePolicy.java:35` |
 | [LV-209](#lv-209) | "Northwind" fake company names and the `demo-okta` provider id are tracked in the repo | low | TO BUILD (owner Q4 20:52) | 09 / 15 / 13b | 15 #10, 09 cleanup (demo-okta), 14 #4 (part: demo sign-in in the package), DOC-003, IR-19 | `install/demo/signin-demo.json:5` |
 | [LV-210](#lv-210) | 17 change sets in 9 changelog files carry `author="openai"` | low | TO BUILD (owner Q4 19:29-19:34) | 12 database | 12 (public repository), 10 #14 (part), IR-23 | `backend/securedoc-infrastructure/src/main/resources/db/changelog/011-dashboard-reporting-indexes.xml:7` |
 | [LV-211](#lv-211) | Hard-coded product name and outside product names: tab title "SecureDoc Platform", PostgreSQL/Tesseract/Ollama/vLLM on screens, Keycloak in CI and dev scripts, a comment naming another company | low | TO BUILD (owner Q4 19:29-19:34) | 13b / 11 / 10 / 14 | 13b S11, 11 #19, 10 #14 (part), 13b cleanup (index.html title, index.css comment) | `frontend/securedoc-ui/index.html:6` |
@@ -331,7 +331,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: high. Status: FIXED (0137). Area: 07 retention.
 - Sources: X-4.
-- Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/lifecycle/RetentionPurgeScheduler.java:48`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/repository/SpringDataPackageLifecycleRepository.java:17-20`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:440-490`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:411`.
+- Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/lifecycle/RetentionPurgeScheduler.java:53`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/repository/SpringDataPackageLifecycleRepository.java:17-20`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:441-491`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:412`.
 - Skipped cases (not terminal, export job open) and failing cases are not changed, so they stay at the front of the queue. Under owner Q2 undelivered cases now wait for IT with open export jobs, which makes 100 such cases likely. Delivered cases behind them are then never purged and the 7-day cap on exported copies breaks silently. Fix: filter in SQL and move past failures.
 `stopUndeliveredAtKeepLimit` untouched (LV-013; it was removed in 0141).
 
@@ -431,8 +431,8 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 - Sources: IR-5, IR-4 (part), 03 owner-rule (keep limit 3-7 days), 13a S8.
 - Evidence (before 0141): every purge sweep ran `PackageLifecycleService.stopUndeliveredAtKeepLimit` over `JdbcUndeliveredExports` (both removed in 0141); the Admin field "Keep stopped cases for" in `PolicyArea.tsx`; the Support refusal of PRESERVE_FOR_INVESTIGATION; the events `retention.undelivered-a-day` and `retention.undelivered-deletion-soon`.
 - Before 0141, every purge sweep called `stopUndeliveredAtKeepLimit` (removed in 0141), failed the case and let the final purge delete its files; Admin offered "Keep stopped cases for"; Support refused "preserve" with "kept at most 7 days"; IT mails said files are deleted within 24 hours; the case panel said "Send it again" while the body said files are gone.
-- **Fixed in 0141:** a case that was not delivered has no deletion time and waits for the IT Admin; nothing deletes it automatically. The stop, `UndeliveredExports`/`JdbcUndeliveredExports`, `PackageLifecycle.holdFromFailure`, `ensureNeverExportedTechnicalHold`, `extendTechnicalHold`, `restartTechnicalHold` and `PackageLifecycleService.recordTechnicalFailure` / `restartTechnicalAttentionRetention` are removed; processing failures and technical retries set no deletion time (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/PackageProcessingRecoveryService.java:86`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/technical/service/RetryTechnicalFailureService.java:151`). Only a case a person closed without delivery is deleted, 7 days later: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/lifecycle/PackageLifecycle.java:99-114` (`deleteAfterClosing`), from a rejection (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:246-252`) or a Support close of a FAILED case (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:513-524`). PRESERVE_FOR_INVESTIGATION and RELEASE_HOLD are removed (unknown action LV-CFG-001, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/support/service/SupportIncidentActionService.java:86`); the hold endpoint says "there is no deletion time to extend" (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:282-287`). The Admin field is gone and the API ignores `neverExportedHoldHours` (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/controller/BusinessAdminController.java:154-159`); the compliance report says "Cases not delivered: Kept until IT acts; never deleted automatically" (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/compliance/ComplianceReportService.java:291`); the case panel text is "It was not exported; it was closed without delivery and its files were deleted." (`frontend/securedoc-ui/src/studio/caseRules.ts:156`). Migration 100-02 clears the deletion times a failure had set (`backend/securedoc-infrastructure/src/main/resources/db/changelog/100-undelivered-kept-until-it-acts.xml:30-51`). Recommended answers sent to the design chat: processing failures are never deleted either; rejected cases are deleted 7 days after the rejection; a Support close starts the 7 days. Tests: `KeepAtMostSevenDaysTest`, `PackageLifecycleDashboardRetentionTest.aCaseNotDeliveredIsNeverDeletedAutomaticallyEvenAfterSevenDays`, `OperationalContinuityPostgresTest.aStoppedCaseIsKeptUntilItActsAndHasNoHoldToKeepOrRelease`, `UndeliveredKeptMigrationPostgresTest`. Left as clean-up: the stored `never_exported_hold_hours` and its REST fields (CLEANUP CL-184, CL-185).
-- **Task 0154 (owner 30 Nov 2026):** a case closed without delivery (rejected, closed by Support, or cancelled) no longer gets a fixed 7 days: each file follows its keep setting from the close (original `technicalHoldUntil`, redacted copy `redactedDeleteAt`), never later than a time already set (`backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/lifecycle/PackageLifecycle.java:110-129`). A cancel is closed like a rejection (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:270-273`). Undelivered cases still wait for IT. Tests: `KeepAtMostSevenDaysTest`, `PackageLifecycleDashboardRetentionTest.rejectedSupportClosedAndCancelledCasesDeleteEachFileAtItsOwnKeepSettingAfterTheClose`.
+- **Fixed in 0141:** a case that was not delivered has no deletion time and waits for the IT Admin; nothing deletes it automatically. The stop, `UndeliveredExports`/`JdbcUndeliveredExports`, `PackageLifecycle.holdFromFailure`, `ensureNeverExportedTechnicalHold`, `extendTechnicalHold`, `restartTechnicalHold` and `PackageLifecycleService.recordTechnicalFailure` / `restartTechnicalAttentionRetention` are removed; processing failures and technical retries set no deletion time (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/PackageProcessingRecoveryService.java:86`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/technical/service/RetryTechnicalFailureService.java:151`). Only a case a person closed without delivery is deleted, 7 days later: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/lifecycle/PackageLifecycle.java:99-114` (`deleteAfterClosing`), from a rejection (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:246-253`) or a Support close of a FAILED case (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:514-525`). PRESERVE_FOR_INVESTIGATION and RELEASE_HOLD are removed (unknown action LV-CFG-001, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/support/service/SupportIncidentActionService.java:86`); the hold endpoint says "there is no deletion time to extend" (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:283-288`). The Admin field is gone and the API ignores `neverExportedHoldHours` (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/controller/BusinessAdminController.java:154-159`); the compliance report says "Cases not delivered: Kept until IT acts; never deleted automatically" (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/compliance/ComplianceReportService.java:291`); the case panel text is "It was not exported; it was closed without delivery and its files were deleted." (`frontend/securedoc-ui/src/studio/caseRules.ts:156`). Migration 100-02 clears the deletion times a failure had set (`backend/securedoc-infrastructure/src/main/resources/db/changelog/100-undelivered-kept-until-it-acts.xml:30-51`). Recommended answers sent to the design chat: processing failures are never deleted either; rejected cases are deleted 7 days after the rejection; a Support close starts the 7 days. Tests: `KeepAtMostSevenDaysTest`, `PackageLifecycleDashboardRetentionTest.aCaseNotDeliveredIsNeverDeletedAutomaticallyEvenAfterSevenDays`, `OperationalContinuityPostgresTest.aStoppedCaseIsKeptUntilItActsAndHasNoHoldToKeepOrRelease`, `UndeliveredKeptMigrationPostgresTest`. Left as clean-up: the stored `never_exported_hold_hours` and its REST fields (CLEANUP CL-184, CL-185).
+- **Task 0154 (owner 30 Nov 2026):** a case closed without delivery (rejected, closed by Support, or cancelled) no longer gets a fixed 7 days: each file follows its keep setting from the close (original `technicalHoldUntil`, redacted copy `redactedDeleteAt`), never later than a time already set (`backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/lifecycle/PackageLifecycle.java:110-129`). A cancel is closed like a rejection (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:271-274`). Undelivered cases still wait for IT. Tests: `KeepAtMostSevenDaysTest`, `PackageLifecycleDashboardRetentionTest.rejectedSupportClosedAndCancelledCasesDeleteEachFileAtItsOwnKeepSettingAfterTheClose`.
 
 ### LV-014
 
@@ -520,7 +520,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: high. Status: MOOT (owner Q2 19:18 (undelivered cases never deleted automatically; task 0115 deletion removed)). Area: 03 / 06 / 07.
 - Sources: 03 S3, 06 S1, IR-4 (part).
-- Evidence: `FAILING_SQL` in `JdbcUndeliveredExports` (removed in 0141) needed `first_failed_at`; `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:794-813`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:296`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:300`.
+- Evidence: `FAILING_SQL` in `JdbcUndeliveredExports` (removed in 0141) needed `first_failed_at`; `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:794-813`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:297`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:301`.
 - Undelivered cases now wait for IT; nothing should stop them. Keep LV-003 (X-4) in mind: these open jobs are what can block it. The stop was removed in 0141 (LV-013).
 
 ### LV-023
@@ -642,7 +642,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: medium. Status: FIXED (0132; sheets still close without asking, browser Back does not ask). Area: 13b frontend-admin / 08.
 - Sources: 08 S1, 13b S1, IR-15.
-- Evidence: `frontend/securedoc-ui/src/studio/admin/shared.tsx:62-66`, `frontend/securedoc-ui/src/studio/admin/PolicyArea.tsx:316`, `frontend/securedoc-ui/src/studio/admin/PolicyArea.tsx:457`, `frontend/securedoc-ui/src/studio/admin/PolicyArea.tsx:520`, `frontend/securedoc-ui/src/studio/admin/FieldsArea.tsx:296-298`, `frontend/securedoc-ui/src/studio/unsavedWork.ts:4-10`.
+- Evidence: `frontend/securedoc-ui/src/studio/admin/shared.tsx:62-66`, `frontend/securedoc-ui/src/studio/admin/PolicyArea.tsx:320`, `frontend/securedoc-ui/src/studio/admin/PolicyArea.tsx:522`, `frontend/securedoc-ui/src/studio/admin/PolicyArea.tsx:585`, `frontend/securedoc-ui/src/studio/admin/FieldsArea.tsx:296-298`, `frontend/securedoc-ui/src/studio/unsavedWork.ts:4-10`.
 - `SettingsCard` resets the draft whenever `value` is a new object; Lifecycle and Reporting cards pass a new literal on every render; every save replaces the whole cached configuration. No `beforeunload` or route blocker anywhere. Fix: compare by content or memoise, and warn on leave.
 - Fixed in task 0132: `SettingsCard` keeps the draft unless the saved content changes, and leaving a screen asks Save / Discard / Stay (map 13b F6, F6a). Still open: sheets close on Esc/Close/Cancel without asking; browser Back does not ask.
 
@@ -699,7 +699,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: medium. Status: OPEN. Area: 07 retention.
 - Sources: 07 #3.
-- Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/lifecycle/RetentionPurgeScheduler.java:25`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/protection/ScheduledWorkGate.java:44-49`.
+- Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/lifecycle/RetentionPurgeScheduler.java:27`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/protection/ScheduledWorkGate.java:44-49`.
 - Erase-log down does raise `system.erase-log-stop`, but nothing reports overdue purges. Pairs with LV-003 (X-4).
 
 ### LV-042
@@ -708,7 +708,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: medium. Status: OPEN. Area: 07 retention.
 - Sources: 07 #8, CODE-015.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/port/out/ErasurePort.java:11`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/CaseInstructionsService.java:160`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/StagedProcessingService.java:839`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/PageBatchFiles.java:117-124`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/storage/UnrecordedFileSweepAdapter.java:46-48`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/port/out/ErasurePort.java:12`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/CaseInstructionsService.java:160`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/StagedProcessingService.java:839`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/PageBatchFiles.java:117-124`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/storage/UnrecordedFileSweepAdapter.java:46-48`.
 - `StoragePort.delete` is used directly for replaced case instructions, unsaved steps and discarded page batches. The sweep skips CASE_INSTRUCTIONS folders and the legacy `local` root. Fix: route every delete through `ErasurePort`.
 
 ### LV-043
@@ -818,7 +818,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: medium. Status: OPEN. Area: 13a frontend-cases.
 - Sources: 13a S5, 13b S15.
-- Evidence: `frontend/securedoc-ui/src/api/client.ts:701-727`.
+- Evidence: `frontend/securedoc-ui/src/api/client.ts:702-728`.
 - The comment says it fetches all pages "so the counts are true". The command palette loads the same list on open. Fix: server-side counts.
 
 ### LV-055
@@ -827,7 +827,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: medium. Status: OPEN. Area: 04 cases / 12 database.
 - Sources: 04 S9, 12 (N+1 reads).
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/adapter/JpaPackageRepositoryAdapter.java:135-141`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/service/ListPackagesQueryService.java:46-61`, `frontend/securedoc-ui/src/api/client.ts:717-723`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/adapter/JpaPackageRepositoryAdapter.java:135-141`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/service/ListPackagesQueryService.java:46-61`, `frontend/securedoc-ui/src/api/client.ts:718-724`.
 - Large entities will be slow. No performance test of the list.
 
 ### LV-056
@@ -1069,7 +1069,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: medium. Status: OPEN. Area: 07 retention / 06 export.
 - Sources: 07 #2.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:300`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:296`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/pipeline/PipelineJobStatus.java:15-18`; task 0115's undelivered sweep excluded delivered cases (`JdbcUndeliveredExports`, removed in 0141). Since 0141 a NEEDS_IT job raises a `stuck.problem` alert; WAITING_FOR_YOU does not.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:301`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:297`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/pipeline/PipelineJobStatus.java:15-18`; task 0115's undelivered sweep excluded delivered cases (`JdbcUndeliveredExports`, removed in 0141). Since 0141 a NEEDS_IT job raises a `stuck.problem` alert; WAITING_FOR_YOU does not.
 - Final purge skips any case with an open export job, and NEEDS_IT / WAITING_FOR_YOU count as open. Once a case is exported, owner Q2 19:06 and Q17 20:52 cap both copies at 7 days. Decide whether a delivered case with one stuck split part counts as exported (cap applies to what was delivered) or as undelivered (waits for IT).
 
 ### LV-081
@@ -1136,7 +1136,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: medium. Status: MOOT after LV-081 (live until built). Area: 07 / 04.
 - Sources: X-9.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:373-386`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/lifecycle/PackageLifecycle.java:152-163`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/adapter/JpaPackageLifecycleRepositoryAdapter.java:30-40`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:374-387`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/lifecycle/PackageLifecycle.java:152-163`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/adapter/JpaPackageLifecycleRepositoryAdapter.java:30-40`.
 - No next batch under independent cases; disappears with the batch removal. Until then the race exists.
 - Review 2 (29 Nov): the current code still does this until the Q3 removal (LV-081) is built. Keep it tracked, and test it in that task.
 
@@ -1146,7 +1146,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: medium. Status: MOOT (owner Q2 19:06: a case not exported is not under the 7-day cap). Area: 07 retention.
 - Sources: 07 #1, OWNER Q2.
-- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/lifecycle/PackageLifecycle.java:152-164`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/lifecycle/TenantLifecyclePolicy.java:24`.
+- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/lifecycle/PackageLifecycle.java:152-164`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/lifecycle/TenantLifecyclePolicy.java:32`.
 - Intended now. The `TenantLifecyclePolicy` wording "delivered or not" should be corrected with the 0115 removal.
 
 ### LV-089
@@ -1291,7 +1291,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: low. Status: OPEN. Area: 11 / 07.
 - Sources: X-15.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:465-475`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/external/ExternalIntakeMaintenanceService.java:137-142`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:466-476`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/external/ExternalIntakeMaintenanceService.java:137-142`.
 - About 96 rows a day per stuck case into an append-only table. Likely.
 
 ### LV-105
@@ -1388,7 +1388,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: low. Status: OPEN. Area: 05 review.
 - Sources: 05 #14.
-- Evidence: `frontend/securedoc-ui/src/api/client.ts:911`, `frontend/securedoc-ui/src/api/client.ts:927`.
+- Evidence: `frontend/securedoc-ui/src/api/client.ts:926`, `frontend/securedoc-ui/src/api/client.ts:942`.
 - Unsure whether the product promises them in the audit.
 
 ### LV-116
@@ -1844,7 +1844,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: low. Status: OPEN. Area: 13b frontend-admin.
 - Sources: 13b S6.
-- Evidence: `frontend/securedoc-ui/src/api/client.ts:455`, `frontend/securedoc-ui/src/api/client.ts:850-857`.
+- Evidence: `frontend/securedoc-ui/src/api/client.ts:456`, `frontend/securedoc-ui/src/api/client.ts:851-858`.
 
 ### LV-169
 
@@ -2200,9 +2200,9 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: low. Status: FIXED (0141). Area: 07 / 13b.
 - Sources: IR-25, 13b S7, 13b cleanup (e2e fixture 720 h).
-- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/lifecycle/TenantLifecyclePolicy.java:20-28`, `frontend/securedoc-ui/src/studio/admin/PolicyArea.tsx:310`, `frontend/securedoc-ui/src/studio/admin/PolicyArea.tsx:331`.
+- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/lifecycle/TenantLifecyclePolicy.java:28-36`, `frontend/securedoc-ui/src/studio/admin/PolicyArea.tsx:314`, `frontend/securedoc-ui/src/studio/admin/PolicyArea.tsx:335`.
 - Same maximum for both, default 24 h.
-- **Fixed in 0141:** `MAX_REDACTED_CACHE_HOURS = MAX_KEEP_HOURS` (168 h, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/lifecycle/TenantLifecyclePolicy.java:26-27`); per-destination periods follow (`ExportRetentionService.MAX_HOURS`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/ExportRetentionService.java:52`); DB check on `tenant_lifecycle_policies.redacted_cache_hours` 1-168 (`backend/securedoc-infrastructure/src/main/resources/db/changelog/100-undelivered-kept-until-it-acts.xml:15-29`). The screens read the maximum from the API (no separate client cap). Tests: `KeepAtMostSevenDaysTest.aSettingAboveSevenDaysIsRefusedForBothCopies`, `ExportRetentionTest` (169 h refused), `e2e-oidc/adminBusiness.spec.ts`. The per-destination table check is 1-168 h too (`backend/securedoc-infrastructure/src/main/resources/db/changelog/099-destination-keep-at-most-7-days.xml:12-26`; `UndeliveredKeptMigrationPostgresTest`).
+- **Fixed in 0141:** `MAX_REDACTED_CACHE_HOURS = MAX_KEEP_HOURS` (168 h, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/lifecycle/TenantLifecyclePolicy.java:34-35`); per-destination periods follow (`ExportRetentionService.MAX_HOURS`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/ExportRetentionService.java:52`); DB check on `tenant_lifecycle_policies.redacted_cache_hours` 1-168 (`backend/securedoc-infrastructure/src/main/resources/db/changelog/100-undelivered-kept-until-it-acts.xml:15-29`). The screens read the maximum from the API (no separate client cap). Tests: `KeepAtMostSevenDaysTest.aSettingAboveSevenDaysIsRefusedForBothCopies`, `ExportRetentionTest` (169 h refused), `e2e-oidc/adminBusiness.spec.ts`. The per-destination table check is 1-168 h too (`backend/securedoc-infrastructure/src/main/resources/db/changelog/099-destination-keep-at-most-7-days.xml:12-26`; `UndeliveredKeptMigrationPostgresTest`).
 
 ### LV-209
 

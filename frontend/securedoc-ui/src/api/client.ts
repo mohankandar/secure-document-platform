@@ -3,6 +3,7 @@ import { expireOidcSession, isOidcSecurityMode } from './auth';
 import { selectedOidcTenant, oidcTenantContextRevision } from './tenantContext';
 import { beginWrite } from './pendingWork';
 import type { PolicyEstimate } from '../studio/admin/policyRules';
+import type { RecordRetention, RecordRetentionDue } from '../studio/admin/recordRetentionRules';
 import type { CaseView, CaseViewSettings } from '../studio/caseView';
 import type { FieldCheck, FieldCheckBox } from '../studio/fieldCheckRules';
 import type { RedactionRecordOfCase, RedactionRecordsOfDocument } from '../studio/compliance/redactionRecordRules';
@@ -897,6 +898,20 @@ class ApiClient {
 
   async updateExportRetention(body: { masterHours: number | null; splitDestinations: Array<{ destinationId: string; hours: number | null }> }): Promise<RetentionSettings> {
     return this.request('/business-admin/export-retention', { method: 'PUT', body: JSON.stringify(body) });
+  }
+
+  /** The years the records about the work are kept (Business admin sets, IT reads). */
+  async getRecordRetention(): Promise<RecordRetention> {
+    return this.request('/business-admin/record-retention');
+  }
+
+  /** Counts only: what the next daily clean-up would erase with these years. */
+  async getRecordRetentionDue(years: number): Promise<RecordRetentionDue> {
+    return this.request(`/business-admin/record-retention/due?years=${encodeURIComponent(String(years))}`);
+  }
+
+  async updateRecordRetention(years: number): Promise<RecordRetention> {
+    return this.request('/business-admin/record-retention', { method: 'PUT', body: JSON.stringify({ years }) });
   }
 
   async getPackage(packageId: string): Promise<PackageDetail> {

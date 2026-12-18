@@ -32,12 +32,14 @@ public class JpaTenantLifecyclePolicyRepositoryAdapter implements TenantLifecycl
         entity.setNeverExportedHoldHours(policy.neverExportedHoldHours());
         entity.setFinalApprovalRequired(policy.finalApprovalRequired());
         entity.setUpdatedAt(policy.updatedAt());
+        entity.setRecordRetentionYears(policy.recordRetentionYears());
         repository.save(entity);
     }
 
     private TenantLifecyclePolicy toDomain(TenantLifecyclePolicyEntity entity) {
         return TenantLifecyclePolicy.fromStored(
                 TenantId.of(entity.getTenantId()), entity.getOriginalRetentionHours(), entity.getRedactedCacheHours(),
-                entity.getNeverExportedHoldHours(), entity.isFinalApprovalRequired(), entity.getUpdatedAt());
+                entity.getNeverExportedHoldHours(), entity.isFinalApprovalRequired(), entity.getUpdatedAt(),
+                entity.getRecordRetentionYears());
     }
 }

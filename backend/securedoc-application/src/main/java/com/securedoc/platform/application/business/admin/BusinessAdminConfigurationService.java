@@ -515,14 +515,17 @@ public final class BusinessAdminConfigurationService {
                                                        int redactedCacheHours,
                                                        int neverExportedHoldHours,
                                                        boolean finalApprovalRequired) {
+        Optional<TenantLifecyclePolicy> previousLifecycle = lifecyclePolicyRepository.findByTenantId(tenantId);
+        // The years for the records about the work have their own card; saving the keep times leaves them as they are.
+        int recordYears = previousLifecycle.map(TenantLifecyclePolicy::recordRetentionYears)
+                .orElse(TenantLifecyclePolicy.DEFAULT_RECORD_RETENTION_YEARS);
         TenantLifecyclePolicy policy;
         try {
             policy = new TenantLifecyclePolicy(tenantId, originalRetentionHours, redactedCacheHours,
-                    neverExportedHoldHours, finalApprovalRequired, Instant.now());
+                    neverExportedHoldHours, finalApprovalRequired, Instant.now(), recordYears);
         } catch (IllegalArgumentException e) {
             throw new ValidationException(LvErrorCode.CFG_001, AuthoredMessages.messageOr(e, "The settings are not valid"));
         }
-        Optional<TenantLifecyclePolicy> previousLifecycle = lifecyclePolicyRepository.findByTenantId(tenantId);
         if (previousLifecycle.isPresent() && sameLifecyclePolicy(previousLifecycle.get(), policy)) {
             // Task 0017: a save that changes nothing writes no audit record (and nothing is saved).
             return previousLifecycle.get();
@@ -531,6 +534,29 @@ public final class BusinessAdminConfigurationService {
         auditService.recordSuccess(tenantId, actorId, AuditAction.LIFECYCLE_POLICY_CHANGED,
                 "LifecyclePolicy", tenantId.toString(), correlationId,
                 lifecyclePolicyChangeDetail(policy, previousLifecycle.orElse(null)));
+        return policy;
+    }
+
+    /**
+     * The years the records about the work (cases, audit, intake; never document content) are kept after a case ends,
+     * set by Business admin. A save that changes nothing writes nothing. Audited with the years before and after.
+     */
+    public TenantLifecyclePolicy updateRecordRetentionYears(TenantId tenantId, ActorId actorId, CorrelationId correlationId,
+                                                            int years) {
+        TenantLifecyclePolicy previous = lifecyclePolicyRepository.findByTenantId(tenantId)
+                .orElseGet(() -> TenantLifecyclePolicy.defaults(tenantId));
+        if (previous.recordRetentionYears() == years) return previous;
+        TenantLifecyclePolicy policy;
+        try {
+            policy = previous.withRecordRetentionYears(years, Instant.now());
+        } catch (IllegalArgumentException e) {
+            throw new ValidationException(LvErrorCode.CFG_001, AuthoredMessages.messageOr(e, "The settings are not valid"));
+        }
+        lifecyclePolicyRepository.save(policy);
+        auditService.recordSuccess(tenantId, actorId, AuditAction.LIFECYCLE_POLICY_CHANGED,
+                "LifecyclePolicy", tenantId.toString(), correlationId,
+                "Record retention changed: recordRetentionYears=" + years
+                        + ", previous=" + previous.recordRetentionYears());
         return policy;
     }
 

@@ -16,6 +16,8 @@ import TelemetrySection from './TelemetrySection';
 import { watchedFolderStatus } from './integrationRules';
 import { SECTION_LABELS, intervalText, serviceName, serviceProduct, serviceStatus, serviceStatusText, servicesTitle } from './platformRules';
 import { LvText } from '../help/LvCodeLink';
+import { RECORD_RETENTION_WORDS, isRecordRetention, yearsText } from './recordRetentionRules';
+import { checked } from '../failure';
 
 type Section = 'overview' | 'storage' | 'capacity' | 'branding' | 'telemetry';
 const SECTIONS = (Object.keys(SECTION_LABELS) as Section[]).map((k) => [k, SECTION_LABELS[k]] as const);
@@ -38,7 +40,7 @@ export default function HealthArea({ canOperate }: { canOperate: boolean }) {
           </div>
         </div>
       )}
-      {section === 'overview' && <><Overview canOperate={canOperate} /><QueueSection /></>}
+      {section === 'overview' && <><Overview canOperate={canOperate} /><RecordRetentionNote /><QueueSection /></>}
       {section === 'storage' && <StorageSection />}
       {section === 'capacity' && <CapacitySection />}
       {section === 'branding' && <BrandingSection />}
@@ -184,5 +186,25 @@ function Overview({ canOperate }: { canOperate: boolean }) {
         )}
       </section>
     </>
+  );
+}
+
+/**
+ * For IT, read only: how long this entity keeps the records about the work. The Business admin sets it; anyone who may not
+ * read it sees nothing here.
+ */
+function RecordRetentionNote() {
+  const { data } = useSWR('record-retention', () => checked('GET /business-admin/record-retention', apiClient.getRecordRetention(), isRecordRetention),
+    { revalidateOnFocus: false, shouldRetryOnError: false });
+  if (!data) return null;
+  return (
+    <section className="cf-ad-card" aria-labelledby="cf-pl-records" data-testid="record-retention-note">
+      <header className="cf-ad-card-head">
+        <div>
+          <h2 id="cf-pl-records">{RECORD_RETENTION_WORDS.title}</h2>
+          <p>{RECORD_RETENTION_WORDS.readOnly} {yearsText(data.years)} after a case ends, then erased by the daily clean-up. The Business admin sets this.</p>
+        </div>
+      </header>
+    </section>
   );
 }

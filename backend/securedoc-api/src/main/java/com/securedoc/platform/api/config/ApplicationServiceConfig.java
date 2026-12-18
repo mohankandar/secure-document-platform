@@ -1040,6 +1040,16 @@ public class ApplicationServiceConfig {
                 unrecordedFileSweepPort, auditService, keepHours);
     }
 
+    /** The records about the work, erased after each entity's retention years by the retention purge scheduler. */
+    @Bean
+    public com.securedoc.platform.application.lifecycle.service.RecordRetentionService recordRetentionService(
+            com.securedoc.platform.application.port.out.WorkRecordsPort workRecordsPort,
+            com.securedoc.platform.application.port.out.TenantLifecyclePolicyRepository tenantLifecyclePolicyRepository,
+            com.securedoc.platform.application.port.out.ErasurePort erasurePort) {
+        return new com.securedoc.platform.application.lifecycle.service.RecordRetentionService(
+                workRecordsPort, tenantLifecyclePolicyRepository, erasurePort);
+    }
+
     /** Task 0097: what a killed server left of a delivery to a folder, run by the retention purge scheduler. */
     @Bean
     public com.securedoc.platform.application.lifecycle.service.DeliveryLeftoverService deliveryLeftoverService(

@@ -3,6 +3,7 @@ package com.securedoc.platform.api.lifecycle;
 import com.securedoc.platform.api.platform.RunOnce;
 import com.securedoc.platform.application.lifecycle.command.PurgeDueRetentionCommand;
 import com.securedoc.platform.application.lifecycle.service.DeliveryLeftoverService;
+import com.securedoc.platform.application.lifecycle.service.RecordRetentionService;
 import com.securedoc.platform.application.lifecycle.service.UnrecordedFileSweepService;
 import com.securedoc.platform.application.pipeline.FinishedJobCleanupService;
 import com.securedoc.platform.application.port.in.PurgeDueRetentionUseCase;
@@ -19,10 +20,11 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * Minimal in-process V1 retention maintenance. Durable scheduling can replace this later. Task 0034: after the purge,
- * the same run removes finished jobs past their keep time, and (task 0049) stored files without a record, and (task 0097) what a
- * killed server left of a delivery to a folder (a failure of one never stops the other). Task 0273: one server at a time
- * runs it ({@link RunOnce}, job {@code retention-purge}).
+ * Minimal in-process V1 retention maintenance. Durable scheduling can replace this later. After the purge, the same run
+ * removes finished jobs past their keep time, stored files without a record, what a killed server left of a delivery to a
+ * folder, and, once a day, the records about the work past each entity's retention years; a failure of one never stops
+ * the others. One server at a time runs it ({@link RunOnce}, job {@code retention-purge}), so no file or record is
+ * erased twice at once.
  */
 @Component
 @ConditionalOnProperty(name = "securedoc.lifecycle.purge-scheduler-enabled", havingValue = "true", matchIfMissing = true)
@@ -34,17 +36,20 @@ public class RetentionPurgeScheduler {
     private final FinishedJobCleanupService jobCleanup;
     private final UnrecordedFileSweepService fileSweep;
     private final DeliveryLeftoverService deliveryLeftovers;
+    private final RecordRetentionService recordRetention;
     private final RunOnce runOnce;
 
     public RetentionPurgeScheduler(PurgeDueRetentionUseCase purgeUseCase, FinishedJobCleanupService jobCleanup,
                                    UnrecordedFileSweepService fileSweep, DeliveryLeftoverService deliveryLeftovers) {
-        this(purgeUseCase, jobCleanup, fileSweep, deliveryLeftovers, RunOnce.everyServer());
+        this(purgeUseCase, jobCleanup, fileSweep, deliveryLeftovers, null, RunOnce.everyServer());
     }
 
+    /** @param recordRetention erases the records about the work after each entity's years; none here skips that step */
     @Autowired
     public RetentionPurgeScheduler(PurgeDueRetentionUseCase purgeUseCase, FinishedJobCleanupService jobCleanup,
                                    UnrecordedFileSweepService fileSweep, DeliveryLeftoverService deliveryLeftovers,
-                                   RunOnce runOnce) {
+                                   RecordRetentionService recordRetention, RunOnce runOnce) {
+        this.recordRetention = recordRetention;
         this.runOnce = runOnce;
         this.deliveryLeftovers = deliveryLeftovers;
         this.fileSweep = fileSweep;
@@ -89,6 +94,15 @@ public class RetentionPurgeScheduler {
             if (deliveries > 0) log.info("DELIVERY_LEFTOVERS_CLEANED deliveries={}", deliveries);
         } catch (RuntimeException e) {
             log.warn("DELIVERY_LEFTOVER_CLEANUP_FAILED type={}", e.getClass().getSimpleName());
+        }
+        if (recordRetention == null) return;
+        try {
+            var erased = recordRetention.run(now);
+            if (erased.cases() > 0 || erased.entities() > 0) {
+                log.info("RECORDS_ERASED cases={} entities={}", erased.cases(), erased.entities());
+            }
+        } catch (RuntimeException e) {
+            log.warn("RECORD_RETENTION_FAILED type={}", e.getClass().getSimpleName());
         }
     }
 }

@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.27.xsd">
+
+    <!--
+        The records about the work (cases, audit, intake; never document content) are kept for the years Business admin
+        sets for the entity, 1 to 30, default 7, and then erased by the daily erase run through the erase log.
+
+        Audit rows (088) and redaction records (109) stay protected: UPDATE and TRUNCATE stay revoked. DELETE is given
+        back only behind two guards: a delete statement is refused unless its transaction set lexavault.records_erase = on
+        (only the erase run does), and each row removed must be older than its entity's own years.
+
+        Expand only. Included right after 128, not at the end (the roll-back tests count change sets from the end).
+    -->
+    <changeSet id="133-01-record-retention-years" author="lexavault" labels="expand">
+        <addColumn tableName="tenant_lifecycle_policies">
+            <column name="record_retention_years" type="INTEGER" defaultValueNumeric="7"
+                    remarks="Years the records about the work (cases, audit, intake; never document content) are kept after a case ends, 1 to 30, default 7; set by Business admin.">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+        <sql>ALTER TABLE tenant_lifecycle_policies ADD CONSTRAINT ck_tenant_lifecycle_record_retention_years
+             CHECK (record_retention_years BETWEEN 1 AND 30)</sql>
+        <rollback>
+            <dropColumn tableName="tenant_lifecycle_policies" columnName="record_retention_years"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="133-02-package-lifecycles-tenant-purged" author="lexavault" labels="expand">
+        <createIndex tableName="package_lifecycles" indexName="idx_package_lifecycles_tenant_purged">
+            <column name="tenant_id"/>
+            <column name="purged_at"/>
+        </createIndex>
+        <rollback>
+            <dropIndex tableName="package_lifecycles" indexName="idx_package_lifecycles_tenant_purged"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="133-03-records-erase-guard" author="lexavault" labels="expand" dbms="postgresql">
+        <!-- A delete statement without the erase run's flag is refused, also when it would remove no row. -->
+        <sql splitStatements="false"><![CDATA[
+            CREATE OR REPLACE FUNCTION records_erase_flag_guard()
+            RETURNS trigger AS $$
+            BEGIN
+                IF coalesce(current_setting('lexavault.records_erase', true), '') <> 'on' THEN
+                    RAISE EXCEPTION '% rows are kept: only the erase run removes them', TG_TABLE_NAME
+                        USING ERRCODE = 'insufficient_privilege';
+                END IF;
+                RETURN NULL;
+            END;
+            $$ LANGUAGE plpgsql
+        ]]></sql>
+        <!-- Each row removed must be older than its entity's own years; the row's time column is the trigger's argument. -->
+        <sql splitStatements="false"><![CDATA[
+            CREATE OR REPLACE FUNCTION records_erase_age_guard()
+            RETURNS trigger AS $$
+            DECLARE
+                years integer;
+                happened timestamptz;
+            BEGIN
+                SELECT p.record_retention_years INTO years
+                  FROM tenant_lifecycle_policies p WHERE p.tenant_id = OLD.tenant_id;
+                happened := (to_jsonb(OLD) ->> TG_ARGV[0])::timestamptz;
+                IF happened IS NULL OR happened >= now() - make_interval(years => coalesce(years, 7)) THEN
+                    RAISE EXCEPTION '% row is younger than its entity''s retention years', TG_TABLE_NAME
+                        USING ERRCODE = 'insufficient_privilege';
+                END IF;
+                RETURN OLD;
+            END;
+            $$ LANGUAGE plpgsql
+        ]]></sql>
+        <sql>CREATE TRIGGER audit_records_erase_flag BEFORE DELETE ON audit_records
+             FOR EACH STATEMENT EXECUTE FUNCTION records_erase_flag_guard()</sql>
+        <sql>CREATE TRIGGER audit_records_erase_age BEFORE DELETE ON audit_records
+             FOR EACH ROW EXECUTE FUNCTION records_erase_age_guard('occurred_at')</sql>
+        <sql>CREATE TRIGGER document_redaction_records_erase_flag BEFORE DELETE ON document_redaction_records
+             FOR EACH STATEMENT EXECUTE FUNCTION records_erase_flag_guard()</sql>
+        <sql>CREATE TRIGGER document_redaction_records_erase_age BEFORE DELETE ON document_redaction_records
+             FOR EACH ROW EXECUTE FUNCTION records_erase_age_guard('created_at')</sql>
+        <sql>GRANT DELETE ON audit_records TO CURRENT_USER</sql>
+        <sql>GRANT DELETE ON document_redaction_records TO CURRENT_USER</sql>
+        <rollback>
+            <sql>REVOKE DELETE ON document_redaction_records FROM CURRENT_USER</sql>
+            <sql>REVOKE DELETE ON audit_records FROM CURRENT_USER</sql>
+            <sql>DROP TRIGGER IF EXISTS document_redaction_records_erase_age ON document_redaction_records</sql>
+            <sql>DROP TRIGGER IF EXISTS document_redaction_records_erase_flag ON document_redaction_records</sql>
+            <sql>DROP TRIGGER IF EXISTS audit_records_erase_age ON audit_records</sql>
+            <sql>DROP TRIGGER IF EXISTS audit_records_erase_flag ON audit_records</sql>
+            <sql>DROP FUNCTION IF EXISTS records_erase_age_guard()</sql>
+            <sql>DROP FUNCTION IF EXISTS records_erase_flag_guard()</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

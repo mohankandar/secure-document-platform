@@ -6,7 +6,7 @@ Meanings ending in "(to confirm)" are drafted from the code and wait for the own
 
 The links between the main tables are drawn in [RELATIONSHIPS.md](RELATIONSHIPS.md).
 
-136 tables, 1317 columns.
+136 tables, 1318 columns.
 
 ## LexaVault tables
 
@@ -1540,6 +1540,7 @@ Retention and deletion state of each case: exports done, when the original and r
   - `idx_package_lifecycle_original_delete`: `btree (original_delete_at, original_purged_at)`
   - `idx_package_lifecycle_redacted_delete`: `btree (redacted_delete_at, redacted_purged_at)`
   - `idx_package_lifecycle_technical_hold`: `btree (technical_hold_until, purged_at)`
+  - `idx_package_lifecycles_tenant_purged`: `btree (tenant_id, purged_at)`
 
 ### package_processing_intelligence_snapshots
 
@@ -2186,6 +2187,7 @@ An entity's retention times for internal working files and whether delivery need
 | `never_exported_hold_hours` | integer | yes | `168` | No longer read (task 0141): a case not delivered is kept until IT acts. Was the hours such a case was held before cleanup. |
 | `final_approval_required` | boolean | yes | `false` | Whether a person must give final approval before a case is delivered. |
 | `updated_at` | timestamp with time zone | yes |  | When the policy was last changed. |
+| `record_retention_years` | integer | yes | `7` | Years the records about the work (cases, audit, intake; never document content) are kept after a case ends, 1 to 30, default 7; set by Business admin. |
 
 - Primary key: `tenant_id`
 - Foreign keys:

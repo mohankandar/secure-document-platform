@@ -5,6 +5,7 @@ import com.securedoc.platform.domain.identity.ActorId;
 import com.securedoc.platform.domain.identity.PackageId;
 import com.securedoc.platform.domain.identity.TenantId;
 
+import java.time.Instant;
 import java.util.Objects;
 
 /**
@@ -45,4 +46,13 @@ public interface ErasurePort {
      * Returns how many records.
      */
     int eraseUnusedCaseFields(int limit, Reason reason);
+
+    /**
+     * Erases the records about the work of a case whose files went before the cutoff and that has nothing open: the case
+     * and every row about it, and its audit rows older than the cutoff. A case no longer due is left as it is.
+     */
+    void eraseCaseRecords(TenantId tenantId, PackageId packageId, Instant cutoff, Reason reason);
+
+    /** Erases an entity's audit rows, then its intake rows, older than the cutoff. */
+    void eraseWorkRecordsBefore(TenantId tenantId, Instant cutoff, Reason reason);
 }
