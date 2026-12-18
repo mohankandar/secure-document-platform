@@ -345,7 +345,6 @@ export function finalCheckWhy(kinds: readonly string[] | null | undefined): stri
 export const DOCUMENT_CONTEXT_WORDS = {
   toggle: 'Case instructions',
   toggleHint: 'New case and the case panel get a box for instructions about the case, kept with it for the people who work on it. The search does not read them.',
-  suggested: (pack: string) => `Suggested with ${pack}.`,
 } as const;
 export const CASE_INSTRUCTIONS = {
   label: 'Instructions',

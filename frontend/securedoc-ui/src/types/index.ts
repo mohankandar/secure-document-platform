@@ -119,7 +119,7 @@ export interface KindPreset {
 /** Task 0062: the redaction catalog and the regulation packs, the same for every entity. */
 export interface RedactionCatalog {
   kinds: { key: string; name: string; detectionMethod: string; defaultStyle: string; locked: boolean; lastFourAllowed: boolean }[];
-  packs: { key: string; name: string; covers: string; notCovered: string; kinds: string[]; suggestedKinds?: string[]; secondCheck?: boolean; suggestsDocumentContext?: boolean }[];
+  packs: { key: string; name: string; covers: string; notCovered: string; kinds: string[]; suggestedKinds?: string[]; secondCheck?: boolean }[];
 }
 
 export interface LifecyclePolicyConfiguration {

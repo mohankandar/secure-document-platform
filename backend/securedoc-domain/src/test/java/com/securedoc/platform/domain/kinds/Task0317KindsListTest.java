@@ -67,7 +67,6 @@ class Task0317KindsListTest {
         assertEquals(java.util.Set.of(), RegulationPack.FRCP_5_2.suggested());
         for (RegulationPack pack : RegulationPack.values()) {
             assertEquals(pack == RegulationPack.FRCP_5_2, pack.secondCheck(), pack.name());
-            assertFalse(pack.suggestsDocumentContext(), pack.name() + ": R25-A3, no pack suggests it any more");
         }
     }
 
@@ -131,6 +130,8 @@ class Task0317KindsListTest {
         assertRefused("on or off", p -> p.setProperty("kind.SSN.suggested", "yes"));
         assertRefused("a kind's labels are its own", p -> p.setProperty("labels-of-no-kind", "BANK_ROUTING_NUMBER|SSN"));
         assertRefused("label key", p -> p.setProperty("labels-of-no-kind", "routing number"));
+        // No preset suggests the case instructions any more: it served the names search, which is gone.
+        assertRefused("no longer a preset field", p -> p.setProperty("preset.FRCP_5_2.suggests-document-context", "false"));
     }
 
     /** The numbers that left the kinds list keep their labels (no SSN under "Routing Number"), named in the list. */

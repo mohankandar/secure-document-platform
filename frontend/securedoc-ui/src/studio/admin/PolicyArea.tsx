@@ -39,7 +39,6 @@ const estimateKey = (saved: SensitiveDataPolicy, draft: SensitiveDataPolicy) =>
 function SensitiveDataCard({ data, mutate, entityName }: { data: BusinessAdminConfiguration; mutate: (d: BusinessAdminConfiguration) => unknown; entityName: string }) {
   const sdp = data.sensitiveDataPolicy;
   const savedPreset = presetOf(sdp.reviewMode, sdp.autoRedactThreshold);
-  const catalog = data.redactionCatalog;
   const kinds = useSWR('GET /business-admin/kinds', () => checked('GET /business-admin/kinds', apiClient.getKindsList(), isKindsList));
   const radioName = useId();
   const saveButton = useRef<HTMLButtonElement>(null);
@@ -168,7 +167,7 @@ function SensitiveDataCard({ data, mutate, entityName }: { data: BusinessAdminCo
           </div>
           <Toggle label={FINAL_CHECK_WORDS.rereadToggle} hint={FINAL_CHECK_WORDS.rereadHint} checked={d.finalCheckRereadEnabled !== false} onChange={(v) => set({ ...d, finalCheckRereadEnabled: v })} />
           <Toggle label={SECOND_CHECK_WORDS.toggle} hint={SECOND_CHECK_WORDS.toggleHint} checked={d.secondCheckEnabled === true} onChange={(v) => set({ ...d, secondCheckEnabled: v })} />
-          <Toggle label={DOCUMENT_CONTEXT_WORDS.toggle} hint={[DOCUMENT_CONTEXT_WORDS.toggleHint, ...(catalog?.packs ?? []).filter((p) => p.suggestsDocumentContext && (d.enabledPacks ?? []).includes(p.key)).map((p) => DOCUMENT_CONTEXT_WORDS.suggested(p.name))].join(' ')} checked={d.documentContextEnabled === true} onChange={(v) => set({ ...d, documentContextEnabled: v })} />
+          <Toggle label={DOCUMENT_CONTEXT_WORDS.toggle} hint={DOCUMENT_CONTEXT_WORDS.toggleHint} checked={d.documentContextEnabled === true} onChange={(v) => set({ ...d, documentContextEnabled: v })} />
           </div>
         </fieldset>
         );

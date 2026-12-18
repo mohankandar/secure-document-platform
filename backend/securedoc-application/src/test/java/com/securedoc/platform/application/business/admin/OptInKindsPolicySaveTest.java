@@ -103,13 +103,11 @@ class OptInKindsPolicySaveTest {
                 .contains("Second check of the finished file: No → Yes"));
     }
 
-    /** Task 0065: off by default; the pack suggests it and never turns it on. */
+    /** Off by default; turning a pack on never turns it on. */
     @Test
     void theDocumentContextIsOffUntilTheEntityTurnsItOn() {
         Set<com.securedoc.platform.domain.business.RegulationPack> frcp =
                 Set.of(com.securedoc.platform.domain.business.RegulationPack.FRCP_5_2);
-        // R25-A3: FRCP 5.2 no longer suggests it (it served the minors' names search, gone with person name).
-        assertFalse(com.securedoc.platform.domain.business.RegulationPack.FRCP_5_2.suggestsDocumentContext());
         assertFalse(TenantRedactionPolicy.defaults(tenant).documentContext());
         save(frcp, null);
         assertFalse(policies.saved.documentContext());

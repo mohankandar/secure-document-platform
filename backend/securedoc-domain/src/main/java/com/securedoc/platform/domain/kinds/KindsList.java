@@ -87,7 +87,7 @@ public final class KindsList {
 
     /** A preset (a regulation pack, task 0062): a named set of kinds an entity switches on together. */
     public record Preset(String key, String name, String covers, String notCovered, List<String> kinds,
-                         List<String> suggestedKinds, boolean secondCheck, boolean suggestsDocumentContext) {
+                         List<String> suggestedKinds, boolean secondCheck) {
     }
 
     private static final Pattern KEY = Pattern.compile("[A-Z][A-Z0-9_]{1,49}");
@@ -98,7 +98,7 @@ public final class KindsList {
     private static final Set<String> KIND_FIELDS = Set.of("name", "group", "detection", "finders", "proof", "shapes",
             "whose", "default", "suggested", "locked", "styles", "presets", "dates", "page-words", "not-on-page");
     private static final Set<String> PRESET_FIELDS = Set.of("name", "covers", "not-covered", "suggested-kinds",
-            "second-check", "suggests-document-context");
+            "second-check");
     /** Never a kind of the list: a tenant's own (CUSTOM) and the unread-page marker are not redaction kinds. */
     private static final Set<String> NOT_KINDS = Set.of(EntityType.CUSTOM.name(), EntityType.UNREAD_PAGE.name());
 
@@ -188,7 +188,7 @@ public final class KindsList {
             if (presetKinds.get(key).isEmpty()) throw refused("preset " + key + " has no kinds");
             presets.put(key, new Preset(key, required(p, prefix + "name"), required(p, prefix + "covers"),
                     required(p, prefix + "not-covered"), List.copyOf(presetKinds.get(key)), suggested,
-                    flag(p, prefix + "second-check", false), flag(p, prefix + "suggests-document-context", false)));
+                    flag(p, prefix + "second-check", false)));
         }
         Set<String> labelsOfNoKind = new java.util.LinkedHashSet<>(list(p.getProperty(LABELS_OF_NO_KIND, "")));
         for (String key : labelsOfNoKind) {
