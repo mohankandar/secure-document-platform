@@ -84,6 +84,25 @@ class TitleNumberTest {
         assertEquals("", licences(READ_GLUED.formatted("INVOICE NO.S1234567")));
     }
 
+    private static String titlePlace(String text) {
+        var page = com.securedoc.platform.application.detection.ownlabel.PageWords.fromText(text);
+        int at = text.indexOf("S1234567");
+        var place = com.securedoc.platform.application.detection.ownlabel.ValuePlace.ofText(at, at + 8);
+        var kind = com.securedoc.platform.domain.finding.EntityType.DRIVERS_LICENSE_NUMBER;
+        var shape = OwnLabelRule.shapeOf(kind, "S1234567", java.time.LocalDate.of(2026, 1, 1));
+        var own = OwnLabelRule.evidence(kind, shape, page, place, false).ownLabel();
+        return own == null ? "none" : own.place().name();
+    }
+
+    @Test
+    void onTheTitleIsTheLineAboveOnlyWithNothingBetween() {
+        OwnLabelRule.titleNumber(true);
+        assertEquals("LINE_ABOVE", titlePlace(CARD.formatted("4d NO. S1234567")));
+        assertEquals("COLUMN_HEADER", titlePlace(NAME_BETWEEN.formatted("4d NO. S1234567")));
+        assertEquals("COLUMN_HEADER", titlePlace("STATE OF SAMPLE\nOPERATOR LICENSE\nJANE SAMPLE\n100 SAMPLE RD\n"
+                + "SAMPLETOWN\n4d NO. S1234567"));
+    }
+
     @Test
     void onATitleBelowThePageTopLabelsNothing() {
         OwnLabelRule.titleNumber(true);
