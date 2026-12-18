@@ -1946,6 +1946,10 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                 .thenComparingInt(DetectedEntity::startOffset)
                 .thenComparingInt(DetectedEntity::endOffset));
 
+        // Which entries a rule read, so an AI-only hold can be told from a rule's (a merged entry keeps either's).
+        Map<DetectedEntity, Boolean> ruleRead = new java.util.IdentityHashMap<>();
+        semantic.forEach(e -> ruleRead.put(e, false));
+        deterministic.forEach(e -> ruleRead.put(e, true));
         List<DetectedEntity> merged = new ArrayList<>();
         for (DetectedEntity candidate : all) {
             int existingIndex = findOverlappingSameType(merged, candidate);
@@ -1979,6 +1983,17 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
             // on that line (LABEL_NOT_RECOGNISED, STRONG_SHAPE_NO_LABEL), which says nothing against the line's fields.
             if (MicrLine.placed(existing)) decides = existing;
             else if (MicrLine.placed(candidate)) decides = candidate;
+            // An AI may add a cover or a reason to look, never take a cover away alone: where a rule covers the place
+            // and only the AI would send it to a person, the rule's cover stays and the AI's reason is recorded with it.
+            DetectedEntity ruleCover = mergeKeepsCover ? ruleCoverOverAiHold(existing, candidate, ruleRead) : null;
+            if (ruleCover != null) {
+                DetectedEntity aiHold = ruleCover == existing ? candidate : existing;
+                if (DebugTrace.on()) {
+                    DebugTrace.record(existing.pageNumber(), "merge.keepsCover", DebugTrace.data(
+                            "kind", existing.entityType(), "aiReason", aiHold.reasonCode()));
+                }
+                decides = ruleCover;
+            }
             // Task 0179 (owner option A, 3 Dec 09:10): an unsure character is settled when two readers read the same
             // value under its own label, with a valid shape: covered.
             String reason = decides.reasonCode();
@@ -1989,13 +2004,46 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
             }
             String labelWords = decides.labelWords() != null ? decides.labelWords()
                     : (decides == existing ? candidate : existing).labelWords();
-            merged.set(existingIndex, new DetectedEntity(
+            DetectedEntity joined = new DetectedEntity(
                     existing.entityType(), existing.pageNumber(),
                     Math.min(existing.startOffset(), candidate.startOffset()),
                     Math.max(existing.endOffset(), candidate.endOffset()),
-                    confidence, sourceName, version, reason, labelWords));
+                    confidence, sourceName, version, reason, labelWords);
+            ruleRead.put(joined, Boolean.TRUE.equals(ruleRead.get(existing)) || Boolean.TRUE.equals(ruleRead.get(candidate)));
+            merged.set(existingIndex, joined);
         }
         return intoMicrValues(merged);
+    }
+
+    /** The side a rule covers (no reason to look) when the other side is the AI's alone and sends it to a person. */
+    private static DetectedEntity ruleCoverOverAiHold(DetectedEntity a, DetectedEntity b, Map<DetectedEntity, Boolean> ruleRead) {
+        if (ruleCovers(a, ruleRead) && aiOnlyHold(b, ruleRead)) return a;
+        if (ruleCovers(b, ruleRead) && aiOnlyHold(a, ruleRead)) return b;
+        return null;
+    }
+
+    private static boolean ruleCovers(DetectedEntity e, Map<DetectedEntity, Boolean> ruleRead) {
+        return Boolean.TRUE.equals(ruleRead.get(e)) && e.reasonCode() == null;
+    }
+
+    private static boolean aiOnlyHold(DetectedEntity e, Map<DetectedEntity, Boolean> ruleRead) {
+        return Boolean.FALSE.equals(ruleRead.get(e)) && e.reasonCode() != null;
+    }
+
+    /** A rule's cover is kept where only the AI would send the same place to a person (default off). */
+    private static volatile boolean mergeKeepsCover;
+
+    /**
+     * Where a rule covers a value and the AI alone holds the same place for a person, the merge keeps the rule's
+     * cover ({@code securedoc.detection.merge-keeps-cover.enabled}, default off).
+     */
+    public SensitiveDataDetectionService withMergeKeepsCover(boolean on) {
+        mergeKeepsCover(on);
+        return this;
+    }
+
+    static void mergeKeepsCover(boolean on) {
+        mergeKeepsCover = on;
     }
 
     /**
