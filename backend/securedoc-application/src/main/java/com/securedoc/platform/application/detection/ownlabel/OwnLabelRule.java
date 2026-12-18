@@ -54,6 +54,8 @@ public final class OwnLabelRule {
             "(?i)^" + MONTHS + "\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?,?\\s+(\\d{4})$");
     private static final Pattern DAY_FIRST = Pattern.compile(
             "(?i)^(\\d{1,2})\\s+(?:de\\s+)?" + MONTHS + "\\.?,?\\s+(?:de(?:l)?\\s+)?(\\d{4})$");
+    /** A day, a month's name and a four-digit year joined by one "-" or "." ("01-SEP-1941"; {@link #monthNameDashDate}). */
+    private static final Pattern DASHED_DAY_FIRST = Pattern.compile("(?i)^(\\d{1,2})([-.])" + MONTHS + "\\2(\\d{4})$");
     private static final Pattern EIN = Pattern.compile("^\\d{2}-?\\d{7}$");
     private static final Pattern PASSPORT = Pattern.compile("^[A-Z]{0,2}\\d{6,9}$");
 
@@ -1070,7 +1072,25 @@ public final class OwnLabelRule {
         if (mf.matches()) return safe(Integer.parseInt(mf.group(3)), month(mf.group(1)), Integer.parseInt(mf.group(2)));
         Matcher df = DAY_FIRST.matcher(t);
         if (df.matches()) return safe(Integer.parseInt(df.group(3)), month(df.group(2)), Integer.parseInt(df.group(1)));
+        if (monthNameDashDate) {
+            Matcher dd = DASHED_DAY_FIRST.matcher(t);
+            if (dd.matches()) return safe(Integer.parseInt(dd.group(4)), month(dd.group(3)), Integer.parseInt(dd.group(1)));
+        }
         return null;
+    }
+
+    /**
+     * A date written day, month's name, year with "-" or "." between them ("01-SEP-1941", a credit report's way) is a
+     * date ({@code securedoc.detection.month-name-dash-date.enabled}, default off; set at start, tests set and reset it).
+     */
+    private static volatile boolean monthNameDashDate;
+
+    public static void monthNameDashDate(boolean on) {
+        monthNameDashDate = on;
+    }
+
+    public static boolean monthNameDashDate() {
+        return monthNameDashDate;
     }
 
     private static int month(String name) {

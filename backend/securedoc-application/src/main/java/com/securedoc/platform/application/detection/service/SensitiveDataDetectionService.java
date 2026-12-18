@@ -275,6 +275,9 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
     /** {@code securedoc.detection.final-check-other-date.enabled}, default off: {@link VisionFindings#dateUnderAnotherDatesLabel}. */
     public SensitiveDataDetectionService withFinalCheckOtherDate(boolean on) {
         VisionFindings.finalCheckOtherDate(on);
+    /** {@code securedoc.detection.month-name-dash-date.enabled}, default off: see {@code OwnLabelRule#monthNameDashDate}. */
+    public SensitiveDataDetectionService withMonthNameDashDate(boolean on) {
+        OwnLabelRule.monthNameDashDate(on);
         return this;
     }
 
