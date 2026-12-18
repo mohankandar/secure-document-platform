@@ -42,7 +42,8 @@ public class RecordRetentionController {
         }
     }
 
-    public record UpdateRecordRetentionRequest(Integer years) {
+    /** {@code fewerYearsUnderstood}: the Business admin confirmed that fewer years erase the records counted now. */
+    public record UpdateRecordRetentionRequest(Integer years, Boolean fewerYearsUnderstood) {
     }
 
     /** Counts only: the cases, audit rows and intake rows the next daily run would erase with these years. */
@@ -76,8 +77,30 @@ public class RecordRetentionController {
             throw new ValidationException(LvErrorCode.CFG_001, "The years to keep the records are required");
         }
         var principal = contextResolver.resolvePrincipal(request);
+        int saved = retention.years(principal.tenantId());
+        boolean understood = Boolean.TRUE.equals(body.fewerYearsUnderstood());
+        if (body.years() < saved && !understood) {
+            com.securedoc.platform.application.port.out.WorkRecordsPort.Due due;
+            try {
+                due = retention.due(principal.tenantId(), body.years());
+            } catch (IllegalArgumentException e) {
+                throw new ValidationException(LvErrorCode.CFG_001, "Records about the work are kept 1 to 30 years");
+            }
+            if (mustConfirm(saved, body.years(), due.cases(), due.auditRows(), due.intakeRows(), understood)) {
+                throw new ValidationException(LvErrorCode.CFG_001,
+                        "Fewer years erase records that are kept now: confirm to go ahead");
+            }
+        }
         var policy = settings.updateRecordRetentionYears(principal.tenantId(), principal.actorId(),
                 contextResolver.resolveCorrelationId(request), body.years());
         return ResponseEntity.ok(RecordRetentionResponse.of(policy.recordRetentionYears()));
+    }
+
+    /**
+     * Fewer years that would erase anything now are saved only once the Business admin confirmed it, whatever screen
+     * or client sends them; more years, the same years, or fewer that erase nothing need no confirmation.
+     */
+    static boolean mustConfirm(int savedYears, int years, long cases, long auditRows, long intakeRows, boolean understood) {
+        return years < savedYears && cases + auditRows + intakeRows > 0 && !understood;
     }
 }

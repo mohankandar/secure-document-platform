@@ -410,7 +410,7 @@ function RecordRetentionCard() {
           const due = await checked(`GET /business-admin/record-retention/due`, apiClient.getRecordRetentionDue(d.years), isRecordRetentionDue);
           if (saveBlocked(data.years, d.years, due, d.acknowledged)) throw new Error(`${dueSentence(due)} Confirm below to go ahead.`);
         }
-        return mutate(await apiClient.updateRecordRetention(d.years), { revalidate: false });
+        return mutate(await apiClient.updateRecordRetention(d.years, d.acknowledged), { revalidate: false });
       }}
     >
       {(d, set) => (

@@ -139,7 +139,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-112](#lv-112) | Manual fallback start is not guarded against a double start | low | OPEN | 05 review | 05 #9 | `ManualFallbackService.java:118-123` |
 | [LV-113](#lv-113) | Removing a manual box does not check the document is still REDACTING (adding does) | low | OPEN | 05 review | 05 #10 | `ManualFallbackService.java:231-233` |
 | [LV-114](#lv-114) | Preview of an item whose case left review answers 409 INVALID_STATE instead of REV_002 | low | OPEN | 05 review | 05 #13 | `ReviewPagePreviewService.java:92` |
-| [LV-115](#lv-115) | Reviewer reasons (`reason`, task `comment`) are sanitised and then dropped | low | OPEN | 05 review | 05 #14 | `api/client.ts:926` |
+| [LV-115](#lv-115) | Reviewer reasons (`reason`, task `comment`) are sanitised and then dropped | low | OPEN | 05 review | 05 #14 | `api/client.ts:927` |
 | [LV-116](#lv-116) | Draft test of a document store throws LV-CFG-003 instead of answering "address not allowed"; saving an enabled store with an unresolved name is refused | low | OPEN | 06 export | 06 S7 | `DestinationProfiles.java:145-149` |
 | [LV-117](#lv-117) | Enabling a connection does not re-check its address | low | OPEN | 06 export | 06 S8 | `IntegrationConnectionService.java:205-223` |
 | [LV-118](#lv-118) | Local folder refuses names containing `..` (NEEDS_IT) and does not clean Windows-illegal characters | low | OPEN | 06 export | 06 S9 | `LocalFolderDeliveryAdapter.java:294-296` |
@@ -1388,7 +1388,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: low. Status: OPEN. Area: 05 review.
 - Sources: 05 #14.
-- Evidence: `frontend/securedoc-ui/src/api/client.ts:926`, `frontend/securedoc-ui/src/api/client.ts:942`.
+- Evidence: `frontend/securedoc-ui/src/api/client.ts:927`, `frontend/securedoc-ui/src/api/client.ts:943`.
 - Unsure whether the product promises them in the audit.
 
 ### LV-116

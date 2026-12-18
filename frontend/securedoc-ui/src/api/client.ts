@@ -910,8 +910,9 @@ class ApiClient {
     return this.request(`/business-admin/record-retention/due?years=${encodeURIComponent(String(years))}`);
   }
 
-  async updateRecordRetention(years: number): Promise<RecordRetention> {
-    return this.request('/business-admin/record-retention', { method: 'PUT', body: JSON.stringify({ years }) });
+  /** fewerYearsUnderstood: the Business admin confirmed what fewer years erase now; the server asks for it too. */
+  async updateRecordRetention(years: number, fewerYearsUnderstood = false): Promise<RecordRetention> {
+    return this.request('/business-admin/record-retention', { method: 'PUT', body: JSON.stringify({ years, fewerYearsUnderstood }) });
   }
 
   async getPackage(packageId: string): Promise<PackageDetail> {

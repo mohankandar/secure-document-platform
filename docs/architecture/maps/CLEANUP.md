@@ -709,8 +709,8 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: Confirm/dismiss `reason` and task `comment` (sanitised, never stored)
 - Label: CONTRACT (map kind: DOES NOTHING). Sources: 05.
-- Evidence: Frontend sends fixed strings (`frontend/securedoc-ui/src/api/client.ts:926`, `frontend/securedoc-ui/src/api/client.ts:942`). Either store them or stop sending them.
-- Review 2026-11-29: REST request fields of the confirm/dismiss endpoints; the screen sends them (`client.ts:926`, `client.ts:942`).
+- Evidence: Frontend sends fixed strings (`frontend/securedoc-ui/src/api/client.ts:927`, `frontend/securedoc-ui/src/api/client.ts:943`). Either store them or stop sending them.
+- Review 2026-11-29: REST request fields of the confirm/dismiss endpoints; the screen sends them (`client.ts:927`, `client.ts:943`).
 
 ### CL-067
 
@@ -1068,7 +1068,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: Test fixture `maximumRedactedCacheHours: 720` and titles "up to 30 days"
 - Label: SUPERSEDED (map kind: OUT OF DATE). Sources: 13b #6.
-- Evidence: `frontend/securedoc-ui/e2e-oidc/adminBusiness.spec.ts:151`, `frontend/securedoc-ui/e2e-oidc/adminBusiness.spec.ts:168-175`. Owner Q17 20:52: both copies at most 7 days.
+- Evidence: `frontend/securedoc-ui/e2e-oidc/adminBusiness.spec.ts:152`, `frontend/securedoc-ui/e2e-oidc/adminBusiness.spec.ts:169-176`. Owner Q17 20:52: both copies at most 7 days.
 
 ### CL-122
 
@@ -1474,7 +1474,7 @@ removed: see LV-206
 
 - Candidate: `tenant_lifecycle_policies.never_exported_hold_hours` with its check `ck_tenant_lifecycle_hold_hours` (72-168), `TenantLifecyclePolicy.neverExportedHoldHours` and `MIN_/DEFAULT_/MAX_NEVER_EXPORTED_HOLD_HOURS`, the entity and adapter mapping, and the `PolicyHistory` change line "Stopped cases kept for"
 - Label: STORED_VALUE (map kind: DOES NOTHING). Sources: 07, 12 (task 0141).
-- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/lifecycle/TenantLifecyclePolicy.java:18,30-31,36,48-52`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/adapter/JpaTenantLifecyclePolicyRepositoryAdapter.java:32`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/compliance/PolicyHistory.java:156-158`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/business/admin/BusinessAdminConfigurationService.java:416,433`. Since task 0141 (owner Q2) no decision reads it: a case not delivered has no deletion time, and the API keeps the stored value on save (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/controller/BusinessAdminController.java:154-159`). Removing it needs a migration (column and check) and the owner's OK.
+- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/lifecycle/TenantLifecyclePolicy.java:18,30-31,36,48-52`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/adapter/JpaTenantLifecyclePolicyRepositoryAdapter.java:33`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/compliance/PolicyHistory.java:156-158`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/business/admin/BusinessAdminConfigurationService.java:416,433`. Since task 0141 (owner Q2) no decision reads it: a case not delivered has no deletion time, and the API keeps the stored value on save (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/controller/BusinessAdminController.java:154-159`). Removing it needs a migration (column and check) and the owner's OK.
 
 ### CL-185
 

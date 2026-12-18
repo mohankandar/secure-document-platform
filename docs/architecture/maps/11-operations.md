@@ -216,10 +216,10 @@ _Built from commit 336cdc2 by a line-by-line read. Update this file in the same 
 ## Screens, API endpoints and jobs
 | Endpoint / job | Class:line | What it does | Called by | Label |
 |---|---|---|---|---|
-| GET /api/v1/audit-records | `API/controller/AuditController.java:93` | list ≤100, AUDIT_VIEW | `UI/api/client.ts:1047` (Admin › Audit) | IN USE |
-| GET /api/v1/audit-records/export | `AuditController.java:115` | CSV/JSON ≤5000, audited | `UI/api/client.ts:1078` | IN USE |
-| GET /api/v1/audit-records/count | `API/controller/AuditRecordCountController.java:38` | appendix row count, COMPLIANCE_REPORT_FULL | `UI/api/client.ts:1073` | IN USE |
-| POST /api/v1/compliance-reports | `API/controller/ComplianceReportController.java:62` | PDF | `UI/api/client.ts:1055` | IN USE |
+| GET /api/v1/audit-records | `API/controller/AuditController.java:93` | list ≤100, AUDIT_VIEW | `UI/api/client.ts:1048` (Admin › Audit) | IN USE |
+| GET /api/v1/audit-records/export | `AuditController.java:115` | CSV/JSON ≤5000, audited | `UI/api/client.ts:1079` | IN USE |
+| GET /api/v1/audit-records/count | `API/controller/AuditRecordCountController.java:38` | appendix row count, COMPLIANCE_REPORT_FULL | `UI/api/client.ts:1074` | IN USE |
+| POST /api/v1/compliance-reports | `API/controller/ComplianceReportController.java:62` | PDF | `UI/api/client.ts:1056` | IN USE |
 | POST /api/v1/compliance-reports/trial | `API/controller/TrialReportController.java:59` | trial report PDF, COMPLIANCE_REPORT_SUMMARY or _FULL | the install kit's trial step (task 0303); no screen yet | IN USE |
 | GET /api/v1/operations/dashboard | `API/controller/OperationsController.java:59` | old shared dashboard page | only `UI/studio/data.ts:258` (sensitive-value search); Cases list uses other endpoints (border) | IN USE (narrow) |
 | GET /api/v1/operations/reports | `OperationsController.java:101` | Overview JSON, REPORT_EXECUTIVE_VIEW | `UI/studio/reports/Reports.tsx:62` | IN USE |

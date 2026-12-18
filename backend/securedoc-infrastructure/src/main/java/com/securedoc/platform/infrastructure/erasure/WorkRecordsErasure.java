@@ -41,7 +41,10 @@ public class WorkRecordsErasure implements WorkRecordsPort {
     static final String ERASE_FLAG = "lexavault.records_erase";
     private static final String CASE_OPEN = "LV_ERASE_CASE_OPEN";
 
-    /** A case is due when its files went before the cutoff and nothing about it is still open. */
+    /**
+     * A case is due when its files went before the cutoff, nothing about it is still open, and no vault entry of it is
+     * on legal hold or inside its own minimum keep time.
+     */
     private static final String DUE_CASE = """
               from document_packages p
               join package_lifecycles pl on pl.package_id = p.id and pl.tenant_id = p.tenant_id
@@ -52,6 +55,9 @@ public class WorkRecordsErasure implements WorkRecordsPort {
                                 where j.package_id = p.id and j.tenant_id = p.tenant_id and j.status not in ('DONE', 'STOPPED'))
                and not exists (select 1 from processing_incidents i
                                 where i.package_id = p.id and i.tenant_id = p.tenant_id and i.resolved_at is null)
+               and not exists (select 1 from vault_entries v
+                                where v.package_id = p.id and v.tenant_id = p.tenant_id
+                                  and (v.legal_hold or v.registered_at > now() - make_interval(days => v.retention_min_days::int)))
             """;
 
     /** A case's rows, children first (the foreign keys refuse the other order). ? is the tenant, then the case. */
@@ -96,20 +102,46 @@ public class WorkRecordsErasure implements WorkRecordsPort {
 
     /**
      * An entity's audit rows older than the cutoff, except those of a case still there: a case not yet due (one waiting
-     * for IT, for example) keeps its whole history. ? is the tenant, the cutoff, then the tenant.
+     * for IT, for example) keeps its whole history. Older rows carry no case: such a row stays while the id it names is
+     * still a case, a document, a finding, a delivery, a job, a review, a file record, a vault entry, an incident or a
+     * batch (fail closed; ids looked up by key, whatever entity). ? is the tenant, the cutoff, then the tenant.
      */
     private static final String OLD_AUDIT_ROWS = """
               from audit_records a where a.tenant_id = ? and a.occurred_at < ?
                and (a.case_id is null or a.case_id not in (select p.id::text from document_packages p where p.tenant_id = ?))
+               and (a.case_id is not null or not exists (
+                    select 1 from (select case when a.resource_id ~ '^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$'
+                                               then a.resource_id::uuid end as id) named
+                     where named.id is not null and (
+                           exists (select 1 from document_packages x where x.id = named.id)
+                        or exists (select 1 from documents x where x.id = named.id)
+                        or exists (select 1 from findings x where x.id = named.id)
+                        or exists (select 1 from derived_deliveries x where x.id = named.id)
+                        or exists (select 1 from pipeline_jobs x where x.id = named.id)
+                        or exists (select 1 from review_tasks x where x.id = named.id)
+                        or exists (select 1 from artifacts x where x.id = named.id)
+                        or exists (select 1 from vault_entries x where x.id = named.id)
+                        or exists (select 1 from processing_incidents x where x.id = named.id)
+                        or exists (select 1 from case_batches x where x.id = named.id))))
             """;
-    private static final List<String> AUDIT_ROWS = List.of("delete" + OLD_AUDIT_ROWS);
-    private static final List<String> INTAKE_ROWS = List.of(
-            """
-            delete from intake_observations o where o.tenant_id = ? and o.updated_at < ?
+    /**
+     * At most this many rows of each kind go in one run, so a first run (or years lowered from 30 to 1) never holds one
+     * long transaction over millions of rows; the next daily run goes on where this one stopped.
+     */
+    static final int ROWS_PER_RUN = 50_000;
+    private static final List<String> AUDIT_ROWS = List.of(
+            "delete from audit_records where id in (select a.id" + OLD_AUDIT_ROWS + " limit " + ROWS_PER_RUN + ")");
+    /** The intake observations counted and erased are the ones no case still there owns. */
+    private static final String OLD_OBSERVATIONS = """
+              from intake_observations o where o.tenant_id = ? and o.updated_at < ?
                and (o.package_id is null or not exists (select 1 from document_packages p where p.id = o.package_id))
-            """,
-            "delete from intake_refusals where tenant_id = ? and occurred_at < ?",
-            "delete from polling_runs where tenant_id = ? and coalesce(completed_at, started_at) < ?");
+            """;
+    private static final String OLD_REFUSALS = " from intake_refusals where tenant_id = ? and occurred_at < ?";
+    private static final String OLD_POLLING_RUNS = " from polling_runs where tenant_id = ? and coalesce(completed_at, started_at) < ?";
+    private static final List<String> INTAKE_ROWS = List.of(
+            "delete from intake_observations where id in (select o.id" + OLD_OBSERVATIONS + " limit " + ROWS_PER_RUN + ")",
+            "delete from intake_refusals where id in (select id" + OLD_REFUSALS + " limit " + ROWS_PER_RUN + ")",
+            "delete from polling_runs where id in (select id" + OLD_POLLING_RUNS + " limit " + ROWS_PER_RUN + ")");
 
     private final DataSource database;
     private final StoredFileErasure files;
@@ -171,12 +203,7 @@ public class WorkRecordsErasure implements WorkRecordsPort {
                 cases = single(ps);
             }
             long audit = count(c, "select count(*)" + OLD_AUDIT_ROWS, tenant, cutoff, tenant);
-            long intake = count(c, "select count(*) from intake_observations o where o.tenant_id = ? and o.updated_at < ?"
-                    + " and (o.package_id is null or not exists (select 1 from document_packages p where p.id = o.package_id))",
-                    tenant, cutoff)
-                    + count(c, "select count(*) from intake_refusals where tenant_id = ? and occurred_at < ?", tenant, cutoff)
-                    + count(c, "select count(*) from polling_runs where tenant_id = ? and coalesce(completed_at, started_at) < ?",
-                    tenant, cutoff);
+            long intake = intakeLeft(c, tenant, cutoff);
             return new Due(cases, audit, intake);
         });
     }
@@ -234,10 +261,15 @@ public class WorkRecordsErasure implements WorkRecordsPort {
         boolean auditRows = EraseRecord.AUDIT_BEFORE.equals(request.kind());
         long left = read(c -> auditRows
                 ? count(c, "select count(*)" + OLD_AUDIT_ROWS, request.entity(), cutoff, request.entity())
-                : count(c, "select count(*) from intake_refusals where tenant_id = ? and occurred_at < ?", request.entity(), cutoff)
-                + count(c, "select count(*) from polling_runs where tenant_id = ? and coalesce(completed_at, started_at) < ?",
-                request.entity(), cutoff));
+                : intakeLeft(c, request.entity(), cutoff));
         return left > 0 ? EraseHandler.Verified.READABLE : EraseHandler.Verified.GONE;
+    }
+
+    /** The intake rows older than the cutoff that the erasing takes: observations, refusals and polling runs. */
+    private static long intakeLeft(Connection c, UUID tenant, Instant cutoff) throws SQLException {
+        return count(c, "select count(*)" + OLD_OBSERVATIONS, tenant, cutoff)
+                + count(c, "select count(*)" + OLD_REFUSALS, tenant, cutoff)
+                + count(c, "select count(*)" + OLD_POLLING_RUNS, tenant, cutoff);
     }
 
     /** For this transaction only: the database's guard lets audit and redaction rows older than their years go. */

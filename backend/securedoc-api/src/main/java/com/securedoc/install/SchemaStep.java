@@ -336,7 +336,7 @@ public final class SchemaStep {
 
     /** Task 0114: LexaVault's tables where the app's user gets less than SELECT, INSERT, UPDATE and DELETE. */
     static final Map<String, String> APP_NARROWER_RIGHTS = Map.of("audit_records", "select, insert, delete",
-            // The redaction records are insert only too. Both are deleted only by the daily erase run, behind the database's
+            // The redaction records are never updated either. Both are deleted only by the daily erase run, behind the database's
             // guards: its flag, and only rows older than their entity's years.
             "document_redaction_records", "select, insert, delete");
 

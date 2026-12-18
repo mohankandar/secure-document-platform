@@ -24,8 +24,11 @@ public class TenantLifecyclePolicyEntity {
     private boolean finalApprovalRequired;
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
-    /** Years the records about the work are kept after a case ends. */
-    @Column(name = "record_retention_years", nullable = false)
+    /**
+     * Years the records about the work are kept after a case ends. Never written by a save of the keep times, only when
+     * the row is made and by its own update, so the two cards never undo each other.
+     */
+    @Column(name = "record_retention_years", nullable = false, updatable = false)
     private int recordRetentionYears = 7;
 
     public UUID getTenantId() { return tenantId; }

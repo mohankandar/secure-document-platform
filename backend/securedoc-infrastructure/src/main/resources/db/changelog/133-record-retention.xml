@@ -61,14 +61,28 @@
             BEGIN
                 SELECT p.record_retention_years INTO years
                   FROM tenant_lifecycle_policies p WHERE p.tenant_id = OLD.tenant_id;
+                -- Never fewer than 1 year nor more than 30, whatever the row holds.
+                years := greatest(1, least(30, coalesce(years, 7)));
                 happened := (to_jsonb(OLD) ->> TG_ARGV[0])::timestamptz;
-                IF happened IS NULL OR happened >= now() - make_interval(years => coalesce(years, 7)) THEN
+                IF happened IS NULL OR happened >= now() - make_interval(years => years) THEN
                     RAISE EXCEPTION '% row is younger than its entity''s retention years', TG_TABLE_NAME
                         USING ERRCODE = 'insufficient_privilege';
                 END IF;
                 RETURN OLD;
             END;
             $$ LANGUAGE plpgsql
+        ]]></sql>
+        <!--
+            Both guards read only the schema they were made in, and the session's own temporary tables last: a temporary
+            table of the same name can never stand in for the entity's years.
+        -->
+        <sql splitStatements="false"><![CDATA[
+            DO $$
+            BEGIN
+                EXECUTE format('ALTER FUNCTION records_erase_flag_guard() SET search_path = %I, pg_temp', current_schema());
+                EXECUTE format('ALTER FUNCTION records_erase_age_guard() SET search_path = %I, pg_temp', current_schema());
+            END
+            $$
         ]]></sql>
         <sql>CREATE TRIGGER audit_records_erase_flag BEFORE DELETE ON audit_records
              FOR EACH STATEMENT EXECUTE FUNCTION records_erase_flag_guard()</sql>
@@ -81,8 +95,25 @@
         <sql>GRANT DELETE ON audit_records TO CURRENT_USER</sql>
         <sql>GRANT DELETE ON document_redaction_records TO CURRENT_USER</sql>
         <rollback>
-            <sql>REVOKE DELETE ON document_redaction_records FROM CURRENT_USER</sql>
-            <sql>REVOKE DELETE ON audit_records FROM CURRENT_USER</sql>
+            <!-- Without the guards no one may delete these rows: the app's own user loses DELETE too, not only the owner. -->
+            <sql splitStatements="false"><![CDATA[
+                DO $$
+                DECLARE
+                    g record;
+                BEGIN
+                    FOR g IN SELECT DISTINCT table_name, grantee FROM information_schema.role_table_grants
+                              WHERE table_schema = current_schema() AND privilege_type = 'DELETE'
+                                AND table_name IN ('audit_records', 'document_redaction_records')
+                    LOOP
+                        IF g.grantee = 'PUBLIC' THEN
+                            EXECUTE format('REVOKE DELETE ON %I FROM PUBLIC', g.table_name);
+                        ELSE
+                            EXECUTE format('REVOKE DELETE ON %I FROM %I', g.table_name, g.grantee);
+                        END IF;
+                    END LOOP;
+                END
+                $$
+            ]]></sql>
             <sql>DROP TRIGGER IF EXISTS document_redaction_records_erase_age ON document_redaction_records</sql>
             <sql>DROP TRIGGER IF EXISTS document_redaction_records_erase_flag ON document_redaction_records</sql>
             <sql>DROP TRIGGER IF EXISTS audit_records_erase_age ON audit_records</sql>

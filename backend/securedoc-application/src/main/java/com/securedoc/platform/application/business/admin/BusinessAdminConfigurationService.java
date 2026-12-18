@@ -552,7 +552,7 @@ public final class BusinessAdminConfigurationService {
         } catch (IllegalArgumentException e) {
             throw new ValidationException(LvErrorCode.CFG_001, AuthoredMessages.messageOr(e, "The settings are not valid"));
         }
-        lifecyclePolicyRepository.save(policy);
+        lifecyclePolicyRepository.saveRecordRetentionYears(tenantId, years, policy.updatedAt());
         auditService.recordSuccess(tenantId, actorId, AuditAction.LIFECYCLE_POLICY_CHANGED,
                 "LifecyclePolicy", tenantId.toString(), correlationId,
                 "Record retention changed: recordRetentionYears=" + years

@@ -156,7 +156,7 @@ Case panel History → `POST /packages/{id}/documents/{doc}/link-as-version` (FI
 - **case_contract_keys** — `JdbcCaseBatchStore.java:62-99`.
 - **package_rejections** — `JdbcPackageRejectionRepository.java:26-41`. `rejected_by`, `rejected_at` written, never read (only `reason_code` is selected, `:37`).
 - **case_priorities, source_priorities** — `JdbcCasePriorityRepository.java`; `source_key` of case_priorities written for BULK (`:47-48`), read by Bulk progress (pipeline map). `changed_at` never read here.
-- **package_lifecycles, tenant_lifecycle_policies, package_export_records** — lifecycle adapters (`JpaPackageLifecycleRepositoryAdapter.java:29-92`, `JpaTenantLifecyclePolicyRepositoryAdapter.java:22-44`); detail in map 07.
+- **package_lifecycles, tenant_lifecycle_policies, package_export_records** — lifecycle adapters (`JpaPackageLifecycleRepositoryAdapter.java:29-92`, `JpaTenantLifecyclePolicyRepositoryAdapter.java:23-53`); detail in map 07.
 - **case_page_settings** — `JdbcCasePageSettingsStore.java:25-53`. `updated_at`, `updated_by` written, never read.
 - **user_case_view** — `JdbcCaseViewStore.java:24-49`. `updated_at` written, never read.
 - **fld_record / fld_value** (business record) — linked by `document_packages.business_record_id` = `fld_record.record_id` (text, record_type `business-record`; `backend/securedoc-api/src/main/resources/db/comments/retired-tables.properties:5`). Read for lists/detail through `CaseFieldService` (case-fields map) and the dashboard search (`JpaOperationsReadAdapter.java:747-830`).

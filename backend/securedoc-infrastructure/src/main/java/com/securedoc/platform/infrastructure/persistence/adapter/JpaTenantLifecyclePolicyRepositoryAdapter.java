@@ -7,6 +7,7 @@ import com.securedoc.platform.infrastructure.persistence.entity.TenantLifecycleP
 import com.securedoc.platform.infrastructure.persistence.repository.SpringDataTenantLifecyclePolicyRepository;
 import org.springframework.stereotype.Component;
 
+import java.time.Instant;
 import java.util.Optional;
 
 @Component
@@ -32,8 +33,16 @@ public class JpaTenantLifecyclePolicyRepositoryAdapter implements TenantLifecycl
         entity.setNeverExportedHoldHours(policy.neverExportedHoldHours());
         entity.setFinalApprovalRequired(policy.finalApprovalRequired());
         entity.setUpdatedAt(policy.updatedAt());
+        // Written only when the row is made: the column is not updatable, the years have their own update below.
         entity.setRecordRetentionYears(policy.recordRetentionYears());
         repository.save(entity);
+    }
+
+    @Override
+    public void saveRecordRetentionYears(TenantId tenantId, int years, Instant at) {
+        if (repository.updateRecordRetentionYears(tenantId.value(), years, at) == 0) {
+            save(TenantLifecyclePolicy.defaults(tenantId).withRecordRetentionYears(years, at));
+        }
     }
 
     private TenantLifecyclePolicy toDomain(TenantLifecyclePolicyEntity entity) {

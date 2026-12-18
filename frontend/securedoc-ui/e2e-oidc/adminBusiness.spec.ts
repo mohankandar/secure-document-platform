@@ -91,8 +91,9 @@ async function openAdmin(page: Page, writes: { path: string; body: Body }[]) {
       return json({ years: Number(url.searchParams.get('years')), cases: 3, auditRows: 120, intakeRows: 4 });
     }
     if (url.pathname === '/api/v1/business-admin/record-retention') {
-      const years = request.method() === 'PUT' ? Number((JSON.parse(request.postData() || '{}') as Body).years) : 7;
-      if (request.method() === 'PUT') writes.push({ path: url.pathname, body: { years } });
+      const sent = request.method() === 'PUT' ? JSON.parse(request.postData() || '{}') as Body : {};
+      const years = request.method() === 'PUT' ? Number(sent.years) : 7;
+      if (request.method() === 'PUT') writes.push({ path: url.pathname, body: { years, fewerYearsUnderstood: sent.fewerYearsUnderstood } });
       return json({ years, minYears: 1, maxYears: 30, defaultYears: 7 });
     }
     if (request.method() === 'PUT' && url.pathname.startsWith('/api/v1/business-admin/')) {
@@ -138,7 +139,7 @@ test('Keeping records: fewer years say what the next clean-up erases and save on
   await card.getByRole('switch', { name: /I understand these records will be erased/ }).check();
   await card.getByRole('button', { name: 'Save changes' }).click();
   await expect.poll(() => writes.filter((w) => w.path.endsWith('/record-retention'))).toEqual(
-    [{ path: '/api/v1/business-admin/record-retention', body: { years: 2 } }]);
+    [{ path: '/api/v1/business-admin/record-retention', body: { years: 2, fewerYearsUnderstood: true } }]);
 });
 
 test('Keeping and deleting: plain names, days where whole days, originals in hours, and the saved hours', async ({ page }) => {

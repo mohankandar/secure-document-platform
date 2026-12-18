@@ -137,6 +137,23 @@ class WorkRecordsErasurePostgresTest {
     }
 
     @Test
+    void aSessionsOwnTemporaryTableCanNeverStandInForTheEntitysYears() throws Exception {
+        UUID today = audit(null, "1 hour");
+        try (Connection c = db.connection()) {
+            c.setAutoCommit(false);
+            try (Statement s = c.createStatement()) {
+                s.execute("create temporary table tenant_lifecycle_policies (tenant_id uuid, record_retention_years integer)");
+                s.execute("insert into pg_temp.tenant_lifecycle_policies values ('" + tenant.value() + "', -100)");
+                s.execute("select set_config('lexavault.records_erase', 'on', true)");
+                assertEquals("42501", assertThrows(SQLException.class,
+                        () -> s.execute("delete from audit_records where id = '" + today + "'")).getSQLState());
+            }
+            c.rollback();
+        }
+        assertEquals(1, count("select count(*) from audit_records where id = '" + today + "'"));
+    }
+
+    @Test
     void redactionRecordsHaveTheSameGuard() throws Exception {
         PackageId kase = endedCase("8 years");
         UUID document = document(kase);
@@ -149,6 +166,17 @@ class WorkRecordsErasurePostgresTest {
     }
 
     // ------------------------------------------------------------------------------------------- a case's records
+
+    @Test
+    void aCaseWithAVaultEntryOnLegalHoldOrInsideItsMinimumKeepIsNotDue() {
+        PackageId held = endedCase("8 years");
+        vaultEntry(held, document(held), true, 0);
+        PackageId keptLonger = endedCase("8 years");
+        vaultEntry(keptLonger, document(keptLonger), false, 36_500);
+        PackageId due = endedCase("8 years");
+        vaultEntry(due, document(due), false, 30);
+        assertEquals(List.of(due), records.dueCases(tenant, records.cutoff(7), 10));
+    }
 
     @Test
     void aCaseWhoseFilesWentBeforeTheCutoffGoesWithEveryRowAboutIt() {
@@ -238,6 +266,27 @@ class WorkRecordsErasurePostgresTest {
         assertEquals(0, count("select count(*) from intake_observations where tenant_id = '" + tenant.value() + "'"));
         assertEquals(0, records.due(tenant, cutoff).auditRows());
         assertEquals(2, count("select count(*) from audit_records where action = 'RECORDS_ERASED'"), "one per kind");
+    }
+
+    @Test
+    void anOldRowWithNoCaseIdThatNamesACaseOrDocumentStillThereStays() {
+        PackageId waitingForIt = openCase("9 years");
+        UUID document = document(waitingForIt);
+        UUID namesTheCase = auditNaming("DocumentPackage", waitingForIt.value().toString(), "8 years");
+        UUID namesItsDocument = auditNaming("Document", document.toString(), "8 years");
+        UUID namesAGoneCase = auditNaming("DocumentPackage", UUID.randomUUID().toString(), "8 years");
+        UUID namesNoId = auditNaming("ApiRoute", "/api/v1/x", "8 years");
+
+        Instant cutoff = records.cutoff(7);
+        assertEquals(2, records.due(tenant, cutoff).auditRows());
+        erasures.eraseWorkRecordsBefore(tenant, cutoff, RULE);
+
+        for (UUID kept : List.of(namesTheCase, namesItsDocument)) {
+            assertEquals(1, count("select count(*) from audit_records where id = '" + kept + "'"));
+        }
+        for (UUID gone : List.of(namesAGoneCase, namesNoId)) {
+            assertEquals(0, count("select count(*) from audit_records where id = '" + gone + "'"));
+        }
     }
 
     // ------------------------------------------------------------------------------------------- rows
@@ -337,6 +386,30 @@ class WorkRecordsErasurePostgresTest {
                 new MapSqlParameterSource("id", id).addValue("t", entity.value()).addValue("ago", ago)
                         .addValue("c", kase == null ? null : kase.value().toString()));
         return id;
+    }
+
+    /** An older audit row: no case id, only the resource it names. */
+    private UUID auditNaming(String resourceType, String resourceId, String ago) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("""
+                insert into audit_records (id, tenant_id, actor_id, action, resource_type, resource_id, outcome,
+                    correlation_id, detail, occurred_at, created_at)
+                values (:id, :t, gen_random_uuid(), 'TEST', :type, :rid, 'SUCCESS', gen_random_uuid(), 'test',
+                    now() - cast(:ago as interval), now())""",
+                new MapSqlParameterSource("id", id).addValue("t", tenant.value()).addValue("ago", ago)
+                        .addValue("type", resourceType).addValue("rid", resourceId));
+        return id;
+    }
+
+    private void vaultEntry(PackageId kase, UUID document, boolean legalHold, long minDays) {
+        jdbc.update("""
+                insert into vault_entries (id, tenant_id, package_id, document_id, artifact_id, artifact_type,
+                    checksum_algorithm, checksum_value, retention_min_days, legal_hold, sealed, registered_at, version)
+                select gen_random_uuid(), :t, :p, :d, r.id, 'REDACTED', 'SHA-256', 'x', :min, :hold, false,
+                    now() - interval '8 years', 0
+                  from artifacts r where r.document_id = :d""",
+                new MapSqlParameterSource("t", tenant.value()).addValue("p", kase.value()).addValue("d", document)
+                        .addValue("min", minDays).addValue("hold", legalHold));
     }
 
     private void refusal(TenantId entity, String ago) {
