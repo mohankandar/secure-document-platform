@@ -160,7 +160,8 @@ public final class VaultService implements RegisterVaultEntryUseCase, DownloadAr
                 || command.artifactType() == ArtifactType.VISION_PAGE
                 || command.artifactType() == ArtifactType.RELEASED_VALUES
                 || command.artifactType() == ArtifactType.FIND_PART
-                || command.artifactType() == ArtifactType.FIND_RESULT) {
+                || command.artifactType() == ArtifactType.FIND_RESULT
+                || command.artifactType() == ArtifactType.PAGE_READING) {
             auditService.recordDenied(command.tenantId(), command.actorId(),
                     AuditAction.DOCUMENT_DOWNLOADED, "Artifact", command.documentId().toString(),
                     command.correlationId(), "Extracted text access denied by policy");

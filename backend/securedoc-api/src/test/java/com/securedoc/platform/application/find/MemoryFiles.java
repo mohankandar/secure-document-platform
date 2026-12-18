@@ -92,6 +92,16 @@ public final class MemoryFiles {
         }
     };
 
+    /** The stored bytes, by path, as stored. */
+    public Map<String, byte[]> stored() {
+        return stored;
+    }
+
+    public com.securedoc.platform.application.reading.PageReadingFiles pageReadingFiles() {
+        return new com.securedoc.platform.application.reading.PageReadingFiles(
+                new PageBatchFiles(artifactRepository, storage, checksums));
+    }
+
     public FindResultFiles findResultFiles() {
         return new FindResultFiles(new PageBatchFiles(artifactRepository, storage, checksums));
     }

@@ -2025,7 +2025,7 @@ public final class VisionFindings {
 
     // -------------------------------------------------------------------------------- the file of one vision job
 
-    static void write(DataOutputStream out, VisionPageResult result) throws IOException {
+    public static void write(DataOutputStream out, VisionPageResult result) throws IOException {
         out.writeInt(result.page());
         out.writeBoolean(result.read());
         PageBatchFiles.writeText(out, result.code() == null ? "" : result.code());
@@ -2051,7 +2051,7 @@ public final class VisionFindings {
     /** Task 0184: marks the items' words section of a vision job's file. */
     private static final int WORDS = 0x4C565731;
 
-    static VisionPageResult read(DataInputStream in) throws IOException {
+    public static VisionPageResult read(DataInputStream in) throws IOException {
         int page = in.readInt();
         boolean read = in.readBoolean();
         String code = emptyToNull(PageBatchFiles.readText(in));

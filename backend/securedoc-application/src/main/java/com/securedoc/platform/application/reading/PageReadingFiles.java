@@ -1,0 +1,136 @@
+package com.securedoc.platform.application.reading;
+
+import com.securedoc.platform.application.detection.service.VisionFindings;
+import com.securedoc.platform.application.pipeline.PageBatch;
+import com.securedoc.platform.application.pipeline.PageBatchCommand;
+import com.securedoc.platform.application.pipeline.PageBatchFiles;
+import com.securedoc.platform.application.port.out.TextExtractionPort.ExtractionSource;
+import com.securedoc.platform.application.port.out.TextExtractionPort.PageText;
+import com.securedoc.platform.application.port.out.TextExtractionPort.TextSpan;
+import com.securedoc.platform.application.port.out.TextExtractionPort.VisualRegion;
+import com.securedoc.platform.application.port.out.TextExtractionPort.VisualRegionType;
+import com.securedoc.platform.domain.artifact.ArtifactType;
+import com.securedoc.platform.domain.identity.CorrelationId;
+import com.securedoc.platform.domain.identity.DocumentId;
+import com.securedoc.platform.domain.identity.PackageId;
+import com.securedoc.platform.domain.identity.TenantId;
+
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.TreeMap;
+import java.util.UUID;
+
+/**
+ * The document's page readings ({@link ArtifactType#PAGE_READING}), one file per page, stored like every other file
+ * of the document: encrypted with the customer's key, checksummed, never downloaded, erased with the case and deleted
+ * when the document is processed again. Reading a page again replaces its file. A file that is changed, of another
+ * format, or a second file of the same page is refused (fail closed).
+ */
+public final class PageReadingFiles {
+
+    /** 1: stamp, text, character places, visual regions, then the picture AI's result if any. */
+    static final int FORMAT = 1;
+
+    private final PageBatchFiles files;
+
+    public PageReadingFiles(PageBatchFiles files) {
+        this.files = Objects.requireNonNull(files);
+    }
+
+    /** Keeps this page's reading, replacing the one kept before. */
+    public void keep(PackageId caseId, TenantId tenant, DocumentId document, CorrelationId correlation,
+                     PageReading reading) {
+        PageBatchCommand page = new PageBatchCommand(new PageBatch(UUID.randomUUID(), reading.page(), reading.page()),
+                document, caseId, tenant, correlation);
+        files.discardBatch(ArtifactType.PAGE_READING, page);
+        files.save(ArtifactType.PAGE_READING, page, out -> write(out, reading));
+    }
+
+    /** Every page reading of the document, by page; empty when none was kept. */
+    public Map<Integer, PageReading> kept(TenantId tenant, DocumentId document) {
+        Map<Integer, PageReading> byPage = new TreeMap<>();
+        for (PageReading reading : files.loadAll(ArtifactType.PAGE_READING, document, tenant, PageReadingFiles::read)) {
+            if (byPage.put(reading.page(), reading) != null) {
+                throw new IllegalStateException("A page has more than one reading");
+            }
+        }
+        return byPage;
+    }
+
+    /** Lets every page reading of the document go. */
+    public void discard(TenantId tenant, DocumentId document) {
+        files.discard(ArtifactType.PAGE_READING, document, tenant);
+    }
+
+    static void write(DataOutputStream out, PageReading reading) throws IOException {
+        out.writeInt(FORMAT);
+        PageReading.Stamp stamp = reading.stamp();
+        PageBatchFiles.writeText(out, stamp.reader());
+        PageBatchFiles.writeText(out, stamp.engine());
+        PageBatchFiles.writeText(out, stamp.engineVersion());
+        out.writeInt(stamp.dpi());
+        PageBatchFiles.writeText(out, stamp.modes());
+        PageText text = reading.text();
+        out.writeInt(text.pageNumber());
+        out.writeInt(text.width());
+        out.writeInt(text.height());
+        PageBatchFiles.writeText(out, text.source().name());
+        out.writeDouble(text.sourceConfidence());
+        PageBatchFiles.writeText(out, text.text());
+        out.writeInt(text.spans().size());
+        for (TextSpan span : text.spans()) {
+            out.writeInt(span.startOffset());
+            out.writeInt(span.endOffset());
+            out.writeDouble(span.left());
+            out.writeDouble(span.top());
+            out.writeDouble(span.width());
+            out.writeDouble(span.height());
+            out.writeDouble(span.confidence());
+            out.writeBoolean(span.fromField());
+            out.writeDouble(span.glyphTop());
+            out.writeDouble(span.glyphBottom());
+        }
+        out.writeInt(text.visualRegions().size());
+        for (VisualRegion region : text.visualRegions()) {
+            PageBatchFiles.writeText(out, region.type().name());
+            out.writeDouble(region.left());
+            out.writeDouble(region.top());
+            out.writeDouble(region.width());
+            out.writeDouble(region.height());
+            out.writeDouble(region.confidence());
+        }
+        out.writeBoolean(reading.vision() != null);
+        if (reading.vision() != null) VisionFindings.write(out, reading.vision());
+    }
+
+    static PageReading read(DataInputStream in) throws IOException {
+        if (in.readInt() != FORMAT) throw new IllegalStateException("Unknown page reading format");
+        PageReading.Stamp stamp = new PageReading.Stamp(PageBatchFiles.readText(in), PageBatchFiles.readText(in),
+                PageBatchFiles.readText(in), in.readInt(), PageBatchFiles.readText(in));
+        int page = in.readInt();
+        int width = in.readInt();
+        int height = in.readInt();
+        ExtractionSource source = ExtractionSource.valueOf(PageBatchFiles.readText(in));
+        double confidence = in.readDouble();
+        String content = PageBatchFiles.readText(in);
+        int spanCount = in.readInt();
+        List<TextSpan> spans = new ArrayList<>(Math.max(0, Math.min(spanCount, 100_000)));
+        for (int i = 0; i < spanCount; i++) {
+            spans.add(new TextSpan(in.readInt(), in.readInt(), in.readDouble(), in.readDouble(), in.readDouble(),
+                    in.readDouble(), in.readDouble(), in.readBoolean(), in.readDouble(), in.readDouble()));
+        }
+        int regionCount = in.readInt();
+        List<VisualRegion> regions = new ArrayList<>(Math.max(0, Math.min(regionCount, 10_000)));
+        for (int i = 0; i < regionCount; i++) {
+            regions.add(new VisualRegion(VisualRegionType.valueOf(PageBatchFiles.readText(in)), in.readDouble(),
+                    in.readDouble(), in.readDouble(), in.readDouble(), in.readDouble()));
+        }
+        PageText text = new PageText(page, width, height, content, spans, regions, source, confidence);
+        return new PageReading(page, stamp, text, in.readBoolean() ? VisionFindings.read(in) : null);
+    }
+}

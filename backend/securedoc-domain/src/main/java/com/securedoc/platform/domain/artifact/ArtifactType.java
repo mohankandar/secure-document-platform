@@ -37,6 +37,9 @@ public enum ArtifactType {
     /** The document's FindResult: every value seen and what became of it (never a value), kept with the case for
      *  Redact and for replays; replaced when the document is searched again. */
     FIND_RESULT,
+    /** One page of the original as it was read, once (text, character places, the picture AI's result), kept with the
+     *  case so every step that reads the original uses the same reading; replaced when the page is read again. */
+    PAGE_READING,
 
     /** OCR-extracted text output (scanned image documents). */
     OCR_TEXT,
