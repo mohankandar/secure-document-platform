@@ -24,7 +24,7 @@ public final class PageWords {
 
     private PageWords(String text, List<PageWord> words, boolean boxesKnown) {
         this.text = text == null ? "" : text;
-        this.words = List.copyOf(hashSplit(hyphenSplit(words)));
+        this.words = List.copyOf(hashSplit(hyphenSplit(OwnLabelRule.idDateForms() ? slashSplit(words) : words)));
         this.boxesKnown = boxesKnown;
     }
 
@@ -107,6 +107,41 @@ public final class PageWords {
                 out.add(new PageWord(part.group(), w.start() + part.start(), w.start() + part.end(),
                         w.left() + w.width() * part.start() / share, w.top(),
                         w.width() * (part.end() - part.start()) / share, w.height(), w.confidence()));
+            }
+        }
+        return out;
+    }
+
+    private static final Pattern LETTERS_SLASHED = Pattern.compile("\\p{L}+(?:/\\p{L}+)+[.:]?");
+
+    /**
+     * A label of several languages read with its slashes glued to the words ("NACIMIENTO/DATE OF BIRTH/DATE DE
+     * NAISSANCE" read as "NACIMIENTO/DATE", "OF", "BIRTH/DATE"): such a word, letters joined by slashes, is read as its
+     * words, each with its share of the box, when one of them is a word of the pack's labels of four letters or more
+     * ("DATE", "BIRTH"). Other slashed words stay whole, short joining words too ("and/or").
+     */
+    static List<PageWord> slashSplit(List<PageWord> words) {
+        List<PageWord> out = new ArrayList<>(words.size());
+        for (PageWord w : words) {
+            String t = w.text();
+            if (!LETTERS_SLASHED.matcher(t).matches()) {
+                out.add(w);
+                continue;
+            }
+            List<int[]> parts = new ArrayList<>();
+            Matcher part = LETTERS.matcher(t);
+            while (part.find()) parts.add(new int[] {part.start(), part.end()});
+            boolean labelWord = parts.stream().anyMatch(p -> p[1] - p[0] >= 4 && PACK_WORDS.contains(
+                    t.substring(p[0], p[1]).toLowerCase(java.util.Locale.ROOT)));
+            if (!labelWord) {
+                out.add(w);
+                continue;
+            }
+            double share = t.length();
+            for (int[] p : parts) {
+                out.add(new PageWord(t.substring(p[0], p[1]), w.start() + p[0], w.start() + p[1],
+                        w.left() + w.width() * p[0] / share, w.top(), w.width() * (p[1] - p[0]) / share, w.height(),
+                        w.confidence()));
             }
         }
         return out;

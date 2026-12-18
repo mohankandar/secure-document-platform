@@ -257,6 +257,9 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
     /** {@code securedoc.detection.value-across-marks.enabled}, default off: see {@code OcrSensitiveFieldSafetyPolicy#valueLength}. */
     public SensitiveDataDetectionService withValueAcrossMarks(boolean on) {
         OcrSensitiveFieldSafetyPolicy.valueAcrossMarks(on);
+    /** {@code securedoc.detection.id-date-forms.enabled}, default off: see {@code OwnLabelRule#idDateForms}. */
+    public SensitiveDataDetectionService withIdDateForms(boolean on) {
+        com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.idDateForms(on);
         return this;
     }
 

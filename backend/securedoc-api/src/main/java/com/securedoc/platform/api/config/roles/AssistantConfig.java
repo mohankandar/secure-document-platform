@@ -374,6 +374,7 @@ public class AssistantConfig {
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.HELD_COVER_WHOLE_VALUE_VALUE) boolean heldCoverWholeValue,
                     com.securedoc.platform.application.settings.DetectionSettings.VALUE_ACROSS_MARKS_VALUE) boolean valueAcrossMarks,
+                    com.securedoc.platform.application.settings.DetectionSettings.ID_DATE_FORMS_VALUE) boolean idDateForms,
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.MASKED_CARD_OWN_TEXT_VALUE) boolean maskedCardOwnText,
             @org.springframework.beans.factory.annotation.Value(
@@ -466,6 +467,7 @@ public class AssistantConfig {
                 .withTwoDigitBirthYear(twoDigitBirthYear)
                 .withHeldCoverWholeValue(heldCoverWholeValue)
                 .withValueAcrossMarks(valueAcrossMarks)
+                .withIdDateForms(idDateForms)
                 .withDateStrayMark(dateStrayMark)
                 .withMaskedCardOwnText(maskedCardOwnText)
                 .withCardDigitsAgree(cardDigitsAgree)

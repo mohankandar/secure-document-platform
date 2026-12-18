@@ -73,6 +73,10 @@ public final class DetectionSettings {
     public static final String VALUE_ACROSS_MARKS = "securedoc.detection.value-across-marks.enabled";
     public static final String VALUE_ACROSS_MARKS_DEFAULT = "false";
     public static final String VALUE_ACROSS_MARKS_VALUE = "${" + VALUE_ACROSS_MARKS + ":" + VALUE_ACROSS_MARKS_DEFAULT + "}";
+    /** An identity document's ways of writing a date of birth: a slash-glued label of several languages, "DD MM YYYY". */
+    public static final String ID_DATE_FORMS = "securedoc.detection.id-date-forms.enabled";
+    public static final String ID_DATE_FORMS_DEFAULT = "false";
+    public static final String ID_DATE_FORMS_VALUE = "${" + ID_DATE_FORMS + ":" + ID_DATE_FORMS_DEFAULT + "}";
 
     /** W10 (ts1w-48): a vision card item read as a masked card, its box on no valid card, is the masked card (dropped). */
     public static final String MASKED_CARD_OWN_TEXT = "securedoc.detection.masked-card-own-text.enabled";
