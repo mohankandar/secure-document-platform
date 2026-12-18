@@ -59,6 +59,10 @@ public final class DetectionSettings {
     public static final String SPACED_ACCOUNT = "securedoc.detection.spaced-account.enabled";
     public static final String SPACED_ACCOUNT_DEFAULT = "false";
     public static final String SPACED_ACCOUNT_VALUE = "${" + SPACED_ACCOUNT + ":" + SPACED_ACCOUNT_DEFAULT + "}";
+    /** An account number with letters among its digits ("CHK-4402917730") is a candidate under its own label. */
+    public static final String ACCOUNT_WITH_LETTERS = "securedoc.detection.account-with-letters.enabled";
+    public static final String ACCOUNT_WITH_LETTERS_DEFAULT = "false";
+    public static final String ACCOUNT_WITH_LETTERS_VALUE = "${" + ACCOUNT_WITH_LETTERS + ":" + ACCOUNT_WITH_LETTERS_DEFAULT + "}";
 
     /** W10 (ts1w-33): the own-label rule's shape test takes a Washington licence's form (the AI's proposals of it). */
     public static final String WASHINGTON_LICENCE = "securedoc.detection.washington-licence.enabled";
