@@ -686,7 +686,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: `DerivedDestinationDeliveryPort.DeliveryReceipt.location` (set, never read)
 - Label: DOES_NOTHING (map kind: DOES NOTHING). Sources: 06.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/routing/DerivedDestinationDeliveryAdapter.java:79`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/routing/service/DerivedDeliveryService.java:108`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/routing/DerivedDestinationDeliveryAdapter.java:79`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/routing/service/DerivedDeliveryService.java:111`.
 - Review 2026-11-29: set in main code, never read. Removing is a code change.
 
 ### CL-064
@@ -901,7 +901,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: Legacy worker: `ProcessingWorker`, `ProcessingWorkCoordinator`, `ProcessingWorkerConfig`, `WorkerModule`, settings `securedoc.worker.*` (whole `securedoc-worker` module); runs extract/detect/redact inline, bypassing jobs, review and export
 - Label: CONFIG_DEPENDENT (map kind: NOT CALLED (default config)). Sources: 03 #2, 09, 01 orchestration, 01 redaction.
-- Evidence: Bean only when `securedoc.worker.enabled=true` (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:1611-1618`), false in `backend/securedoc-api/src/main/resources/application.yml:333-334`; `git grep -n pollAndProcess` -> `backend/securedoc-worker/src/main/java/com/securedoc/platform/worker/processing/ProcessingWorker.java:28`, `:51` and `docs/work/0022-failure-inventory.md:501` only; no tests. `securedoc-api` depends on it (`backend/securedoc-api/pom.xml:55`). Reachable only with the setting; owner decision 0121 says staged pipeline only.
+- Evidence: Bean only when `securedoc.worker.enabled=true` (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:1627-1634`), false in `backend/securedoc-api/src/main/resources/application.yml:333-334`; `git grep -n pollAndProcess` -> `backend/securedoc-worker/src/main/java/com/securedoc/platform/worker/processing/ProcessingWorker.java:28`, `:51` and `docs/work/0022-failure-inventory.md:501` only; no tests. `securedoc-api` depends on it (`backend/securedoc-api/pom.xml:55`). Reachable only with the setting; owner decision 0121 says staged pipeline only.
 
 ### CL-095
 
@@ -1121,7 +1121,7 @@ removed: see LV-206
 - Candidate: Pipeline "inline mode" comments after 0121 (staged only)
 - Label: OUT_OF_DATE (map kind: OUT OF DATE). Sources: 03 #17, 06, 12.
 - **Status 2026-11-30:** Fixed in 0143: `ExportJobService`, `StagedProcessingService` (the misplaced comment now describes `aiOutage`), `MasterExportCompletion`, `JdbcPackageProcessingLeaseAdapter`, `DashboardItemResponse`, `PipelineStage`, `PipelineJobStatus`, and the comments outside the changeSets of changelogs 043, 049 and 050 (checksums unchanged). Not changed: the test fixture name `INLINE_EXPORT` in `exportFixtures.ts` (a code name in tests).
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:68`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:1220`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/StagedProcessingService.java:421`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/MasterExportCompletion.java:19-20`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/processing/JdbcPackageProcessingLeaseAdapter.java:106-111`, `backend/securedoc-infrastructure/src/main/resources/db/changelog/043-pipeline-jobs.xml:11-12`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/dto/DashboardItemResponse.java:21`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/pipeline/PipelineStage.java:4-6`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/pipeline/PipelineJobStatus.java:8`; changelogs 049/050 "only with pipeline-mode staged"; `exportFixtures.ts` INLINE_EXPORT (15 #10).
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:68`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:1253`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/StagedProcessingService.java:421`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/MasterExportCompletion.java:19-20`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/processing/JdbcPackageProcessingLeaseAdapter.java:106-111`, `backend/securedoc-infrastructure/src/main/resources/db/changelog/043-pipeline-jobs.xml:11-12`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/dto/DashboardItemResponse.java:21`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/pipeline/PipelineStage.java:4-6`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/pipeline/PipelineJobStatus.java:8`; changelogs 049/050 "only with pipeline-mode staged"; `exportFixtures.ts` INLINE_EXPORT (15 #10).
 
 ### CL-130
 
@@ -1170,7 +1170,7 @@ removed: see LV-206
 - Candidate: LV-DLV-009 and LV-DLV-015 marked reserved but given by `ExportJobService`
 - Label: OUT_OF_DATE (map kind: OUT OF DATE). Sources: 11.
 - **Status 2026-11-30:** Fixed in 0143: both codes are no longer reserved (registry flag, `docs/work/lv-error-codes.md`, `docs/api/error-codes.md`, the generated frontend file). Test `LvErrorCodeRegistryTest.reservedCodesAreTheTwoLeftOfTheThreeTheDesignNames` became `noCodeIsReserved`.
-- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/error/LvErrorCode.java:360-362`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/error/LvErrorCode.java:378-380`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:754`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:823-826`; also `docs/work/lv-error-codes.md`.
+- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/error/LvErrorCode.java:360-362`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/error/LvErrorCode.java:378-380`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:787`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:856-859`; also `docs/work/lv-error-codes.md`.
 
 ### CL-137
 
@@ -1414,7 +1414,7 @@ removed: see LV-206
 
 - Candidate: Two stored-copy checksum checks
 - Label: UNKNOWN (map kind: DUPLICATE (in use)). Sources: 06.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/export/service/PackageDocumentExportService.java:282-307`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/routing/service/DerivedDeliveryService.java:58-80`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/export/service/PackageDocumentExportService.java:283-308`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/routing/service/DerivedDeliveryService.java:61-83`.
 
 ### CL-175
 

@@ -65,7 +65,8 @@ class DerivedDeliverySensitivityTest {
         when(packages.findByIdAndTenantId(pkg.id(), tenant)).thenReturn(Optional.of(pkg));
         when(port.deliver(any(), any())).thenReturn(new DerivedDestinationDeliveryPort.DeliveryReceipt("r-1", "x"));
 
-        new DerivedDeliveryService(deliveries, connections, artifacts, storage, port, audit, packages)
+        new DerivedDeliveryService(deliveries, connections, artifacts, storage, new com.securedoc.platform.application.lifecycle.hold.HeldSendGate((entity, caseId) -> false).gated(port), audit,
+                packages)
                 .autoSend(tenant, delivery.id(), CorrelationId.generate()); // task 0310: the person send is removed; the job sends
 
         ArgumentCaptor<DerivedDestinationDeliveryPort.DeliveryRequest> sent =

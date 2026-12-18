@@ -45,6 +45,7 @@ public final class PackageDocumentExportService implements ExportPackageDocument
     private final CaseFieldService caseFields;
     private final ArtifactRepository artifactRepository;
     private final StoragePort storagePort;
+    /** Only the gated port: every send to the destination passes the delivery hold check first. */
     private final DeliveryPort deliveryPort;
     private final DeliverySubmissionRepository deliverySubmissionRepository;
     private final PackageLifecycleService lifecycleService;
@@ -57,7 +58,7 @@ public final class PackageDocumentExportService implements ExportPackageDocument
                                         CaseFieldService caseFields,
                                         ArtifactRepository artifactRepository,
                                         StoragePort storagePort,
-                                        DeliveryPort deliveryPort,
+                                        com.securedoc.platform.application.lifecycle.hold.HeldSendGate.GatedDeliveryPort deliveryPort,
                                         DeliverySubmissionRepository deliverySubmissionRepository,
                                         PackageLifecycleService lifecycleService,
                                         AuditService auditService) {
@@ -70,7 +71,7 @@ public final class PackageDocumentExportService implements ExportPackageDocument
                                         CaseFieldService caseFields,
                                         ArtifactRepository artifactRepository,
                                         StoragePort storagePort,
-                                        DeliveryPort deliveryPort,
+                                        com.securedoc.platform.application.lifecycle.hold.HeldSendGate.GatedDeliveryPort deliveryPort,
                                         DeliverySubmissionRepository deliverySubmissionRepository,
                                         PackageLifecycleService lifecycleService,
                                         AuditService auditService,

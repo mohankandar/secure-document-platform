@@ -33,12 +33,15 @@ public final class DerivedDeliveryService {
     private final IntegrationConnectionRepository connections;
     private final ArtifactRepository artifacts;
     private final StoragePort storage;
+    /** Only the gated port: every split sent passes the delivery hold check first. */
     private final DerivedDestinationDeliveryPort destination;
     private final AuditService audit;
     private final PackageRepository packages;
+    /** A send the delivery hold gate refused: nothing of the document was handed to the destination. */
+    public static final String HELD = "DELIVERY_HELD";
     public DerivedDeliveryService(DerivedDeliveryRepository deliveries, IntegrationConnectionRepository connections,
                                   ArtifactRepository artifacts, StoragePort storage,
-                                  DerivedDestinationDeliveryPort destination, AuditService audit,
+                                  com.securedoc.platform.application.lifecycle.hold.HeldSendGate.GatedDerivedPort destination, AuditService audit,
                                   PackageRepository packages){
         this.deliveries=Objects.requireNonNull(deliveries); this.connections=Objects.requireNonNull(connections);
         this.artifacts=Objects.requireNonNull(artifacts); this.storage=Objects.requireNonNull(storage);
@@ -166,7 +169,15 @@ public final class DerivedDeliveryService {
             audit.recordFailure(tenantId,actorId,AuditAction.DERIVED_DOCUMENT_DELIVERY_FAILED,"DerivedDelivery",d.id().toString(),correlationId,
                     "Derived delivery failed: "+com.securedoc.platform.application.error.LvErrorCodes.auditDetail(com.securedoc.platform.application.error.LvErrorCodes.of(e),e.failureCode().name(),"retryable="+e.retryable()+", received=no")); throw e;
         }catch(RuntimeException e){
-            // Task 0310 (R14): an unexpected failure says nothing about whether the document went out: fail closed.
+            if(com.securedoc.platform.application.error.LvErrorCodes.optional(e).orElse(null)==LvErrorCode.DLV_018){
+                // The hold gate refused before the document was handed over: not received, so it goes again once the
+                // hold is lifted; the destination did nothing wrong, so its record is left as it is.
+                d.markFailure(HELD,true,Instant.now()); deliveries.save(d); deliveries.saveAttempt(attempt.failure(HELD,Instant.now()));
+                audit.recordFailure(tenantId,actorId,AuditAction.DERIVED_DOCUMENT_DELIVERY_FAILED,"DerivedDelivery",d.id().toString(),correlationId,
+                        "Derived delivery held: "+com.securedoc.platform.application.error.LvErrorCodes.auditDetail(LvErrorCode.DLV_018,HELD,"retryable=true, received=no"));
+                throw e;
+            }
+            // An unexpected failure says nothing about whether the document went out: fail closed.
             d.markUnconfirmed("DERIVED_DELIVERY_RUNTIME",Instant.now()); deliveries.save(d); deliveries.saveAttempt(attempt.failure("DERIVED_DELIVERY_RUNTIME",Instant.now()));
             connections.save(c.recordOperationalFailure("DERIVED_DELIVERY_RUNTIME",Instant.now()));
             audit.recordFailure(tenantId,actorId,AuditAction.DERIVED_DOCUMENT_DELIVERY_FAILED,"DerivedDelivery",d.id().toString(),correlationId,"Derived delivery failed: "+com.securedoc.platform.application.error.LvErrorCodes.auditDetail(com.securedoc.platform.domain.error.LvErrorCode.SYS_001,"DERIVED_DELIVERY_RUNTIME","exceptionType="+e.getClass().getSimpleName()+", received=maybe"));

@@ -46,7 +46,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-019](#lv-019) | PDF resource exhaustion: file size alone does not bound page dimensions, decompression or render time | high | RELEASE GATE | 01 detection / 02 intake | ARCH-005 | `PdfBoxBurnFlatRedactionAdapter.java:121-139` |
 | [LV-020](#lv-020) | Manual New case never joins the contract's open case | high | MOOT (owner Q3 19:17) | 02 intake / 04 cases | 02 S1, 04 S1, IR-4 (part) | `CreatePackageService.java:98-160` |
 | [LV-021](#lv-021) | A case that never reaches COMPLETED blocks its contract for ever; held files sit in a hidden holding case with no expiry | high | MOOT (owner Q3 19:17) | 02 intake | 02 S2, OWNER Q7 | `DocumentPackage.java:212-222` |
-| [LV-022](#lv-022) | The 7-day stop misses many undelivered exports (no first failure time, open jobs keep files) | high | MOOT (owner Q2 19:18) | 03 / 06 / 07 | 03 S3, 06 S1, IR-4 (part) | `ExportJobService.java:794-813` |
+| [LV-022](#lv-022) | The 7-day stop misses many undelivered exports (no first failure time, open jobs keep files) | high | MOOT (owner Q2 19:18) | 03 / 06 / 07 | 03 S3, 06 S1, IR-4 (part) | `ExportJobService.java:827-846` |
 | [LV-023](#lv-023) | Empty-case expiry takes the 100 oldest CREATED cases, then filters "no documents" in memory; 100 abandoned cases with files stop it for good | medium | FIXED (0137) | 04 cases / 07 retention | X-5, 12 (empty-case expiry can starve) | `JpaPackageRepositoryAdapter.java:93-100` |
 | [LV-024](#lv-024) | Export "Waiting for you", the IT queue, its group counts and "Retry group" read only the first 500 jobs | medium | FIXED (0137) | 06 export / 03 pipeline | X-6, 03 S10 | `ExportJobService.java:101` |
 | [LV-025](#lv-025) | Review items: the screen asks 500, the backend returns at most 100; cases beyond them show "No open findings" and no Review button | medium | FIXED | 05 review / 13a | 05 #2, 13a S4 | `FocusedReviewService.java:125` |
@@ -231,7 +231,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-204](#lv-204) | Undelivered-case mails repeat daily and every 12 h per entity and send "Recovered" messages | low | FIXED (0141) | 11 / 07 | 07 #5, 11 #15, IR-29 | `StoredNotices.java:102` |
 | [LV-205](#lv-205) | The compliance report still hides rejected cases (`SHOW_REJECTED_ROWS = false`) | low | TO BUILD (owner Q13 19:26) | 11 operations | IR-29, 11 cleanup (SHOW_REJECTED_ROWS) | `ComplianceReportService.java:78` |
 | [LV-206](#lv-206) | Routing-rule endpoints need the IT permission `TENANT_INTEGRATION_MANAGE` and the screen sits under Admin > Integrations | low | TO BUILD (owner Q14 19:26) | 06 export | IR-29, 06 cleanup (routing rules ownership) | `RoutingRuleController.java:25-27` |
-| [LV-207](#lv-207) | With two or more destinations, pausing one writes only an audit row, no notification | low | TO BUILD (owner Q11 19:22) | 06 export | 06 S10 (b), IR-29 | `ExportJobService.java:881-891` |
+| [LV-207](#lv-207) | With two or more destinations, pausing one writes only an audit row, no notification | low | TO BUILD (owner Q11 19:22) | 06 export | 06 S10 (b), IR-29 | `ExportJobService.java:914-924` |
 | [LV-208](#lv-208) | Redacted copy is capped at 72 h and the original at 168 h; the screen has no 168 h cap for redacted copies | low | FIXED (0141) | 07 / 13b | IR-25, 13b S7, 13b cleanup (e2e fixture 720 h) | `TenantLifecyclePolicy.java:27` |
 | [LV-209](#lv-209) | "Northwind" fake company names and the `demo-okta` provider id are tracked in the repo | low | TO BUILD (owner Q4 20:52) | 09 / 15 / 13b | 15 #10, 09 cleanup (demo-okta), 14 #4 (part: demo sign-in in the package), DOC-003, IR-19 | `install/demo/signin-demo.json:5` |
 | [LV-210](#lv-210) | 17 change sets in 9 changelog files carry `author="openai"` | low | TO BUILD (owner Q4 19:29-19:34) | 12 database | 12 (public repository), 10 #14 (part), IR-23 | `backend/securedoc-infrastructure/src/main/resources/db/changelog/011-dashboard-reporting-indexes.xml:7` |
@@ -254,7 +254,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-227](#lv-227) | `stopUndeliveredAtKeepLimit` can turn a REJECTED case into FAILED | low | MOOT (owner Q2 19:18) | 07 retention | 07 #12 | `PackageLifecycleService` (stop removed in 0141) |
 | [LV-228](#lv-228) | "Day 1" of the undelivered mail is derived from the hold, not stored | low | MOOT (owner Q12 19:25) | 07 retention | 07 #6 | `JdbcUndeliveredExports` (removed in 0141) |
 | [LV-229](#lv-229) | Migration 097 set stopped holds to now + 7 days, not first failure + 7 days | low | MOOT (owner Q2 19:18) | 12 database | 12 (097 hold times) | `backend/securedoc-infrastructure/src/main/resources/db/changelog/097-keep-at-most-7-days.xml:47-55` |
-| [LV-230](#lv-230) | Refused documents go to "Waiting for you", not Review; unknown failures go to NEEDS_IT, not Stopped | low | MOOT (owner Q11 19:22) | 03 / 06 | 03 owner-rule check, 06 S10 (a), 06 S10 (c) | `ExportJobService.java:814` |
+| [LV-230](#lv-230) | Refused documents go to "Waiting for you", not Review; unknown failures go to NEEDS_IT, not Stopped | low | MOOT (owner Q11 19:22) | 03 / 06 | 03 owner-rule check, 06 S10 (a), 06 S10 (c) | `ExportJobService.java:847` |
 | [LV-231](#lv-231) | Tablet test "Waiting for you (Supervisor)" fails at random under load (tap on the sidebar link, page still loading after 15 s) | low | OPEN | 13a / 14 | 0132 report (proof) | `tablet.spec.ts:650` |
 | [LV-232](#lv-232) | 9xx (ITIN) numbers were not SSNs: skipped or sent to a person on the rules path, DAMAGED on the vision path | high | MOOT (0188: owner 3 Dec 15:25, an ITIN is never an SSN; 0138 reversed) | 01 detection | 01 rules S5, QUEUE-A proposal 30 Nov | `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/detection/LocalRuleBasedDetectionAdapter.java@1f51b926:948` |
 | [LV-233](#lv-233) | No short accuracy check on the customer's own test documents before an installation goes live with its chosen AI | medium | TO BUILD (owner, task 0139 follow-up) | 09 platform-setup / 01 detection | owner decision for 0139 (LV-083 note) | `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/AiPinStartCheck.java:38-60` |
@@ -360,7 +360,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: high. Status: OPEN. Area: 06 export.
 - Sources: 06 S2, IR-7, CODE-009.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/adapter/JpaIntegrationConnectionRepositoryAdapter.java:81-120`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/delivery/ProfileDestinationDeliveryAdapter.java:123-145`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/routing/service/DerivedDeliveryService.java:109-122`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/integration/IntegrationConnectionService.java:230-240`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/adapter/JpaIntegrationConnectionRepositoryAdapter.java:81-120`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/delivery/ProfileDestinationDeliveryAdapter.java:123-145`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/routing/service/DerivedDeliveryService.java:112-125`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/integration/IntegrationConnectionService.java:230-240`.
 - The connection entity has no `@Version` and `save` writes every column. Deliveries, connection tests and polling save the object they read at the start. A security change (disable, tighter allowed hosts) can be reversed without anyone noticing. Fix: narrow UPDATE of the health columns for delivery outcomes; `@Version` for admin edits.
 
 ### LV-007
@@ -520,7 +520,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: high. Status: MOOT (owner Q2 19:18 (undelivered cases never deleted automatically; task 0115 deletion removed)). Area: 03 / 06 / 07.
 - Sources: 03 S3, 06 S1, IR-4 (part).
-- Evidence: `FAILING_SQL` in `JdbcUndeliveredExports` (removed in 0141) needed `first_failed_at`; `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:794-813`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:296`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:300`.
+- Evidence: `FAILING_SQL` in `JdbcUndeliveredExports` (removed in 0141) needed `first_failed_at`; `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:827-846`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:296`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:300`.
 - Undelivered cases now wait for IT; nothing should stop them. Keep LV-003 (X-4) in mind: these open jobs are what can block it. The stop was removed in 0141 (LV-013).
 
 ### LV-023
@@ -681,7 +681,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: medium. Status: OPEN. Area: 06 export.
 - Sources: 06 S5.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/delivery/ProfileDestinationDeliveryAdapter.java:328-334`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:788`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/delivery/ProfileDestinationDeliveryAdapter.java:328-334`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:821`.
 - ACCEPTED (and BUSY) map to DLV-002 rate-limited, so `slowDown` runs on every pending delivery.
 
 ### LV-040
@@ -2191,7 +2191,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: low. Status: TO BUILD (owner Q11 19:22: IT is notified when a destination pauses). Area: 06 export.
 - Sources: 06 S10 (b), IR-29.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:881-891`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:984-994`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:914-924`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:1017-1027`.
 - New behaviour.
 
 ### LV-208
@@ -2400,7 +2400,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: low. Status: MOOT (owner Q11 19:22: refused documents stay in Waiting for you; unknown failures stay in the IT queue). Area: 03 / 06.
 - Sources: 03 owner-rule check, 06 S10 (a), 06 S10 (c).
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:814`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:819`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:847`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:852`.
 - Confirmed as built.
 
 ### LV-231

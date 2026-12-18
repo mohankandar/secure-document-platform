@@ -128,7 +128,8 @@ class SplitStoreExportServiceTest {
         StoragePort storage = mock(StoragePort.class);
         when(storage.retrieve(any())).thenAnswer(call -> new ByteArrayInputStream("SPLIT".getBytes()));
         audit = mock(AuditService.class);
-        service = new SplitStoreExportService(packages, documents, rules, deliveries, artifacts, storage, store,
+        service = new SplitStoreExportService(packages, documents, rules, deliveries, artifacts, storage,
+                new com.securedoc.platform.application.lifecycle.hold.HeldSendGate((entity, caseId) -> false).gated(store),
                 submissions, mock(CaseFieldService.class), audit);
     }
 

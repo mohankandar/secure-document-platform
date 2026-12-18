@@ -722,7 +722,40 @@ public final class ExportJobService {
                 default -> Outcome.of(Kind.OTHER, LvErrorCode.SYS_001, "STAGE_NOT_EXPORT", null);
             };
         } catch (Exception failure) {
-            return classify(failure);
+            Outcome held = heldDuringSend(job, failure, correlationId);
+            return held != null ? held : classify(failure);
+        }
+    }
+
+    /**
+     * A send the hold gate refused, or any failure while a hold covers the case. The gate asks before each document, so
+     * a hold that came on while the case was going out stops the rest; a destination's adapter may report that refusal
+     * as a failure of its own, so the hold is asked again here (fail closed). A case export then waits for the hold's
+     * release, as one held before sending does: no attempt is used, and the documents already out are not sent again. A
+     * split goes to IT as held. Null when no hold is the cause: the failure is judged as it is.
+     */
+    private Outcome heldDuringSend(PipelineJob job, Exception failure, CorrelationId correlationId) {
+        boolean refused = LvErrorCodes.optional(failure).orElse(null) == LvErrorCode.DLV_018;
+        if (!refused && !splitHeld(job)) return null;
+        if (job.stage() != PipelineStage.EXPORT) {
+            return Outcome.of(Kind.OTHER, LvErrorCode.DLV_018, HELD_BY_OPERATIONS, null);
+        }
+        try {
+            DocumentPackage pkg = packages.findByIdAndTenantId(job.packageId(), job.tenantId()).orElse(null);
+            if (pkg == null) return null;
+            if (waitingForExport(pkg.status())) {
+                pkg.holdForFinalApproval();
+                packages.save(pkg);
+                audit.recordSuccess(job.tenantId(), ExportJobQueue.SYSTEM_ACTOR, AuditAction.PACKAGE_FINAL_APPROVAL_REQUIRED,
+                        "DocumentPackage", job.packageId().toString(), job.packageId(), correlationId,
+                        "Delivery hold came on while the case was being sent; the documents not yet sent wait for its"
+                                + " release: job=" + job.id());
+            }
+            return pkg.status() == PackageStatus.PENDING_FINAL_APPROVAL ? Outcome.held() : null;
+        } catch (RuntimeException notHeld) {
+            log.warn("EXPORT_JOB_HOLD_NOT_SAVED job={} package={} reason={}", job.id(), job.packageId(),
+                    notHeld.getClass().getSimpleName());
+            return null;
         }
     }
 

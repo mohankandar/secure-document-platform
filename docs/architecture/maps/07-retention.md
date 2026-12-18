@@ -27,7 +27,7 @@ LexaVault keeps a customer's files (originals, redacted copies, split copies, wo
 ## Main flows
 
 ### Flow A: Delivery sets the keep times
-1. Export succeeds → `PackageLifecycleService.recordSuccessfulExport` `app/lifecycle/service/PackageLifecycleService.java:211` (called from `app/export/service/PackageDocumentExportService.java:222`).
+1. Export succeeds → `PackageLifecycleService.recordSuccessfulExport` `app/lifecycle/service/PackageLifecycleService.java:211` (called from `app/export/service/PackageDocumentExportService.java:223`).
 2. Master copy hours = master destination's own period, else the tenant's redacted-copy hours: `ExportRetentionService.masterCopyHours` `app/lifecycle/service/ExportRetentionService.java:162` (Task 0028).
 3. `PackageLifecycle.recordSuccessfulExport` sets `originalDeleteAt = exportedAt + originalRetentionHours`, `redactedDeleteAt = exportedAt + masterCopyHours`, clears `technicalHoldUntil`, `redactedPurgedAt`, final approval `dom/lifecycle/PackageLifecycle.java:79-97`.
 4. Export record saved, lifecycle saved, batch marked delivered `PackageLifecycleService.java:228-232`; audits `PACKAGE_EXPORT_RECORDED` and `RETENTION_SCHEDULED` `:234-243`.
@@ -167,7 +167,7 @@ LexaVault keeps a customer's files (originals, redacted copies, split copies, wo
 - Erase log tables `erl_*` (platform-core Flyway run, `backend/securedoc-api/src/main/java/com/securedoc/install/SchemaStep.java:70`) — border.
 
 ## Borders
-- Export area hands successful delivery to `recordSuccessfulExport` (`app/export/service/PackageDocumentExportService.java:222`) and asks `nextExportCycle` (`:88,255`, `app/pipeline/ExportJobService.java:687`, `app/processing/service/StagedProcessingService.java:284,298,387,928,965`).
+- Export area hands successful delivery to `recordSuccessfulExport` (`app/export/service/PackageDocumentExportService.java:223`) and asks `nextExportCycle` (`:88,255`, `app/pipeline/ExportJobService.java:687`, `app/processing/service/StagedProcessingService.java:284,298,387,928,965`).
 - Processing/recovery no longer hands failures to this area (task 0141: `recordTechnicalFailure` removed; Flow B1). Review hands rejection to `recordRejection` (`RejectCaseService.java:73`).
 - Support area: `SupportIncidentActionService.java:69-87` calls `scheduleDeletionAfterSupportClosed` (Flow B3); this area auto-closes incidents (`ProcessingIncidentService.markTechnicalAttentionAutoClosed`, called `PackageLifecycleService.java:336,396`).
 - Batches (Task 0104): `CaseBatchIntake.java:252` calls `startNextBatch`; `CaseBatchScope` gives cycles/documents `PackageLifecycleService.java:173-190,226-232`.

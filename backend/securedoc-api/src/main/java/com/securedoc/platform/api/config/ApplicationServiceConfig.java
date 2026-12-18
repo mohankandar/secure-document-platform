@@ -1347,11 +1347,12 @@ public class ApplicationServiceConfig {
             DocumentRepository documentRepository, RoutingRuleRepository routingRuleRepository,
             DerivedDeliveryRepository derivedDeliveryRepository, ArtifactRepository artifactRepository,
             StoragePort storagePort, DeliveryPort deliveryPort, DeliverySubmissionRepository deliverySubmissionRepository,
-            com.securedoc.platform.application.casefields.CaseFieldService caseFields) {
+            com.securedoc.platform.application.casefields.CaseFieldService caseFields,
+            com.securedoc.platform.application.lifecycle.hold.HeldSendGate heldSendGate) {
         // Task 0312 (R13): the SPLITS part (splits also sent to the document store).
         var splitStore = new com.securedoc.platform.application.export.service.SplitStoreExportService(packageRepository,
                 documentRepository, routingRuleRepository, derivedDeliveryRepository, artifactRepository, storagePort,
-                deliveryPort, deliverySubmissionRepository, caseFields, auditService);
+                heldSendGate.gated(deliveryPort), deliverySubmissionRepository, caseFields, auditService);
         return new com.securedoc.platform.application.pipeline.ExportJobService(pipelineJobRepository,
                 exportDestinationStateRepository, exportReachabilityAlertRepository, exportPackageDocumentsUseCase,
                 rebuildPackageExportUseCase, derivedDeliveryService, packageRepository, packageLifecycleService,
@@ -1426,9 +1427,11 @@ public class ApplicationServiceConfig {
             DeliverySubmissionRepository deliverySubmissionRepository,
             PackageLifecycleService packageLifecycleService,
             AuditService auditService,
-            com.securedoc.platform.application.record.RedactionRecordService redactionRecordService) {
+            com.securedoc.platform.application.record.RedactionRecordService redactionRecordService,
+            com.securedoc.platform.application.lifecycle.hold.HeldSendGate heldSendGate) {
         return new PackageDocumentExportService(documentRepository, packageRepository, caseFields,
-                artifactRepository, storagePort, deliveryPort, deliverySubmissionRepository, packageLifecycleService, auditService,
+                artifactRepository, storagePort, heldSendGate.gated(deliveryPort), deliverySubmissionRepository,
+                packageLifecycleService, auditService,
                 redactionRecordService);
     }
 
@@ -1490,9 +1493,22 @@ public class ApplicationServiceConfig {
                                                          StoragePort storagePort,
                                                          DerivedDestinationDeliveryPort derivedDestinationDeliveryPort,
                                                          AuditService auditService,
-                                                         PackageRepository packageRepository) {
+                                                         PackageRepository packageRepository,
+                                                         com.securedoc.platform.application.lifecycle.hold.HeldSendGate heldSendGate) {
         return new DerivedDeliveryService(derivedDeliveryRepository, integrationConnectionRepository,
-                artifactRepository, storagePort, derivedDestinationDeliveryPort, auditService, packageRepository);
+                artifactRepository, storagePort, heldSendGate.gated(derivedDestinationDeliveryPort), auditService,
+                packageRepository);
+    }
+
+    /**
+     * The one hold check every send passes: the main destination's batches, the document store's splits and each split
+     * to its own destination. The holds are read at each send, not at start, so a hold set or lifted counts at once; a
+     * hold service that can't be had refuses the send (fail closed).
+     */
+    @Bean
+    public com.securedoc.platform.application.lifecycle.hold.HeldSendGate heldSendGate(
+            org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.lifecycle.hold.DeliveryHoldService> holds) {
+        return new com.securedoc.platform.application.lifecycle.hold.HeldSendGate((entity, caseId) -> holds.getObject().covers(entity, caseId));
     }
 
     @Bean
