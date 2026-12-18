@@ -69,19 +69,37 @@ public class DeliveryHoldController {
                     h.investigation() == null ? null : h.investigation().toString(), h.setAt(), h.setBy(),
                     h.setter().name(), h.reason().name());
         }
+
+        /**
+         * What a customer's IT admin sees: a hold Platform operations set names the vendor, not our person, and its
+         * investigation stays ours; the reason code and the time say why and since when.
+         */
+        static HoldView forCustomer(DeliveryHold h) {
+            HoldView full = of(h);
+            if (h.setter() != DeliveryHold.Setter.PLATFORM_OPERATIONS) return full;
+            return new HoldView(full.id(), full.scope(), full.entityId(), full.engineKey(), full.engineValue(), null,
+                    full.setAt(), VENDOR, full.setRole(), full.reason());
+        }
     }
+
+    /** The setter's name a customer sees on a hold Platform operations set. */
+    static final String VENDOR = "Platform operations (vendor)";
 
     public record Lifted(boolean lifted) {
     }
 
-    /** Platform operations see every hold in force; an IT admin only those on the entity it is signed in to. */
+    /**
+     * Platform operations see every hold in force; an IT admin only those on the entity it is signed in to, with a
+     * Platform operations hold shown as the vendor's (no person's name, no investigation id).
+     */
     @GetMapping
     @RequireCapability({UserCapability.PLATFORM_OPERATIONS, UserCapability.TECHNICAL_HOLD_MANAGE})
     public ResponseEntity<List<HoldView>> active(HttpServletRequest request) {
         var principal = context.resolvePrincipal(request);
-        List<DeliveryHold> seen = roles(principal).contains(DeliveryHold.Setter.PLATFORM_OPERATIONS)
-                ? holds.active() : holds.activeOn(principal.tenantId());
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(seen.stream().map(HoldView::of).toList());
+        List<HoldView> seen = roles(principal).contains(DeliveryHold.Setter.PLATFORM_OPERATIONS)
+                ? holds.active().stream().map(HoldView::of).toList()
+                : holds.activeOn(principal.tenantId()).stream().map(HoldView::forCustomer).toList();
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(seen);
     }
 
     @PostMapping

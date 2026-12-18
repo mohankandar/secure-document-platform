@@ -145,6 +145,29 @@ class DeliveryHoldControllerTest {
     }
 
     @Test
+    void anItAdminSeesAPlatformOperationsHoldAsTheVendorsWithoutOurPersonOrInvestigation() {
+        UUID investigation = UUID.randomUUID();
+        var byOps = controller.set(new DeliveryHoldController.SetRequest("ENTITY", ownEntity.value().toString(), null,
+                null, investigation.toString(), "SUSPECTED_LEAK"), ops).getBody();
+        var own = controller.set(entity(ownEntity, "CUSTOMER_REQUEST"), itAdmin).getBody();
+
+        var seenByIt = controller.active(itAdmin).getBody().stream()
+                .collect(java.util.stream.Collectors.toMap(DeliveryHoldController.HoldView::id, v -> v));
+        var vendors = seenByIt.get(byOps.id());
+        assertEquals("Platform operations (vendor)", vendors.setBy());
+        assertNull(vendors.investigationId(), "our investigation stays ours");
+        assertEquals("PLATFORM_OPERATIONS", vendors.setRole());
+        assertEquals("SUSPECTED_LEAK", vendors.reason());
+        assertEquals(byOps.setAt(), vendors.setAt());
+        assertEquals("it-person", seenByIt.get(own.id()).setBy(), "its own hold shows in full");
+
+        var seenByOps = controller.active(ops).getBody().stream()
+                .filter(v -> v.id().equals(byOps.id())).findFirst().orElseThrow();
+        assertEquals("ops-person", seenByOps.setBy());
+        assertEquals(investigation.toString(), seenByOps.investigationId());
+    }
+
+    @Test
     void unclearRequestsAreRefusedAndSetNothing() {
         for (var wrong : Arrays.asList(null,
                 new DeliveryHoldController.SetRequest(null, null, null, null, null, "OTHER"),
