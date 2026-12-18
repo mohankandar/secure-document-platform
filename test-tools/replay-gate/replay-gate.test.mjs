@@ -53,3 +53,9 @@ test('a classpath with the application module from an installed jar instead of t
   assert.equal(classpathUsesThisBuild(ours), true);
   assert.equal(classpathUsesThisBuild(jar), false);
 });
+
+test('any other module of ours coming in as an installed jar is refused too', () => {
+  const staleDomain = ['C:\\m2\\securedoc-domain-0.1.0-SNAPSHOT.jar', 'C:\\b\\securedoc-application\\target\\classes',
+    'C:\\m2\\pdfbox-3.0.8.jar'].join(delimiter);
+  assert.equal(classpathUsesThisBuild(staleDomain), false);
+});
