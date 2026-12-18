@@ -130,4 +130,24 @@ public final class ReadingScope {
         Counter c = COUNTER.get();
         if (c != null && c.engine == ReadingEngine.STANDARD && current() == ReadingEngine.STANDARD) c.standard++;
     }
+
+    /** The engine that read a page and its version, as the reader reported them. */
+    public record Reported(String engine, String version) { }
+
+    private static final ThreadLocal<Reported> REPORTED = new ThreadLocal<>();
+
+    /** The OCR adapter: the engine that read the page just read on this thread, as the reader reported it. */
+    public static void reported(String engine, String version) {
+        REPORTED.set(new Reported(engine, version));
+    }
+
+    /** The engine that read the last page read on this thread; null when no page was read by OCR since {@link #forget}. */
+    public static Reported lastReported() {
+        return REPORTED.get();
+    }
+
+    /** Forgets the engine last reported on this thread (before a page is read). */
+    public static void forget() {
+        REPORTED.remove();
+    }
 }

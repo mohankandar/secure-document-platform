@@ -88,6 +88,15 @@ public final class TextExtractionService implements ExtractDocumentTextUseCase {
     /** Task 0064: null where pages are not routed (then a page that cannot be read stops the document, as before). */
     private final PageRouting routing;
 
+    /** Where each page's reading is kept and how it is stamped; null: no reading is kept (the switch is off). */
+    private com.securedoc.platform.application.reading.SavedReadings savedReadings;
+
+    /** Keeps each page's reading as it is read ({@code securedoc.reading.saved.enabled}). */
+    public TextExtractionService withSavedReadings(com.securedoc.platform.application.reading.SavedReadings readings) {
+        this.savedReadings = Objects.requireNonNull(readings);
+        return this;
+    }
+
     /** Task 0064: where the pages' routes are kept, and the entity's routing threshold. */
     public record PageRouting(PageRouteRepository routes, TenantRedactionPolicyRepository policies) {
         public PageRouting {
@@ -313,6 +322,13 @@ public final class TextExtractionService implements ExtractDocumentTextUseCase {
 
     /** The pages' text ({@code null}: all); task 0064: and their routes, saved in this step. */
     private TextExtractionOutput read(Document document, InputStream content, java.util.Set<Integer> pages) {
+        com.securedoc.platform.application.reading.ReadingScope.forget();
+        TextExtractionOutput output = readPages(document, content, pages);
+        if (savedReadings != null) keepReadings(document, output);
+        return output;
+    }
+
+    private TextExtractionOutput readPages(Document document, InputStream content, java.util.Set<Integer> pages) {
         String mimeType = document.mimeType().value();
         if (routing == null) {
             return pages == null ? textExtractionPort.extract(content, mimeType)
@@ -323,6 +339,18 @@ public final class TextExtractionService implements ExtractDocumentTextUseCase {
         TextExtractionPort.RoutedOutput routed = textExtractionPort.extractRouted(content, mimeType, pages, threshold);
         routing.routes().save(document.tenantId(), document.id(), routed.routes());
         return routed.text();
+    }
+
+    /** Each page as read, kept with the case: the one reading every later step of the original uses. */
+    private void keepReadings(Document document, TextExtractionOutput output) {
+        com.securedoc.platform.domain.identity.CorrelationId correlation =
+                com.securedoc.platform.domain.identity.CorrelationId.generate();
+        for (PageText page : output.pages()) {
+            savedReadings.files().keep(document.packageId(), document.tenantId(), document.id(), correlation,
+                    new com.securedoc.platform.application.reading.PageReading(page.pageNumber(),
+                            savedReadings.stamps().stampOf(page), page, null));
+        }
+        log.info("PAGE_READINGS_KEPT document={} pages={}", document.id(), output.pages().size());
     }
 
     /** Writes the document's pages, text artifact, state, event and audit (whole document or gathered batches). */

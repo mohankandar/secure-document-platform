@@ -145,6 +145,15 @@ public final class DetectionSettings {
     public static final String DATE_ROLE_DEFAULT = "false";
     public static final String DATE_ROLE_VALUE = "${" + DATE_ROLE + ":" + DATE_ROLE_DEFAULT + "}";
 
+    /**
+     * Each page of the original read once and kept with the case (encrypted), and every step that reads the original
+     * reads it from there. Off: each step reads the page itself, as before. Verify and the final check always read the
+     * finished file themselves.
+     */
+    public static final String SAVED_READING = "securedoc.reading.saved.enabled";
+    public static final String SAVED_READING_DEFAULT = "false";
+    public static final String SAVED_READING_VALUE = "${" + SAVED_READING + ":" + SAVED_READING_DEFAULT + "}";
+
     /** Task 0344: card and routing numbers proven by their checksum in vision's reading. */
     public static final String CHECKSUM_RUN = "securedoc.detection.checksum-run.enabled";
     public static final String CHECKSUM_RUN_DEFAULT = "false";

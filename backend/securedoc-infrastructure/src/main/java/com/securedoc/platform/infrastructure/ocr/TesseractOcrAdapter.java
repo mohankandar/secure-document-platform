@@ -278,6 +278,7 @@ public class TesseractOcrAdapter implements OcrPort {
                     log.warn("OCR_SPARSE_READ_FAILED page={} reasonCode={}", input.pageNumber(), failed.failureCode());
                 }
             }
+            ReadingScope.reported("tesseract", tesseractVersion());
             return parseTsv(first, sparse, input.pixelWidth(), input.pixelHeight(), input.pageNumber());
         } catch (IOException e) {
             // The exception message can hold the executable path or a temp path: log the type only.
@@ -307,6 +308,7 @@ public class TesseractOcrAdapter implements OcrPort {
                         input.pixelHeight(), properties.getLanguage(), SPARSE_TEXT_PSM, true).tsv();
             }
             long ms = (System.nanoTime() - started) / 1_000_000;
+            ReadingScope.reported(first.engine(), first.engineVersion());
             log.debug("READING_SERVICE page={} engine={} version={} words={} ms={}", input.pageNumber(), first.engine(),
                     first.engineVersion(), first.words(), ms);
             DebugTrace.record(input.pageNumber(), "reading.service", DebugTrace.data("engine", first.engine(),
@@ -319,6 +321,33 @@ public class TesseractOcrAdapter implements OcrPort {
                     "cause", unavailable.causeName()));
             return null;
         }
+    }
+
+    private volatile String tesseractVersion;
+
+    /** Tesseract's version as it reports it (the first line of {@code --version}), asked once; "unknown" when it can't say. */
+    String tesseractVersion() {
+        String known = tesseractVersion;
+        if (known != null) return known;
+        String version = "unknown";
+        try {
+            Process process = new ProcessBuilder(properties.getExecutable(), "--version").redirectErrorStream(true).start();
+            String first;
+            try (java.io.BufferedReader out = new java.io.BufferedReader(new java.io.InputStreamReader(
+                    process.getInputStream(), java.nio.charset.StandardCharsets.UTF_8))) {
+                first = out.readLine();
+            }
+            if (!process.waitFor(10, java.util.concurrent.TimeUnit.SECONDS)) process.destroyForcibly();
+            java.util.regex.Matcher m = first == null ? null
+                    : java.util.regex.Pattern.compile("(\\d+\\.\\d+[0-9A-Za-z.+\\-]*)").matcher(first);
+            if (m != null && m.find()) version = m.group(1);
+        } catch (IOException e) {
+            log.debug("OCR_VERSION_UNKNOWN failureType={}", e.getClass().getSimpleName());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        tesseractVersion = version;
+        return version;
     }
 
     /** One Tesseract run at page mode {@code psm}: the TSV lines. */

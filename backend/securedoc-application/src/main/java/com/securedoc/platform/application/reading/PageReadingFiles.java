@@ -47,9 +47,35 @@ public final class PageReadingFiles {
                      PageReading reading) {
         PageBatchCommand page = new PageBatchCommand(new PageBatch(UUID.randomUUID(), reading.page(), reading.page()),
                 document, caseId, tenant, correlation);
-        files.discardBatch(ArtifactType.PAGE_READING, page);
-        files.save(ArtifactType.PAGE_READING, page, out -> write(out, reading));
+        files.discardWhere(ArtifactType.PAGE_READING, document, tenant, name -> pageOf(name) == reading.page());
+        files.save(ArtifactType.PAGE_READING, page, prefix(reading.page()), out -> write(out, reading));
     }
+
+    /** These pages' readings, by page; a page with none is left out. Only these pages' files are opened. */
+    public Map<Integer, PageReading> kept(TenantId tenant, DocumentId document, java.util.Set<Integer> pages) {
+        Map<Integer, PageReading> byPage = new TreeMap<>();
+        for (PageReading reading : files.loadWhere(ArtifactType.PAGE_READING, document, tenant,
+                name -> pages.contains(pageOf(name)), PageReadingFiles::read)) {
+            if (!pages.contains(reading.page())) throw new IllegalStateException("A page reading is of another page");
+            if (byPage.put(reading.page(), reading) != null) {
+                throw new IllegalStateException("A page has more than one reading");
+            }
+        }
+        return byPage;
+    }
+
+    /** A page reading's file is named after its page ("p12-" then its id), so one page is found without the rest. */
+    static String prefix(int page) {
+        return "p" + page + "-";
+    }
+
+    /** The page a stored file's name says; 0 when it names none. */
+    static int pageOf(String name) {
+        java.util.regex.Matcher m = NAME.matcher(name);
+        return m.lookingAt() ? Integer.parseInt(m.group(1)) : 0;
+    }
+
+    private static final java.util.regex.Pattern NAME = java.util.regex.Pattern.compile("p([1-9][0-9]{0,5})-");
 
     /** Every page reading of the document, by page; empty when none was kept. */
     public Map<Integer, PageReading> kept(TenantId tenant, DocumentId document) {

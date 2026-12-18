@@ -220,6 +220,53 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
         return this;
     }
 
+    /** Where each page of the original was read once and kept; null: the pages are read here, as before. */
+    private com.securedoc.platform.application.reading.PageReadingFiles savedReadings;
+
+    /**
+     * The original's pages are taken from the reading kept when the document was read
+     * ({@code securedoc.reading.saved.enabled}), so the values compared are the ones Find saw. A page with no usable
+     * reading is read here with Find's reading, as before, and logged READING_READ_AGAIN. Never used for the finished
+     * file: the burn check and the final check read it themselves.
+     */
+    public DocumentRedactionService withSavedReadings(com.securedoc.platform.application.reading.PageReadingFiles readings) {
+        this.savedReadings = readings;
+        return this;
+    }
+
+    /** These pages of the original with Find's reading: kept readings first, the rest read now. */
+    private java.util.Map<Integer, TextExtractionPort.PageText> originalPagesAsFound(Artifact originalArtifact,
+                                                                                    java.util.Set<Integer> pageNumbers) {
+        java.util.Map<Integer, TextExtractionPort.PageText> pages = new java.util.HashMap<>();
+        java.util.Set<Integer> missing = new java.util.TreeSet<>(pageNumbers);
+        if (savedReadings != null) {
+            try {
+                savedReadings.kept(originalArtifact.tenantId(), originalArtifact.documentId(), pageNumbers)
+                        .forEach((page, reading) -> pages.put(page, reading.text()));
+            } catch (RuntimeException refused) {
+                log.warn("READING_REFUSED document={} pages={} reasonCode={}", originalArtifact.documentId(),
+                        pageNumbers.size(), refused.getClass().getSimpleName());
+                pages.clear();
+            }
+            missing.removeAll(pages.keySet());
+            if (!missing.isEmpty()) {
+                log.info("READING_READ_AGAIN document={} pages={}", originalArtifact.documentId(), missing.size());
+            }
+        }
+        if (missing.isEmpty()) return pages;
+        InputStream original = storagePort.retrieve(originalArtifact.storageReference());
+        TextExtractionPort.TextExtractionOutput extracted;
+        try {
+            InputStream from = original;
+            extracted = com.securedoc.platform.application.reading.ReadingScope.using(findReading,
+                    () -> textExtractionPort.extractReadable(from, REDACTED_MIME_TYPE, missing));
+        } finally {
+            closeQuietly(original);
+        }
+        for (TextExtractionPort.PageText page : extracted.pages()) pages.put(page.pageNumber(), page);
+        return pages;
+    }
+
     /** Task 0323: the zone check's switches, as detection reads them (both default off). */
     private boolean mrzCheck;
     private boolean mrzOcrTolerant;
@@ -324,11 +371,9 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
             if (turnable(boxed.get(n), targets.get(n))) pages.add(targets.get(n).pageNumber());
         }
         if (pages.isEmpty()) return targets;
-        java.util.Map<Integer, TextExtractionPort.PageText> read = new java.util.HashMap<>();
-        try (InputStream in = storagePort.retrieve(original.storageReference())) {
-            TextExtractionPort.TextExtractionOutput out = com.securedoc.platform.application.reading.ReadingScope.using(
-                    findReading, () -> textExtractionPort.extractReadable(in, REDACTED_MIME_TYPE, pages));
-            for (TextExtractionPort.PageText page : out.pages()) read.put(page.pageNumber(), page);
+        java.util.Map<Integer, TextExtractionPort.PageText> read;
+        try {
+            read = originalPagesAsFound(original, pages);
         } catch (Exception failure) {
             if (Thread.currentThread().isInterrupted()) throw new IllegalStateException("Interrupted", failure);
             log.warn("TURNED_CARD_COVERS_NOT_READ document={} package={} moment={} type={}", command.documentId(),
@@ -1155,18 +1200,7 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
     private java.util.Map<Integer, TextExtractionPort.PageText> originalPages(Artifact originalArtifact,
                                                                             java.util.Set<Integer> pageNumbers) {
         if (textExtractionPort == null || pageNumbers == null || pageNumbers.isEmpty()) return java.util.Map.of();
-        InputStream original = storagePort.retrieve(originalArtifact.storageReference());
-        TextExtractionPort.TextExtractionOutput extracted;
-        try {
-            InputStream from = original;
-            extracted = com.securedoc.platform.application.reading.ReadingScope.using(findReading,
-                    () -> textExtractionPort.extractReadable(from, REDACTED_MIME_TYPE, pageNumbers));
-        } finally {
-            closeQuietly(original);
-        }
-        java.util.Map<Integer, TextExtractionPort.PageText> pages = new java.util.HashMap<>();
-        for (TextExtractionPort.PageText page : extracted.pages()) pages.put(page.pageNumber(), page);
-        return pages;
+        return originalPagesAsFound(originalArtifact, pageNumbers);
     }
 
     private java.util.Map<Finding, FoundValue> readFoundValues(Artifact originalArtifact, List<Finding> confirmedFindings) {
@@ -1186,19 +1220,10 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
             }
         }
         if (pagesWithFindings.isEmpty()) return java.util.Map.of();
-        InputStream original = storagePort.retrieve(originalArtifact.storageReference());
-        TextExtractionPort.TextExtractionOutput extracted;
-        try {
-            // Task 0064: a page only the vision model (or a person) could read has no text value to compare.
-            // Task 0228: with the reading Find used (its offsets are into that reading's text), never the step's own.
-            InputStream from = original;
-            extracted = com.securedoc.platform.application.reading.ReadingScope.using(findReading,
-                    () -> textExtractionPort.extractReadable(from, REDACTED_MIME_TYPE, pagesWithFindings));
-        } finally {
-            closeQuietly(original);
-        }
-        java.util.Map<Integer, TextExtractionPort.PageText> pages = new java.util.HashMap<>();
-        for (TextExtractionPort.PageText page : extracted.pages()) pages.put(page.pageNumber(), page);
+        // Task 0064: a page only the vision model (or a person) could read has no text value to compare.
+        // Task 0228: with the reading Find used (its offsets are into that reading's text), never the step's own.
+        java.util.Map<Integer, TextExtractionPort.PageText> pages = originalPagesAsFound(originalArtifact,
+                pagesWithFindings);
         java.util.Map<Finding, FoundValue> values = new java.util.IdentityHashMap<>();
         java.util.Map<Integer, List<com.securedoc.platform.application.detection.ownlabel.MrzZone.Zone>> zones =
                 new java.util.HashMap<>();

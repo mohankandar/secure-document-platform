@@ -38,13 +38,26 @@ public class ReadersConfig {
             DomainEventPublisher eventPublisher,
             AuditService auditService,
             com.securedoc.platform.application.port.out.PageRouteRepository pageRouteRepository,
-            TenantRedactionPolicyRepository tenantRedactionPolicyRepository) {
+            TenantRedactionPolicyRepository tenantRedactionPolicyRepository,
+            com.securedoc.platform.application.port.out.PageReadingStampPort readingStamps,
+            @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.settings.DetectionSettings.SAVED_READING_VALUE) boolean savedReading) {
         // Task 0064: the pages are routed while their text is read.
-        return new TextExtractionService(
+        TextExtractionService service = new TextExtractionService(
                 documentRepository, packageRepository, artifactRepository,
                 storagePort, textExtractionPort, checksumPort,
                 processingLockPort, eventPublisher, auditService,
                 new TextExtractionService.PageRouting(pageRouteRepository, tenantRedactionPolicyRepository));
+        // Each page of the original read once and kept with the case (default off).
+        return savedReading ? service.withSavedReadings(new com.securedoc.platform.application.reading.SavedReadings(
+                pageReadingFiles(artifactRepository, storagePort, checksumPort), readingStamps)) : service;
+    }
+
+    /** The document's page readings, stored like its other files (encrypted with the customer's key). */
+    public static com.securedoc.platform.application.reading.PageReadingFiles pageReadingFiles(
+            ArtifactRepository artifacts, StoragePort storage, ChecksumPort checksums) {
+        return new com.securedoc.platform.application.reading.PageReadingFiles(
+                new com.securedoc.platform.application.pipeline.PageBatchFiles(artifacts, storage, checksums));
     }
 
     /**

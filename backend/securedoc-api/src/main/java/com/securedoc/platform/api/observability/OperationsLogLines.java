@@ -120,6 +120,10 @@ public class OperationsLogLines {
                 + " checksumRun=" + onOff(environment.getProperty(
                         com.securedoc.platform.application.settings.DetectionSettings.CHECKSUM_RUN,
                         com.securedoc.platform.application.settings.DetectionSettings.CHECKSUM_RUN_DEFAULT))
+                // Each page of the original read once and kept with the case (default off).
+                + " savedReading=" + onOff(environment.getProperty(
+                        com.securedoc.platform.application.settings.DetectionSettings.SAVED_READING,
+                        com.securedoc.platform.application.settings.DetectionSettings.SAVED_READING_DEFAULT))
                 // Task 0358: each page's turned lines are read and added after its text (default off).
                 + " sidewaysText=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.SIDEWAYS_TEXT, com.securedoc.platform.application.settings.DetectionSettings.SIDEWAYS_TEXT_DEFAULT))
                 // W10 cause 2: a strong card with no label, a card word within two lines, is covered (default off).

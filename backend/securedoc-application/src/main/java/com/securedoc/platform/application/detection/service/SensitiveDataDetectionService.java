@@ -229,6 +229,19 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
      */
     private boolean dateRole;
 
+    /** Where each page of the original was read once and kept; null: each search reads the pages itself. */
+    private com.securedoc.platform.application.reading.SavedReadings savedReadings;
+
+    /**
+     * Each page of the original is read once and kept ({@code securedoc.reading.saved.enabled}): the search takes its
+     * pages from there, and the picture AI's result is added to its page's reading. A page with no usable reading is
+     * read once more, kept, and logged READING_READ_AGAIN.
+     */
+    public SensitiveDataDetectionService withSavedReadings(com.securedoc.platform.application.reading.SavedReadings readings) {
+        this.savedReadings = readings;
+        return this;
+    }
+
     public SensitiveDataDetectionService withDateRole(boolean on) {
         this.dateRole = on;
         VisionFindings.dateRole(on);
@@ -549,7 +562,35 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         if (command.batch().from() != result.page() || command.batch().to() != result.page()) {
             throw new IllegalArgumentException("A vision job has one page");
         }
+        if (savedReadings != null && keptWithItsPage(command, result)) return;
         batchFiles().save(ArtifactType.VISION_PAGE, command, out -> VisionFindings.write(out, result));
+    }
+
+    /** The picture AI's result added to its page's reading; false when the page has none (then it is kept on its own). */
+    private boolean keptWithItsPage(PageBatchCommand command, VisionPageResult result) {
+        Map<Integer, com.securedoc.platform.application.reading.PageReading> kept;
+        try {
+            kept = savedReadings.files().kept(command.tenantId(), command.documentId(), Set.of(result.page()));
+        } catch (RuntimeException refused) {
+            log.warn("READING_REFUSED document={} page={} reasonCode={}", command.documentId(), result.page(),
+                    refused.getClass().getSimpleName());
+            return false;
+        }
+        com.securedoc.platform.application.reading.PageReading reading = kept.get(result.page());
+        if (reading == null) return false;
+        savedReadings.files().keep(command.packageId(), command.tenantId(), command.documentId(),
+                command.correlationId(), reading.withVision(result));
+        return true;
+    }
+
+    /** The picture AI's results kept with these pages' readings, by page. */
+    private Map<Integer, VisionPageResult> visionKeptWithPages(DetectSensitiveDataCommand command, Set<Integer> pages) {
+        Map<Integer, VisionPageResult> out = new HashMap<>();
+        if (savedReadings == null || pages.isEmpty()) return out;
+        savedReadings.files().kept(command.tenantId(), command.documentId(), pages).forEach((page, reading) -> {
+            if (reading.vision() != null) out.put(page, reading.vision());
+        });
+        return out;
     }
 
     private Vision vision() {
@@ -570,10 +611,12 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
             List<PageBatchFindings.Result> results = batchFiles().load(
                     com.securedoc.platform.domain.artifact.ArtifactType.FINDINGS_BATCH, command.documentId(),
                     command.tenantId(), batches, PageBatchFindings::read);
-            Map<Integer, VisionPageResult> pagesRead = new HashMap<>();
-            if (!visionPages.isEmpty()) {
+            Map<Integer, VisionPageResult> pagesRead = visionKeptWithPages(command, visionPages.stream()
+                    .map(PageBatch::from).collect(java.util.stream.Collectors.toSet()));
+            List<PageBatch> keptAlone = visionPages.stream().filter(b -> !pagesRead.containsKey(b.from())).toList();
+            if (!keptAlone.isEmpty()) {
                 for (VisionPageResult page : batchFiles().load(ArtifactType.VISION_PAGE, command.documentId(),
-                        command.tenantId(), visionPages, VisionFindings::read)) {
+                        command.tenantId(), keptAlone, VisionFindings::read)) {
                     pagesRead.put(page.page(), page);
                 }
             }
@@ -2398,6 +2441,43 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
     private Map<Integer, PageText> extractPagePositions(Document document,
                                                         com.securedoc.platform.domain.identity.TenantId tenantId,
                                                         Set<Integer> onlyPages) {
+        if (savedReadings == null) return readPagePositions(document, tenantId, onlyPages);
+        Set<Integer> wanted = onlyPages != null ? onlyPages : java.util.stream.IntStream
+                .rangeClosed(1, Math.max(1, document.pageCount())).boxed()
+                .collect(java.util.stream.Collectors.toCollection(java.util.TreeSet::new));
+        Map<Integer, com.securedoc.platform.application.reading.PageReading> kept;
+        try {
+            kept = savedReadings.files().kept(tenantId, document.id(), wanted);
+        } catch (RuntimeException refused) {
+            log.warn("READING_REFUSED document={} pages={} reasonCode={}", document.id(), wanted.size(),
+                    refused.getClass().getSimpleName());
+            kept = Map.of();
+        }
+        Set<Integer> missing = new java.util.TreeSet<>(wanted);
+        missing.removeAll(kept.keySet());
+        Map<Integer, PageText> byNumber = new java.util.TreeMap<>();
+        kept.forEach((page, reading) -> byNumber.put(page, reading.text()));
+        if (!missing.isEmpty()) {
+            log.info("READING_READ_AGAIN document={} pages={}", document.id(), missing.size());
+            com.securedoc.platform.application.reading.ReadingScope.forget();
+            Map<Integer, PageText> read = readPagePositions(document, tenantId, missing);
+            CorrelationId correlation = CorrelationId.generate();
+            read.forEach((page, text) -> {
+                savedReadings.files().keep(document.packageId(), tenantId, document.id(), correlation,
+                        new com.securedoc.platform.application.reading.PageReading(page,
+                                savedReadings.stamps().stampOf(text), text, null));
+                byNumber.put(page, text);
+            });
+        }
+        Map<Integer, PageText> ordered = new LinkedHashMap<>();
+        byNumber.forEach(ordered::put);
+        return ordered;
+    }
+
+    /** The pages read from the original itself. */
+    private Map<Integer, PageText> readPagePositions(Document document,
+                                                     com.securedoc.platform.domain.identity.TenantId tenantId,
+                                                     Set<Integer> onlyPages) {
         Artifact originalArtifact = original(document, tenantId);
 
         Map<Integer, PageText> byNumber = new LinkedHashMap<>();

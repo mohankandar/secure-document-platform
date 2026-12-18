@@ -420,7 +420,11 @@ public class AssistantConfig {
                     com.securedoc.platform.application.settings.DetectionSettings.CONTEXT_REGIONS_VALUE) String contextRegions,
             // Its address: a service started with --regions docling (by default the reading service's own address).
             @org.springframework.beans.factory.annotation.Value(
-                    "${securedoc.detection.context-layer.regions-url:${securedoc.reading.python.url:}}") String regionsUrl) {
+                    "${securedoc.detection.context-layer.regions-url:${securedoc.reading.python.url:}}") String regionsUrl,
+            // Each page of the original read once and kept with the case (default off).
+            @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.settings.DetectionSettings.SAVED_READING_VALUE) boolean savedReading,
+            com.securedoc.platform.application.port.out.PageReadingStampPort readingStamps) {
         // Task 0049: the checksum port is the page batch results'. Task 0064: routed pages are read by vision.
         return new SensitiveDataDetectionService(
                 documentRepository, packageRepository, artifactRepository,
@@ -483,6 +487,8 @@ public class AssistantConfig {
                 .withListKindsWhen(kindsListEnabled, com.securedoc.platform.domain.kinds.KindsList.builtIn(),
                         listKindSettings.getIfAvailable())
                 // Task 0318: every finding of the text path carries its evidence record (recorded only). Default off.
-                .withEvidenceRecord(evidenceRecord);
+                .withEvidenceRecord(evidenceRecord)
+                .withSavedReadings(savedReading ? new com.securedoc.platform.application.reading.SavedReadings(
+                        ReadersConfig.pageReadingFiles(artifactRepository, storagePort, checksumPort), readingStamps) : null);
     }
 }

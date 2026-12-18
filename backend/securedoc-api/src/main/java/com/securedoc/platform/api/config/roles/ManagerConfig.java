@@ -103,7 +103,10 @@ public class ManagerConfig {
             com.securedoc.platform.infrastructure.ocr.TesseractOcrProperties tesseract,
             // Task 0338 (owner 12 Dec 11:25): test runs only; honoured only under a licence for tests.
             @org.springframework.beans.factory.annotation.Value(
-                    com.securedoc.platform.application.settings.DetectionSettings.FINAL_CHECK_VISION_VALUE) boolean finalCheckVision) {
+                    com.securedoc.platform.application.settings.DetectionSettings.FINAL_CHECK_VISION_VALUE) boolean finalCheckVision,
+            // Each page of the original read once and kept with the case (default off).
+            @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.settings.DetectionSettings.SAVED_READING_VALUE) boolean savedReading) {
         // Task 0338: with the property false and a licence for tests, the finished file is not read by the vision model
         // (asked at each check, so a licence changed while running counts). Any other licence: read as always.
         java.util.function.BooleanSupplier finalCheckVisionOff = finalCheckVisionOff(finalCheckVision, licence::testEnvironment);
@@ -191,7 +194,9 @@ public class ManagerConfig {
                 // Task 0395 (group A): an exact copy of a covered value on its page, read as the check reads, too.
                 .withSamePageCopies(samePageCopies)
                 // T37: a card cover along a sloping line is turned with it.
-                .withTurnedCardCovers(turnedCardCovers);
+                .withTurnedCardCovers(turnedCardCovers)
+                .withSavedReadings(savedReading
+                        ? ReadersConfig.pageReadingFiles(artifactRepository, storagePort, checksumPort) : null);
     }
 
     /** Task 0338: off only while the property is false and the licence is one for tests, asked at each check. */

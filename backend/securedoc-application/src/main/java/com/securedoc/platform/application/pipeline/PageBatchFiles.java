@@ -61,6 +61,15 @@ public final class PageBatchFiles {
     }
 
     public void save(ArtifactType type, PageBatchCommand command, Body body) {
+        save(type, command, "", body);
+    }
+
+    /**
+     * As {@link #save}, the file's stored name starting with {@code prefix} (letters, digits and '-' only), so a file
+     * can be found by its name ({@link #loadWhere}) without opening every file of the document.
+     */
+    public void save(ArtifactType type, PageBatchCommand command, String prefix, Body body) {
+        if (!prefix.matches("[A-Za-z0-9-]*")) throw new IllegalArgumentException("A file name prefix is a code");
         byte[] bytes;
         try {
             ByteArrayOutputStream buffer = new ByteArrayOutputStream();
@@ -78,7 +87,7 @@ public final class PageBatchFiles {
         Artifact artifact = Artifact.create(command.tenantId(), command.documentId(), type, MimeType.of(MIME_TYPE),
                 bytes.length, checksums.compute(new ByteArrayInputStream(bytes)));
         String path = command.tenantId() + "/" + command.packageId() + "/" + command.documentId() + "/" + type.name()
-                + "/" + artifact.id();
+                + "/" + prefix + artifact.id();
         artifact.markAvailable(storage.storeForPackage(command.tenantId(), command.packageId(), path,
                 new ByteArrayInputStream(bytes), bytes.length, MIME_TYPE));
         artifacts.save(artifact);
@@ -133,6 +142,46 @@ public final class PageBatchFiles {
             out.add(open(bytes, (in, jobId, from, to) -> reader.read(in)));
         }
         return out;
+    }
+
+    /** The available files of this type of the document whose stored name passes {@code name}. Refused when one is changed. */
+    public <T> List<T> loadWhere(ArtifactType type, DocumentId documentId, TenantId tenantId,
+                                 java.util.function.Predicate<String> name, BodyReader<T> reader) {
+        List<T> out = new java.util.ArrayList<>();
+        for (Artifact artifact : of(type, documentId, tenantId)) {
+            if (!artifact.isAvailable() || !name.test(nameOf(artifact))) continue;
+            byte[] bytes;
+            try (InputStream in = storage.retrieve(artifact.storageReference())) {
+                bytes = in.readAllBytes();
+            } catch (IOException e) {
+                throw new UncheckedIOException("Page batch result could not be read", e);
+            }
+            if (!checksums.compute(new ByteArrayInputStream(bytes)).matches(artifact.checksum())) {
+                throw new IllegalStateException("Page batch result does not match its checksum");
+            }
+            out.add(open(bytes, (in, jobId, from, to) -> reader.read(in)));
+        }
+        return out;
+    }
+
+    /** Marks deleted the files of this type of the document whose stored name passes {@code name}. */
+    public void discardWhere(ArtifactType type, DocumentId documentId, TenantId tenantId,
+                             java.util.function.Predicate<String> name) {
+        for (Artifact artifact : of(type, documentId, tenantId)) {
+            if (artifact.status() == ArtifactStatus.DELETED || !name.test(nameOf(artifact))) continue;
+            ArtifactStorageReference reference = artifact.storageReference();
+            artifact.delete();
+            artifacts.save(artifact);
+            if (reference != null) StagedStepScope.deleteWhenSaved(reference);
+        }
+    }
+
+    /** The stored file's own name (the last part of its key); empty when it has none. */
+    private static String nameOf(Artifact artifact) {
+        ArtifactStorageReference reference = artifact.storageReference();
+        if (reference == null || reference.key() == null) return "";
+        String key = reference.key().replace('\\', '/');
+        return key.substring(key.lastIndexOf('/') + 1);
     }
 
     /** Marks every batch result of the document deleted; the files go once this transaction is saved. */

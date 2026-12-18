@@ -270,6 +270,76 @@ class PageBatchesEqualWholeDocumentTest {
     }
 
     @Test
+    void withSavedReadingsEachPageIsKeptOnceAsReadAndTheDocumentsTextIsTheSame() {
+        Run whole = new Run();
+        whole.text.execute(whole.extractCommand());
+        com.securedoc.platform.application.reading.PageReading.Stamp stamp =
+                new com.securedoc.platform.application.reading.PageReading.Stamp("NATIVE", "pdfbox", "3.0.8", 0, "text");
+        for (boolean inBatches : new boolean[]{false, true}) {
+            Run kept = new Run();
+            kept.text.withSavedReadings(new com.securedoc.platform.application.reading.SavedReadings(kept.readings, page -> stamp));
+            if (inBatches) kept.readInBatches(); else kept.text.execute(kept.extractCommand());
+            Map<Integer, com.securedoc.platform.application.reading.PageReading> read =
+                    kept.readings.kept(tenantId, kept.document.id());
+            assertEquals(PAGES, read.size(), "one reading per page");
+            read.forEach((page, reading) -> {
+                assertEquals(page, reading.page());
+                assertEquals(stamp, reading.stamp());
+                assertEquals(null, reading.vision());
+                assertTrue(!reading.text().spans().isEmpty(), "the places of the page's characters are kept");
+            });
+            assertEquals(whole.storedText(), kept.storedText(), "keeping the readings changes nothing read");
+        }
+    }
+
+    @Test
+    void withSavedReadingsTheSearchTakesItsPagesFromThemNotFromTheOriginal() {
+        Run whole = new Run();
+        whole.text.execute(whole.extractCommand());
+        whole.find.execute(whole.detectCommand());
+
+        Run saved = new Run();
+        com.securedoc.platform.application.reading.SavedReadings readings =
+                new com.securedoc.platform.application.reading.SavedReadings(saved.readings,
+                        page -> new com.securedoc.platform.application.reading.PageReading.Stamp(
+                                "NATIVE", "pdfbox", "3.0.8", 0, "text"));
+        saved.text.withSavedReadings(readings);
+        saved.find.withSavedReadings(readings);
+        saved.readInBatches();
+        // The original can no longer be read: every page the search needs must come from its reading.
+        saved.files.put("original.pdf", new byte[]{1, 2, 3});
+        saved.findInBatches();
+        assertEquals(places(whole.findings), places(saved.findings), "same kinds, places, boxes, confidence, status");
+    }
+
+    @Test
+    void aPageWithNoReadingIsReadOnceMoreAndKept() {
+        Run saved = new Run();
+        com.securedoc.platform.application.reading.SavedReadings readings =
+                new com.securedoc.platform.application.reading.SavedReadings(saved.readings,
+                        page -> new com.securedoc.platform.application.reading.PageReading.Stamp(
+                                "NATIVE", "pdfbox", "3.0.8", 0, "text"));
+        saved.text.withSavedReadings(readings);
+        saved.find.withSavedReadings(readings);
+        saved.readInBatches();
+        Map<Integer, com.securedoc.platform.application.reading.PageReading> before =
+                saved.readings.kept(tenantId, saved.document.id());
+        // Page 21's reading is lost.
+        saved.artifacts.values().stream().filter(a -> a.artifactType() == ArtifactType.PAGE_READING
+                        && a.storageReference().key().contains("/p21-"))
+                .forEach(a -> saved.files.remove(a.storageReference().key()));
+        saved.artifacts.values().removeIf(a -> a.artifactType() == ArtifactType.PAGE_READING
+                && a.storageReference().key().contains("/p21-"));
+        saved.findInBatches();
+        Map<Integer, com.securedoc.platform.application.reading.PageReading> after =
+                saved.readings.kept(tenantId, saved.document.id());
+        assertEquals(PAGES, after.size(), "the lost page is kept again");
+        assertEquals(before.get(21).text(), after.get(21).text(), "read again as it was read the first time");
+        assertEquals(1, saved.findings.stream().filter(f -> f.location().pageNumber() == 21
+                && f.entityType() == EntityType.DATE_OF_BIRTH).count());
+    }
+
+    @Test
     void aMissingOrChangedBatchResultRefusesTheDocument() {
         Run missing = new Run();
         List<PageBatch> read = missing.readBatches();
@@ -336,6 +406,7 @@ class PageBatchesEqualWholeDocumentTest {
                 pdf.length, Checksum.sha256("a".repeat(64)), DocumentType.PDF);
         final TextExtractionService text;
         final SensitiveDataDetectionService find;
+        final com.securedoc.platform.application.reading.PageReadingFiles readings;
 
         Run() {
             pkg.addDocument(document);
@@ -399,6 +470,8 @@ class PageBatchesEqualWholeDocumentTest {
             LocalRuleBasedDetectionAdapter rules = new LocalRuleBasedDetectionAdapter();
             text = new TextExtractionService(documents, packages, artifactStore, storage, extraction, checksums,
                     mock(ProcessingLockPort.class), events::add, audit);
+            readings = new com.securedoc.platform.application.reading.PageReadingFiles(
+                    new com.securedoc.platform.application.pipeline.PageBatchFiles(artifactStore, storage, checksums));
             find = new SensitiveDataDetectionService(documents, packages, artifactStore, storage,
                     ai, rules, rules, policies, extraction, findingStore,
                     events::add, audit, checksums);
