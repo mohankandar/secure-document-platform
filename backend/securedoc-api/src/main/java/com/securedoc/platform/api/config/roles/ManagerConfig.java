@@ -155,14 +155,8 @@ public class ManagerConfig {
                         // Owner guardrail 14 Dec 15:52: the pages a person finished are read again before keeping.
                         .withEveryPage(finalCheckEveryPage)
                         .withVisionOffForTests(finalCheckVisionOff)
-                        // Task 0379 (stopgap until 0376): an ID page whose barcode still decodes is held.
-                        .withIdPages((tenant, document) -> findingRepository
-                                .findByDocumentIdAndTenantId(document, tenant).stream()
-                                .filter(f -> f.entityType() == com.securedoc.platform.domain.finding.EntityType.DRIVERS_LICENSE_NUMBER
-                                        || f.entityType() == com.securedoc.platform.domain.finding.EntityType.PASSPORT_NUMBER
-                                        || f.entityType() == com.securedoc.platform.domain.finding.EntityType.NATIONAL_ID_NUMBER)
-                                .map(f -> f.location().pageNumber())
-                                .collect(java.util.stream.Collectors.toSet()))
+                        // Task 0379, R25-A4: a page of the finished file whose barcode still decodes is held, any page.
+                        .withBarcodeCheck()
                         // Task 0228 (2): a vision item the standard reading has nowhere is placed on the platform's
                         // other reading of the finished page; its holds and rules stay the standard reading's.
                         .withPlatformReading(com.securedoc.platform.application.reading.ReadingEngine.of(readingEngine)))

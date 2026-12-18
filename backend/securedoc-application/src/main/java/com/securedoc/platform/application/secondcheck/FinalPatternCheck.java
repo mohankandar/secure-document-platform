@@ -232,13 +232,13 @@ public final class FinalPatternCheck {
     }
 
     /**
-     * Task 0379 (design chat 19:50, stopgap for ADR-001 until 0376): the pages with an ID kind finding (licence,
-     * passport, national ID), whatever its status. Null: not wired, no barcode step.
+     * R25-A4 (architecture v2, Verify: "no barcode decodes on any page"): every page of the finished file is decoded,
+     * not only the pages with an ID kind finding (task 0379's stopgap). Off: not wired, no barcode step.
      */
-    private java.util.function.BiFunction<TenantId, DocumentId, Set<Integer>> idPages;
+    private boolean barcodeCheck;
 
-    public FinalPatternCheck withIdPages(java.util.function.BiFunction<TenantId, DocumentId, Set<Integer>> pages) {
-        this.idPages = Objects.requireNonNull(pages);
+    public FinalPatternCheck withBarcodeCheck() {
+        this.barcodeCheck = true;
         return this;
     }
 
@@ -552,8 +552,8 @@ public final class FinalPatternCheck {
             }
         }
 
-        // (c) Task 0379 (stopgap, until 0376 covers the whole ID barcode): an ID page whose barcode still decodes, and
-        // a machine-readable zone whose second row still shows its dates, are held for a person (fail closed).
+        // (c) Task 0379, R25-A4: a page of the finished file whose barcode still decodes, any page, and a
+        // machine-readable zone whose second row still shows its dates, are held for a person (fail closed).
         found.addAll(idCodesLeft(tenantId, documentId, finished, stored, readAgain));
 
         List<Finding> toCheck = new ArrayList<>();
@@ -653,9 +653,9 @@ public final class FinalPatternCheck {
     }
 
     /**
-     * Task 0379: the holds of step (c). A page with an ID kind finding is drawn and decoded; any barcode that still
-     * decodes holds the page, and so does a page that could not be decoded. Every page's text (and the text read again)
-     * is searched for a machine-readable zone's second row whose dates still parse.
+     * Task 0379, R25-A4: the holds of step (c). Every page of the finished file is drawn and decoded; any barcode that
+     * still decodes holds the page, and so does a page that could not be decoded. Every page's text (and the text read
+     * again) is searched for a machine-readable zone's second row whose dates still parse.
      */
     private List<Held> idCodesLeft(TenantId tenantId, DocumentId documentId, SecondCheck.Finished finished,
                                    List<TextExtractionPort.PageText> stored,
@@ -672,19 +672,9 @@ public final class FinalPatternCheck {
                         false));
             }
         }
-        if (idPages == null) return out;
-        Set<Integer> ids;
-        try {
-            ids = idPages.apply(tenantId, documentId);
-        } catch (RuntimeException unreadable) {
-            if (Thread.currentThread().isInterrupted()) throw unreadable;
-            // Which pages are ID pages is not known: every page is decoded.
-            ids = null;
-        }
-        Set<Integer> inFile = stored.stream().map(TextExtractionPort.PageText::pageNumber)
+        if (!barcodeCheck) return out;
+        Set<Integer> pages = stored.stream().map(TextExtractionPort.PageText::pageNumber)
                 .collect(Collectors.toCollection(java.util.TreeSet::new));
-        Set<Integer> pages = new java.util.TreeSet<>(ids == null ? inFile : ids);
-        pages.retainAll(inFile);
         for (int page : pages) {
             String reason;
             if (images == null) {

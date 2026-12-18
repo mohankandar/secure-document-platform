@@ -25,8 +25,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Task 0379 (design chat 19:50, stopgap for the 0374 audit's ADR-001 gap until 0376): an ID page whose barcode still
- * decodes is held for a person, and so is a page whose barcode could not be decoded; a machine-readable zone's second
+ * Task 0379 (design chat 19:50, stopgap for the 0374 audit's ADR-001 gap until 0376), R25-A4 (every page, not only ID
+ * pages): a page whose barcode still decodes is held for a person, and so is a page whose barcode could not be decoded; a machine-readable zone's second
  * row whose date of birth still parses is held on any page. Made-up values only.
  */
 class Task0379BarcodeMrzStopgapTest {
@@ -40,7 +40,7 @@ class Task0379BarcodeMrzStopgapTest {
 
     @Test
     void anIdPageWhoseBarcodeStillDecodesIsHeld() {
-        FinalPatternCheck.Result result = run("Driver licence", Set.of(1), (pdf, page) -> List.of("PDF_417"));
+        FinalPatternCheck.Result result = run("Driver licence", (pdf, page) -> List.of("PDF_417"));
         assertEquals(1, result.pagesToCheck().size());
         Finding held = result.pagesToCheck().get(0);
         assertEquals(EntityType.UNREAD_PAGE, held.entityType());
@@ -50,23 +50,36 @@ class Task0379BarcodeMrzStopgapTest {
 
     @Test
     void anIdPageWithNothingDecodingIsNotHeld() {
-        assertTrue(run("Driver licence", Set.of(1), (pdf, page) -> List.of()).pagesToCheck().isEmpty());
+        assertTrue(run("Driver licence", (pdf, page) -> List.of()).pagesToCheck().isEmpty());
+    }
+
+    /** R25-A4 (architecture v2, Verify): every page is decoded, an ID page or not; a page with a code that decodes is held. */
+    @Test
+    void everyPageIsDecodedAndAnyBarcodeThatDecodesHoldsItsPage() {
+        List<Integer> asked = new ArrayList<>();
+        FinalPatternCheck.Result result = run(check(List.of("Invoice", "Letter", "Statement"), (pdf, page) -> {
+            asked.add(page);
+            return page == 3 ? List.of("QR_CODE") : List.of();
+        }).withBarcodeCheck());
+        assertEquals(List.of(1, 2, 3), asked);
+        assertEquals(1, result.pagesToCheck().size());
+        assertEquals(3, result.pagesToCheck().get(0).location().pageNumber());
+        assertEquals(FinalPatternCheck.BARCODE_DECODES, result.pagesToCheck().get(0).placement().reason());
     }
 
     @Test
-    void aPageWithoutAnIdFindingIsNotDecoded() {
+    void withoutTheBarcodeCheckNoPageIsDecoded() {
         List<Integer> asked = new ArrayList<>();
-        FinalPatternCheck.Result result = run("Invoice", Set.of(), (pdf, page) -> {
+        run(check(List.of("Invoice"), (pdf, page) -> {
             asked.add(page);
             return List.of("QR_CODE");
-        });
-        assertTrue(result.pagesToCheck().isEmpty(), "a non-ID barcode stays as it is");
+        }));
         assertTrue(asked.isEmpty());
     }
 
     @Test
     void aBarcodeThatCannotBeDecodedHoldsThePage() {
-        FinalPatternCheck.Result result = run("Driver licence", Set.of(1), (pdf, page) -> {
+        FinalPatternCheck.Result result = run("Driver licence", (pdf, page) -> {
             throw new IOException("not drawn");
         });
         assertEquals(1, result.pagesToCheck().size());
@@ -74,18 +87,9 @@ class Task0379BarcodeMrzStopgapTest {
     }
 
     @Test
-    void unknownIdPagesMeanEveryPageIsDecoded() {
-        FinalPatternCheck check = check("Driver licence", (pdf, page) -> List.of("PDF_417"))
-                .withIdPages((t, d) -> {
-                    throw new IllegalStateException("findings unreadable");
-                });
-        assertEquals(1, run(check).pagesToCheck().size());
-    }
-
-    @Test
     void aMachineReadableZoneWhoseBirthDateParsesIsHeld() {
         for (String row : List.of(PASSPORT_ROW_2, CARD_ROW_2, "L898902C3 6UTO 7408122F 1204159ZE184226B<<<<<10")) {
-            FinalPatternCheck.Result result = run("P<UTOERIKSSON<<ANNA<MARIA\n" + row, Set.of(), (pdf, page) -> List.of());
+            FinalPatternCheck.Result result = run("P<UTOERIKSSON<<ANNA<MARIA\n" + row, (pdf, page) -> List.of());
             assertEquals(1, result.pagesToCheck().size(), row);
             assertEquals(List.of("DOB"), FinalPatternCheck.kindsOf(result.pagesToCheck().get(0)));
             assertEquals(FinalPatternCheck.MRZ_DATE_READABLE, result.pagesToCheck().get(0).placement().reason());
@@ -128,8 +132,8 @@ class Task0379BarcodeMrzStopgapTest {
         List<String> decode(InputStream pdf, int page) throws IOException;
     }
 
-    private FinalPatternCheck.Result run(String text, Set<Integer> idPages, Barcodes barcodes) {
-        return run(check(text, barcodes).withIdPages((t, d) -> idPages));
+    private FinalPatternCheck.Result run(String text, Barcodes barcodes) {
+        return run(check(List.of(text), barcodes).withBarcodeCheck());
     }
 
     private FinalPatternCheck.Result run(FinalPatternCheck check) {
@@ -138,10 +142,14 @@ class Task0379BarcodeMrzStopgapTest {
                 List.of(), FinalPatternCheck.Moment.BEFORE_KEEPING, null);
     }
 
-    private FinalPatternCheck check(String text, Barcodes barcodes) {
-        TextExtractionPort reading = (content, mime) -> new TextExtractionPort.TextExtractionOutput(List.of(
-                new TextExtractionPort.PageText(1, 612, 792, text, List.of(),
-                        TextExtractionPort.ExtractionSource.NATIVE_PDF_TEXT, 1.0)), text.length(), true);
+    private FinalPatternCheck check(List<String> texts, Barcodes barcodes) {
+        List<TextExtractionPort.PageText> read = new ArrayList<>();
+        for (int i = 0; i < texts.size(); i++) {
+            read.add(new TextExtractionPort.PageText(i + 1, 612, 792, texts.get(i), List.of(),
+                    TextExtractionPort.ExtractionSource.NATIVE_PDF_TEXT, 1.0));
+        }
+        TextExtractionPort reading = (content, mime) -> new TextExtractionPort.TextExtractionOutput(read,
+                String.join("", texts).length(), true);
         SensitiveDataDetectionPort rules = pages -> new SensitiveDataDetectionPort.DetectionOutput(List.of());
         PageImagePort images = new PageImagePort() {
             @Override
