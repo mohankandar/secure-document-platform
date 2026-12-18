@@ -101,6 +101,9 @@ tried again later; LexaVault never makes it again. It is refused (LV-CFG-003, wi
 
 It is checked when it is saved, when it is switched on and before each delivery.
 
+A folder for documents split by barcode is checked by the same rules, at the same times (LV-339). One that breaks
+them waits for IT (LV-DLV-006) until it is moved; nothing is written there.
+
 **Only one main destination is switched on per entity** (LV-CFG-005).
 
 **Switched off.** The entity's cases wait for IT (LV-DLV-006, in the IT queue). They are never sent anywhere else, not even

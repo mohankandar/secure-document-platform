@@ -15,9 +15,9 @@ How to read it:
 |---|---|---|---|---|---|---|---|---|
 | critical | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 1 |
 | high | 4 | 1 | 0 | 3 | 1 | 3 | 19 | 31 |
-| medium | 47 | 2 | 0 | 0 | 0 | 3 | 37 | 89 |
+| medium | 46 | 2 | 0 | 0 | 0 | 3 | 38 | 89 |
 | low | 110 | 7 | 9 | 0 | 1 | 11 | 10 | 148 |
-| **total** | 161 | 10 | 9 | 3 | 2 | 17 | 67 | **269** |
+| **total** | 160 | 10 | 9 | 3 | 2 | 17 | 68 | **269** |
 
 Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, LV-074) are counted under FIXED.
 
@@ -62,7 +62,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-035](#lv-035) | Unsaved Admin edits are wiped by re-renders and by saving another card, with no warning on leaving (owner defect D4) | medium | FIXED (0132; sheets still close without asking, browser Back does not ask) | 13b frontend-admin / 08 | 08 S1, 13b S1, IR-15 | `shared.tsx:62-66` |
 | [LV-036](#lv-036) | Reports trend chart calls a hook after an early return and crashes when the trend goes from empty to filled | medium | OPEN | 13b frontend-admin | 13b S3, IR-16 | `Reports.tsx:340` |
 | [LV-037](#lv-037) | Support > Status shows every entity's recent failures to any entity's IT admin; the diagnostic bundle is installation-wide | medium | FIXED (0271) | 11 operations | 11 #6, IR-12 | `SupportStatusController.java:59` |
-| [LV-038](#lv-038) | Outbound address check and connect resolve the name separately (DNS rebinding) on the app-side HTTP clients | medium | OPEN | 06 export / 10 security | 06 S3 (part), 10 #2, CODE-010 | `DerivedDestinationDeliveryAdapter.java:119-127` |
+| [LV-038](#lv-038) | Outbound address check and connect resolve the name separately (DNS rebinding) on the app-side HTTP clients | medium | OPEN | 06 export / 10 security | 06 S3 (part), 10 #2, CODE-010 | `DerivedDestinationDeliveryAdapter.java:130-138` |
 | [LV-039](#lv-039) | "Accepted, check later" from a destination is treated as rate-limited: a worker is taken away and "asked to slow down" is audited each time | medium | OPEN | 06 export | 06 S5 | `ProfileDestinationDeliveryAdapter.java:328-334` |
 | [LV-040](#lv-040) | Direct split sends (`/derived-deliveries/{id}/send`, `/technical-retry`) bypass the export job and can race a SPLIT_EXPORT job | medium | OPEN | 06 export | 06 S6, CODE-012 | `DerivedDeliveryController.java:25-30` |
 | [LV-041](#lv-041) | Turning off the purge scheduler or a closed work gate silently suspends all deletion; no "deletions overdue" alert | medium | OPEN | 07 retention | 07 #3 | `RetentionPurgeScheduler.java:25` |
@@ -145,7 +145,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-118](#lv-118) | Local folder refuses names containing `..` (NEEDS_IT) and does not clean Windows-illegal characters | low | OPEN | 06 export | 06 S9 | `LocalFolderDeliveryAdapter.java:325-327` |
 | [LV-119](#lv-119) | PUT export retention resets the master period when the field is omitted | low | OPEN | 06 export | 06 S11 | `ExportRetentionService.java:131-137` |
 | [LV-120](#lv-120) | Routing-rule validation with no destination id calls the repository with null | low | OPEN | 06 export | 06 S12 | `RoutingRuleService.java:48` |
-| [LV-121](#lv-121) | File-share root is any server path IT types, created if missing | low | OPEN | 06 export | 06 S13 | `DerivedDestinationDeliveryAdapter.java:84` |
+| [LV-121](#lv-121) | File-share root is any server path IT types, created if missing | low | OPEN | 06 export | 06 S13 | `DerivedDestinationDeliveryAdapter.java:95` |
 | [LV-122](#lv-122) | Changing a keep period does not move existing delete times, and the admin hint does not say so | low | OPEN | 07 retention | 07 #4 | `PackageLifecycle.java:91-92` |
 | [LV-123](#lv-123) | Reprocess, technical retry and interrupted processing erase split copies inside their own retention | low | OPEN | 07 retention | 07 #9 | `ReprocessPackageService.java:93-97` |
 | [LV-124](#lv-124) | Erasure deletes `stored_files` by key only, ignoring the storage provider part of the key | low | OPEN | 07 / 12 | 07 #10, 12 (erase by key) | `StoredFileErasure.java:122` |
@@ -302,7 +302,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-293](#lv-293) | A handwritten contract or owner number (11 or 12 digits) that the final check's vision called a payment card went to a person and was covered as proposed, though no reading held a card number's shape (over-redaction) | high | FIXED (0220, 0221) | 01 detection | B's benchmark 4 Dec 22:02 (v6-05 `732253320587-02`), tasks 0220 and 0221 | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/secondcheck/SecondCheck.java` |
 | [LV-294](#lv-294) | A vision item whose box could not be built (outside the page or no size) stopped the whole document (LV-REV-006) instead of sending its page to a person | medium | FIXED (0222) | 01 detection | B's v6 re-run 5 Dec (v6-16, QUEUE-B 00:15), task 0222 | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java` |
 | [LV-295](#lv-295) | A reader that reads a passport's MRZ line as one word (docTR) gave an unsure MRZ date of birth the box of the whole line, so accepting it covered the passport number (over-redaction) | high | FIXED (0224) | 01 detection | B's `--quick --reading python` 5 Dec 08:06 (v6d-24 `464715447455-03`, v6-14 `584130093536-05`), task 0224 | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/FindingLocationMapper.java` |
-| [LV-339](#lv-339) | A split (barcode) file share's folder has no overlap or link check: one entity's split folder may be set inside another entity's folder or LexaVault's own | medium | OPEN | 06 export | R27-C2 (C, 18 Dec) | `MainDestinationFolders.java:30` |
+| [LV-339](#lv-339) | A split (barcode) file share's folder has no overlap or link check: one entity's split folder may be set inside another entity's folder or LexaVault's own | medium | FIXED (LV-339, R27) | 06 export | R27-C2 (C, 18 Dec) | `MainDestinationFolders.java:30` |
 
 ## Entries
 
@@ -672,7 +672,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: medium. Status: OPEN. Area: 06 export / 10 security.
 - Sources: 06 S3 (part), 10 #2, CODE-010.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/routing/DerivedDestinationDeliveryAdapter.java:119-127`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/integration/OutboundAddressGuard.java:15`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/identity/OutboundRulesConfig.java:25`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/routing/DerivedDestinationDeliveryAdapter.java:130-138`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/integration/OutboundAddressGuard.java:15`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/identity/OutboundRulesConfig.java:25`.
 - `OutboundAddressRule` resolves, then the JDK `HttpClient` resolves again on connect. The platform `Outbound` pins connections; the split adapter's own client does not. Fix: pin the checked address at connect time.
 
 - **Known risk, accepted for now (owner 14:23, task 0145):** since 0145 the rule runs right before every request on all three connect paths (polling, destination profiles, split delivery) and always refuses metadata and link-local answers, which narrows the window. The gap stays: the JDK `HttpClient` resolves the name again when it connects, so a name whose address changes between the check and the connection (DNS rebinding) can still reach an internal address. **Fix that would close it:** connect through a client that takes our own resolver and connects only to the address the rule checked (for example Apache HttpClient 5 with a `DnsResolver` that returns the checked address), on the three paths. The owner chose no HTTP library change now.
@@ -1440,7 +1440,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: low. Status: OPEN. Area: 06 export.
 - Sources: 06 S13.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/routing/DerivedDestinationDeliveryAdapter.java:84`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/routing/DerivedDestinationDeliveryAdapter.java:124`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/routing/DerivedDestinationDeliveryAdapter.java:95`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/routing/DerivedDestinationDeliveryAdapter.java:135`.
 - IT-only; note for hosted installations.
 
 ### LV-122
@@ -3425,9 +3425,10 @@ Every suspect id from the maps and every review id is either in an entry above o
 
 **A split (barcode) file share's folder has no overlap or link check (found while building R27-C2)**
 
-- Severity: medium (Tenant IT of one entity could point a split folder at another entity's folder or at LexaVault's own folders; only an IT admin can set it). Status: OPEN. Area: 06 export.
-- Sources: R27-C2 (C, 18 Dec): the design chat's rule (08:29) "one entity's documents must never be able to land where another entity's are" is built for the main destination's folder only (`MainDestinationFolders.java:30`, checked on save, on switching on and at each use: `IntegrationConnectionService.java:505-518`, `MainDestinationDeliveryAdapter.java:97-104`).
+- Severity: medium (Tenant IT of one entity could point a split folder at another entity's folder or at LexaVault's own folders; only an IT admin can set it). Status: FIXED (LV-339, C, 18 Dec; design chat 09:01). Area: 06 export.
+- Sources: R27-C2 (C, 18 Dec): the design chat's rule (08:29) "one entity's documents must never be able to land where another entity's are" is built for the main destination's folder only (`MainDestinationFolders.java:30`, checked on save, on switching on and at each use: `IntegrationConnectionService.java:506-519`, `MainDestinationDeliveryAdapter.java:97-104`).
 - Fix proposed: give split FILE_SHARE folders the same rule (a main-destination folder already refuses to overlap them, since they are among the "other folders"). Out of scope of R27-C2.
+- Fixed (LV-339): every FILE_SHARE folder, main destination or split, is checked under `MainDestinationFolders` on save, on switching on (`IntegrationConnectionService.java:247,506-525`) and before every write or test (`DerivedDestinationDeliveryAdapter.java:214-219`: DLV-006, not retried, nothing written; the error gives the reason, never the path). Without the app's rule the adapter still checks the path itself (full path, no `..`, no link). A split folder saved before this that breaks the rule now waits for IT until it is moved. Tests: IntegrationConnectionServiceTest `aSplitFolderIsCheckedOnSaveAndWhenSwitchedOnUnderTheSameRule`; DerivedDestinationDeliveryAdapterTest `aSplitFolderTheRuleRefusesIsNeverWrittenAndWaitsForIt`, `aSplitFolderThroughALinkOrNotAFullPathIsRefusedEvenWithoutTheAppsRule`.
 
 ### LV-332
 

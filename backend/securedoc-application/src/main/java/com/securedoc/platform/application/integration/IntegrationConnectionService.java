@@ -242,8 +242,9 @@ public final class IntegrationConnectionService {
         } catch (IllegalArgumentException e) {
             throw new ValidationException(LvErrorCode.CFG_001, e.getMessage());
         }
-        // R27-C2: a main-destination folder is checked again when it is switched on (other folders may have come since).
-        if (enabled && updated.isMainDestinationFolder()) folderChecked(updated);
+        // R27-C2: a main-destination folder is checked again when it is switched on (other folders may have come since);
+        // LV-339: so is a split folder.
+        if (enabled && isSentToFolder(updated)) folderChecked(updated);
         repository.save(updated);
         auditService.recordSuccess(tenantId, actorId,
                 enabled ? AuditAction.INTEGRATION_CONNECTION_ENABLED : AuditAction.INTEGRATION_CONNECTION_DISABLED,
@@ -499,11 +500,11 @@ public final class IntegrationConnectionService {
     }
 
     /**
-     * Task 0274: a watched folder's path is checked on save; R27-C2: so is a main-destination folder's. The error gives
-     * the reason, never the path.
+     * Task 0274: a watched folder's path is checked on save; R27-C2: so is a main-destination folder's; LV-339: and a
+     * split folder's, under the same rule. The error gives the reason, never the path.
      */
     private IntegrationConnection folderChecked(IntegrationConnection connection) {
-        if (connection.isMainDestinationFolder()) {
+        if (isSentToFolder(connection)) {
             mainFolders.refusal(connection.tenantId(), connection.id(), connection.fileShareRoot()).ifPresent(reason -> {
                 throw new ValidationException(LvErrorCode.CFG_003, "fileShareRoot: " + reason);
             });
@@ -515,5 +516,10 @@ public final class IntegrationConnectionService {
             throw new ValidationException(LvErrorCode.CFG_003, "fileShareRoot: " + reason);
         });
         return connection;
+    }
+
+    /** LV-339: a folder LexaVault sends to, a main destination's or a split's (FILE_SHARE is outbound only). */
+    private static boolean isSentToFolder(IntegrationConnection connection) {
+        return connection.providerType() == com.securedoc.platform.domain.integration.IntegrationProviderType.FILE_SHARE;
     }
 }

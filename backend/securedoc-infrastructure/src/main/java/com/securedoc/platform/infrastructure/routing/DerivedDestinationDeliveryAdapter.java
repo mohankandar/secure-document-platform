@@ -29,12 +29,23 @@ public class DerivedDestinationDeliveryAdapter implements DerivedDestinationDeli
     private final com.securedoc.platform.infrastructure.secrets.IntegrationSecrets secrets;
     /** Task 0027: with export jobs on, one attempt per call; the export job spaces the tries. */
     private final boolean singleAttempt;
+    /**
+     * LV-339: a split folder is checked before every use under the main destination's rule (no overlap with LexaVault's
+     * own folders or any other connection's folder, no link). Without the app's rule only the path itself is checked.
+     */
+    private com.securedoc.platform.application.port.out.MainDestinationFolderRule folderRule=PATH_ONLY;
+    static final com.securedoc.platform.application.port.out.MainDestinationFolderRule PATH_ONLY=(tenant,id,path)->
+            com.securedoc.platform.infrastructure.delivery.MainDestinationFolders.refusal(path,List.of(),List.of());
     @Autowired
     public DerivedDestinationDeliveryAdapter(ObjectMapper mapper,@org.springframework.beans.factory.annotation.Value("${securedoc.processing.export-mode:}") String exportMode,
-                                             com.securedoc.platform.infrastructure.secrets.IntegrationSecrets secrets){
+                                             com.securedoc.platform.infrastructure.secrets.IntegrationSecrets secrets,
+                                             com.securedoc.platform.application.port.out.MainDestinationFolderRule folderRule){
         this(mapper,HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build(),
                 com.securedoc.platform.application.pipeline.ExportMode.parse(exportMode)==com.securedoc.platform.application.pipeline.ExportMode.JOB,secrets);
+        this.folderRule=Objects.requireNonNull(folderRule);
     }
+    /** LV-339: the app's folder rule (tests). */
+    DerivedDestinationDeliveryAdapter withFolderRule(com.securedoc.platform.application.port.out.MainDestinationFolderRule rule){this.folderRule=Objects.requireNonNull(rule);return this;}
     public DerivedDestinationDeliveryAdapter(ObjectMapper mapper){this(mapper,HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build());}
     DerivedDestinationDeliveryAdapter(ObjectMapper mapper,HttpClient client){this(mapper,client,false);}
     DerivedDestinationDeliveryAdapter(ObjectMapper mapper,HttpClient client,boolean singleAttempt){this(mapper,client,singleAttempt,com.securedoc.platform.infrastructure.secrets.IntegrationSecrets.NONE);}
@@ -200,7 +211,12 @@ public class DerivedDestinationDeliveryAdapter implements DerivedDestinationDeli
         return URI.create(c.endpoint());}
     /** Test seam (task 0145): how host names are resolved for the address rule; the system resolver outside tests. */
     static volatile com.securedoc.platform.application.integration.OutboundAddressRule.Resolver resolver=com.securedoc.platform.application.integration.OutboundAddressRule.SYSTEM;
-    private Path safeRoot(IntegrationConnection c){try{return Path.of(c.fileShareRoot()).toAbsolutePath().normalize();}catch(Exception e){throw invalid("Derived file-share root is invalid",e);}}
+    /** LV-339: the split folder, checked again before every use: another folder or a link may have come since it was saved. */
+    private Path safeRoot(IntegrationConnection c){
+        Optional<String> refused=folderRule.refusal(c.tenantId(),c.id(),c.fileShareRoot());
+        if(refused.isPresent())throw invalid("The split folder is refused: "+refused.get(),null).withLvCode(com.securedoc.platform.domain.error.LvErrorCode.DLV_006);
+        return com.securedoc.platform.infrastructure.delivery.MainDestinationFolders.parse(c.fileShareRoot()).orElseThrow(()->invalid("Derived file-share root is invalid",null));
+    }
     private HttpRequest.Builder authorized(IntegrationConnection c,HttpRequest.Builder b){if(c.authenticationType()==IntegrationAuthenticationType.NONE||c.authenticationType()==IntegrationAuthenticationType.MTLS)return b;String secret=secret(c);return switch(c.authenticationType()){case BASIC->b.header("Authorization","Basic "+Base64.getEncoder().encodeToString(secret.getBytes(StandardCharsets.UTF_8)));case API_KEY->b.header("X-API-Key",secret);case JWT->b.header("Authorization","Bearer "+secret);case OAUTH2_CLIENT_CREDENTIALS->throw invalid("Derived V1 authentication type requires a provider-specific connector",null);case MTLS->b;case NONE->b;};}
     private String secret(IntegrationConnection c){try{return secrets.read(c);}catch(com.securedoc.platform.infrastructure.secrets.IntegrationSecrets.NotRead e){throw invalid(e.getMessage(),null).withLvCode(com.securedoc.platform.domain.error.LvErrorCode.DLV_005);}}
     private <T> HttpResponse<T> send(IntegrationConnection c,HttpRequest req,HttpResponse.BodyHandler<T> h){

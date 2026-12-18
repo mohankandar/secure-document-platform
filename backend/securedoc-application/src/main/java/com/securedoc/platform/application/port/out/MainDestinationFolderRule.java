@@ -6,8 +6,8 @@ import com.securedoc.platform.domain.identity.TenantId;
 import java.util.Optional;
 
 /**
- * R27-C2 (design chat 18 Dec 08:29): where an entity's own main-destination folder may be. Checked on save, on enable
- * and before every use. A refusal is a short reason; it never repeats the path.
+ * R27-C2 (design chat 18 Dec 08:29): where an entity's own main-destination folder may be; LV-339: a split folder too.
+ * Checked on save, on enable and before every use. A refusal is a short reason; it never repeats the path.
  */
 @FunctionalInterface
 public interface MainDestinationFolderRule {

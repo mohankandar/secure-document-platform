@@ -680,14 +680,14 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: Connection `retryMaxAttempts` for deliveries (always one try in job mode); inline retry loops `deliverBatch` / `withRetry`
 - Label: CONTRACT (map kind: DOES NOTHING). Sources: 06.
-- Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/DestinationDeliveryConfig.java:56-57`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/routing/DerivedDestinationDeliveryAdapter.java:36`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/delivery/ProfileDestinationDeliveryAdapter.java:126-143`. Polling may still read it (unsure).
+- Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/DestinationDeliveryConfig.java:56-57`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/routing/DerivedDestinationDeliveryAdapter.java:44`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/delivery/ProfileDestinationDeliveryAdapter.java:126-143`. Polling may still read it (unsure).
 - Review 2026-11-29: `retryMaxAttempts` is a REST request field and a stored column (`IntegrationConnectionController.java:176`); the inline retry loops are DOES_NOTHING code.
 
 ### CL-063
 
 - Candidate: `DerivedDestinationDeliveryPort.DeliveryReceipt.location` (set, never read)
 - Label: DOES_NOTHING (map kind: DOES NOTHING). Sources: 06.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/routing/DerivedDestinationDeliveryAdapter.java:79`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/routing/service/DerivedDeliveryService.java:108`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/routing/DerivedDestinationDeliveryAdapter.java:90`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/routing/service/DerivedDeliveryService.java:108`.
 - Review 2026-11-29: set in main code, never read. Removing is a code change.
 
 ### CL-064

@@ -117,6 +117,42 @@ class IntegrationConnectionServiceTest {
         assertTrue(folders.create(tenantA, actor, correlation, mainFolder("New folder", "/share/entity-a-new", true)).enabled());
     }
 
+    /**
+     * LV-339: a split (barcode) folder is checked under the main destination's rule on save and when it is switched on;
+     * the error gives the reason, never the path.
+     */
+    @Test
+    void aSplitFolderIsCheckedOnSaveAndWhenSwitchedOnUnderTheSameRule() {
+        Set<String> refused = new HashSet<>(Set.of("/share/entity-b/split"));
+        IntegrationConnectionService folders = new IntegrationConnectionService(repository, new AuditService(auditPort))
+                .withMainDestinationFolders((entity, id, path) -> refused.contains(path)
+                        ? Optional.of("the folder overlaps another folder LexaVault sends to or reads from") : Optional.empty());
+        ValidationException overlap = assertThrows(ValidationException.class,
+                () -> folders.create(tenantA, actor, correlation, splitFolder("Split", "/share/entity-b/split", true)));
+        assertEquals(com.securedoc.platform.domain.error.LvErrorCode.CFG_003, overlap.lvCode());
+        assertEquals("fileShareRoot: the folder overlaps another folder LexaVault sends to or reads from", overlap.getMessage());
+        assertTrue(repository.findByTenantId(tenantA).isEmpty());
+
+        IntegrationConnection off = folders.create(tenantA, actor, correlation, splitFolder("Split", "/share/entity-a/split", false));
+        refused.add("/share/entity-a/split");
+        assertThrows(ValidationException.class, () -> folders.setEnabled(tenantA, off.id(), true, actor, correlation));
+        assertFalse(folders.get(tenantA, off.id()).enabled());
+        assertThrows(ValidationException.class, () -> folders.update(tenantA, off.id(), actor, correlation,
+                splitFolder("Split", "/share/entity-a/split", false)));
+        refused.remove("/share/entity-a/split");
+        assertTrue(folders.setEnabled(tenantA, off.id(), true, actor, correlation).enabled());
+        // Without the rule no split folder is taken either.
+        assertThrows(ValidationException.class,
+                () -> service.create(tenantB, actor, correlation, splitFolder("Split", "/share/entity-b/split2", false)));
+    }
+
+    private static IntegrationConnectionService.ConnectionInput splitFolder(String name, String root, boolean enabled) {
+        return new IntegrationConnectionService.ConnectionInput(name, null, IntegrationPurpose.DERIVED_DOCUMENT_DELIVERY,
+                IntegrationDirection.OUTBOUND, IntegrationProviderType.FILE_SHARE, IntegrationAuthenticationType.NONE,
+                null, null, root, null, false, 60, 2, 24, 50, 262144000L, 500,
+                IntegrationAcknowledgementMode.DURABLE_FILE_WRITE, enabled);
+    }
+
     /** R27-C2: an install that has not set up the folder rule lets no entity choose a folder. */
     @Test
     void withoutTheFolderRuleNoFolderIsTaken() {
