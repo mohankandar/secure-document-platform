@@ -48,7 +48,8 @@ The design chat's order (13:46): build (b), the slant net. Start at 15° and kee
 
 - The slanted-text regions are made while the page is read, and only with the switch on.
 - No saved readings exist to go stale: the replay tool, the replay gate and the reading service keep no reading cache. Every replay reads each page afresh, so a gate run with the switch on gets the regions.
-- If a reading cache is ever added, this switch must be part of its key (§4b, "settings").
+- The replay tool's saved OCR readings (B6, not yet in next) keep only the OCR program's words, keyed by the page image's bytes. The slanted-text regions are made after OCR, in `HybridPdfTextExtractionAdapter`, from those words and the page image. So with saved readings too, a run with the switch on makes the regions.
+- Any cache of the whole reading, regions included, must hold this switch in its key (§4b, "settings").
 - Only pages read by OCR get the check. A born-digital PDF whose text layer holds rotated text is not looked at. That is the case for scans only, which is what this net is for.
 
 ## Measure
