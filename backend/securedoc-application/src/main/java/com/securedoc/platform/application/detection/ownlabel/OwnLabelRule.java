@@ -1477,12 +1477,45 @@ public final class OwnLabelRule {
                         new Match(right.subList(end + 1, headEnd + 1), LabelPlace.AFTER_ON_ROW, head.kinds())), false);
             }
         }
+        if (slashedLabelAfterValue) {
+            Found joined = slashJoined(right, j, end, phrase);
+            if (joined != null) return joined;
+        }
         boolean bracket = right.get(0).text().startsWith("(") && right.get(end).text().contains(")");
         boolean numberAfter = right.subList(end + 1, right.size()).stream().anyMatch(PageWord::hasDigit);
         if (!bracket && numberAfter) return new Found(List.of(), false);
         if (far && !phrase.kinds().contains(kind)) return new Found(List.of(), false);
         LabelPlace place = bracket ? LabelPlace.AFTER_IN_BRACKETS : LabelPlace.AFTER_ON_ROW;
         return new Found(List.of(new Match(right.subList(j, end + 1), place, phrase.kinds())), false);
+    }
+
+    private static volatile boolean slashedLabelAfterValue;
+
+    /**
+     * Whether a label after the value that a slash joins to a second label ("(Account / Contract)") brings both labels
+     * to the evidence. Default off.
+     */
+    public static void slashedLabelAfterValue(boolean on) {
+        slashedLabelAfterValue = on;
+    }
+
+    /**
+     * The label after the value and the label a lone "/" joins to it, both as found after the value: a caption that
+     * names two things labels the value with both, so a label naming another thing as well is never proof alone and a
+     * person decides (the same caption on the line above is read the same way). Null when no second label follows the
+     * slash, or when a number follows on the row (the words then start the next field).
+     */
+    private static Found slashJoined(List<PageWord> right, int j, int end, Phrase phrase) {
+        int slash = end + 1;
+        if (slash + 1 >= right.size() || !right.get(slash).text().equals("/")) return null;
+        Phrase second = phraseStartingAt(right, slash + 1);
+        if (second == null || second.misreadOnly()) return null;
+        int secondEnd = slash + second.words().size();
+        if (right.subList(secondEnd + 1, right.size()).stream().anyMatch(PageWord::hasDigit)) return null;
+        boolean bracket = right.get(0).text().startsWith("(") && right.get(secondEnd).text().contains(")");
+        LabelPlace place = bracket ? LabelPlace.AFTER_IN_BRACKETS : LabelPlace.AFTER_ON_ROW;
+        return new Found(List.of(new Match(right.subList(j, end + 1), place, phrase.kinds()),
+                new Match(right.subList(slash + 1, secondEnd + 1), place, second.kinds())), false);
     }
 
     /**

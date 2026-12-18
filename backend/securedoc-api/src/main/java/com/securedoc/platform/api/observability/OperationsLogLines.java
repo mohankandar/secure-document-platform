@@ -105,6 +105,8 @@ public class OperationsLogLines {
                 + " spacedLicence=" + (Boolean.parseBoolean(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.SPACED_LICENCE, com.securedoc.platform.application.settings.DetectionSettings.SPACED_LICENCE_DEFAULT)) ? "on" : "off")
                 // Owner 14 Dec 08:51: every identity document's page goes to a person (default on).
                 + " idPagesToPerson=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.ID_PAGES_TO_PERSON, com.securedoc.platform.application.settings.DetectionSettings.ID_PAGES_TO_PERSON_DEFAULT))
+                // A label after the value that a slash joins to the label of another thing ("(Account / Contract)") is no proof alone: both labels stand and a person decides (default off).
+                + " slashedLabelAfterValue=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.SLASHED_LABEL_AFTER_VALUE, com.securedoc.platform.application.settings.DetectionSettings.SLASHED_LABEL_AFTER_VALUE_DEFAULT))
                 // Task 0298: every other copy of a found value is covered with it (default off).
                 + " sameValue=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.SAME_VALUE, com.securedoc.platform.application.settings.DetectionSettings.SAME_VALUE_DEFAULT))
                 // Task 0380: a near copy of a proven card on its page is covered with it (default off).

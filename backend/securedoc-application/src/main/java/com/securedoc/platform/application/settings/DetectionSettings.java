@@ -183,6 +183,11 @@ public final class DetectionSettings {
     public static final String ID_PAGES_TO_PERSON_DEFAULT = "true";
     public static final String ID_PAGES_TO_PERSON_VALUE = "${" + ID_PAGES_TO_PERSON + ":" + ID_PAGES_TO_PERSON_DEFAULT + "}";
 
+    /** A label after the value that a slash joins to the label of another thing ("(Account / Contract)") is no proof alone: both labels stand and a person decides (default off). */
+    public static final String SLASHED_LABEL_AFTER_VALUE = "securedoc.detection.slashed-label-after-value.enabled";
+    public static final String SLASHED_LABEL_AFTER_VALUE_DEFAULT = "false";
+    public static final String SLASHED_LABEL_AFTER_VALUE_VALUE = "${" + SLASHED_LABEL_AFTER_VALUE + ":" + SLASHED_LABEL_AFTER_VALUE_DEFAULT + "}";
+
     /** Task 0279: the own-label rule's spaced licence candidates. */
     public static final String SPACED_LICENCE = "securedoc.detection.own-label.spaced-licence";
     public static final String SPACED_LICENCE_DEFAULT = "true";

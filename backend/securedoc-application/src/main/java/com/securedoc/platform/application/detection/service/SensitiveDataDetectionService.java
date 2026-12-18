@@ -239,6 +239,12 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return this;
     }
 
+    /** {@code securedoc.detection.slashed-label-after-value.enabled} (default off): see OwnLabelRule#slashedLabelAfterValue. */
+    public SensitiveDataDetectionService withSlashedLabelAfterValue(boolean on) {
+        com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.slashedLabelAfterValue(on);
+        return this;
+    }
+
     /** W10 ({@code securedoc.detection.washington-licence.enabled}, default off): see OwnLabelRule#shapeOf. */
     public SensitiveDataDetectionService withWashingtonLicence(boolean on) {
         com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.washingtonLicence(on);
