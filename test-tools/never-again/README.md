@@ -89,3 +89,8 @@ NA-0082 UK licence number COVERED (R26-A9, leak with licences on), NA-0083 one c
 
 From 18 Dec, new cases carry no `from` (no task, round, date or reviewer in the file): where a case came from goes in its
 commit message. Older cases keep their `from` until the cleanup.
+
+Closed 18 Dec (design chat 11:49): NA-0085 passes as PERSON once the case judge counts the final check's holds (the
+first debit date is held for a person, as in the real runs). NA-0082 expects PERSON (a licence number that reaches a
+person with the whole licence page, before delivery, is not a leak; covering ID numbers on their own stays with the
+ID path) and is closed: it passes. Library: 89 cases, 18 open.
