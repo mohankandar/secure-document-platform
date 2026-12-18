@@ -76,8 +76,9 @@ public final class MemoryFiles {
         };
     }
 
-    private final Map<ArtifactId, Artifact> artifacts = new LinkedHashMap<>();
-    final Map<String, byte[]> stored = new LinkedHashMap<>();
+    // The pipeline's stage workers share these files: both maps are safe to use from several threads at once.
+    private final Map<ArtifactId, Artifact> artifacts = java.util.Collections.synchronizedMap(new LinkedHashMap<>());
+    final Map<String, byte[]> stored = new java.util.concurrent.ConcurrentHashMap<>();
 
     private final ArtifactRepository artifactRepository = new ArtifactRepository() {
         @Override public void save(Artifact artifact) { artifacts.put(artifact.id(), artifact); }
@@ -85,7 +86,9 @@ public final class MemoryFiles {
             return Optional.ofNullable(artifacts.get(id));
         }
         @Override public List<Artifact> findByDocumentIdAndTenantId(DocumentId document, TenantId tenant) {
-            return artifacts.values().stream().filter(a -> a.documentId().equals(document)).toList();
+            synchronized (artifacts) {
+                return artifacts.values().stream().filter(a -> a.documentId().equals(document)).toList();
+            }
         }
     };
 
