@@ -132,6 +132,8 @@ class PageReplayTool {
 
     /** Task 0300: REPLAY_TURNED_TEXT, for the reading and for the verification of the redacted copy. */
     private boolean turnedText;
+    /** The app's switch: before keeping, the final check reads every page again (on by default, as the app). */
+    private boolean finalCheckEveryPage = true;
     /** Task 0390: REPLAY_MRZ_CHECK, for the rules and the redaction's zone lines. */
     private boolean mrzCheck;
     private static final Set<EntityType> BENCHMARK_KINDS = EnumSet.of(EntityType.BANK_ROUTING_NUMBER,
@@ -378,7 +380,10 @@ class PageReplayTool {
             DebugTrace.record(DebugTrace.DOCUMENT, "redaction", DebugTrace.data("covered", targets.size(),
                     "forAPerson", waiting.size(), "finishedFile", finishedFile.toString()));
 
-            FinalPatternCheck check = new FinalPatternCheck(onlyThesePages, rules);
+            // Before keeping, the app's check reads every page again, the pages a person looked at too (on by default);
+            // REPLAY_FINAL_CHECK_EVERY_PAGE=off as the app with the switch off.
+            finalCheckEveryPage = !env("REPLAY_FINAL_CHECK_EVERY_PAGE", "on").equalsIgnoreCase("off");
+            FinalPatternCheck check = new FinalPatternCheck(onlyThesePages, rules).withEveryPage(finalCheckEveryPage);
             // The final check reads the finished page with its own prompt, as the app does (second-check vision), and in
             // recorded mode gets its own recorded answer back (finalCheck.vision.decided), never detection's (A, 11:34).
             VisionModelPort checkVision = !vision ? null : ai.equals("recorded") ? finalCheckVision
@@ -395,15 +400,15 @@ class PageReplayTool {
             if (with0228) check = check.withPlatformReading(platformReading);
             if (finalCheckVision != null) finalCheckVision.moment(FinalPatternCheck.Moment.BEFORE_REVIEW);
             FinalPatternCheck.Result result = check.run(tenantId, document.id(), policy, () -> new ByteArrayInputStream(
-                    finished), targets, List.of(), List.of(), Set.of(), waiting, FinalPatternCheck.Moment.BEFORE_REVIEW,
+                    finished), targets, List.of(), List.of(), pagesAPersonWillSee(waiting), waiting,
+                    FinalPatternCheck.Moment.BEFORE_REVIEW,
                     null);
             DebugTrace.record(DebugTrace.DOCUMENT, "finalCheck.result", DebugTrace.data(
                     "pagesChecked", result.pagesChecked(), "pagesToCheck", result.pagesToCheck().size(),
                     "audit", result.auditDetail()));
             if (!env("REPLAY_KEEPING", "on").equalsIgnoreCase("off")) {
-                if (finalCheckVision != null) finalCheckVision.moment(FinalPatternCheck.Moment.BEFORE_KEEPING);
                 keeping(check, onlyThesePages, tesseract, finishedFile.getParent(),
-                        with0228 ? platformReading : ReadingEngine.STANDARD);
+                        with0228 ? platformReading : ReadingEngine.STANDARD, finalCheckVision);
             }
         } finally {
             DebugTrace.uninstall();
@@ -460,14 +465,62 @@ class PageReplayTool {
      * the earlier bundle's final-check answers back, as at BEFORE_REVIEW. {@code REPLAY_KEEPING=off} skips it.
      */
     private void keeping(FinalPatternCheck check, TextExtractionPort reading, TesseractOcrAdapter tesseract, Path bundle,
-                         ReadingEngine findReading) throws Exception {
+                         ReadingEngine findReading, RecordedCheckVision recordedVision) throws Exception {
+        ActorId person = ActorId.of(UUID.randomUUID());
         int waiting = (int) saved.stream().filter(f -> f.status() == FindingStatus.DETECTED).count();
-        int asProposed = acceptAsProposed(saved, ActorId.of(UUID.randomUUID()));
+        int asProposed = acceptAsProposed(saved, person);
         int lookedAt = waiting - asProposed;
         if (document.status() == DocumentStatus.DETECTING) document.startRedaction();
         boolean marked = !env("REPLAY_MARKED", "true").equalsIgnoreCase("false");
         DebugTrace.record(DebugTrace.DOCUMENT, "keeping", DebugTrace.data("asProposed", asProposed,
                 "lookedAt", lookedAt, "marked", marked, "coveredValuesReading", findReading.name()));
+        // As the stand-in reviewer of a run: when the check holds values, it accepts each held value that has a place as
+        // proposed and the file is made and checked again, until it is kept, a held value has no place (a person must
+        // place it), or the rounds a run gives a case are spent.
+        boolean isKept = false;
+        List<Finding> held = List.of();
+        int round = 0;
+        while (round < STAND_IN_ROUNDS) {
+            round++;
+            if (recordedVision != null) recordedVision.moment(FinalPatternCheck.Moment.BEFORE_KEEPING);
+            isKept = keepOnce(check, reading, tesseract, findReading, marked);
+            held = saved.stream().filter(f -> f.status() == FindingStatus.DETECTED).toList();
+            DebugTrace.record(DebugTrace.DOCUMENT, "finalCheck.keeping.round", DebugTrace.data("round", round,
+                    "kept", isKept, "held", held.size()));
+            if (isKept || held.isEmpty() || !standInActs(held, person)) break;
+        }
+        if (keptFile != null) Files.write(bundle.resolve("kept.pdf"), keptFile);
+        DebugTrace.record(DebugTrace.DOCUMENT, "finalCheck.keeping.result", DebugTrace.data(
+                "kept", isKept, "held", held.size(), "rounds", round,
+                "kinds", held.stream().map(f -> f.entityType().name()).toList()));
+        System.out.println("REPLAY_KEEPING kept=" + isKept + " held=" + held.size() + " rounds=" + round);
+    }
+
+    /**
+     * The app's switches for the check before keeping that are on by default, each set by the replay as the app sets it
+     * ({@code PageReplayToolKeepingTest} fails when the app's redaction reads another one that is on by default).
+     */
+    static final Set<String> KEEPING_SWITCHES_SET = Set.of("FINAL_CHECK_EVERY_PAGE", "FINAL_CHECK_VISION");
+
+    /** As many keeping rounds as a run's stand-in reviewer gives one case. */
+    static final int STAND_IN_ROUNDS = 6;
+
+    /**
+     * The stand-in reviewer's turn on what the check held: a value with a place is accepted as proposed, a page check is
+     * marked looked at. Returns false, and acts on nothing, when a held value has no place: a person must place it,
+     * so the case stops there, as in a run.
+     */
+    static boolean standInActs(List<Finding> held, ActorId person) {
+        boolean unplaced = held.stream().anyMatch(f -> !f.location().hasBoundingBox()
+                && f.entityType() != EntityType.UNREAD_PAGE);
+        if (unplaced) return false;
+        acceptAsProposed(held, person);
+        return true;
+    }
+
+    /** One keeping: the finished file is made and checked; true when it is kept. */
+    private boolean keepOnce(FinalPatternCheck check, TextExtractionPort reading, TesseractOcrAdapter tesseract,
+                             ReadingEngine findReading, boolean marked) throws Exception {
         com.securedoc.platform.application.redaction.result.RedactDocumentResult kept =
                 new com.securedoc.platform.application.redaction.service.DocumentRedactionService(new Documents(),
                         new Packages(), new Artifacts(), new Findings(), new Storage(),
@@ -479,6 +532,7 @@ class PageReplayTool {
                         .withNonProductionMark(() -> marked)
                         .withTestMark(new com.securedoc.platform.infrastructure.redaction.PdfBoxTestMark())
                         .withFinalCheck(check).withFindReading(findReading)
+                        .withFinalCheckEveryPage(finalCheckEveryPage)
                         // Task 0390: the zone's known lines (as the app) and the zone-row guard (REPLAY_ZONE_ROW_GUARD).
                         .withMrzZone(mrzCheck, mrzCheck)
                         .withZoneRowGuard(env("REPLAY_ZONE_ROW_GUARD", "off").equalsIgnoreCase("on"))
@@ -488,13 +542,17 @@ class PageReplayTool {
                         .withTurnedCardCovers(env("REPLAY_TURNED_CARD_COVERS", "off").equalsIgnoreCase("on"))
                         .execute(com.securedoc.platform.application.redaction.command.RedactDocumentCommand.of(
                                 document.id(), pkg.id(), tenantId, CorrelationId.generate()));
-        // Everything waiting was decided above, so what still waits is what the check held.
-        List<Finding> held = saved.stream().filter(f -> f.status() == FindingStatus.DETECTED).toList();
-        if (keptFile != null) Files.write(bundle.resolve("kept.pdf"), keptFile);
-        DebugTrace.record(DebugTrace.DOCUMENT, "finalCheck.keeping.result", DebugTrace.data(
-                "kept", kept.redactedArtifactId() != null, "held", held.size(),
-                "kinds", held.stream().map(f -> f.entityType().name()).toList()));
-        System.out.println("REPLAY_KEEPING kept=" + (kept.redactedArtifactId() != null) + " held=" + held.size());
+        return kept.redactedArtifactId() != null;
+    }
+
+    /**
+     * The pages the app's check before review counts as seen by a person: those with a finding still waiting (a person
+     * will see them in review), so it does not read them again.
+     */
+    static Set<Integer> pagesAPersonWillSee(List<Finding> waiting) {
+        Set<Integer> pages = new java.util.TreeSet<>();
+        waiting.forEach(f -> pages.add(f.location().pageNumber()));
+        return pages;
     }
 
     /**
@@ -638,8 +696,12 @@ class PageReplayTool {
                 : VisionPageResult.read(page, model, items, data.path("incomplete").asBoolean());
     }
 
-    /** One look of the final check's vision model at a page in a recorded run, with the check it belonged to. */
-    record RecordedCheckAnswer(String moment, boolean checkedByAPerson, VisionPageResult result) {
+    /**
+     * One look of the final check's vision model at a page in a recorded run, with the check it belonged to: its moment,
+     * whether a person had finished the page, and the check's place among the page's checks (one check can look more
+     * than once).
+     */
+    record RecordedCheckAnswer(String moment, boolean checkedByAPerson, int check, VisionPageResult result) {
     }
 
     /**
@@ -654,58 +716,79 @@ class PageReplayTool {
             JsonNode root = JSON.readTree(trace.toFile());
             int page = root.path("page").asInt();
             List<VisionPageResult> waiting = new ArrayList<>();
+            int check = 0;
             for (JsonNode step : root.path("steps")) {
                 String name = step.path("step").asString();
                 if ("finalCheck.vision.decided".equals(name)) {
                     waiting.add(visionResult(page, step.path("data")));
                 } else if ("finalCheck.result".equals(name) && !waiting.isEmpty()) {
                     JsonNode data = step.path("data");
+                    check++;
                     for (VisionPageResult r : waiting) {
                         byPage.computeIfAbsent(page, p -> new ArrayList<>()).add(new RecordedCheckAnswer(
-                                data.path("moment").asString(null), data.path("checkedByAPerson").asBoolean(), r));
+                                data.path("moment").asString(null), data.path("checkedByAPerson").asBoolean(), check, r));
                     }
                     waiting.clear();
                 }
             }
+            check++;
             for (VisionPageResult r : waiting) {
-                byPage.computeIfAbsent(page, p -> new ArrayList<>()).add(new RecordedCheckAnswer(null, false, r));
+                byPage.computeIfAbsent(page, p -> new ArrayList<>()).add(new RecordedCheckAnswer(null, false, check, r));
             }
         }
         return byPage;
     }
 
-    /**
-     * The recorded answer for a check the replay runs at {@code moment}. No person acts between the replay's checks, so
-     * it takes the answer of the same moment from before a person looked; failing that, any answer of that moment;
-     * failing that, the run's first look at the page (the finished page as redaction left it). A look after a person
-     * acted reads a page the person changed, so it is never given to a check where no person has acted yet, unless it
-     * is the only answer of that moment.
-     */
+    /** The recorded answer for the first look of the first check the replay runs at {@code moment}. */
     static VisionPageResult pick(List<RecordedCheckAnswer> answers, FinalPatternCheck.Moment moment) {
-        if (answers == null || answers.isEmpty()) return null;
-        String at = moment == null ? null : moment.name();
-        return answers.stream().filter(a -> java.util.Objects.equals(a.moment(), at) && !a.checkedByAPerson()).findFirst()
-                .or(() -> answers.stream().filter(a -> java.util.Objects.equals(a.moment(), at)).findFirst())
-                .orElse(answers.get(0)).result();
+        return pick(answers, moment, 1, 1);
     }
 
-    /** The final check's recorded vision answers, given out by the moment of the check the replay is running. */
+    /**
+     * The recorded answer for the replay's {@code round}-th check at {@code moment}, its {@code look}-th look at the
+     * page: the run's checks of that moment are taken in their order, so the replay's second check before keeping gets
+     * what the run's second check before keeping saw (the page as the stand-in's accepted covers left it). Past the
+     * run's last check or look, the last one. With no check of that moment in the run, the run's first look at the
+     * page (the finished page as redaction left it).
+     */
+    static VisionPageResult pick(List<RecordedCheckAnswer> answers, FinalPatternCheck.Moment moment, int round, int look) {
+        if (answers == null || answers.isEmpty()) return null;
+        String at = moment == null ? null : moment.name();
+        List<List<RecordedCheckAnswer>> checks = new ArrayList<>(answers.stream()
+                .filter(a -> java.util.Objects.equals(a.moment(), at))
+                .collect(java.util.stream.Collectors.groupingBy(RecordedCheckAnswer::check, java.util.TreeMap::new,
+                        java.util.stream.Collectors.toList())).values());
+        if (checks.isEmpty()) return answers.get(0).result();
+        List<RecordedCheckAnswer> check = checks.get(Math.min(round, checks.size()) - 1);
+        return check.get(Math.min(look, check.size()) - 1).result();
+    }
+
+    /**
+     * The final check's recorded vision answers, given out by the check the replay is running: set its moment before
+     * each check; each look at a page within that check takes the next recorded look. One replay thread at a time.
+     */
     static final class RecordedCheckVision implements VisionModelPort {
         private final Map<Integer, List<RecordedCheckAnswer>> byPage;
+        private final Map<FinalPatternCheck.Moment, Integer> rounds = new java.util.EnumMap<>(FinalPatternCheck.Moment.class);
+        private final Map<Integer, Integer> looks = new HashMap<>();
         private FinalPatternCheck.Moment moment = FinalPatternCheck.Moment.BEFORE_REVIEW;
 
         RecordedCheckVision(Map<Integer, List<RecordedCheckAnswer>> byPage) {
             this.byPage = byPage;
         }
 
+        /** A new check at {@code moment} starts. */
         void moment(FinalPatternCheck.Moment moment) {
             this.moment = moment;
+            rounds.merge(moment, 1, Integer::sum);
+            looks.clear();
         }
 
         @Override
         public VisionPageResult read(com.securedoc.platform.application.port.out.PageImagePort.PageImage image, int page,
                                      java.util.Set<VisionPageResult.Kind> asked) {
-            VisionPageResult recorded = pick(byPage.get(page), moment);
+            int look = looks.merge(page, 1, Integer::sum);
+            VisionPageResult recorded = pick(byPage.get(page), moment, rounds.getOrDefault(moment, 1), look);
             return recorded == null ? VisionPageResult.notRead(page, null, "NOT_RECORDED") : recorded.onlyOf(asked);
         }
     }
