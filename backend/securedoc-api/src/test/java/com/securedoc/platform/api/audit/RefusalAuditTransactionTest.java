@@ -29,7 +29,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.junit.jupiter.api.Test;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockMultipartFile;
+import com.securedoc.platform.api.testsupport.MultipartBody;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
 import org.springframework.transaction.interceptor.TransactionInterceptor;
@@ -102,8 +102,8 @@ class RefusalAuditTransactionTest {
         ExternalIntakeController controller = transactional(new ExternalIntakeController(intake, context(tenantId)));
 
         assertThrows(IntakeExpiredException.class, () -> controller.uploadDocument(UUID.randomUUID(), "D-1", "key-1",
-                "a".repeat(64), new MockMultipartFile("file", "x.pdf", "application/pdf", new byte[]{1}),
-                new MockHttpServletRequest()));
+                "a".repeat(64), new MockHttpServletRequest(),
+                MultipartBody.upload(MultipartBody.file("x.pdf", "application/pdf", new byte[]{1}))));
 
         assertEquals(0, transactions.rollbacks, "a 410 commits the expiry it recorded");
         assertEquals(List.of(AuditAction.EXTERNAL_INTAKE_EXPIRED.name()), committedActions());

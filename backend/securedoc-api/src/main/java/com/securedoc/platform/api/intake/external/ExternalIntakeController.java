@@ -13,7 +13,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
+import com.securedoc.platform.api.upload.StreamedUpload;
 
 import java.util.UUID;
 
@@ -50,14 +50,17 @@ public class ExternalIntakeController {
             @PathVariable String externalSourceDocumentId,
             @RequestHeader("Idempotency-Key") String idempotencyKey,
             @RequestHeader("X-Content-SHA256") String sourceSha256,
-            @RequestParam("file") MultipartFile file,
-            HttpServletRequest httpRequest) {
+            HttpServletRequest httpRequest,
+            StreamedUpload upload) {
         AuthenticatedPrincipal principal = contextResolver.resolveIntegrationPrincipal(httpRequest);
         CorrelationId correlationId = contextResolver.resolveCorrelationId(httpRequest);
-        String contentType = file.getContentType() == null ? MediaType.APPLICATION_PDF_VALUE : file.getContentType();
         // Task 0063: for a password-protected PDF, the multipart part "password". In memory only, cleared after use.
-        char[] password = PdfPasswordPart.read(httpRequest);
-        try (MultipartUploadContent content = MultipartUploadContent.from(file)) {
+        char[] password = null;
+        // R27-C2b: the file part was read straight into an encrypted work file (StreamedUploadArgumentResolver).
+        try (upload) {
+            MultipartUploadContent content = upload.content();
+            String contentType = upload.contentType() == null ? MediaType.APPLICATION_PDF_VALUE : upload.contentType();
+            password = PdfPasswordPart.read(httpRequest, upload);
             var receipt = password == null
                     ? service.receivePushDocument(PackageId.of(packageId), externalSourceDocumentId,
                             idempotencyKey, sourceSha256, contentType, content, principal, correlationId)

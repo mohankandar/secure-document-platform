@@ -2,11 +2,9 @@ package com.securedoc.platform.api.intake.external;
 
 import com.securedoc.platform.application.exception.ValidationException;
 import com.securedoc.platform.domain.error.LvErrorCode;
-import jakarta.servlet.ServletException;
+import com.securedoc.platform.api.upload.StreamedUpload;
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.Part;
 
-import java.io.IOException;
 import java.net.URLDecoder;
 import java.nio.ByteBuffer;
 import java.nio.CharBuffer;
@@ -15,8 +13,8 @@ import java.util.Arrays;
 
 /**
  * Task 0063 (R3): the PDF password of an upload, from the multipart part {@code password} only. Never from the address
- * (addresses are logged) and never over plain HTTP. The part stays in memory: parts up to
- * spring.servlet.multipart.file-size-threshold (4 KB) are not written to a file, and a longer one is refused. The caller
+ * (addresses are logged) and never over plain HTTP. R27-C2b: the part is read with the upload ({@link StreamedUpload}),
+ * which keeps at most {@link StreamedUpload#MAX_FIELD_BYTES} of it, in memory only; a longer one is refused. The caller
  * clears the characters after use.
  */
 final class PdfPasswordPart {
@@ -28,29 +26,25 @@ final class PdfPasswordPart {
     private PdfPasswordPart() {
     }
 
-    /** The password, or null when none was sent. */
-    static char[] read(HttpServletRequest request) {
+    /** Before the body is read: a password in the address is refused, whether or not one is in the body. */
+    static void refuseInAddress(HttpServletRequest request) {
         if (inAddress(request.getQueryString())) throw wrongWay();
-        Part part;
-        try {
-            part = request.getPart(NAME);
-        } catch (IOException | ServletException e) {
-            // The cause is left out: it could repeat what was sent.
-            throw new ValidationException(LvErrorCode.INT_020, "The upload could not be read");
-        }
-        if (part == null || part.getSize() == 0) return null;
+    }
+
+    /** The password, or null when none was sent. Its bytes in {@code upload} are wiped. */
+    static char[] read(HttpServletRequest request, StreamedUpload upload) {
+        refuseInAddress(request);
+        byte[] bytes = upload.field(NAME);
+        boolean tooLong = upload.fieldTooLong(NAME);
+        if (!tooLong && (bytes == null || bytes.length == 0)) return null;
         if (!encryptedConnection(request)) throw wrongWay();
-        if (part.getSize() > MAX_BYTES) throw notAccepted();
-        byte[] bytes = null;
-        try (var in = part.getInputStream()) {
-            bytes = in.readNBytes(MAX_BYTES + 1);
+        try {
+            if (tooLong || bytes.length > MAX_BYTES) throw notAccepted();
             CharBuffer chars = StandardCharsets.UTF_8.decode(ByteBuffer.wrap(bytes));
             char[] password = new char[chars.remaining()];
             chars.get(password);
             if (chars.hasArray()) Arrays.fill(chars.array(), '\0');
             return password;
-        } catch (IOException e) {
-            throw new ValidationException(LvErrorCode.INT_020, "The upload could not be read");
         } finally {
             if (bytes != null) Arrays.fill(bytes, (byte) 0);
         }

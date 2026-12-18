@@ -1,12 +1,9 @@
 package com.securedoc.platform.api.config;
 
 import com.securedoc.platform.infrastructure.pdf.WorkFolder;
-import jakarta.servlet.MultipartConfigElement;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.servlet.autoconfigure.MultipartProperties;
-import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.annotation.Scheduled;
 
@@ -29,7 +26,9 @@ import java.util.stream.Stream;
  *   <li>At start this server's subfolder is emptied (whatever is there was left by a crash), before any work runs.</li>
  *   <li>Every {@code sweep-interval-ms} anything older than {@code max-age-hours} is deleted from every server's
  *       subfolder (a server that is gone for good leaves nothing behind for long).</li>
- *   <li>Tomcat writes upload parts there too (the multipart location), not to its own temp folder.</li>
+ *   <li>R27-C2b: no upload part is written by the servlet any more (servlet multipart is off; uploads are read into
+ *       encrypted work files by {@code StreamedUpload}). The {@code uploads} subfolder of earlier versions is still
+ *       swept.</li>
  * </ul>
  */
 @Configuration
@@ -53,14 +52,6 @@ public class WorkFolderConfig {
         } catch (IOException e) {
             throw new UncheckedIOException("The work folder can't be prepared (securedoc.work-folder.path)", e);
         }
-    }
-
-    /** Tomcat's upload parts go to the work folder, in a subfolder of their own (Tomcat names its own files). */
-    @Bean
-    public MultipartConfigElement multipartConfigElement(MultipartProperties properties) throws IOException {
-        Path uploads = Files.createDirectories(WorkFolder.current().resolve("uploads"));
-        properties.setLocation(uploads.toString());
-        return properties.createMultipartConfig();
     }
 
     @Scheduled(fixedDelayString = "${securedoc.work-folder.sweep-interval-ms:900000}",

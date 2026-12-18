@@ -45,7 +45,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.multipart.MultipartFile;
+import com.securedoc.platform.api.upload.StreamedUpload;
 
 import java.util.List;
 import java.util.Map;
@@ -131,16 +131,18 @@ public class PackageController {
     @RequireCapability(UserCapability.DOCUMENT_INTAKE)
     public ResponseEntity<UploadDocumentResponse> uploadDocument(
             @PathVariable String packageId,
-            @RequestParam("file") MultipartFile file,
-            HttpServletRequest httpRequest) {
+            HttpServletRequest httpRequest,
+            StreamedUpload upload) {
 
         AuthenticatedPrincipal principal = contextResolver.resolvePrincipal(httpRequest);
         CorrelationId correlationId = contextResolver.resolveCorrelationId(httpRequest);
         PackageId pkgId = PackageId.of(UUID.fromString(packageId));
 
-        try (MultipartUploadContent content = MultipartUploadContent.from(file)) {
-            String originalFilename = file.getOriginalFilename() != null ? file.getOriginalFilename() : "document.pdf";
-            String contentType = file.getContentType() != null ? file.getContentType() : "application/pdf";
+        // R27-C2b: the file part was read straight into an encrypted work file (StreamedUploadArgumentResolver).
+        try (upload) {
+            MultipartUploadContent content = upload.content();
+            String originalFilename = upload.fileName() != null ? upload.fileName() : "document.pdf";
+            String contentType = upload.contentType() != null ? upload.contentType() : "application/pdf";
 
             UploadDocumentCommand command = UploadDocumentCommand.of(
                     pkgId, originalFilename, contentType, content, correlationId);
