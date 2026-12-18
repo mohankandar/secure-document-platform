@@ -1085,6 +1085,13 @@ public final class OwnLabelRule {
      */
     private static volatile boolean monthNameDashDate;
 
+    /** The date, when the value is written day, month's name, year with "-" or "." and the switch is on; else null. */
+    public static LocalDate monthNameDashDate(String t) {
+        if (!monthNameDashDate || t == null) return null;
+        Matcher dd = DASHED_DAY_FIRST.matcher(t);
+        return dd.matches() ? safe(Integer.parseInt(dd.group(4)), month(dd.group(3)), Integer.parseInt(dd.group(1))) : null;
+    }
+
     public static void monthNameDashDate(boolean on) {
         monthNameDashDate = on;
     }

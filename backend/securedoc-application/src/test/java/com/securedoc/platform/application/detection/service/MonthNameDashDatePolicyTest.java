@@ -40,6 +40,18 @@ class MonthNameDashDatePolicyTest {
     }
 
     @Test
+    void onADayFirstNumericDateIsJudgedAsWithTheSwitchOff() {
+        for (String value : java.util.List.of("26/04/1938", "26.04.1938", "13-05-1971")) {
+            var off = dob(value);
+            OwnLabelRule.monthNameDashDate(true);
+            var on = dob(value);
+            OwnLabelRule.monthNameDashDate(false);
+            assertEquals(off.plausible(), on.plausible(), value);
+            assertEquals(off.reasonCode(), on.reasonCode(), value);
+        }
+    }
+
+    @Test
     void onAFutureDateIsStillNoBirthDate() {
         OwnLabelRule.monthNameDashDate(true);
         assertFalse(dob("14-MAR-" + (LocalDate.now().getYear() + 1)).plausible());

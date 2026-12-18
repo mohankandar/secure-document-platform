@@ -429,8 +429,9 @@ final class SensitiveCandidatePlausibilityPolicy {
 
     private LocalDate parsePlausibleBirthDate(String value) {
         LocalDate date = parseBirthDate(value);
+        // Only the dashed month-name form is added here; any other form the birth-date reading refuses stays refused.
         if (date == null && OwnLabelRule.monthNameDashDate()) {
-            LocalDate dashed = OwnLabelRule.date(value);
+            LocalDate dashed = OwnLabelRule.monthNameDashDate(value);
             LocalDate today = LocalDate.now();
             if (dashed != null && !dashed.isAfter(today) && !dashed.isBefore(today.minusYears(125))) return dashed;
         }
