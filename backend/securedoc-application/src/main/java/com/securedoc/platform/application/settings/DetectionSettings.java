@@ -69,6 +69,10 @@ public final class DetectionSettings {
     public static final String HELD_COVER_WHOLE_VALUE = "securedoc.detection.held-cover-whole-value.enabled";
     public static final String HELD_COVER_WHOLE_VALUE_DEFAULT = "false";
     public static final String HELD_COVER_WHOLE_VALUE_VALUE = "${" + HELD_COVER_WHOLE_VALUE + ":" + HELD_COVER_WHOLE_VALUE_DEFAULT + "}";
+    /** A lone mark between two parts of a labelled value (a misread separator) is part of the value. */
+    public static final String VALUE_ACROSS_MARKS = "securedoc.detection.value-across-marks.enabled";
+    public static final String VALUE_ACROSS_MARKS_DEFAULT = "false";
+    public static final String VALUE_ACROSS_MARKS_VALUE = "${" + VALUE_ACROSS_MARKS + ":" + VALUE_ACROSS_MARKS_DEFAULT + "}";
 
     /** W10 (ts1w-48): a vision card item read as a masked card, its box on no valid card, is the masked card (dropped). */
     public static final String MASKED_CARD_OWN_TEXT = "securedoc.detection.masked-card-own-text.enabled";
