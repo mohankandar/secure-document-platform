@@ -1,5 +1,6 @@
 package com.securedoc.platform.application.port.out;
 
+import com.securedoc.platform.application.pipeline.PageBatchCommand;
 import com.securedoc.platform.domain.find.FindResult;
 import com.securedoc.platform.domain.identity.DocumentId;
 import com.securedoc.platform.domain.identity.TenantId;
@@ -13,7 +14,7 @@ import java.util.List;
  */
 public interface FindParts {
 
-    void save(TenantId tenant, DocumentId document, String part, List<FindResult.Seen> visible);
+    void save(PageBatchCommand batch, List<FindResult.Seen> visible);
 
     /** Every part's entries, in part order. */
     List<FindResult.Seen> all(TenantId tenant, DocumentId document);

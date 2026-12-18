@@ -72,8 +72,7 @@ public final class CheckOne {
         Set<EntityType> kinds = kindsOf(batch.tenantId());
         try (FindLog.Scope scope = FindLog.open()) {
             detect.detectBatch(batch);
-            parts.save(batch.tenantId(), batch.documentId(), partOf(batch.batch()),
-                    scope.seen().stream().filter(s -> kinds.contains(s.kind())).toList());
+            parts.save(batch, scope.seen().stream().filter(s -> kinds.contains(s.kind())).toList());
         }
     }
 
@@ -91,11 +90,6 @@ public final class CheckOne {
         FindResult result = result(document, kinds, seen);
         parts.clear(document.tenantId(), document.documentId());
         return result;
-    }
-
-    /** A batch's part: its pages, so the same batch run again replaces its own part. */
-    static String partOf(PageBatch batch) {
-        return "PAGES_" + batch.from() + "_" + batch.to();
     }
 
     private Set<EntityType> kindsOf(com.securedoc.platform.domain.identity.TenantId tenant) {

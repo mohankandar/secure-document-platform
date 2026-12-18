@@ -1,5 +1,6 @@
 package com.securedoc.platform.application.find;
 
+import com.securedoc.platform.application.pipeline.PageBatchCommand;
 import com.securedoc.platform.application.port.out.FindParts;
 import com.securedoc.platform.domain.find.FindResult;
 import com.securedoc.platform.domain.identity.DocumentId;
@@ -16,8 +17,9 @@ final class MapFindParts implements FindParts {
     private final Map<String, Map<String, List<FindResult.Seen>>> byDocument = new ConcurrentHashMap<>();
 
     @Override
-    public void save(TenantId tenant, DocumentId document, String part, List<FindResult.Seen> visible) {
-        byDocument.computeIfAbsent(tenant + "/" + document, k -> new TreeMap<>()).put(part, List.copyOf(visible));
+    public void save(PageBatchCommand batch, List<FindResult.Seen> visible) {
+        byDocument.computeIfAbsent(batch.tenantId() + "/" + batch.documentId(), k -> new TreeMap<>())
+                .put(batch.batch().from() + "-" + batch.batch().to(), List.copyOf(visible));
     }
 
     @Override
