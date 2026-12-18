@@ -406,7 +406,7 @@ class SecondCheckRedactionTest {
                         assertTrue(super.checkLines(pdf, page).isEmpty(), "no line on these pages");
                         return lines;
                     }
-                }, (image, page) -> {
+                }, (image, page, asked) -> {
                     pagesSeen.add(page);
                     return visionAnswer;
                 }).withOwnCaseValues((t, d) -> ownValues).withVisionOffForTests(() -> visionOffForTests))

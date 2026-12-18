@@ -431,7 +431,7 @@ class Task0316OneReviewStopTest {
                         new PageRoute(3, PageRoute.Path.FAST, Set.of(), null, List.of()));
             }
         };
-        com.securedoc.platform.application.port.out.VisionModelPort vision = (image, page) -> {
+        com.securedoc.platform.application.port.out.VisionModelPort vision = (image, page, asked) -> {
             visionAsked.add(page);
             return readsClean ? VisionPageResult.read(page, VISION, List.of(), false)
                     : VisionPageResult.notRead(page, "LV-AI-005", "ANSWER_NOT_READABLE");

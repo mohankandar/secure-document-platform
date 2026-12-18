@@ -120,6 +120,13 @@ public record VisionPageResult(int page, boolean read, String code, String reaso
         return new VisionPageResult(page, read, code, reason, model, items, incomplete, other);
     }
 
+    /** The items of the asked kinds only: an item of a kind that was not asked is never weighed. */
+    public VisionPageResult onlyOf(java.util.Set<Kind> asked) {
+        return new VisionPageResult(page, read, code, reason, model,
+                items.stream().filter(i -> asked.contains(i.kind())).toList(), incomplete,
+                looped.stream().filter(i -> asked.contains(i.kind())).toList());
+    }
+
     public static VisionPageResult notRead(int page, String code, String reason) {
         return new VisionPageResult(page, false, code, reason, null, List.of(), false);
     }

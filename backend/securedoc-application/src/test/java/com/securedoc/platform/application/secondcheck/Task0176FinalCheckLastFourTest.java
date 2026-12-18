@@ -91,7 +91,7 @@ class Task0176FinalCheckLastFourTest {
             }
         };
         PageImagePort images = (pdf, page, side) -> new PageImagePort.PageImage(white(), 200, 200);
-        VisionModelPort model = (image, page) -> VisionPageResult.read(1, MODEL,
+        VisionModelPort model = (image, page, asked) -> VisionPageResult.read(1, MODEL,
                 List.of(new VisionPageResult.Item(VisionPageResult.Kind.SSN, VALUE)), false);
         TenantRedactionPolicy policy = new TenantRedactionPolicy(tenant, EnumSet.of(EntityType.SSN), 0.80,
                 ReviewMode.UNCERTAIN_ONLY, lastFour, Instant.now(), true, PageBatchSettings.DEFAULTS, Set.of(), Set.of(),

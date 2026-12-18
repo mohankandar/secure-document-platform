@@ -87,7 +87,7 @@ class FinalPatternCheckVisionTest {
         // The owner-files run: on handwritten pages the model's first answer was now and then unusable.
         VisionPageResult good = VisionPageResult.read(1, MODEL, List.of(), false);
         answer = VisionPageResult.notRead(1, "LV-AI-005", "ANSWER_NOT_READABLE");
-        model = (image, page) -> {
+        model = (image, page, kinds) -> {
             asked.add(page);
             return asked.size() == 1 ? answer : good;
         };
@@ -102,7 +102,7 @@ class FinalPatternCheckVisionTest {
         VisionPageResult clean = VisionPageResult.read(1, MODEL, List.of(), false);
         answer = VisionPageResult.readInPart(1, MODEL, List.of(new VisionPageResult.Item(
                 VisionPageResult.Kind.DATE_OF_BIRTH, DOB_PLACE)));
-        model = (image, page) -> {
+        model = (image, page, kinds) -> {
             asked.add(page);
             return asked.size() == 1 ? answer : clean;
         };
@@ -186,7 +186,7 @@ class FinalPatternCheckVisionTest {
             }
         };
         PageImagePort images = (pdf, page, side) -> new PageImagePort.PageImage(png(), 200, 200);
-        VisionModelPort asking = model != null ? model : (image, page) -> {
+        VisionModelPort asking = model != null ? model : (image, page, kinds) -> {
             asked.add(page);
             return answer;
         };
