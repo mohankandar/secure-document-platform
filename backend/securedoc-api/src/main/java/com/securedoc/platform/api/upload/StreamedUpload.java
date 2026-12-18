@@ -91,8 +91,11 @@ public final class StreamedUpload implements AutoCloseable {
                     }
                     fileName = part.getName();
                     contentType = part.getContentType();
-                } else if (name != null && fieldsWanted.contains(name) && !fields.containsKey(name)
-                        && !tooLong.contains(name)) {
+                } else if (name != null && fieldsWanted.contains(name)) {
+                    // As for the file: when a field comes twice, which one was meant is not clear (A's look note 1).
+                    if (fields.containsKey(name) || tooLong.contains(name)) {
+                        throw new MultipartException("More than one part of a field");
+                    }
                     try (InputStream in = part.getInputStream()) {
                         byte[] bytes = in.readNBytes(MAX_FIELD_BYTES + 1);
                         if (bytes.length > MAX_FIELD_BYTES) {

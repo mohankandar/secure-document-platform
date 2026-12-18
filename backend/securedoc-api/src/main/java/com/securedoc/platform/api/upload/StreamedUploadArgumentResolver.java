@@ -38,12 +38,12 @@ public final class StreamedUploadArgumentResolver implements HandlerMethodArgume
     public Object resolveArgument(MethodParameter parameter, ModelAndViewContainer mavContainer,
                                   NativeWebRequest webRequest, WebDataBinderFactory binderFactory) throws Exception {
         HttpServletRequest request = Objects.requireNonNull(webRequest.getNativeRequest(HttpServletRequest.class));
+        // Refused before anything is read when the upload could not be closed at the request's end (A's look note 2).
+        RequestAttributes attributes = Objects.requireNonNull(RequestContextHolder.getRequestAttributes(),
+                "an upload is read only inside a request");
         StreamedUpload upload = StreamedUpload.read(request, maxFileBytes, maxRequestBytes, Set.of(StreamedUpload.PASSWORD));
-        RequestAttributes attributes = RequestContextHolder.getRequestAttributes();
-        if (attributes != null) {
-            attributes.registerDestructionCallback(StreamedUpload.class.getName(), upload::close,
-                    RequestAttributes.SCOPE_REQUEST);
-        }
+        attributes.registerDestructionCallback(StreamedUpload.class.getName(), upload::close,
+                RequestAttributes.SCOPE_REQUEST);
         return upload;
     }
 }

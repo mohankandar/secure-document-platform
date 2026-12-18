@@ -126,6 +126,27 @@ class StreamedUploadTest {
     }
 
     @Test
+    void aFieldSentTwiceIsRefusedAndLeavesNothing() {
+        byte[] first = "Made-Up-1".getBytes(StandardCharsets.UTF_8);
+        byte[] second = "Made-Up-2".getBytes(StandardCharsets.UTF_8);
+        assertThrows(MultipartException.class, () -> read(MultipartBody.pdf(),
+                MultipartBody.field(StreamedUpload.PASSWORD, first), MultipartBody.field(StreamedUpload.PASSWORD, second)));
+        assertEquals(List.of(), entries());
+        byte[] tooLong = new byte[StreamedUpload.MAX_FIELD_BYTES + 1];
+        assertThrows(MultipartException.class, () -> read(MultipartBody.pdf(),
+                MultipartBody.field(StreamedUpload.PASSWORD, tooLong), MultipartBody.field(StreamedUpload.PASSWORD, first)));
+    }
+
+    @Test
+    void outsideARequestTheResolverRefusesBeforeReading() {
+        org.springframework.web.context.request.RequestContextHolder.resetRequestAttributes();
+        MockHttpServletRequest request = MultipartBody.request(MultipartBody.pdf());
+        assertThrows(NullPointerException.class, () -> MultipartBody.resolver().resolveArgument(null, null,
+                new org.springframework.web.context.request.ServletWebRequest(request), null));
+        assertEquals(List.of(), entries());
+    }
+
+    @Test
     void tooManyPartsAreRefused() {
         MultipartBody.Part[] parts = new MultipartBody.Part[StreamedUpload.MAX_PARTS + 1];
         Arrays.fill(parts, MultipartBody.field("note", new byte[]{1}));
