@@ -151,7 +151,7 @@ public class DerivedDestinationDeliveryAdapter implements DerivedDestinationDeli
             // leftover clean-up removes it (DerivedFolderLeftoverAdapter). Never a random name no one can trace.
             temp=leftoverName(root,r.sourceDerivedDocumentId());
             try(InputStream in=r.contentSource().open();
-                FileChannel channel=FileChannel.open(temp,StandardOpenOption.CREATE,StandardOpenOption.WRITE,StandardOpenOption.TRUNCATE_EXISTING,LinkOption.NOFOLLOW_LINKS);
+                FileChannel channel=openOwnerOnly(temp);
                 OutputStream out=Channels.newOutputStream(channel)){
                 in.transferTo(out);
                 out.flush();
@@ -210,9 +210,27 @@ public class DerivedDestinationDeliveryAdapter implements DerivedDestinationDeli
         if(!root.equals(temp.getParent()))throw invalid("Derived file path escaped configured root",null);
         return temp;
     }
-    static final String LEFTOVER_PREFIX=".lexavault-";
-    static final String LEFTOVER_SUFFIX=".tmp";
-    static final java.util.regex.Pattern LEFTOVER_ID=java.util.regex.Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]{0,119}");
+    /**
+     * Opens the split's in-progress file for writing, without following links: on a file system with POSIX permissions
+     * for this account only ({@code rw-------}), as the temp file it replaced was. A leftover written over gets the
+     * same permissions before anything is written. The delivered file keeps them through the rename.
+     */
+    static FileChannel openOwnerOnly(Path temp)throws IOException{
+        boolean posix=temp.getFileSystem().supportedFileAttributeViews().contains("posix");
+        Set<OpenOption> options=Set.of(StandardOpenOption.CREATE,StandardOpenOption.WRITE,StandardOpenOption.TRUNCATE_EXISTING,LinkOption.NOFOLLOW_LINKS);
+        FileChannel channel=posix
+                ?FileChannel.open(temp,options,java.nio.file.attribute.PosixFilePermissions.asFileAttribute(OWNER_ONLY))
+                :FileChannel.open(temp,options);
+        try{
+            if(posix)Files.setPosixFilePermissions(temp,OWNER_ONLY);
+            return channel;
+        }catch(IOException|RuntimeException e){channel.close();throw e;}
+    }
+    private static final Set<java.nio.file.attribute.PosixFilePermission> OWNER_ONLY=
+            java.nio.file.attribute.PosixFilePermissions.fromString("rw-------");
+    public static final String LEFTOVER_PREFIX=".lexavault-";
+    public static final String LEFTOVER_SUFFIX=".tmp";
+    public static final java.util.regex.Pattern LEFTOVER_ID=java.util.regex.Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]{0,119}");
     private Path safeRoot(IntegrationConnection c){try{return Path.of(c.fileShareRoot()).toAbsolutePath().normalize();}catch(Exception e){throw invalid("Derived file-share root is invalid",e);}}
     private HttpRequest.Builder authorized(IntegrationConnection c,HttpRequest.Builder b){if(c.authenticationType()==IntegrationAuthenticationType.NONE||c.authenticationType()==IntegrationAuthenticationType.MTLS)return b;String secret=secret(c);return switch(c.authenticationType()){case BASIC->b.header("Authorization","Basic "+Base64.getEncoder().encodeToString(secret.getBytes(StandardCharsets.UTF_8)));case API_KEY->b.header("X-API-Key",secret);case JWT->b.header("Authorization","Bearer "+secret);case OAUTH2_CLIENT_CREDENTIALS->throw invalid("Derived V1 authentication type requires a provider-specific connector",null);case MTLS->b;case NONE->b;};}
     private String secret(IntegrationConnection c){try{return secrets.read(c);}catch(com.securedoc.platform.infrastructure.secrets.IntegrationSecrets.NotRead e){throw invalid(e.getMessage(),null).withLvCode(com.securedoc.platform.domain.error.LvErrorCode.DLV_005);}}

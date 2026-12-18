@@ -20,14 +20,15 @@ import java.util.Objects;
 
 /**
  * A working file in the {@link WorkFolder} that PDFBox reads and writes at any position (a staged PDF, a scratch buffer),
- * kept encrypted on disk: AES-256 in CTR mode with a key that exists only in this object's memory, a new key and
- * counter start per file. CTR lets any byte be read or written without the bytes before it. One page of plain bytes is
+ * kept encrypted on disk: AES-256 in CTR mode with a key that exists only in this object's memory, a new key per file.
+ * CTR lets any byte be read or written without the bytes before it. A block's counter is the number of times its page
+ * was written (high 8 bytes) and the block's number (low 8 bytes), so no two writes ever share a keystream, also when
+ * the disk keeps old copies of a page (wear levelling, snapshots). One page of plain bytes is
  * held in memory at a time and is encrypted when it is written back, so a buffer that never outgrows one page never
  * touches the disk. After a crash the file can't be read by anyone, and the work folder's wipe at start removes it.
  *
- * <p>Known limits, accepted for an owner-only working file whose key never leaves memory: CTR has no integrity check
- * (whatever leaves the app is checked again before it is sent), and a page written back again is encrypted again under
- * the same key and counter.
+ * <p>Known limit, accepted for an owner-only working file whose key never leaves memory: CTR has no integrity check
+ * (whatever leaves the app is checked again before it is sent).
  *
  * <p>Not safe for use from several threads at once, as PDFBox's own buffers are not.
  */
@@ -41,7 +42,8 @@ public final class SealedRandomAccess implements RandomAccess {
 
     private final String prefix;
     private final byte[] key = new byte[32];
-    private final byte[] iv = new byte[BLOCK];
+    /** How many times each page was written to disk; a page's counters start from its count. */
+    private long[] writes = new long[16];
     private final Cipher cipher;
     private final byte[] page = new byte[PAGE];
     private byte[] sealed;
@@ -56,7 +58,6 @@ public final class SealedRandomAccess implements RandomAccess {
     private SealedRandomAccess(String prefix) {
         this.prefix = prefix;
         RANDOM.nextBytes(key);
-        RANDOM.nextBytes(iv);
         try {
             cipher = Cipher.getInstance("AES/CTR/NoPadding");
         } catch (GeneralSecurityException e) {
@@ -232,14 +233,16 @@ public final class SealedRandomAccess implements RandomAccess {
         while (in.hasRemaining()) {
             if (channel.read(in, start + in.position()) < 0) throw new IOException("The working file is shorter than written");
         }
-        crypt(start, sealed, stored, page);
+        crypt(writes[slot(index)], start, sealed, stored, page);
     }
 
     private void writeBack() throws IOException {
         if (!dirty) return;
         long start = pageIndex * PAGE;
         int stored = (int) Math.min(PAGE, length - start);
-        crypt(start, page, stored, sealed());
+        int slot = slot(pageIndex);
+        writes[slot]++;
+        crypt(writes[slot], start, page, stored, sealed());
         ByteBuffer out = ByteBuffer.wrap(sealed, 0, stored);
         FileChannel file = channel();
         while (out.hasRemaining()) file.write(out, start + out.position());
@@ -259,26 +262,33 @@ public final class SealedRandomAccess implements RandomAccess {
         return sealed;
     }
 
-    /** CTR from the counter of the block at {@code byteOffset} (a multiple of 16); encrypting and decrypting are one. */
-    private void crypt(long byteOffset, byte[] in, int len, byte[] out) throws IOException {
+    /** The place of page {@code index} in {@link #writes}, grown to hold it. */
+    private int slot(long index) {
+        int slot = Math.toIntExact(index);
+        if (slot >= writes.length) writes = Arrays.copyOf(writes, Math.max(slot + 1, writes.length * 2));
+        return slot;
+    }
+
+    /**
+     * CTR from the counter of the block at {@code byteOffset} (a multiple of 16) in its page's {@code write}; encrypting
+     * and decrypting are one.
+     */
+    private void crypt(long write, long byteOffset, byte[] in, int len, byte[] out) throws IOException {
         try {
-            cipher.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(key, "AES"), new IvParameterSpec(counterAt(byteOffset / BLOCK)));
+            cipher.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(key, "AES"),
+                    new IvParameterSpec(counterAt(write, byteOffset / BLOCK)));
             cipher.doFinal(in, 0, len, out, 0);
         } catch (GeneralSecurityException e) {
             throw new IOException("AES failed", e);
         }
     }
 
-    /** The counter start plus {@code block}, as one 128-bit big-endian number (as the JDK's CTR counts). */
-    private byte[] counterAt(long block) {
-        byte[] counter = iv.clone();
-        long carry = block;
-        for (int i = BLOCK - 1; i >= 0 && carry != 0; i--) {
-            long sum = (counter[i] & 0xff) + (carry & 0xff);
-            counter[i] = (byte) sum;
-            carry = (carry >>> 8) + (sum >>> 8);
-        }
-        return counter;
+    /**
+     * {@code write} in the high 8 bytes and {@code block} in the low 8, big-endian. The JDK's CTR counts on from it by
+     * one per block; a page's 256 blocks never carry into the high 8 bytes (that would take 2^64 blocks).
+     */
+    static byte[] counterAt(long write, long block) {
+        return ByteBuffer.allocate(BLOCK).putLong(write).putLong(block).array();
     }
 
     private void ensureOpen() throws IOException {

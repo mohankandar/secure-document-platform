@@ -93,6 +93,17 @@ public class LexaVaultErasures implements ErasurePort {
                 EraseRecord.folderDelivery(folder), reason) == EraseHandler.Applied.ERASED;
     }
 
+    /**
+     * R27-C1: a split's in-progress file a killed server left in its folder destination ({@code connectionId}); true when
+     * this call erased it.
+     */
+    public boolean eraseSplitLeftover(TenantId tenantId, UUID packageId, UUID deliveryId, UUID connectionId,
+                                      String sourceDerivedDocumentId, Reason reason) {
+        return erase(tenantId, EraseRecord.SPLIT_LEFTOVER, EraseRecord.SPLIT_DELIVERY,
+                new EraseRecord.SplitDelivery(packageId, deliveryId, connectionId, sourceDerivedDocumentId).toString(),
+                reason) == EraseHandler.Applied.ERASED;
+    }
+
     private EraseHandler.Applied erase(TenantId tenantId, String kind, String recordType, String recordId, Reason reason) {
         // The audit record is written with the erasure, under this id (also when the erasure is replayed after a restore).
         UUID auditId = UUID.randomUUID();

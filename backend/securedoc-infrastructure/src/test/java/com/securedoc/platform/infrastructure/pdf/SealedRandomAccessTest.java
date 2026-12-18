@@ -124,6 +124,32 @@ class SealedRandomAccessTest {
     }
 
     @Test
+    void aPageWrittenAgainIsEncryptedWithANewKeystream() throws IOException {
+        byte[] plain = content(3 * SealedRandomAccess.PAGE);
+        try (SealedRandomAccess file = SealedRandomAccess.of(new ByteArrayInputStream(plain), "test-")) {
+            byte[] first = Arrays.copyOf(Files.readAllBytes(file.path()), SealedRandomAccess.PAGE);
+            file.seek(0);
+            file.write(Arrays.copyOf(plain, SealedRandomAccess.PAGE));
+            file.seek(2L * SealedRandomAccess.PAGE);
+            file.read(); // another page is loaded, so the first is written back
+            byte[] second = Arrays.copyOf(Files.readAllBytes(file.path()), SealedRandomAccess.PAGE);
+            for (int i = 0; i < first.length; i += 16) {
+                assertFalse(Arrays.equals(first, i, i + 16, second, i, i + 16), "block " + i / 16 + " shares a keystream");
+            }
+            byte[] back = new byte[plain.length];
+            file.seek(0);
+            file.readFully(back);
+            assertArrayEquals(plain, back);
+        }
+    }
+
+    @Test
+    void theCounterIsTheWriteCountThenTheBlockNumber() {
+        byte[] counter = SealedRandomAccess.counterAt(2, 0x0102L);
+        assertArrayEquals(new byte[]{0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 1, 2}, counter);
+    }
+
+    @Test
     void twoFilesWithTheSameContentAreEncryptedDifferently() throws IOException {
         byte[] plain = content(2 * SealedRandomAccess.PAGE + 1);
         try (SealedRandomAccess a = SealedRandomAccess.of(new ByteArrayInputStream(plain), "test-");

@@ -20,7 +20,7 @@ A local development start without the setting uses a folder per database under `
 
 ## What is written
 
-One entry per erasure, ids only: entity, case (or case/document/file, or case/case run/delivery), kind, when, the rule or the person's id, the audit
+One entry per erasure, ids only: entity, case (or case/document/file, case/case run/delivery, or case/split delivery/destination/split id), kind, when, the rule or the person's id, the audit
 record's id. Never a name, a file name or a value.
 
 | Kind | When |
@@ -32,6 +32,7 @@ record's id. Never a name, a file name or a value.
 | `working-file` | text of a case that is processed again |
 | `unrecorded-file` | a stored file no record points to |
 | `delivery-leftover` | the redacted copies a server left under `.staging` in the export location when it was killed in the middle of a folder delivery (task 0097; below) |
+| `split-delivery-leftover` | a split's in-progress file (`.lexavault-<split id>.tmp`) a server left in its folder destination when it was killed in the middle of writing it (R27-C1; below) |
 | `case-fields` | every case of a business record has been purged: the record's case field values (task 0061, `CASE_FIELDS.md`) |
 
 Each erasure also gives an audit record `FILES_ERASED` (`CASE_FIELDS_ERASED` for case fields). If the log can't be written, **nothing is erased** (LV-SYS-014); it
@@ -43,6 +44,13 @@ default settings), its case is in this database and entity, and the case is not 
 same name with `.erasing`; if the log can't be written it stays so, with its files, and is erased at a later run. One that
 holds anything else, or that can't be renamed (a program has a file in it open), is kept. One audit record per run and entity,
 counts only (`DELIVERY_LEFTOVERS_CLEANED`). Finished deliveries and the `lexavault-check-*.tmp` files are never touched.
+
+**Split leftovers.** With the same clean-up, every split folder destination is looked at. A `.lexavault-<split id>.tmp` file
+is erased when nothing was written to it for the same quiet time, a split of that id was sent to that very destination in
+this database and entity, that delivery has ended (delivered, needing attention, unconfirmed or reconciled), and no attempt
+of it is running. Never by its name alone; links are never followed. Each is one erase log entry and one `FILES_ERASED`
+record. A replay after a restore finds the file from the entry alone, also when the case is gone. A destination folder
+that is not there is a failure (LV-SYS-002), never "erased"; a destination no longer in the database has nothing to look at.
 
 ## Backup retention
 

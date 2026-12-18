@@ -235,6 +235,22 @@ class DerivedDestinationDeliveryAdapterTest {
     }
 
     @Test
+    void theDeliveredSplitIsForTheAppAccountOnlyWhereTheFolderHasPosixPermissions() throws Exception {
+        var root = Files.createTempDirectory("derived-destination-");
+        org.junit.jupiter.api.Assumptions.assumeTrue(
+                root.getFileSystem().supportedFileAttributeViews().contains("posix"), "no POSIX permissions here");
+        Path leftover = root.resolve(".lexavault-derived-123.tmp");
+        Files.write(leftover, new byte[]{1});
+        Files.setPosixFilePermissions(leftover, java.nio.file.attribute.PosixFilePermissions.fromString("rw-rw-rw-"));
+        var adapter = new DerivedDestinationDeliveryAdapter(JsonMapper.builderWithJackson2Defaults().build(), mock(HttpClient.class));
+
+        adapter.deliver(fileConnection(root.toString()), request());
+
+        assertEquals("rw-------", java.nio.file.attribute.PosixFilePermissions.toString(
+                Files.getPosixFilePermissions(root.resolve("derived-123__routed.pdf"))), "a leftover's wider permissions are not kept");
+    }
+
+    @Test
     void anIdThatIsNoSafeFileNameIsRefusedBeforeAnythingIsWritten() throws Exception {
         var root = Files.createTempDirectory("derived-destination-");
         var adapter = new DerivedDestinationDeliveryAdapter(JsonMapper.builderWithJackson2Defaults().build(), mock(HttpClient.class));

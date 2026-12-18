@@ -1,8 +1,9 @@
 package com.securedoc.platform.infrastructure.routing;
 
 import com.securedoc.platform.application.port.out.DeliveryLeftoverPort;
+import com.securedoc.platform.application.port.out.ErasurePort;
 import com.securedoc.platform.domain.identity.TenantId;
-import com.securedoc.platform.infrastructure.pdf.TempFileCleanup;
+import com.securedoc.platform.infrastructure.erasure.LexaVaultErasures;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
@@ -35,7 +36,9 @@ import java.util.stream.Stream;
  *       running;</li>
  *   <li>it is a regular file (links are never followed) and nothing was written to it for the quiet time.</li>
  * </ul>
- * Never by its name alone. Anything else is kept. Nothing about a file is logged but a count and a failure's type.
+ * Never by its name alone. Anything else is kept. Each removal goes through the erase log first
+ * ({@link LexaVaultErasures#eraseSplitLeftover}: the delivery, the entity and when; no file name, no value), so it is done
+ * again after a restore. Nothing about a file is logged but a count and a failure's type.
  */
 @Component
 public class DerivedFolderLeftoverAdapter implements DeliveryLeftoverPort {
@@ -51,18 +54,23 @@ public class DerivedFolderLeftoverAdapter implements DeliveryLeftoverPort {
             """;
 
     private static final String ENDED_SQL = """
-            SELECT EXISTS (SELECT 1 FROM derived_deliveries d
-                            WHERE d.tenant_id = :tenantId AND d.destination_connection_id = :connectionId
-                              AND d.source_derived_document_id = :sourceId
-                              AND d.status IN ('DELIVERED', 'ATTENTION_REQUIRED', 'UNCONFIRMED', 'RECONCILED')
-                              AND NOT EXISTS (SELECT 1 FROM derived_delivery_attempts a
-                                               WHERE a.derived_delivery_id = d.id AND a.status = 'STARTED'))
+            SELECT d.id, d.package_id FROM derived_deliveries d
+             WHERE d.tenant_id = :tenantId AND d.destination_connection_id = :connectionId
+               AND d.source_derived_document_id = :sourceId
+               AND d.status IN ('DELIVERED', 'ATTENTION_REQUIRED', 'UNCONFIRMED', 'RECONCILED')
+               AND NOT EXISTS (SELECT 1 FROM derived_delivery_attempts a
+                                WHERE a.derived_delivery_id = d.id AND a.status = 'STARTED')
             """;
 
     private final NamedParameterJdbcTemplate jdbc;
+    private final LexaVaultErasures erasures;
 
-    public DerivedFolderLeftoverAdapter(NamedParameterJdbcTemplate jdbc) {
+    public DerivedFolderLeftoverAdapter(NamedParameterJdbcTemplate jdbc, LexaVaultErasures erasures) {
         this.jdbc = jdbc;
+        this.erasures = erasures;
+    }
+
+    private record Ended(UUID deliveryId, UUID packageId) {
     }
 
     private record Folder(TenantId tenantId, UUID connectionId, String root) {
@@ -95,12 +103,12 @@ public class DerivedFolderLeftoverAdapter implements DeliveryLeftoverPort {
         try {
             BasicFileAttributes found = Files.readAttributes(candidate, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
             if (!found.isRegularFile() || !found.lastModifiedTime().toInstant().isBefore(quietSince)) return false;
-            if (!Boolean.TRUE.equals(jdbc.queryForObject(ENDED_SQL, new MapSqlParameterSource("tenantId",
-                    folder.tenantId().value()).addValue("connectionId", folder.connectionId())
-                    .addValue("sourceId", sourceId), Boolean.class))) {
-                return false;
-            }
-            return TempFileCleanup.deleteQuietly(candidate, "DERIVED_LEFTOVER");
+            List<Ended> ended = jdbc.query(ENDED_SQL, new MapSqlParameterSource("tenantId", folder.tenantId().value())
+                    .addValue("connectionId", folder.connectionId()).addValue("sourceId", sourceId), (rs, n) -> new Ended(
+                    rs.getObject("id", UUID.class), rs.getObject("package_id", UUID.class)));
+            if (ended.size() != 1) return false;
+            return erasures.eraseSplitLeftover(folder.tenantId(), ended.get(0).packageId(), ended.get(0).deliveryId(),
+                    folder.connectionId(), sourceId, ErasurePort.Reason.rule("delivery-leftover-sweep"));
         } catch (IOException | RuntimeException e) {
             log.warn("DERIVED_FOLDER_LEFTOVER_NOT_REMOVED type={}", e.getClass().getSimpleName());
             return false;

@@ -55,9 +55,9 @@ LexaVault keeps a customer's files (originals, redacted copies, split copies, wo
 6. Delivery leftovers (folder delivery only): `DeliveryLeftoverService.run` `app/lifecycle/service/DeliveryLeftoverService.java:38-48` → `inf/delivery/DeliveryLeftoverAdapter.java:63-101` → `LexaVaultErasures.eraseDeliveryLeftover`. Task 0097.
 
 ### Flow D: One erasure through the erase log (Task 0060)
-1. Caller → `ErasurePort` (`app/port/out/ErasurePort.java:17-48`) implemented by `LexaVaultErasures` `inf/erasure/LexaVaultErasures.java:33-124`.
-2. `erase(...)` builds an `EraseRequest` (product `LEXAVAULT`, record type/id = ids only, kind, time, by rule or person, new audit id) and calls platform-core `Eraser.erase` `:96-107`. A refused log → `TechnicalDependencyException` ERASE_REPLAY_REQUIRED / STORAGE_IO / ERASE_LOG_UNAVAILABLE, retryable `:109-123`.
-3. Platform-core calls the handler for the kind (`LexaVaultEraseHandlers` `inf/erasure/LexaVaultEraseHandlers.java:12-127`): `check` before logging (folder reachable, path inside root), then `apply`, later `verify`.
+1. Caller → `ErasurePort` (`app/port/out/ErasurePort.java:17-48`) implemented by `LexaVaultErasures` `inf/erasure/LexaVaultErasures.java:33-135`.
+2. `erase(...)` builds an `EraseRequest` (product `LEXAVAULT`, record type/id = ids only, kind, time, by rule or person, new audit id) and calls platform-core `Eraser.erase` `:107-118`. A refused log → `TechnicalDependencyException` ERASE_REPLAY_REQUIRED / STORAGE_IO / ERASE_LOG_UNAVAILABLE, retryable `:109-123`.
+3. Platform-core calls the handler for the kind (`LexaVaultEraseHandlers` `inf/erasure/LexaVaultEraseHandlers.java:12-153`): `check` before logging (folder reachable, path inside root), then `apply`, later `verify`. Kind `split-delivery-leftover` (R27-C1): `LexaVaultErasures.eraseSplitLeftover` `:100-105` → `inf/erasure/SplitLeftoverErasure.java:1-93` (record `<case>/<split delivery>/<destination>/<split id>`, `EraseRecord.SplitDelivery`; finds the folder from the destination connection, so a replay works also when the case is gone; a missing folder is LV_SYS_002, never erased; regular files only).
 4. `StoredFileErasure.eraseFile`/`eraseCase` `inf/erasure/StoredFileErasure.java:86-100`: deletes the file(s) found by record and in LexaVault's own folders, marks `artifacts.status='DELETED'`, deletes `stored_files` rows (wrapped keys), for a case also the case instructions and the case's findings' value fingerprints (task 0313, `StoredFileErasure.java:96,165-172`; `verifyCase` reports READABLE while one is left, `:174-184,235-238`), and inserts one `FILES_ERASED` audit row under the entry's audit id, all on the log position's connection/transaction `:103-138,222-248,413-435`. Links never followed `:357-363,394-408`.
 5. `verify` finishes an erasure a restore undid (a file back with an older storage backup is deleted again) `:208-236`.
 
@@ -276,7 +276,7 @@ Read fully:
 - `dom/storage/ProcessingStorageAssignment.java` 23, `ProcessingStorageNodeValidation.java` 21, `ProcessingStorageProvider.java` 60, `ProcessingStorageProviderStatus.java` 8, `ProcessingStorageProviderType.java` 7, `ProcessingStorageValidationStatus.java` 6
 - `dom/vault/RetentionPolicy.java` 46, `dom/vault/AccessRequestStatus.java` 22
 - `dom/vo/Checksum.java` 43
-- `inf/erasure/LexaVaultErasures.java` 124, `LexaVaultEraseHandlers.java` 127, `EraseRecord.java` 94, `StoredFileErasure.java` 423, `CaseFieldErasure.java` 108, `DeliveryLeftoverErasure.java` 75
+- `inf/erasure/LexaVaultErasures.java` 135, `LexaVaultEraseHandlers.java` 153, `EraseRecord.java` 117, `StoredFileErasure.java` 423, `CaseFieldErasure.java` 108, `DeliveryLeftoverErasure.java` 75, `SplitLeftoverErasure.java` 93
 - `inf/storage/LocalFileStorageAdapter.java` 223, `FileEncryption.java` 127, `DecryptingInputStream.java` 137, `StoredFileRecords.java` 73, `LocalStorageProperties.java` 17, `UnrecordedFileSweepAdapter.java` 190, `ProcessingStorageFilesystemProbe.java` 56
 - `inf/checksum/Sha256ChecksumAdapter.java` 41
 - `inf/pipeline/JdbcExportRetentionRepository.java` 132, `JdbcFinishedJobCleanupRepository.java` 178 (`JdbcUndeliveredExports` was removed in 0141)

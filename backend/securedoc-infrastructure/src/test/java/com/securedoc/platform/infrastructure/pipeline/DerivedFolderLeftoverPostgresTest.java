@@ -1,8 +1,22 @@
 package com.securedoc.platform.infrastructure.pipeline;
 
+import com.documentplatform.eraselog.EraseHandlers;
+import com.documentplatform.eraselog.EraseLog;
+import com.documentplatform.eraselog.EraseReplay;
+import com.documentplatform.eraselog.Eraser;
+import com.documentplatform.eraselog.testkit.InMemoryEraseLogStore;
+import com.documentplatform.eraselog.testkit.InMemoryErasePosition;
+import com.securedoc.platform.application.port.out.CaseFieldLock;
+import com.securedoc.platform.application.port.out.ProcessingStorageConfigurationRepository;
 import com.securedoc.platform.domain.identity.TenantId;
 import com.securedoc.platform.domain.identity.PackageId;
+import com.securedoc.platform.infrastructure.erasure.CaseFieldErasure;
+import com.securedoc.platform.infrastructure.erasure.LexaVaultEraseHandlers;
+import com.securedoc.platform.infrastructure.erasure.LexaVaultErasures;
+import com.securedoc.platform.infrastructure.erasure.SplitLeftoverErasure;
+import com.securedoc.platform.infrastructure.erasure.StoredFileErasure;
 import com.securedoc.platform.infrastructure.routing.DerivedFolderLeftoverAdapter;
+import com.securedoc.platform.infrastructure.storage.LocalStorageProperties;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -10,12 +24,16 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 
+import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -23,7 +41,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** A split's in-progress file in its folder destination is removed only when the database shows its delivery ended. */
+/**
+ * A split's in-progress file in its folder destination is removed only when the database shows its delivery ended, each
+ * through the erase log (one entry and one audit record per file), and a replay after a restore removes it again.
+ */
 @EnabledIfEnvironmentVariable(named = "LEXAVAULT_TEST_PG_URL", matches = "jdbc:postgresql:.*")
 class DerivedFolderLeftoverPostgresTest {
     private static final Duration QUIET = Duration.ofMinutes(12);
@@ -36,6 +57,8 @@ class DerivedFolderLeftoverPostgresTest {
     private final TenantId tenant = TenantId.generate();
     private UUID connection;
     private PackageId pkg;
+    private final InMemoryEraseLogStore logStore = new InMemoryEraseLogStore();
+    private final InMemoryErasePosition position = new InMemoryErasePosition();
 
     @BeforeEach
     void database() throws Exception {
@@ -71,25 +94,84 @@ class DerivedFolderLeftoverPostgresTest {
         UUID elsewhere = folderConnection(tenant, work.resolve("other"));
         Path notThisConnections = leftover(delivery("DELIVERED", false, elsewhere), OLD);
 
-        Map<TenantId, Integer> removed = new DerivedFolderLeftoverAdapter(jdbc).removeLeftovers(QUIET, 100);
+        Map<TenantId, Integer> removed = adapter().removeLeftovers(QUIET, 100);
 
         assertEquals(Map.of(tenant, 4), removed);
         for (Path gone : new Path[]{delivered, attention, unconfirmed, reconciled}) assertFalse(Files.exists(gone), gone.toString());
         for (Path kept : new Path[]{stillGoing, delivering, attemptRunning, young, unknown, otherName, notThisConnections}) {
             assertTrue(Files.exists(kept), kept.toString());
         }
+        assertEquals(4, logStore.size(), "each in the erase log");
+        assertEquals(4, jdbc.queryForObject("select count(*) from audit_records where action = 'FILES_ERASED'"
+                + " and resource_type = 'SplitDelivery' and case_id = :pkg",
+                Map.of("pkg", pkg.toString()), Integer.class), "one audit record each, under its case");
+    }
+
+    @Test
+    void aLeftoverThatCameBackWithABackupOfTheFolderIsRemovedByTheReplay() throws Exception {
+        Path leftover = leftover(delivery("DELIVERED", false), OLD);
+        assertEquals(Map.of(tenant, 1), adapter().removeLeftovers(QUIET, 100));
+        assertFalse(Files.exists(leftover));
+        Files.writeString(leftover, "part of a made-up split, back from a backup");
+
+        EraseReplay.Report report = replay();
+        assertTrue(report.passed(), report.describe());
+        assertFalse(Files.exists(leftover), "erased again");
+        assertTrue(replay().passed(), "again, harmless");
+
+        // The case's deliveries are gone meanwhile (purged): the record alone still finds the file.
+        jdbc.update("delete from derived_delivery_attempts", Map.of());
+        jdbc.update("delete from derived_deliveries where package_id = :pkg", Map.of("pkg", pkg.value()));
+        Files.writeString(leftover, "back again");
+        assertTrue(replay().passed());
+        assertFalse(Files.exists(leftover));
+    }
+
+    @Test
+    void aMissingFolderIsNeverCalledErased() throws Exception {
+        leftover(delivery("DELIVERED", false), OLD);
+        assertEquals(Map.of(tenant, 1), adapter().removeLeftovers(QUIET, 100));
+        Path away = work.resolve("away");
+        Files.move(folder, away);
+        EraseReplay.Report missing = replay();
+        assertFalse(missing.passed());
+        assertEquals("LV_SYS_002", missing.handlerCode());
+        Files.move(away, folder);
+        assertTrue(replay().passed());
+    }
+
+    private DerivedFolderLeftoverAdapter adapter() {
+        Eraser eraser = new Eraser(new EraseLog(logStore, Clock.systemUTC()), position, handlers());
+        LexaVaultErasures erasures = new LexaVaultErasures(eraser, jdbc.getJdbcTemplate(),
+                new CaseFieldErasure(jdbc.getJdbcTemplate()), CaseFieldLock.NONE,
+                new DataSourceTransactionManager(jdbc.getJdbcTemplate().getDataSource()));
+        return new DerivedFolderLeftoverAdapter(jdbc, erasures);
+    }
+
+    private EraseHandlers handlers() {
+        ProcessingStorageConfigurationRepository none = (ProcessingStorageConfigurationRepository) Proxy.newProxyInstance(
+                getClass().getClassLoader(), new Class<?>[]{ProcessingStorageConfigurationRepository.class}, (p, method, args) -> List.of());
+        LocalStorageProperties storage = new LocalStorageProperties();
+        storage.setRootPath(work.resolve("storage").toString());
+        StoredFileErasure files = new StoredFileErasure(jdbc.getJdbcTemplate().getDataSource(), none, storage);
+        return EraseHandlers.of(new LexaVaultEraseHandlers().splitLeftoverEraseHandler(
+                new SplitLeftoverErasure(files, jdbc.getJdbcTemplate())));
+    }
+
+    private EraseReplay.Report replay() {
+        return new EraseReplay(new EraseLog(logStore, Clock.systemUTC()), position, handlers(), Clock.systemUTC()).run();
     }
 
     @Test
     void aLinkIsNeverFollowedAndALimitStopsTheRun() throws Exception {
         leftover(delivery("DELIVERED", false), OLD);
         leftover(delivery("DELIVERED", false), OLD);
-        assertEquals(Map.of(tenant, 1), new DerivedFolderLeftoverAdapter(jdbc).removeLeftovers(QUIET, 1));
+        assertEquals(Map.of(tenant, 1), adapter().removeLeftovers(QUIET, 1));
         try {
             Path target = Files.writeString(work.resolve("outside.txt"), "not ours");
             String id = delivery("DELIVERED", false);
             Path link = Files.createSymbolicLink(folder.resolve(".lexavault-" + id + ".tmp"), target);
-            new DerivedFolderLeftoverAdapter(jdbc).removeLeftovers(QUIET, 100);
+            adapter().removeLeftovers(QUIET, 100);
             assertTrue(Files.exists(link, java.nio.file.LinkOption.NOFOLLOW_LINKS), "a link is kept");
             assertTrue(Files.exists(target));
         } catch (UnsupportedOperationException | java.nio.file.FileSystemException noLinksHere) {
