@@ -15,6 +15,11 @@ import java.util.regex.Pattern;
  * kinds, pages, boxes and reason codes, never a value. Outside a scope every call does nothing, so the readers that
  * record here cost nothing elsewhere (the final check, tests). Recording never throws: a reason that is not a code is
  * recorded as {@link #DROPPED}.
+ *
+ * <p>Scaffolding, not the target: it lets {@link CheckOne} wrap today's detection service unchanged. It goes when each
+ * finder returns its own part of the {@link FindResult} directly. Only {@link CheckOne} opens and reads a scope (both
+ * package-private here). The finders that record live in other packages, so the three recording calls must stay public;
+ * CheckOneTest fails if any other class names this one.
  */
 public final class FindLog {
 
@@ -28,14 +33,10 @@ public final class FindLog {
     }
 
     /** A run's scope on this thread; closing it stops the recording. */
-    public static Scope open() {
+    static Scope open() {
         Scope scope = new Scope(CURRENT.get());
         CURRENT.set(scope);
         return scope;
-    }
-
-    public static boolean on() {
-        return CURRENT.get() != null;
     }
 
     /** A value of {@code kind} seen on {@code page} and left visible for {@code reason} (a code). */
@@ -66,7 +67,7 @@ public final class FindLog {
     }
 
     /** One run's record. */
-    public static final class Scope implements AutoCloseable {
+    static final class Scope implements AutoCloseable {
         private final Scope before;
         private final List<FindResult.Seen> seen = new ArrayList<>();
         private String pending;
@@ -76,7 +77,7 @@ public final class FindLog {
         }
 
         /** The values left visible so far, in the order they were seen. */
-        public List<FindResult.Seen> seen() {
+        List<FindResult.Seen> seen() {
             return List.copyOf(seen);
         }
 

@@ -139,6 +139,37 @@ class CheckOneTest {
         assertEquals(result.seen().size(), counted);
     }
 
+    @Test
+    void theVersionsAreTheSavedFindingsDetectorsWithoutTheirMarks() {
+        FindResult result = run();
+        assertFalse(result.versions().isEmpty(), result.toString());
+        result.versions().forEach((name, version) -> {
+            assertTrue(name.matches("[A-Z][A-Z0-9_]*"), name);
+            assertFalse(version.contains(";"), version);
+        });
+    }
+
+    /** The thread-carried record is scaffolding: only Find's entry point opens it, and only these finders record. */
+    @Test
+    void theRecordIsNamedOnlyByCheckOneAndTheFindersThatRecord() throws Exception {
+        java.nio.file.Path backend = java.nio.file.Path.of("").toAbsolutePath().getParent();
+        Set<String> allowed = Set.of("FindLog.java", "CheckOne.java", "VisionFindings.java", "OwnLabelRuleReader.java");
+        List<String> others;
+        try (java.util.stream.Stream<java.nio.file.Path> files = java.nio.file.Files.walk(backend)) {
+            others = files.filter(f -> f.toString().endsWith(".java") && f.toString().contains("src" + java.io.File.separator + "main"))
+                    .filter(f -> !allowed.contains(f.getFileName().toString()))
+                    .filter(f -> {
+                        try {
+                            return java.nio.file.Files.readString(f).contains("FindLog");
+                        } catch (java.io.IOException e) {
+                            throw new java.io.UncheckedIOException(e);
+                        }
+                    })
+                    .map(f -> backend.relativize(f).toString()).sorted().toList();
+        }
+        assertEquals(List.of(), others);
+    }
+
     private FindResult run() {
         LocalRuleBasedDetectionAdapter rules = new LocalRuleBasedDetectionAdapter();
         SensitiveContentAnalysisPort ai = request -> new SensitiveContentAnalysisPort.AnalysisOutput(List.of());

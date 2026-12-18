@@ -33,6 +33,7 @@ import java.util.regex.Pattern;
 public final class CheckOne {
 
     private static final Pattern CODE = Pattern.compile("[A-Z][A-Z0-9_]{0,59}");
+    private static final Pattern VERSION = Pattern.compile("[A-Za-z0-9][A-Za-z0-9.+\\-_:]{0,79}");
 
     private final DetectSensitiveDataUseCase detect;
     private final FindingRepository findings;
@@ -55,13 +56,35 @@ public final class CheckOne {
             detect.execute(document);
             scope.seen().stream().filter(s -> kinds.contains(s.kind())).forEach(seen::add);
         }
+        Map<String, java.util.Set<String>> versions = new java.util.TreeMap<>();
         for (Finding f : findings.findByDocumentIdAndTenantId(document.documentId(), document.tenantId())) {
             // Covered without a person (CONFIRMED), or waiting for one (DETECTED); a person's own later word is not Find's.
             if (f.status() != FindingStatus.CONFIRMED && f.status() != FindingStatus.DETECTED) continue;
             if (f.entityType() != EntityType.UNREAD_PAGE && !kinds.contains(f.entityType())) continue;
             seen.add(seenOf(f));
+            versionOf(f, versions);
         }
-        return new FindResult(document.documentId(), KindsList.builtIn().version(), Map.of(), seen);
+        Map<String, String> one = new java.util.TreeMap<>();
+        versions.forEach((name, all) -> {
+            if (all.size() == 1) one.put(name, all.iterator().next());
+        });
+        return new FindResult(document.documentId(), KindsList.builtIn().version(), one, seen);
+    }
+
+    /**
+     * The versions that exist today: each saved finding's detector and its version, up to the first ';' (the marks
+     * after it say how the finding was weighed, not which engine). A detector seen with two versions in one run is left
+     * out rather than one of them picked; so is a name or version that is not a plain code.
+     */
+    private static void versionOf(Finding f, Map<String, java.util.Set<String>> versions) {
+        if (f.detectorSource() == null || f.detectorSource().detectorName() == null) return;
+        String name = f.detectorSource().detectorName().toUpperCase(java.util.Locale.ROOT).replace('-', '_');
+        String version = f.detectorSource().version();
+        if (version == null) return;
+        int marks = version.indexOf(';');
+        if (marks >= 0) version = version.substring(0, marks);
+        if (!CODE.matcher(name).matches() || !VERSION.matcher(version).matches()) return;
+        versions.computeIfAbsent(name, n -> new java.util.TreeSet<>()).add(version);
     }
 
     private static FindResult.Seen seenOf(Finding f) {
