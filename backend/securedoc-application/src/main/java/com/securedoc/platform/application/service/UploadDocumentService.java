@@ -210,6 +210,9 @@ public final class UploadDocumentService implements UploadDocumentUseCase {
 
         // 8. Mark artifact as available with storage reference
         artifact.markAvailable(storageRef);
+        // A password-protected file: the file as the source sent it is kept too, stored like the original.
+        Artifact asReceived = command.asReceived() == null ? null
+                : storeAsReceived(principal, command, document);
 
         // 9. Add document to package
         if (command.isForNextBatch()) documentPackage.addBatchDocument(document);
@@ -219,6 +222,7 @@ public final class UploadDocumentService implements UploadDocumentUseCase {
         packageRepository.save(documentPackage);
         documentRepository.save(document);
         artifactRepository.save(artifact);
+        if (asReceived != null) artifactRepository.save(asReceived);
 
         // 11. Publish domain event
         CorrelationId correlationId = command.correlationId();
@@ -269,6 +273,28 @@ public final class UploadDocumentService implements UploadDocumentUseCase {
             return DocumentType.TEXT;
         }
         return DocumentType.OTHER;
+    }
+
+    /** The file exactly as the source sent it, beside its unlocked copy: same case folder, same encryption, same erasure. */
+    private Artifact storeAsReceived(AuthenticatedPrincipal principal, UploadDocumentCommand command, Document document) {
+        UploadContent received = command.asReceived();
+        Checksum checksum;
+        try (InputStream in = received.openStream()) {
+            checksum = checksumPort.compute(in);
+        } catch (IOException e) {
+            throw new UncheckedIOException("Failed to compute checksum", e);
+        }
+        Artifact kept = Artifact.create(principal.tenantId(), document.id(), ArtifactType.ORIGINAL_AS_RECEIVED,
+                command.mimeType(), received.contentLength(), checksum);
+        String path = buildStoragePath(principal.tenantId().toString(), command.packageId().toString(),
+                document.id().toString(), ArtifactType.ORIGINAL_AS_RECEIVED.name(), kept.id().toString());
+        try (InputStream in = received.openStream()) {
+            kept.markAvailable(storagePort.storeForPackage(principal.tenantId(), command.packageId(), path, in,
+                    received.contentLength(), command.mimeType()));
+        } catch (IOException e) {
+            throw new UncheckedIOException("Failed to store artifact", e);
+        }
+        return kept;
     }
 
     /**

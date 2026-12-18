@@ -129,7 +129,7 @@ public final class TriggerPackageProcessingService {
             processingLockPort.forceRelease(DOCUMENT_PROCESSING_LOCK_PREFIX + document.id().value());
 
             for (var artifact : artifacts) {
-                if (artifact.artifactType() != ArtifactType.ORIGINAL
+                if (!artifact.artifactType().intakeCopy()
                         && artifact.status() != ArtifactStatus.DELETED) {
                     lifecycleService.deleteArtifact(artifact,
                             com.securedoc.platform.application.port.out.ErasurePort.Reason.rule("interrupted-processing"));

@@ -535,7 +535,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: Artifact types OCR_TEXT, THUMBNAIL, EXTRACTED_DATA, ANNOTATED (never created)
 - Label: STORED_VALUE (map kind: DOES NOTHING). Sources: 07.
-- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/artifact/ArtifactType.java:27-42`; `git grep -n "ArtifactType\.<name>"` in main: none. Stored enum: check data.
+- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/artifact/ArtifactType.java:33-48`; `git grep -n "ArtifactType\.<name>"` in main: none. Stored enum: check data.
 - Review 2026-11-29: values of the stored column `artifacts.artifact_type` (remark `090-schema-comments.xml:26`), still mapped in `EraseRecord.java:47-48`. Needs a data check and an erase-map change.
 
 ### CL-043
@@ -571,7 +571,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: `DocumentType` WORD/SPREADSHEET/TEXT/EMAIL/IMAGE/OTHER (upload accepts PDF only)
 - Label: STORED_VALUE (map kind: DOES NOTHING). Sources: 04 C11.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/service/UploadDocumentService.java:50`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/service/UploadDocumentService.java:250-272`. Stored enum: check data.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/service/UploadDocumentService.java:50`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/service/UploadDocumentService.java:254-276`. Stored enum: check data.
 - Review 2026-11-29: values of the stored column `documents.document_type` (remark `090-schema-comments.xml:107`). Needs a data check.
 
 ### CL-048
@@ -1018,7 +1018,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: `case_batches.source` remark lists WATCHED_FOLDER, API, POLLING, SCAN or UPLOAD; code writes PUSH_API / SCANNER
 - Label: SUPERSEDED (map kind: OUT OF DATE). Sources: 02 O3.
-- Evidence: `backend/securedoc-infrastructure/src/main/resources/db/changelog/094-case-batches-versions.xml:191`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/external/ExternalIntakeService.java:614`. Goes with the batch tables.
+- Evidence: `backend/securedoc-infrastructure/src/main/resources/db/changelog/094-case-batches-versions.xml:191`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/external/ExternalIntakeService.java:615`. Goes with the batch tables.
 
 ### CL-114
 
@@ -1294,13 +1294,13 @@ removed: see LV-206
 
 - Candidate: `CreatePackageCommand.of(type, metadata, corr)`, `SubmitPackageCommand.of(packageId)`, `UploadDocumentCommand.of(..., content)` legacy factories
 - Label: UNKNOWN (map kind: NOT CALLED (unsure)). Sources: 04 C9.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/command/CreatePackageCommand.java:92-96`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/command/SubmitPackageCommand.java:37-39`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/command/UploadDocumentCommand.java:61-64`; not searched per method. Likely TEST_ONLY.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/command/CreatePackageCommand.java:92-96`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/command/SubmitPackageCommand.java:37-39`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/command/UploadDocumentCommand.java:78-81`; not searched per method. Likely TEST_ONLY.
 
 ### CL-155
 
 - Candidate: `PackageMetadata` "classification, tags" free map
 - Label: UNKNOWN (map kind: DOES NOTHING (unsure)). Sources: 04 C12.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/external/ExternalIntakeService.java:659` is the only writer; readers of specific keys not searched.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/external/ExternalIntakeService.java:660` is the only writer; readers of specific keys not searched.
 
 ### CL-156
 

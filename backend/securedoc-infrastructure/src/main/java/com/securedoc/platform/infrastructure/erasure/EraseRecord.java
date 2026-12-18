@@ -41,7 +41,7 @@ public final class EraseRecord {
 
     static String kind(ArtifactType type) {
         return switch (type) {
-            case ORIGINAL -> DOCUMENT;
+            case ORIGINAL, ORIGINAL_AS_RECEIVED -> DOCUMENT;
             case REDACTED -> REDACTED_COPY;
             case DERIVED_REDACTED -> EXPORT_COPY;
             case EXTRACTED_TEXT, EXTRACTED_TEXT_BATCH, FINDINGS_BATCH, VISION_PAGE, RELEASED_VALUES, FIND_PART, FIND_RESULT, DOCUMENT_SUMMARY, OCR_TEXT, THUMBNAIL, EXTRACTED_DATA,

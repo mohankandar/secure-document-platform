@@ -481,6 +481,33 @@ class ExternalIntakeServiceTest {
         assertFalse(failure.getMessage().contains("spool"));
     }
 
+    @Test
+    void aPasswordProtectedPdfIsTakenInUnlockedAndKeptAsItWasReceived() throws Exception {
+        LevelHarness h = new LevelHarness(IntegrationProviderType.PUSH_API);
+        byte[] unlocked = "%PDF-1.4\nunlocked\n%%EOF\n".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+        boolean[] closed = {false};
+        h.service.withPdfDecryption((in, password) -> java.util.Optional.of(new PdfDecryptionPort.DecryptedPdf() {
+            @Override public InputStream openStream() { return new java.io.ByteArrayInputStream(unlocked); }
+            @Override public long contentLength() { return unlocked.length; }
+            @Override public void close() { closed[0] = true; }
+        }));
+        ExternalIntakeSnapshot created = h.service.createPushIntake(new PushIntakeCreateInput("SRC-P1", "1",
+                Map.of("contractNumber", "C-1"), Map.of(), List.of(doc("DOC-1", null), doc("DOC-2", null))),
+                h.principal, CorrelationId.generate());
+        byte[] sent = "%PDF-1.4\nlocked\n%%EOF\n".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+        h.service.receivePushDocument(PackageId.of(created.packageId()), "DOC-1", "key-1", "a".repeat(64),
+                "application/pdf", bytes(sent), "pw".toCharArray(), h.principal, CorrelationId.generate());
+
+        UploadDocumentCommand upload = h.uploads.get(0);
+        assertArrayEquals(unlocked, upload.content().openStream().readAllBytes(), "the unlocked copy is processed");
+        assertNotNull(upload.asReceived(), "the file as sent goes with it");
+        assertArrayEquals(sent, upload.asReceived().openStream().readAllBytes());
+        assertTrue(closed[0], "the unlocked temporary copy is let go");
+
+        h.receive(created.packageId(), "DOC-2");
+        assertNull(h.uploads.get(1).asReceived(), "a file without a password is stored once");
+    }
+
     /* Task 0023 A4: no value sent and an unknown value give Standard on the scanner and polling paths too. */
 
     @Test

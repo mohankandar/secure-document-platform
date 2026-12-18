@@ -133,7 +133,7 @@ public final class RetryTechnicalFailureService implements RetryTechnicalFailure
                 throw new ValidationException(LvErrorCode.REV_007, "Reprocess is unavailable because the retained original is no longer available");
             }
             for (var artifact : artifacts) {
-                if (artifact.artifactType() != ArtifactType.ORIGINAL && artifact.status() != ArtifactStatus.DELETED) {
+                if (!artifact.artifactType().intakeCopy() && artifact.status() != ArtifactStatus.DELETED) {
                     lifecycleService.deleteArtifact(artifact,
                             com.securedoc.platform.application.port.out.ErasurePort.Reason.by(command.actorId(), "technical-retry"));
                 }

@@ -67,7 +67,9 @@ class ReprocessPackageServiceTest {
         MutableArtifactRepository artifacts = new MutableArtifactRepository();
         Artifact original = availableArtifact(tenantId, document.id(), ArtifactType.ORIGINAL, "original.pdf");
         Artifact redacted = availableArtifact(tenantId, document.id(), ArtifactType.REDACTED, "redacted.pdf");
+        Artifact asReceived = availableArtifact(tenantId, document.id(), ArtifactType.ORIGINAL_AS_RECEIVED, "received.pdf");
         artifacts.values.add(original);
+        artifacts.values.add(asReceived);
         artifacts.values.add(redacted);
         CapturingStorage storage = new CapturingStorage();
         CapturingAudit audit = new CapturingAudit();
@@ -94,6 +96,7 @@ class ReprocessPackageServiceTest {
         assertFalse(lifecycleService.execute(pkg.id(), tenantId).canReprocess(),
                 "a running cycle must never advertise another reprocess action");
         assertEquals(ArtifactStatus.AVAILABLE, original.status(), "the retained original must survive");
+        assertEquals(ArtifactStatus.AVAILABLE, asReceived.status(), "so must the file as it was received");
         assertEquals(ArtifactStatus.DELETED, redacted.status(), "prior transient output is removed");
         assertEquals(1, storage.deleted.size());
         assertEquals(1, dispatcher.commands.size());

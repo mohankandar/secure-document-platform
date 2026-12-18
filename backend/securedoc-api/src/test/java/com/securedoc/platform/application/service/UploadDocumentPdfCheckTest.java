@@ -35,6 +35,7 @@ class UploadDocumentPdfCheckTest {
     private final AuthenticatedPrincipal principal = AuthenticatedPrincipal.of(ActorId.generate(), tenantId, "person", Set.of());
     private final PackageRepository packages = mock(PackageRepository.class);
     private final StoragePort storage = mock(StoragePort.class);
+    private final ArtifactRepository artifacts = mock(ArtifactRepository.class);
     private final PdfIntakeValidationPort realPdfCheck = new PdfBoxIntakeValidationAdapter();
 
     private UploadDocumentService service(PdfIntakeValidationPort pdfCheck) {
@@ -48,7 +49,7 @@ class UploadDocumentPdfCheckTest {
             throw new RuntimeException(e);
         }
         return new UploadDocumentService(tenants, mock(CapabilityEnforcementService.class), mock(IntakeLicence.class),
-                packages, mock(DocumentRepository.class), mock(ArtifactRepository.class), storage, checksum,
+                packages, mock(DocumentRepository.class), artifacts, storage, checksum,
                 mock(DomainEventPublisher.class), new AuditService(r -> { }), pdfCheck);
     }
 
@@ -78,6 +79,42 @@ class UploadDocumentPdfCheckTest {
         assertNotNull(service(realPdfCheck).execute(
                 UploadDocumentCommand.of(id, "statement.pdf", "application/pdf", content(onePagePdf())), principal).documentId());
         verify(storage).storeForPackage(any(), any(), anyString(), any(), anyLong(), anyString());
+    }
+
+    @Test
+    void anUnlockedFileIsStoredWithTheFileAsItWasReceived() throws Exception {
+        PackageId id = packageOf(PackageType.API_SUBMISSION);
+        byte[] unlocked = onePagePdf();
+        byte[] received = "locked bytes as sent".getBytes();
+        service(mock(PdfIntakeValidationPort.class)).execute(UploadDocumentCommand.of(id, "statement.pdf",
+                "application/pdf", content(unlocked), CorrelationId.generate(), null).withAsReceived(content(received)),
+                principal);
+
+        var paths = org.mockito.ArgumentCaptor.forClass(String.class);
+        var sizes = org.mockito.ArgumentCaptor.forClass(Long.class);
+        verify(storage, times(2)).storeForPackage(eq(tenantId), eq(id), paths.capture(), any(), sizes.capture(),
+                eq("application/pdf"));
+        assertTrue(paths.getAllValues().get(0).contains("/ORIGINAL/"), paths.getAllValues().get(0));
+        assertTrue(paths.getAllValues().get(1).contains("/ORIGINAL_AS_RECEIVED/"), paths.getAllValues().get(1));
+        assertEquals(java.util.List.of((long) unlocked.length, (long) received.length), sizes.getAllValues());
+
+        var saved = org.mockito.ArgumentCaptor.forClass(com.securedoc.platform.domain.artifact.Artifact.class);
+        verify(artifacts, times(2)).save(saved.capture());
+        assertEquals(java.util.List.of(com.securedoc.platform.domain.artifact.ArtifactType.ORIGINAL,
+                        com.securedoc.platform.domain.artifact.ArtifactType.ORIGINAL_AS_RECEIVED),
+                saved.getAllValues().stream().map(com.securedoc.platform.domain.artifact.Artifact::artifactType).toList());
+        assertTrue(saved.getAllValues().stream().allMatch(com.securedoc.platform.domain.artifact.Artifact::isAvailable));
+        assertEquals(saved.getAllValues().get(0).documentId(), saved.getAllValues().get(1).documentId(),
+                "both belong to the one document");
+    }
+
+    @Test
+    void anOrdinaryFileIsStoredOnce() throws Exception {
+        PackageId id = packageOf(PackageType.API_SUBMISSION);
+        service(mock(PdfIntakeValidationPort.class)).execute(
+                UploadDocumentCommand.of(id, "statement.pdf", "application/pdf", content(onePagePdf())), principal);
+        verify(storage, times(1)).storeForPackage(any(), any(), anyString(), any(), anyLong(), anyString());
+        verify(artifacts, times(1)).save(any());
     }
 
     @Test
