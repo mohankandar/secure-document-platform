@@ -112,13 +112,15 @@ public class TesseractOcrAdapter implements OcrPort {
         if (page == null) return read(input, sparseToo);
         PageStraightener.Straightened upright = PageStraightener.straighten(page);
         OcrPageOutput out = read(input, upright, sparseToo);
-        if (out.confidence() < properties.getMinimumPageConfidence()) {
+        boolean sideways = properties.isPageTurn() && mostlyTall(out.spans(), page.getWidth(), page.getHeight());
+        if (out.confidence() < properties.getMinimumPageConfidence() || sideways) {
             int quarter = quarterTurn(page);
             if (quarter != 0) {
                 BufferedImage turned = PageStraightener.turn(page, quarter);
                 PageTurn first = new PageTurn(quarter, page.getWidth(), page.getHeight(), turned.getWidth(),
                         turned.getHeight());
-                OcrPageOutput other = onPage(read(input, PageStraightener.straighten(turned), sparseToo), first);
+                OcrPageOutput other = onPage(properties.isPageTurn() ? readTurned(input, turned, sparseToo)
+                        : read(input, PageStraightener.straighten(turned), sparseToo), first);
                 log.info("OCR_PAGE_ORIENTATION page={} quarterTurn={} confidenceBefore={} confidenceTurned={}",
                         input.pageNumber(), quarter, String.format(java.util.Locale.ROOT, "%.3f", out.confidence()),
                         String.format(java.util.Locale.ROOT, "%.3f", other.confidence()));
@@ -130,6 +132,31 @@ public class TesseractOcrAdapter implements OcrPort {
             }
         }
         return out;
+    }
+
+    /** Fewer words than this never make a page look sideways. */
+    static final int SIDEWAYS_MIN_WORDS = 12;
+
+    /**
+     * Most words read are taller than wide: on a page lying sideways the reading finds single letters in tall boxes,
+     * often at a confidence above the minimum. Upright text reads as words wider than tall. Boxes are fractions of the
+     * page, so they are compared in pixels.
+     */
+    static boolean mostlyTall(List<OcrTextSpan> spans, int pixelWidth, int pixelHeight) {
+        if (spans.size() < SIDEWAYS_MIN_WORDS) return false;
+        long tall = spans.stream().filter(s -> s.height() * pixelHeight > s.width() * pixelWidth).count();
+        return tall * 3 > spans.size() * 2;
+    }
+
+    /**
+     * The page turned a quarter or half turn, read as turned (and straightened if it is also skewed), with its places
+     * on the turned page.
+     */
+    private OcrPageOutput readTurned(OcrPageInput input, BufferedImage turned, boolean sparseToo) {
+        PageStraightener.Straightened upright = PageStraightener.straighten(turned);
+        if (upright.turn().turned()) return read(input, upright, sparseToo);
+        return read(new OcrPageInput(input.pageNumber(), png(turned), "image/png", turned.getWidth(),
+                turned.getHeight()), sparseToo);
     }
 
     /** The page as Tesseract reads it once turned upright, with its places on the page as given. */

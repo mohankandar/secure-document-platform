@@ -263,6 +263,8 @@ class PageReplayTool {
         }
 
         TesseractOcrProperties ocrSettings = new TesseractOcrProperties();
+        // REPLAY_PAGE_TURN=on reads a page scanned sideways or upside down turned upright, as the app's switch does.
+        ocrSettings.setPageTurn(env("REPLAY_PAGE_TURN", "off").equalsIgnoreCase("on"));
         // REPLAY_SAVED_READINGS (a folder): a page image read before is read from its saved result when nothing that
         // could change the reading changed (SavedReadingsOcr); REPLAY_SAVED_READINGS_KEY is the reader's fingerprint.
         String savedReadings = env("REPLAY_SAVED_READINGS", "");
