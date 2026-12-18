@@ -269,6 +269,12 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return this;
     }
 
+    /** {@code securedoc.detection.id-two-readers.enabled}, default off: see {@link IdTwoReaders}. */
+    public SensitiveDataDetectionService withIdTwoReaders(boolean on) {
+        IdTwoReaders.on(on);
+        return this;
+    }
+
     /** W10 ({@code securedoc.detection.card-context-proposals.enabled}, default off): see OwnLabelRule#cardContextProposal. */
     public SensitiveDataDetectionService withCardContextProposals(boolean on) {
         com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.cardContextProposals(on);
