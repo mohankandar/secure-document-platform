@@ -62,4 +62,12 @@ class GluedLabelValueTest {
         assertEquals("", found("CVV", CARD.formatted("Ref:482")));
         assertEquals("", found("CVV", CARD.formatted("CVV2:none")));
     }
+
+    @Test
+    void onATimeIsNeverACode() {
+        PageWords.gluedLabelValue(true);
+        assertEquals("", found("CVV", CARD.formatted("Arrived:10:30")));
+        assertEquals("", found("CVV", CARD.formatted("CVV2:10:30")));
+        assertEquals("", found("PIN", "Debit card\nPIN:10:30\nPhone 555-0100"));
+    }
 }
