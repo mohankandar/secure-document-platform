@@ -3,6 +3,7 @@ package com.securedoc.platform.api.debug;
 import com.securedoc.platform.ai.analysis.OpenAiCompatibleSensitiveContentAnalysisAdapter;
 import com.securedoc.platform.application.exception.TechnicalDependency;
 import com.securedoc.platform.application.exception.TechnicalDependencyException;
+import com.securedoc.platform.application.exception.TechnicalFailureCode;
 import com.securedoc.platform.ai.analysis.VisionModelAdapter;
 import com.securedoc.platform.application.debug.DebugTrace;
 import com.securedoc.platform.application.detection.command.DetectSensitiveDataCommand;
@@ -196,11 +197,23 @@ class PageReplayTool {
 
     /** The redacted copy failed its safety check (a cover not covering, or a covered value still in its text). */
     static boolean stoppedByVerification(TechnicalDependencyException e) {
-        return e.dependency() == TechnicalDependency.REDACTION
-                && VERIFICATION_STOP.equals(e.getMessage());
+        return e.dependency() == TechnicalDependency.REDACTION && SAFETY_STOPS.contains(e.failureCode());
     }
 
-    private static final String VERIFICATION_STOP = "Redacted output failed security verification";
+    /**
+     * The redacted copy's safety stops: Verify's checks on the copy, and a cover Find asked for that the copy lacks.
+     * Matched by code, not message: Verify's message names the value it found.
+     */
+    private static final java.util.Set<TechnicalFailureCode> SAFETY_STOPS = java.util.EnumSet.of(
+            TechnicalFailureCode.REDACTION_TARGETS_NOT_APPLIED,
+            TechnicalFailureCode.REDACTION_OUTPUT_EMPTY,
+            TechnicalFailureCode.REDACTION_TEXT_LAYER_REMAINS,
+            TechnicalFailureCode.REDACTION_ANNOTATIONS_REMAIN,
+            TechnicalFailureCode.REDACTION_HIDDEN_CONTENT_REMAINS,
+            TechnicalFailureCode.REDACTION_REGION_NOT_COVERED,
+            TechnicalFailureCode.REDACTION_OUTPUT_UNPARSABLE,
+            TechnicalFailureCode.REDACTION_VALUE_IN_OUTPUT_TEXT,
+            TechnicalFailureCode.REDACTION_VALUE_LEFT_ON_CHECKED_PAGE);
 
     /**
      * The list file: one file per line, tab-separated: the PDF, its pages ("" or "-" for all) and the earlier bundle's
