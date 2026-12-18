@@ -183,6 +183,11 @@ public final class DetectionSettings {
     public static final String ID_PAGES_TO_PERSON_DEFAULT = "true";
     public static final String ID_PAGES_TO_PERSON_VALUE = "${" + ID_PAGES_TO_PERSON + ":" + ID_PAGES_TO_PERSON_DEFAULT + "}";
 
+    /** A header word of a kind over a column labels the values under it (default off). */
+    public static final String COLUMN_HEADER_WORDS = "securedoc.detection.column-header-words.enabled";
+    public static final String COLUMN_HEADER_WORDS_DEFAULT = "false";
+    public static final String COLUMN_HEADER_WORDS_VALUE = "${" + COLUMN_HEADER_WORDS + ":" + COLUMN_HEADER_WORDS_DEFAULT + "}";
+
     /** Task 0279: the own-label rule's spaced licence candidates. */
     public static final String SPACED_LICENCE = "securedoc.detection.own-label.spaced-licence";
     public static final String SPACED_LICENCE_DEFAULT = "true";

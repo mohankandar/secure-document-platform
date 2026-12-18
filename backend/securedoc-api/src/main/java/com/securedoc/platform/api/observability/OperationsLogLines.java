@@ -100,6 +100,8 @@ public class OperationsLogLines {
                 + " spacedLicence=" + (Boolean.parseBoolean(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.SPACED_LICENCE, com.securedoc.platform.application.settings.DetectionSettings.SPACED_LICENCE_DEFAULT)) ? "on" : "off")
                 // Owner 14 Dec 08:51: every identity document's page goes to a person (default on).
                 + " idPagesToPerson=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.ID_PAGES_TO_PERSON, com.securedoc.platform.application.settings.DetectionSettings.ID_PAGES_TO_PERSON_DEFAULT))
+                // A header word of a kind over a column labels the values under it (default off).
+                + " columnHeaderWords=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.COLUMN_HEADER_WORDS, com.securedoc.platform.application.settings.DetectionSettings.COLUMN_HEADER_WORDS_DEFAULT))
                 // Task 0298: every other copy of a found value is covered with it (default off).
                 + " sameValue=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.SAME_VALUE, com.securedoc.platform.application.settings.DetectionSettings.SAME_VALUE_DEFAULT))
                 // Task 0380: a near copy of a proven card on its page is covered with it (default off).
