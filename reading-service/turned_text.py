@@ -18,6 +18,16 @@ DARK = 128
 # The two quarter turns tried (degrees, counter-clockwise): one reads text that runs up the page, the other text that
 # runs down.
 TURNS = (-90, 90)
+# Ink no word box covers, in a column this much taller than wide, and about one line of text wide (a thin rule line is
+# narrower, a picture wider; a margin note is often smaller than the body), is a turned line the upright reading did
+# not see at all.
+INK_CELL = 0.5
+INK_TALL_TO_WIDE = 3
+INK_WIDE_MIN, INK_WIDE_MAX = 0.25, 3
+INK_TALL_MIN = 3
+# A turned reading is kept only when it reads with at least this confidence (0 to 100): ink that is no text (a stamp, a
+# signature) reads as little or nothing, and the upright reading stays.
+MIN_CONFIDENCE = 60
 
 
 def _usual_height(words):
@@ -46,6 +56,60 @@ def turned_columns(words, width, height):
             columns.append([left, w["top"], right, w["top"] + w["height"]])
     pad = int(2 * usual)
     return [(max(0, c[0] - pad), max(0, c[1] - pad), min(width, c[2] + pad), min(height, c[3] + pad)) for c in columns]
+
+
+def unread_columns(gray, words, usual):
+    """Page areas (left, top, right, bottom) of ink outside every word box, shaped as a turned line: the page is cut
+    into cells half a usual word high; inked cells that no word box touches are joined with their neighbours, and a
+    group taller than wide by INK_TALL_TO_WIDE and about one line wide is answered, with a margin of one usual height."""
+    try:
+        import numpy
+    except ImportError:
+        return []
+    if usual <= 0:
+        return []
+    width, height = gray.size
+    cell = max(2, int(INK_CELL * usual))
+    ink = numpy.asarray(gray) < DARK
+    rows, cols = height // cell, width // cell
+    if rows == 0 or cols == 0:
+        return []
+    inked = ink[:rows * cell, :cols * cell].reshape(rows, cell, cols, cell).any(axis=(1, 3))
+    for w in words:
+        inked[max(0, w["top"] // cell - 1):(w["top"] + w["height"]) // cell + 2,
+              max(0, w["left"] // cell - 1):(w["left"] + w["width"]) // cell + 2] = False
+    seen = numpy.zeros_like(inked)
+    found = []
+    for r0, c0 in zip(*numpy.nonzero(inked)):
+        if seen[r0, c0]:
+            continue
+        stack, cells = [(r0, c0)], []
+        seen[r0, c0] = True
+        while stack:
+            r, c = stack.pop()
+            cells.append((r, c))
+            for dr in (-1, 0, 1):
+                for dc in (-1, 0, 1):
+                    rr, cc = r + dr, c + dc
+                    if 0 <= rr < rows and 0 <= cc < cols and inked[rr, cc] and not seen[rr, cc]:
+                        seen[rr, cc] = True
+                        stack.append((rr, cc))
+        top, bottom = min(r for r, _ in cells) * cell, (max(r for r, _ in cells) + 1) * cell
+        left, right = min(c for _, c in cells) * cell, (max(c for _, c in cells) + 1) * cell
+        # the ink's own extent, not the cells': a thin rule fills a whole cell but is only a few pixels wide
+        ys, xs = numpy.nonzero(ink[top:bottom, left:right])
+        left, right = int(left + xs.min()), int(left + xs.max() + 1)
+        top, bottom = int(top + ys.min()), int(top + ys.max() + 1)
+        wide, tall = right - left, bottom - top
+        if (tall >= INK_TALL_TO_WIDE * wide and tall >= INK_TALL_MIN * usual
+                and INK_WIDE_MIN * usual <= wide <= INK_WIDE_MAX * usual):
+            pad = int(usual)
+            found.append((max(0, left - pad), max(0, top - pad), min(width, right + pad), min(height, bottom + pad)))
+    return found
+
+
+def _overlap(a, b):
+    return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
 
 
 def grown_by_ink(gray, column, usual):
@@ -93,33 +157,35 @@ def _confidence(words):
 
 
 def reread(image_bytes, words, read):
-    """The page's words with each turned column read again: `read` reads a PNG and answers its words. A column whose
-    turned readings both come back empty keeps the upright reading. The turned words come after the page's own, one
+    """The page's words with each turned column read again: `read` reads a PNG and answers its words. A column is a
+    group of tall word boxes, or ink no word box covers shaped as a turned line. A column whose better turned reading
+    is not confident enough keeps the upright reading. The turned words come after the page's own, one
     block for each column, in the order read."""
     from PIL import Image
     page = Image.open(io.BytesIO(image_bytes))
     page.load()
     width, height = page.size
-    columns = turned_columns(words, width, height)
-    if not columns:
-        return words
     gray = page.convert("L")
     usual = _usual_height(words)
+    columns = [grown_by_ink(gray, c, usual) for c in turned_columns(words, width, height)]
+    columns += [c for c in unread_columns(gray, words, usual) if not any(_overlap(c, o) for o in columns)]
+    if not columns:
+        return words
     kept = list(words)
     block = max((w["block"] for w in words), default=0)
     for column in columns:
-        column = grown_by_ink(gray, column, usual)
         crop = page.crop(column).convert("RGB")
         best, best_turn = [], None
         for turn in TURNS:
             found = read(_png(crop.rotate(turn, expand=True, fillcolor="white")))
             if found and (best_turn is None or _confidence(found) > _confidence(best)):
                 best, best_turn = found, turn
-        if best_turn is None:
-            continue
         left, top, right, bottom = column
-        kept = [w for w in kept if not (left <= w["left"] + w["width"] / 2 <= right
-                                        and top <= w["top"] + w["height"] / 2 <= bottom)]
+        inside = [w for w in kept if left <= w["left"] + w["width"] / 2 <= right
+                  and top <= w["top"] + w["height"] / 2 <= bottom]
+        if best_turn is None or _confidence(best) < MIN_CONFIDENCE:
+            continue
+        kept = [w for w in kept if not any(w is i for i in inside)]
         block += 1
         for i, w in enumerate(best, start=1):
             kept.append(dict(on_page(w, column, best_turn), block=block, paragraph=1, line=1, word=i))

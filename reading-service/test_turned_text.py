@@ -109,7 +109,7 @@ class RereadTest(unittest.TestCase):
             self.assertLess(w["left"] + w["width"], 200, "and lies in the margin")
 
     def test_a_page_with_no_turned_column_is_not_read_again(self):
-        page = margin_page()
+        page = Image.new("RGB", (1275, 1650), "white")
         body = upright_line()
         self.assertEqual(body, tt.reread(png(page), body, lambda image: self.fail("read again")))
 
@@ -117,6 +117,44 @@ class RereadTest(unittest.TestCase):
         page = margin_page()
         words = upright_line() + [word("E", 45, 600, 22, 90), word("8", 45, 700, 22, 100)]
         self.assertEqual(words, tt.reread(png(page), words, lambda image: []))
+
+
+@unittest.skipIf(Image is None, "needs Pillow")
+class UnreadInkTest(unittest.TestCase):
+    """Ink no word box covers, shaped as a turned line: the upright reading saw nothing there at all."""
+
+    def test_a_turned_line_with_no_words_on_it_is_found(self):
+        page = margin_page(-90, "SSN 219-09-9999 verified").convert("L")
+        found = tt.unread_columns(page, upright_line(), 40)
+        self.assertEqual(1, len(found))
+        left, top, right, bottom = found[0]
+        self.assertTrue(left < 60 and right < 160 and bottom - top > 2 * (right - left), found)
+
+    def test_ink_under_word_boxes_is_not_unread(self):
+        page = margin_page(-90, "SSN 219-09-9999 verified").convert("L")
+        x0, y0, x1, y1 = tt.unread_columns(page, upright_line(), 40)[0]
+        covered = upright_line() + [word("x", x0, y0, x1 - x0, y1 - y0)]
+        self.assertEqual([], tt.unread_columns(page, covered, 40))
+
+    def test_a_thin_rule_line_and_a_wide_box_are_not_turned_lines(self):
+        page = Image.new("L", (1275, 1650), 255)
+        draw = ImageDraw.Draw(page)
+        draw.line((60, 300, 60, 1200), fill=0, width=3)
+        draw.rectangle((300, 300, 900, 500), outline=0, width=6)
+        self.assertEqual([], tt.unread_columns(page, upright_line(), 40))
+
+    def test_an_unread_turned_line_is_read_and_put_on_the_page(self):
+        page = margin_page(-90, "SSN 219-09-9999 verified")
+        body = upright_line()
+        words = tt.reread(png(page), body, lambda image: [word("219-09-9999", 5, 5, 200, 30, confidence=99.0)])
+        self.assertEqual(["219-09-9999"], [w["text"] for w in words[3:]])
+        self.assertLess(words[3]["left"], 160)
+
+    def test_a_turned_reading_below_the_floor_is_not_kept(self):
+        page = margin_page(-90, "SSN 219-09-9999 verified")
+        body = upright_line()
+        low = [word("x7", 5, 5, 40, 30, confidence=tt.MIN_CONFIDENCE - 1)]
+        self.assertEqual(body, tt.reread(png(page), body, lambda image: low))
 
 
 class TurnedSwitchTest(unittest.TestCase):
@@ -180,6 +218,10 @@ class TurnedTextRealModelsTest(unittest.TestCase):
     def test_a_card_number_up_the_margin_is_read_as_one_line(self):
         text = " ".join(w["text"] for w in self._read(margin_page(90)) if w["block"] > 1)
         self.assertIn("4111 1111 1111 1111", text)
+
+    def test_an_ssn_down_the_margin_the_upright_reading_missed_is_read(self):
+        text = " ".join(w["text"] for w in self._read(margin_page(-90, "SSN 219-09-9999 verified")) if w["block"] > 1)
+        self.assertIn("219-09-9999", text)
 
     def test_a_card_number_down_the_margin_is_read_as_one_line(self):
         text = " ".join(w["text"] for w in self._read(margin_page(-90)) if w["block"] > 1)
