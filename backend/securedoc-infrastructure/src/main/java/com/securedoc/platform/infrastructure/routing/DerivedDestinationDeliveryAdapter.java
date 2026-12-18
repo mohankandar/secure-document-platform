@@ -154,13 +154,16 @@ public class DerivedDestinationDeliveryAdapter implements DerivedDestinationDeli
                 out.flush();
                 channel.force(true);
             }
+            // Read back before the rename: only a file with the split's own checksum gets its final name.
+            if(!com.securedoc.platform.infrastructure.delivery.WrittenFileChecksum.matches(temp,"SHA-256",r.sha256()))
+                throw failure(true,TechnicalFailureCode.DELIVERY_IO,"Derived file written to the share does not match its checksum",null);
             try{
                 try{Files.move(temp,target,StandardCopyOption.REPLACE_EXISTING,StandardCopyOption.ATOMIC_MOVE);}
                 catch(AtomicMoveNotSupportedException e){Files.move(temp,target,StandardCopyOption.REPLACE_EXISTING);}
             }catch(IOException moveFailed){
                 // Task 0310 (R14): the move may have happened before it failed. The file there, whole: received;
                 // otherwise nothing of this attempt is there (the copy stayed in the temp file, removed below).
-                if(!Files.exists(temp,LinkOption.NOFOLLOW_LINKS)&&wholeThere(target,r.sizeBytes())){
+                if(!Files.exists(temp,LinkOption.NOFOLLOW_LINKS)&&wholeThere(target,r.sizeBytes(),r.sha256())){
                     temp=null;
                     return new DeliveryReceipt(r.sourceDerivedDocumentId(),"file-share:"+r.sourceDerivedDocumentId());
                 }
@@ -175,8 +178,11 @@ public class DerivedDestinationDeliveryAdapter implements DerivedDestinationDeli
         finally{if(temp!=null)deleteTempBestEffort(c,r,temp);}
     }
     /** Task 0310: the delivered file is at its place with the size sent (no link followed). */
-    static boolean wholeThere(Path target,long size){
-        try{return Files.isRegularFile(target,LinkOption.NOFOLLOW_LINKS)&&(size<=0||Files.size(target)==size);}
+    static boolean wholeThere(Path target,long size){return wholeThere(target,size,null);}
+    /** As above, and with the split's own checksum when it has one. */
+    static boolean wholeThere(Path target,long size,String sha256){
+        try{return Files.isRegularFile(target,LinkOption.NOFOLLOW_LINKS)&&(size<=0||Files.size(target)==size)
+                &&com.securedoc.platform.infrastructure.delivery.WrittenFileChecksum.matches(target,"SHA-256",sha256);}
         catch(IOException unreadable){return false;}
     }
     /** A temp file left after a failure holds redacted output: remove it, and log the delivery id (never the path) if that fails. */

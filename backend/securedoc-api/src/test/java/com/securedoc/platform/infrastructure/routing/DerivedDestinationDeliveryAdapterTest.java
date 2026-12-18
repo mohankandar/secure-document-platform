@@ -194,6 +194,33 @@ class DerivedDestinationDeliveryAdapterTest {
         assertFalse(receipt.destinationReference().contains("routed"));
     }
 
+    /** The split's bytes differ from its checksum: nothing gets the final name, and no temp file is left. */
+    @Test
+    void aFileShareWriteThatDoesNotMatchItsChecksumIsNotPublished() throws Exception {
+        var root = Files.createTempDirectory("derived-destination-");
+        var adapter = new DerivedDestinationDeliveryAdapter(JsonMapper.builderWithJackson2Defaults().build(), mock(HttpClient.class));
+        byte[] body = "PDF-CONTENT".getBytes(StandardCharsets.UTF_8);
+        var changed = new DerivedDestinationDeliveryPort.DeliveryRequest("derived-123", "routed.pdf", "application/pdf",
+                body.length, sha256("PDF-CONTENX".getBytes(StandardCharsets.UTF_8)), null, Map.of(),
+                () -> new ByteArrayInputStream(body));
+
+        TechnicalDependencyException ex = assertThrows(TechnicalDependencyException.class,
+                () -> adapter.deliver(fileConnection(root.toString()), changed));
+        assertEquals("DELIVERY_IO", ex.failureCode().name());
+        assertTrue(ex.retryable());
+        try (var left = Files.list(root)) {
+            assertEquals(0, left.count(), "no final file and no temp file");
+        }
+    }
+
+    static String sha256(byte[] bytes) {
+        try {
+            return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(bytes));
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     /** Task 0023 (#222): a failed write no longer leaves a temp file with redacted content on the share. */
     @Test
     void aFailedFileShareWriteLeavesNoTempFile() throws Exception {
@@ -236,7 +263,7 @@ class DerivedDestinationDeliveryAdapterTest {
     private DerivedDestinationDeliveryPort.DeliveryRequest request() {
         byte[] body = "PDF-CONTENT".getBytes(StandardCharsets.UTF_8);
         return new DerivedDestinationDeliveryPort.DeliveryRequest("derived-123", "routed.pdf", "application/pdf",
-                body.length, "a".repeat(64), "77777777", Map.of("packageId", "pkg-1"),
+                body.length, sha256(body), "77777777", Map.of("packageId", "pkg-1"),
                 () -> new ByteArrayInputStream(body));
     }
 

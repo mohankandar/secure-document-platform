@@ -145,6 +145,10 @@ public class LocalFolderDeliveryAdapter implements DeliveryPort {
                 try (InputStream content = open(item)) {
                     Files.copy(content, stagedFile, StandardCopyOption.REPLACE_EXISTING);
                 }
+                // Read back from the disk before anything is published: the file there is exactly the redacted copy.
+                if (!WrittenFileChecksum.matches(stagedFile, item.checksumAlgorithm(), item.checksumValue())) {
+                    throw notAsWritten();
+                }
             }
 
             Files.createDirectories(packageDir);
@@ -193,6 +197,12 @@ public class LocalFolderDeliveryAdapter implements DeliveryPort {
         InputStream content = item.contentSource().open();
         if (content == null) throw new IllegalStateException("Delivery content source returned null");
         return content;
+    }
+
+    /** The written file differs from its redacted copy: nothing is published, the staging is removed, tried again. */
+    static TechnicalDependencyException notAsWritten() {
+        return new TechnicalDependencyException(TechnicalDependency.DELIVERY, TechnicalFailureCode.DELIVERY_IO, true,
+                "A file written to the export folder does not match its redacted copy's checksum");
     }
 
     private static TechnicalDependencyException ioFailure(IOException e) {

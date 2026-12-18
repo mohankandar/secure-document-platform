@@ -182,6 +182,19 @@ class DerivedDeliveryReceivedOrNotTest {
         assertTrue(DerivedDestinationDeliveryAdapter.wholeThere(target, BODY.length));
     }
 
+    @Test
+    void aFileOfTheRightSizeButOtherBytesIsNotTheSplit(@TempDir Path root) throws Exception {
+        Path target = root.resolve("derived-0310__routed.pdf");
+        String sha = DerivedDestinationDeliveryAdapterTest.sha256(BODY);
+        Files.write(target, BODY);
+        assertTrue(DerivedDestinationDeliveryAdapter.wholeThere(target, BODY.length, sha));
+        byte[] other = BODY.clone();
+        other[100] = 'Q';
+        Files.write(target, other);
+        assertTrue(DerivedDestinationDeliveryAdapter.wholeThere(target, BODY.length), "the size alone can't tell");
+        assertFalse(DerivedDestinationDeliveryAdapter.wholeThere(target, BODY.length, sha));
+    }
+
     private static IntegrationConnection withChecks(IntegrationConnection c, boolean expectContinue, DerivedDeliveryChecks.PresenceCheck p) {
         return c.withDerivedChecks(new DerivedDeliveryChecks(expectContinue, p));
     }
