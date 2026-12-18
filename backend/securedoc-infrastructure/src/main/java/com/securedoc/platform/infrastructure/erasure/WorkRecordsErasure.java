@@ -9,6 +9,8 @@ import com.securedoc.platform.application.port.out.WorkRecordsPort;
 import com.securedoc.platform.domain.audit.AuditAction;
 import com.securedoc.platform.domain.identity.PackageId;
 import com.securedoc.platform.domain.identity.TenantId;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 import javax.sql.DataSource;
@@ -39,6 +41,7 @@ import java.util.UUID;
 public class WorkRecordsErasure implements WorkRecordsPort {
     /** The setting the database's guard asks for before an audit or redaction row may go. Only this class sets it. */
     static final String ERASE_FLAG = "lexavault.records_erase";
+    private static final Logger log = LoggerFactory.getLogger(WorkRecordsErasure.class);
     private static final String CASE_OPEN = "LV_ERASE_CASE_OPEN";
 
     /**
@@ -224,6 +227,13 @@ public class WorkRecordsErasure implements WorkRecordsPort {
         EraseRecord.CaseBefore at = EraseRecord.CaseBefore.of(request);
         return files.inTransaction(context, c -> {
             boolean there = exists(c, request.entity(), at.caseId());
+            // Asked again as it is applied: a case that work reopened since the check is skipped, never erased. It is no
+            // failure and nothing is retried; the line below says so, and a later run erases it once it is due again.
+            if (there && !isDue(c, request.entity(), at)) {
+                log.info("RECORDS_ERASE_SKIPPED entity={} case={} eraseLogEntry={} reason=no-longer-due",
+                        request.entity(), at.caseId(), entry.seq());
+                return EraseHandler.Applied.ALREADY_GONE;
+            }
             int removed = 0;
             for (String sql : CASE_ROWS) removed += delete(c, sql, request.entity(), at.caseId(), at.caseId());
             allowGuardedDelete(c);

@@ -237,6 +237,21 @@ class WorkRecordsErasurePostgresTest {
         assertEquals(0, count("select count(*) from document_packages where id = '" + due.value() + "'"));
     }
 
+    @Test
+    void aCaseNoLongerDueWhenItsErasureRunsIsSkippedNotErasedAndNotAFailure() {
+        PackageId due = endedCase("8 years");
+        Instant cutoff = records.cutoff(7);
+        erasures.eraseCaseRecords(tenant, due, cutoff, RULE);
+
+        // A restore brings the case back with work open on it: the replay's erasure finds it no longer due.
+        insertCase(due, "8 years", true);
+        job(due, "NEEDS_IT");
+        new EraseReplay(new EraseLog(logStore, Clock.systemUTC()), new InMemoryErasePosition(), handlers(), Clock.systemUTC()).run();
+
+        assertEquals(1, count("select count(*) from document_packages where id = '" + due.value() + "'"));
+        assertEquals(1, count("select count(*) from pipeline_jobs where package_id = '" + due.value() + "'"));
+    }
+
     // ------------------------------------------------------------------------------------------- audit and intake rows
 
     @Test
