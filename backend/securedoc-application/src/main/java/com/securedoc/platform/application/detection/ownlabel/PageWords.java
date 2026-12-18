@@ -25,7 +25,8 @@ public final class PageWords {
     private PageWords(String text, List<PageWord> words, boolean boxesKnown) {
         this.text = text == null ? "" : text;
         List<PageWord> split = hashSplit(hyphenSplit(words));
-        this.words = List.copyOf(gluedLabelValue ? gluedSplit(split) : split);
+        List<PageWord> glued = gluedLabelValue ? gluedSplit(split) : split;
+        this.words = List.copyOf(OwnLabelRule.titleNumberOn() ? numberWordSplit(glued) : glued);
         this.boxesKnown = boxesKnown;
     }
 
@@ -80,6 +81,34 @@ public final class PageWords {
 
 
 
+
+    /** A number word ("No", "Nbr", "Num", "Number") with a ".", ":" or "#" after it, then the rest of the word. */
+    private static final Pattern NUMBER_WORD_GLUED =
+            Pattern.compile("(?i)((?:no|nr|nbr|num|number)[.:#])(\\S+)");
+
+    /**
+     * OCR often reads a bold "NO. S1234567" as one word, "NO.S1234567", so nothing names the number before it. Such a
+     * word is read as the number word with its mark and the value, each with its share of the box, only when the part
+     * after the mark holds a digit. Any other word stays as read.
+     */
+    static List<PageWord> numberWordSplit(List<PageWord> words) {
+        List<PageWord> out = new ArrayList<>(words.size());
+        for (PageWord w : words) {
+            String t = w.text();
+            Matcher m = NUMBER_WORD_GLUED.matcher(t);
+            if (!m.matches() || m.group(2).chars().noneMatch(Character::isDigit)) {
+                out.add(w);
+                continue;
+            }
+            int cut = m.end(1);
+            double share = t.length();
+            out.add(new PageWord(m.group(1), w.start(), w.start() + cut, w.left(), w.top(), w.width() * cut / share,
+                    w.height(), w.confidence()));
+            out.add(new PageWord(m.group(2), w.start() + cut, w.end(), w.left() + w.width() * cut / share, w.top(),
+                    w.width() * (t.length() - cut) / share, w.height(), w.confidence()));
+        }
+        return out;
+    }
 
     /** A capitalised abbreviation with a glued "#" read as a letter (E, I, H) or a glued "NO", a stop or colon after. */
     private static final java.util.regex.Pattern HASH_MISREAD =

@@ -130,6 +130,8 @@ public class OperationsLogLines {
                 + " twoDigitBirthYear=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.TWO_DIGIT_BIRTH_YEAR, com.securedoc.platform.application.settings.DetectionSettings.TWO_DIGIT_BIRTH_YEAR_DEFAULT))
               // A label glued to its value by a colon is read as label and value (default off).
                 + " gluedLabelValue=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.GLUED_LABEL_VALUE, com.securedoc.platform.application.settings.DetectionSettings.GLUED_LABEL_VALUE_DEFAULT))
+              // A value after a bare number word takes its kind from the page's title (default off).
+                + " titleNumber=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.TITLE_NUMBER, com.securedoc.platform.application.settings.DetectionSettings.TITLE_NUMBER_DEFAULT))
                 // W10 (ts1w-48): a vision card read as a masked card, its box on no valid card, is dropped (default off).
                 + " maskedCardOwnText=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.MASKED_CARD_OWN_TEXT, com.securedoc.platform.application.settings.DetectionSettings.MASKED_CARD_OWN_TEXT_DEFAULT))
                 // W10 (ts1w-25): a held vision card whose box digits pass the check and agree with the model is covered (default off).

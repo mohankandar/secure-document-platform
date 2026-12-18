@@ -374,6 +374,8 @@ public class AssistantConfig {
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.GLUED_LABEL_VALUE_VALUE) boolean gluedLabelValue,
             @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.settings.DetectionSettings.TITLE_NUMBER_VALUE) boolean titleNumber,
+            @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.MASKED_CARD_OWN_TEXT_VALUE) boolean maskedCardOwnText,
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.CARD_DIGITS_AGREE_VALUE) boolean cardDigitsAgree,
@@ -464,6 +466,7 @@ public class AssistantConfig {
                 .withWashingtonLicence(washingtonLicence)
                 .withTwoDigitBirthYear(twoDigitBirthYear)
                 .withGluedLabelValue(gluedLabelValue)
+                .withTitleNumber(titleNumber)
                 .withDateStrayMark(dateStrayMark)
                 .withMaskedCardOwnText(maskedCardOwnText)
                 .withCardDigitsAgree(cardDigitsAgree)

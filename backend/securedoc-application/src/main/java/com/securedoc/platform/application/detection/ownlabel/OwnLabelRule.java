@@ -903,6 +903,93 @@ public final class OwnLabelRule {
         washingtonLicence = on;
     }
 
+    /** {@code securedoc.detection.title-number.enabled}, default off; see {@link #titleNumber(EntityType, PageWords, List)}. */
+    private static volatile boolean titleNumber;
+
+    public static void titleNumber(boolean on) {
+        titleNumber = on;
+    }
+
+    /** Whether the title-number reading is on (it also reads "NO.S1234567" as "NO." and the value, {@link PageWords}). */
+    static boolean titleNumberOn() {
+        return titleNumber;
+    }
+
+    /** The rows, from the top of the page, in which a card's or a document's title stands. */
+    private static final int TITLE_ROWS = 3;
+
+    /** The words that name a number on their own ("No.", "Nbr", "#"). */
+    private static final Set<String> NUMBER_WORDS = Set.of("no", "nr", "nbr", "num", "number");
+
+    /**
+     * A card names its number by its title: "OPERATOR LICENSE" across the top, then "NO. S1234567" further down, often
+     * with a field code before ("4d NO.") or a field after it on the row ("CLASS C"). A value whose cell holds, before
+     * it, only a number word ("No.", "#"), with at most a field code, filler or the title's own words before that, has
+     * the title as its label when one of the page's top rows is a label phrase of the value's kind with no number on
+     * it. The title then decides before any label after the value on its row. Nothing else is labelled so.
+     */
+    private static Found titleNumber(EntityType kind, PageWords page, List<PageWord> value) {
+        Found none = new Found(List.of(), false);
+        PageWord first = value.get(0);
+        List<PageWord> left = rowLeftOf(page, first, new HashSet<>(value));
+        int start = 0;
+        for (int i = 1; i < left.size(); i++) {
+            if (cellGap(page, left.get(i - 1), left.get(i))) start = i;
+        }
+        List<PageWord> cell = new ArrayList<>(left.subList(start, left.size()));
+        while (!cell.isEmpty() && KindLabels.key(cell.get(cell.size() - 1)).isEmpty()
+                && !cell.get(cell.size() - 1).text().contains("#")) {
+            cell.remove(cell.size() - 1); // a lone ":" or "-" between the number word and the value
+        }
+        if (cell.isEmpty()) return none;
+        PageWord numberWord = cell.get(cell.size() - 1);
+        if (!NUMBER_WORDS.contains(KindLabels.key(numberWord)) && !numberWord.text().strip().startsWith("#")) return none;
+        Match title = titleOfKind(kind, page, first);
+        if (title == null) return none;
+        Set<String> titleWords = new HashSet<>();
+        for (PageWord w : title.words()) titleWords.add(KindLabels.key(w));
+        for (PageWord w : cell.subList(0, cell.size() - 1)) {
+            String key = KindLabels.key(w);
+            if (!KindLabels.fieldCode(key) && !KindLabels.filler(w) && !titleWords.contains(key)) return none;
+        }
+        return new Found(List.of(title), false);
+    }
+
+    /** A label phrase of {@code kind}, alone with no number on its row, in one of the page's top rows above the value. */
+    private static Match titleOfKind(EntityType kind, PageWords page, PageWord first) {
+        List<PageWord> byTop = page.words().stream().sorted(Comparator.comparingDouble(PageWord::top)).toList();
+        List<List<PageWord>> rows = new ArrayList<>();
+        for (PageWord w : byTop) {
+            List<PageWord> row = rows.stream().filter(r -> PageRows.sameRow(r.get(0), w)).findFirst().orElse(null);
+            if (row == null) {
+                if (rows.size() == TITLE_ROWS) break;
+                rows.add(row = new ArrayList<>());
+            }
+            row.add(w);
+        }
+        for (int r = 0; r < rows.size(); r++) {
+            List<PageWord> row = rows.get(r);
+            if (row.stream().anyMatch(w -> PageRows.sameRow(w, first)) || row.get(0).centre() >= first.top()) break;
+            if (row.stream().anyMatch(PageWord::hasDigit)) continue;
+            List<PageWord> sorted = row.stream().sorted(Comparator.comparingDouble(PageWord::left)).toList();
+            for (Phrase phrase : KindLabels.ALL) {
+                if (!phrase.kinds().contains(kind) || phrase.misreadOnly()) continue;
+                int n = phrase.words().size();
+                for (int i = 0; i + n <= sorted.size(); i++) {
+                    boolean same = true;
+                    for (int k = 0; k < n && same; k++) same = matchesAt(k, phrase.words().get(k), sorted.get(i + k));
+                    if (same) {
+                        boolean rightAbove = r == rows.size() - 1
+                                || rows.get(r + 1).stream().anyMatch(w -> PageRows.sameRow(w, first));
+                        return new Match(sorted.subList(i, i + n), rightAbove ? LabelPlace.LINE_ABOVE
+                                : LabelPlace.COLUMN_HEADER, phrase.kinds());
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
     // ---------------------------------------------------------------------------------------------------- the shape
 
     /** The shape of {@code valueText} for {@code kind}; {@link ValueShape#NONE} for a kind with no shape check. */
@@ -1135,6 +1222,10 @@ public final class OwnLabelRule {
             previousPage = null;
         }
         Found found = sameRowBefore(kind, page, value);
+        if (titleNumber && found.labels.isEmpty()) {
+            Found title = titleNumber(kind, page, value);
+            if (!title.labels.isEmpty()) found = title;
+        }
         if (found.labels.isEmpty()) {
             Found after = afterOnRow(kind, page, value);
             if (!after.labels.isEmpty()) found = after;

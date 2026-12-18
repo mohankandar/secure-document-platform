@@ -257,6 +257,12 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return this;
     }
 
+    /** {@code securedoc.detection.title-number.enabled}, default off: see {@code OwnLabelRule#titleNumber}. */
+    public SensitiveDataDetectionService withTitleNumber(boolean on) {
+        OwnLabelRule.titleNumber(on);
+        return this;
+    }
+
     /** Check 1 ({@code securedoc.detection.date-stray-mark.enabled}, default on since round 24): see {@link SensitiveCandidatePlausibilityPolicy}. */
     public SensitiveDataDetectionService withDateStrayMark(boolean on) {
         SensitiveCandidatePlausibilityPolicy.strayMarkAfterMonth(on);

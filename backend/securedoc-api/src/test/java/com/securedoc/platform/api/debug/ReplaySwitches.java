@@ -49,6 +49,8 @@ final class ReplaySwitches {
         FIND.put("OTHER_LABEL_BEATS_SHAPE", (t, on) -> t.search().withOtherLabelBeatsShape(on));
         FIND.put("WASHINGTON_LICENCE", (t, on) -> t.search().withWashingtonLicence(on));
         FIND.put("TWO_DIGIT_BIRTH_YEAR", (t, on) -> t.search().withTwoDigitBirthYear(on));
+        FIND.put("GLUED_LABEL_VALUE", (t, on) -> t.search().withGluedLabelValue(on));
+        FIND.put("TITLE_NUMBER", (t, on) -> t.search().withTitleNumber(on));
         FIND.put("MASKED_CARD_OWN_TEXT", (t, on) -> t.search().withMaskedCardOwnText(on));
         FIND.put("CARD_DIGITS_AGREE", (t, on) -> t.search().withCardDigitsAgree(on));
         FIND.put("CARD_CONTEXT_PROPOSALS", (t, on) -> t.search().withCardContextProposals(on));
