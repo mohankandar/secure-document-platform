@@ -96,7 +96,7 @@ class TesseractPipeSameAsFilesTest {
 
     @Test
     void theLinesAreSplitAsAFileIsRead() throws Exception {
-        TesseractPipe.Answer answer = new TesseractPipe.Answer(false, 0, "a\tb\r\nc\nd\re".getBytes());
+        TesseractPipe.Answer answer = new TesseractPipe.Answer(false, false, 0, "a\tb\r\nc\nd\re".getBytes());
         assertEquals(List.of("a\tb", "c", "d", "e"), answer.lines());
     }
 
