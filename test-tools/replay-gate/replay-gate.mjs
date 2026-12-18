@@ -15,7 +15,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { corpusCases, loadCorpus } from './cases.mjs';
-import { compareRuns, lineOf, pageRecord, summaryOf } from './covers.mjs';
+import { compareRuns, compareStops, lineOf, pageRecord, summaryOf } from './covers.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(HERE, '..', '..');
@@ -28,6 +28,13 @@ function option(args, name, fallback) {
 /** The case set as the replay tool's list file: pdf, pages, answers, tab-separated. */
 export function listOf(cases, testPdfsRoot) {
   return cases.map((c) => [join(testPdfsRoot, c.pdf), c.pages.join(','), c.answers].join('\t')).join('\n') + '\n';
+}
+
+/** The files the redacted copy's safety check stopped, from the replay's REPLAY_STOPPED lines: { file, code }. */
+export function stopsOf(log) {
+  return log.split('\n').map((l) => /^REPLAY_STOPPED (.+) (\S+)\s*$/.exec(l.trim())).filter(Boolean)
+    .map((m) => ({ file: m[1].split(/[\\/]/).pop(), code: m[2] }))
+    .sort((a, b) => a.file.localeCompare(b.file));
 }
 
 export function trapPdfs() {
@@ -56,9 +63,11 @@ function run(recordPath, args) {
   writeFileSync(join(out, `${caseName}.log`), log);
   const minutes = ((Date.now() - started) / 60000).toFixed(1);
   for (const line of log.split('\n').filter((l) => /^REPLAY_(FAILED|LIST_DONE)/.test(l))) console.log(line.trim());
+  const stopped = stopsOf(log);
   if (mvn.status !== 0) throw new Error(`the replay failed (exit ${mvn.status}) after ${minutes} min; log: ${out}/${caseName}.log`);
   const pages = recordCase(join(out, caseName));
-  writeFileSync(recordPath, JSON.stringify({ format: 1, cases: cases.length, minutes: Number(minutes), pages }, null, 1));
+  writeFileSync(recordPath, JSON.stringify({ format: 1, cases: cases.length, minutes: Number(minutes), stopped, pages }, null, 1));
+  if (stopped.length) console.log(`the redacted copy's safety check stopped ${stopped.length} files (in the record)`);
   console.log(`recorded ${pages.length} pages in ${minutes} min -> ${recordPath}`);
   return 0;
 }
@@ -80,7 +89,7 @@ export function recordCase(caseDir) {
 function readRecord(path) {
   const doc = JSON.parse(readFileSync(path, 'utf8'));
   if (!Array.isArray(doc.pages)) throw new Error(`not a replay gate record: ${path}`);
-  return doc.pages;
+  return { pages: doc.pages, stopped: doc.stopped ?? [] };
 }
 
 function main(args) {
@@ -94,7 +103,9 @@ function main(args) {
     return 0;
   }
   if (command === 'compare' && a && b) {
-    const changes = compareRuns(readRecord(a), readRecord(b));
+    const before = readRecord(a);
+    const after = readRecord(b);
+    const changes = [...compareStops(before.stopped, after.stopped), ...compareRuns(before.pages, after.pages)];
     for (const c of changes) console.log(lineOf(c));
     console.log(summaryOf(changes));
     return changes.length === 0 ? 0 : 1;

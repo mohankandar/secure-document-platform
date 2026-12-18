@@ -1,9 +1,14 @@
 package com.securedoc.platform.api.debug;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.securedoc.platform.application.exception.TechnicalDependency;
+import com.securedoc.platform.application.exception.TechnicalDependencyException;
+import com.securedoc.platform.application.exception.TechnicalFailureCode;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -40,5 +45,15 @@ class PageReplayListTest {
     @Test
     void aListNamingNoFileStopsTheRun() {
         assertThrows(IllegalArgumentException.class, () -> read("# nothing\n"));
+    }
+
+    @Test
+    void theRedactedCopysSafetyStopIsAResultNotAFailedReplay() {
+        assertTrue(PageReplayTool.stoppedByVerification(new TechnicalDependencyException(TechnicalDependency.REDACTION,
+                TechnicalFailureCode.REDACTION_REGION_NOT_COVERED, false, "Redacted output failed security verification")));
+        assertFalse(PageReplayTool.stoppedByVerification(new TechnicalDependencyException(TechnicalDependency.REDACTION,
+                TechnicalFailureCode.REDACTION_REGION_NOT_COVERED, false, "Redaction could not be applied")));
+        assertFalse(PageReplayTool.stoppedByVerification(new TechnicalDependencyException(TechnicalDependency.OCR,
+                TechnicalFailureCode.REDACTION_REGION_NOT_COVERED, false, "Redacted output failed security verification")));
     }
 }

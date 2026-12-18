@@ -16,6 +16,9 @@ Shows every change in what Find decided between two builds, on a fixed set of te
   box (a cover that shrinks or shifts, by any amount above the 0.001 rounding) or grew by more than 0.005 of the page
   on a side. The last line counts the changes on pages whose reading changed apart. Exit 0 no change, 1 changes, 2 a
   record could not be read.
+- **Verify's stop:** when the redacted copy's safety check stops a file (a cover not covering, or a covered value
+  still in its text), the replay reports it as stopped, not failed; the record lists those files with the check's
+  code, and compare lists a stop that appears or goes away. Any other failure still fails the whole run.
 - **Values:** a record holds no values and no label words; the page traces it reads do (test pages only).
 - **Reading:** each page carries a fingerprint of its first reading. When it differs, the page's changes are
   marked `[reading changed]`: the reading moved, not necessarily a decision.

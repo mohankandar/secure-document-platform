@@ -1,7 +1,7 @@
 // Tests for the replay gate's pure parts (node --test test-tools/replay-gate/covers.test.mjs). Made-up traces.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { compareRuns, entriesOfPage, lineOf, pageRecord, reasonOf, sourceOf, summaryOf } from './covers.mjs';
+import { compareRuns, compareStops, entriesOfPage, lineOf, pageRecord, reasonOf, sourceOf, summaryOf } from './covers.mjs';
 
 const SECRET = '123-45-6789';
 
@@ -121,4 +121,18 @@ test('the summary counts the changes that come with a changed reading apart', ()
   const b = [pageRecord('a.pdf', 1, trace([])), pageRecord('b.pdf', 1, trace([], ['other words']))];
   assert.equal(summaryOf(compareRuns(a, b)), '2 changes, 1 of them on 1 page whose reading changed');
   assert.equal(summaryOf([]), 'no change');
+});
+
+test('a file whose redacted copy Verify stops, or no longer stops, is a change', () => {
+  const before = [{ file: 'a.pdf', code: 'REDACTION_VALUE_IN_OUTPUT_TEXT' }, { file: 'b.pdf', code: 'REDACTION_REGION_NOT_COVERED' }];
+  const after = [{ file: 'b.pdf', code: 'REDACTION_REGION_NOT_COVERED' }, { file: 'c.pdf', code: 'REDACTION_REGION_NOT_COVERED' }];
+  assert.deepEqual(compareStops(before, after).map(lineOf),
+    ['a.pdf: Verify no longer stops it (REDACTION_VALUE_IN_OUTPUT_TEXT)', 'c.pdf: Verify now stops it (REDACTION_REGION_NOT_COVERED)']);
+  assert.deepEqual(compareStops(before, before), []);
+});
+
+test('a person item with no box of its own is placed on the whole page', () => {
+  const t = trace([cover(null, { kind: 'DATE_OF_BIRTH', decision: 'PERSON', reason: 'CHARACTERS_UNSURE' })]);
+  assert.deepEqual(entriesOfPage(t).map((e) => [e.kind, e.outcome, e.reason, e.wholePage]),
+    [['DATE_OF_BIRTH', 'person', 'CHARACTERS_UNSURE', true]]);
 });

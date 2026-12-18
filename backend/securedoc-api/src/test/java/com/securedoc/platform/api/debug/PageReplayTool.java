@@ -1,6 +1,8 @@
 package com.securedoc.platform.api.debug;
 
 import com.securedoc.platform.ai.analysis.OpenAiCompatibleSensitiveContentAnalysisAdapter;
+import com.securedoc.platform.application.exception.TechnicalDependency;
+import com.securedoc.platform.application.exception.TechnicalDependencyException;
 import com.securedoc.platform.ai.analysis.VisionModelAdapter;
 import com.securedoc.platform.application.debug.DebugTrace;
 import com.securedoc.platform.application.detection.command.DetectSensitiveDataCommand;
@@ -167,20 +169,38 @@ class PageReplayTool {
             return;
         }
         // Many files in one run, each with its own state; a file that fails is reported and the run goes on, but the
-        // run itself then fails, so a gate never reads a partial run as a whole one.
+        // run itself then fails, so a gate never reads a partial run as a whole one. The check of the redacted copy
+        // stopping the file is the product failing safe, not the replay failing: it is reported as stopped and counts.
         List<Entry> entries = entries(Path.of(list));
         List<String> failed = new ArrayList<>();
+        int stopped = 0;
         for (Entry entry : entries) {
             try {
                 new PageReplayTool().replayFile(entry);
+            } catch (TechnicalDependencyException e) {
+                if (stoppedByVerification(e)) {
+                    stopped++;
+                    System.out.println("REPLAY_STOPPED " + entry.pdf() + " " + e.failureCode());
+                } else {
+                    failed.add(entry.pdf().getFileName().toString());
+                    System.out.println("REPLAY_FAILED " + entry.pdf() + " " + e.getClass().getSimpleName());
+                }
             } catch (Exception | AssertionError e) {
                 failed.add(entry.pdf().getFileName().toString());
                 System.out.println("REPLAY_FAILED " + entry.pdf() + " " + e.getClass().getSimpleName());
             }
         }
-        System.out.println("REPLAY_LIST_DONE files=" + entries.size() + " failed=" + failed.size());
+        System.out.println("REPLAY_LIST_DONE files=" + entries.size() + " stopped=" + stopped + " failed=" + failed.size());
         assertTrue(failed.isEmpty(), "files that failed: " + failed);
     }
+
+    /** The redacted copy failed its safety check (a cover not covering, or a covered value still in its text). */
+    static boolean stoppedByVerification(TechnicalDependencyException e) {
+        return e.dependency() == TechnicalDependency.REDACTION
+                && VERIFICATION_STOP.equals(e.getMessage());
+    }
+
+    private static final String VERIFICATION_STOP = "Redacted output failed security verification";
 
     /**
      * The list file: one file per line, tab-separated: the PDF, its pages ("" or "-" for all) and the earlier bundle's

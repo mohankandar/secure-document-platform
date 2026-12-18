@@ -30,8 +30,9 @@ export function reasonOf(outcome) {
   return m ? m[1] : null;
 }
 
+/** A box, or for an item with no box of its own (a person item the page as a whole answers for), the whole page. */
 function placeOfBox(box) {
-  return { box: box.map(round) };
+  return Array.isArray(box) ? { box: box.map(round) } : { wholePage: true };
 }
 
 /**
@@ -161,6 +162,20 @@ export function comparePage(before, after) {
   return changes.map((c) => ({ file: before.file, page: before.page, readingChanged, ...c }));
 }
 
+/**
+ * Files whose redacted copy failed its safety check, before and after: a stop that appears or goes away is a change.
+ * Each stop is { file, code }.
+ */
+export function compareStops(before, after) {
+  const key = (s) => `${s.file}|${s.code}`;
+  const was = new Set(before.map(key));
+  const now = new Set(after.map(key));
+  return [
+    ...before.filter((s) => !now.has(key(s))).map((s) => ({ file: s.file, page: null, change: `Verify no longer stops it (${s.code})` })),
+    ...after.filter((s) => !was.has(key(s))).map((s) => ({ file: s.file, page: null, change: `Verify now stops it (${s.code})` })),
+  ];
+}
+
 /** Compares two runs' page lists; a page in only one run is reported as missing there. */
 export function compareRuns(before, after) {
   const id = (p) => `${p.file}#${p.page}`;
@@ -195,7 +210,7 @@ export function summaryOf(changes) {
 
 /** One line per change, for the gate's report. Holds kinds, outcomes and places only. */
 export function lineOf(c) {
-  const where = `${c.file} p${c.page}`;
+  const where = c.page == null ? c.file : `${c.file} p${c.page}`;
   const reading = c.readingChanged ? ' [reading changed]' : '';
   if (!c.before && !c.after) return `${where}: ${c.change}`;
   if (!c.before) return `${where}: added ${describe(c.after)}${reading}`;
