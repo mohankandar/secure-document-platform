@@ -18,7 +18,7 @@ public final class ReviewReasonWords {
             Map.entry("PAGE_CHECK", "the page could not be read"),
             Map.entry("TEXT_NOT_READABLE", "the text on the page could not be read"),
             Map.entry("READ_IN_PART", "the page could be read only in part"),
-            Map.entry("ITEM_NOT_PLACED", "something sensitive was seen on the page, but not where it is"),
+            Map.entry("ITEM_NOT_PLACED", "something sensitive was seen on the page, but its place is unknown"),
             Map.entry("VISION_OFF", "the page needs the picture reading, which is off for this entity"),
             Map.entry("GROUP_INCOMPLETE", "a date of birth without a Social Security Number (an earlier rule)"),
             Map.entry("AI_ANSWER_NOT_USABLE", "the AI's answer for the page could not be used"),
