@@ -181,6 +181,65 @@ class HeldSendGateTest {
         assertTrue(sent.isEmpty(), "the content was never handed over");
     }
 
+    /** An adapter that reports the refusal under a failure of its own, dropping the cause: it is still a hold. */
+    @Test
+    void aRefusalIsAHoldEvenWhenTheAdapterDropsItsCause() {
+        AtomicBoolean hold = new AtomicBoolean();
+        DerivedDestinationDeliveryPort destination = mock(DerivedDestinationDeliveryPort.class);
+        when(destination.deliver(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any()))
+                .thenAnswer(call -> {
+                    hold.set(true);
+                    try {
+                        call.<DerivedDestinationDeliveryPort.DeliveryRequest>getArgument(1).contentSource().open();
+                    } catch (RuntimeException swallowed) {
+                        throw new IllegalStateException("send failed"); // no cause kept
+                    }
+                    return new DerivedDestinationDeliveryPort.DeliveryReceipt("r", "l");
+                });
+        DerivedDestinationDeliveryPort gated = new HeldSendGate((e, c) -> hold.get()).gated(destination);
+
+        HeldSendGate.SendHeld held = assertThrows(HeldSendGate.SendHeld.class, () -> gated.deliver(connection(),
+                split(Map.of("packageId", caseId.value().toString()), () -> new ByteArrayInputStream(new byte[] {1}))));
+        assertEquals(HeldSendGate.SendHeld.HELD, held.reason());
+        assertEquals("send failed", held.getSuppressed()[0].getMessage(), "the adapter's own failure is kept");
+
+        DeliveryPort folder = new DeliveryPort() {
+            @Override
+            public DeliveryDescriptor describe(TenantId tenantId) {
+                return new DeliveryDescriptor("folder", null, null);
+            }
+
+            @Override
+            public BatchDeliveryReference deliverBatch(DeliveryBatch batch) {
+                hold.set(true); // after the gate's first look, before the content is opened
+                try {
+                    batch.items().get(0).contentSource().open();
+                } catch (RuntimeException swallowed) {
+                    throw new IllegalStateException("write failed"); // no cause kept
+                }
+                return new BatchDeliveryReference("folder", "ref", List.of());
+            }
+        };
+        hold.set(false);
+        HeldSendGate.SendHeld batchHeld = assertThrows(HeldSendGate.SendHeld.class,
+                () -> new HeldSendGate((e, c) -> hold.get()).gated(folder).deliverBatch(batchOf(1)));
+        assertEquals(HeldSendGate.SendHeld.HELD, batchHeld.reason());
+        assertEquals("write failed", batchHeld.getSuppressed()[0].getMessage());
+    }
+
+    /** A failure of the adapter's own, with no refusal by the gate, stays the adapter's. */
+    @Test
+    void aFailureWithNoRefusalStaysTheAdaptersOwn() {
+        DerivedDestinationDeliveryPort destination = mock(DerivedDestinationDeliveryPort.class);
+        when(destination.deliver(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any()))
+                .thenThrow(new IllegalStateException("down"));
+        DerivedDestinationDeliveryPort gated = new HeldSendGate((e, c) -> false).gated(destination);
+
+        IllegalStateException down = assertThrows(IllegalStateException.class, () -> gated.deliver(connection(),
+                split(Map.of("packageId", caseId.value().toString()), () -> new ByteArrayInputStream(new byte[] {1}))));
+        assertEquals("down", down.getMessage());
+    }
+
     @Test
     void aSplitThatNamesNoCaseIsRefused() {
         DerivedDestinationDeliveryPort destination = mock(DerivedDestinationDeliveryPort.class);

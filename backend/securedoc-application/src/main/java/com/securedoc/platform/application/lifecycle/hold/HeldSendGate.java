@@ -11,10 +11,13 @@ import com.securedoc.platform.domain.integration.IntegrationConnection;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 
 /**
  * The one hold check every send passes. Right before a case's batch goes to the main destination, or a split goes to
@@ -76,9 +79,32 @@ public final class HeldSendGate {
         int depth = 0;
         for (Throwable t = failure; t != null && depth < 16; t = t.getCause(), depth++) {
             if (t instanceof SendHeld) return true;
-            if (t.getCause() == t) break;
         }
         return false;
+    }
+
+    /**
+     * The adapter's failure, unless a document's content was refused by the gate while it was sending: then the refusal
+     * itself, with the adapter's failure kept as suppressed. So a hold is seen as a hold even when the adapter reports
+     * the refusal under a failure of its own that drops the cause.
+     */
+    private static RuntimeException refusalOr(RuntimeException failure, AtomicReference<SendHeld> refused) {
+        SendHeld held = refused.get();
+        if (held == null || refusedIn(failure)) return failure;
+        held.addSuppressed(failure);
+        return held;
+    }
+
+    /** Opens a document's content after asking the gate, and keeps the first refusal it got. */
+    private static InputStream openChecked(HeldSendGate gate, TenantId tenantId, PackageId packageId,
+                                           Supplier<InputStream> open, AtomicReference<SendHeld> refused) {
+        try {
+            gate.check(tenantId, packageId);
+        } catch (SendHeld held) {
+            refused.compareAndSet(null, held);
+            throw held;
+        }
+        return open.get();
     }
 
     /** A send refused by the gate: nothing of the document was handed to the destination. */
@@ -93,7 +119,7 @@ public final class HeldSendGate {
         private final String reason;
 
         SendHeld(String reason) {
-            super(reason, null, false, false);
+            super(reason, null, true, false);
             this.reason = reason;
         }
 
@@ -131,21 +157,23 @@ public final class HeldSendGate {
         public BatchDeliveryReference deliverBatch(DeliveryBatch batch) {
             gate.check(batch.tenantId(), batch.packageId());
             List<DeliveryItem> items = new ArrayList<>(batch.items().size());
+            AtomicReference<SendHeld> refused = new AtomicReference<>();
             for (DeliveryItem item : batch.items()) {
-                ContentSource source = item.contentSource();
                 // Asked again as each document is opened to be sent: a hold set meanwhile stops what is not yet out.
-                ContentSource checked = () -> {
-                    gate.check(batch.tenantId(), batch.packageId());
-                    return source.open();
-                };
+                ContentSource source = item.contentSource();
+                ContentSource checked = () -> openChecked(gate, batch.tenantId(), batch.packageId(), source::open, refused);
                 items.add(new DeliveryItem(item.documentId(), item.sourceDocumentId(), item.originalFileName(), checked,
                         item.sizeBytes(), item.mimeType(), item.checksumAlgorithm(), item.checksumValue(),
                         item.sensitivityLevel(), item.split()));
             }
-            return port.deliverBatch(new DeliveryBatch(batch.tenantId(), batch.packageId(), batch.exportCycle(),
-                    batch.sourceSubmissionId(), batch.existingDestinationSubmissionReference(),
-                    batch.businessIdentifiers(), batch.metadata(), items, batch.progressListener(),
-                    batch.caseSensitivityLevel(), batch.caseFields(), batch.context()));
+            try {
+                return port.deliverBatch(new DeliveryBatch(batch.tenantId(), batch.packageId(), batch.exportCycle(),
+                        batch.sourceSubmissionId(), batch.existingDestinationSubmissionReference(),
+                        batch.businessIdentifiers(), batch.metadata(), items, batch.progressListener(),
+                        batch.caseSensitivityLevel(), batch.caseFields(), batch.context()));
+            } catch (RuntimeException failure) {
+                throw refusalOr(failure, refused);
+            }
         }
     }
 
@@ -167,14 +195,16 @@ public final class HeldSendGate {
             TenantId tenantId = connection == null ? null : connection.tenantId();
             PackageId packageId = packageOf(request);
             gate.check(tenantId, packageId);
+            AtomicReference<SendHeld> refused = new AtomicReference<>();
             ContentSource source = request.contentSource();
-            ContentSource checked = () -> {
-                gate.check(tenantId, packageId);
-                return source.open();
-            };
-            return port.deliver(connection, new DeliveryRequest(request.sourceDerivedDocumentId(), request.fileName(),
-                    request.mimeType(), request.sizeBytes(), request.sha256(), request.markerValue(), request.metadata(),
-                    checked));
+            ContentSource checked = () -> openChecked(gate, tenantId, packageId, source::open, refused);
+            try {
+                return port.deliver(connection, new DeliveryRequest(request.sourceDerivedDocumentId(), request.fileName(),
+                        request.mimeType(), request.sizeBytes(), request.sha256(), request.markerValue(),
+                        request.metadata(), checked));
+            } catch (RuntimeException failure) {
+                throw refusalOr(failure, refused);
+            }
         }
 
         @Override
