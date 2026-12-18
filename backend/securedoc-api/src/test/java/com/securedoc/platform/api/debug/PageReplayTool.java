@@ -304,13 +304,13 @@ class PageReplayTool {
             case "recorded" -> recordedProposals(answers);
             default -> request -> new SensitiveContentAnalysisPort.AnalysisOutput(List.of());
         };
-        VisionModelPort finalCheckVision = null;
+        RecordedCheckVision finalCheckVision = null;
         if (vision && ai.equals("recorded")) {
             if (steps(answers, "finalCheck.vision.decided").isEmpty()) {
                 System.out.println("REPLAY_NOTE the earlier bundle has no finalCheck.vision.decided (written before this"
                         + " step was recorded): the final check runs without vision");
             } else {
-                finalCheckVision = recordedVision(answers, "finalCheck.vision.decided");
+                finalCheckVision = new RecordedCheckVision(recordedCheckAnswers(answers));
             }
         }
         VisionModelPort visionModel = !vision ? null : ai.equals("recorded") ? recordedVision(answers, "vision.decided")
@@ -393,6 +393,7 @@ class PageReplayTool {
             boolean with0228 = !env("REPLAY_0228", "on").equalsIgnoreCase("off");
             ReadingEngine platformReading = python ? ReadingEngine.PYTHON : ReadingEngine.STANDARD;
             if (with0228) check = check.withPlatformReading(platformReading);
+            if (finalCheckVision != null) finalCheckVision.moment(FinalPatternCheck.Moment.BEFORE_REVIEW);
             FinalPatternCheck.Result result = check.run(tenantId, document.id(), policy, () -> new ByteArrayInputStream(
                     finished), targets, List.of(), List.of(), Set.of(), waiting, FinalPatternCheck.Moment.BEFORE_REVIEW,
                     null);
@@ -400,14 +401,27 @@ class PageReplayTool {
                     "pagesChecked", result.pagesChecked(), "pagesToCheck", result.pagesToCheck().size(),
                     "audit", result.auditDetail()));
             if (!env("REPLAY_KEEPING", "on").equalsIgnoreCase("off")) {
+                if (finalCheckVision != null) finalCheckVision.moment(FinalPatternCheck.Moment.BEFORE_KEEPING);
                 keeping(check, onlyThesePages, tesseract, finishedFile.getParent(),
                         with0228 ? platformReading : ReadingEngine.STANDARD);
             }
         } finally {
             DebugTrace.uninstall();
         }
-        System.out.println("REPLAY_BUNDLE " + out.resolve(DebugTraceWriter.segment(caseRef))
-                .resolve(DebugTraceWriter.segment(source.getFileName().toString())));
+        Path bundle = out.resolve(DebugTraceWriter.segment(caseRef))
+                .resolve(DebugTraceWriter.segment(source.getFileName().toString()));
+        System.out.println("REPLAY_BUNDLE " + bundle);
+        if (answers != null) {
+            // A recorded run's final-check hold the replay does not make means the replay cannot judge that place: the
+            // run held the value for a person, the replay lets it through, so a pass or fail there is the replay's.
+            List<Hold> recordedHolds = holds(answers);
+            List<Hold> missing = missingHolds(recordedHolds, holds(bundle));
+            System.out.println("REPLAY_HOLDS recorded=" + recordedHolds.size() + " missing=" + missing.size());
+            for (Hold h : missing) {
+                System.out.println("REPLAY_HOLD_MISSING page=" + h.page() + " kind=" + h.kind() + " box="
+                        + (h.box() == null ? null : java.util.Arrays.toString(h.box())));
+            }
+        }
         for (Finding f : saved) {
             System.out.println("REPLAY_FINDING page=" + f.location().pageNumber() + " kind=" + f.entityType()
                     + " status=" + f.status() + " reason=" + (f.placement() == null ? null : f.placement().reason()));
@@ -590,27 +604,9 @@ class PageReplayTool {
      */
     private static VisionModelPort recordedVision(Path answers, String stepName) throws Exception {
         Map<Integer, VisionPageResult> byPage = new HashMap<>();
-        AiModel model = new AiModel("recorded", "recorded", AiModel.NO_DIGEST);
         for (JsonNode step : steps(answers, stepName)) {
             int page = step.path("page").asInt();
-            JsonNode data = step.path("data");
-            if (!data.path("read").asBoolean()) {
-                byPage.put(page, VisionPageResult.notRead(page, data.path("code").asString(null),
-                        data.path("reason").asString("NOT_READ")));
-                continue;
-            }
-            List<VisionPageResult.Item> items = new ArrayList<>();
-            for (JsonNode item : data.path("items")) {
-                JsonNode b = item.path("box");
-                // Task 0190: the model's own characters and label words come back too (0184's lift needs them).
-                items.add(new VisionPageResult.Item(VisionPageResult.Kind.valueOf(item.path("kind").asString()),
-                        b.isArray() ? new BoundingBox(b.get(0).asDouble(), b.get(1).asDouble(), b.get(2).asDouble(),
-                                b.get(3).asDouble()) : null, item.path("checkLine").asBoolean(),
-                        item.path("text").asString(null), item.path("labelWords").asString(null)));
-            }
-            byPage.put(page, VisionPageResult.READ_IN_PART.equals(data.path("reason").asString(null))
-                    ? VisionPageResult.readInPart(page, model, items)
-                    : VisionPageResult.read(page, model, items, data.path("incomplete").asBoolean()));
+            byPage.put(page, visionResult(page, step.path("data")));
         }
         return new VisionModelPort() {
             @Override
@@ -620,6 +616,144 @@ class PageReplayTool {
                 return recorded == null ? VisionPageResult.notRead(page, null, "NOT_RECORDED") : recorded.onlyOf(asked);
             }
         };
+    }
+
+    /** One recorded vision answer, as the step {@code vision.decided} or {@code finalCheck.vision.decided} holds it. */
+    static VisionPageResult visionResult(int page, JsonNode data) {
+        if (!data.path("read").asBoolean()) {
+            return VisionPageResult.notRead(page, data.path("code").asString(null), data.path("reason").asString("NOT_READ"));
+        }
+        AiModel model = new AiModel("recorded", "recorded", AiModel.NO_DIGEST);
+        List<VisionPageResult.Item> items = new ArrayList<>();
+        for (JsonNode item : data.path("items")) {
+            JsonNode b = item.path("box");
+            // The model's own characters and label words come back too: placing an item on the page's words needs them.
+            items.add(new VisionPageResult.Item(VisionPageResult.Kind.valueOf(item.path("kind").asString()),
+                    b.isArray() ? new BoundingBox(b.get(0).asDouble(), b.get(1).asDouble(), b.get(2).asDouble(),
+                            b.get(3).asDouble()) : null, item.path("checkLine").asBoolean(),
+                    item.path("text").asString(null), item.path("labelWords").asString(null)));
+        }
+        return VisionPageResult.READ_IN_PART.equals(data.path("reason").asString(null))
+                ? VisionPageResult.readInPart(page, model, items)
+                : VisionPageResult.read(page, model, items, data.path("incomplete").asBoolean());
+    }
+
+    /** One look of the final check's vision model at a page in a recorded run, with the check it belonged to. */
+    record RecordedCheckAnswer(String moment, boolean checkedByAPerson, VisionPageResult result) {
+    }
+
+    /**
+     * The final check's recorded vision answers per page, in the order the run asked. A run can look at a page more than
+     * once (before a person accepted what was proposed and after), and the answers differ; giving every check the last
+     * one replays a page the run never saw at that moment. Each answer belongs to the check whose result follows it; one
+     * with no result after it (a bundle written before results were recorded) has no moment.
+     */
+    static Map<Integer, List<RecordedCheckAnswer>> recordedCheckAnswers(Path answers) throws Exception {
+        Map<Integer, List<RecordedCheckAnswer>> byPage = new HashMap<>();
+        for (Path trace : traces(answers)) {
+            JsonNode root = JSON.readTree(trace.toFile());
+            int page = root.path("page").asInt();
+            List<VisionPageResult> waiting = new ArrayList<>();
+            for (JsonNode step : root.path("steps")) {
+                String name = step.path("step").asString();
+                if ("finalCheck.vision.decided".equals(name)) {
+                    waiting.add(visionResult(page, step.path("data")));
+                } else if ("finalCheck.result".equals(name) && !waiting.isEmpty()) {
+                    JsonNode data = step.path("data");
+                    for (VisionPageResult r : waiting) {
+                        byPage.computeIfAbsent(page, p -> new ArrayList<>()).add(new RecordedCheckAnswer(
+                                data.path("moment").asString(null), data.path("checkedByAPerson").asBoolean(), r));
+                    }
+                    waiting.clear();
+                }
+            }
+            for (VisionPageResult r : waiting) {
+                byPage.computeIfAbsent(page, p -> new ArrayList<>()).add(new RecordedCheckAnswer(null, false, r));
+            }
+        }
+        return byPage;
+    }
+
+    /**
+     * The recorded answer for a check the replay runs at {@code moment}. No person acts between the replay's checks, so
+     * it takes the answer of the same moment from before a person looked; failing that, any answer of that moment;
+     * failing that, the run's first look at the page (the finished page as redaction left it). A look after a person
+     * acted reads a page the person changed, so it is never given to a check where no person has acted yet, unless it
+     * is the only answer of that moment.
+     */
+    static VisionPageResult pick(List<RecordedCheckAnswer> answers, FinalPatternCheck.Moment moment) {
+        if (answers == null || answers.isEmpty()) return null;
+        String at = moment == null ? null : moment.name();
+        return answers.stream().filter(a -> java.util.Objects.equals(a.moment(), at) && !a.checkedByAPerson()).findFirst()
+                .or(() -> answers.stream().filter(a -> java.util.Objects.equals(a.moment(), at)).findFirst())
+                .orElse(answers.get(0)).result();
+    }
+
+    /** The final check's recorded vision answers, given out by the moment of the check the replay is running. */
+    static final class RecordedCheckVision implements VisionModelPort {
+        private final Map<Integer, List<RecordedCheckAnswer>> byPage;
+        private FinalPatternCheck.Moment moment = FinalPatternCheck.Moment.BEFORE_REVIEW;
+
+        RecordedCheckVision(Map<Integer, List<RecordedCheckAnswer>> byPage) {
+            this.byPage = byPage;
+        }
+
+        void moment(FinalPatternCheck.Moment moment) {
+            this.moment = moment;
+        }
+
+        @Override
+        public VisionPageResult read(com.securedoc.platform.application.port.out.PageImagePort.PageImage image, int page,
+                                     java.util.Set<VisionPageResult.Kind> asked) {
+            VisionPageResult recorded = pick(byPage.get(page), moment);
+            return recorded == null ? VisionPageResult.notRead(page, null, "NOT_RECORDED") : recorded.onlyOf(asked);
+        }
+    }
+
+    /** A value the final check held for a person: its page, kind and box (null for a whole page). Never the value. */
+    record Hold(int page, String kind, double[] box) {
+    }
+
+    /** Every final-check hold in a bundle's file folder. */
+    static List<Hold> holds(Path bundle) throws Exception {
+        List<Hold> found = new ArrayList<>();
+        if (!Files.isDirectory(bundle)) return found;
+        for (Path trace : traces(bundle)) {
+            JsonNode root = JSON.readTree(trace.toFile());
+            for (JsonNode step : root.path("steps")) {
+                if (!"finalCheck.held".equals(step.path("step").asString())) continue;
+                JsonNode data = step.path("data");
+                JsonNode b = data.path("box");
+                found.add(new Hold(root.path("page").asInt(), data.path("kind").asString(null), b.isArray()
+                        ? new double[] {b.get(0).asDouble(), b.get(1).asDouble(), b.get(2).asDouble(), b.get(3).asDouble()}
+                        : null));
+            }
+        }
+        return found;
+    }
+
+    /**
+     * The recorded run's holds the replay did not make: none on the same page, of the same kind, whose box overlaps by
+     * at least half of the smaller box (or, for a hold without a box, none of that kind on that page). The moment is not
+     * compared: the replay checks before review as well as before keeping, so it may hold earlier than the run did.
+     */
+    static List<Hold> missingHolds(List<Hold> recorded, List<Hold> replayed) {
+        return recorded.stream().filter(r -> replayed.stream().noneMatch(x -> x.page() == r.page()
+                && java.util.Objects.equals(x.kind(), r.kind())
+                && (r.box() == null || (x.box() != null && overlapsHalf(r.box(), x.box()))))).toList();
+    }
+
+    private static boolean overlapsHalf(double[] a, double[] b) {
+        double w = Math.max(0, Math.min(a[0] + a[2], b[0] + b[2]) - Math.max(a[0], b[0]));
+        double h = Math.max(0, Math.min(a[1] + a[3], b[1] + b[3]) - Math.max(a[1], b[1]));
+        return w * h >= 0.5 * Math.min(a[2] * a[3], b[2] * b[3]);
+    }
+
+    /** The trace files of a bundle's file folder: its pages' and its document's. */
+    private static List<Path> traces(Path bundle) throws Exception {
+        try (Stream<Path> files = Files.walk(bundle, 2)) {
+            return files.filter(f -> f.getFileName().toString().equals("trace.json")).sorted().toList();
+        }
     }
 
     /** Every recorded step of one name in the bundle's pages and document folder (the first reading's, not the check's). */
