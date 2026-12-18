@@ -64,6 +64,8 @@
     <include file="db/changelog/123-finding-value-fingerprint-comment.xml"/>
     <!-- Task 0322 Q2: data only, each entity without a stored policy keeps today's settings; after 119, not at the end (marked run on a new database). -->
     <include file="db/changelog/121-policy-kept-at-upgrade.xml"/>
+    <!-- R25-A3: data only, the stored switches of the five kinds that left the kinds list; after 121, not at the end (marked run on a new database). -->
+    <include file="db/changelog/127-removed-kinds-rows.xml"/>
     <include file="db/changelog/014-integration-connection-foundation.xml"/>
     <include file="db/changelog/015-external-machine-intake.xml"/>
     <include file="db/changelog/016-polling-ingestion.xml"/>
@@ -100,6 +102,8 @@
     <include file="db/changelog/117-connection-client-certificates.xml"/>
     <!-- Task 0309b part 2: right after 117, not at the end (see the file). -->
     <include file="db/changelog/122-sender-certificates.xml"/>
+    <!-- Right after 122, not at the end: the roll-back tests count change sets from the end. -->
+    <include file="db/changelog/128-delivery-holds.xml"/>
     <include file="db/changelog/043-pipeline-jobs.xml"/>
     <include file="db/changelog/089-connection-allowed-hosts.xml"/>
     <!-- Task 0307: intake_type on sources and cases, routing_rules.applies_to; after 089 (every table it changes exists by then), not at the end (see the file). -->

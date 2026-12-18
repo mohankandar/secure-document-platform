@@ -148,6 +148,7 @@ public class OperationsLogLines {
                 + " aboveCaptionOnly=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.ABOVE_CAPTION_ONLY, com.securedoc.platform.application.settings.DetectionSettings.ABOVE_CAPTION_ONLY_DEFAULT))
                 + " strayMark=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.STRAY_MARK, com.securedoc.platform.application.settings.DetectionSettings.STRAY_MARK_DEFAULT))
                 + " dateStrayMark=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.DATE_STRAY_MARK, com.securedoc.platform.application.settings.DetectionSettings.DATE_STRAY_MARK_DEFAULT))
+                + " cardColumnGap=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.CARD_COLUMN_GAP, com.securedoc.platform.application.settings.DetectionSettings.CARD_COLUMN_GAP_DEFAULT))
                 // W10 (3b): the burn writes a turned OCR word turned (default off).
                 + " burnTurnedWords=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.BURN_TURNED_WORDS, com.securedoc.platform.application.settings.DetectionSettings.BURN_TURNED_WORDS_DEFAULT))
                 // Task 0317: the rules read their kind facts from the kinds list; the list's version. Task 0334: on by default.

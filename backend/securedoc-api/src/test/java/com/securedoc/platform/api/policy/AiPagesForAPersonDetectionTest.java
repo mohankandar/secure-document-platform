@@ -140,15 +140,6 @@ class AiPagesForAPersonDetectionTest {
         assertPagesForAPerson(result, "AI_NOT_CONFIGURED");
     }
 
-    /** Names on: the document's context is asked first; with no AI set up it knows no names and the pages still go on. */
-    @Test
-    void noAiSetUpWithNamesOnSendsEveryTextPageToAPerson() {
-        DetectSensitiveDataResult result = run(new AiNotConfiguredAnalysisAdapter(),
-                EnumSet.of(EntityType.SSN, EntityType.PERSON_NAME));
-
-        assertPagesForAPerson(result, "AI_NOT_CONFIGURED");
-    }
-
     @Test
     void anOutageIsStillThrownAndNoPageIsSentToAPerson() throws Exception {
         startServer(503, "{}", "stop");

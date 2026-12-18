@@ -71,7 +71,7 @@ class FinalCheckFormat0131Test {
 
     private TenantRedactionPolicy policy() {
         return new TenantRedactionPolicy(tenant, EnumSet.of(EntityType.SSN, EntityType.DATE_OF_BIRTH,
-                EntityType.CREDIT_CARD_NUMBER, EntityType.BANK_ROUTING_NUMBER), 0.80, ReviewMode.UNCERTAIN_ONLY, true,
+                EntityType.CREDIT_CARD_NUMBER), 0.80, ReviewMode.UNCERTAIN_ONLY, true,
                 Instant.now());
     }
 }

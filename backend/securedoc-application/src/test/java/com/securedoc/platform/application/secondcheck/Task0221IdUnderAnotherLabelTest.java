@@ -133,7 +133,7 @@ class Task0221IdUnderAnotherLabelTest {
     }
 
     private static List<SecondCheck.Seen> read(PageText words, VisionPageResult answer) {
-        VisionModelPort model = (image, page) -> answer;
+        VisionModelPort model = (image, page, asked) -> answer;
         PageImagePort images = (pdf, page, side) -> new PageImagePort.PageImage(white(), 200, 200);
         List<RedactionTarget> covers = List.of();
         return SecondCheck.readItems(images, model, 1, words.text(), words, policy(), InputStream::nullInputStream,

@@ -142,7 +142,7 @@ class Task0228FinalCheckOtherReadingTest {
 
     private static List<SecondCheck.Seen> read(PageText words, PageText other, VisionPageResult.Item item) {
         VisionPageResult answer = VisionPageResult.read(1, MODEL, List.of(item), false);
-        VisionModelPort model = (image, page) -> answer;
+        VisionModelPort model = (image, page, asked) -> answer;
         PageImagePort images = (pdf, page, side) -> new PageImagePort.PageImage(png(), 200, 200);
         return SecondCheck.readItems(images, model, 1, words.text(), words, other, policy(TenantId.generate()),
                 InputStream::nullInputStream, List.of(), List.of(), new LinkedHashSet<>(), Set.of());
@@ -186,7 +186,7 @@ class Task0228FinalCheckOtherReadingTest {
         };
         PageImagePort images = (pdf, page, side) -> new PageImagePort.PageImage(png(), 200, 200);
         VisionPageResult answer = VisionPageResult.read(1, MODEL, List.of(ssn(SSN)), false);
-        VisionModelPort model = (image, page) -> answer;
+        VisionModelPort model = (image, page, asked) -> answer;
         return new FinalPatternCheck(readings, nothing).withVision(routes, images, model).withPlatformReading(platform)
                 .run(tenant, DocumentId.generate(), policy(tenant), InputStream::nullInputStream, List.of(), List.of(),
                         List.of());

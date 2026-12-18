@@ -98,6 +98,16 @@ public final class ExportJobService {
             LvErrorCode.DLV_007.code(), LvErrorCode.DLV_008.code());
     public static final String ALL_DESTINATIONS_UNREACHABLE = "ALL_DESTINATIONS_UNREACHABLE";
     public static final String RATE_LIMITED = "RATE_LIMITED";
+    /**
+     * Task 0357: a case export not sent because the case waits for final approval (the job is PAUSED). Split exports
+     * are not held: the approval is per case and is cleared when the case goes out, so a split of a case already out
+     * can't be judged by it (the platform-wide hold, leak playbook GAP 1b).
+     */
+    public static final String HELD_FOR_FINAL_APPROVAL = "HELD_FOR_FINAL_APPROVAL";
+    /** Task 0361: a split export not sent because a Platform Operations delivery hold covers its case (at IT). */
+    public static final String HELD_BY_OPERATIONS = "HELD_BY_OPERATIONS";
+    /** Task 0357: a job that was sending when the hold came on; it went out. */
+    public static final String SENT_DURING_HOLD = "SENT_DURING_HOLD";
     /** Task 0137: the most jobs one group lists; its count and totals are counted by the database, never capped. */
     private static final int LIST_LIMIT = 500;
     private static final int MAX_IDS_PER_REQUEST = 200;
@@ -767,14 +777,60 @@ public final class ExportJobService {
         if (nextCycle != job.exportCycle()) {
             return Outcome.of(Kind.OTHER, LvErrorCode.SYS_001, "EXPORT_CYCLE_MISMATCH", null);
         }
+        // Task 0357 (GAP 1c): the hold is asked again just before sending, so a job queued or waiting to retry when
+        // final approval was turned on sends nothing. The case waits for approval; the job waits (PAUSED) and is
+        // released by the approval (ExportJobQueue), so the cycle still goes out once.
+        if (lifecycle.requiresFinalApproval(job.packageId(), job.tenantId())) {
+            if (waitingForExport(pkg.status())) {
+                pkg.holdForFinalApproval();
+                packages.save(pkg);
+                audit.recordSuccess(job.tenantId(), ExportJobQueue.SYSTEM_ACTOR, AuditAction.PACKAGE_FINAL_APPROVAL_REQUIRED,
+                        "DocumentPackage", job.packageId().toString(), job.packageId(), correlationId,
+                        "Package ready for delivery; final approval required; export job held: job=" + job.id());
+            }
+            if (pkg.status() == PackageStatus.PENDING_FINAL_APPROVAL) return Outcome.held();
+        }
         if (!waitingForExport(pkg.status())) {
             return Outcome.of(Kind.STOPPED, LvErrorCode.CFG_011, "CASE_NOT_WAITING_FOR_EXPORT", null);
         }
         ExportPackageDocumentsResult result = exportUseCase.execute(
                 ExportPackageDocumentsCommand.of(job.packageId(), job.tenantId(), correlationId));
+        // Asked before completing: completing starts the next cycle, which has no approval yet.
+        boolean sentDuringHold = sentDuringHold(job);
         completion.complete(pkg, job.tenantId(), job.packageId(), result, result.exportedDocumentCount(),
                 correlationId);
-        return Outcome.done(result.alreadyReceived());
+        return sentDuringHold ? Outcome.doneDuringHold(result.alreadyReceived()) : Outcome.done(result.alreadyReceived());
+    }
+
+    /**
+     * Task 0361: a split export (routed document, or splits to the document store) is held only by a Platform Operations
+     * delivery hold, never by the case's own approval (cleared when the case went out, task 0357). It goes to IT with
+     * LV-DLV-018; IT's retry sends it once no hold covers the case. A hold that can't be read holds (fail closed).
+     */
+    private boolean splitHeld(PipelineJob job) {
+        try {
+            return lifecycle.heldByOperations(job.packageId(), job.tenantId());
+        } catch (RuntimeException unreadable) {
+            log.warn("EXPORT_JOB_HOLD_NOT_READ job={} package={} reason={}", job.id(), job.packageId(),
+                    unreadable.getClass().getSimpleName());
+            return true;
+        }
+    }
+
+    /**
+     * Task 0357: a send that had passed the check when the hold came on finishes (it can't be called back); the job is
+     * marked {@link #SENT_DURING_HOLD}, so one query lists what went out.
+     */
+    private boolean sentDuringHold(PipelineJob job) {
+        try {
+            if (!lifecycle.requiresFinalApproval(job.packageId(), job.tenantId())) return false;
+        } catch (RuntimeException unreadable) {
+            log.warn("EXPORT_JOB_HOLD_NOT_READ job={} package={} reason={}", job.id(), job.packageId(),
+                    unreadable.getClass().getSimpleName());
+        }
+        log.warn("EXPORT_JOB_SENT_DURING_HOLD job={} package={} stage={} cycle={}", job.id(), job.packageId(),
+                job.stage(), job.exportCycle());
+        return true;
     }
 
     /**
@@ -790,7 +846,9 @@ public final class ExportJobService {
         DerivedDelivery delivery = derivedDeliveries.get(job.tenantId(), job.itemId());
         // Task 0310 (R14): delivered or reconciled is final; an UNCONFIRMED one is refused by autoSend (LV-DLV-017).
         if (delivery.status() != DerivedDeliveryStatus.DELIVERED && delivery.status() != DerivedDeliveryStatus.RECONCILED) {
+            if (splitHeld(job)) return Outcome.of(Kind.OTHER, LvErrorCode.DLV_018, HELD_BY_OPERATIONS, null);
             derivedDeliveries.autoSend(job.tenantId(), delivery.id(), correlationId);
+            if (splitHeld(job)) return Outcome.doneDuringHold(false);
         }
         return Outcome.done(false);
     }
@@ -801,8 +859,10 @@ public final class ExportJobService {
         if (packages.findByIdAndTenantId(job.packageId(), job.tenantId()).isEmpty()) {
             return Outcome.of(Kind.STOPPED, LvErrorCode.INT_025, "CASE_NOT_FOUND", null);
         }
-        return Outcome.done(splitStore.export(job.tenantId(), job.packageId(), job.exportCycle(), correlationId)
-                .alreadyReceived());
+        if (splitHeld(job)) return Outcome.of(Kind.OTHER, LvErrorCode.DLV_018, HELD_BY_OPERATIONS, null);
+        boolean received = splitStore.export(job.tenantId(), job.packageId(), job.exportCycle(), correlationId)
+                .alreadyReceived();
+        return splitHeld(job) ? Outcome.doneDuringHold(received) : Outcome.done(received);
     }
 
     /** Task 0030: what {@code last_detail} holds after the internal reason: "; destination=" and the destination's code. */
@@ -860,8 +920,14 @@ public final class ExportJobService {
                 code = outcome.alreadyReceived() || outcome.code() == LvErrorCode.DLV_009
                         ? LvErrorCode.DLV_009.code() : null;
                 detail = code == null ? null : "ALREADY_RECEIVED";
+                if (SENT_DURING_HOLD.equals(outcome.detail())) detail = SENT_DURING_HOLD;
             }
             case STOPPED -> to = PipelineJobStatus.STOPPED;
+            case HELD -> {
+                // Task 0357: no attempt used; the case's final approval releases it (ExportJobQueue).
+                attempts = job.attempts();
+                to = PipelineJobStatus.PAUSED;
+            }
             case RATE_LIMITED -> {
                 // Not a failure: wait as asked, with one worker less for this destination. No attempt used.
                 attempts = job.attempts();
@@ -902,7 +968,8 @@ public final class ExportJobService {
             default -> to = PipelineJobStatus.NEEDS_IT;
         }
         LvErrorCode itCode = outcome.code();
-        if (resend && !waitsAsResend && to != PipelineJobStatus.DONE && to != PipelineJobStatus.STOPPED) {
+        if (resend && !waitsAsResend && to != PipelineJobStatus.DONE && to != PipelineJobStatus.STOPPED
+                && to != PipelineJobStatus.PAUSED) {
             // A resend is one attempt: a failure goes to IT as LV-DLV-015, with the failure's own code as the detail.
             detail = code;
             code = LvErrorCode.DLV_015.code();
@@ -1203,12 +1270,22 @@ public final class ExportJobService {
 
     // ---------------------------------------------------------------- types
 
-    enum Kind { DONE, STOPPED, TRANSIENT, RATE_LIMITED, ANSWER_UNCLEAR, REFUSED, CREDENTIAL, OTHER }
+    enum Kind { DONE, STOPPED, TRANSIENT, RATE_LIMITED, ANSWER_UNCLEAR, REFUSED, CREDENTIAL, HELD, OTHER }
 
     record Outcome(Kind kind, LvErrorCode code, String detail, Throwable failure, boolean alreadyReceived,
                    Duration retryAfter) {
         static Outcome done(boolean alreadyReceived) {
             return new Outcome(Kind.DONE, null, null, null, alreadyReceived, null);
+        }
+
+        /** Task 0357: sent, but the hold came on while it was being sent. */
+        static Outcome doneDuringHold(boolean alreadyReceived) {
+            return new Outcome(Kind.DONE, null, SENT_DURING_HOLD, null, alreadyReceived, null);
+        }
+
+        /** Task 0357: not sent; the job waits for the case's final approval. */
+        static Outcome held() {
+            return new Outcome(Kind.HELD, null, HELD_FOR_FINAL_APPROVAL, null, false, null);
         }
 
         static Outcome of(Kind kind, LvErrorCode code, String detail, Throwable failure) {

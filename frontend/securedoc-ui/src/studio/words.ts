@@ -256,9 +256,10 @@ export const PAGE_CHECK_WORDS: Record<string, { label: string; why: string }> = 
     label: 'Text not readable: check by hand',
     why: 'The text on this page could not be read (a poor scan or handwriting). The vision model read it, but its reading alone is not enough: look over the whole page and mark anything sensitive.',
   },
+  // The reviewer is told the place is unknown rather than shown a cover on a field the model only guessed.
   ITEM_NOT_PLACED: {
-    label: 'Item not placed: check by hand',
-    why: 'The vision model saw something sensitive on this page but could not say where. Look over the whole page and mark it.',
+    label: 'Place unknown: check by hand',
+    why: 'The vision model saw something sensitive on this page, but its place is unknown. Look over the whole page and mark it.',
   },
   // Task 0190: the vision model's answer stopped before the end of the page; what it gave is listed.
   READ_IN_PART: {
@@ -343,15 +344,13 @@ export function finalCheckWhy(kinds: readonly string[] | null | undefined): stri
 
 /** Task 0065. */
 export const DOCUMENT_CONTEXT_WORDS = {
-  toggle: 'Find the people of a document on every page',
-  toggleHint: 'One first pass reads the beginning of each document for the people it is about and the short names used for them. Every page is then searched for those names, also where they look like ordinary words. New case and the case panel get a box for instructions. Names always go to Review, so expect more items there, some of them wrong. Needs Person name. Adds a few seconds a document and up to about a second a page.',
-  needsNames: 'Turn on Person name as well: without it nothing is searched for.',
-  suggested: (pack: string) => `Suggested with ${pack}.`,
+  toggle: 'Case instructions',
+  toggleHint: 'New case and the case panel get a box for instructions about the case, kept with it for the people who work on it. The search does not read them.',
 } as const;
 export const CASE_INSTRUCTIONS = {
-  label: 'Instructions for the AI',
-  hint: 'The people in this case and whose names to protect. Do not write anything else here.',
-  caseHint: 'The people in this case and whose names to protect. Used the next time the case is searched.',
+  label: 'Instructions',
+  hint: 'What the people who work on this case should know. Never write a value from a document here.',
+  caseHint: 'What the people who work on this case should know. Never write a value from a document here.',
   max: 2000,
   save: 'Save instructions',
   saved: 'Instructions saved.',
@@ -428,7 +427,7 @@ const REASONS: Record<string, (kind: string, label: string | null) => string> = 
 const PAGE_CHECK_REASONS: Record<string, string> = {
   GROUP_INCOMPLETE: 'A date of birth was found but no Social Security Number: check the page for one.',
   TEXT_NOT_READABLE: 'The text on this page could not be read; the photo reading alone is not enough.',
-  ITEM_NOT_PLACED: 'The photo reading saw something sensitive here, but not where it is.',
+  ITEM_NOT_PLACED: 'The photo reading saw something sensitive here; its place is unknown.',
   READ_IN_PART: 'The photo reading stopped part-way through this page; look over all of it.',
   VISION_OFF: 'This page needs the photo reading, which is off for your entity.',
   ID_PAGE_TO_PERSON: 'This page looks like an ID card. Please check it.',

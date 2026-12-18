@@ -175,7 +175,7 @@ class Task0365FinalCheckHoldsUnlabelledTest {
 
     private List<SecondCheck.Seen> read(PageText words, List<RedactionTarget> targets, VisionPageResult.Item item) {
         VisionPageResult answer = VisionPageResult.read(1, MODEL, List.of(item), false);
-        VisionModelPort model = (image, page) -> answer;
+        VisionModelPort model = (image, page, asked) -> answer;
         PageImagePort images = (pdf, page, side) -> new PageImagePort.PageImage(png(), 200, 200);
         return SecondCheck.readItems(images, model, 1, words.text(), words, policy(), InputStream::nullInputStream,
                 targets, List.of(), new LinkedHashSet<>(), Set.of());
@@ -197,8 +197,8 @@ class Task0365FinalCheckHoldsUnlabelledTest {
     }
 
     private static TenantRedactionPolicy policy() {
-        return new TenantRedactionPolicy(TenantId.generate(), EnumSet.of(EntityType.BANK_ACCOUNT_NUMBER,
-                EntityType.BANK_ROUTING_NUMBER), 0.80, ReviewMode.UNCERTAIN_ONLY, true, Instant.now(), true,
+        return new TenantRedactionPolicy(TenantId.generate(), EnumSet.of(EntityType.BANK_ACCOUNT_NUMBER),
+                0.80, ReviewMode.UNCERTAIN_ONLY, true, Instant.now(), true,
                 PageBatchSettings.DEFAULTS, Set.of(), Set.of(), true, new VisionSettings(true, 0.85));
     }
 

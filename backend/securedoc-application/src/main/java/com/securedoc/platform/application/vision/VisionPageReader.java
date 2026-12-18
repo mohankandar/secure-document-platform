@@ -35,12 +35,13 @@ public final class VisionPageReader {
      * two numbers stand for what the model said at those places; everything else the model said stays.
      */
     private VisionPageResult withCheckLines(VisionPageResult result,
-                                            com.securedoc.platform.domain.artifact.ArtifactStorageReference original) throws IOException {
+                                            com.securedoc.platform.domain.artifact.ArtifactStorageReference original,
+                                            java.util.Set<VisionPageResult.Kind> asked) throws IOException {
         java.util.List<PageImagePort.CheckLine> lines;
         try (InputStream content = storage.retrieve(original)) {
             lines = images.checkLines(content, result.page());
         }
-        return lines.isEmpty() ? result : withCheckLines(result, lines);
+        return lines.isEmpty() ? result : withCheckLines(result, lines).onlyOf(asked);
     }
 
     static VisionPageResult withCheckLines(VisionPageResult result, java.util.List<PageImagePort.CheckLine> lines) {
@@ -88,7 +89,9 @@ public final class VisionPageReader {
         this.model = Objects.requireNonNull(model);
     }
 
-    public VisionPageResult read(Document document, VisionSettings settings, int page) {
+    /** The page read for the {@code asked} kinds only ({@link VisionModelPort#read}); a check line's too. */
+    public VisionPageResult read(Document document, VisionSettings settings, java.util.Set<VisionPageResult.Kind> asked,
+                                 int page) {
         if (!settings.enabled()) return VisionPageResult.notRead(page, null, "VISION_OFF");
         Artifact original = artifacts.findByDocumentIdAndTenantId(document.id(), document.tenantId()).stream()
                 .filter(a -> a.artifactType() == ArtifactType.ORIGINAL && a.isAvailable())
@@ -100,8 +103,8 @@ public final class VisionPageReader {
         VisionPageResult result;
         try (content) {
             PageImagePort.PageImage image = images.render(content, page, VisionModelPort.IMAGE_LONG_SIDE);
-            result = onPage(model.read(image, page), image);
-            if (result.read()) result = withCheckLines(result, original.storageReference());
+            result = onPage(model.read(image, page, asked), image);
+            if (result.read()) result = withCheckLines(result, original.storageReference(), asked);
         } catch (IOException | RuntimeException notRendered) {
             if (Thread.currentThread().isInterrupted()) {
                 // The server is stopping: nothing is known about the page, so nothing is recorded about it.

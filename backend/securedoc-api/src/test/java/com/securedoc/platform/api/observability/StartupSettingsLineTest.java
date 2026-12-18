@@ -23,11 +23,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 
 /**
- * Task C3 (design chat 11 Dec 19:48; principle 0 (6)): each detection and redaction setting has one default
- * ({@link DetectionSettings}). The wiring, the adapters and STARTUP_SETTINGS read it from there, so a default can no
- * longer differ between them (the zone-check gap of round 14, 0332 Q1).
+ * Each detection and redaction setting has one default ({@link DetectionSettings}). The wiring, the adapters and
+ * STARTUP_SETTINGS read it from there, so a default can't differ between them.
  */
-class TaskC3DetectionSettingsTest {
+class StartupSettingsLineTest {
 
     /** Name → default, from the class's constants. */
     private static Map<String, String> settings() throws ReflectiveOperationException {
@@ -51,7 +50,7 @@ class TaskC3DetectionSettingsTest {
     void noSourceWritesItsOwnDefaultForTheseSettings() throws Exception {
         Map<String, String> settings = settings();
         // Every setting DetectionSettings names; a built-in rule has none.
-        assertEquals(43, settings.size(), settings.keySet().toString());
+        assertEquals(44, settings.size(), settings.keySet().toString());
         Path backend = Path.of("").toAbsolutePath().getParent();
         List<String> found = new ArrayList<>();
         try (Stream<Path> files = Files.walk(backend)) {
@@ -95,11 +94,11 @@ class TaskC3DetectionSettingsTest {
         assertTrue(line.contains(" spacedLicence=on"), line);
         assertTrue(line.contains(" idPagesToPerson=on"), line);
         assertTrue(line.contains(" beforeReviewReading=off"), line);
-        assertTrue(line.contains(" finalCheckEveryPage=off"), line);
+        assertTrue(line.contains(" finalCheckEveryPage=on"), line);
         assertTrue(line.contains(" turnedLineCopies=off"), line);
         assertTrue(line.contains(" zoneRowGuard=off"), line);
         assertTrue(line.contains(" turnedText=on"), line);
-        assertTrue(line.contains(" reading=STANDARD"), line);
+        assertTrue(line.contains(" reading=PYTHON"), line);
         assertTrue(line.contains(" finalCheckVision=on"), line);
         assertTrue(line.contains(" mrzZoneRepair=off"), line);
         assertTrue(line.contains(" samePageCopies=off"), line);
@@ -114,6 +113,7 @@ class TaskC3DetectionSettingsTest {
         assertTrue(line.contains(" aboveCaptionOnly=on"), line);
         assertTrue(line.contains(" strayMark=on"), line);
         assertTrue(line.contains(" dateStrayMark=on"), line);
+        assertTrue(line.contains(" cardColumnGap=off"), line);
         for (String builtIn : List.of("nearMissProse", "cardRowDate", "fieldLabelDoubleMark", "labelFieldWord", "wrappedLabelStrayLetter", "wrappedLabelUprightOnly", "hyphenLabelWords", "dateOfBirthPlace", "nearLabelAfter", "nearLabelBefore", "wrappedLabel", "spentLabel", "labelPhraseHead", "labelHashMisread", "spentLabelNear", "labelGrammar", "labelGrammarModifierAside", "labelMisreadTable")) {
             assertFalse(line.contains(" " + builtIn + "="), builtIn + " is built in, no setting: " + line);
         }
@@ -124,7 +124,7 @@ class TaskC3DetectionSettingsTest {
                 case "true" -> "false";
                 case "false" -> "true";
                 case "reader-lines" -> "docling";
-                case "STANDARD" -> "PYTHON";
+                case "PYTHON" -> "STANDARD";
                 default -> throw new AssertionError(e.getKey());
             };
             flipped.setProperty(e.getKey(), opposite);
@@ -132,8 +132,8 @@ class TaskC3DetectionSettingsTest {
         String other = new OperationsLogLines(flipped, mock(PipelineJobRepository.class)).startupSettingsLine();
         for (String part : List.of(" sameValue=on", " otherLabelBeatsShape=on", " dateRole=on",
                 " evidenceRecord=on", " contextLayer=on", " contextRegions=DOCLING", " spacedLicence=off", " idPagesToPerson=off", " cardContextWords=on", " maskedCardOwnText=on", " twoDigitBirthYear=on", " washingtonLicence=on", " cardDigitsAgree=on", " cardContextProposals=on", " visionCardBoxTrim=on", " ssnNamedKindQuote=on", " burnTurnedWords=on",
-                " beforeReviewReading=on", " finalCheckEveryPage=on", " turnedLineCopies=on", " coverMarginTrim=on", " zoneRowGuard=on", " turnedText=off", " reading=PYTHON", " mrzZoneRepair=on", " samePageCopies=on",
-                " turnedCardCovers=on", " visionOtherNames=on", " cardStopsAtDate=on", " cardBorderBar=on", " licenceAnyFormat=on", " finalCoverSpends=on", " cardStrayDot=on", " licenceLetterDash=off", " aboveCaptionOnly=off", " strayMark=off", " dateStrayMark=off", " finalCheckVision=off-for-tests")) {
+                " beforeReviewReading=on", " finalCheckEveryPage=off", " turnedLineCopies=on", " coverMarginTrim=on", " zoneRowGuard=on", " turnedText=off", " reading=STANDARD", " mrzZoneRepair=on", " samePageCopies=on",
+                " turnedCardCovers=on", " visionOtherNames=on", " cardStopsAtDate=on", " cardBorderBar=on", " licenceAnyFormat=on", " finalCoverSpends=on", " cardStrayDot=on", " cardColumnGap=on", " licenceLetterDash=off", " aboveCaptionOnly=off", " strayMark=off", " dateStrayMark=off", " finalCheckVision=off-for-tests")) {
             assertTrue(other.contains(part), part + " in " + other);
         }
     }

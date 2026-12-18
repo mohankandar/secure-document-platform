@@ -25,13 +25,11 @@ import java.util.Set;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Task 0194 follow-up (design chat 4 Dec 00:35, "(b), narrowly"): where OCR missed a label altogether, the model's own
- * label words may rule a value out: the page shows no label ({@code LABEL_NOT_RECOGNISED}), the page's characters in the
- * box are exactly the model's, the shape is weak and the model's label is a rule-out (an ID card's DD, ISS, EXP; E2's
- * "Loan #"). A strong shape (option B, D3) still goes to a person; a licence stays covered. Made-up values.
+ * Where OCR missed a label altogether, the page shows no label ({@code LABEL_NOT_RECOGNISED}) and the vision model's own
+ * label words name something else: an AI never removes a find alone, so the item goes to a person, never visible. The
+ * model's own label may still cover (lift) a value; a licence stays covered. Made-up values.
  */
 class Task0194ModelLabelRuleOutTest {
 
@@ -58,8 +56,18 @@ class Task0194ModelLabelRuleOutTest {
     }
 
     @Test
-    void theDocumentDiscriminatorTheModelLabelsDdIsNoLicence() {
-        assertTrue(vision(card(), item(Kind.GOVERNMENT_ID, DD_BOX, "3286958564", "5 DD"), kinds()).isEmpty());
+    void aRuleFoundSsnTheModelCallsAMemberNumberGoesToAPerson() {
+        PageText page = new Page().row(0.307, "589262241", 0.36).build();
+        List<Candidate> held = vision(page, item(Kind.SSN, VALUE_BOX, "589262241", "Member No."), kinds());
+        assertEquals(1, held.size(), "never dropped on the model's word alone");
+        assertEquals(FindingPlacement.LABEL_NOT_RECOGNISED, held.get(0).placement().reason(), "a person, not visible");
+    }
+
+    @Test
+    void aValueTheModelLabelsWithAnotherFieldsCodeGoesToAPerson() {
+        List<Candidate> dd = vision(card(), item(Kind.GOVERNMENT_ID, DD_BOX, "3286958564", "5 DD"), kinds());
+        assertEquals(1, dd.size());
+        assertEquals(FindingPlacement.LABEL_NOT_RECOGNISED, dd.get(0).placement().reason());
     }
 
     @Test
@@ -88,9 +96,11 @@ class Task0194ModelLabelRuleOutTest {
     }
 
     @Test
-    void aWeakValueTheModelLabelsLoanIsNoSsn() {
+    void aWeakValueTheModelLabelsLoanGoesToAPerson() {
         PageText page = new Page().row(0.307, "589262241", 0.36).build();
-        assertTrue(vision(page, item(Kind.SSN, VALUE_BOX, "589262241", "Loan #"), kinds()).isEmpty());
+        List<Candidate> held = vision(page, item(Kind.SSN, VALUE_BOX, "589262241", "Loan #"), kinds());
+        assertEquals(1, held.size());
+        assertEquals(FindingPlacement.LABEL_NOT_RECOGNISED, held.get(0).placement().reason());
     }
 
     @Test
@@ -100,10 +110,6 @@ class Task0194ModelLabelRuleOutTest {
         List<Candidate> held = vision(ssn, item(Kind.SSN, VALUE_BOX, "412-55-7531", "Loan #"), kinds());
         assertEquals(1, held.size());
         assertNotNull(held.get(0).placement().reason(), "a person, not covered");
-        // D3: an ABA-valid routing number under another label goes to a person.
-        PageText batch = new Page().row(0.307, "032000719", 0.36).build();
-        assertEquals(1, vision(batch, item(Kind.ROUTING_NUMBER, VALUE_BOX, "032000719", "Batch"),
-                policy(EnumSet.of(EntityType.BANK_ROUTING_NUMBER))).size());
     }
 
     // --------------------------------------------------------------------------------------------------- helpers

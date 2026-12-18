@@ -25,9 +25,10 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Task 0379 (design chat 19:50, stopgap for the 0374 audit's ADR-001 gap until 0376): an ID page whose barcode still
- * decodes is held for a person, and so is a page whose barcode could not be decoded; a machine-readable zone's second
- * row whose date of birth still parses is held on any page. Made-up values only.
+ * The final check's barcode and machine-readable-zone step. Every page's barcodes are decoded; a barcode whose text holds
+ * a value of an on kind holds its page, one with nothing sensitive or the entity's own routing marker stays; a page that
+ * can't be decoded is held where it has an ID finding and counted elsewhere. A machine-readable zone's second row whose
+ * date of birth still parses is held on any page. Made-up values only.
  */
 class Task0379BarcodeMrzStopgapTest {
     private final TenantId tenant = TenantId.generate();
@@ -38,9 +39,12 @@ class Task0379BarcodeMrzStopgapTest {
     /** TD1 row 2: birth 740812 first. */
     private static final String CARD_ROW_2 = "7408122F1204159UTO<<<<<<<<<<<6";
 
+    /** A made-up licence barcode: a licence number and a birth date (19700101), both on kinds here. */
+    private static final String LICENCE = "@\nANSI 636000090002DL00410278ZV03190008DLDAQT64235789\nDCSSAMPLE\nDBB19700101\n";
+
     @Test
-    void anIdPageWhoseBarcodeStillDecodesIsHeld() {
-        FinalPatternCheck.Result result = run("Driver licence", Set.of(1), (pdf, page) -> List.of("PDF_417"));
+    void aBarcodeHoldingAValueOfAnOnKindHoldsItsPage() {
+        FinalPatternCheck.Result result = run("Driver licence", (pdf, page) -> List.of(code("PDF_417", LICENCE)));
         assertEquals(1, result.pagesToCheck().size());
         Finding held = result.pagesToCheck().get(0);
         assertEquals(EntityType.UNREAD_PAGE, held.entityType());
@@ -50,42 +54,101 @@ class Task0379BarcodeMrzStopgapTest {
 
     @Test
     void anIdPageWithNothingDecodingIsNotHeld() {
-        assertTrue(run("Driver licence", Set.of(1), (pdf, page) -> List.of()).pagesToCheck().isEmpty());
+        assertTrue(run("Driver licence", (pdf, page) -> List.of()).pagesToCheck().isEmpty());
+    }
+
+    /** Every page is decoded, an ID page or not; only the page whose code holds an on kind's value is held. */
+    @Test
+    void everyPageIsDecodedAndOnlyABarcodeWithAnOnKindsValueHoldsItsPage() {
+        List<Integer> asked = new ArrayList<>();
+        FinalPatternCheck.Result result = run(check(List.of("Invoice", "Letter", "Statement"), (pdf, page) -> {
+            asked.add(page);
+            return switch (page) {
+                case 1 -> List.of(code("QR_CODE", "https://pay.example.com/invoice/pay-now"));
+                case 3 -> List.of(code("QR_CODE", "MADE-UP|taxpayer=123-45-6789"));
+                default -> List.of();
+            };
+        }).withBarcodeCheck());
+        assertEquals(List.of(1, 2, 3), asked);
+        assertEquals(1, result.pagesToCheck().size());
+        assertEquals(3, result.pagesToCheck().get(0).location().pageNumber());
+        assertEquals(FinalPatternCheck.BARCODE_DECODES, result.pagesToCheck().get(0).placement().reason());
+    }
+
+    /** Nothing sensitive (a link, a postal code), or a value of a kind that is off (a credit score here), stays. */
+    @Test
+    void aBarcodeWithNothingOfAnOnKindStays() {
+        for (String text : List.of("https://example.com/track/ABCDEF", "MADE UP POST", "SCORE 720", "")) {
+            assertTrue(run("Letter", (pdf, page) -> List.of(code("QR_CODE", text))).pagesToCheck().isEmpty(), text);
+        }
+    }
+
+    /** A routing marker that is exactly one of the entity's routing rules is never held; another one is weighed. */
+    @Test
+    void theEntitysOwnRoutingMarkerIsNeverHeld() {
+        Barcodes marker = (pdf, page) -> List.of(code("CODE_128", page == 1 ? "CASE-48213907" : "CASE-48213908"));
+        FinalPatternCheck.Result result = run(check(List.of("Cover", "Cover"), marker)
+                .withBarcodeCheck((t, d) -> Set.of(), t -> Set.of(" CASE-48213907 ")));
+        assertEquals(List.of(2), result.pagesToCheck().stream().map(f -> f.location().pageNumber()).toList(),
+                "page 1's marker is the rule's; page 2's has a licence number's shape and is no rule");
     }
 
     @Test
-    void aPageWithoutAnIdFindingIsNotDecoded() {
+    void withoutTheBarcodeCheckNoPageIsDecoded() {
         List<Integer> asked = new ArrayList<>();
-        FinalPatternCheck.Result result = run("Invoice", Set.of(), (pdf, page) -> {
+        run(check(List.of("Invoice"), (pdf, page) -> {
             asked.add(page);
-            return List.of("QR_CODE");
-        });
-        assertTrue(result.pagesToCheck().isEmpty(), "a non-ID barcode stays as it is");
+            return List.of(code("QR_CODE", LICENCE));
+        }));
         assertTrue(asked.isEmpty());
     }
 
     @Test
-    void aBarcodeThatCannotBeDecodedHoldsThePage() {
-        FinalPatternCheck.Result result = run("Driver licence", Set.of(1), (pdf, page) -> {
+    void aBarcodeThatCannotBeDecodedHoldsThePageWhereTheIdPagesAreNotKnown() {
+        FinalPatternCheck.Result result = run("Driver licence", (pdf, page) -> {
             throw new IOException("not drawn");
         });
         assertEquals(1, result.pagesToCheck().size());
         assertEquals(FinalPatternCheck.BARCODE_NOT_CHECKED, result.pagesToCheck().get(0).placement().reason());
+        FinalPatternCheck.Result lookupFailed = run(check(List.of("Letter"), (pdf, page) -> {
+            throw new IOException("not drawn");
+        }).withBarcodeCheck((t, d) -> {
+            throw new IllegalStateException("findings not read");
+        }, t -> Set.of()));
+        assertEquals(1, lookupFailed.pagesToCheck().size(), "the ID pages can't be read: every page counts as one");
     }
 
+    /** An undecodable page is held where it has an ID finding; elsewhere it is counted, to be measured. */
     @Test
-    void unknownIdPagesMeanEveryPageIsDecoded() {
-        FinalPatternCheck check = check("Driver licence", (pdf, page) -> List.of("PDF_417"))
-                .withIdPages((t, d) -> {
-                    throw new IllegalStateException("findings unreadable");
-                });
-        assertEquals(1, run(check).pagesToCheck().size());
+    void anUndecodablePageIsHeldOnlyWhereItHasAnIdFindingAndCountedElsewhere() {
+        FinalPatternCheck.Result result = run(check(List.of("Letter", "Driver licence", "Letter"), (pdf, page) -> {
+            throw new IOException("not drawn");
+        }).withBarcodeCheck((t, d) -> Set.of(2), t -> Set.of()));
+        assertEquals(List.of(2), result.pagesToCheck().stream().map(f -> f.location().pageNumber()).toList());
+        assertEquals(FinalPatternCheck.BARCODE_NOT_CHECKED, result.pagesToCheck().get(0).placement().reason());
+        assertEquals(2, result.barcodesUnreadable());
+        assertTrue(result.auditDetail().contains("barcodesUnreadable=2"), result.auditDetail());
+    }
+
+    /**
+     * C's look: a person who cleared a barcode page check is not asked again when the page is read again before
+     * keeping (the hold's code is let stand from the dismissed page check), or every barcode page would loop.
+     */
+    @Test
+    void aClearedBarcodePageIsNotAskedAgainBeforeKeeping() {
+        FinalPatternCheck check = check(List.of("Driver licence"), (pdf, page) -> List.of(code("PDF_417", LICENCE)))
+                .withBarcodeCheck();
+        Finding pageCheck = run(check).pagesToCheck().get(0);
+        FinalPatternCheck.Result again = check.run(tenant, document, policy(), InputStream::nullInputStream, List.of(),
+                List.of(pageCheck), List.of(), Set.of(1), List.of(), FinalPatternCheck.Moment.BEFORE_KEEPING, null);
+        assertTrue(again.pagesToCheck().isEmpty(), "asked again: " + again.pagesToCheck());
+        assertTrue(again.leftOnCheckedPages().isEmpty());
     }
 
     @Test
     void aMachineReadableZoneWhoseBirthDateParsesIsHeld() {
         for (String row : List.of(PASSPORT_ROW_2, CARD_ROW_2, "L898902C3 6UTO 7408122F 1204159ZE184226B<<<<<10")) {
-            FinalPatternCheck.Result result = run("P<UTOERIKSSON<<ANNA<MARIA\n" + row, Set.of(), (pdf, page) -> List.of());
+            FinalPatternCheck.Result result = run("P<UTOERIKSSON<<ANNA<MARIA\n" + row, (pdf, page) -> List.of());
             assertEquals(1, result.pagesToCheck().size(), row);
             assertEquals(List.of("DOB"), FinalPatternCheck.kindsOf(result.pagesToCheck().get(0)));
             assertEquals(FinalPatternCheck.MRZ_DATE_READABLE, result.pagesToCheck().get(0).placement().reason());
@@ -125,11 +188,15 @@ class Task0379BarcodeMrzStopgapTest {
     // ------------------------------------------------------------------------------------------------- helpers
 
     private interface Barcodes {
-        List<String> decode(InputStream pdf, int page) throws IOException;
+        List<PageImagePort.Barcode> decode(InputStream pdf, int page) throws IOException;
     }
 
-    private FinalPatternCheck.Result run(String text, Set<Integer> idPages, Barcodes barcodes) {
-        return run(check(text, barcodes).withIdPages((t, d) -> idPages));
+    private static PageImagePort.Barcode code(String format, String text) {
+        return new PageImagePort.Barcode(format, text);
+    }
+
+    private FinalPatternCheck.Result run(String text, Barcodes barcodes) {
+        return run(check(List.of(text), barcodes).withBarcodeCheck());
     }
 
     private FinalPatternCheck.Result run(FinalPatternCheck check) {
@@ -138,10 +205,14 @@ class Task0379BarcodeMrzStopgapTest {
                 List.of(), FinalPatternCheck.Moment.BEFORE_KEEPING, null);
     }
 
-    private FinalPatternCheck check(String text, Barcodes barcodes) {
-        TextExtractionPort reading = (content, mime) -> new TextExtractionPort.TextExtractionOutput(List.of(
-                new TextExtractionPort.PageText(1, 612, 792, text, List.of(),
-                        TextExtractionPort.ExtractionSource.NATIVE_PDF_TEXT, 1.0)), text.length(), true);
+    private FinalPatternCheck check(List<String> texts, Barcodes barcodes) {
+        List<TextExtractionPort.PageText> read = new ArrayList<>();
+        for (int i = 0; i < texts.size(); i++) {
+            read.add(new TextExtractionPort.PageText(i + 1, 612, 792, texts.get(i), List.of(),
+                    TextExtractionPort.ExtractionSource.NATIVE_PDF_TEXT, 1.0));
+        }
+        TextExtractionPort reading = (content, mime) -> new TextExtractionPort.TextExtractionOutput(read,
+                String.join("", texts).length(), true);
         SensitiveDataDetectionPort rules = pages -> new SensitiveDataDetectionPort.DetectionOutput(List.of());
         PageImagePort images = new PageImagePort() {
             @Override
@@ -150,7 +221,7 @@ class Task0379BarcodeMrzStopgapTest {
             }
 
             @Override
-            public List<String> decodingBarcodes(InputStream pdf, int page) throws IOException {
+            public List<PageImagePort.Barcode> decodingBarcodes(InputStream pdf, int page) throws IOException {
                 return barcodes.decode(pdf, page);
             }
         };
@@ -164,7 +235,7 @@ class Task0379BarcodeMrzStopgapTest {
                 return List.of();
             }
         };
-        return new FinalPatternCheck(reading, rules).withVision(routes, images, (image, page) -> {
+        return new FinalPatternCheck(reading, rules).withVision(routes, images, (image, page, asked) -> {
             throw new AssertionError("the vision model is not asked here");
         });
     }

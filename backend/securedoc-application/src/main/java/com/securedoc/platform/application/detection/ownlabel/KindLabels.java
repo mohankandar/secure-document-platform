@@ -123,8 +123,10 @@ final class KindLabels {
         for (String key : LanguagePack.keys()) {
             if (key.startsWith("kind.") && key.endsWith(".words-for")) {
                 String kind = key.substring(5, key.length() - ".words-for".length());
-                if (list.kind(kind).isEmpty()) throw new IllegalStateException("Language pack names kind " + kind
-                        + ", which the kinds list does not hold");
+                if (list.kind(kind).isEmpty() && !list.labelsOfNoKind().contains(kind)) {
+                    throw new IllegalStateException("Language pack names kind " + kind
+                            + ", which the kinds list does not hold");
+                }
             }
         }
         Map<EntityType, List<List<String>>> m = new EnumMap<>(EntityType.class);

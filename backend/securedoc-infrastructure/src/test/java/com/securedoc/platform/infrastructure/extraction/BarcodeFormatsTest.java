@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Random;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -35,7 +36,10 @@ class BarcodeFormatsTest {
         g.drawImage(code(BarcodeFormat.PDF_417, "ANSI 636000090002DL00410278ZV03190008DLDAQT64235789", 900, 300), 200, 300, null);
         g.drawImage(code(BarcodeFormat.QR_CODE, "MADE-UP-QR-0379", 400, 400), 200, 1200, null);
         g.dispose();
-        List<String> formats = BarcodeFormats.decoding(page);
+        List<com.securedoc.platform.application.port.out.PageImagePort.Barcode> codes = BarcodeFormats.decoding(page);
+        List<String> formats = formats(codes);
+        assertTrue(codes.stream().anyMatch(c -> c.text().equals("MADE-UP-QR-0379")), "the text comes back for the kind check");
+        assertFalse(codes.toString().contains("MADE-UP"), "the text is never in a code's string (logs)");
         assertTrue(formats.contains("PDF_417"), formats.toString());
         assertTrue(formats.contains("QR_CODE"), formats.toString());
         assertEquals(List.of(), BarcodeFormats.decoding(white(850, 1100)));
@@ -54,7 +58,7 @@ class BarcodeFormatsTest {
             document.save(out);
             pdf = out.toByteArray();
         }
-        assertEquals(List.of("PDF_417"), new PdfPageImageAdapter().decodingBarcodes(new ByteArrayInputStream(pdf), 1));
+        assertEquals(List.of("PDF_417"), formats(new PdfPageImageAdapter().decodingBarcodes(new ByteArrayInputStream(pdf), 1)));
     }
 
     /**
@@ -84,7 +88,7 @@ class BarcodeFormatsTest {
                 if (grain.nextFloat() < 0.1f) grainy.setRGB(x, y, grain.nextBoolean() ? 0xff000000 : 0xffffffff);
             }
         }
-        assertTrue(BarcodeFormats.decoding(grainy).contains("PDF_417"));
+        assertTrue(formats(BarcodeFormats.decoding(grainy)).contains("PDF_417"));
     }
 
     private static BufferedImage code(BarcodeFormat format, String text, int width, int height) throws Exception {
@@ -99,5 +103,9 @@ class BarcodeFormatsTest {
         g.fillRect(0, 0, width, height);
         g.dispose();
         return image;
+    }
+
+    private static List<String> formats(List<com.securedoc.platform.application.port.out.PageImagePort.Barcode> codes) {
+        return codes.stream().map(com.securedoc.platform.application.port.out.PageImagePort.Barcode::format).toList();
     }
 }

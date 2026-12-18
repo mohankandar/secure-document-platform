@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.27.xsd">
+
+    <!--
+        R25-A3 (NOW.md, round 25; plan posted to the design chat 17 Dec 22:32). Data only, no schema change.
+
+        Five kinds left the kinds list (list.version 2026.12.2): bank routing number, EIN, person name, signature and face
+        photo. An entity's stored switch for each of them is deleted here. The reader already took such a row as off
+        (JdbcRedactionCatalogStore: a kind not in RedactionCatalog is never enabled), so nothing an entity redacts
+        changes; without this each load logged TENANT_REDACTION_KIND_UNKNOWN five times and hid a real unknown kind.
+        The audit records of past saves keep what was set. A save writes only the catalog's kinds, so no row comes back.
+
+        Included right after 121 (which wrote these rows for entities without a stored policy), not at the end, so the
+        roll-back tests that count change sets from the end are unchanged. On a new database the catalog table (070)
+        does not exist yet at this place, so the change set is marked as run with nothing to do.
+    -->
+    <changeSet id="127-01-removed-kinds-rows" author="lexavault" labels="data">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="tenant_redaction_catalog"/>
+        </preConditions>
+        <sql>
+            DELETE FROM tenant_redaction_catalog
+             WHERE kind_key IN ('BANK_ROUTING_NUMBER', 'EIN', 'PERSON_NAME', 'SIGNATURE', 'FACE_PHOTO');
+        </sql>
+        <rollback>
+            <!-- Data only: the rows were read as off and no kind reads them, so nothing is put back. -->
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

@@ -129,7 +129,7 @@ class Task0212LabelOneRowOffTest {
     }
 
     private static List<SecondCheck.Seen> read(PageText words, List<RedactionTarget> covers, VisionPageResult answer) {
-        VisionModelPort model = (image, page) -> answer;
+        VisionModelPort model = (image, page, asked) -> answer;
         PageImagePort images = (pdf, page, side) -> new PageImagePort.PageImage(white(), 200, 200);
         return SecondCheck.readItems(images, model, 1, words.text(), words, policy(), InputStream::nullInputStream,
                 covers, List.of(), new LinkedHashSet<>(), Set.of());

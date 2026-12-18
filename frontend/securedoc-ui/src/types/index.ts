@@ -119,7 +119,7 @@ export interface KindPreset {
 /** Task 0062: the redaction catalog and the regulation packs, the same for every entity. */
 export interface RedactionCatalog {
   kinds: { key: string; name: string; detectionMethod: string; defaultStyle: string; locked: boolean; lastFourAllowed: boolean }[];
-  packs: { key: string; name: string; covers: string; notCovered: string; kinds: string[]; suggestedKinds?: string[]; secondCheck?: boolean; suggestsDocumentContext?: boolean }[];
+  packs: { key: string; name: string; covers: string; notCovered: string; kinds: string[]; suggestedKinds?: string[]; secondCheck?: boolean }[];
 }
 
 export interface LifecyclePolicyConfiguration {
@@ -334,7 +334,7 @@ export interface DocumentSummary {
 }
 
 export interface CreatePackageRequest {
-  /** Task 0065: the New case "Instructions for the AI"; only where the entity switched them on. */
+  /** Task 0065: the New case instructions (for people since R25-A3); only where the entity switched them on. */
   caseInstructions?: string;
   /** Task 0073: the New case "Priority" choice. */
   priority?: string;

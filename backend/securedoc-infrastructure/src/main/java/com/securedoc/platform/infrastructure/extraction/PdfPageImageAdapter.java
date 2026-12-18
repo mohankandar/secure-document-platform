@@ -88,7 +88,7 @@ public class PdfPageImageAdapter implements PageImagePort {
     private static final int BARCODE_LONG_SIDE = 3300;
 
     @Override
-    public List<String> decodingBarcodes(InputStream pdf, int page) throws IOException {
+    public List<Barcode> decodingBarcodes(InputStream pdf, int page) throws IOException {
         try (PdfBoxTempFileSupport.StagedPdf staged =
                      PdfBoxTextExtractionAdapter.stageForProcessing(pdf, "lexavault-barcode-")) {
             PDDocument document = staged.document();

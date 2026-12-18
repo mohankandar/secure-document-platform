@@ -69,13 +69,6 @@ public interface SensitiveContentAnalysisPort {
              * {@code VisionPageResult.Kind}.
              */
             SECOND_CHECK,
-            /** Task 0065: the one page is the beginning of a document; its people and their other names are asked for. */
-            SUMMARY,
-            /**
-             * Task 0065: each "page" is one sentence with the word asked about; a finding (kind PERSON_NAME, the page's
-             * number) means it names a person there, or was not answered.
-             */
-            KNOWN_NAMES,
             /**
              * W10 (owner 14 Dec 14:30, ssn-named-kind-quote): each "page" is one held SSN-shaped value, its first line the
              * value and the rest its page's text. The one finding per page has the answer as its type (SSN, OTHER or
@@ -83,10 +76,6 @@ public interface SensitiveContentAnalysisPort {
              */
             NAMED_KIND
         }
-
-        /** Task 0065: a person of the summary, and another name of the person before it. */
-        public static final String SUMMARY_PERSON = "SUMMARY_PERSON";
-        public static final String SUMMARY_ALSO_CALLED = "SUMMARY_ALSO_CALLED";
 
         public boolean secondCheck() {
             return ask == Ask.SECOND_CHECK;

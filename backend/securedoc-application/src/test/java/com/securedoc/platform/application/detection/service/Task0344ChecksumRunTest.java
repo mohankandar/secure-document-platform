@@ -135,22 +135,13 @@ class Task0344ChecksumRunTest {
     }
 
     @Test
-    void aRoutingNumberByItsAbaChecksumAndLabel() {
-        PageText page = new Page().row(0.200, "Bank", 0.150, "O1100001S", 0.250).build();
-        List<Candidate> covered = vision(page, item(Kind.ROUTING_NUMBER, ROUTING_BOX, "011000015", "Routing"));
-        assertEquals(1, covered.size());
-        assertNull(covered.get(0).placement().reason(), "covered");
-        List<Candidate> failed = vision(page, item(Kind.ROUTING_NUMBER, ROUTING_BOX, "011000016", "Routing"));
-        assertTrue(failed.isEmpty(), "ABA fails: stays dropped");
-    }
-
-    @Test
     void aCheckLineItemGoesItsOwnWayWithTheSwitchOnOrOff() {
         // The MICR line has its own rule (0178): covered there or a person's, never this rule's.
         PageText page = new Page().row(0.900, "|:O1100001S|:", 0.240, "123456789|'", 0.340).build();
-        VisionPageResult.Item micr = new VisionPageResult.Item(Kind.ROUTING_NUMBER, BoundingBox.of(0.235, 0.896, 0.1,
-                0.02), true, "011000015", null);
+        VisionPageResult.Item micr = new VisionPageResult.Item(Kind.BANK_ACCOUNT, BoundingBox.of(0.335, 0.896, 0.1,
+                0.02), true, "123456789", null);
         List<String> on = reasons(vision(page, micr));
+        assertEquals(1, on.size(), "the check line's account item");
         VisionFindings.checksumRun(false);
         List<String> off = reasons(vision(page, micr));
         assertEquals(off, on);
@@ -187,7 +178,7 @@ class Task0344ChecksumRunTest {
 
     private static TenantRedactionPolicy policy() {
         return new TenantRedactionPolicy(TenantId.generate(), EnumSet.of(EntityType.CREDIT_CARD_NUMBER,
-                EntityType.BANK_ROUTING_NUMBER, EntityType.BANK_ACCOUNT_NUMBER), 0.8, ReviewMode.UNCERTAIN_ONLY, true,
+                EntityType.BANK_ACCOUNT_NUMBER), 0.8, ReviewMode.UNCERTAIN_ONLY, true,
                 Instant.now());
     }
 

@@ -27,14 +27,11 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 class DetectorVersionLengthTest {
 
-    /** Every version an AI text answer can carry (text prompt, names, second check, summary, known names, local). */
+    /** Every version an AI text answer can carry (text prompt, second check, local). */
     private static final List<String> AI_VERSIONS = List.of(
             OpenAiCompatibleSensitiveContentAnalysisAdapter.VERSION,
             LocalHeuristicSensitiveContentAnalysisAdapter.VERSION,
-            SensitiveContentPromptBuilder.NAMES_VERSION,
-            SensitiveContentPromptBuilder.SECOND_CHECK_VERSION,
-            SensitiveContentPromptBuilder.SUMMARY_VERSION,
-            SensitiveContentPromptBuilder.KNOWN_NAMES_VERSION);
+            SensitiveContentPromptBuilder.SECOND_CHECK_VERSION);
 
     /** The page checks' reasons (SensitiveDataDetectionService.aiPagesForAPerson, EmptyAnswerCheck, VisionFindings). */
     private static final List<String> PAGE_CHECK_REASONS = List.of(

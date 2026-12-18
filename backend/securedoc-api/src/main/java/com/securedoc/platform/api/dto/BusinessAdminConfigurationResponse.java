@@ -99,8 +99,7 @@ public record BusinessAdminConfigurationResponse(
 
     /** @param suggestedKinds task 0072: kinds that fit the rule; they stay off until turned on by hand */
     public record RegulationPackResponse(String key, String name, String covers, String notCovered,
-                                         List<String> kinds, List<String> suggestedKinds, boolean secondCheck,
-                                         boolean suggestsDocumentContext) {}
+                                         List<String> kinds, List<String> suggestedKinds, boolean secondCheck) {}
 
     public record LifecyclePolicyResponse(
             int originalRetentionHours,

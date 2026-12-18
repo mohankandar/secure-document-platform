@@ -978,6 +978,29 @@ public class ApplicationServiceConfig {
                 productTelemetryService, exportRetentionService, caseBatchScope);
     }
 
+    /**
+     * Task 0361 (leak playbook GAP 1a/1b): Platform Operations' delivery holds, asked wherever final approval is asked
+     * and by the split exports; lifting one releases the cases it held. With no store set up, no hold is in force and
+     * none can be set.
+     */
+    @Bean
+    public com.securedoc.platform.application.lifecycle.hold.DeliveryHoldService deliveryHoldService(
+            org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.lifecycle.hold.DeliveryHoldStore> store,
+            PackageLifecycleService packageLifecycleService,
+            PackageRepository packageRepository,
+            PackageProcessingDispatcher packageProcessingDispatcher,
+            AuditService auditService,
+            TenantRepository tenantRepository) {
+        var holds = new com.securedoc.platform.application.lifecycle.hold.DeliveryHoldService(
+                store.getIfAvailable(() -> com.securedoc.platform.application.lifecycle.hold.DeliveryHoldStore.NONE),
+                null, auditService, java.time.Clock.systemUTC());
+        holds.entityCheck(entity -> tenantRepository.findById(entity).isPresent());
+        holds.onLift(new com.securedoc.platform.application.lifecycle.hold.HeldCaseRelease(packageRepository,
+                packageLifecycleService, packageProcessingDispatcher, auditService));
+        packageLifecycleService.withDeliveryHolds(holds);
+        return holds;
+    }
+
     /** Task 0028: retention per export destination (master and each split destination), set by the Business Admin. */
     @Bean
     public com.securedoc.platform.application.lifecycle.service.ExportRetentionService exportRetentionService(
@@ -1420,6 +1443,7 @@ public class ApplicationServiceConfig {
             com.securedoc.platform.application.port.out.RedactionRecordPdfPort redactionRecordPdfPort,
             com.securedoc.platform.application.port.out.CaseIntakeTypes caseIntakeTypes,
             RoutingRuleRepository routingRuleRepository,
+            PackageRepository packageRepository,
             org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.port.out.CaseKindsListVersion>
                     caseKindsListVersion,
             org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.compliance.ComplianceReportService>
@@ -1429,7 +1453,11 @@ public class ApplicationServiceConfig {
                 // Task 0307 (R12): a migration case's record says when routing skips live-only rules.
                 .withRouting(caseIntakeTypes, routingRuleRepository)
                 .withKindsListVersions(caseKindsListVersion.getIfAvailable()) // task 0317
-                .withSettingsAt(settingsAt(complianceReports.getIfAvailable())); // task 0322
+                .withSettingsAt(settingsAt(complianceReports.getIfAvailable())) // task 0322
+                // Task 0362 (leak playbook GAP 2b): the document type the sender declared for the case.
+                .withDocumentTypes((tenant, pkg) -> packageRepository.findByIdAndTenantId(pkg, tenant)
+                        .flatMap(c -> c.metadata().get(
+                                com.securedoc.platform.application.record.RedactionRecordService.DOCUMENT_TYPE_KEY)));
     }
 
     private static com.securedoc.platform.application.record.RedactionRecordService.SettingsAt settingsAt(

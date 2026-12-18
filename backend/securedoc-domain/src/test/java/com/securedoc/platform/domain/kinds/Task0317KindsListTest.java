@@ -33,16 +33,11 @@ class Task0317KindsListTest {
             entry(EntityType.DATE_OF_BIRTH, "Date of birth", AI_AND_PATTERN, true, false, false),
             entry(EntityType.CREDIT_CARD_NUMBER, "Credit card number", AI_AND_PATTERN, true, true, false),
             entry(EntityType.CREDIT_SCORE, "Credit score", AI_AND_PATTERN, true, false, false),
-            entry(EntityType.BANK_ROUTING_NUMBER, "Bank routing number", AI_AND_PATTERN, false, false, true),
             entry(EntityType.BANK_ACCOUNT_NUMBER, "Bank account number", AI_AND_PATTERN, false, false, true),
             entry(EntityType.ITIN, "ITIN", AI_AND_PATTERN, false, false, true),
-            entry(EntityType.EIN, "EIN", AI_AND_PATTERN, false, false, true),
             entry(EntityType.DRIVERS_LICENSE_NUMBER, "Driver’s license number", AI_AND_PATTERN, false, false, true),
             entry(EntityType.PASSPORT_NUMBER, "Passport number", AI_AND_PATTERN, false, false, true),
             entry(EntityType.NATIONAL_ID_NUMBER, "National ID number", PATTERN, true, false, true),
-            entry(EntityType.PERSON_NAME, "Person name", AI, false, false, false),
-            entry(EntityType.SIGNATURE, "Signature or initials", IMAGE, false, false, false),
-            entry(EntityType.FACE_PHOTO, "Face photo", IMAGE, false, false, false),
             entry(EntityType.CVV, "Card security code (CVV)", AI_AND_PATTERN, true, true, false),
             entry(EntityType.PIN, "PIN", AI_AND_PATTERN, true, true, false));
 
@@ -55,25 +50,23 @@ class Task0317KindsListTest {
     @Test
     void thePacksReadFromTheListAnswerAsBefore() {
         assertEquals("GLBA / financial", RegulationPack.GLBA.displayName());
-        assertEquals("Customer financial information: Social Security Numbers, tax IDs (ITIN, EIN), dates of birth, bank "
-                + "account and routing numbers, card numbers, card security codes, PINs, credit scores, driver’s "
-                + "license, passport and national ID numbers.", RegulationPack.GLBA.covers());
+        assertEquals("Customer financial information: Social Security Numbers, ITINs, dates of birth, bank account "
+                + "numbers, card numbers, card security codes, PINs, credit scores, driver’s license, passport and "
+                + "national ID numbers.", RegulationPack.GLBA.covers());
         assertEquals("Payment card data: full card numbers, card security codes (CVV) and PINs. All three are locked "
                 + "items, always removed in full.", RegulationPack.PCI_DSS.covers());
         assertEquals("Cardholder names, expiration dates and magnetic stripe data are not found.",
                 RegulationPack.PCI_DSS.notCovered());
         assertEquals("Names, addresses, phone numbers, emails, medical record and health plan numbers, other dates, "
                 + "photos and the remaining HIPAA identifiers are not found.", RegulationPack.HIPAA.notCovered());
-        assertEquals("Federal court filings: Social Security and taxpayer numbers (SSN, ITIN, EIN), dates of birth, bank "
+        assertEquals("Federal court filings: Social Security and taxpayer numbers (SSN, ITIN), dates of birth, bank "
                 + "account and card numbers. The rule allows the last four digits of these numbers; here never of a "
                 + "card number, which is a locked item.", RegulationPack.FRCP_5_2.covers());
-        assertEquals("Names of minors are not found unless you also turn on Person name, which finds the names of all "
-                + "persons for Review. A date of birth is covered in full (the rule allows the year).",
-                RegulationPack.FRCP_5_2.notCovered());
-        assertEquals(java.util.Set.of(EntityType.PERSON_NAME), RegulationPack.FRCP_5_2.suggested());
+        assertEquals("Names (minors' names included) and employer numbers (EIN) are not found. A date of birth is "
+                + "covered in full (the rule allows the year).", RegulationPack.FRCP_5_2.notCovered());
+        assertEquals(java.util.Set.of(), RegulationPack.FRCP_5_2.suggested());
         for (RegulationPack pack : RegulationPack.values()) {
             assertEquals(pack == RegulationPack.FRCP_5_2, pack.secondCheck(), pack.name());
-            assertEquals(pack == RegulationPack.FRCP_5_2, pack.suggestsDocumentContext(), pack.name());
         }
     }
 
@@ -135,6 +128,19 @@ class Task0317KindsListTest {
         assertRefused("listed twice", p -> p.setProperty("kinds.order", p.getProperty("kinds.order") + "|SSN"));
         assertRefused("no version", p -> p.remove("list.version"));
         assertRefused("on or off", p -> p.setProperty("kind.SSN.suggested", "yes"));
+        assertRefused("a kind's labels are its own", p -> p.setProperty("labels-of-no-kind", "BANK_ROUTING_NUMBER|SSN"));
+        assertRefused("label key", p -> p.setProperty("labels-of-no-kind", "routing number"));
+        // No preset suggests the case instructions any more: it served the names search, which is gone.
+        assertRefused("no longer a preset field", p -> p.setProperty("preset.FRCP_5_2.suggests-document-context", "false"));
+    }
+
+    /** The numbers that left the kinds list keep their labels (no SSN under "Routing Number"), named in the list. */
+    @Test
+    void theRemovedNumbersKeepTheirLabelsAsDataWithNoKind() {
+        KindsList list = KindsList.builtIn();
+        assertEquals(java.util.Set.of("BANK_ROUTING_NUMBER", "EIN"), list.labelsOfNoKind());
+        assertTrue(list.kind("BANK_ROUTING_NUMBER").isEmpty());
+        assertTrue(list.kind("EIN").isEmpty());
     }
 
     @Test

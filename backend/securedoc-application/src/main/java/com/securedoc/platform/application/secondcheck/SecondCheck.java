@@ -7,6 +7,7 @@ import com.securedoc.platform.application.detection.service.CaseValuePlaces;
 import com.securedoc.platform.application.detection.ownlabel.ReasonCode;
 import com.securedoc.platform.application.detection.service.OcrLabelBinding;
 import com.securedoc.platform.application.detection.service.VisionFindings;
+import com.securedoc.platform.application.detection.service.VisionKinds;
 import com.securedoc.platform.application.exception.TechnicalDependency;
 import com.securedoc.platform.application.exception.TechnicalDependencyException;
 import com.securedoc.platform.application.exception.TechnicalFailureCode;
@@ -253,14 +254,15 @@ public final class SecondCheck {
 
     /**
      * Task 0119: the model, asked once per page of one file: a page another check of the same file already read is
-     * answered from {@code readings}. Only a page that was read is kept. Null readings: the model itself.
+     * answered from {@code readings}, its items of the asked kinds only. Only a page that was read is kept. Null readings:
+     * the model itself.
      */
     static VisionModelPort sharing(VisionModelPort model, Map<Integer, VisionPageResult> readings) {
         if (readings == null) return model;
-        return (image, page) -> {
+        return (image, page, asked) -> {
             VisionPageResult had = readings.get(page);
-            if (had != null) return had;
-            VisionPageResult result = model.read(image, page);
+            if (had != null) return had.onlyOf(asked);
+            VisionPageResult result = model.read(image, page, asked);
             if (result.read()) readings.put(page, result);
             return result;
         };
@@ -422,7 +424,7 @@ public final class SecondCheck {
             return List.of(Seen.unread(NOT_RENDERED));
         }
         VisionPageResult result = com.securedoc.platform.application.vision.VisionPageReader.onPage(
-                visionModel.read(image, number), image);
+                visionModel.read(image, number, VisionKinds.asked(policy.enabledEntityTypes())), image);
         if (DebugTrace.on()) traceItems(number, result);
         if (!result.read()) {
             // Task 0139: no vision model set up is a page a person checks too, like an unusable answer.

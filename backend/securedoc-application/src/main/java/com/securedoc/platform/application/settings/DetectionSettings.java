@@ -140,6 +140,11 @@ public final class DetectionSettings {
     public static final String DATE_STRAY_MARK_DEFAULT = "true";
     public static final String DATE_STRAY_MARK_VALUE = "${" + DATE_STRAY_MARK + ":" + DATE_STRAY_MARK_DEFAULT + "}";
 
+    /** A card run never joins digits across a column gap: two fields side by side are two values. */
+    public static final String CARD_COLUMN_GAP = "securedoc.detection.card-column-gap.enabled";
+    public static final String CARD_COLUMN_GAP_DEFAULT = "false";
+    public static final String CARD_COLUMN_GAP_VALUE = "${" + CARD_COLUMN_GAP + ":" + CARD_COLUMN_GAP_DEFAULT + "}";
+
     /** Task 0313 (b): a date's role decides its kind. */
     public static final String DATE_ROLE = "securedoc.detection.date-role.enabled";
     public static final String DATE_ROLE_DEFAULT = "false";
@@ -194,7 +199,7 @@ public final class DetectionSettings {
      * before the finished file is kept, the pages a person finished included; the before-review reuse is not used.
      */
     public static final String FINAL_CHECK_EVERY_PAGE = "securedoc.redaction.final-check-every-page.enabled";
-    public static final String FINAL_CHECK_EVERY_PAGE_DEFAULT = "false";
+    public static final String FINAL_CHECK_EVERY_PAGE_DEFAULT = "true";
     public static final String FINAL_CHECK_EVERY_PAGE_VALUE =
             "${" + FINAL_CHECK_EVERY_PAGE + ":" + FINAL_CHECK_EVERY_PAGE_DEFAULT + "}";
 
@@ -217,9 +222,12 @@ public final class DetectionSettings {
     public static final String TURNED_TEXT_DEFAULT = "true";
     public static final String TURNED_TEXT_VALUE = "${" + TURNED_TEXT + ":" + TURNED_TEXT_DEFAULT + "}";
 
-    /** Task 0218: the platform's reading, STANDARD or PYTHON. */
+    /**
+     * The platform's reading, STANDARD or PYTHON (the reading service at {@code securedoc.reading.python.url}). Under
+     * PYTHON a page the service does not read is never read the standard way: the case waits for the service.
+     */
     public static final String READING_ENGINE = "securedoc.reading.engine";
-    public static final String READING_ENGINE_DEFAULT = "STANDARD";
+    public static final String READING_ENGINE_DEFAULT = "PYTHON";
     public static final String READING_ENGINE_VALUE = "${" + READING_ENGINE + ":" + READING_ENGINE_DEFAULT + "}";
 
     /**

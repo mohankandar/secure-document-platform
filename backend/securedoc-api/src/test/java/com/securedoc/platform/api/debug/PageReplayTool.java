@@ -615,8 +615,9 @@ class PageReplayTool {
         return new VisionModelPort() {
             @Override
             public VisionPageResult read(com.securedoc.platform.application.port.out.PageImagePort.PageImage image,
-                                         int page) {
-                return byPage.getOrDefault(page, VisionPageResult.notRead(page, null, "NOT_RECORDED"));
+                                         int page, java.util.Set<VisionPageResult.Kind> asked) {
+                VisionPageResult recorded = byPage.get(page);
+                return recorded == null ? VisionPageResult.notRead(page, null, "NOT_RECORDED") : recorded.onlyOf(asked);
             }
         };
     }

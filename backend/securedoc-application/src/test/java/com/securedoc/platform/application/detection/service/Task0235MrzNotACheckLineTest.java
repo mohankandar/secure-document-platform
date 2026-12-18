@@ -63,7 +63,7 @@ class Task0235MrzNotACheckLineTest {
                 new Object[] {"Pay", 0.10, 0.30, 0.03}, new Object[] {"to", 0.14, 0.30, 0.02},
                 new Object[] {"⑆021000021⑆", 0.111, 0.4727, 0.14}, new Object[] {"123456789⑈", 0.26, 0.4727, 0.12},
                 new Object[] {"1001", 0.40, 0.4727, 0.05}));
-        assertEquals(1, checkLine(cheque, Kind.ROUTING_NUMBER, ROUTING_BOX).size());
+        assertTrue(checkLine(cheque, Kind.ROUTING_NUMBER, ROUTING_BOX).isEmpty(), "a routing number is no kind");
         assertEquals(1, checkLine(cheque, Kind.BANK_ACCOUNT, BoundingBox.of(0.255, 0.465, 0.13, 0.024)).size());
     }
 
@@ -100,7 +100,7 @@ class Task0235MrzNotACheckLineTest {
 
     private static TenantRedactionPolicy policy() {
         return new TenantRedactionPolicy(TenantId.generate(), EnumSet.of(EntityType.SSN, EntityType.DATE_OF_BIRTH,
-                EntityType.BANK_ACCOUNT_NUMBER, EntityType.BANK_ROUTING_NUMBER, EntityType.DRIVERS_LICENSE_NUMBER), 0.8,
+                EntityType.BANK_ACCOUNT_NUMBER, EntityType.DRIVERS_LICENSE_NUMBER), 0.8,
                 ReviewMode.UNCERTAIN_ONLY, true, Instant.now());
     }
 }

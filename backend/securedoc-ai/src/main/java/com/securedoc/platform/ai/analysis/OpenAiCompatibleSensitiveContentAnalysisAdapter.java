@@ -167,8 +167,7 @@ public final class OpenAiCompatibleSensitiveContentAnalysisAdapter implements Se
         }
 
         List<List<PageContent>> batches = switch (request.policy().ask()) {
-            case SECOND_CHECK, SUMMARY, NAMED_KIND -> nonBlankPages.stream().map(List::of).toList();
-            case KNOWN_NAMES -> inTens(nonBlankPages);
+            case SECOND_CHECK, NAMED_KIND -> nonBlankPages.stream().map(List::of).toList();
             case KINDS -> buildBatches(nonBlankPages);
         };
         int parallelism = Math.min(configuredParallelism, batches.size());
@@ -379,8 +378,7 @@ public final class OpenAiCompatibleSensitiveContentAnalysisAdapter implements Se
         requestBody.put("messages", List.of(
                 ordered("role", "system", "content", prompt.text()),
                 ordered("role", "user", "content", switch (prompt.ask()) {
-                    case SECOND_CHECK, SUMMARY -> SensitiveContentPromptBuilder.secondCheckPage(pages.getFirst().text());
-                    case KNOWN_NAMES -> SensitiveContentResponseParser.knownNames(pages);
+                    case SECOND_CHECK -> SensitiveContentPromptBuilder.secondCheckPage(pages.getFirst().text());
                     case NAMED_KIND -> SensitiveContentResponseParser.namedKind(pages.getFirst());
                     case KINDS -> buildBatchUserPrompt(pages);
                 })
@@ -475,8 +473,6 @@ public final class OpenAiCompatibleSensitiveContentAnalysisAdapter implements Se
             String source = PROVIDER + ":" + model;
             List<DiscoveredSensitiveContent> findings = switch (prompt.ask()) {
                 case SECOND_CHECK -> responseParser.parseSecondCheck(content, pages.getFirst(), source);
-                case SUMMARY -> responseParser.parseSummary(content, pages.getFirst(), source);
-                case KNOWN_NAMES -> responseParser.parseKnownNames(content, pages, source);
                 case NAMED_KIND -> responseParser.parseNamedKind(content, pages.getFirst(), source);
                 case KINDS -> responseParser.parse(content, pages, PROVIDER, model, source, prompt.version());
             };
@@ -508,43 +504,21 @@ public final class OpenAiCompatibleSensitiveContentAnalysisAdapter implements Se
     /** What the model is told, the shape of its answer, and the version recorded with its findings. */
     private record Prompt(String text, JsonNode schema, String version, AnalysisPolicy.Ask ask) { }
 
-    /** Task 0072: one request for the other kinds, exactly as before, and one for names where they are on. */
+    /** Task 0072: one request for the kinds (the names request went with person name, R25-A3). */
     private List<Prompt> prompts(AnalysisPolicy policy) {
         if (policy.ask() != AnalysisPolicy.Ask.KINDS) {
             String version = switch (policy.ask()) {
-                case SUMMARY -> SensitiveContentPromptBuilder.SUMMARY_VERSION;
-                case KNOWN_NAMES -> SensitiveContentPromptBuilder.KNOWN_NAMES_VERSION;
                 case NAMED_KIND -> SensitiveContentPromptBuilder.NAMED_KIND_VERSION;
                 default -> SensitiveContentPromptBuilder.SECOND_CHECK_VERSION;
             };
             JsonNode schema = objectMapper.valueToTree(switch (policy.ask()) {
-                case SUMMARY -> SUMMARY_SCHEMA;
-                case KNOWN_NAMES -> KNOWN_NAMES_SCHEMA;
                 case NAMED_KIND -> NAMED_KIND_SCHEMA;
                 default -> SECOND_CHECK_SCHEMA;
             });
             return List.of(new Prompt(SensitiveContentPromptBuilder.text(version), schema, version, policy.ask()));
         }
-        List<Prompt> prompts = new ArrayList<>();
-        boolean names = SensitiveContentPromptBuilder.asksForNames(policy);
-        AnalysisPolicy others = SensitiveContentPromptBuilder.withoutNames(policy);
-        if (!names || !others.enabledEntityTypes().isEmpty()) {
-            prompts.add(new Prompt(promptBuilder.buildCompact(others), objectMapper.valueToTree(FIND_SCHEMA), VERSION,
-                    AnalysisPolicy.Ask.KINDS));
-        }
-        if (names) {
-            prompts.add(new Prompt(promptBuilder.buildNames(), objectMapper.valueToTree(NAMES_SCHEMA),
-                    SensitiveContentPromptBuilder.NAMES_VERSION, AnalysisPolicy.Ask.KINDS));
-        }
-        return prompts;
-    }
-
-    private static List<List<PageContent>> inTens(List<PageContent> sentences) {
-        List<List<PageContent>> out = new ArrayList<>();
-        for (int i = 0; i < sentences.size(); i += 10) {
-            out.add(List.copyOf(sentences.subList(i, Math.min(i + 10, sentences.size()))));
-        }
-        return out;
+        return List.of(new Prompt(promptBuilder.buildCompact(policy), objectMapper.valueToTree(FIND_SCHEMA), VERSION,
+                AnalysisPolicy.Ask.KINDS));
     }
 
     // Task 0091: every answer schema has one fixed order, all the way down. The model answers in the schema's order, and
@@ -552,13 +526,8 @@ public final class OpenAiCompatibleSensitiveContentAnalysisAdapter implements Se
     // Task 0103: every kind found in text (the locked items and the opt-in kinds too).
     static final Map<String, Object> FIND_SCHEMA = findings("SSN", "DATE_OF_BIRTH", "CREDIT_CARD_NUMBER", "CREDIT_SCORE",
             "BANK_ROUTING_NUMBER", "BANK_ACCOUNT_NUMBER", "ITIN", "EIN", "DRIVERS_LICENSE_NUMBER", "PASSPORT_NUMBER", "CVV", "PIN");
-    static final Map<String, Object> NAMES_SCHEMA = findings("PERSON_NAME");
     static final Map<String, Object> SECOND_CHECK_SCHEMA = object("found", array(object(
             "kind", oneOf(SensitiveContentResponseParser.SECOND_CHECK_KINDS), "value", text())));
-    static final Map<String, Object> SUMMARY_SCHEMA = object("kind", text(), "matter", text(), "people", array(object(
-            "name", text(), "role", text(), "alsoCalled", array(text()))));
-    static final Map<String, Object> KNOWN_NAMES_SCHEMA = object("answers", array(object(
-            "number", ordered("type", "integer"), "is", oneOf(SensitiveContentResponseParser.NAME_USES))));
 
     /** W10 (ssn-named-kind-quote): what the number is, and the page's words that say so. */
     static final Map<String, Object> NAMED_KIND_SCHEMA = object("what", oneOf(SensitiveContentResponseParser.NAMED_KIND_ANSWERS),
@@ -567,11 +536,8 @@ public final class OpenAiCompatibleSensitiveContentAnalysisAdapter implements Se
     private static Map<String, Object> findings(String... kinds) {
         Map<String, Object> page = ordered("type", "integer", "minimum", 1);
         Map<String, Object> confidence = ordered("type", "number", "minimum", 0, "maximum", 1);
-        boolean names = kinds.length == 1;
-        return object("findings", array(names
-                ? object("pageNumber", page, "entityType", oneOf(List.of(kinds)), "matchedText", text(), "confidence", confidence)
-                : object("pageNumber", page, "entityType", oneOf(List.of(kinds)), "matchedText", text(), "contextText", text(),
-                        "confidence", confidence)));
+        return object("findings", array(object("pageNumber", page, "entityType", oneOf(List.of(kinds)), "matchedText",
+                text(), "contextText", text(), "confidence", confidence)));
     }
 
     private static Map<String, Object> text() {

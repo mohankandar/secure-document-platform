@@ -144,7 +144,7 @@ Status changes (search `git grep -n "markRedacted(\|\.confirm(\|\.override(" -- 
 | `styleOf(kind)` | `TRP` | `SDDS:852` | redaction style stored on the finding (not for vision) | IN USE |
 | `vision().enabled` (default true) | `VisionSettings.java:13` | `SDDS:330`; `SDDS:338,475` passes the settings to the reader | off: no VISION jobs; routed pages still go to the reader / a person | IN USE |
 | `vision().ocrThreshold` (default 0.85) | `VisionSettings.java:13` | `SDDS:540` (routing pages that have no stored route) | which pages go to vision | IN USE |
-| `documentContext` + PERSON_NAME enabled | `TRP` | `DocumentContext.java:70-72` via `SDDS:276,299,435` | known-names pass | IN USE (other area) |
+| `documentContext` | `TRP` | `app/intake/CaseInstructionsService.java:134` | case instructions for people (the known-names pass is deleted, R25-A3) | IN USE (other area) |
 | Page batch size/overlap (default 20/2) and several pages per AI request | `PageBatchSettings.java:13` | `SPS:151-166,324,333` | batch jobs; overlap set to 0 with one page per request | IN USE |
 | `ProcessingPolicyDefaults.AUTO_REDACT_THRESHOLD = 0.80` | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/policy/ProcessingPolicyDefaults.java` | nowhere (`git grep -n "ProcessingPolicyDefaults\|AUTO_REDACT_THRESHOLD"` finds only its own file, in main and tests) | none | NOT CALLED / DUPLICATE of `TRP:141` | **Removed in 0143.**
 | `securedoc.worker.enabled` (false) | `backend/securedoc-api/src/main/resources/application.yml:333-334` | `Cfg:1823` | the ProcessingWorker bean exists only when true | DOES NOTHING in practice (see clean-up) |
@@ -207,7 +207,7 @@ Main code (read in full unless noted):
 - `.../detection/service/ValuePlaces.java` (79)
 - `.../detection/service/VisionFindings.java` (294), for the merge rules
 - `.../detection/service/FindingEvidenceConfidencePolicy.java` (25)
-- `.../detection/service/DocumentContext.java` (236), lines 1-90 only, to check for case-field use
+- `.../detection/service/DocumentContext.java`: deleted in R25-A3
 - `.../detection/service/OcrSensitiveFieldSafetyPolicy.java` (639), constants and lines 155-200 only (review-signal scores)
 - `.../detection/command/DetectSensitiveDataCommand.java` (32)
 - `.../detection/result/DetectSensitiveDataResult.java` (40)
@@ -236,7 +236,7 @@ Tests (class name and what each asserts, read at that level):
 - `StagedPipelinePostgresTest` (1223): jobs, gates, Review routing, vision gathering, claims, outage
 - `LabelFreeDetectionHardSetTest` (394): every finding's status matches its score against the threshold; decoys never auto-covered
 - `OptInPatternKindsDetectionTest` (503): confidence rule, REVIEW_ALL, ITIN over SSN, names always reviewed
-- `NoRedactedValueSavedTest` (553): no value saved anywhere. Its reflective `dump` (shared by `AiPagesForAPersonDetectionTest`, `LabelFreeDetectionHardSetTest`, `OptInPatternKindsDetectionTest`) writes a `UUID` as `<id>` and an `Instant` as `<time>` (task 0214: a random id or time stamp held "7531" by chance, about 1 run in 100, and failed a "no value is kept" check); text and dates are still written
+- `NoRedactedValueSavedTest` (553): no value saved anywhere. Its reflective `dump` (shared by `AiPagesForAPersonDetectionTest`, `LabelFreeDetectionHardSetTest`, `OptInPatternKindsDetectionTest`) writes a `UUID` as `<id>` and an `Instant` as `<time>` (task 0214: a random id or time stamp held "7531" by chance, about 1 run in 100, and failed a "no value is kept" check); **R25-C6:** the search is one shared helper, `api/testsupport/ValueTraces.traceOf` (also used by `NotificationsAppPostgresTest` for the approval mail): the value as written, its digits, or a tail of 4+ of its digits standing as a whole number (no digit either side), after leaving out ids, times and hashes of 32 hex characters or more (a report's file SHA-256 held "5556" by chance), test `ValueTracesTest`; text and dates are still written
 - `AuthorizationEndpointContractTest`: FindingReviewController capabilities only
 - No tests found for `aiAloneGoesToAPerson`, `mergeEvidence` (other than its 0169 and 0179 cases), `FindingReviewService`, `ProcessingWorkCoordinator` or `ProcessingPolicyDefaults`.
 

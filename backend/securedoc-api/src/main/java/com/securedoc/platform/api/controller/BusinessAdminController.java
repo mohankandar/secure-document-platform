@@ -267,7 +267,7 @@ public class BusinessAdminController {
                                     p.covers(), p.notCovered(),
                                     RedactionCatalog.kinds().stream().filter(p.kinds()::contains).map(Enum::name).toList(),
                                     RedactionCatalog.kinds().stream().filter(p.suggested()::contains).map(Enum::name).toList(),
-                                    p.secondCheck(), p.suggestsDocumentContext()))
+                                    p.secondCheck()))
                             .toList());
 
     private static Set<String> names(Set<? extends Enum<?>> values) {
