@@ -19,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 class VisionPageResultOnlyOfTest {
     private static final BoundingBox BOX = BoundingBox.of(0.2, 0.3, 0.2, 0.03);
     private static final com.securedoc.platform.domain.finding.AiModel MODEL =
-            new com.securedoc.platform.domain.finding.AiModel("vl:1", "vision-prompt-v6", "d".repeat(64));
+            new com.securedoc.platform.domain.finding.AiModel("vl:1", "vision-prompt-v5", "d".repeat(64));
     private static final Set<Kind> SSN_DOB = EnumSet.of(Kind.SSN, Kind.DATE_OF_BIRTH);
 
     private static List<Item> kept(Set<Kind> asked, Item... items) {

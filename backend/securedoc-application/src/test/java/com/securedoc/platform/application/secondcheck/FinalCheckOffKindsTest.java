@@ -34,7 +34,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /** The final check's own picture reading asks only the entity's kinds; a kind that is off is never held. Made-up values. */
 class FinalCheckOffKindsTest {
 
-    private static final AiModel MODEL = new AiModel("vl:1", "second-check-vision-v4", "d".repeat(64));
+    private static final AiModel MODEL = new AiModel("vl:1", "second-check-vision-v3", "d".repeat(64));
     private static final BoundingBox ROUTING_BOX = BoundingBox.of(0.10, 0.80, 0.12, 0.02);
     private static final PageText EMPTY = new PageText(1, 612, 792, "", List.of(), ExtractionSource.OCR, 0.9);
 

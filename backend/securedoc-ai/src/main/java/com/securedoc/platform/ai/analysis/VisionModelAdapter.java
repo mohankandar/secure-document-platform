@@ -58,11 +58,11 @@ public final class VisionModelAdapter implements VisionModelPort {
      * "List each item once": on a card page (v6d-09) v3 repeated its first item until the answer limit, twice. Task 0195:
      * v5 = v4 plus the CVV type (v6-09, v6d-09: the card's security code, which OCR missed, had no vision kind).
      */
-    public static final String PROMPT_VERSION = "vision-prompt-v6";
+    public static final String PROMPT_VERSION = "vision-prompt-v5";
     /** Task 0083: the second check's own prompt, asked of the same model. */
     // v2: task 0196, characters and label. Task 0217: v3 = v2 plus the CVV type, as v5 words it (A's 0216: a CVV left
     // uncovered was held by no net; OCR misses the boxed cell).
-    public static final String SECOND_CHECK_VERSION = "second-check-vision-v4";
+    public static final String SECOND_CHECK_VERSION = "second-check-vision-v3";
     private static final String COORDINATES = "Give each box as [x1, y1, x2, y2] on a 0 to 1000 scale of the image "
             + "width and height, with the origin at the top left.";
     private static final double SCALE = 1000;
@@ -83,8 +83,7 @@ public final class VisionModelAdapter implements VisionModelPort {
     static final double LOOP_PENALTY = 0.3;
 
     private final String promptVersion;
-    /** The prompt with its kind tags ({@link #promptFor}). */
-    private final String template;
+    private final String prompt;
     private final String model;
     private final String apiKey;
     /** Task 0149: the standard {@code reasoning_effort} sent on every request when set; empty: nothing is sent. */
@@ -108,7 +107,7 @@ public final class VisionModelAdapter implements VisionModelPort {
     public VisionModelAdapter(String baseUrl, String model, String apiKey, Duration timeout, boolean localOnly,
                               String promptVersion) {
         this.promptVersion = promptVersion;
-        this.template = prompt(promptVersion);
+        this.prompt = prompt(promptVersion);
         boolean configured = baseUrl != null && !baseUrl.isBlank() && model != null && !model.isBlank();
         this.model = model == null ? "" : model.trim();
         this.apiKey = apiKey == null ? "" : apiKey.trim();
@@ -131,10 +130,12 @@ public final class VisionModelAdapter implements VisionModelPort {
         try {
             if (chat == null) return notRead(page, LvErrorCode.AI_006, "AI_NOT_CONFIGURED");
             if (localOnly && !local()) return notRead(page, LvErrorCode.AI_006, "SERVER_NOT_LOCAL");
-            String prompt = promptFor(template, asked);
-            Answer first = askReadable(image, page, 0, prompt);
+            Answer first = askReadable(image, page, 0);
             VisionPageResult result = first.result();
-            if (first.cutShort() || first.repeats()) result = again(image, page, first, prompt);
+            if (first.cutShort() || first.repeats()) result = again(image, page, first);
+            // R25-A2 (design chat 17 Dec 03:46): the model is asked every kind (prompt v5; a prompt naming only the on
+            // kinds lost on-kind items). Its items of a kind not asked are discarded here unless their characters fit
+            // an asked kind, which they are then weighed as (VisionPageResult.onlyOf).
             result = result.onlyOf(asked);
             if (!result.read()) {
                 // Codes only: no value and no answer text.
@@ -167,6 +168,10 @@ public final class VisionModelAdapter implements VisionModelPort {
         }
     }
 
+    private Answer askReadable(PageImage image, int page, double penalty) throws IOException, InterruptedException {
+        return askReadable(image, page, penalty, prompt);
+    }
+
     private Answer askReadable(PageImage image, int page, double penalty, String text)
             throws IOException, InterruptedException {
         Answer answer = ask(image, page, false, penalty, text);
@@ -187,15 +192,14 @@ public final class VisionModelAdapter implements VisionModelPort {
      * cut short is never "read in full", whatever the next askings give (on v6d-09 the next asking found nothing more,
      * and the handwritten security code stayed readable): it is read in part and goes to a person.
      */
-    private VisionPageResult again(PageImage image, int page, Answer first, String prompt)
-            throws IOException, InterruptedException {
+    private VisionPageResult again(PageImage image, int page, Answer first) throws IOException, InterruptedException {
         log.info("VISION_ASKED_AGAIN page={} cause={} frequencyPenalty={}", page,
                 first.cutShort() ? "CUT_SHORT" : "REPEATED_ITEM", LOOP_PENALTY);
         List<VisionPageResult.Item> items = new ArrayList<>();
         for (VisionPageResult.Item item : first.result().read() ? first.result().items() : first.kept()) join(items, item);
         // Task 0195 (v6d-18): a run of one item listed again and again, one row lower each time, is a loop too.
         boolean looped = first.cutShort() && first.repeats() || first.marched();
-        Answer second = askReadable(image, page, LOOP_PENALTY, notAgain(prompt, items));
+        Answer second = askReadable(image, page, LOOP_PENALTY, notAgain(items));
         if (second.result().read()) {
             for (VisionPageResult.Item item : second.result().items()) join(items, item);
             if (looped && onlyPlaceholdersLooped(first, second)) {
@@ -216,7 +220,7 @@ public final class VisionModelAdapter implements VisionModelPort {
         for (VisionPageResult.Item item : second.kept()) join(items, item);
         // Task 0153: a page whose answer does not fit the limit is read in two halves, top and bottom, which share 10 %
         // of the page's height; the items are joined and their boxes put back on the whole page.
-        return inHalves(image, page, items, looped || second.cutShort() && second.repeats() || second.marched(), prompt);
+        return inHalves(image, page, items, looped || second.cutShort() && second.repeats() || second.marched());
     }
 
     /**
@@ -238,8 +242,8 @@ public final class VisionModelAdapter implements VisionModelPort {
      * stay; a half cut short keeps its complete items and the other half is still asked; the page is then read in part
      * (a person looks it over), as it is after an answer that {@code looped}. Nothing kept at all: not read, as before.
      */
-    private VisionPageResult inHalves(PageImage image, int page, List<VisionPageResult.Item> items, boolean looped,
-                                      String prompt) throws IOException, InterruptedException {
+    private VisionPageResult inHalves(PageImage image, int page, List<VisionPageResult.Item> items, boolean looped)
+            throws IOException, InterruptedException {
         List<Half> halves = Half.of(image);
         boolean inPart = halves.isEmpty() || looped;
         boolean incomplete = false;
@@ -249,7 +253,7 @@ public final class VisionModelAdapter implements VisionModelPort {
                 BoundingBox onHalf = half.onHalf(item.box());
                 if (onHalf != null) listed.add(item.withBox(onHalf));
             }
-            Answer part = askReadable(half.image(), page, LOOP_PENALTY, notAgain(prompt, listed));
+            Answer part = askReadable(half.image(), page, LOOP_PENALTY, notAgain(listed));
             if (!part.result().read() && !part.cutShort()) return part.result();
             inPart |= part.cutShort() || part.marched();
             if (part.result().read()) incomplete |= part.result().incomplete();
@@ -268,7 +272,7 @@ public final class VisionModelAdapter implements VisionModelPort {
      * Task 0190: the prompt, and the items already listed (kind, label words and box; never the characters), with "do not
      * list these again". The prompt alone when there are none.
      */
-    String notAgain(String prompt, List<VisionPageResult.Item> listed) {
+    String notAgain(List<VisionPageResult.Item> listed) {
         if (listed.isEmpty()) return prompt;
         List<Map<String, Object>> shown = new ArrayList<>();
         for (VisionPageResult.Item item : listed) {
@@ -817,28 +821,6 @@ public final class VisionModelAdapter implements VisionModelPort {
 
     static String prompt() {
         return prompt(PROMPT_VERSION);
-    }
-
-    /** A prompt line tagged with the kinds it is about: "[SSN]..." or "[BANK_ACCOUNT,ROUTING_NUMBER]...". */
-    private static final java.util.regex.Pattern KIND_TAG = java.util.regex.Pattern.compile("^\\[([A-Z_,]+)]");
-
-    /**
-     * The prompt for the {@code asked} kinds: a tagged line is kept, its tag removed, only when one of its kinds is
-     * asked, so the model never hears of a kind that is off. Untagged lines are kept as they are.
-     */
-    static String promptFor(String template, Set<VisionPageResult.Kind> asked) {
-        List<String> kept = new ArrayList<>();
-        for (String line : template.split("\n", -1)) {
-            java.util.regex.Matcher tag = KIND_TAG.matcher(line);
-            if (tag.find()) {
-                boolean any = java.util.Arrays.stream(tag.group(1).split(","))
-                        .anyMatch(name -> asked.contains(VisionPageResult.Kind.valueOf(name)));
-                if (!any) continue;
-                line = line.substring(tag.end());
-            }
-            kept.add(line);
-        }
-        return String.join("\n", kept);
     }
 
     static String prompt(String version) {

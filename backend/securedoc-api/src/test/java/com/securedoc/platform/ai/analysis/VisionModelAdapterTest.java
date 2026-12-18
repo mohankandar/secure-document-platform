@@ -32,9 +32,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * was not read.
  */
 class VisionModelAdapterTest {
+    private static final java.util.Set<VisionPageResult.Kind> ALL = java.util.EnumSet.allOf(VisionPageResult.Kind.class);
+
     private static final String MODEL = "vision-model";
     private static final PageImage IMAGE = new PageImage(new byte[]{1, 2, 3}, 10, 14);
-    private static final java.util.Set<VisionPageResult.Kind> ALL = java.util.EnumSet.allOf(VisionPageResult.Kind.class);
 
     private HttpServer server;
     private final java.util.concurrent.ExecutorService threads = java.util.concurrent.Executors.newCachedThreadPool();
@@ -174,46 +175,9 @@ class VisionModelAdapterTest {
             assertEquals("7c6843b35dd4d0c47bd5873f38312ced86f8eec4a1f57a00bed85b00156ad6ab", HexFormat.of()
                     .formatHex(MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8))));
         }
-        assertTrue(VisionModelAdapter.prompt("vision-prompt-v5").contains("- CVV: a card's security code, 3 or 4 digits"));
-    }
-
-    @Test
-    void askedEveryKindThePromptIsV5WordForWord() {
-        assertEquals("vision-prompt-v6", VisionModelAdapter.PROMPT_VERSION);
-        assertEquals(VisionModelAdapter.prompt("vision-prompt-v5"),
-                VisionModelAdapter.promptFor(VisionModelAdapter.prompt(), ALL));
-        assertEquals(VisionModelAdapter.prompt("second-check-vision-v3"), VisionModelAdapter.promptFor(
-                VisionModelAdapter.prompt(VisionModelAdapter.SECOND_CHECK_VERSION), ALL));
-    }
-
-    @Test
-    void thePromptNamesOnlyTheAskedKinds() {
-        var asked = java.util.EnumSet.of(VisionPageResult.Kind.SSN, VisionPageResult.Kind.DATE_OF_BIRTH);
-        for (String version : List.of(VisionModelAdapter.PROMPT_VERSION, VisionModelAdapter.SECOND_CHECK_VERSION)) {
-            String prompt = VisionModelAdapter.promptFor(VisionModelAdapter.prompt(version), asked);
-            assertTrue(prompt.contains("- SSN:") && prompt.contains("- DATE_OF_BIRTH:"), version);
-            for (VisionPageResult.Kind off : java.util.EnumSet.complementOf(asked)) {
-                assertFalse(prompt.contains("- " + off.name() + ":"), version + " names " + off);
-            }
-            assertFalse(prompt.contains("Look carefully"), version + ": no hint about a kind that is off");
-            assertFalse(prompt.contains("[SSN]") || prompt.contains("[DATE_OF_BIRTH]"), version + ": no tag left");
-        }
-    }
-
-    @Test
-    void theModelIsAskedOnlyTheEntitysKinds() {
-        adapter().read(IMAGE, 1, java.util.EnumSet.of(VisionPageResult.Kind.SSN));
-        assertTrue(asked.get(0).contains("- SSN:"), "the asked kind is named");
-        assertFalse(asked.get(0).contains("CREDIT_CARD_NUMBER"), "a kind that is off is never named");
-    }
-
-    @Test
-    void anItemOfAKindNotAskedIsNeverReturned() {
-        answer = "{\"items\": [{\"type\": \"SSN\", \"box\": [100, 200, 300, 220], \"text\": \"\"},"
-                + " {\"type\": \"ROUTING_NUMBER\", \"box\": [100, 300, 300, 320], \"text\": \"\"}]}";
-        VisionPageResult result = adapter().read(IMAGE, 1, java.util.EnumSet.of(VisionPageResult.Kind.SSN));
-        assertTrue(result.read() && !result.incomplete(), result.toString());
-        assertEquals(List.of(VisionPageResult.Kind.SSN), result.items().stream().map(VisionPageResult.Item::kind).toList());
+        assertEquals("vision-prompt-v5", VisionModelAdapter.PROMPT_VERSION);
+        assertTrue(VisionModelAdapter.prompt().contains("- CVV: a card's security code, 3 or 4 digits"));
+        assertTrue(VisionModelAdapter.prompt().contains("List each item once"));
     }
 
     /** Task 0195: a CVV item is read as its own kind. */
@@ -414,18 +378,16 @@ class VisionModelAdapterTest {
         // Task 0196: v2 asks each item's characters and label words, and lists each item once.
         assertEquals("6c89a5162613", sha(VisionModelAdapter.prompt("second-check-vision-v2")));
         // Task 0217: v3 = v2 plus the CVV type, as detection's v5 words it; nothing else changes.
-        assertEquals("e1c41504766a", sha(VisionModelAdapter.prompt("second-check-vision-v3")));
+        assertEquals("e1c41504766a", sha(VisionModelAdapter.prompt(VisionModelAdapter.SECOND_CHECK_VERSION)));
         String cvv = "- CVV: a card's security code, 3 or 4 digits, printed or written after CVV, CVC or Security Code";
         String face = "- FACE_PHOTO: photo of a face, on a card or elsewhere";
         assertEquals(VisionModelAdapter.prompt("second-check-vision-v2").replace(face + "\n", face + "\n" + cvv + "\n"),
-                VisionModelAdapter.prompt("second-check-vision-v3"));
-        // v4 = v3 with each kind's line tagged, so only the entity's kinds are named (asked every kind: v3).
-        assertEquals("e48b5d554b3f", sha(VisionModelAdapter.prompt(VisionModelAdapter.SECOND_CHECK_VERSION)));
+                VisionModelAdapter.prompt(VisionModelAdapter.SECOND_CHECK_VERSION));
         assertTrue(VisionModelAdapter.prompt(VisionModelAdapter.SECOND_CHECK_VERSION).contains("\"text\": \"<characters>\""));
         assertTrue(VisionModelAdapter.prompt(VisionModelAdapter.SECOND_CHECK_VERSION).contains("List each item once"));
         VisionModelAdapter check = new VisionModelAdapter(link(), MODEL, "", ENOUGH, false,
                 VisionModelAdapter.SECOND_CHECK_VERSION);
-        assertEquals(new AiModel(MODEL, "second-check-vision-v4", AiModel.NO_DIGEST), check.read(IMAGE, 1, ALL).model());
+        assertEquals(new AiModel(MODEL, "second-check-vision-v3", AiModel.NO_DIGEST), check.read(IMAGE, 1, ALL).model());
         assertTrue(asked.get(0).contains("Locate personal and financial identifiers"));
     }
 
@@ -455,7 +417,8 @@ class VisionModelAdapterTest {
         assertEquals(0.2, result.items().get(0).box().top(), 1e-9);
         assertEquals(0.2, result.items().get(0).box().width(), 1e-9);
         assertEquals(0.02, result.items().get(0).box().height(), 1e-9);
-        assertEquals(new AiModel(MODEL, VisionModelAdapter.PROMPT_VERSION, AiModel.NO_DIGEST), result.model(),
+        // Task 0184: the prompt is v3 (v2 asked kinds and boxes only); task 0190: v4; task 0195: v5.
+        assertEquals(new AiModel(MODEL, "vision-prompt-v5", AiModel.NO_DIGEST), result.model(),
                 "the chat format states no digest");
         assertFalse(result.toString().contains("6789"), "a value the model wrote is dropped");
 
@@ -896,5 +859,33 @@ class VisionModelAdapterTest {
 
     private static String quoted(String text) {
         return "\"" + text.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
+    }
+
+    /** R25-A2 (design chat 17 Dec 03:46): the model is asked every kind, whatever the entity has on (prompt v5). */
+    @Test
+    void theModelIsAskedEveryKindWhateverIsOn() {
+        adapter().read(IMAGE, 1, java.util.EnumSet.of(VisionPageResult.Kind.SSN));
+        assertTrue(asked.get(0).contains("- SSN:") && asked.get(0).contains("- CREDIT_CARD_NUMBER:")
+                && asked.get(0).contains("- CVV:"), "every kind is named");
+    }
+
+    /** R25-A2: an item of a kind not asked, whose characters fit no asked kind, is never returned. */
+    @Test
+    void anItemOfAKindNotAskedIsNeverReturned() {
+        answer = "{\"items\": [{\"type\": \"SSN\", \"box\": [100, 200, 300, 220], \"text\": \"\"},"
+                + " {\"type\": \"ROUTING_NUMBER\", \"box\": [100, 300, 300, 320], \"text\": \"\"}]}";
+        VisionPageResult result = adapter().read(IMAGE, 1, java.util.EnumSet.of(VisionPageResult.Kind.SSN));
+        assertTrue(result.read() && !result.incomplete(), result.toString());
+        assertEquals(List.of(VisionPageResult.Kind.SSN), result.items().stream().map(VisionPageResult.Item::kind).toList());
+    }
+
+    /** R25-A2 (design chat 17 Dec 03:30): nine digits the model named another kind, while SSN is asked, are an SSN item. */
+    @Test
+    void anOffKindItemWhoseCharactersFitAnAskedKindIsWeighedAsThatKind() {
+        answer = "{\"items\": [{\"type\": \"BANK_ACCOUNT\", \"box\": [100, 300, 300, 320], \"text\": \"589262241\","
+                + " \"label\": \"Member No.\"}]}";
+        VisionPageResult result = adapter().read(IMAGE, 1, java.util.EnumSet.of(VisionPageResult.Kind.SSN));
+        assertEquals(List.of(VisionPageResult.Kind.SSN), result.items().stream().map(VisionPageResult.Item::kind).toList());
+        assertEquals("Member No.", result.items().get(0).labelWords());
     }
 }
