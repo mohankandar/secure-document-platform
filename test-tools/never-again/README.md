@@ -94,3 +94,8 @@ Closed 18 Dec (design chat 11:49): NA-0085 passes as PERSON once the case judge 
 first debit date is held for a person, as in the real runs). NA-0082 expects PERSON (a licence number that reaches a
 person with the whole licence page, before delivery, is not a leak; covering ID numbers on their own stays with the
 ID path) and is closed: it passes. Library: 89 cases, 18 open.
+
+Added 18 Dec (D-029, open on arrival): NA-0091 to NA-0096, a card number repeated in a turned margin note on six
+working-set state disclosures (SC, NV, NJ, FL, AZ, KY). The body's copy is covered, the margin copy is not, and the
+redacted copy's text check stops the file. Boxes placed by eye, checked against each key's own auth-code box.
+Library: 95 cases, 24 open.
