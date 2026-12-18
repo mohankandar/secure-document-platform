@@ -251,6 +251,12 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return this;
     }
 
+    /** {@code securedoc.detection.value-across-marks.enabled}, default off: see {@code OcrSensitiveFieldSafetyPolicy#valueLength}. */
+    public SensitiveDataDetectionService withValueAcrossMarks(boolean on) {
+        OcrSensitiveFieldSafetyPolicy.valueAcrossMarks(on);
+        return this;
+    }
+
     /** Check 1 ({@code securedoc.detection.date-stray-mark.enabled}, default on since round 24): see {@link SensitiveCandidatePlausibilityPolicy}. */
     public SensitiveDataDetectionService withDateStrayMark(boolean on) {
         SensitiveCandidatePlausibilityPolicy.strayMarkAfterMonth(on);
