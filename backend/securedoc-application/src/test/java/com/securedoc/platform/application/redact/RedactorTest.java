@@ -108,7 +108,7 @@ class RedactorTest {
     }
 
     @Test
-    void aCoverWaitingForAPersonOrTakenOffByOneIsAccountedFor() {
+    void aCoverAPersonTookOffIsAccountedForButOneStillWaitingIsNot() {
         Finding waiting = finding(EntityType.SSN, 1, SSN_BOX);
         Finding removedByAPerson = confirmed(EntityType.DATE_OF_BIRTH, 2, DOB_BOX);
         removedByAPerson.override(ActorId.generate(), "removed by the reviewer");
