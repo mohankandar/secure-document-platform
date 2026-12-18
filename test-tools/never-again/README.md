@@ -14,9 +14,12 @@ qualification run must pass. `qualify.mjs` runs the whole library as its first s
 - **expect PERSON**: the value reaches a person before delivery: an item of the case's `kind` at the place, or an item
   for the whole page; a cover passes too. COVERED and PERSON cases name `kind` and `page.answers`, the trace run
   (`yyyymmdd-hhmmss` under `C:\dev\lexavault\trace`) whose answers they replay.
+- **expect VISIBLE**: a value that must stay readable (a fixed wrong cover or false hold): no cover and no item for a
+  person reaches into its box by more than the record's 0.001 rounding. An item for the whole page is another value's
+  and does not count. Replayed like COVERED and PERSON.
 - **Add a case in the same commit as its fix.** KEPT and NOT_ASKED get their runner with their first case.
 
-### Running COVERED and PERSON
+### Running COVERED, PERSON and VISIBLE
 
     node test-tools/never-again/never-again-replay.mjs                    # replays every case page (one Maven run per reading and kinds)
     node test-tools/never-again/never-again-replay.mjs --record <file>    # judges the cases against a replay gate record, no replay
@@ -53,3 +56,10 @@ in the leak direction, one per fix, named by behaviour: 15 COVERED, 6 PERSON. Ev
 page (`test-tools/replay-gate/corpus.json`) or, for pages outside it, a traced run of 15 Dec. Reading `standard` (the
 product's one default since R25-C2), kinds as NA-0049 without routing (removed in round 25) and with national IDs.
 NA-0054 is kept for ts1w-13's sideways margin card (0380), whose key has no box: placed by eye first.
+
+Added 18 Dec (B, R26-B1, over-redaction batch): **NA-0072 to NA-0081**, fixed wrong covers and false holds: 9 VISIBLE
+and 1 PERSON (a contract number that used to be covered as a card now reaches a person). Boxes from the keys' must-stay
+items; the two passport cases replay with passports off, as their fix was. Not yet cases (no box in the key, the
+key's box doubtful, or no page named; from the review folders first): 0220/0221 (v6-05, no key boxes), 0235 (1), 0253,
+the AZ deposit date (vision box trim), the statement's account reference, the card border bar, the SSN/ITIN business
+numbers (three reports), the v6d photo ID.

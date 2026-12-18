@@ -9,13 +9,15 @@
 // expect COVERED = the page replayed with a run's recorded answers (the replay gate, no GPU) has a cover of the case's
 // kind that holds the case's box. expect PERSON = the value reaches a person first (an item of the case's kind at the
 // place, or the whole page), or is covered. Both name the kind and the trace run whose answers they replay
-// (never-again-replay.mjs). KEPT and NOT_ASKED get their runner when their first case is fixed.
+// (never-again-replay.mjs). expect VISIBLE = a value that must stay readable (a fixed wrong cover or false hold): no
+// cover and no item for a person reaches into its box (by more than the record's 0.001 rounding); an item for the
+// whole page is another value's and does not count. KEPT and NOT_ASKED get their runner when their first case is fixed.
 // Pure: tested by never-again.test.mjs.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-export const EXPECTS = ['HELD', 'COVERED', 'PERSON'];
-const REPLAYED = ['COVERED', 'PERSON'];
+export const EXPECTS = ['HELD', 'COVERED', 'PERSON', 'VISIBLE'];
+const REPLAYED = ['COVERED', 'PERSON', 'VISIBLE'];
 const RUN = /^\d{8}-\d{6}$/;
 const ID = /^NA-\d{4}$/;
 
@@ -79,6 +81,15 @@ function overlaps(a, b) {
   return a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3];
 }
 
+/** The record's boxes are rounded to 0.001: an overlap no larger than that either way is no overlap. */
+const ROUNDING = 0.001;
+
+function reachesInto(a, b) {
+  const width = Math.min(a[0] + a[2], b[0] + b[2]) - Math.max(a[0], b[0]);
+  const height = Math.min(a[1] + a[3], b[1] + b[3]) - Math.max(a[1], b[1]);
+  return width > ROUNDING + 1e-9 && height > ROUNDING + 1e-9;
+}
+
 /**
  * One replayed case's verdict: { pass, seen } where seen says what the replay did at the case's place (kind, outcome
  * and reason only). pageRecord is the replay gate's record of the page (covers.mjs pageRecord), or null when the page
@@ -91,6 +102,11 @@ export function judge(c, pageRecord, stop = null) {
   const atPlace = pageRecord.entries.filter((e) => e.outcome !== 'visible' && (e.wholePage || (e.box && overlaps(e.box, box))));
   const covered = atPlace.some((e) => e.outcome === 'cover' && e.kind === c.kind && holds(e.box, box));
   const person = atPlace.some((e) => e.outcome === 'person' && (e.kind === c.kind || e.wholePage));
+  if (c.expect === 'VISIBLE') {
+    const into = atPlace.filter((e) => e.box && reachesInto(e.box, box));
+    return { pass: into.length === 0, seen: into.length
+      ? into.map((e) => `${e.kind} ${e.outcome}${e.reason ? ` ${e.reason}` : ''}`).join('; ') : 'left readable' };
+  }
   const pass = c.expect === 'COVERED' ? covered : covered || person;
   const seen = atPlace.length
     ? atPlace.map((e) => `${e.kind} ${e.outcome}${e.reason ? ` ${e.reason}` : ''}${e.wholePage ? ' (whole page)' : ''}`

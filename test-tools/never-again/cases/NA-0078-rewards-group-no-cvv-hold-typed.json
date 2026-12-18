@@ -1,0 +1,24 @@
+{
+  "id": "NA-0078",
+  "title": "A rewards number two rows under a CVV header stays readable, not held as a CVV (typed page)",
+  "from": "check1-label-causes-report.md (final cover spends) (fix since round 18); R26-B1, B, 18 Dec; design chat 06:46",
+  "expect": "VISIBLE",
+  "reading": "standard",
+  "kinds": "SSN,DATE_OF_BIRTH,CREDIT_CARD_NUMBER,CREDIT_SCORE,CVV,PIN,BANK_ACCOUNT_NUMBER,DRIVERS_LICENSE_NUMBER,PASSPORT_NUMBER,NATIONAL_ID_NUMBER",
+  "kind": "CVV",
+  "page": {
+    "pdf": "watched-drops-ts1w/ts1w-51-timeshare-ashby/738202614435-03-ts-ach-down-payment.pdf",
+    "page": 1,
+    "cover": 5,
+    "box": [
+      0.2479,
+      0.4588,
+      0.1576,
+      0.0123
+    ],
+    "what": "Timeshare ACH and card down payment, typed; the key's look-alike: rewards number (must stay item 5)",
+    "era": "typed",
+    "placed_by": "key",
+    "answers": "20261215-162505"
+  }
+}

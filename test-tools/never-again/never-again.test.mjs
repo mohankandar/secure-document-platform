@@ -199,3 +199,14 @@ test('the replay list: the case page with its trace run\'s answers; a page or an
   assert.throws(() => listFor([c], root, 'T', () => []), /no answers/);
   assert.throws(() => listFor([{ ...c, page: { ...c.page, pdf: 'watched-drops-v6d/x/z.pdf' } }], root, 'T', traced), /no page/);
 });
+
+test('VISIBLE: no cover and no item for a person reaches into the place; a whole-page item is another value\'s', () => {
+  const visible = { ...covered, id: 'NA-0300', expect: 'VISIBLE', kind: 'DATE_OF_BIRTH', page: { ...covered.page, box: [0.10, 0.20, 0.10, 0.012] } };
+  const e = (outcome, box, kind = 'DRIVERS_LICENSE_NUMBER') => ({ kind, outcome, reason: outcome === 'person' ? 'X' : null, source: 'ai', box });
+  assert.deepEqual(judge(visible, pageOf(e('visible', null))), { pass: true, seen: 'left readable' });
+  assert.deepEqual(judge(visible, pageOf({ kind: 'ID_PAGE', outcome: 'person', reason: 'ID_PAGE', source: 'rule', wholePage: true })), { pass: true, seen: 'left readable' });
+  assert.equal(judge(visible, pageOf(e('cover', [0.10, 0.208, 0.10, 0.02]))).pass, false, 'a cover reaching 0.004 into the row');
+  assert.equal(judge(visible, pageOf(e('cover', [0.10, 0.211, 0.10, 0.02]))).pass, true, 'touching within the rounding');
+  assert.deepEqual(judge(visible, pageOf(e('person', [0.12, 0.20, 0.05, 0.012], 'CREDIT_SCORE'))), { pass: false, seen: 'CREDIT_SCORE person X' });
+  assert.equal(judge(visible, pageOf(e('cover', [0.5, 0.5, 0.1, 0.02]))).pass, true, 'elsewhere');
+});

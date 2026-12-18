@@ -1,0 +1,24 @@
+{
+  "id": "NA-0079",
+  "title": "A phone under a '(DL State)' caption is no licence; it stays readable",
+  "from": "label-field-word-report.md (fix since round 18); R26-B1, B, 18 Dec; design chat 06:46",
+  "expect": "VISIBLE",
+  "reading": "standard",
+  "kinds": "SSN,DATE_OF_BIRTH,CREDIT_CARD_NUMBER,CREDIT_SCORE,CVV,PIN,BANK_ACCOUNT_NUMBER,DRIVERS_LICENSE_NUMBER,PASSPORT_NUMBER,NATIONAL_ID_NUMBER",
+  "kind": "DRIVERS_LICENSE_NUMBER",
+  "page": {
+    "pdf": "watched-drops-ts1w/ts1w-13-timeshare-sorensen/738956048532-01-ts-credit-app.pdf",
+    "page": 1,
+    "cover": 2,
+    "box": [
+      0.0862,
+      0.3591,
+      0.1248,
+      0.0129
+    ],
+    "what": "Timeshare credit application, scanned (carbon); the key's phone (must stay item 2)",
+    "era": "scanned (carbon)",
+    "placed_by": "key",
+    "answers": "20261215-155230"
+  }
+}
