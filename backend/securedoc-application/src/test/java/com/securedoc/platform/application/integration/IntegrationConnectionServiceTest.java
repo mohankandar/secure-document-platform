@@ -49,7 +49,7 @@ class IntegrationConnectionServiceTest {
     }
 
     /**
-     * R27-C2: an entity's own folder as its main destination. Its folder is checked on save and again when it is
+     * An entity's own folder as its main destination. Its folder is checked on save and again when it is
      * switched on (the reason is given, never the path); it needs no profile; still only one main destination is on.
      */
     @Test
@@ -84,7 +84,7 @@ class IntegrationConnectionServiceTest {
     }
 
     /**
-     * R27-C2 (design chat 18 Dec 08:45): IT retires a switched-off main destination with a reason (audited); it is never
+     * IT retires a switched-off main destination with a reason (audited); it is never
      * switched on or changed again, and the entity may add a new one.
      */
     @Test
@@ -117,7 +117,7 @@ class IntegrationConnectionServiceTest {
         assertTrue(folders.create(tenantA, actor, correlation, mainFolder("New folder", "/share/entity-a-new", true)).enabled());
     }
 
-    /** R27-C2: an install that has not set up the folder rule lets no entity choose a folder. */
+    /** An install that has not set up the folder rule lets no entity choose a folder. */
     @Test
     void withoutTheFolderRuleNoFolderIsTaken() {
         assertThrows(ValidationException.class,

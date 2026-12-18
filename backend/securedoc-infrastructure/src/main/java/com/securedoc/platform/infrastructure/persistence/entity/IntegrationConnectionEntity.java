@@ -87,7 +87,7 @@ public class IntegrationConnectionEntity {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
-    /** R27-C2: when IT stopped using this main destination (null: in use). */
+    /** When IT stopped using this main destination (null: in use). */
     @Column(name = "retired_at")
     private Instant retiredAt;
 

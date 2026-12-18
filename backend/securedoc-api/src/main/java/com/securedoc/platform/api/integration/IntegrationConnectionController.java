@@ -43,12 +43,12 @@ public class IntegrationConnectionController {
         return ResponseEntity.ok(service.list(principal.tenantId()).stream().map(this::toResponse).toList());
     }
 
-    /** R27-C2: whether this install has an export folder ({@code securedoc.delivery.type=local}). */
+    /** Whether this install has an export folder ({@code securedoc.delivery.type=local}). */
     @org.springframework.beans.factory.annotation.Value("${securedoc.delivery.type:}")
     private String deliveryType = "";
 
     /**
-     * R27-C2: where the entity's finished cases go now: its own folder or document store, the install's folder, or
+     * Where the entity's finished cases go now: its own folder or document store, the install's folder, or
      * nowhere (switched off, or not set up). The kind and the connection's id only, never a path.
      */
     @GetMapping("/main-destination")
@@ -125,7 +125,7 @@ public class IntegrationConnectionController {
     }
 
     /**
-     * R27-C2 (design chat 18 Dec 08:45): IT stops using a main destination that is switched off, for good, with a
+     * IT stops using a main destination that is switched off, for good, with a
      * reason (audited). It stays in the list, marked retired; the entity then uses the install's folder or a new one.
      */
     @PostMapping("/{connectionId}/retire")
@@ -137,7 +137,7 @@ public class IntegrationConnectionController {
                 body == null ? null : body.reason(), principal.actorId(), contextResolver.resolveCorrelationId(request))));
     }
 
-    /** R27-C2: why IT stops using the main destination. */
+    /** Why IT stops using the main destination. */
     public record RetireRequest(String reason) { }
 
     /**

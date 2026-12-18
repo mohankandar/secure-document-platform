@@ -78,7 +78,7 @@ class DeliveryLeftoverPostgresTest {
     private final InMemoryEraseLogStore logStore = new InMemoryEraseLogStore();
     private final InMemoryErasePosition position = new InMemoryErasePosition();
     private final List<AuditRecord> audits = new ArrayList<>();
-    /** R27-C2: the entities' main destinations. */
+    /** The entities' main destinations. */
     private final MainDestinationTestRepository connections = new MainDestinationTestRepository();
 
     @BeforeEach
@@ -274,7 +274,7 @@ class DeliveryLeftoverPostgresTest {
     // ------------------------------------------------------------------------------- an entity's own folder
 
     /**
-     * R27-C2: an entity's own main-destination folder (switched on or off) is swept under the same rules: only its
+     * An entity's own main-destination folder (switched on or off) is swept under the same rules: only its
      * staging place, only its own idle cases; a delivered case is never touched. The erasure names the main destination,
      * so a replay finds the folder again; a folder that is gone is a failure, never "erased".
      */
@@ -429,7 +429,7 @@ class DeliveryLeftoverPostgresTest {
         return leftoverAt(staging(entity), pkg, old);
     }
 
-    /** R27-C2: in an entity's own folder: its staging place is {@code <folder>/.staging}. */
+    /** In an entity's own folder: its staging place is {@code <folder>/.staging}. */
     private Path leftoverIn(Path entityFolder, PackageId pkg, Duration old) throws IOException {
         return leftoverAt(entityFolder.resolve(".staging"), pkg, old);
     }

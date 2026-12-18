@@ -134,7 +134,7 @@ public class PlatformHealthService {
         String deliveryType = environment.getProperty("securedoc.delivery.type", "local");
         String identityMode = environment.getProperty("securedoc.security.mode", "OIDC").trim().toUpperCase();
         boolean documentStoreConfigured = integrationConnections.findEnabledDocumentStoreByTenantId(tenantId)
-                .filter(c -> c.isMainDestinationFolder() || c.destination() != null).isPresent(); // 0087: a store needs its profile; R27-C2: a folder none
+                .filter(c -> c.isMainDestinationFolder() || c.destination() != null).isPresent(); // A store needs its profile; a folder none
         var integrationSummary = new PlatformAdminOverviewResponse.IntegrationSummary(
                 deliveryType, documentStoreConfigured, identityMode, "OIDC".equals(identityMode));
 
@@ -353,7 +353,7 @@ public class PlatformHealthService {
 
     private PlatformHealthItem deliveryHealth(TenantId tenantId, boolean probe) {
         String type = environment.getProperty("securedoc.delivery.type", "document-store").trim().toLowerCase();
-        // R27-C2: the entity's own main destination, else the install's folder (when the install has one).
+        // The entity's own main destination, else the install's folder (when the install has one).
         var choice = com.securedoc.platform.application.export.MainDestination.choose(
                 integrationConnections.findByTenantId(tenantId), "local".equals(type));
         switch (choice) {

@@ -93,7 +93,7 @@ public class LexaVaultErasures implements ErasurePort {
                 EraseRecord.folderDelivery(folder), reason) == EraseHandler.Applied.ERASED;
     }
 
-    /** R27-C2: what a killed server left of a delivery to an entity's own folder; true when this call erased it. */
+    /** What a killed server left of a delivery to an entity's own folder; true when this call erased it. */
     public boolean eraseEntityFolderLeftover(TenantId tenantId, UUID connectionId, StagingFolder folder, Reason reason) {
         return erase(tenantId, EraseRecord.DELIVERY_LEFTOVER, EraseRecord.ENTITY_FOLDER_DELIVERY,
                 EraseRecord.EntityFolderDelivery.of(connectionId, folder), reason) == EraseHandler.Applied.ERASED;

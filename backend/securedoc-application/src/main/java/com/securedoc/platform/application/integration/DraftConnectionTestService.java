@@ -150,7 +150,7 @@ public final class DraftConnectionTestService {
     private enum Kind { DOCUMENT_STORE, POLLING, DERIVED }
 
     private static Kind kindOf(IntegrationConnection c) {
-        // R27-C2: a main destination, a document store or the entity's own folder (it writes and deletes a test file).
+        // A main destination, a document store or the entity's own folder (it writes and deletes a test file).
         if (c.purpose() == IntegrationPurpose.DOCUMENT_STORE_DELIVERY) return Kind.DOCUMENT_STORE;
         if (c.purpose() == IntegrationPurpose.DERIVED_DOCUMENT_DELIVERY) return Kind.DERIVED;
         if (c.pollingSource()) return Kind.POLLING;

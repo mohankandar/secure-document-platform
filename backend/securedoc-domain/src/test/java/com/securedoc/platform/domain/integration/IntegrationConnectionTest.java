@@ -21,7 +21,7 @@ class IntegrationConnectionTest {
         assertFalse(connection.enabled());
         assertEquals(IntegrationHealthStatus.DISABLED, connection.healthStatus());
 
-        // R27-C2: a main destination over HTTP still needs submission acknowledgement.
+        // A main destination over HTTP still needs submission acknowledgement.
         assertThrows(IllegalArgumentException.class, () -> IntegrationConnection.create(tenantId, "Bad store", null,
                 IntegrationPurpose.DOCUMENT_STORE_DELIVERY, IntegrationDirection.OUTBOUND, IntegrationProviderType.HTTP_API,
                 IntegrationAuthenticationType.NONE, null, "https://store.example.test", null, null, 60, 2, 24, 50, 262144000L, 500,
@@ -57,7 +57,7 @@ class IntegrationConnectionTest {
                 IntegrationAcknowledgementMode.DURABLE_FILE_WRITE, false, now));
     }
 
-    /** R27-C2 (design chat 18 Dec 08:45): only a switched-off main destination is retired, once, and never switched on. */
+    /** Only a switched-off main destination is retired, once, and never switched on. */
     @Test
     void aSwitchedOffMainDestinationIsRetiredOnceAndNeverSwitchedOnAgain() {
         var folder = IntegrationConnection.create(tenantId, "Own folder", null,

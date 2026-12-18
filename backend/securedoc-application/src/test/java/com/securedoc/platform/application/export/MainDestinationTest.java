@@ -18,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-/** R27-C2: where an entity's finished cases go. Fail closed: a main destination switched off never falls back. */
+/** Where an entity's finished cases go. Fail closed: a main destination switched off never falls back. */
 class MainDestinationTest {
     private static final Instant NOW = Instant.parse("2026-12-18T09:00:00Z");
     private final TenantId entity = TenantId.generate();
@@ -53,7 +53,7 @@ class MainDestinationTest {
         assertInstanceOf(MainDestination.EntityFolder.class, MainDestination.choose(List.of(folder(true, NOW), newer), true));
     }
 
-    /** R27-C2 (design chat 18 Dec 08:45): a retired one is as if it were not there: the install's folder again. */
+    /** A retired one is as if it were not there: the install's folder again. */
     @Test
     void aRetiredMainDestinationIsNeverUsedAndTheEntityGoesBackToTheInstallsFolder() {
         IntegrationConnection retired = folder(false, NOW).retire(NOW.plusSeconds(1));

@@ -30,7 +30,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * R27-C2: each entity's cases go to its own main destination (its folder or its document store), else to the
+ * Each entity's cases go to its own main destination (its folder or its document store), else to the
  * install's export folder. Fail closed: switched off or not set up waits (LV-DLV-006), never another place.
  */
 class MainDestinationDeliveryAdapterTest {

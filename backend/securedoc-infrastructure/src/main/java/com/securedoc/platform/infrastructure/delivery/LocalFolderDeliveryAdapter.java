@@ -48,7 +48,7 @@ public class LocalFolderDeliveryAdapter implements DeliveryPort {
 
     private static final Logger log = LoggerFactory.getLogger(LocalFolderDeliveryAdapter.class);
     private static final String DESTINATION_TYPE = "local-folder";
-    /** R27-C2: an entity's own main-destination folder. */
+    /** An entity's own main-destination folder. */
     public static final String ENTITY_FOLDER = "entity-folder";
     private static final String STAGING_DIRECTORY = StagingFolder.DIRECTORY;
     /** Task 0104: in the cycle folder of a later batch: each document's lineage, version and the version it follows. */
@@ -76,7 +76,7 @@ public class LocalFolderDeliveryAdapter implements DeliveryPort {
     }
 
     /**
-     * R27-C2: the same check in a given folder. An entity's own folder must already be there ({@code mustExist}): one
+     * The same check in a given folder. An entity's own folder must already be there ({@code mustExist}): one
      * that is gone (a share not mounted) is down, never made again where it was.
      */
     public void checkFolder(Path tenantDir, boolean mustExist) {
@@ -106,7 +106,7 @@ public class LocalFolderDeliveryAdapter implements DeliveryPort {
     }
 
     /**
-     * R27-C2: the same delivery into a given folder: the install's folder for the entity, or the entity's own folder
+     * The same delivery into a given folder: the install's folder for the entity, or the entity's own folder
      * ({@code mustExist}: never made again where it was).
      */
     public BatchDeliveryReference deliverBatchInto(Path tenantDir, String destinationType, boolean mustExist,

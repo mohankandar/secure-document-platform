@@ -162,7 +162,7 @@ public class JpaIntegrationConnectionRepositoryAdapter implements IntegrationCon
                 IntegrationProviderType.WATCHED_FOLDER.name()).stream().map(this::toDomain).toList();
     }
 
-    /** R27-C2: every connection with a folder (file shares and watched folders), enabled or not, of every entity. */
+    /** Every connection with a folder (file shares and watched folders), enabled or not, of every entity. */
     @Override
     public List<IntegrationConnection> findFolderConnections() {
         return repository.findByProviderTypeInOrderByNameAsc(List.of(IntegrationProviderType.FILE_SHARE.name(),

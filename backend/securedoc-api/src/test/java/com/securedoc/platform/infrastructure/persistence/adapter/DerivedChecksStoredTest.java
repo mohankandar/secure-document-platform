@@ -49,7 +49,7 @@ class DerivedChecksStoredTest {
         assertNull(adapter.findByTenantIdAndId(tenant, routed.id()).orElseThrow().derivedChecks());
     }
 
-    /** R27-C2: a retired main destination's time is stored in {@code retired_at} and read back; null while in use. */
+    /** A retired main destination's time is stored in {@code retired_at} and read back; null while in use. */
     @Test
     void aRetiredMainDestinationIsStoredAndReadBackRetired() {
         AtomicReference<IntegrationConnectionEntity> row = new AtomicReference<>();

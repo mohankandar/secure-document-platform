@@ -279,7 +279,7 @@ public class ApplicationServiceConfig {
             com.securedoc.platform.application.port.out.SecretReferenceRule secretReferences, com.securedoc.platform.infrastructure.intake.WatchedFolderPaths watchedFolderPaths,
             com.securedoc.platform.application.port.out.MainDestinationFolderRule mainDestinationFolders) {
         return new IntegrationConnectionService(integrationConnectionRepository, auditService).withWatchedFolderPaths(watchedFolderPaths)
-                .withMainDestinationFolders(mainDestinationFolders) // R27-C2
+                .withMainDestinationFolders(mainDestinationFolders)
                 .withEntityTimeZones(entityTimeZones)
                 .withDestinationProfiles(destinationProfiles)
                 .withSecretReferences(secretReferences);
@@ -297,7 +297,7 @@ public class ApplicationServiceConfig {
                 new com.securedoc.platform.application.integration.OutboundAddressGuard(), auditService);
     }
 
-    /** R27-C2: every install can test an entity's main destination (a folder or a document store). */
+    /** Every install can test an entity's main destination (a folder or a document store). */
     @Bean
     public DocumentStoreConnectionTestService documentStoreConnectionTestService(
             IntegrationConnectionService integrationConnectionService,

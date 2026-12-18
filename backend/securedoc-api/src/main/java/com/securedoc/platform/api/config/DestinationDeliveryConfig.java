@@ -50,7 +50,7 @@ public class DestinationDeliveryConfig {
         return new CallEngine(outbound, profiles.secretResolver(secrets), certificates.source(), Clock.systemUTC());
     }
 
-    /** R27-C2: built on every install: any entity may have its own document store as its main destination. */
+    /** Built on every install: any entity may have its own document store as its main destination. */
     @Bean
     ProfileDestinationDeliveryAdapter destinationDelivery(IntegrationConnectionRepository connections,
                                                           DestinationProfiles profiles, CallEngine engine,
@@ -59,14 +59,14 @@ public class DestinationDeliveryConfig {
                 ExportMode.parse(exportMode) == ExportMode.JOB, Clock.systemUTC());
     }
 
-    /** R27-C2: the install's export folder, and the writer of an entity's own folder. */
+    /** The install's export folder, and the writer of an entity's own folder. */
     @Bean
     LocalFolderDeliveryAdapter localFolderDelivery(LocalDeliveryProperties properties) {
         return new LocalFolderDeliveryAdapter(properties);
     }
 
     /**
-     * R27-C2 (design chat 08:29): where an entity's own folder may be. Never inside, or holding, LexaVault's own folders
+     * Where an entity's own folder may be. Never inside, or holding, LexaVault's own folders
      * (the install's export folder, storage, the work folder, the installed watched folder) or another connection's.
      */
     @Bean
@@ -83,7 +83,7 @@ public class DestinationDeliveryConfig {
     }
 
     /**
-     * R27-C2 (owner 17 Dec 21:47): the one main-destination delivery and its connection test. Each entity's own
+     * The one main-destination delivery and its connection test. Each entity's own
      * folder or document store, else the install's folder ({@code securedoc.delivery.type=local}); fails closed.
      */
     @Bean

@@ -16,7 +16,7 @@ public interface IntegrationConnectionRepository {
     default List<IntegrationConnection> findEnabledPollingSources() { return List.of(); }
     /** Task 0274: every entity's enabled WATCHED_FOLDER source (with or without a folder set). */
     default List<IntegrationConnection> findEnabledWatchedFolders() { return List.of(); }
-    /** R27-C2: every connection with a folder (file shares and watched folders), enabled or not, of every entity. */
+    /** Every connection with a folder (file shares and watched folders), enabled or not, of every entity. */
     default List<IntegrationConnection> findFolderConnections() { return List.of(); }
     boolean existsByTenantIdAndNameIgnoreCase(TenantId tenantId, String name, IntegrationConnectionId excludeId);
     boolean existsByTenantIdAndClientPrincipal(TenantId tenantId, String clientPrincipal, IntegrationConnectionId excludeId);

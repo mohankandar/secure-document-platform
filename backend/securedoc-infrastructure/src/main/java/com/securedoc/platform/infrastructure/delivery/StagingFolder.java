@@ -62,7 +62,7 @@ public record StagingFolder(UUID packageId, int exportCycle, UUID deliveryId) {
     }
 
     /**
-     * R27-C2: the staging place in an entity's own folder ({@code <folder>/.staging}, with no entity sub-folder); empty
+     * The staging place in an entity's own folder ({@code <folder>/.staging}, with no entity sub-folder); empty
      * when there is none. The folder itself must be a real folder.
      */
     public static Optional<Path> stagingIn(Path folder) throws IOException {

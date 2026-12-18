@@ -126,7 +126,7 @@ async function openIntegrations(page: Page, calls: Call[], connections: readonly
       return json({ username: 'it.user@example.test', roles: ['TENANT_IT_ADMIN'], tenantName: ENTITY.name, tenantSlug: ENTITY.slug, authenticationMode: 'OIDC', capabilities: CAPS });
     }
     if (url.pathname === '/api/v1/integrations' && request.method() === 'GET') return json(connections);
-    // R27-C2: where the entity's delivered cases go now; a main destination retired.
+    // Where the entity's delivered cases go now; a main destination retired.
     if (url.pathname.endsWith('/retire') && request.method() === 'POST') {
       const id = url.pathname.split('/').at(-2);
       return json({ ...(connections as { connectionId: string }[]).find((c) => c.connectionId === id), enabled: false, retiredAt: minsAgo(0) });
@@ -538,7 +538,7 @@ test('Edit a saved connection: Test connection tests the saved settings, and aft
   expect(calls.some((c) => c.method === 'PUT')).toBe(false);
 });
 
-test('R27-C2: the main destination says where cases go now, and can be the entity’s own folder: no address, sign-in or profile', async ({ page }) => {
+test('the main destination says where cases go now, and can be the entity’s own folder: no address, sign-in or profile', async ({ page }) => {
   const calls: Call[] = [];
   await openIntegrations(page, calls);
   await page.getByRole('group', { name: 'Connection groups' }).getByRole('button', { name: /^Sending to the main destination/ }).click();
@@ -566,7 +566,7 @@ test('R27-C2: the main destination says where cases go now, and can be the entit
   expect(saved.destination).toBeUndefined();
 });
 
-test('R27-C2: a switched-off main destination can be retired for good, with a reason; a retired one is never switched on or changed', async ({ page }) => {
+test('a switched-off main destination can be retired for good, with a reason; a retired one is never switched on or changed', async ({ page }) => {
   const calls: Call[] = [];
   const off = connection({ connectionId: 'c-old', name: 'Old store', purpose: 'DOCUMENT_STORE_DELIVERY', direction: 'OUTBOUND', providerType: 'HTTP_API',
     endpoint: 'https://old-store.northwind.example/api', acknowledgementMode: 'SUBMISSION_ACK', enabled: false, healthStatus: 'DISABLED' });

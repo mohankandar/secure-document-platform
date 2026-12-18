@@ -4,7 +4,7 @@
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.27.xsd">
 
     <!--
-        R27-C2 (owner 17 Dec 21:47; design chat 18 Dec 08:29 and 08:45, (a)): an entity's main destination (its own
+        An entity's main destination (its own
         document store or its own folder) can be retired by IT once it is switched off. A retired one is never used
         again and stays for history: connections are never deleted (delivery attempts, jobs and splits refer to them).
         The entity then uses the install's export folder again, or a new main destination.
