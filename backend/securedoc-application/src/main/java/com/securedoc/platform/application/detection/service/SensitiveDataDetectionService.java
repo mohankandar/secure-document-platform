@@ -272,15 +272,27 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
     /** {@code securedoc.detection.id-two-readers.enabled}, default off: see {@link IdTwoReaders}. */
     public SensitiveDataDetectionService withIdTwoReaders(boolean on) {
         IdTwoReaders.on(on);
+        return this;
+    }
+
     /** {@code securedoc.detection.final-check-other-date.enabled}, default off: {@link VisionFindings#dateUnderAnotherDatesLabel}. */
     public SensitiveDataDetectionService withFinalCheckOtherDate(boolean on) {
         VisionFindings.finalCheckOtherDate(on);
+        return this;
+    }
+
     /** {@code securedoc.detection.month-name-dash-date.enabled}, default off: see {@code OwnLabelRule#monthNameDashDate}. */
     public SensitiveDataDetectionService withMonthNameDashDate(boolean on) {
         OwnLabelRule.monthNameDashDate(on);
+        return this;
+    }
+
     /** {@code securedoc.detection.score-model-number.enabled}, default off: see {@code OwnLabelRule#scoreModelNumber}. */
     public SensitiveDataDetectionService withScoreModelNumber(boolean on) {
         OwnLabelRule.scoreModelNumber(on);
+        return this;
+    }
+
     /** {@code securedoc.detection.caption-value-not-read.enabled}, default off: see OcrSensitiveFieldSafetyPolicy. */
     public SensitiveDataDetectionService withCaptionValueNotRead(boolean on) {
         OcrSensitiveFieldSafetyPolicy.captionValueNotRead(on);
