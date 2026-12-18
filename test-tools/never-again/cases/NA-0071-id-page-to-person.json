@@ -1,0 +1,24 @@
+{
+  "id": "NA-0071",
+  "title": "An identity document's page reaches a person",
+  "from": "id-pages-to-person-report.md (fix since round 18); R26-B1, B, 18 Dec; design chat 06:46",
+  "expect": "PERSON",
+  "reading": "python",
+  "kinds": "SSN,DATE_OF_BIRTH,CREDIT_CARD_NUMBER,CREDIT_SCORE,CVV,PIN,BANK_ACCOUNT_NUMBER,DRIVERS_LICENSE_NUMBER,PASSPORT_NUMBER,NATIONAL_ID_NUMBER",
+  "kind": "DRIVERS_LICENSE_NUMBER",
+  "page": {
+    "pdf": "watched-drops-ts1w/ts1w-29-timeshare-rasmussen/731246402094-07-us-dl.pdf",
+    "page": 1,
+    "cover": 0,
+    "box": [
+      0.354,
+      0.181,
+      0.1146,
+      0.0147
+    ],
+    "what": "US driver license copy, NH (image), image, scanned; the key's driver's license number (expected item 0)",
+    "era": "image, scanned",
+    "placed_by": "key",
+    "answers": "20261215-162505"
+  }
+}

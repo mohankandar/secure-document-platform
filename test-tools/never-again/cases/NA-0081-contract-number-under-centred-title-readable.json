@@ -1,0 +1,25 @@
+{
+  "id": "NA-0081",
+  "title": "A contract number under a centred card title is no longer covered as a card; it stays readable",
+  "from": "check1-above-caption-only-report.md (fix since round 18); R26-B1, B, 18 Dec; design chat 06:46",
+  "expect": "VISIBLE",
+  "reading": "python",
+  "kinds": "SSN,DATE_OF_BIRTH,CREDIT_CARD_NUMBER,CREDIT_SCORE,CVV,PIN,BANK_ACCOUNT_NUMBER,DRIVERS_LICENSE_NUMBER,PASSPORT_NUMBER,NATIONAL_ID_NUMBER",
+  "kind": "CREDIT_CARD_NUMBER",
+  "page": {
+    "pdf": "watched-drops-ts1w/ts1w-08-timeshare-oyelaran/737705171435-06-card-auth.pdf",
+    "page": 1,
+    "cover": 0,
+    "box": [
+      0.2725,
+      0.1581,
+      0.0818,
+      0.0157
+    ],
+    "what": "Credit card authorization, scanned (noisy); the key's contract number (must stay item 0)",
+    "era": "scanned (noisy)",
+    "placed_by": "key",
+    "answers": "20261215-203446",
+    "must_stay": true
+  }
+}

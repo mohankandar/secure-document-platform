@@ -47,29 +47,38 @@ function run(recordPath, args) {
   if (refused.length) throw new Error(`the case set has refused files:\n${refused.join('\n')}`);
   const traps = trapPdfs();
   const cases = args.includes('--traps') ? all.filter((c) => traps.has(c.pdf)) : all;
+  console.log(`replaying ${cases.length} files, ${cases.reduce((n, c) => n + c.pages.length, 0)} pages`);
+  const { pages, stopped, minutes } = replayList(listOf(cases, testPdfs), 'gate', { REPLAY_READING: 'standard' });
+  writeFileSync(recordPath, JSON.stringify({ format: 1, cases: cases.length, minutes: Number(minutes), stopped, pages }, null, 1));
+  if (stopped.length) console.log(`the redacted copy's safety check stopped ${stopped.length} files (in the record)`);
+  console.log(`recorded ${pages.length} pages in ${minutes} min -> ${recordPath}`);
+  return 0;
+}
+
+/**
+ * Replays a list file's entries in one Maven run (test-scope PageReplayTool) and records every page replayed:
+ * { pages, stopped, minutes, caseDir }. env adds the replay's settings (REPLAY_READING, REPLAY_KINDS, ...).
+ * Any replay that fails for another reason than the redacted copy's safety stop fails the whole call.
+ */
+export function replayList(listText, name, env) {
   const out = join(REPO, '.run', 'replay-gate');
-  const caseName = `gate-${new Date().toISOString().replace(/[-:]/g, '').slice(0, 15)}`;
+  const caseName = `${name}-${new Date().toISOString().replace(/[-:]/g, '').slice(0, 15)}`;
   mkdirSync(out, { recursive: true });
   const list = join(out, `${caseName}.tsv`);
-  writeFileSync(list, listOf(cases, testPdfs));
-  console.log(`replaying ${cases.length} files, ${cases.reduce((n, c) => n + c.pages.length, 0)} pages -> ${out}/${caseName}`);
+  writeFileSync(list, listText);
+  console.log(`replay -> ${out}/${caseName}`);
   const started = Date.now();
   const mvn = spawnSync('mvn', ['-o', '-B', '-Pdev-build', 'test', '-pl', 'securedoc-api', '-am', '-Dtest=PageReplayTool',
     '-Dsurefire.failIfNoSpecifiedTests=false', '-Dsurefire.useFile=false'], {
     cwd: join(REPO, 'backend'), shell: true, stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1 << 30,
-    env: { ...process.env, REPLAY_LIST: list, REPLAY_OUT: out, REPLAY_CASE: caseName, REPLAY_READING: 'standard' },
+    env: { ...process.env, ...env, REPLAY_LIST: list, REPLAY_OUT: out, REPLAY_CASE: caseName },
   });
   const log = `${mvn.stdout ?? ''}${mvn.stderr ?? ''}`;
   writeFileSync(join(out, `${caseName}.log`), log);
   const minutes = ((Date.now() - started) / 60000).toFixed(1);
   for (const line of log.split('\n').filter((l) => /^REPLAY_(FAILED|LIST_DONE)/.test(l))) console.log(line.trim());
-  const stopped = stopsOf(log);
   if (mvn.status !== 0) throw new Error(`the replay failed (exit ${mvn.status}) after ${minutes} min; log: ${out}/${caseName}.log`);
-  const pages = recordCase(join(out, caseName));
-  writeFileSync(recordPath, JSON.stringify({ format: 1, cases: cases.length, minutes: Number(minutes), stopped, pages }, null, 1));
-  if (stopped.length) console.log(`the redacted copy's safety check stopped ${stopped.length} files (in the record)`);
-  console.log(`recorded ${pages.length} pages in ${minutes} min -> ${recordPath}`);
-  return 0;
+  return { pages: recordCase(join(out, caseName)), stopped: stopsOf(log), minutes, caseDir: join(out, caseName) };
 }
 
 export function recordCase(caseDir) {

@@ -1,0 +1,25 @@
+{
+  "id": "NA-0082",
+  "title": "A UK driving licence's licence number (field 5) on a licence page is covered when licences are on",
+  "from": "R25-B2 by-eye marks (queue/review/r25b2/MARKS-design-chat.md), round 25 74bcda92; R26-B1, B, 18 Dec; design chat 08:45",
+  "expect": "COVERED",
+  "reading": "python",
+  "kinds": "SSN,DATE_OF_BIRTH,CREDIT_CARD_NUMBER,CREDIT_SCORE,CVV,PIN,BANK_ACCOUNT_NUMBER,DRIVERS_LICENSE_NUMBER,PASSPORT_NUMBER,NATIONAL_ID_NUMBER",
+  "kind": "DRIVERS_LICENSE_NUMBER",
+  "page": {
+    "pdf": "watched-drops-fs1w/fs1w-05-financial-westbrook/614391494966-04-foreign-license.pdf",
+    "page": 1,
+    "cover": 0,
+    "box": [
+      0.4363,
+      0.1638,
+      0.2081,
+      0.0216
+    ],
+    "what": "Foreign driving licence, GBR (image), image, scanned; the key's driver's license number (expected item 0)",
+    "era": "image, scanned",
+    "placed_by": "key",
+    "answers": "20261218-153658"
+  },
+  "open": "R26-A9"
+}
