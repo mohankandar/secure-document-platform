@@ -4,13 +4,64 @@
 //   node test-tools/replay-gate/replay-gate.mjs record <replay case folder> <record.json>
 //       Reads every page trace the page replay wrote under the case folder (<case>/<file>/page-<n>/trace.json)
 //       and writes one value-free record: per page, each value seen with kind, outcome, reason, reader and place.
+//   node test-tools/replay-gate/replay-gate.mjs run <record.json> [--traps] [--test-pdfs <folder>] [--corpus <file>]
+//       Replays the case set (corpus.json; --traps: only the leak-trap pages) on this checkout's build in one Maven run,
+//       with the recorded answers and the built-in reader, then records it. A heavy CPU job: take the slot.
 //   node test-tools/replay-gate/replay-gate.mjs compare <before.json> <after.json>
 //       Lists every added, removed, moved or changed cover. Exit 0: no change. Exit 1: changes listed.
 //       Exit 2: a record could not be read.
-import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { corpusCases, loadCorpus } from './cases.mjs';
 import { compareRuns, lineOf, pageRecord } from './covers.mjs';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const REPO = resolve(HERE, '..', '..');
+
+function option(args, name, fallback) {
+  const i = args.indexOf(name);
+  return i < 0 ? fallback : args[i + 1];
+}
+
+/** The case set as the replay tool's list file: pdf, pages, answers, tab-separated. */
+export function listOf(cases, testPdfsRoot) {
+  return cases.map((c) => [join(testPdfsRoot, c.pdf), c.pages.join(','), c.answers].join('\t')).join('\n') + '\n';
+}
+
+export function trapPdfs() {
+  return new Set(JSON.parse(readFileSync(join(HERE, '..', 'leak-traps', 'traps.json'), 'utf8')).traps.map((t) => t.pdf));
+}
+
+function run(recordPath, args) {
+  const testPdfs = option(args, '--test-pdfs', 'C:/dev/lexavault/test-pdfs');
+  const { cases: all, refused } = corpusCases(loadCorpus(option(args, '--corpus', join(HERE, 'corpus.json'))), testPdfs);
+  if (refused.length) throw new Error(`the case set has refused files:\n${refused.join('\n')}`);
+  const traps = trapPdfs();
+  const cases = args.includes('--traps') ? all.filter((c) => traps.has(c.pdf)) : all;
+  const out = join(REPO, '.run', 'replay-gate');
+  const caseName = `gate-${new Date().toISOString().replace(/[-:]/g, '').slice(0, 15)}`;
+  mkdirSync(out, { recursive: true });
+  const list = join(out, `${caseName}.tsv`);
+  writeFileSync(list, listOf(cases, testPdfs));
+  console.log(`replaying ${cases.length} files, ${cases.reduce((n, c) => n + c.pages.length, 0)} pages -> ${out}/${caseName}`);
+  const started = Date.now();
+  const mvn = spawnSync('mvn', ['-o', '-B', '-Pdev-build', 'test', '-pl', 'securedoc-api', '-am', '-Dtest=PageReplayTool',
+    '-Dsurefire.failIfNoSpecifiedTests=false', '-Dsurefire.useFile=false'], {
+    cwd: join(REPO, 'backend'), shell: true, stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1 << 30,
+    env: { ...process.env, REPLAY_LIST: list, REPLAY_OUT: out, REPLAY_CASE: caseName, REPLAY_READING: 'standard' },
+  });
+  const log = `${mvn.stdout ?? ''}${mvn.stderr ?? ''}`;
+  writeFileSync(join(out, `${caseName}.log`), log);
+  const minutes = ((Date.now() - started) / 60000).toFixed(1);
+  for (const line of log.split('\n').filter((l) => /^REPLAY_(FAILED|LIST_DONE)/.test(l))) console.log(line.trim());
+  if (mvn.status !== 0) throw new Error(`the replay failed (exit ${mvn.status}) after ${minutes} min; log: ${out}/${caseName}.log`);
+  const pages = recordCase(join(out, caseName));
+  writeFileSync(recordPath, JSON.stringify({ format: 1, cases: cases.length, minutes: Number(minutes), pages }, null, 1));
+  console.log(`recorded ${pages.length} pages in ${minutes} min -> ${recordPath}`);
+  return 0;
+}
 
 export function recordCase(caseDir) {
   const pages = [];
@@ -32,7 +83,9 @@ function readRecord(path) {
   return doc.pages;
 }
 
-function main([command, a, b]) {
+function main(args) {
+  const [command, a, b] = args;
+  if (command === 'run' && a) return run(a, args);
   if (command === 'record' && a && b) {
     const pages = recordCase(a);
     if (pages.length === 0) throw new Error(`no page traces under ${a}`);
@@ -46,7 +99,7 @@ function main([command, a, b]) {
     console.log(changes.length === 0 ? 'no change' : `${changes.length} changes`);
     return changes.length === 0 ? 0 : 1;
   }
-  console.error('usage: replay-gate.mjs record <case folder> <record.json> | compare <before.json> <after.json>');
+  console.error('usage: replay-gate.mjs run <record.json> [--traps] | record <case folder> <record.json> | compare <before.json> <after.json>');
   return 2;
 }
 

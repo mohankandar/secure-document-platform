@@ -2,6 +2,10 @@
 
 Shows every change in what Find decided between two builds, on a fixed set of test pages, before a merge.
 
+- **run**: `node test-tools/replay-gate/replay-gate.mjs run <record.json> [--traps]` replays the case set on this
+  checkout's build in one Maven run (`PageReplayTool` with a list file, `REPLAY_LIST`), each page with its recorded
+  AI and vision answers and the built-in reader (no model, no reading service, no GPU), then records it. `--traps`:
+  only the leak-trap pages. A heavy CPU job: book the slot. The page traces go to `.run/replay-gate/`.
 - **record**: `node test-tools/replay-gate/replay-gate.mjs record <case folder> <record.json>` reads the page
   traces the page replay (`test-tools/page-replay/Replay-Page.ps1`) wrote for one case and writes a record: per
   page, every value Find saw with its kind, outcome (cover, person, visible), reason, reader (rule, AI, both,

@@ -84,3 +84,19 @@ test('each page counts its values per kind and outcome', () => {
     cover([0.1, 0.7, 0.1, 0.01], { kind: 'CVV', decision: 'PERSON', reason: 'NO_OWN_LABEL' })]);
   assert.deepEqual(pageRecord('a.pdf', 1, t).counts, { SSN: { cover: 2, visible: 1 }, CVV: { person: 1 } });
 });
+
+test('a whole identity page held for a person, and an AI value with no place, are person entries', () => {
+  const t = trace([{ step: 'idPage.held', data: { signs: '[TITLE]', reason: 'ID_PAGE_TO_PERSON' } },
+    { step: 'ai.notPlaced', data: { kind: 'SSN', confidence: 0.7, detector: 'ai:m', decision: 'PERSON' } }]);
+  assert.deepEqual(entriesOfPage(t).map((e) => [e.kind, e.outcome, e.source, e.wholePage]),
+    [['ID_PAGE', 'person', 'rule', true], ['SSN', 'person', 'ai', true]]);
+});
+
+test('an identity page no longer held for a person is a removal', () => {
+  const held = { step: 'idPage.held', data: { signs: '[TITLE]', reason: 'ID_PAGE_TO_PERSON' } };
+  const a = [pageRecord('a.pdf', 1, trace([held, cover([0.1, 0.2, 0.1, 0.01])]))];
+  const b = [pageRecord('a.pdf', 1, trace([cover([0.1, 0.2, 0.1, 0.01])]))];
+  const changes = compareRuns(a, b);
+  assert.equal(changes.length, 1);
+  assert.match(lineOf(changes[0]), /removed ID_PAGE person \(ID_PAGE_TO_PERSON\) by rule, whole page/);
+});

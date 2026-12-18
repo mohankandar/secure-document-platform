@@ -35,7 +35,8 @@ function placeOfBox(box) {
 /**
  * One page's entries. Steps of the final check (prefix "finalCheck.") are Verify's, not Find's, and are left out.
  * Covers and person items come from "finding"; values left visible from the rules' DROP decisions (place = the
- * reading's offsets) and the vision proposals it dropped (place = box).
+ * reading's offsets) and the vision proposals it dropped (place = box). Two more go to a person with no place of
+ * their own: a whole identity page held for a person, and an AI value that could not be placed on the page.
  */
 export function entriesOfPage(trace) {
   const entries = [];
@@ -52,6 +53,10 @@ export function entriesOfPage(trace) {
       entries.push({ kind: data.kind, outcome: 'visible', reason: reasonOf(data.outcome), source: 'rule', at: data.at });
     } else if (step === 'vision.proposal' && data.decision === 'DROP') {
       entries.push({ kind: data.kind, outcome: 'visible', reason: null, source: 'vision', ...placeOfBox(data.box) });
+    } else if (step === 'idPage.held') {
+      entries.push({ kind: 'ID_PAGE', outcome: 'person', reason: data.reason ?? null, source: 'rule', wholePage: true });
+    } else if (step === 'ai.notPlaced') {
+      entries.push({ kind: data.kind, outcome: 'person', reason: 'NOT_PLACED', source: 'ai', wholePage: true });
     }
   }
   return entries.sort(byPlace);
@@ -83,19 +88,26 @@ function keyOf(e) {
   return [e.kind, e.outcome, e.source].join('|');
 }
 
+function sortPlace(e) {
+  if (e.wholePage) return [-1, 0];
+  return e.box ? [e.box[1], e.box[0]] : [Infinity, e.at?.[0] ?? 0];
+}
+
 function byPlace(a, b) {
-  const pa = a.box ? [a.box[1], a.box[0]] : [Infinity, a.at?.[0] ?? 0];
-  const pb = b.box ? [b.box[1], b.box[0]] : [Infinity, b.at?.[0] ?? 0];
+  const pa = sortPlace(a);
+  const pb = sortPlace(b);
   return pa[0] - pb[0] || pa[1] - pb[1] || keyOf(a).localeCompare(keyOf(b));
 }
 
 function samePlace(a, b) {
+  if (a.wholePage || b.wholePage) return Boolean(a.wholePage && b.wholePage);
   if (a.box && b.box) return a.box.every((v, i) => Math.abs(v - b.box[i]) <= MOVE_TOLERANCE);
   if (a.at && b.at) return a.at[0] === b.at[0] && a.at[1] === b.at[1];
   return false;
 }
 
 function near(a, b) {
+  if (a.wholePage || b.wholePage) return false;
   if (a.box && b.box) return Math.abs(a.box[0] - b.box[0]) < 0.05 && Math.abs(a.box[1] - b.box[1]) < 0.02;
   return Boolean(a.at && b.at);
 }
@@ -146,7 +158,7 @@ export function compareRuns(before, after) {
 
 function describe(e) {
   if (!e) return '';
-  const place = e.box ? `box ${e.box.join(',')}` : `at ${e.at?.join('-')}`;
+  const place = e.wholePage ? 'whole page' : e.box ? `box ${e.box.join(',')}` : `at ${e.at?.join('-')}`;
   return `${e.kind} ${e.outcome}${e.reason ? ` (${e.reason})` : ''} by ${e.source}, ${place}`;
 }
 
