@@ -39,7 +39,8 @@ class OffKindChecksAgreeTest {
     @Test
     void ssnItemsFollowTheSsaRulesAsTheRulesDo() {
         for (String v : List.of("589-26-2241", "589262241", "000-12-3456", "666-12-3456", "589-00-2241",
-                "589-26-0000", "123-45-6789", "078-05-1120", "912-78-1234", "912-78-0000", "912-00-1234")) {
+                "589-26-0000", "123-45-6789", "078-05-1120", "912-78-1234", "912-78-0000", "912-00-1234",
+                "912-45-1234")) {
             String d = v.replaceAll("\\D", "");
             boolean rules = d.charAt(0) == '9'
                     ? OwnLabelRule.shapeOf(EntityType.ITIN, v, TODAY) != ValueShape.NONE
