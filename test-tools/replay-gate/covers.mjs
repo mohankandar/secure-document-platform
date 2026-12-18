@@ -107,9 +107,52 @@ export function checkHoldsOfPage(trace) {
   return holds;
 }
 
+/**
+ * The page checks the document ended with on this page (step "pageCheck": every one, whatever made it), once each per
+ * reason and maker. A page check sends the whole page to a person. Kept apart from the entries, so a record made
+ * before page checks were recorded still compares entry by entry.
+ */
+export function pageChecksOfPage(trace) {
+  const seen = new Set();
+  const checks = [];
+  for (const { step, data } of trace.steps ?? []) {
+    if (step !== 'pageCheck') continue;
+    const check = { kind: 'PAGE_CHECK', outcome: 'person', reason: data.reason ?? null, source: String(data.detector ?? ''),
+      wholePage: true };
+    const key = JSON.stringify([check.reason, check.source]);
+    if (!seen.has(key)) { seen.add(key); checks.push(check); }
+  }
+  return checks;
+}
+
 export function pageRecord(file, page, trace) {
   const entries = entriesOfPage(trace);
-  return { file, page, reading: readingOf(trace), counts: countsOf(entries), entries, checkHolds: checkHoldsOfPage(trace) };
+  return { file, page, reading: readingOf(trace), counts: countsOf(entries), entries, checkHolds: checkHoldsOfPage(trace),
+    pageChecks: pageChecksOfPage(trace) };
+}
+
+const hasPageChecks = (pages) => pages.some((p) => Array.isArray(p.pageChecks));
+const pageCheckCount = (pages) => pages.reduce((n, p) => n + (p.pageChecks?.length ?? 0), 0);
+
+/** When only one of two records has page checks recorded, they are not compared: this line says so; else null. */
+export function pageChecksNote(before, after) {
+  const was = hasPageChecks(before);
+  const now = hasPageChecks(after);
+  if (was === now) return null;
+  const [missing, other, count] = was ? ['after', 'before', pageCheckCount(before)] : ['before', 'after', pageCheckCount(after)];
+  return `page checks not compared: the ${missing} record has none recorded (${count} page check${count === 1 ? '' : 's'} ${other})`;
+}
+
+/** Page checks added or removed on one page, when both records have them recorded. */
+function comparePageChecks(before, after) {
+  if (!Array.isArray(before.pageChecks) || !Array.isArray(after.pageChecks)) return [];
+  const key = (c) => JSON.stringify([c.reason, c.source]);
+  const was = new Set(before.pageChecks.map(key));
+  const now = new Set(after.pageChecks.map(key));
+  return [
+    ...before.pageChecks.filter((c) => !now.has(key(c))).map((c) => ({ change: 'removed', before: c })),
+    ...after.pageChecks.filter((c) => !was.has(key(c))).map((c) => ({ change: 'added', after: c })),
+  ];
 }
 
 function keyOf(e) {
@@ -183,6 +226,7 @@ export function comparePage(before, after) {
   }
   for (const a of left) changes.push({ change: 'removed', before: a });
   for (const b of right) changes.push({ change: 'added', after: b });
+  changes.push(...comparePageChecks(before, after));
   const readingChanged = before.reading !== after.reading;
   return changes.map((c) => ({ file: before.file, page: before.page, readingChanged, ...c }));
 }

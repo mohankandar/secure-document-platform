@@ -1229,6 +1229,21 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                 && !hasReason;
     }
 
+    /**
+     * Every page check the document ends with, once, in the development trace: its page, reason and the step that made
+     * it, so a replay compare counts a page held for a person whatever made the check. Nothing when tracing is off.
+     */
+    static void tracePageChecks(List<Finding> findings) {
+        if (!DebugTrace.on()) return;
+        for (Finding f : findings) {
+            if (f.entityType() != EntityType.UNREAD_PAGE) continue;
+            String reason = f.placement() != null && f.placement().reason() != null ? f.placement().reason()
+                    : f.detectorSource().version();
+            DebugTrace.record(f.location().pageNumber(), "pageCheck", DebugTrace.data("reason", reason,
+                    "detector", f.detectorSource().detectorName()));
+        }
+    }
+
     /** Policy, findings, state, events and audit of the document (whole document or gathered batches). */
     private DetectSensitiveDataResult complete(DetectSensitiveDataCommand command, Document document,
                                                TenantRedactionPolicy tenantPolicy, AllFindings all,
@@ -1260,6 +1275,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                 finding.confirmAutomatically("CONFIDENCE_POLICY", "Auto-confirmed by tenant confidence policy");
             }
         }
+        tracePageChecks(findings);
         if (!findings.isEmpty()) {
             findingRepository.saveAll(findings);
         }

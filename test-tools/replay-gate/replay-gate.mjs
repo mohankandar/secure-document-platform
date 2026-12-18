@@ -19,7 +19,7 @@ import { createHash } from 'node:crypto';
 import { delimiter, dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { corpusCases, loadCorpus } from './cases.mjs';
-import { compareRuns, compareStops, lineOf, pageRecord, summaryOf } from './covers.mjs';
+import { compareRuns, compareStops, lineOf, pageChecksNote, pageRecord, summaryOf } from './covers.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(HERE, '..', '..');
@@ -331,6 +331,8 @@ async function main(args) {
     const after = readRecord(b);
     const changes = [...compareStops(before.stopped, after.stopped), ...compareRuns(before.pages, after.pages)];
     for (const c of changes) console.log(lineOf(c));
+    const note = pageChecksNote(before.pages, after.pages);
+    if (note) console.log(note);
     console.log(summaryOf(changes));
     return changes.length === 0 ? 0 : 1;
   }
