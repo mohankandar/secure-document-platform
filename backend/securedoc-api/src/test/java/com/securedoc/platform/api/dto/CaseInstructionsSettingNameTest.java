@@ -1,6 +1,6 @@
 package com.securedoc.platform.api.dto;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import org.junit.jupiter.api.Test;
 
 import java.util.Set;
@@ -32,8 +32,8 @@ class CaseInstructionsSettingNameTest {
     }
 
     @Test
-    void aRequestWithTheEarlierNameIsRead() throws Exception {
-        var mapper = new ObjectMapper();
+    void aRequestWithTheEarlierNameIsRead() {
+        var mapper = JsonMapper.builder().build();
         var earlier = mapper.readValue("{\"enabledEntityTypes\":[\"SSN\"],\"autoRedactThreshold\":0.8,"
                 + "\"reviewMode\":\"UNCERTAIN_ONLY\",\"documentContextEnabled\":true}", UpdateSensitiveDataPolicyRequest.class);
         assertEquals(true, earlier.caseInstructions());
