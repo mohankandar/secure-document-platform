@@ -11,6 +11,13 @@ Shows every change in what Find decided between two builds, on a fixed set of te
   (`PageReplayWorker`, the replay outside the test runner) writing into one case folder. The record is the same as
   one run's: a parallel gate on the same code must give 0 changes against a one-at-a-time gate, and if two runs of
   the same code ever differ, side by side is off until the cause is found. A share that fails fails the run.
+- **Saved page readings:** `run ... --saved-readings <folder>` (built-in reader only) keeps each OCR reading of a page
+  image and gives it back when the same image is read again with the same reader. The key holds the exact image bytes,
+  its size and page number, the kind of reading, every OCR setting, and the reader's fingerprint: the class files the
+  OCR reader reaches (found with `jdeps`, our own classes only, about 50), the library jars by name, the OCR program's
+  version and its model files. Any change to one of them reads fresh; anything that can't be found stops the run. A
+  redacted page whose covers changed is a new image, so the final check reads it fresh. **Fresh reading for the gates
+  that matter:** before anything goes into `next`, before a milestone and once a night, run without it.
 - **record**: `node test-tools/replay-gate/replay-gate.mjs record <case folder> <record.json>` reads the page
   traces the page replay (`test-tools/page-replay/Replay-Page.ps1`) wrote for one case and writes a record: per
   page, every value Find saw with its kind, outcome (cover, person, visible), reason, reader (rule, AI, both,

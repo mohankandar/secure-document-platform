@@ -263,11 +263,18 @@ class PageReplayTool {
         }
 
         TesseractOcrProperties ocrSettings = new TesseractOcrProperties();
-        TesseractOcrAdapter tesseract = new TesseractOcrAdapter(ocrSettings);
+        // REPLAY_SAVED_READINGS (a folder): a page image read before is read from its saved result when nothing that
+        // could change the reading changed (SavedReadingsOcr); REPLAY_SAVED_READINGS_KEY is the reader's fingerprint.
+        String savedReadings = env("REPLAY_SAVED_READINGS", "");
+        TesseractOcrAdapter tesseract = savedReadings.isBlank() ? new TesseractOcrAdapter(ocrSettings)
+                : new SavedReadingsOcr(ocrSettings, Path.of(savedReadings), env("REPLAY_SAVED_READINGS_KEY", ""));
         // Task 0224: REPLAY_READING=python reads detection's pages through the reading service (REPLAY_READING_URL,
         // default http://127.0.0.1:8765), as a python run does; the final check and the burn check stay standard.
         boolean python = env("REPLAY_READING", "standard").equalsIgnoreCase("python");
         if (python) {
+            if (!savedReadings.isBlank()) {
+                throw new IllegalArgumentException("saved readings are for the built-in reader only: the reading service's pages read fresh");
+            }
             ReadingServiceProperties reading = new ReadingServiceProperties();
             reading.setUrl(env("REPLAY_READING_URL", "http://127.0.0.1:8765"));
             // Task 0266: REPLAY_CLEAN_UP=on asks the service to clean each page first (the app's internal switch).

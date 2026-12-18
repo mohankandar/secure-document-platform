@@ -17,6 +17,9 @@ final class PageReplayWorker {
         int exit = 0;
         try {
             new PageReplayTool().replay();
+            if (!System.getenv().getOrDefault("REPLAY_SAVED_READINGS", "").isBlank()) {
+                System.out.println("REPLAY_SAVED_READINGS " + SavedReadingsOcr.counts());
+            }
         } catch (Throwable e) {
             System.out.println("REPLAY_WORKER_FAILED " + e);
             exit = 1;

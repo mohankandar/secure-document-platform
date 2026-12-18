@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { listDone, shares, workerCount } from './replay-gate.mjs';
+import { closureOf, listDone, savedCounts, shares, workerCount } from './replay-gate.mjs';
 
 test('the files are dealt out in turn, so every share gets long and short files and none is lost', () => {
   const list = ['a\t1\tx', 'b\t1\tx', 'c\t1,2\tx', 'd\t1\tx', 'e\t1\tx'].join('\n') + '\n';
@@ -25,4 +25,23 @@ test('the shares\' done lines add up; a share with no done line means the run di
   const logs = ['x\nREPLAY_LIST_DONE files=3 stopped=1 failed=0\n', 'REPLAY_LIST_DONE files=2 stopped=0 failed=1'];
   assert.deepEqual(listDone(logs), { files: 5, stopped: 1, failed: 1 });
   assert.equal(listDone([logs[0], 'REPLAY_WORKER_FAILED java.lang.OutOfMemoryError']), null);
+});
+
+test('the reader\'s classes are the start class, its nested classes and everything they reach, and nothing else', () => {
+  const jdeps = [
+    '   com.securedoc.x.Reader -> com.securedoc.x.Helper classes',
+    '   com.securedoc.x.Reader$Inner -> com.securedoc.y.Rows classes',
+    '   com.securedoc.x.Reader -> java.lang.String java.base',
+    '   com.securedoc.x.Helper -> com.securedoc.z.Deep classes',
+    '   com.securedoc.x.ReaderOther -> com.securedoc.q.Unrelated classes',
+    '   com.securedoc.q.Rules -> com.securedoc.x.Reader classes',
+  ].join('\n');
+  assert.deepEqual(closureOf(jdeps, 'com.securedoc.x.Reader'),
+    ['com.securedoc.x.Helper', 'com.securedoc.x.Reader', 'com.securedoc.x.Reader$Inner', 'com.securedoc.y.Rows', 'com.securedoc.z.Deep']);
+  assert.deepEqual(closureOf(jdeps, 'com.securedoc.x.Missing'), []);
+});
+
+test('saved and reused readings add up over the shares; no line at all is no count', () => {
+  assert.deepEqual(savedCounts(['REPLAY_SAVED_READINGS saved=3 reused=1', 'x\nREPLAY_SAVED_READINGS saved=0 reused=4\n']), { saved: 3, reused: 5 });
+  assert.equal(savedCounts(['REPLAY_LIST_DONE files=1 stopped=0 failed=0']), null);
 });

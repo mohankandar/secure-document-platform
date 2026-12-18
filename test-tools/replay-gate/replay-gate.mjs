@@ -7,12 +7,15 @@
 //   node test-tools/replay-gate/replay-gate.mjs run <record.json> [--traps] [--workers <n>] [--test-pdfs <folder>] [--corpus <file>]
 //       Replays the case set (corpus.json; --traps: only the leak-trap pages) on this checkout's build in one Maven run,
 //       with the recorded answers and the built-in reader, then records it. --workers n (default 1): one build, then the
-//       files split over n JVMs side by side; the record is the same as one run's. A heavy CPU job: take the slot.
+//       files split over n JVMs side by side; the record is the same as one run's. --saved-readings <folder>: a page
+//       image the OCR read before, with the same reader, is read from its saved result (never before next, a milestone
+//       or the nightly gate: those read fresh). A heavy CPU job: take the slot.
 //   node test-tools/replay-gate/replay-gate.mjs compare <before.json> <after.json>
 //       Lists every added, removed, moved or changed cover. Exit 0: no change. Exit 1: changes listed.
 //       Exit 2: a record could not be read.
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { delimiter, dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { corpusCases, loadCorpus } from './cases.mjs';
@@ -51,7 +54,10 @@ async function run(recordPath, args) {
   console.log(`replaying ${cases.length} files, ${cases.reduce((n, c) => n + c.pages.length, 0)} pages`);
   const workers = workerCount(option(args, '--workers', '1'));
   const env = { REPLAY_READING: 'standard' };
-  const { pages, stopped, minutes } = workers === 1
+  const saved = option(args, '--saved-readings', '');
+  if (args.includes('--saved-readings') && !saved) throw new Error('--saved-readings needs a folder');
+  if (saved) env.REPLAY_SAVED_READINGS = resolve(saved);
+  const { pages, stopped, minutes } = workers === 1 && !saved
     ? replayList(listOf(cases, testPdfs), 'gate', env)
     : await replayListSideBySide(listOf(cases, testPdfs), 'gate', env, workers);
   writeFileSync(recordPath, JSON.stringify({ format: 1, cases: cases.length, minutes: Number(minutes), stopped, pages }, null, 1));
@@ -86,6 +92,68 @@ export function replayList(listText, name, env) {
   return { pages: recordCase(join(out, caseName)), stopped: stopsOf(log), minutes, caseDir: join(out, caseName) };
 }
 
+/**
+ * The classes a start class reaches, from jdeps' class-level lines ("a -> b ..."): the start classes (every class whose
+ * name begins with the prefix, nested classes included) and everything they use, directly or not, among our own
+ * classes. Empty when no class has the prefix.
+ */
+export function closureOf(jdepsText, prefix) {
+  const uses = new Map();
+  for (const line of jdepsText.split('\n')) {
+    const m = /^\s+(com\.securedoc\.\S+)\s+->\s+(com\.securedoc\.\S+)/.exec(line);
+    if (!m) continue;
+    if (!uses.has(m[1])) uses.set(m[1], new Set());
+    uses.get(m[1]).add(m[2]);
+  }
+  const start = [...uses.keys()].filter((c) => c === prefix || c.startsWith(`${prefix}$`));
+  const seen = new Set(start);
+  const todo = [...start];
+  while (todo.length) {
+    for (const next of uses.get(todo.pop()) ?? []) {
+      if (!seen.has(next)) {
+        seen.add(next);
+        todo.push(next);
+      }
+    }
+  }
+  return [...seen].sort();
+}
+
+function sha256(data) {
+  return createHash('sha256').update(data).digest('hex');
+}
+
+/**
+ * The reader's fingerprint for saved readings: the class files the OCR reader reaches (its own code and every class
+ * of ours it uses), the library jars by name, the OCR program's version and its model files. Anything that can't be
+ * found stops the run: a reading is never reused on a key that might miss a change.
+ */
+export function readerFingerprint(classDirs, classpathEntries) {
+  const java = (tool) => (process.env.JAVA_HOME ? join(process.env.JAVA_HOME, 'bin', tool) : tool);
+  const jdeps = spawnSync(java('jdeps'), ['-verbose:class', '-filter:none', '-q', '-cp', classDirs.join(delimiter), ...classDirs],
+    { encoding: 'utf8', maxBuffer: 1 << 28 });
+  if (jdeps.status !== 0) throw new Error(`jdeps failed (exit ${jdeps.status}): the saved readings' key can't be made`);
+  const classes = closureOf(jdeps.stdout, 'com.securedoc.platform.api.debug.SavedReadingsOcr');
+  if (!classes.some((c) => c.endsWith('.TesseractOcrAdapter'))) {
+    throw new Error('the OCR reader was not found among the classes: the saved readings\' key can\'t be made');
+  }
+  const parts = [];
+  for (const c of classes) {
+    const rel = `${c.replace(/\./g, '/')}.class`;
+    const dir = classDirs.find((d) => existsSync(join(d, rel)));
+    if (!dir) throw new Error(`class file not found for ${c}: the saved readings' key can't be made`);
+    parts.push(`${c} ${sha256(readFileSync(join(dir, rel)))}`);
+  }
+  for (const jar of classpathEntries.filter((e) => e.endsWith('.jar')).map((e) => e.split(/[\\/]/).pop()).sort()) parts.push(`jar ${jar}`);
+  const version = spawnSync('tesseract', ['--version'], { encoding: 'utf8' });
+  const langs = spawnSync('tesseract', ['--list-langs'], { encoding: 'utf8' });
+  const dataDir = /"([^"]+)"/.exec(`${langs.stdout}${langs.stderr}`)?.[1];
+  if (version.status !== 0 || !dataDir || !existsSync(dataDir)) throw new Error('the OCR program or its model folder was not found: the saved readings\' key can\'t be made');
+  parts.push(`ocr ${`${version.stdout}${version.stderr}`.trim()}`);
+  for (const f of readdirSync(dataDir).filter((f) => f.endsWith('.traineddata')).sort()) parts.push(`model ${f} ${sha256(readFileSync(join(dataDir, f)))}`);
+  return { key: sha256(parts.join('\n')), classes: classes.length };
+}
+
 /** The --workers value: a whole number from 1 to 16; anything else is refused, never guessed. */
 export function workerCount(text) {
   const n = Number(text);
@@ -117,6 +185,20 @@ export function listDone(logs) {
   return total;
 }
 
+/** The shares' REPLAY_SAVED_READINGS lines added up: { saved, reused }, or null when no share printed one. */
+export function savedCounts(logs) {
+  let found = false;
+  const total = { saved: 0, reused: 0 };
+  for (const log of logs) {
+    const m = /^REPLAY_SAVED_READINGS saved=(\d+) reused=(\d+)/m.exec(log);
+    if (!m) continue;
+    found = true;
+    total.saved += Number(m[1]);
+    total.reused += Number(m[2]);
+  }
+  return found ? total : null;
+}
+
 function runJava(argFile, cwd, env, logPath) {
   const java = process.env.JAVA_HOME ? join(process.env.JAVA_HOME, 'bin', 'java') : 'java';
   return new Promise((done) => {
@@ -138,7 +220,8 @@ function runJava(argFile, cwd, env, logPath) {
  * and writes its test classpath; then each JVM replays its share (PageReplayWorker) into the same case folder, one
  * folder per file, so the record reads exactly as one run's. Any share that fails fails the whole call.
  */
-export async function replayListSideBySide(listText, name, env, n) {
+export async function replayListSideBySide(listText, name, envIn, n) {
+  let env = envIn;
   const out = join(REPO, '.run', 'replay-gate');
   const caseName = `${name}-${new Date().toISOString().replace(/[-:]/g, '').slice(0, 15)}`;
   mkdirSync(out, { recursive: true });
@@ -156,6 +239,16 @@ export async function replayListSideBySide(listText, name, env, n) {
   // escape inside an argument file's quotes.
   const classpath = [join(api, 'target', 'test-classes'), join(api, 'target', 'classes'),
     readFileSync(join(api, 'target', 'replay-classpath.txt'), 'utf8').trim()].join(delimiter).replace(/\\/g, '/');
+  if (env.REPLAY_SAVED_READINGS) {
+    const backend = join(REPO, 'backend');
+    const classDirs = [join(api, 'target', 'test-classes'), join(api, 'target', 'classes'),
+      ...['securedoc-infrastructure', 'securedoc-application', 'securedoc-domain', 'securedoc-ai', 'securedoc-worker']
+        .map((m) => join(backend, m, 'target', 'classes')).filter((d) => existsSync(d))];
+    const cpEntries = readFileSync(join(api, 'target', 'replay-classpath.txt'), 'utf8').trim().split(delimiter);
+    const print = readerFingerprint(classDirs, cpEntries);
+    env = { ...env, REPLAY_SAVED_READINGS_KEY: print.key };
+    console.log(`saved readings: ${env.REPLAY_SAVED_READINGS} (reader key ${print.key.slice(0, 12)}, ${print.classes} classes)`);
+  }
   const argFile = join(out, `${caseName}-java.args`);
   writeFileSync(argFile, `-cp "${classpath}"\ncom.securedoc.platform.api.debug.PageReplayWorker\n`);
   const runs = shares(listText, n).map((share, i) => {
@@ -169,6 +262,8 @@ export async function replayListSideBySide(listText, name, env, n) {
   writeFileSync(join(out, `${caseName}.log`), log);
   const minutes = ((Date.now() - started) / 60000).toFixed(1);
   for (const line of log.split('\n').filter((l) => /^REPLAY_(FAILED|WORKER_FAILED)/.test(l))) console.log(line.trim());
+  const reuse = savedCounts(results.map((r) => r.log));
+  if (reuse) console.log(`saved readings: ${reuse.saved} saved, ${reuse.reused} reused`);
   const done = listDone(results.map((r) => r.log));
   if (done) console.log(`REPLAY_LIST_DONE files=${done.files} stopped=${done.stopped} failed=${done.failed}`);
   const bad = results.map((r, i) => (r.status === 0 ? null : `JVM ${i + 1} exit ${r.status}`)).filter(Boolean);
@@ -216,7 +311,7 @@ async function main(args) {
     console.log(summaryOf(changes));
     return changes.length === 0 ? 0 : 1;
   }
-  console.error('usage: replay-gate.mjs run <record.json> [--traps] [--workers <n>] | record <case folder> <record.json> | compare <before.json> <after.json>');
+  console.error('usage: replay-gate.mjs run <record.json> [--traps] [--workers <n>] [--saved-readings <folder>] | record <case folder> <record.json> | compare <before.json> <after.json>');
   return 2;
 }
 
