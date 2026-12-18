@@ -42,6 +42,43 @@ class CheckOneLabelCausesTest {
         rules.cardStrayDot(false);
         rules.strayMark(false);
         rules.cardColumnGap(false);
+        rules.cardCutTail(false);
+    }
+
+    // --- card-cut-tail: a last group glued on by a dot and cut short is decided by the card's own label --------------
+
+    @Test
+    void aCardWhoseLastGroupTheReadingCutShortIsCoveredAsReadUnderItsCardLabel() {
+        String text = "New card number Card type\n6011 1111 1111.1 Discover";
+        assertEquals("", found(text, "CREDIT_CARD_NUMBER"), "switch off: nothing (12 digits before the dot)");
+        rules.strayMark(true);
+        assertEquals("", found(text, "CREDIT_CARD_NUMBER"), "the stray-mark join takes only a strong card");
+        rules.cardCutTail(true);
+        // The run fails the check but shows damage (the dot), so its own label covers it as read
+        // (OwnLabelRule.cardUnderItsLabel, as for any damaged card run under its label).
+        assertEquals("CREDIT_CARD_NUMBER=6011 1111 1111.1@0.95", found(text, "CREDIT_CARD_NUMBER"));
+    }
+
+    @Test
+    void aGluedRunThatFailsTheCheckUnderItsCardLabelIsDecidedByItNotDropped() {
+        rules.strayMark(true);
+        rules.cardCutTail(true);
+        assertEquals("CREDIT_CARD_NUMBER=4111 1111 1111.1112@0.95",
+                found("Card number 4111 1111 1111.1112", "CREDIT_CARD_NUMBER"), "a misread digit");
+        // A strong card is covered as the stray-mark join already does: unchanged.
+        assertEquals("CREDIT_CARD_NUMBER=6011 1111 1111.1117@0.95",
+                found("Card number 6011 1111 1111.1117", "CREDIT_CARD_NUMBER"));
+    }
+
+    @Test
+    void aCutTailNeedsTheCardsOwnLabelAndNoOtherAndEndsTheValue() {
+        rules.cardCutTail(true);
+        assertEquals("", found("Reference 6011 1111 1111.1", "CREDIT_CARD_NUMBER"), "no card label");
+        assertEquals("", found("Card number\nAccount no. 6011 1111 1111.1", "CREDIT_CARD_NUMBER"), "another label");
+        assertEquals("", found("Card number 6011 1111 1111.1 2", "CREDIT_CARD_NUMBER"), "a digit follows on its row");
+        assertEquals("", found("Card number 6011 1111.1", "CREDIT_CARD_NUMBER"), "too few digits");
+        assertEquals("", found("Card total 1 234 567.89", "CREDIT_CARD_NUMBER"), "an amount: groups under 3 digits");
+        assertEquals("", found("Card number 6011.1111.1111.1", "CREDIT_CARD_NUMBER"), "more than one dot");
     }
 
     // --- card-column-gap: a card run never joins two columns' digits ------------------------------------------------

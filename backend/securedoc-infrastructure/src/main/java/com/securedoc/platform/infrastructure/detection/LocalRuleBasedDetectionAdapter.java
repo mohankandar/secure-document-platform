@@ -160,6 +160,14 @@ public class LocalRuleBasedDetectionAdapter implements SensitiveDataDetectionPor
         ownLabelRule.withCardColumnGap(on);
     }
 
+    /** A card whose last group is glued on by a dot and is no strong card is decided by its card label ({@code securedoc.detection.card-cut-tail.enabled}, default off). */
+    @org.springframework.beans.factory.annotation.Autowired
+    public void cardCutTail(
+            @org.springframework.beans.factory.annotation.Value(com.securedoc.platform.application.settings.DetectionSettings.CARD_CUT_TAIL_VALUE)
+            boolean on) {
+        ownLabelRule.withCardCutTail(on);
+    }
+
     /** Check 1, work10c leak: a licence in no known state format goes to a person ({@code securedoc.detection.licence-any-format.enabled}, default off). */
     @org.springframework.beans.factory.annotation.Autowired
     public void licenceAnyFormat(

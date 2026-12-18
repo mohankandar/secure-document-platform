@@ -145,6 +145,15 @@ public final class DetectionSettings {
     public static final String CARD_COLUMN_GAP_DEFAULT = "false";
     public static final String CARD_COLUMN_GAP_VALUE = "${" + CARD_COLUMN_GAP + ":" + CARD_COLUMN_GAP_DEFAULT + "}";
 
+    /**
+     * Under the card's own label, a run joined across one dot glued between digits ("6011 1111 1111.1", a last group the
+     * reading cut short or misread) that is no strong card is decided by that label (covered as a damaged run), never
+     * dropped.
+     */
+    public static final String CARD_CUT_TAIL = "securedoc.detection.card-cut-tail.enabled";
+    public static final String CARD_CUT_TAIL_DEFAULT = "false";
+    public static final String CARD_CUT_TAIL_VALUE = "${" + CARD_CUT_TAIL + ":" + CARD_CUT_TAIL_DEFAULT + "}";
+
     /** Task 0313 (b): a date's role decides its kind. */
     public static final String DATE_ROLE = "securedoc.detection.date-role.enabled";
     public static final String DATE_ROLE_DEFAULT = "false";

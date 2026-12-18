@@ -455,6 +455,14 @@ final class OwnLabelRuleReader {
         return this;
     }
 
+    /** See {@link #cutTailCards}. */
+    private boolean cardCutTail;
+
+    OwnLabelRuleReader withCardCutTail(boolean on) {
+        cardCutTail = on;
+        return this;
+    }
+
     /** See {@link #beforeColumnGap}. */
     private boolean cardColumnGap;
 
@@ -711,7 +719,41 @@ final class OwnLabelRuleReader {
         }
         if (strayMark) strayDotCards(p, STRAY_MARK_RUN);
         else if (cardStrayDot) strayDotCards(p, STRAY_DOT_RUN);
+        if (cardCutTail) cutTailCards(p);
     }
+
+    /**
+     * {@code securedoc.detection.card-cut-tail.enabled} (default off; a card-update form under a stamp, where the reading
+     * glued the last group on with a dot and read only part of it: "6011 1111 1111.1"). The stray-dot join takes such a run
+     * only as a strong card, so a run the reading cut short or misread was dropped, and the card stayed readable. Here
+     * the card's own label decides it as any card run (a run with a stray mark is damaged, and covered as read:
+     * {@code OwnLabelRule.cardUnderItsLabel}), on these guards: groups of 3 to 6 digits apart by one space or dash, then one "."
+     * glued between digits and 1 to 6 digits that end the value (no digit follows on its row); 13 to 19 digits in all;
+     * no finding already on it; and under the card's own label with no other label. Never covered on its shape alone.
+     */
+    private void cutTailCards(Page p) {
+        Matcher m = CUT_TAIL_RUN.matcher(p.text());
+        while (m.find()) {
+            String raw = m.group();
+            String digits = digitsOf(raw);
+            if (digits.length() < 13 || digits.length() > 19) continue;
+            int start = m.start();
+            int end = m.end();
+            if (FOLLOWED_BY_DIGIT.matcher(p.text()).region(end, p.text().length()).lookingAt()) continue;
+            if (p.results().stream().anyMatch(x -> x.pageNumber() == p.number() && x.startOffset() < end
+                    && x.endOffset() > start)) continue;
+            ValueShape shape = OwnLabelRule.shapeOf(EntityType.CREDIT_CARD_NUMBER, raw.replace('.', ' '), p.today());
+            if (shape != ValueShape.STRONG) shape = ValueShape.NONE;
+            var evidence = p.evidence(EntityType.CREDIT_CARD_NUMBER, shape, ValuePlace.ofText(start, end), false);
+            if (evidence.ownLabel() == null || evidence.otherLabel() != null) continue;
+            log.info("CARD_CUT_TAIL page={} digits={} strong={}", p.number(), digits.length(), shape == ValueShape.STRONG);
+            decide(p, EntityType.CREDIT_CARD_NUMBER, start, end, shape, false, DETECTOR_NAME);
+        }
+    }
+
+    /** Groups of digits apart by one space or dash, then one dot glued between digits and the value's last digits. */
+    private static final Pattern CUT_TAIL_RUN = Pattern.compile(
+            "(?<![A-Za-z0-9.,])[0-9]{3,6}(?:[ -][0-9]{3,6}){1,4}\\.[0-9]{1,6}(?![A-Za-z0-9]|[.,][0-9])");
 
     /** The run with OCR's look-alike letters read as digits; spaces and dashes kept. */
     private static String cardCharacters(String raw) {
