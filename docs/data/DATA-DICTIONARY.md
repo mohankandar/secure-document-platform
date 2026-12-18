@@ -3151,7 +3151,10 @@ Tables an earlier migration created and a later one dropped. Never query them; u
 | `business_identifier_definitions` | Created by 008, dropped by 066 (task 0061). Replaced by the platform-core case-field definitions in fld_field_definition (product_code LEXAVAULT). |
 | `business_record_identifiers` | Created by 008, dropped by 066 (task 0061). Replaced by fld_value (one row per case-field value of an fld_record). |
 | `business_records` | Created by 008, dropped by 066 (task 0061). Replaced by fld_record (record_type business-record, record_id = document_packages.business_record_id as text). |
+| `document_intelligence_bundles` | Created by 023, dropped by 131 (R26-C7). Not replaced: Document intelligence was retired (task 0117) and nothing read it since. |
 | `enterprise_identity_connections` | Created by 032, dropped by 062 (task 0058). Replaced by the platform-core sign-in connections in idn_login_connection (product_code LEXAVAULT). |
+| `package_processing_intelligence_snapshots` | Created by 023, dropped by 131 (R26-C7). Not replaced: Document intelligence was retired (task 0117) and nothing read it since. |
+| `tenant_document_intelligence_policies` | Created by 023, dropped by 131 (R26-C7). Not replaced: Document intelligence was retired (task 0117) and nothing read it since. |
 | `tenant_redaction_kinds` | Created by 047, dropped by 070 (task 0062). Replaced by tenant_redaction_catalog (one row per redaction kind and entity) and tenant_regulation_packs. |
 
 ## Useful queries
