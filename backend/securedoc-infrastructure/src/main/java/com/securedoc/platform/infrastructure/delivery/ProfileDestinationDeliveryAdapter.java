@@ -54,8 +54,10 @@ import java.util.TreeSet;
  *
  * <p><b>Nothing twice.</b> The package and document ids are the submission's own and never change, the documents go in a
  * fixed order, and after every call that worked the progress is saved, so the next attempt (on any server) goes on from
- * there. A call whose answer was lost is made again with the same ids; the destination's "already received" counts as
- * exported (LV-DLV-009). Progress that does not belong to this connection, address and profile, and a delivery an older
+ * there. Every call that sends a document carries the delivery key (case and export version), as the profile must say.
+ * A call the destination answered clearly as not taken (busy, down, can't connect) is made again with the same ids and
+ * key; the destination's "already received" counts as exported (LV-DLV-009). A document sent with no clear answer back
+ * is never sent again on its own: LV-DLV-017, IT checks the destination first. Progress that does not belong to this connection, address and profile, and a delivery an older
  * release left half done, are not sent on: LV-DLV-016.
  *
  * <p>The profile decides what can be said: a sensitivity level it has no place for is never dropped silently
@@ -207,6 +209,7 @@ public final class ProfileDestinationDeliveryAdapter implements DeliveryPort, Do
             Map<String, String> values = new LinkedHashMap<>();
             values.put(DestinationProfiles.REVISION_VALUE, Integer.toString(batch.exportCycle()));
             values.put(DestinationProfiles.CASE_LEVEL_VALUE, caseLevel.name());
+            values.put(DestinationProfiles.DELIVERY_KEY_VALUE, deliveryKey(batch));
             try {
                 delivery = profile.prepare(new Delivery(batch.sourceSubmissionId(), batch.sourceSubmissionId(), documents, values,
                         Delivery.Resume.NONE, fields));
@@ -339,7 +342,16 @@ public final class ProfileDestinationDeliveryAdapter implements DeliveryPort, Do
                 throw failure(TechnicalFailureCode.DELIVERY_IO, true, "The destination is still working on the delivery", null)
                         .withLvCode(LvErrorCode.DLV_008).asRateLimited(waitFor(Duration.between(clock.instant(), r.pending().nextCheckAt())));
             }
+            // A document went out and no clear answer came back: it may have arrived, so it is never sent again blindly.
+            if (r.outcome() == Outcome.UNCLEAR && sendsDocument(r.stepReached())) {
+                throw maybeReceived(r);
+            }
             throw failed(r, c.destination(), "Delivery to the destination failed at step " + r.stepReached());
+        }
+
+        private boolean sendsDocument(String step) {
+            return step != null && config.steps().stream()
+                    .anyMatch(s -> s.name().equals(step) && DestinationProfiles.sendsDocument(s));
         }
 
         private void acknowledge(DeliveryItem item, String documentReference) {
@@ -437,6 +449,22 @@ public final class ProfileDestinationDeliveryAdapter implements DeliveryPort, Do
             case UNCLEAR, SENT, ALREADY_RECEIVED, ACCEPTED -> failure(TechnicalFailureCode.DELIVERY_IO, true, message, null)
                     .withLvCode(LvErrorCode.DLV_007).withDestinationCode(detail);
         };
+    }
+
+    /** The case and its export version: the same on every try of that version, a new one for a new version. */
+    static String deliveryKey(DeliveryBatch batch) {
+        return batch.sourceSubmissionId() + ":" + batch.exportCycle();
+    }
+
+    /**
+     * LV-DLV-017, not retried: IT checks the destination before the case is sent again (it then goes with the same
+     * delivery key and ids).
+     */
+    static TechnicalDependencyException maybeReceived(AttemptResult r) {
+        return failure(TechnicalFailureCode.DELIVERY_IO, false,
+                "The destination gave no clear answer after a document was sent; it may have arrived", null)
+                .withLvCode(LvErrorCode.DLV_017)
+                .withDestinationCode(r.destinationCode() != null ? r.destinationCode() : r.code() == null ? null : r.code().name());
     }
 
     private static TechnicalDependencyException notUsable(DestinationProfiles.NotUsable e) {

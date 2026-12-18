@@ -25,6 +25,7 @@
         "Content-Type": "application/pdf",
         "X-Archive-File-Name": "{doc.fileName}",
         "X-Archive-Item-Ref": "{doc.sourceDocumentId}",
+        "X-Delivery-Key": "{value.deliveryKey}",
         "X-Archive-Level": "{doc.attr.sensitivityLevel}"
       },
       "body": "FILE",
@@ -57,6 +58,9 @@
   "sendCorrelationId": true,
   "testMode": "FULL",
   "limits": {"maxDocuments": 50, "maxFileBytes": 104857600},
+  "values": [
+    {"name": "deliveryKey", "required": true, "description": "The case and its export version, the same on every try."}
+  ],
   "fields": {"step": "open", "object": "fields", "expected": [], "others": true},
   "documentAttributes": [
     {"name": "sensitivityLevel", "values": ["STANDARD", "CONFIDENTIAL", "HIGHLY_CONFIDENTIAL"], "default": "STANDARD"}

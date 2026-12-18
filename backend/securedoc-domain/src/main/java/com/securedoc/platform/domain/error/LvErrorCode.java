@@ -410,7 +410,7 @@ public enum LvErrorCode {
             Kind.EXPORT_FAILED, "IT Admin", null, false),
     /** Task 0310 (R14): a routed document's body was sent and no clear answer came back; never sent again blindly. */
     DLV_017("LV-DLV-017", Area.DLV, "Maybe received: check by hand",
-            "A routed document was sent, but no clear answer came back, so it may have arrived.",
+            "A document was sent, but no clear answer came back, so it may have arrived.",
             Kind.EXPORT_FAILED, "IT Admin", null, false),
     /** A split export of a case covered by a delivery hold waits at IT, not sent. */
     DLV_018("LV-DLV-018", Area.DLV, "Held: deliveries on hold",

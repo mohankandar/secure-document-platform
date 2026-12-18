@@ -41,6 +41,7 @@
           {"name": "X-Correlation-Id", "in": "header", "required": false, "schema": {"type": "string"}},
           {"name": "X-Archive-File-Name", "in": "header", "required": true, "schema": {"type": "string"}},
           {"name": "X-Archive-Item-Ref", "in": "header", "required": true, "schema": {"type": "string"}},
+          {"name": "X-Delivery-Key", "in": "header", "required": true, "schema": {"type": "string"}},
           {"name": "X-Archive-Level", "in": "header", "required": false, "schema": {"type": "string", "enum": ["STANDARD", "CONFIDENTIAL", "HIGHLY_CONFIDENTIAL"]}}
         ],
         "requestBody": {"required": true, "content": {"application/pdf": {"schema": {"type": "string", "format": "binary"}}}},

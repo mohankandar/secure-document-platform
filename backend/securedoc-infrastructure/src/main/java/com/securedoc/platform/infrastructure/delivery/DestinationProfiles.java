@@ -59,6 +59,16 @@ public final class DestinationProfiles implements DestinationProfilePort {
     public static final String KIND_SPLIT = "SPLIT";
     public static final String CASE_LEVEL_VALUE = "caseSensitivityLevel";
     public static final String REVISION_VALUE = "sourceRevision";
+    /**
+     * The delivery key: the case and its export version, the same on every try of that version. Every call that sends a
+     * document must carry it in a header, so the destination can tell a repeat from a new delivery.
+     */
+    public static final String DELIVERY_KEY_VALUE = "deliveryKey";
+    /** Why a profile is refused when a call that sends a document carries no delivery key. */
+    public static final String DELIVERY_KEY_MISSING = "DELIVERY_KEY_HEADER_MISSING";
+    private static final String DELIVERY_KEY_TEMPLATE = "{value." + DELIVERY_KEY_VALUE + "}";
+    /** A template part that puts a document's content into a JSON body. */
+    private static final Pattern DOCUMENT_CONTENT = Pattern.compile("\\{doc\\.(content|data|body|file|bytes|text)}");
     /** The header of an API key when the profile names none. */
     private static final String API_KEY_HEADER = "X-API-Key";
 
@@ -270,6 +280,10 @@ public final class DestinationProfiles implements DestinationProfilePort {
             throw new NotUsable(r.problems().get(0).code().name(), "The destination's profile file can't be used");
         }
         String unsupported = unsupported(r.profile());
+        if (DELIVERY_KEY_MISSING.equals(unsupported)) {
+            throw new NotUsable(unsupported, "The destination's profile must send the delivery key: add a header with "
+                    + DELIVERY_KEY_TEMPLATE + " to every call that sends a document");
+        }
         if (unsupported != null) throw new NotUsable(unsupported, "The destination's profile is of a kind LexaVault does not use");
         return r.profile();
     }
@@ -284,7 +298,21 @@ public final class DestinationProfiles implements DestinationProfilePort {
             if (each && !inBlock) blocks++;
             inBlock = each;
         }
-        return blocks > 1 ? IntegrationCode.INT_PROFILE_STEPS.name() : null;
+        if (blocks > 1) return IntegrationCode.INT_PROFILE_STEPS.name();
+        return sendsDeliveryKey(p) ? null : DELIVERY_KEY_MISSING;
+    }
+
+    /** Every call that sends a document carries the delivery key in a header, and there is such a call. */
+    static boolean sendsDeliveryKey(IntegrationProfile p) {
+        List<CallStep> sending = p.steps().stream().filter(DestinationProfiles::sendsDocument).toList();
+        return !sending.isEmpty() && sending.stream().allMatch(s -> s.headers() != null
+                && s.headers().values().stream().anyMatch(v -> v != null && v.contains(DELIVERY_KEY_TEMPLATE)));
+    }
+
+    /** Whether the call sends a document's content: as the file, a part, or inside its JSON body. */
+    public static boolean sendsDocument(CallStep s) {
+        if (s.body() == CallStep.Body.FILE || s.body() == CallStep.Body.MULTIPART) return true;
+        return s.bodyTemplate() != null && DOCUMENT_CONTENT.matcher(s.bodyTemplate()).find();
     }
 
     // ---------------------------------------------------------------- sign-in

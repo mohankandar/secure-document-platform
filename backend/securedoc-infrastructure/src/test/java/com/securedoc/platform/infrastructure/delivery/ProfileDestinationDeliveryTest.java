@@ -250,13 +250,55 @@ class ProfileDestinationDeliveryTest {
         assertFalse(fails(adapter(true), one(), LvErrorCode.DLV_004).retryable());
     }
 
+    /** An unclear answer to the call that sent the document: it may have arrived, so IT checks before any resend. */
     @Test
-    void anotherChecksumThanTheOneSentIsAnUnclearAnswer() {
+    void anotherChecksumThanTheOneSentIsAnUnclearAnswerAfterTheDocumentWentOut() {
         archive.wrongChecksum = "0".repeat(64);
+        var e = fails(adapter(false), one(), LvErrorCode.DLV_017);
+        assertFalse(e.retryable(), "never sent again on its own");
+        assertEquals("INT_INTEGRITY_MISMATCH", e.destinationCode());
+        assertEquals(1, archive.of("/v1/deliveries/.*/files").size(), "one try, even where inline tries are allowed");
+        assertTrue(acknowledged.isEmpty());
+    }
+
+    /** An unclear answer before any document went out is tried again as before. */
+    @Test
+    void anUnclearAnswerBeforeAnyDocumentWentOutIsTriedAgain() {
+        archive.faults.add(new ArchiveServer.Fault(201, "NO-ID", null, false)); // opened, but no delivery id in the answer
         var e = fails(adapter(true), one(), LvErrorCode.DLV_007);
         assertTrue(e.retryable());
-        assertEquals("INT_INTEGRITY_MISMATCH", e.destinationCode());
-        assertTrue(acknowledged.isEmpty());
+        assertTrue(archive.of("/v1/deliveries/.*/files").isEmpty());
+    }
+
+    /** Every upload carries the delivery key: the case and its export version, the same on the next try. */
+    @Test
+    void everyUploadCarriesTheDeliveryKeyAndATryAgainCarriesTheSameKey() {
+        var a = item("doc-a", SensitivityLevel.STANDARD);
+        var b = item("doc-b", SensitivityLevel.STANDARD);
+        // The destination says it is down when doc-b's upload comes: a clear "not taken", so it is tried again.
+        afterAcknowledge = () -> archive.faults.add(new ArchiveServer.Fault(503, "ARC-DOWN", null, false));
+        fails(adapter(true), batch(List.of(a, b), SensitivityLevel.STANDARD, null, Map.of()), LvErrorCode.DLV_002);
+        afterAcknowledge = () -> { };
+        var rest = new DeliveryPort.DeliveryBatch(tenant, PackageId.generate(), 1, "sub-1", "dlv-1", Map.of(), Map.of(), List.of(b),
+                listener(), SensitivityLevel.STANDARD, null,
+                new DeliveryPort.DeliveryContext(noted.get(noted.size() - 1), fieldSet, List.of(a)));
+        adapter(true).deliverBatch(rest);
+
+        var uploads = archive.of("/v1/deliveries/.*/files");
+        assertEquals(2, uploads.stream().filter(c -> "doc-b".equals(c.headers().get("x-archive-item-ref"))).count());
+        assertTrue(uploads.stream().allMatch(c -> "sub-1:1".equals(c.headers().get("x-delivery-key"))),
+                uploads.stream().map(c -> c.headers().get("x-delivery-key")).toList().toString());
+    }
+
+    /** A profile whose sending call carries no delivery key is refused before anything is sent, naming the header. */
+    @Test
+    void aProfileThatSendsADocumentWithoutTheDeliveryKeyIsRefusedAndSaysWhatToAdd() throws Exception {
+        Path file = folder.resolve("archive.json");
+        Files.writeString(file, Files.readString(file).replaceAll("\\s*\"X-Delivery-Key\": \"\\{value\\.deliveryKey}\",", ""));
+        var e = fails(adapter(true), one(), LvErrorCode.DLV_006);
+        assertEquals(DestinationProfiles.DELIVERY_KEY_MISSING, e.destinationCode());
+        assertTrue(e.getMessage().contains("{value.deliveryKey}"), e.getMessage());
+        assertTrue(archive.calls.isEmpty(), "nothing sent");
     }
 
     @Test
