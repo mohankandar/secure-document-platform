@@ -188,9 +188,10 @@ class CaseFieldsAppPostgresTest {
         HttpResponse<String> saved = save(field("Borrower name", "TEXT", ",\"sensitive\":true"),
                 field("Property address", "ADDRESS", ""), field("Amount", "MONEY", ",\"currency\":\"USD\""),
                 field("Emails", "EMAIL", ",\"multiValue\":true,\"sensitive\":false"),
-                field("Credit score", "TEXT", ",\"sensitive\":true"));
+                field("Credit score", "TEXT", ""));
         assertEquals(200, saved.statusCode(), saved.body());
-        assertEquals("3", one("select count(*) from fld_field_definition where sensitive"));
+        // Credit score is not sensitive: a sensitive field adds a key service call to every search, counted below.
+        assertEquals("2", one("select count(*) from fld_field_definition where sensitive"));
         // The other way round: a kind can't be switched on while a field is that item (R25-A3: person name is no kind
         // any more, so the item here is the credit score, the one kind the demo's suggested settings leave off).
         String audited = one("select count(*) from audit_records");
