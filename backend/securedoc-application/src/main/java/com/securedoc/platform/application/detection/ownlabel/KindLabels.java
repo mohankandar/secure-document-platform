@@ -101,12 +101,6 @@ final class KindLabels {
         return !matches(labelWord, w) && matchesAfterFieldCode(labelWord, w);
     }
 
-    /**
-     * Numbers that are no kind (never covered as such), whose labels still say a value beside them is not another
-     * kind's: a routing number's label beside nine digits is no SSN label, an EIN's no account's.
-     */
-    private static final Set<String> LABELS_OF_NO_KIND = Set.of("BANK_ROUTING_NUMBER", "EIN");
-
     static final Map<EntityType, List<List<String>>> OWN = own();
 
     static final List<List<String>> OTHER = other();
@@ -129,7 +123,7 @@ final class KindLabels {
         for (String key : LanguagePack.keys()) {
             if (key.startsWith("kind.") && key.endsWith(".words-for")) {
                 String kind = key.substring(5, key.length() - ".words-for".length());
-                if (list.kind(kind).isEmpty() && !LABELS_OF_NO_KIND.contains(kind)) {
+                if (list.kind(kind).isEmpty() && !list.labelsOfNoKind().contains(kind)) {
                     throw new IllegalStateException("Language pack names kind " + kind
                             + ", which the kinds list does not hold");
                 }

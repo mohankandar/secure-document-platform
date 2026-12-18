@@ -104,19 +104,25 @@ public final class KindsList {
 
     private static volatile KindsList builtIn;
 
+    /** The list's key naming the numbers whose labels are kept with no kind ({@link #labelsOfNoKind}). */
+    private static final String LABELS_OF_NO_KIND = "labels-of-no-kind";
+
     private final String version;
     private final Map<String, Kind> kinds;
     private final Map<String, Preset> presets;
+    private final Set<String> labelsOfNoKind;
 
     /** The properties the list was read from, so a plug-in can be added to them ({@link #withPlugIn}). */
     private Properties source;
 
     private static final Pattern PLUGIN_VERSION = Pattern.compile("[a-z0-9][a-z0-9.\\-]{0,11}");
 
-    private KindsList(String version, Map<String, Kind> kinds, Map<String, Preset> presets) {
+    private KindsList(String version, Map<String, Kind> kinds, Map<String, Preset> presets,
+                      Set<String> labelsOfNoKind) {
         this.version = version;
         this.kinds = Collections.unmodifiableMap(kinds);
         this.presets = Collections.unmodifiableMap(presets);
+        this.labelsOfNoKind = Set.copyOf(labelsOfNoKind);
     }
 
     /** The list shipped with this release, read once. */
@@ -184,7 +190,12 @@ public final class KindsList {
                     required(p, prefix + "not-covered"), List.copyOf(presetKinds.get(key)), suggested,
                     flag(p, prefix + "second-check", false), flag(p, prefix + "suggests-document-context", false)));
         }
-        KindsList read = new KindsList(version, kinds, presets);
+        Set<String> labelsOfNoKind = new java.util.LinkedHashSet<>(list(p.getProperty(LABELS_OF_NO_KIND, "")));
+        for (String key : labelsOfNoKind) {
+            if (!KEY.matcher(key).matches()) throw refused("label key " + key + " is not 2-50 capitals, digits or _");
+            if (kinds.containsKey(key)) throw refused(key + " is a kind, so its labels are not of no kind");
+        }
+        KindsList read = new KindsList(version, kinds, presets, labelsOfNoKind);
         read.source = new Properties();
         read.source.putAll(p);
         return read;
@@ -248,6 +259,14 @@ public final class KindsList {
         return Optional.ofNullable(kinds.get(key));
     }
 
+    /**
+     * Numbers that are no kind (never found or covered as such) whose labels, in the language pack, still say that a
+     * value beside them is not another kind's: a routing number's label beside nine digits is no SSN label.
+     */
+    public Set<String> labelsOfNoKind() {
+        return labelsOfNoKind;
+    }
+
     /** Every preset, in the order the screens list them. */
     public List<Preset> presets() {
         return List.copyOf(presets.values());
@@ -291,7 +310,8 @@ public final class KindsList {
         Set<String> kinds = new HashSet<>(kindOrder);
         Set<String> presets = new HashSet<>(presetOrder);
         for (String name : p.stringPropertyNames()) {
-            if (name.equals("list.version") || name.equals("kinds.order") || name.equals("presets.order")) continue;
+            if (name.equals("list.version") || name.equals("kinds.order") || name.equals("presets.order")
+                    || name.equals(LABELS_OF_NO_KIND)) continue;
             String[] parts = name.split("\\.", -1);
             boolean known = parts.length == 3
                     && ((parts[0].equals("kind") && kinds.contains(parts[1]) && KIND_FIELDS.contains(parts[2]))

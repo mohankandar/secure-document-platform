@@ -222,17 +222,11 @@ public final class SensitiveContentPromptBuilder {
     /** Task 0103: the opt-in kinds and the card codes, one line each. */
     private static List<String> otherKinds(Set<EntityType> kinds) {
         List<String> categories = new ArrayList<>();
-        if (kinds.contains(EntityType.BANK_ROUTING_NUMBER)) {
-            categories.add("BANK_ROUTING_NUMBER: a 9-digit bank routing/ABA/transit number, with or without a label (Routing, RTN, Bnk Rte, Numero de ruta), also on a check's bottom line.");
-        }
         if (kinds.contains(EntityType.BANK_ACCOUNT_NUMBER)) {
             categories.add("BANK_ACCOUNT_NUMBER: a bank account number (Account, Acct., A/C, Checking, Numero de cuenta), also on a check's bottom line; not loan, order, invoice or policy numbers.");
         }
         if (kinds.contains(EntityType.ITIN)) {
             categories.add("ITIN: a 9-digit individual taxpayer identification number starting with 9 (9NN-NN-NNNN).");
-        }
-        if (kinds.contains(EntityType.EIN)) {
-            categories.add("EIN: a 9-digit employer identification number (NN-NNNNNNN; EIN, FEIN, Federal Tax ID, Fed. Employer No.).");
         }
         if (kinds.contains(EntityType.DRIVERS_LICENSE_NUMBER)) {
             categories.add("DRIVERS_LICENSE_NUMBER: a driver's licence number (DL, Drv. Lic., Licencia de conducir); not business, contractor or marriage licences or plates.");

@@ -129,6 +129,17 @@ class Task0317KindsListTest {
         assertRefused("listed twice", p -> p.setProperty("kinds.order", p.getProperty("kinds.order") + "|SSN"));
         assertRefused("no version", p -> p.remove("list.version"));
         assertRefused("on or off", p -> p.setProperty("kind.SSN.suggested", "yes"));
+        assertRefused("a kind's labels are its own", p -> p.setProperty("labels-of-no-kind", "BANK_ROUTING_NUMBER|SSN"));
+        assertRefused("label key", p -> p.setProperty("labels-of-no-kind", "routing number"));
+    }
+
+    /** The numbers that left the kinds list keep their labels (no SSN under "Routing Number"), named in the list. */
+    @Test
+    void theRemovedNumbersKeepTheirLabelsAsDataWithNoKind() {
+        KindsList list = KindsList.builtIn();
+        assertEquals(java.util.Set.of("BANK_ROUTING_NUMBER", "EIN"), list.labelsOfNoKind());
+        assertTrue(list.kind("BANK_ROUTING_NUMBER").isEmpty());
+        assertTrue(list.kind("EIN").isEmpty());
     }
 
     @Test
