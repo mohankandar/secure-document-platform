@@ -109,6 +109,12 @@ final class OwnLabelRuleReader {
      */
     private static final Pattern SPACED_LICENCE = Pattern.compile(
             "(?<![A-Za-z0-9-])(?<!\\d )([A-Z]{0,3}\\d{1,4}(?: \\d{2,4}){1,4})(?![A-Za-z0-9-]| \\d)");
+    /**
+     * An account number of capitals and digits, in parts joined by dashes ("CHK-4402917730", "4402917730A",
+     * "44029-AB-17730", "GB29NWBK60161331926819"); never part of a longer token.
+     */
+    private static final Pattern ACCOUNT_WITH_LETTERS = Pattern.compile(
+            "(?<![A-Za-z0-9-])([A-Z0-9]+(?:-[A-Z0-9]+){0,3})(?![A-Za-z0-9]|-[A-Za-z0-9])");
     private static final Pattern PASSPORT = Pattern.compile("(?<![A-Za-z0-9])([A-Z]{0,2}\\d{6,9})(?![A-Za-z0-9])");
     /**
      * Task 0291: a national ID number, one token of 6 to 20 capital letters and digits, or digit groups joined by single
@@ -871,9 +877,48 @@ final class OwnLabelRuleReader {
             }
             ValueShape shape = OwnLabelRule.shapeOf(EntityType.BANK_ACCOUNT_NUMBER, value, p.today());
             if (shape != ValueShape.VALID) continue; // 4-17 digits, or no account number at all
+            // Part of a longer account with letters ("44029" of "44029-AB-17730"): that whole token is the value.
+            if (accountWithLetters && withLettersAndDigits(tokenAround(p.text(), start, end))) continue;
             decide(p, EntityType.BANK_ACCOUNT_NUMBER, start, end, shape, false, DETECTOR_NAME);
         }
+        if (!accountWithLetters) return;
+        Matcher mixed = ACCOUNT_WITH_LETTERS.matcher(p.text());
+        while (mixed.find()) {
+            // Letters with at least six digits: a word, a code like "W2" or a form number is no account. Only its own
+            // account label keeps it, as for a plain one.
+            if (!withLettersAndDigits(mixed.group(1))) continue;
+            decide(p, EntityType.BANK_ACCOUNT_NUMBER, mixed.start(1), mixed.end(1), ValueShape.VALID, false,
+                    DETECTOR_NAME);
+        }
     }
+
+    /** The run of capitals, digits and dashes the span sits in. */
+    static String tokenAround(String text, int start, int end) {
+        int from = start;
+        while (from > 0 && accountChar(text.charAt(from - 1))) from--;
+        int to = end;
+        while (to < text.length() && accountChar(text.charAt(to))) to++;
+        return text.substring(from, to);
+    }
+
+    private static boolean accountChar(char c) {
+        return (c >= 'A' && c <= 'Z') || Character.isDigit(c) || c == '-';
+    }
+
+    /** At least one letter and six digits, 8 to 34 letters and digits in all (an IBAN's length at most). */
+    static boolean withLettersAndDigits(String value) {
+        long digits = value.chars().filter(Character::isDigit).count();
+        long letters = value.chars().filter(Character::isLetter).count();
+        return letters >= 1 && digits >= 6 && digits + letters >= 8 && digits + letters <= 34;
+    }
+
+    /** Whether an account number with letters among its digits is a candidate (default off). */
+    OwnLabelRuleReader withAccountWithLetters(boolean on) {
+        this.accountWithLetters = on;
+        return this;
+    }
+
+    private boolean accountWithLetters;
 
     /**
      * Task 0188 (owner 3 Dec 15:25, replaces 0138): every 9xx value is an ITIN, never an SSN, under an ITIN or SSN label

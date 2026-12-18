@@ -79,6 +79,17 @@ public class LocalRuleBasedDetectionAdapter implements SensitiveDataDetectionPor
         ownLabelRule.withCardContextWords(on);
     }
 
+    /**
+     * An account number with letters among its digits is a candidate under its own label
+     * ({@code securedoc.detection.account-with-letters.enabled}, default off; named on STARTUP_SETTINGS).
+     */
+    @org.springframework.beans.factory.annotation.Autowired
+    public void accountWithLetters(
+            @org.springframework.beans.factory.annotation.Value(com.securedoc.platform.application.settings.DetectionSettings.ACCOUNT_WITH_LETTERS_VALUE)
+            boolean on) {
+        ownLabelRule.withAccountWithLetters(on);
+    }
+
     @org.springframework.beans.factory.annotation.Autowired
     public void spacedLicence(
             @org.springframework.beans.factory.annotation.Value(com.securedoc.platform.application.settings.DetectionSettings.SPACED_LICENCE_VALUE)

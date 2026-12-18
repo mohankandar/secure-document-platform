@@ -50,7 +50,7 @@ class StartupSettingsLineTest {
     void noSourceWritesItsOwnDefaultForTheseSettings() throws Exception {
         Map<String, String> settings = settings();
         // Every setting DetectionSettings names; a built-in rule has none.
-        assertEquals(44, settings.size(), settings.keySet().toString());
+        assertEquals(45, settings.size(), settings.keySet().toString());
         Path backend = Path.of("").toAbsolutePath().getParent();
         List<String> found = new ArrayList<>();
         try (Stream<Path> files = Files.walk(backend)) {
@@ -77,6 +77,7 @@ class StartupSettingsLineTest {
         assertTrue(line.contains(" coverMarginTrim=off"), line);
         assertTrue(line.contains(" otherLabelBeatsShape=off"), line);
         assertTrue(line.contains(" cardContextWords=off"), line);
+        assertTrue(line.contains(" accountWithLetters=off"), line);
         assertTrue(line.contains(" washingtonLicence=off"), line);
         assertTrue(line.contains(" twoDigitBirthYear=off"), line);
         assertTrue(line.contains(" maskedCardOwnText=off"), line);
@@ -131,7 +132,7 @@ class StartupSettingsLineTest {
         }
         String other = new OperationsLogLines(flipped, mock(PipelineJobRepository.class)).startupSettingsLine();
         for (String part : List.of(" sameValue=on", " otherLabelBeatsShape=on", " dateRole=on",
-                " evidenceRecord=on", " contextLayer=on", " contextRegions=DOCLING", " spacedLicence=off", " idPagesToPerson=off", " cardContextWords=on", " maskedCardOwnText=on", " twoDigitBirthYear=on", " washingtonLicence=on", " cardDigitsAgree=on", " cardContextProposals=on", " visionCardBoxTrim=on", " ssnNamedKindQuote=on", " burnTurnedWords=on",
+                " evidenceRecord=on", " contextLayer=on", " contextRegions=DOCLING", " spacedLicence=off", " idPagesToPerson=off", " cardContextWords=on", " accountWithLetters=on", " maskedCardOwnText=on", " twoDigitBirthYear=on", " washingtonLicence=on", " cardDigitsAgree=on", " cardContextProposals=on", " visionCardBoxTrim=on", " ssnNamedKindQuote=on", " burnTurnedWords=on",
                 " beforeReviewReading=on", " finalCheckEveryPage=off", " turnedLineCopies=on", " coverMarginTrim=on", " zoneRowGuard=on", " turnedText=off", " reading=STANDARD", " mrzZoneRepair=on", " samePageCopies=on",
                 " turnedCardCovers=on", " visionOtherNames=on", " cardStopsAtDate=on", " cardBorderBar=on", " licenceAnyFormat=on", " finalCoverSpends=on", " cardStrayDot=on", " cardColumnGap=on", " licenceLetterDash=off", " aboveCaptionOnly=off", " strayMark=off", " dateStrayMark=off", " finalCheckVision=off-for-tests")) {
             assertTrue(other.contains(part), part + " in " + other);
