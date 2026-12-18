@@ -28,6 +28,11 @@ class SlantedTextTest {
 
     /** A page of level body lines, plus {@code line} drawn at {@code degrees} in a {@code size} font; {@code scale} 2 is 300 dpi. */
     private static BufferedImage page(String line, double degrees, int size, int scale) {
+        return page(line, degrees, size, scale, 0);
+    }
+
+    /** As above, the whole page turned {@code skew} degrees, as a page scanned askew. */
+    private static BufferedImage page(String line, double degrees, int size, int scale, double skew) {
         int w = 1275 * scale, h = 1650 * scale;
         BufferedImage image = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
         Graphics2D g = image.createGraphics();
@@ -36,6 +41,7 @@ class SlantedTextTest {
         g.fillRect(0, 0, w, h);
         g.setColor(Color.BLACK);
         g.scale(scale, scale);
+        g.rotate(-Math.toRadians(skew), 640, 825);
         g.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 18));
         for (int row = 0; row < 14; row++) {
             g.drawString("Payment schedule for the account holder, row " + row + " of the agreement", 90, 120 + row * 34);
@@ -113,5 +119,13 @@ class SlantedTextTest {
     void aPageRenderedAtThreeHundredDpiIsLookedAtTheSameWay() {
         assertEquals(1, SlantedText.regions(page("4402 9177 3015 8821", 30, 34, 2), 300, READS_NOTHING).size());
         assertTrue(SlantedText.regions(page(null, 0, 34, 2), 300, READS_NOTHING).isEmpty());
+    }
+
+    @Test
+    void aLineAtTheSameAngleAsItsAskewPageIsNotSlanted() {
+        // a page scanned 4 degrees askew, its lines and a number among them all at 4 degrees, plus 8 more for the number:
+        // 12 from the image's level, 8 from the page's own lines
+        assertTrue(SlantedText.regions(page("4402 9177 3015 8821", 8, 34, 1, 4), 150, READS_NOTHING).isEmpty());
+        assertEquals(1, SlantedText.regions(page("4402 9177 3015 8821", 30, 34, 1, 4), 150, READS_NOTHING).size());
     }
 }

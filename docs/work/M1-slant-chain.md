@@ -9,7 +9,8 @@ The slant net held 27 pages in the page-turn and slant gate. The design chat jud
 ## What changed
 
 - `SlantedText` looks at the OCR render in grey at 150 dpi.
-  - Slanted text is a chain of 6 or more letter-sized ink pieces in a row along one angle. Each piece is within 1.8 letter sizes of the next, on one line, and the chain's own angle is 10° or more from level and from upright.
+  - Slanted text is a chain of 6 or more letter-sized ink pieces in a row along one angle. Each piece is within 1.8 letter sizes of the next, on one line, and the chain's own angle is 10° or more from the page's own lines and from upright.
+  - The page's own lines: the median angle of the links near level, found from level and then centred on itself, when there are 20 links or more; else level. A page scanned about 3° askew gave a 6-letter chain at 10.5° inside a body word in the first corpus gate; measured from the page's lines it is about 7.5°.
   - A chain counts only when the straight reading misses it: fewer than 60% of its letters come back as words of confidence 0.70 or more. A reading that fails counts as unread (fail closed).
 - `OcrPort.readBlock` is new. By default it is `recognize`. The Tesseract adapter overrides it with one block read as the image lies (page mode 6), with no straightening and no turn, and never through the reading service.
   - `ResilientOcrAdapter` forwards it.
@@ -21,12 +22,13 @@ The slant net held 27 pages in the page-turn and slant gate. The design chat jud
 
 ## Proof
 
-- `SlantedTextTest` has 10 tests on drawn pages:
+- `SlantedTextTest` has 11 tests on drawn pages:
   - held: a line at 30° and at 12° the reading missed; a failed reading;
   - not held: under 10°; read in full; 4 letters only; level body text; a big heading; upright text;
   - a 300 dpi render is looked at the same way.
+  - a page turned 4°: a line 8° from its lines is not held, one 30° from them is.
 - `TesseractReadBlockTest`: a level line is read as one block.
-- `mvn -o -q -Pdev-build -pl securedoc-infrastructure -am test`: domain 251, application 1569, infrastructure 679, 0 failures.
+- `mvn -o -q -Pdev-build -pl securedoc-infrastructure -am test`: domain 251, application 1569, infrastructure 679, 0 failures (after the page-lines change: infrastructure 680, 0 failures).
 - API tests `*Ocr*,*Hybrid*,*Slant*,*Resilien*,*Tesseract*,StartupSettingsLineTest`: 19 tests, 0 failures. The new block-read test: 1 / 0.
 - `python docs/architecture/maps/check-refs.py .`: 0 broken.
 - Corpus gate with the switch on: to follow.

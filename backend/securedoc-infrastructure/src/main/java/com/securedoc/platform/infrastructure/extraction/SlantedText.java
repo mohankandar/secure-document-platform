@@ -133,6 +133,7 @@ final class SlantedText {
             links.add(new int[] {a, b});
             angles.add(angle < 0 ? angle + 180.0 : angle);
         });
+        double skew = skew(angles);
         List<Chain> found = new ArrayList<>();
         // Angle bins every 3 degrees, each taking links within the tolerance; the band around upright is left out
         // (a column of a table, a page turned a quarter, which the page turn reads).
@@ -157,7 +158,7 @@ final class SlantedText {
                 if (parent[i] >= 0) groups.computeIfAbsent(root(parent, i), k -> new ArrayList<>()).add(i);
             }
             for (List<Integer> group : groups.values()) {
-                Chain chain = chain(letters, group, centre);
+                Chain chain = chain(letters, group, centre, skew);
                 if (chain != null) found.add(chain);
             }
         }
@@ -171,8 +172,31 @@ final class SlantedText {
         return kept;
     }
 
-    /** A group of linked letters as a chain: in a row on one line, long enough, and slanted by its own angle. */
-    private static Chain chain(List<Letter> letters, List<Integer> group, double centre) {
+    /**
+     * The page's own text direction, in degrees from the image's level (up positive): the median of the links near it,
+     * found from level and then centred on itself a few times (a window fixed on level would cut an askew page's links
+     * on one side), when there are enough of them; else level. A page scanned a few degrees askew has its lines at that
+     * angle, and a slant is measured from them.
+     */
+    static double skew(List<Double> angles) {
+        double skew = 0;
+        for (int round = 0; round < 4; round++) {
+            List<Double> near = new ArrayList<>();
+            for (double a : angles) {
+                double signed = a > 90 ? a - 180 : a;
+                if (Math.abs(signed - skew) <= ANGLE_TOLERANCE) near.add(signed);
+            }
+            if (near.size() < 20) return 0;
+            skew = median(near.stream().mapToDouble(Double::doubleValue).toArray());
+        }
+        return skew;
+    }
+
+    /**
+     * A group of linked letters as a chain: in a row on one line, long enough, and slanted by its own angle measured
+     * from the page's own lines ({@code skew}).
+     */
+    private static Chain chain(List<Letter> letters, List<Integer> group, double centre, double skew) {
         if (group.size() < MIN_CHAIN) return null;
         double mx = 0, my = 0;
         double[] sizes = new double[group.size()];
@@ -208,8 +232,8 @@ final class SlantedText {
         }
         if (median(across) > LINE_RESIDUAL * size) return null;
         if (maxAlong - minAlong < (MIN_CHAIN - 1) * 0.6 * size) return null;
-        double degrees = Math.abs(Math.toDegrees(0.5 * Math.atan2(2 * cxy, cxx - cyy))) % 180;
-        degrees = Math.min(degrees, 180 - degrees);
+        double theta = Math.toDegrees(0.5 * Math.atan2(2 * cxy, cxx - cyy)) - skew;
+        double degrees = Math.abs(((theta + 90) % 180 + 180) % 180 - 90);
         if (degrees < MIN_DEGREES || degrees > 90 - MIN_DEGREES) return null;
         return new Chain(group.size(), size, degrees, minX, minY, maxX, maxY);
     }
