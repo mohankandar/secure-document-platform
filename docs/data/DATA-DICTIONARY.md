@@ -1212,11 +1212,11 @@ Each entity's configured connections to senders (intake sources) and destination
 | `polling_time_zone` | character varying(80) |  |  | Time zone of the daily polling time. |
 | `polling_batch_limit` | integer |  |  | Most packages taken in one polling run. |
 | `client_certificate_also` | boolean | yes | `false` | Task 0309: also present the connection's client certificate (mutual TLS) together with its other sign-in type. False for every existing connection. |
+| `retired_at` | timestamp with time zone |  |  | When IT stopped using this connection; never used again; kept for history. Null: in use. |
 | `require_sender_certificate` | boolean | yes | `false` | Task 0309b: a sender on this receiving connection also needs a certificate it accepts (integration_sender_certificates), besides its token. False for every existing connection. |
 | `allowed_hosts` | character varying(2000) |  |  | Host names the IT Administrator allows this connection to reach although internal or plain http, comma-separated, empty for none. |
 | `intake_type` | character varying(20) | yes | `'LIVE'::character varying` | For an inbound source (push API, polling, scanner, an entity's watched folder), what it brings (task 0307): LIVE (today's work, the default) or MIGRATION (documents from the old system, already delivered years ago; a case made from them is never routed under a live-only rule). Set by an admin in Admin, Integrations; audited. Ignored on an outbound connection. |
 | `destination_settings` | text |  |  | JSON settings, no secret. A document store's: what is added to its published profile (profile, token address, client id, field mapping). A routed-document web destination's (task 0310): {"derivedChecks": Expect: 100-continue on or off, and the optional presence check (method, path, the statuses meaning present and absent)}. |
-| `retired_at` | timestamp with time zone |  |  | When IT stopped using this connection; never used again; kept for history. Null: in use. |
 
 - Primary key: `id`
 - Indexes:
