@@ -17,6 +17,10 @@ qualification run must pass. `qualify.mjs` runs the whole library as its first s
 - **expect VISIBLE**: a value that must stay readable (a fixed wrong cover or false hold): no cover and no item for a
   person reaches into its box by more than the record's 0.001 rounding. An item for the whole page is another value's
   and does not count. Replayed like COVERED and PERSON.
+- **open** (design chat, 18 Dec 08:23): a case that fails on arrival stays in, with `"open": "<backlog item>"`, the item
+  that will fix it (a leak-direction one gets a new item at once, and the design chat is told). An open case's
+  failure is shown but does not fail the run; when it passes, the line says it can be closed. The fix item removes
+  `open` in the same commit, and from then on the case gates merges.
 - **Add a case in the same commit as its fix.** KEPT and NOT_ASKED get their runner with their first case.
 
 ### Running COVERED, PERSON and VISIBLE

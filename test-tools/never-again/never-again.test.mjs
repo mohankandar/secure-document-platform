@@ -210,3 +210,16 @@ test('VISIBLE: no cover and no item for a person reaches into the place; a whole
   assert.deepEqual(judge(visible, pageOf(e('person', [0.12, 0.20, 0.05, 0.012], 'CREDIT_SCORE'))), { pass: false, seen: 'CREDIT_SCORE person X' });
   assert.equal(judge(visible, pageOf(e('cover', [0.5, 0.5, 0.1, 0.02]))).pass, true, 'elsewhere');
 });
+
+test('an open case (failed on arrival, its fix a backlog item) is shown but does not gate; passing, it can be closed', () => {
+  assert.throws(() => checkCase({ ...covered, open: '' }), /backlog item/);
+  const open = { ...covered, id: 'NA-0400', open: 'R27-A9' };
+  assert.equal(checkCase(open), open);
+  const none = { pages: [], stopped: [] };
+  const v = verdicts([open, covered], none);
+  assert.deepEqual([v.passed, v.failed, v.open, v.of], [0, 1, 1, 2]);
+  assert.match(v.lines[0], /^NA-0400 FAIL .*page not replayed \(open: R27-A9\)$/);
+  const record = { pages: [{ file: 'y.pdf', page: 1, entries: [{ kind: 'CREDIT_CARD_NUMBER', outcome: 'cover', reason: null, source: 'rule', box: [0.28, 0.79, 0.16, 0.014] }] }], stopped: [] };
+  assert.match(verdicts([open], record).lines[0], /PASS .*\(open: R27-A9; passes now, can be closed\)$/);
+  assert.equal(verdicts([open], none).failed, 0);
+});

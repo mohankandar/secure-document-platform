@@ -9,7 +9,8 @@
  *
  * --record judges the cases against a replay gate record that is already made (no replay; a page the record lacks
  * fails as "page not replayed"). Without it, the cases are replayed: one Maven run per reading and kinds.
- * Prints one line per case and "NEVER_AGAIN_REPLAY passed=<n> of <n>". Exit 0: every case passed; 1: a case failed;
+ * Prints one line per case and "NEVER_AGAIN_REPLAY passed=<n> of <n> failed=<n> open=<n>". Exit 0: no case failed
+ * (an open case's failure is shown, not counted); 1: a case failed;
  * 2: the run could not be made (a bad case, a missing page or answers, a replay that failed).
  * The console holds no value; the replay's own folder does (development only, test pages only).
  */
@@ -64,8 +65,8 @@ function main(args) {
   }
   const v = verdicts(cases, record);
   for (const line of v.lines) console.log(line);
-  console.log(`NEVER_AGAIN_REPLAY passed=${v.passed} of ${v.of}`);
-  return v.passed === v.of ? 0 : 1;
+  console.log(`NEVER_AGAIN_REPLAY passed=${v.passed} of ${v.of} failed=${v.failed} open=${v.open}`);
+  return v.failed === 0 ? 0 : 1;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

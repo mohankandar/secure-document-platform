@@ -41,6 +41,9 @@ export function checkCase(c, file = '') {
     if (typeof c.kind !== 'string' || !/^[A-Z_]+$/.test(c.kind)) throw new Error(`STOPPED: ${where}: kind (the kind's code)`);
     if (!RUN.test(p.answers ?? '')) throw new Error(`STOPPED: ${where}: page.answers (the trace run whose answers it replays)`);
   }
+  if ('open' in c && (typeof c.open !== 'string' || !c.open.trim())) {
+    throw new Error(`STOPPED: ${where}: open names the backlog item that will fix it`);
+  }
   return c;
 }
 
@@ -118,12 +121,15 @@ export function judge(c, pageRecord, stop = null) {
 const fileOf = (pdf) => pdf.split(/[\\/]/).pop();
 
 /**
- * Every replayed case (COVERED, PERSON) judged against a replay gate record ({ pages, stopped }): one line each,
- * "NA-nnnn PASS|FAIL <expect> <file> p<n> <kind>: <what was seen>", plus the count.
+ * Every replayed case (COVERED, PERSON, VISIBLE) judged against a replay gate record ({ pages, stopped }): one line
+ * each, "NA-nnnn PASS|FAIL <expect> <file> p<n> <kind>: <what was seen>", plus the counts. A case marked open (it
+ * failed on arrival; open names the backlog item that will fix it) is shown but does not gate: failing it is
+ * expected, passing it means the case can be closed.
  */
 export function verdicts(cases, record) {
   const lines = [];
   let passed = 0;
+  let failed = 0;
   const replayed = cases.filter((c) => REPLAYED.includes(c.expect));
   for (const c of replayed) {
     const file = fileOf(c.page.pdf);
@@ -131,9 +137,11 @@ export function verdicts(cases, record) {
     const stop = (record.stopped ?? []).find((s) => s.file === file)?.code ?? null;
     const v = judge(c, page, stop);
     if (v.pass) passed++;
-    lines.push(`${c.id} ${v.pass ? 'PASS' : 'FAIL'} ${c.expect} ${file} p${c.page.page} ${c.kind}: ${v.seen}`);
+    else if (!c.open) failed++;
+    const mark = c.open ? ` (open: ${c.open}${v.pass ? '; passes now, can be closed' : ''})` : '';
+    lines.push(`${c.id} ${v.pass ? 'PASS' : 'FAIL'} ${c.expect} ${file} p${c.page.page} ${c.kind}: ${v.seen}${mark}`);
   }
-  return { lines, passed, of: replayed.length };
+  return { lines, passed, failed, open: replayed.filter((c) => c.open).length, of: replayed.length };
 }
 
 /** The replayed cases grouped for one replay each: one group per reading and kinds, in a fixed order. */
