@@ -1,7 +1,7 @@
 // Tests for the replay gate's pure parts (node --test test-tools/replay-gate/covers.test.mjs). Made-up traces.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { compareRuns, compareStops, entriesOfPage, lineOf, pageRecord, reasonOf, sourceOf, summaryOf } from './covers.mjs';
+import { checkHoldsOfPage, compareRuns, compareStops, entriesOfPage, lineOf, pageRecord, reasonOf, sourceOf, summaryOf } from './covers.mjs';
 
 const SECRET = '123-45-6789';
 
@@ -135,4 +135,16 @@ test('a person item with no box of its own is placed on the whole page', () => {
   const t = trace([cover(null, { kind: 'DATE_OF_BIRTH', decision: 'PERSON', reason: 'CHARACTERS_UNSURE' })]);
   assert.deepEqual(entriesOfPage(t).map((e) => [e.kind, e.outcome, e.reason, e.wholePage]),
     [['DATE_OF_BIRTH', 'person', 'CHARACTERS_UNSURE', true]]);
+});
+
+test('the final check\'s holds are kept apart from the entries, once each per code and place, never with a value', () => {
+  const held = (moment) => ({ step: 'finalCheck.held', data: { kind: 'DOB', reason: 'CHARACTERS_UNSURE', reader: 'VISION', moment, box: [0.5, 0.2, 0.1, 0.02] } });
+  const t = trace([held('BEFORE_REVIEW'), held('BEFORE_KEEPING'), { step: 'finalCheck.held', data: { kind: 'ID', reason: 'X', box: null } }]);
+  const record = pageRecord('a.pdf', 1, t);
+  assert.deepEqual(record.entries, [], 'the gate compares Find\'s decisions only');
+  assert.deepEqual(record.checkHolds, [
+    { code: 'DOB', kinds: ['DATE_OF_BIRTH'], outcome: 'person', reason: 'CHARACTERS_UNSURE', source: 'final-check', box: [0.5, 0.2, 0.1, 0.02] },
+    { code: 'ID', kinds: ['ITIN', 'EIN', 'DRIVERS_LICENSE_NUMBER', 'PASSPORT_NUMBER', 'NATIONAL_ID_NUMBER'], outcome: 'person', reason: 'X', source: 'final-check', wholePage: true },
+  ]);
+  assert.equal(JSON.stringify(checkHoldsOfPage(t)).includes(SECRET), false);
 });

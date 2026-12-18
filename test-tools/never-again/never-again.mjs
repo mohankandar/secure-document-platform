@@ -103,18 +103,22 @@ export function judge(c, pageRecord, stop = null) {
   if (stop) return { pass: false, seen: `the redacted copy's safety check stopped the file (${stop})` };
   if (!pageRecord) return { pass: false, seen: 'page not replayed' };
   const box = c.page.box;
-  const atPlace = pageRecord.entries.filter((e) => e.outcome !== 'visible' && (e.wholePage || (e.box && overlaps(e.box, box))));
+  // A value the final check held reaches a person too: a hold counts as the case's kind when its code stands for it.
+  const checkHolds = (pageRecord.checkHolds ?? []).map((h) => ({ ...h, kind: h.kinds.includes(c.kind) ? c.kind : h.code }));
+  const atPlace = [...pageRecord.entries, ...checkHolds]
+    .filter((e) => e.outcome !== 'visible' && (e.wholePage || (e.box && overlaps(e.box, box))));
   const covered = atPlace.some((e) => e.outcome === 'cover' && e.kind === c.kind && holds(e.box, box));
   const person = atPlace.some((e) => e.outcome === 'person' && (e.kind === c.kind || e.wholePage));
   if (c.expect === 'VISIBLE') {
     const into = atPlace.filter((e) => e.box && reachesInto(e.box, box));
     return { pass: into.length === 0, seen: into.length
-      ? into.map((e) => `${e.kind} ${e.outcome}${e.reason ? ` ${e.reason}` : ''}`).join('; ') : 'left readable' };
+      ? into.map((e) => `${e.kind} ${e.outcome}${e.reason ? ` ${e.reason}` : ''}${e.source === 'final-check' ? ' (final check)' : ''}`)
+        .join('; ') : 'left readable' };
   }
   // A must-stay value (a fixed wrong cover) may reach a person, but a cover over it is the wrong cover again.
   const pass = c.expect === 'COVERED' ? covered : c.page.must_stay ? person && !atPlace.some((e) => e.outcome === 'cover' && e.box && reachesInto(e.box, box)) : covered || person;
   const seen = atPlace.length
-    ? atPlace.map((e) => `${e.kind} ${e.outcome}${e.reason ? ` ${e.reason}` : ''}${e.wholePage ? ' (whole page)' : ''}`
+    ? atPlace.map((e) => `${e.kind} ${e.outcome}${e.reason ? ` ${e.reason}` : ''}${e.source === 'final-check' ? ' (final check)' : ''}${e.wholePage ? ' (whole page)' : ''}`
       + (e.outcome === 'cover' && e.kind === c.kind && !holds(e.box, box) ? ' (does not hold the place)' : '')).join('; ')
     : 'nothing covered or for a person at the place';
   return { pass, seen };

@@ -82,9 +82,34 @@ export function countsOf(entries) {
   return counts;
 }
 
+/** The kinds behind each code the final check holds a value under; "ID" stands for every identity number. */
+export const CHECK_HOLD_KINDS = {
+  SSN: ['SSN'], DOB: ['DATE_OF_BIRTH'], CARD: ['CREDIT_CARD_NUMBER'], CVV: ['CVV'], PIN: ['PIN'],
+  SCORE: ['CREDIT_SCORE'], ACCOUNT: ['BANK_ACCOUNT_NUMBER'], ROUTING: ['BANK_ROUTING_NUMBER'],
+  ID: ['ITIN', 'EIN', 'DRIVERS_LICENSE_NUMBER', 'PASSPORT_NUMBER', 'NATIONAL_ID_NUMBER'],
+};
+
+/**
+ * The values the final check held for a person on the page, at any moment (once each per code and place). They are
+ * kept apart from the entries: the gate compares what Find decided, and a hold is Verify's. A case that asks whether
+ * a value reaches a person, or stays readable, needs them: a value the check holds is not left readable.
+ */
+export function checkHoldsOfPage(trace) {
+  const seen = new Set();
+  const holds = [];
+  for (const { step, data } of trace.steps ?? []) {
+    if (step !== 'finalCheck.held') continue;
+    const hold = { code: data.kind, kinds: CHECK_HOLD_KINDS[data.kind] ?? [], outcome: 'person',
+      reason: data.reason ?? null, source: 'final-check', ...placeOfBox(data.box) };
+    const key = JSON.stringify([hold.code, hold.box ?? null]);
+    if (!seen.has(key)) { seen.add(key); holds.push(hold); }
+  }
+  return holds;
+}
+
 export function pageRecord(file, page, trace) {
   const entries = entriesOfPage(trace);
-  return { file, page, reading: readingOf(trace), counts: countsOf(entries), entries };
+  return { file, page, reading: readingOf(trace), counts: countsOf(entries), entries, checkHolds: checkHoldsOfPage(trace) };
 }
 
 function keyOf(e) {

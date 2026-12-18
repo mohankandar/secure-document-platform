@@ -168,6 +168,22 @@ test('PERSON: an item of the kind at the place, or the whole page, reaches a per
   assert.equal(judge(person, pageOf({ kind: 'CREDIT_CARD_NUMBER', outcome: 'person', reason: 'X', source: 'ai', box: [0.6, 0.1, 0.05, 0.01] })).pass, false, 'elsewhere');
 });
 
+test('a value the final check held reaches a person: PERSON passes, VISIBLE fails, COVERED still needs a cover', () => {
+  const date = { ...covered, kind: 'DATE_OF_BIRTH' };
+  const hold = (code, kinds, box) => ({ code, kinds, outcome: 'person', reason: 'CHARACTERS_UNSURE', source: 'final-check', box });
+  const page = (...checkHolds) => ({ file: 'y.pdf', page: 1, entries: [], checkHolds });
+  const atPlace = hold('DOB', ['DATE_OF_BIRTH'], [0.28, 0.79, 0.16, 0.014]);
+  assert.equal(judge({ ...date, expect: 'PERSON' }, page(atPlace)).pass, true);
+  const visible = judge({ ...date, expect: 'VISIBLE' }, page(atPlace));
+  assert.deepEqual(visible, { pass: false, seen: 'DATE_OF_BIRTH person CHARACTERS_UNSURE (final check)' });
+  assert.equal(judge(date, page(atPlace)).pass, false, 'a hold is not a cover');
+  assert.equal(judge({ ...date, expect: 'PERSON' }, page(hold('SSN', ['SSN'], [0.28, 0.79, 0.16, 0.014]))).pass, false, 'another kind');
+  assert.equal(judge({ ...covered, kind: 'PASSPORT_NUMBER', expect: 'PERSON' },
+    page(hold('ID', ['PASSPORT_NUMBER', 'NATIONAL_ID_NUMBER'], [0.28, 0.79, 0.16, 0.014]))).pass, true, 'ID stands for each identity number');
+  assert.equal(judge({ ...date, expect: 'VISIBLE' }, { file: 'y.pdf', page: 1, entries: [] }).pass, true,
+    'a record from before holds were kept judges as before');
+});
+
 test('verdicts: each replayed case against a gate record, by file and page; a stop or a missing page fails', () => {
   const record = { pages: [{ file: 'y.pdf', page: 1, entries: [{ kind: 'CREDIT_CARD_NUMBER', outcome: 'cover', reason: null, source: 'rule', box: [0.28, 0.79, 0.16, 0.014] }] }], stopped: [] };
   const other = { ...covered, id: 'NA-0201', page: { ...covered.page, page: 2 } };
