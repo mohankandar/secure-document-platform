@@ -188,14 +188,14 @@ class CaseFieldsAppPostgresTest {
         HttpResponse<String> saved = save(field("Borrower name", "TEXT", ",\"sensitive\":true"),
                 field("Property address", "ADDRESS", ""), field("Amount", "MONEY", ",\"currency\":\"USD\""),
                 field("Emails", "EMAIL", ",\"multiValue\":true,\"sensitive\":false"),
-                field("Account number", "TEXT", ",\"sensitive\":true"));
+                field("Credit score", "TEXT", ",\"sensitive\":true"));
         assertEquals(200, saved.statusCode(), saved.body());
         assertEquals("3", one("select count(*) from fld_field_definition where sensitive"));
         // The other way round: a kind can't be switched on while a field is that item (R25-A3: person name is no kind
-        // any more, so the item here is the bank account, off by default).
+        // any more, so the item here is the credit score, the one kind the demo's suggested settings leave off).
         String audited = one("select count(*) from audit_records");
         HttpResponse<String> policy = call("BUSINESS_ADMIN", "PUT", "/api/v1/business-admin/sensitive-data-policy",
-                "{\"enabledEntityTypes\":[\"SSN\",\"BANK_ACCOUNT_NUMBER\"],\"autoRedactThreshold\":0.8,\"reviewMode\":\"UNCERTAIN_ONLY\"}");
+                "{\"enabledEntityTypes\":[\"SSN\",\"CREDIT_SCORE\"],\"autoRedactThreshold\":0.8,\"reviewMode\":\"UNCERTAIN_ONLY\"}");
         assertRefused(policy, "LV-CFG-014");
         assertEquals(audited, one("select count(*) from audit_records"), "a refused save records nothing");
         // Task 0322: 'reviewed' is whether the entity's policy is stored (the demo install stores one); a refused
@@ -447,7 +447,7 @@ class CaseFieldsAppPostgresTest {
     @Order(8)
     void aSwitchedOffFieldIsKeptAndItsValuesComeBack() throws Exception {
         assertEquals(200, save().statusCode());
-        assertEquals("4", one("select count(*) from fld_field_definition where not active"));
+        assertEquals("5", one("select count(*) from fld_field_definition where not active"), "the four, and Credit score");
         assertEquals("1", one("select count(*) from fld_value where field_key = 'amount'"));
         assertRefused(call("DOCUMENT_PROCESSOR", "POST", "/api/v1/packages", caseBody("200000000999", ",\"amount\":\"1\"")), "LV-INT-014");
     }
