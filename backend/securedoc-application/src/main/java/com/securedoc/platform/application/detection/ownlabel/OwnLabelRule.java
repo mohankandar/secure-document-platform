@@ -910,6 +910,11 @@ public final class OwnLabelRule {
         titleNumber = on;
     }
 
+    /** Whether the title-number reading is on (it also reads "NO.S1234567" as "NO." and the value, {@link PageWords}). */
+    static boolean titleNumberOn() {
+        return titleNumber;
+    }
+
     /** The rows, from the top of the page, in which a card's or a document's title stands. */
     private static final int TITLE_ROWS = 3;
 

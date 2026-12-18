@@ -69,6 +69,21 @@ class TitleNumberTest {
         assertEquals("", licences("ACCOUNT STATEMENT\nSAMPLE BANK\nNO. S1234567 CLASS C\nJANE SAMPLE"));
     }
 
+    /** A card as OCR reads a bold "NO. S1234567": one word, the photo's caption in the row under the title. */
+    private static final String READ_GLUED = "STATE OF SAMPLE\nOPERATOR LICENSE\n[photo]\n%s\nDOB 03/14/1962\n"
+            + "EXP 03/14/2030\n100 SAMPLE RD\nCLASS C\nSAMPLETOWN SA 00000";
+
+    @Test
+    void onANumberWordGluedToTheNumberIsReadApart() {
+        assertEquals("", licences(READ_GLUED.formatted("NO.S1234567")));
+        assertEquals("", licences(READ_GLUED.formatted("4d NO.S1234567")));
+        OwnLabelRule.titleNumber(true);
+        assertEquals("S1234567", licences(READ_GLUED.formatted("NO.S1234567")));
+        assertEquals("S1234567", licences(READ_GLUED.formatted("4d NO.S1234567")));
+        assertEquals("S1234567", licences(READ_GLUED.formatted("No:S1234567")));
+        assertEquals("", licences(READ_GLUED.formatted("INVOICE NO.S1234567")));
+    }
+
     @Test
     void onATitleBelowThePageTopLabelsNothing() {
         OwnLabelRule.titleNumber(true);
