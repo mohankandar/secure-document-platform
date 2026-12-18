@@ -380,6 +380,7 @@ public class AssistantConfig {
                     com.securedoc.platform.application.settings.DetectionSettings.GLUED_LABEL_VALUE_VALUE) boolean gluedLabelValue,
                     com.securedoc.platform.application.settings.DetectionSettings.TITLE_NUMBER_VALUE) boolean titleNumber,
                     com.securedoc.platform.application.settings.DetectionSettings.LICENCE_WORD_ON_LICENCE_VALUE) boolean licenceWordOnLicence,
+                    com.securedoc.platform.application.settings.DetectionSettings.LAST_FOUR_FORMS_VALUE) boolean lastFourForms,
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.MASKED_CARD_OWN_TEXT_VALUE) boolean maskedCardOwnText,
             @org.springframework.beans.factory.annotation.Value(
@@ -479,6 +480,7 @@ public class AssistantConfig {
                 .withGluedLabelValue(gluedLabelValue)
                 .withTitleNumber(titleNumber)
                 .withLicenceWordOnLicence(licenceWordOnLicence)
+                .withLastFourForms(lastFourForms)
                 .withDateStrayMark(dateStrayMark)
                 .withMaskedCardOwnText(maskedCardOwnText)
                 .withCardDigitsAgree(cardDigitsAgree)

@@ -275,6 +275,9 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
     /** {@code securedoc.detection.licence-word-on-licence.enabled}, default off: see {@code OwnLabelRule#licenceWordOnLicence}. */
     public SensitiveDataDetectionService withLicenceWordOnLicence(boolean on) {
         com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.licenceWordOnLicence(on);
+    /** {@code securedoc.detection.last-four-forms.enabled}, default off: see {@code OwnLabelRule#lastFourForms}. */
+    public SensitiveDataDetectionService withLastFourForms(boolean on) {
+        com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.lastFourForms(on);
         return this;
     }
 

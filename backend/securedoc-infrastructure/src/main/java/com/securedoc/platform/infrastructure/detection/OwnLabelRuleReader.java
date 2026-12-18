@@ -54,6 +54,10 @@ final class OwnLabelRuleReader {
     /** E4: "ending in 1234", "last four of SSN: 1234", "SSN (last four only) 1234". */
     private static final Pattern LAST_FOUR = Pattern.compile(
             "(?i)(?<![a-z])(?:ends?(?:ing)?\\s+in|last\\s+(?:four|4)(?:\\s+digits)?)[^0-9\\n]{0,40}?(?<![\\d-])(\\d{4})(?![\\d-])");
+    /** "ending with 1234", and the four on the next line after the phrase ("ending in" / "1234"). */
+    private static final Pattern LAST_FOUR_WRAPPED = Pattern.compile(
+            "(?i)(?<![a-z])(?:ends?(?:ing)?\\s+(?:in|with)|last\\s+(?:four|4)(?:\\s+digits)?)[^0-9\\n]{0,40}?"
+                    + "(?:\\n[^0-9\\n]{0,10}?)?(?<![\\d-])(\\d{4})(?![\\d-])");
     /** Task 0167: four digits with the last-four label right after them ("1234 (last four of SSN)", "1234 - SSN last 4"). */
     private static final Pattern FOUR_THEN_LABEL = Pattern.compile(
             "(?<![\\d-])(\\d{4})(?![\\d-])(?=[ \\t]*[(\\[:=-]?[ \\t]*(?i:last[ \\t]+(?:four|4)|ssn|social))");
@@ -315,7 +319,8 @@ final class OwnLabelRuleReader {
 
     private void lastFours(Page p) {
         if (!p.mayBeLabelled(EntityType.SSN)) return;
-        for (Pattern pattern : List.of(LAST_FOUR, MASKED_SSN, FOUR_THEN_LABEL)) {
+        Pattern phrase = OwnLabelRule.lastFourForms() ? LAST_FOUR_WRAPPED : LAST_FOUR;
+        for (Pattern pattern : List.of(phrase, MASKED_SSN, FOUR_THEN_LABEL)) {
             Matcher m = pattern.matcher(p.text());
             while (m.find()) {
                 decide(p, EntityType.SSN, m.start(1), m.end(1), ValueShape.VALID, false,

@@ -664,6 +664,18 @@ public final class OwnLabelRule {
     private static boolean licenceWordHere(PageWords page, PageWord w) {
         return licenceWordOnLicence && LICENCE_WORDS.contains(KindLabels.key(w).replaceAll("[^a-z]", ""))
                 && LanguagePack.namesDrivingLicence(page.text());
+    private static volatile boolean lastFourForms;
+
+    /**
+     * Whether an SSN's last four is read in the ways running text wraps and words it: "ending with 4321", the four on
+     * the next line ("SSN ending in" / "4321", "SSN ending" / "in 4321"). Off: only "ending in 4321" on one line.
+     */
+    public static void lastFourForms(boolean on) {
+        lastFourForms = on;
+    }
+
+    public static boolean lastFourForms() {
+        return lastFourForms;
     }
 
     private static volatile boolean partialDateOfBirth;
@@ -1320,7 +1332,9 @@ public final class OwnLabelRule {
         // Task 0387 part 2 (switch; fs1w 175145's accounts, NA-0047): running text wrapped before its value ("...take the
         // payment from my checking account" ending one line, the number starting the next).
         if (found.labels.isEmpty() && !turned(value)
-                && nothingOrAStrayLetter(rowLeftOf(page, value.get(0), new HashSet<>(value)))) {
+                && (nothingOrAStrayLetter(rowLeftOf(page, value.get(0), new HashSet<>(value)))
+                || (lastFourForms && kind == EntityType.SSN
+                && onlyFiller(rowLeftOf(page, value.get(0), new HashSet<>(value)))))) {
             Found wrapped = wrappedFromLineAbove(kind, page, value);
             if (!wrapped.labels.isEmpty()) found = wrapped;
         }
@@ -1942,6 +1956,11 @@ public final class OwnLabelRule {
      * never part of the value. Replay (2,622 page traces): of the 3 rows with one character before a value under a
      * label-ending row, only this one has a letter (the other two, a routing number and a company ID, have "|").
      */
+    /** Only filler words ("in", "is") left of a value on its row: the rest of a label phrase wrapped onto the row. */
+    static boolean onlyFiller(List<PageWord> left) {
+        return !left.isEmpty() && left.size() <= 2 && left.stream().allMatch(w -> KindLabels.filler(w) && !w.hasDigit());
+    }
+
     static boolean nothingOrAStrayLetter(List<PageWord> left) {
         if (left.isEmpty()) return true;
         if (left.size() != 1) return false;

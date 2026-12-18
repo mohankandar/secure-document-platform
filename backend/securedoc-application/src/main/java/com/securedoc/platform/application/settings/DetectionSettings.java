@@ -94,6 +94,10 @@ public final class DetectionSettings {
     public static final String LICENCE_WORD_ON_LICENCE = "securedoc.detection.licence-word-on-licence.enabled";
     public static final String LICENCE_WORD_ON_LICENCE_DEFAULT = "false";
     public static final String LICENCE_WORD_ON_LICENCE_VALUE = "${" + LICENCE_WORD_ON_LICENCE + ":" + LICENCE_WORD_ON_LICENCE_DEFAULT + "}";
+    /** An SSN's last four as running text wraps and words it: "ending with", the four on the next line. */
+    public static final String LAST_FOUR_FORMS = "securedoc.detection.last-four-forms.enabled";
+    public static final String LAST_FOUR_FORMS_DEFAULT = "false";
+    public static final String LAST_FOUR_FORMS_VALUE = "${" + LAST_FOUR_FORMS + ":" + LAST_FOUR_FORMS_DEFAULT + "}";
 
     /** W10 (ts1w-48): a vision card item read as a masked card, its box on no valid card, is the masked card (dropped). */
     public static final String MASKED_CARD_OWN_TEXT = "securedoc.detection.masked-card-own-text.enabled";
