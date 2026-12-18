@@ -64,8 +64,19 @@ export function readingOf(trace) {
   return createHash('sha256').update(JSON.stringify(reading.data.rows ?? [])).digest('hex').slice(0, 12);
 }
 
+/** How many values of each kind the page has per outcome: Verify's "count in" for this page. */
+export function countsOf(entries) {
+  const counts = {};
+  for (const e of entries) {
+    counts[e.kind] ??= {};
+    counts[e.kind][e.outcome] = (counts[e.kind][e.outcome] ?? 0) + 1;
+  }
+  return counts;
+}
+
 export function pageRecord(file, page, trace) {
-  return { file, page, reading: readingOf(trace), entries: entriesOfPage(trace) };
+  const entries = entriesOfPage(trace);
+  return { file, page, reading: readingOf(trace), counts: countsOf(entries), entries };
 }
 
 function keyOf(e) {

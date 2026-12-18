@@ -78,3 +78,9 @@ test('a page in only one run is reported', () => {
   const b = [pageRecord('a.pdf', 2, trace([]))];
   assert.deepEqual(compareRuns(a, b).map((c) => c.change), ['page missing after', 'page missing before']);
 });
+
+test('each page counts its values per kind and outcome', () => {
+  const t = trace([cover([0.1, 0.2, 0.1, 0.01]), cover([0.5, 0.6, 0.1, 0.01]), dropped([5, 16]),
+    cover([0.1, 0.7, 0.1, 0.01], { kind: 'CVV', decision: 'PERSON', reason: 'NO_OWN_LABEL' })]);
+  assert.deepEqual(pageRecord('a.pdf', 1, t).counts, { SSN: { cover: 2, visible: 1 }, CVV: { person: 1 } });
+});
