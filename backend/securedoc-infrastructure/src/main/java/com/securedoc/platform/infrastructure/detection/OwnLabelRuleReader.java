@@ -109,6 +109,12 @@ final class OwnLabelRuleReader {
      */
     private static final Pattern SPACED_LICENCE = Pattern.compile(
             "(?<![A-Za-z0-9-])(?<!\\d )([A-Z]{0,3}\\d{1,4}(?: \\d{2,4}){1,4})(?![A-Za-z0-9-]| \\d)");
+    /**
+     * An account number printed in digit groups of 3 to 6 with single spaces ("5523 0098 1176"); never part of a longer
+     * run of groups.
+     */
+    private static final Pattern SPACED_ACCOUNT = Pattern.compile(
+            "(?<![A-Za-z0-9$.,/-])(?<!\\d )(\\d{3,6}(?: \\d{3,6}){1,4})(?![A-Za-z0-9/-]|[.,]\\d| \\d)");
     private static final Pattern PASSPORT = Pattern.compile("(?<![A-Za-z0-9])([A-Z]{0,2}\\d{6,9})(?![A-Za-z0-9])");
     /**
      * Task 0291: a national ID number, one token of 6 to 20 capital letters and digits, or digit groups joined by single
@@ -873,7 +879,32 @@ final class OwnLabelRuleReader {
             if (shape != ValueShape.VALID) continue; // 4-17 digits, or no account number at all
             decide(p, EntityType.BANK_ACCOUNT_NUMBER, start, end, shape, false, DETECTOR_NAME);
         }
+        if (!spacedAccount) return;
+        Matcher spaced = SPACED_ACCOUNT.matcher(p.text());
+        while (spaced.find()) {
+            // Each group alone is skipped above as part of a grouped number; the whole run is the value. A run of
+            // groups that is a date, phone or SSN read with spaces is no account, and only 8-17 digits are.
+            String value = spaced.group(1);
+            String dashed = value.replace(' ', '-');
+            if (DATE_SHAPE.matcher(dashed).matches() || PHONE_SHAPE.matcher(dashed).matches()
+                    || SSN_DASHED.matcher(dashed).matches()
+                    || OptInPatternDetector.isAmount(p.text(), spaced.start(1), spaced.end(1))) {
+                continue;
+            }
+            if (value.replace(" ", "").length() < 8) continue;
+            ValueShape shape = OwnLabelRule.shapeOf(EntityType.BANK_ACCOUNT_NUMBER, value, p.today());
+            if (shape != ValueShape.VALID) continue;
+            decide(p, EntityType.BANK_ACCOUNT_NUMBER, spaced.start(1), spaced.end(1), shape, false, DETECTOR_NAME);
+        }
     }
+
+    /** Whether an account number printed in spaced digit groups is a candidate (default off). */
+    OwnLabelRuleReader withSpacedAccount(boolean on) {
+        this.spacedAccount = on;
+        return this;
+    }
+
+    private boolean spacedAccount;
 
     /**
      * Task 0188 (owner 3 Dec 15:25, replaces 0138): every 9xx value is an ITIN, never an SSN, under an ITIN or SSN label

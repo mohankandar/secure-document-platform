@@ -79,6 +79,17 @@ public class LocalRuleBasedDetectionAdapter implements SensitiveDataDetectionPor
         ownLabelRule.withCardContextWords(on);
     }
 
+    /**
+     * An account number printed in digit groups with single spaces is a candidate under its own label
+     * ({@code securedoc.detection.spaced-account.enabled}, default off; named on STARTUP_SETTINGS).
+     */
+    @org.springframework.beans.factory.annotation.Autowired
+    public void spacedAccount(
+            @org.springframework.beans.factory.annotation.Value(com.securedoc.platform.application.settings.DetectionSettings.SPACED_ACCOUNT_VALUE)
+            boolean on) {
+        ownLabelRule.withSpacedAccount(on);
+    }
+
     @org.springframework.beans.factory.annotation.Autowired
     public void spacedLicence(
             @org.springframework.beans.factory.annotation.Value(com.securedoc.platform.application.settings.DetectionSettings.SPACED_LICENCE_VALUE)
