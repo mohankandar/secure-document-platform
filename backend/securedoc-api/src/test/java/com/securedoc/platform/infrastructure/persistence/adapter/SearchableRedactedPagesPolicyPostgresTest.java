@@ -113,7 +113,7 @@ class SearchableRedactedPagesPolicyPostgresTest {
         TenantRedactionPolicy read = policies.findByTenantId(tenant).orElseThrow();
         assertTrue(read.searchableRedactedPages());
         // Task 0099 (changed): a policy from before the catalog has the locked items on too.
-        assertEquals(EnumSet.of(EntityType.SSN, EntityType.EIN, EntityType.CREDIT_CARD_NUMBER, EntityType.CVV,
+        assertEquals(EnumSet.of(EntityType.SSN, EntityType.ITIN, EntityType.CREDIT_CARD_NUMBER, EntityType.CVV,
                 EntityType.PIN), EnumSet.copyOf(read.enabledEntityTypes()), "the kinds are unchanged by the move");
     }
 
@@ -142,11 +142,11 @@ class SearchableRedactedPagesPolicyPostgresTest {
     void theCatalogIsSavedAndReadBack() {
         TenantId tenant = tenant();
         Instant at = Instant.now().truncatedTo(ChronoUnit.MILLIS);
-        save(new TenantRedactionPolicy(tenant, EnumSet.of(EntityType.SSN, EntityType.EIN), 0.8,
+        save(new TenantRedactionPolicy(tenant, EnumSet.of(EntityType.SSN, EntityType.ITIN), 0.8,
                 ReviewMode.UNCERTAIN_ONLY, true, at, true, PageBatchSettings.DEFAULTS,
                 EnumSet.of(RegulationPack.GLBA, RegulationPack.FRCP_5_2), EnumSet.of(EntityType.SSN), true));
         TenantRedactionPolicy read = policies.findByTenantId(tenant).orElseThrow();
-        assertEquals(EnumSet.of(EntityType.SSN, EntityType.EIN, EntityType.CREDIT_CARD_NUMBER, EntityType.CVV,
+        assertEquals(EnumSet.of(EntityType.SSN, EntityType.ITIN, EntityType.CREDIT_CARD_NUMBER, EntityType.CVV,
                 EntityType.PIN), EnumSet.copyOf(read.enabledEntityTypes()));
         assertEquals(EnumSet.of(RegulationPack.GLBA, RegulationPack.FRCP_5_2), EnumSet.copyOf(read.packs()));
         assertEquals(EnumSet.of(EntityType.SSN), EnumSet.copyOf(read.keepLastFour()));
@@ -165,13 +165,13 @@ class SearchableRedactedPagesPolicyPostgresTest {
                 tenant.value());
         read = policies.findByTenantId(tenant).orElseThrow();
         // Task 0099 (changed): the locked items are on whatever is stored; nothing else is.
-        assertEquals(EnumSet.of(EntityType.SSN, EntityType.EIN, EntityType.CREDIT_CARD_NUMBER, EntityType.CVV,
+        assertEquals(EnumSet.of(EntityType.SSN, EntityType.ITIN, EntityType.CREDIT_CARD_NUMBER, EntityType.CVV,
                 EntityType.PIN), EnumSet.copyOf(read.enabledEntityTypes()), "an unknown key never switches anything on");
         assertTrue(read.packs().isEmpty());
     }
 
     private static TenantRedactionPolicy policy(TenantId tenant, boolean searchable, Instant at) {
-        return new TenantRedactionPolicy(tenant, EnumSet.of(EntityType.SSN, EntityType.EIN), 0.8,
+        return new TenantRedactionPolicy(tenant, EnumSet.of(EntityType.SSN, EntityType.ITIN), 0.8,
                 ReviewMode.UNCERTAIN_ONLY, true, at, searchable);
     }
 
