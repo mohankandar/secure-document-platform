@@ -146,6 +146,26 @@ public final class PageBatchFiles {
         }
     }
 
+    /** Marks deleted this batch's own earlier results (the same pages), so a batch run again replaces its result. */
+    public void discardBatch(ArtifactType type, PageBatchCommand command) {
+        for (Artifact artifact : of(type, command.documentId(), command.tenantId())) {
+            if (!artifact.isAvailable()) continue;
+            byte[] bytes;
+            try (InputStream in = storage.retrieve(artifact.storageReference())) {
+                bytes = in.readAllBytes();
+            } catch (IOException e) {
+                throw new UncheckedIOException("Page batch result could not be read", e);
+            }
+            boolean same = open(bytes, (in, jobId, from, to) -> from == command.batch().from()
+                    && to == command.batch().to());
+            if (!same) continue;
+            ArtifactStorageReference reference = artifact.storageReference();
+            artifact.delete();
+            artifacts.save(artifact);
+            if (reference != null) StagedStepScope.deleteWhenSaved(reference);
+        }
+    }
+
     private List<Artifact> of(ArtifactType type, DocumentId documentId, TenantId tenantId) {
         return artifacts.findByDocumentIdAndTenantId(documentId, tenantId).stream()
                 .filter(artifact -> artifact.artifactType() == type).toList();

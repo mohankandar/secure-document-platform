@@ -30,6 +30,14 @@ public enum ArtifactType {
     /** Task 0065: the AI's short summary of the document, until its page batches are gathered. Document text. */
     DOCUMENT_SUMMARY,
 
+    /** What one page batch of the search left visible (kinds, pages, boxes, reason codes; never a value), until the
+     *  document's search completes. */
+    FIND_PART,
+
+    /** The document's FindResult: every value seen and what became of it (never a value), kept with the case for
+     *  Redact and for replays; replaced when the document is searched again. */
+    FIND_RESULT,
+
     /** OCR-extracted text output (scanned image documents). */
     OCR_TEXT,
 

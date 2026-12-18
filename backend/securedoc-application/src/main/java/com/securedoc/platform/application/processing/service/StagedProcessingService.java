@@ -11,6 +11,7 @@ import com.securedoc.platform.application.exception.ValidationException;
 import com.securedoc.platform.application.extraction.command.ExtractDocumentTextCommand;
 import com.securedoc.platform.application.lifecycle.service.PackageLifecycleService;
 import com.securedoc.platform.application.pipeline.PageBatch;
+import com.securedoc.platform.domain.find.FindResult;
 import com.securedoc.platform.application.pipeline.PageBatchCommand;
 import com.securedoc.platform.application.pipeline.PageBatchPlan;
 import com.securedoc.platform.application.pipeline.StagedProcessingSettings;
@@ -137,6 +138,8 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
     private final AuditService audit;
     private final ProductTelemetryService telemetry;
     private final TriggerPackageProcessingService inline;
+    /** Null only where a test drives today's search and redaction directly. */
+    private FindAndRedact findAndRedact;
     private final TransactionPort transactions;
     private final StoragePort storage;
     /** Task 0049: null splits no document. */
@@ -458,6 +461,25 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
             com.securedoc.platform.application.port.out.CaseKindsListVersion store, String version) {
         this.kindsListVersion = store;
         this.kindsListVersionValue = Objects.requireNonNull(version);
+        return this;
+    }
+
+    /**
+     * Find and Redact as one call each: FIND and VISION go through {@link CheckOne}, which keeps the document's
+     * FindResult, and REDACT through the {@link Redactor} with that result. Today's search and redaction do the work.
+     */
+    public record FindAndRedact(com.securedoc.platform.application.find.CheckOne find,
+                                com.securedoc.platform.application.find.FindResultFiles files,
+                                com.securedoc.platform.application.redact.Redactor redactor) {
+        public FindAndRedact {
+            Objects.requireNonNull(find, "find");
+            Objects.requireNonNull(files, "files");
+            Objects.requireNonNull(redactor, "redactor");
+        }
+    }
+
+    public StagedProcessingService withFindAndRedact(FindAndRedact findAndRedact) {
+        this.findAndRedact = Objects.requireNonNull(findAndRedact);
         return this;
     }
 
@@ -915,9 +937,11 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
         if (document.status() != DocumentStatus.DETECTING) return "ALREADY_" + document.status();
         try {
             if (!job.isPageBatch()) {
-                detectSensitiveData.execute(wholeDocument(job, correlationId));
+                if (findAndRedact == null) detectSensitiveData.execute(wholeDocument(job, correlationId));
+                else keep(job, correlationId, findAndRedact.find().run(wholeDocument(job, correlationId)));
             } else {
-                detectSensitiveData.detectBatch(command(job, correlationId));
+                if (findAndRedact == null) detectSensitiveData.detectBatch(command(job, correlationId));
+                else findAndRedact.find().batch(command(job, correlationId));
                 completeIfLast(job, correlationId);
             }
         } catch (RuntimeException failure) {
@@ -942,8 +966,25 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
     private void completeIfLast(PipelineJob job, CorrelationId correlationId) {
         List<PipelineJob> search = lastOfItsStage(job);
         if (search.isEmpty()) return;
-        detectSensitiveData.completeFromBatches(wholeDocument(job, correlationId),
-                batchesOf(search, PipelineStage.FIND), batchesOf(search, PipelineStage.VISION));
+        if (findAndRedact == null) {
+            detectSensitiveData.completeFromBatches(wholeDocument(job, correlationId),
+                    batchesOf(search, PipelineStage.FIND), batchesOf(search, PipelineStage.VISION));
+            return;
+        }
+        keep(job, correlationId, findAndRedact.find().complete(wholeDocument(job, correlationId),
+                batchesOf(search, PipelineStage.FIND), batchesOf(search, PipelineStage.VISION)));
+    }
+
+    private void keep(PipelineJob job, CorrelationId correlationId, FindResult result) {
+        findAndRedact.files().keep(job.packageId(), job.tenantId(), correlationId, result);
+    }
+
+    /** The document's kept FindResult; a document searched before results were kept gets one from its findings. */
+    private FindResult found(PipelineJob job) {
+        return findAndRedact.files().kept(job.tenantId(), job.documentId()).orElseGet(() -> {
+            log.info("FIND_RESULT_FROM_SAVED_FINDINGS document={}", job.documentId());
+            return findAndRedact.find().fromSaved(job.documentId(), job.tenantId());
+        });
     }
 
     /** REDACT: the document is redacted with its safety check and the final check (task 0044), as inline. */
@@ -951,13 +992,17 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
         if (document.status() != DocumentStatus.REDACTING) return "ALREADY_" + document.status();
         if (inline.hasDetectedFindings(document.id(), job.tenantId())) {
             // Task 0119: one review stop per case: the final check's findings join the review now.
-            redactDocument.checkBeforeReview(RedactDocumentCommand.of(document.id(), job.packageId(), job.tenantId(),
-                    correlationId));
+            RedactDocumentCommand trial = RedactDocumentCommand.of(document.id(), job.packageId(), job.tenantId(),
+                    correlationId);
+            if (findAndRedact == null) redactDocument.checkBeforeReview(trial);
+            else findAndRedact.redactor().checkBeforeReview(trial, found(job));
             return "WAITING_FOR_REVIEW";
         }
         try {
-            redactDocument.execute(RedactDocumentCommand.of(document.id(), job.packageId(), job.tenantId(),
-                    correlationId));
+            RedactDocumentCommand redact = RedactDocumentCommand.of(document.id(), job.packageId(), job.tenantId(),
+                    correlationId);
+            if (findAndRedact == null) redactDocument.execute(redact);
+            else findAndRedact.redactor().redact(redact, found(job));
         } catch (ValidationException precondition) {
             throw precondition;
         } catch (RuntimeException failure) {

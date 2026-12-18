@@ -2,6 +2,9 @@ package com.securedoc.platform.application.find;
 
 import com.securedoc.platform.application.detection.command.DetectSensitiveDataCommand;
 import com.securedoc.platform.application.port.in.DetectSensitiveDataUseCase;
+import com.securedoc.platform.application.pipeline.PageBatch;
+import com.securedoc.platform.application.pipeline.PageBatchCommand;
+import com.securedoc.platform.application.port.out.FindParts;
 import com.securedoc.platform.application.port.out.FindingRepository;
 import com.securedoc.platform.application.port.out.TenantRedactionPolicyRepository;
 import com.securedoc.platform.domain.business.RedactionStyle;
@@ -29,6 +32,10 @@ import java.util.regex.Pattern;
  * records the values the readers left visible. The covered values and those for a person come from the saved
  * findings, so each is counted once, as the search decided it. Kinds that are off never appear, whatever a reader
  * weighed.
+ *
+ * <p>A staged search (page batches on their own jobs, then one completion that also weighs the vision pages) goes
+ * through {@link #batch} for each batch and {@link #complete} once: each batch's visible values are kept as a part
+ * ({@link FindParts}) and the completion makes the same FindResult as {@link #run} would.
  */
 public final class CheckOne {
 
@@ -38,26 +45,74 @@ public final class CheckOne {
     private final DetectSensitiveDataUseCase detect;
     private final FindingRepository findings;
     private final TenantRedactionPolicyRepository policies;
+    private final FindParts parts;
 
     public CheckOne(DetectSensitiveDataUseCase detect, FindingRepository findings,
-                    TenantRedactionPolicyRepository policies) {
+                    TenantRedactionPolicyRepository policies, FindParts parts) {
         this.detect = Objects.requireNonNull(detect);
         this.findings = Objects.requireNonNull(findings);
         this.policies = Objects.requireNonNull(policies);
+        this.parts = Objects.requireNonNull(parts);
     }
 
     public FindResult run(DetectSensitiveDataCommand document) {
         Objects.requireNonNull(document, "document");
-        TenantRedactionPolicy policy = policies.findByTenantId(document.tenantId())
-                .orElseGet(() -> TenantRedactionPolicy.defaults(document.tenantId()));
-        Set<EntityType> kinds = policy.enabledEntityTypes();
+        Set<EntityType> kinds = kindsOf(document.tenantId());
         List<FindResult.Seen> seen = new ArrayList<>();
         try (FindLog.Scope scope = FindLog.open()) {
             detect.execute(document);
             scope.seen().stream().filter(s -> kinds.contains(s.kind())).forEach(seen::add);
         }
+        return result(document.documentId(), document.tenantId(), kinds, seen);
+    }
+
+    /**
+     * A document searched before FindResults were kept: its result from the saved findings alone. What the search left
+     * visible then was not recorded, so the result has no VISIBLE entry; what is covered and what waits for a person is
+     * whole.
+     */
+    public FindResult fromSaved(com.securedoc.platform.domain.identity.DocumentId document,
+                                com.securedoc.platform.domain.identity.TenantId tenant) {
+        return result(document, tenant, kindsOf(tenant), new ArrayList<>());
+    }
+
+    /** One page batch of a staged search; what it left visible is kept until {@link #complete}. */
+    public void batch(PageBatchCommand batch) {
+        Objects.requireNonNull(batch, "batch");
+        Set<EntityType> kinds = kindsOf(batch.tenantId());
+        try (FindLog.Scope scope = FindLog.open()) {
+            detect.detectBatch(batch);
+            parts.save(batch, scope.seen().stream().filter(s -> kinds.contains(s.kind())).toList());
+        }
+    }
+
+    /** The staged search completed (vision pages weighed here): the document's FindResult, its parts let go. */
+    public FindResult complete(DetectSensitiveDataCommand document, List<PageBatch> batches,
+                               List<PageBatch> visionPages) {
+        Objects.requireNonNull(document, "document");
+        Set<EntityType> kinds = kindsOf(document.tenantId());
+        List<FindResult.Seen> seen = new ArrayList<>(parts.all(document.tenantId(), document.documentId()).stream()
+                .filter(s -> kinds.contains(s.kind())).toList());
+        try (FindLog.Scope scope = FindLog.open()) {
+            detect.completeFromBatches(document, batches, visionPages);
+            scope.seen().stream().filter(s -> kinds.contains(s.kind())).forEach(seen::add);
+        }
+        FindResult result = result(document.documentId(), document.tenantId(), kinds, seen);
+        parts.clear(document.tenantId(), document.documentId());
+        return result;
+    }
+
+    private Set<EntityType> kindsOf(com.securedoc.platform.domain.identity.TenantId tenant) {
+        TenantRedactionPolicy policy = policies.findByTenantId(tenant)
+                .orElseGet(() -> TenantRedactionPolicy.defaults(tenant));
+        return policy.enabledEntityTypes();
+    }
+
+    private FindResult result(com.securedoc.platform.domain.identity.DocumentId document,
+                              com.securedoc.platform.domain.identity.TenantId tenant, Set<EntityType> kinds,
+                              List<FindResult.Seen> seen) {
         Map<String, java.util.Set<String>> versions = new java.util.TreeMap<>();
-        for (Finding f : findings.findByDocumentIdAndTenantId(document.documentId(), document.tenantId())) {
+        for (Finding f : findings.findByDocumentIdAndTenantId(document, tenant)) {
             // Covered without a person (CONFIRMED), or waiting for one (DETECTED); a person's own later word is not Find's.
             if (f.status() != FindingStatus.CONFIRMED && f.status() != FindingStatus.DETECTED) continue;
             if (f.entityType() != EntityType.UNREAD_PAGE && !kinds.contains(f.entityType())) continue;
@@ -68,7 +123,7 @@ public final class CheckOne {
         versions.forEach((name, all) -> {
             if (all.size() == 1) one.put(name, all.iterator().next());
         });
-        return new FindResult(document.documentId(), KindsList.builtIn().version(), one, seen);
+        return new FindResult(document, KindsList.builtIn().version(), one, seen);
     }
 
     /**

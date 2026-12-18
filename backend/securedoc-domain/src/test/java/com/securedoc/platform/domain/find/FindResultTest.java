@@ -74,4 +74,17 @@ class FindResultTest {
         assertThrows(IllegalArgumentException.class,
                 () -> new Seen(0, EntityType.SSN, null, Outcome.COVER, null, Source.RULE, false));
     }
+
+    @Test
+    void theSearchRecordChangesNothingElseAndCountsInEquality() {
+        FindResult plain = new FindResult(DOCUMENT, "1", Map.of(), List.of(COVERED, ASKED));
+        java.util.UUID record = java.util.UUID.fromString("3f2b8c1e-0a4d-4e7b-9c61-5d2e8f0a1b37");
+        FindResult recorded = plain.withSearchRecord(record);
+        assertEquals(record, recorded.searchRecord());
+        assertEquals(plain.seen(), recorded.seen());
+        assertEquals(plain.versions(), recorded.versions());
+        assertEquals(null, plain.searchRecord());
+        org.junit.jupiter.api.Assertions.assertNotEquals(plain, recorded);
+        assertThrows(NullPointerException.class, () -> plain.withSearchRecord(null));
+    }
 }

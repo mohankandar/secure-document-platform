@@ -415,7 +415,7 @@ try {
     $bigFindings = Invoke-Sql "select count(*) from findings f join documents d on d.id = f.document_id where d.package_id in ($ids) and d.file_name = 'big.pdf'"
     $bigPagesWithValues = 1 + @(2..$BigPages | Where-Object { $_ % 19 -le 1 }).Count
     Add-Check "the $BigPages-page document: every value found once, also on shared pages" ([int]$bigFindings -eq (3 * $bigPagesWithValues)) "$bigFindings findings for 3 values on $bigPagesWithValues pages"
-    $batchRows = Invoke-Sql "select count(*) from artifacts where artifact_type in ('EXTRACTED_TEXT_BATCH','FINDINGS_BATCH','VISION_PAGE') and status <> 'DELETED'"
+    $batchRows = Invoke-Sql "select count(*) from artifacts where artifact_type in ('EXTRACTED_TEXT_BATCH','FINDINGS_BATCH','VISION_PAGE','FIND_PART') and status <> 'DELETED'"
     Add-Check 'no page batch result left' ($batchRows -eq '0') "$batchRows records"
     $redacted = Invoke-Sql "select count(*) from (select document_id from artifacts where document_id in ($docIds) and artifact_type = 'REDACTED' group by document_id having count(*) = 1) x"
     $redactedRows = Invoke-Sql "select count(*) from artifacts where document_id in ($docIds) and artifact_type = 'REDACTED'"

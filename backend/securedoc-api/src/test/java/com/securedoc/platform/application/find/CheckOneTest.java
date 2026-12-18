@@ -140,6 +140,20 @@ class CheckOneTest {
     }
 
     @Test
+    void aKeptResultHoldsNoneOfTheValuesAsStored() {
+        FindResult result = run();
+        MemoryFiles memory = new MemoryFiles();
+        memory.findResultFiles().keep(fixture.pkg.id(), tenantId, com.securedoc.platform.domain.identity.CorrelationId
+                .generate(), result);
+        assertEquals(java.util.Optional.of(result), memory.findResultFiles().kept(tenantId, DOCUMENT));
+        assertFalse(memory.stored.isEmpty());
+        for (byte[] bytes : memory.stored.values()) {
+            String text = new String(bytes, StandardCharsets.ISO_8859_1);
+            for (String value : VALUES) assertFalse(text.contains(value), "a value in the stored result: " + value);
+        }
+    }
+
+    @Test
     void theVersionsAreTheSavedFindingsDetectorsWithoutTheirMarks() {
         FindResult result = run();
         assertFalse(result.versions().isEmpty(), result.toString());
@@ -178,7 +192,7 @@ class CheckOneTest {
                 ai, rules, rules, new Policies(), new Extraction(), new Findings(),
                 events::add, new AuditService(auditRecords::add));
         fixture();
-        return new CheckOne(service, new Findings(), new Policies()).run(DetectSensitiveDataCommand.of(
+        return new CheckOne(service, new Findings(), new Policies(), new MapFindParts()).run(DetectSensitiveDataCommand.of(
                 fixture.document.id(), fixture.pkg.id(), tenantId, CorrelationId.generate()));
     }
 
