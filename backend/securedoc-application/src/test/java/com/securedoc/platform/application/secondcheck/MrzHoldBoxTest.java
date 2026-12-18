@@ -88,7 +88,7 @@ class MrzHoldBoxTest {
         assertNull(MrzDates.place("L898902C36UTO<<<<<<2F1204159ZE184226B<<<<<10"), "birth covered");
     }
 
-    /** C's should: before review, a waiting date of birth at the row's birth date is that hold; one elsewhere is not. */
+    /** Before review, a waiting date of birth at the row's birth date is that hold (one item); one elsewhere is not. */
     @Test
     void beforeReviewAWaitingDateOfBirthAtTheRowsBirthDateIsThatHold() {
         // Row 2's birth date: characters 13 to 19 of its 44, on the row's box (0.10, 0.85, 0.80 wide).
