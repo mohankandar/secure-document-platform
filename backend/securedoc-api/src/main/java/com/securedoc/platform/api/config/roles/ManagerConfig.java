@@ -85,6 +85,8 @@ public class ManagerConfig {
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.FINAL_CHECK_EVERY_PAGE_VALUE)
             boolean finalCheckEveryPage,
+            @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.settings.DetectionSettings.MRZ_HOLD_BOX_VALUE) boolean mrzHoldBox,
             // Task 0327b: the same setting and default as detection's (MrzCheckSetting); was its own copy, default off.
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.detection.ownlabel.MrzCheckSetting.VALUE) boolean mrzCheck,
@@ -156,6 +158,7 @@ public class ManagerConfig {
                         .withNamedKindRelease(ssnNamedKindQuote)
                         // Owner guardrail 14 Dec 15:52: the pages a person finished are read again before keeping.
                         .withEveryPage(finalCheckEveryPage)
+                        .withMrzHoldBox(mrzHoldBox)
                         .withVisionOffForTests(finalCheckVisionOff)
                         // Every page's barcodes are decoded; one holding a value of an on kind holds its page. A
                         // page that can't be decoded is held where it has an ID kind finding, and the entity's own
