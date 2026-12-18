@@ -448,6 +448,24 @@ def install_downloads(record: Path) -> list[Package]:
     return out
 
 
+# ---- Pre-release versions (R27-C2b, design chat 18 Dec 07:33) ----
+
+# A milestone, alpha, beta or release-candidate version: shipped only with the design chat's permission and listed so
+# the move to the final release is not forgotten.
+_PRE_RELEASE = re.compile(r"(?i)[-.](M\d+|alpha|beta|RC\d*|milestone)([-.]?\d+)*$")
+
+PRE_RELEASE_NOTES = {
+    "org.apache.commons:commons-fileupload2-jakarta-servlet6": "milestone, move to 2.0.0 final when released",
+    "org.apache.commons:commons-fileupload2-core": "milestone, move to 2.0.0 final when released",
+}
+
+
+def pre_release(packages: list[Package]) -> list[tuple[Package, str]]:
+    """Each package whose version is a pre-release, with its note (none: "no note: ask why it is shipped")."""
+    return [(p, PRE_RELEASE_NOTES.get(p.name, "no note: ask why it is shipped"))
+            for p in packages if _PRE_RELEASE.search(p.version or "")]
+
+
 # ---- Output ----
 
 def write(packages: list[Package], out_dir: Path, sources: dict) -> None:
@@ -477,6 +495,8 @@ def write(packages: list[Package], out_dir: Path, sources: dict) -> None:
     choice = [p for p in packages if len(p.licences) > 1 and any(_COPYLEFT.search(c) for c in p.licences)]
     lines += ["", "## Copyleft only as one choice (not flagged; confirm it is a choice)", ""]
     lines += [f"- {p.ecosystem} `{p.name}` {p.version}: {p.licence}" for p in choice] or ["None."]
+    lines += ["", "## Pre-release versions (move to the final release)", ""]
+    lines += [f"- {p.ecosystem} `{p.name}` {p.version}: {note}" for p, note in pre_release(packages)] or ["None."]
     for eco, title in (("maven", "Backend (Maven, in the application jar)"), ("npm", "Frontend (npm, production)"),
                        ("pip", "Reading service (pip)"), ("model", "Model files"),
                        ("download", "Downloaded by the customer at install time (not in the package)")):
