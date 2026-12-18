@@ -26,6 +26,7 @@ import com.securedoc.platform.domain.finding.EntityType;
 
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -863,6 +864,8 @@ final class OwnLabelRuleReader {
 
     private void accounts(Page p) {
         if (!p.mayBeLabelled(EntityType.BANK_ACCOUNT_NUMBER)) return;
+        // The accounts with letters are found first, so a plain digit run is set aside only inside one of them.
+        List<int[]> mixed = accountWithLetters ? accountsWithLetters(p.text()) : List.of();
         Matcher m = ACCOUNT.matcher(p.text());
         while (m.find()) {
             String value = m.group(1);
@@ -878,31 +881,33 @@ final class OwnLabelRuleReader {
             ValueShape shape = OwnLabelRule.shapeOf(EntityType.BANK_ACCOUNT_NUMBER, value, p.today());
             if (shape != ValueShape.VALID) continue; // 4-17 digits, or no account number at all
             // Part of a longer account with letters ("44029" of "44029-AB-17730"): that whole token is the value.
-            if (accountWithLetters && withLettersAndDigits(tokenAround(p.text(), start, end))) continue;
+            if (inside(mixed, start, end)) continue;
             decide(p, EntityType.BANK_ACCOUNT_NUMBER, start, end, shape, false, DETECTOR_NAME);
         }
-        if (!accountWithLetters) return;
-        Matcher mixed = ACCOUNT_WITH_LETTERS.matcher(p.text());
-        while (mixed.find()) {
-            // Letters with at least six digits: a word, a code like "W2" or a form number is no account. Only its own
-            // account label keeps it, as for a plain one.
-            if (!withLettersAndDigits(mixed.group(1))) continue;
-            decide(p, EntityType.BANK_ACCOUNT_NUMBER, mixed.start(1), mixed.end(1), ValueShape.VALID, false,
-                    DETECTOR_NAME);
+        // Only its own account label keeps one, as for a plain one.
+        for (int[] span : mixed) {
+            decide(p, EntityType.BANK_ACCOUNT_NUMBER, span[0], span[1], ValueShape.VALID, false, DETECTOR_NAME);
         }
     }
 
-    /** The run of capitals, digits and dashes the span sits in. */
-    static String tokenAround(String text, int start, int end) {
-        int from = start;
-        while (from > 0 && accountChar(text.charAt(from - 1))) from--;
-        int to = end;
-        while (to < text.length() && accountChar(text.charAt(to))) to++;
-        return text.substring(from, to);
+    /**
+     * Each account-shaped token with letters among at least six digits; a word, a code like "W2" or a form number is
+     * no account.
+     */
+    private static List<int[]> accountsWithLetters(String text) {
+        List<int[]> spans = new ArrayList<>();
+        Matcher m = ACCOUNT_WITH_LETTERS.matcher(text);
+        while (m.find()) {
+            if (withLettersAndDigits(m.group(1))) spans.add(new int[] {m.start(1), m.end(1)});
+        }
+        return spans;
     }
 
-    private static boolean accountChar(char c) {
-        return (c >= 'A' && c <= 'Z') || Character.isDigit(c) || c == '-';
+    private static boolean inside(List<int[]> spans, int start, int end) {
+        for (int[] span : spans) {
+            if (span[0] <= start && end <= span[1]) return true;
+        }
+        return false;
     }
 
     /** At least one letter and six digits, 8 to 34 letters and digits in all (an IBAN's length at most). */

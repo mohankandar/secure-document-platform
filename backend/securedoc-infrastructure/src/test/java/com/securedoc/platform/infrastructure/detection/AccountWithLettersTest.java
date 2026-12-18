@@ -46,6 +46,15 @@ class AccountWithLettersTest {
     }
 
     @Test
+    void anAccountTheLettersRuleCannotTakeWholeIsStillCoveredAsDigits() {
+        for (String text : List.of("Account No. 4402917730--CHK", "Account No. 4402917730-CHK-01-AB-X",
+                "Account No. 4402917730-ABc")) {
+            assertEquals("4402917730", accounts(false, text), text);
+            assertEquals("4402917730", accounts(true, text), text);
+        }
+    }
+
+    @Test
     void lettersAndDigitsWithoutAnAccountLabelOrWithFewDigitsAreNoAccount() {
         assertEquals("", accounts(true, "Invoice No. INV-4402917730 is due."), "another label");
         assertEquals("", accounts(true, "Model SB4402917730 replaced the old unit."));
