@@ -66,7 +66,10 @@ public class RecordRetentionService {
                 }
                 WorkRecordsPort.Due left = records.due(tenant, cutoff);
                 if (left.auditRows() > 0 || left.intakeRows() > 0) {
-                    erasure.eraseWorkRecordsBefore(tenant, cutoff, reason);
+                    // At most about one run's rows of each kind, all of them before the run's own cutoff.
+                    Instant upTo = records.batchCutoff(tenant, cutoff);
+                    if (upTo.isAfter(cutoff)) throw new IllegalStateException("a run's cutoff is never later than the entity's");
+                    erasure.eraseWorkRecordsBefore(tenant, upTo, reason);
                     entities++;
                 }
             } catch (RuntimeException failed) {

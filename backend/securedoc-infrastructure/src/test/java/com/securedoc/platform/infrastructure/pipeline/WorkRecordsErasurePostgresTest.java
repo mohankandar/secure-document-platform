@@ -238,18 +238,43 @@ class WorkRecordsErasurePostgresTest {
     }
 
     @Test
-    void aCaseNoLongerDueWhenItsErasureRunsIsSkippedNotErasedAndNotAFailure() {
+    void theReplayHonoursAnErasureEvenWhenTheBackupHeldTheCaseAsNotYetDue() {
         PackageId due = endedCase("8 years");
         Instant cutoff = records.cutoff(7);
         erasures.eraseCaseRecords(tenant, due, cutoff, RULE);
 
-        // A restore brings the case back with work open on it: the replay's erasure finds it no longer due.
-        insertCase(due, "8 years", true);
+        // An older backup brings the case back from before its files went, with work still open on it.
+        insertCase(due, "8 years", false);
         job(due, "NEEDS_IT");
         new EraseReplay(new EraseLog(logStore, Clock.systemUTC()), new InMemoryErasePosition(), handlers(), Clock.systemUTC()).run();
 
-        assertEquals(1, count("select count(*) from document_packages where id = '" + due.value() + "'"));
-        assertEquals(1, count("select count(*) from pipeline_jobs where package_id = '" + due.value() + "'"));
+        assertEquals(0, count("select count(*) from document_packages where id = '" + due.value() + "'"),
+                "a logged erasure is done again whatever the case looked like in the backup");
+    }
+
+    @Test
+    void oneRunsCutoffIsMovedBackSoNoKindHasMoreRowsThanOneRunTakes() throws Exception {
+        for (int i = 0; i < 3; i++) audit(null, (10 + i) + " years");
+        Instant cutoff = records.cutoff(7);
+        assertEquals(cutoff, records.batchCutoff(tenant, cutoff), "under the limit the entity's cutoff stands");
+    }
+
+    @Test
+    void pastTheLimitOneRunTakesEveryRowBeforeItsOwnCutoffAndTheNextRunGoesOn() {
+        jdbc.update("""
+                insert into audit_records (id, tenant_id, actor_id, action, resource_type, resource_id, outcome,
+                    correlation_id, detail, occurred_at, created_at)
+                select gen_random_uuid(), :t, gen_random_uuid(), 'TEST', 'Test', 'x', 'SUCCESS', gen_random_uuid(), 'test',
+                    now() - interval '12 years', now() from generate_series(1, 50000)""", Map.of("t", tenant.value()));
+        for (int i = 0; i < 5; i++) audit(null, "9 years");
+        Instant cutoff = records.cutoff(7);
+
+        Instant upTo = records.batchCutoff(tenant, cutoff);
+        assertTrue(upTo.isBefore(cutoff), "moved back past the oldest 50,000");
+        erasures.eraseWorkRecordsBefore(tenant, upTo, RULE);
+        assertEquals(5, count("select count(*) from audit_records where action = 'TEST'"), "every row before the run's cutoff went");
+
+        assertEquals(cutoff, records.batchCutoff(tenant, cutoff), "the next run takes the rest");
     }
 
     // ------------------------------------------------------------------------------------------- audit and intake rows

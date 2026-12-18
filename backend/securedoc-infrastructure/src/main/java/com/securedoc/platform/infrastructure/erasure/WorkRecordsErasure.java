@@ -9,8 +9,6 @@ import com.securedoc.platform.application.port.out.WorkRecordsPort;
 import com.securedoc.platform.domain.audit.AuditAction;
 import com.securedoc.platform.domain.identity.PackageId;
 import com.securedoc.platform.domain.identity.TenantId;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 import javax.sql.DataSource;
@@ -41,7 +39,6 @@ import java.util.UUID;
 public class WorkRecordsErasure implements WorkRecordsPort {
     /** The setting the database's guard asks for before an audit or redaction row may go. Only this class sets it. */
     static final String ERASE_FLAG = "lexavault.records_erase";
-    private static final Logger log = LoggerFactory.getLogger(WorkRecordsErasure.class);
     private static final String CASE_OPEN = "LV_ERASE_CASE_OPEN";
 
     /**
@@ -128,12 +125,13 @@ public class WorkRecordsErasure implements WorkRecordsPort {
                         or exists (select 1 from case_batches x where x.id = named.id))))
             """;
     /**
-     * At most this many rows of each kind go in one run, so a first run (or years lowered from 30 to 1) never holds one
-     * long transaction over millions of rows; the next daily run goes on where this one stopped.
+     * About this many rows of each kind go in one run: the run's cutoff for an entity's audit and intake rows is moved
+     * back ({@link #batchCutoff}) until no kind has more older rows. So a first run (or years lowered from 30 to 1) never
+     * holds one long transaction over millions of rows, and each erase-log entry takes every row before its own cutoff
+     * at once: its verify after a restore sees only rows that came back. The next daily run goes on.
      */
     static final int ROWS_PER_RUN = 50_000;
-    private static final List<String> AUDIT_ROWS = List.of(
-            "delete from audit_records where id in (select a.id" + OLD_AUDIT_ROWS + " limit " + ROWS_PER_RUN + ")");
+    private static final List<String> AUDIT_ROWS = List.of("delete" + OLD_AUDIT_ROWS);
     /** The intake observations counted and erased are the ones no case still there owns. */
     private static final String OLD_OBSERVATIONS = """
               from intake_observations o where o.tenant_id = ? and o.updated_at < ?
@@ -141,10 +139,12 @@ public class WorkRecordsErasure implements WorkRecordsPort {
             """;
     private static final String OLD_REFUSALS = " from intake_refusals where tenant_id = ? and occurred_at < ?";
     private static final String OLD_POLLING_RUNS = " from polling_runs where tenant_id = ? and coalesce(completed_at, started_at) < ?";
-    private static final List<String> INTAKE_ROWS = List.of(
-            "delete from intake_observations where id in (select o.id" + OLD_OBSERVATIONS + " limit " + ROWS_PER_RUN + ")",
-            "delete from intake_refusals where id in (select id" + OLD_REFUSALS + " limit " + ROWS_PER_RUN + ")",
-            "delete from polling_runs where id in (select id" + OLD_POLLING_RUNS + " limit " + ROWS_PER_RUN + ")");
+    private static final List<String> INTAKE_ROWS = List.of("delete" + OLD_OBSERVATIONS, "delete" + OLD_REFUSALS,
+            "delete" + OLD_POLLING_RUNS);
+    /** Each kind's older rows with their time, for {@link #batchCutoff}; the same rows the erasing takes. */
+    private static final List<String> TIMED_ROWS = List.of("select a.occurred_at as t" + OLD_AUDIT_ROWS,
+            "select o.updated_at as t" + OLD_OBSERVATIONS, "select occurred_at as t" + OLD_REFUSALS,
+            "select coalesce(completed_at, started_at) as t" + OLD_POLLING_RUNS);
 
     private final DataSource database;
     private final StoredFileErasure files;
@@ -195,6 +195,45 @@ public class WorkRecordsErasure implements WorkRecordsPort {
         });
     }
 
+    /**
+     * The cutoff for this run's audit and intake rows: the entity's cutoff, moved back to the time of the first row past
+     * {@link #ROWS_PER_RUN} of any kind, so no kind has more rows before it. Rows that share one time are never split:
+     * if the first row past the limit has the oldest time, the next time after it is taken.
+     */
+    @Override
+    public Instant batchCutoff(TenantId tenantId, Instant cutoff) {
+        UUID tenant = tenantId.value();
+        return read(c -> {
+            Instant upTo = cutoff;
+            for (String rows : TIMED_ROWS) {
+                // The tenant and the cutoff, and the tenant again where the rows ask for it (the audit rows).
+                Object[] values = rows.chars().filter(ch -> ch == '?').count() == 3
+                        ? new Object[]{tenant, cutoff, tenant} : new Object[]{tenant, cutoff};
+                Instant past = time(c, "select t from (" + rows + ") r order by t offset " + ROWS_PER_RUN + " limit 1", values);
+                if (past == null) continue;
+                Instant oldest = time(c, "select min(t) from (" + rows + ") r", values);
+                if (!past.isAfter(oldest)) {
+                    Object[] after = java.util.Arrays.copyOf(values, values.length + 1);
+                    after[values.length] = past;
+                    Instant next = time(c, "select min(t) from (" + rows + ") r where t > ?", after);
+                    past = next == null ? cutoff : next;
+                }
+                if (past.isBefore(upTo)) upTo = past;
+            }
+            return upTo;
+        });
+    }
+
+    private static Instant time(Connection c, String sql, Object... values) throws SQLException {
+        try (PreparedStatement ps = c.prepareStatement(sql)) {
+            for (int i = 0; i < values.length; i++) bind(ps, i + 1, values[i]);
+            try (ResultSet rs = ps.executeQuery()) {
+                Timestamp t = rs.next() ? rs.getTimestamp(1) : null;
+                return t == null ? null : t.toInstant();
+            }
+        }
+    }
+
     /** The intake rows counted are the ones the erasing takes: an observation of a case still there stays with it. */
     @Override
     public Due due(TenantId tenantId, Instant cutoff) {
@@ -227,13 +266,6 @@ public class WorkRecordsErasure implements WorkRecordsPort {
         EraseRecord.CaseBefore at = EraseRecord.CaseBefore.of(request);
         return files.inTransaction(context, c -> {
             boolean there = exists(c, request.entity(), at.caseId());
-            // Asked again as it is applied: a case that work reopened since the check is skipped, never erased. It is no
-            // failure and nothing is retried; the line below says so, and a later run erases it once it is due again.
-            if (there && !isDue(c, request.entity(), at)) {
-                log.info("RECORDS_ERASE_SKIPPED entity={} case={} eraseLogEntry={} reason=no-longer-due",
-                        request.entity(), at.caseId(), entry.seq());
-                return EraseHandler.Applied.ALREADY_GONE;
-            }
             int removed = 0;
             for (String sql : CASE_ROWS) removed += delete(c, sql, request.entity(), at.caseId(), at.caseId());
             allowGuardedDelete(c);

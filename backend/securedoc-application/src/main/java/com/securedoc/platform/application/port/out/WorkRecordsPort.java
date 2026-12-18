@@ -23,4 +23,12 @@ public interface WorkRecordsPort {
     List<PackageId> dueCases(TenantId tenantId, Instant cutoff, int limit);
 
     Due due(TenantId tenantId, Instant cutoff);
+
+    /**
+     * The cutoff for one run's audit and intake rows: the entity's cutoff, or an earlier one when more rows than one run
+     * takes are older. Never later than the cutoff given.
+     */
+    default Instant batchCutoff(TenantId tenantId, Instant cutoff) {
+        return cutoff;
+    }
 }
