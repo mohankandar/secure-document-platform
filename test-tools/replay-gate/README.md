@@ -12,7 +12,9 @@ Shows every change in what Find decided between two builds, on a fixed set of te
   vision) and place (box, or reading offsets for a value left visible), plus counts per kind and outcome.
   Verify's own steps are left out.
 - **compare**: `node test-tools/replay-gate/replay-gate.mjs compare <before.json> <after.json>` lists each added,
-  removed, moved (more than 0.005 of the page) or changed entry, one line each. Exit 0 no change, 1 changes, 2 a
+  removed, moved or changed entry, one line each. A box counts as moved when it no longer holds the whole earlier
+  box (a cover that shrinks or shifts, by any amount above the 0.001 rounding) or grew by more than 0.005 of the page
+  on a side. The last line counts the changes on pages whose reading changed apart. Exit 0 no change, 1 changes, 2 a
   record could not be read.
 - **Values:** a record holds no values and no label words; the page traces it reads do (test pages only).
 - **Reading:** each page carries a fingerprint of its first reading. When it differs, the page's changes are

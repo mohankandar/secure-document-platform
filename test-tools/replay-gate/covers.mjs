@@ -2,8 +2,10 @@
 // lists are compared. A trace holds values; nothing written from here does.
 import { createHash } from 'node:crypto';
 
-/** A box moved further than this share of the page is a changed cover. */
+/** A box that grew by more than this share of the page on any side is a changed cover. */
 export const MOVE_TOLERANCE = 0.005;
+/** The record's rounding: a box redrawn within it has not moved. */
+const ROUNDING = 0.001;
 
 const OUTCOMES = { COVER: 'cover', PERSON: 'person', DROP: 'visible' };
 
@@ -99,9 +101,27 @@ function byPlace(a, b) {
   return pa[0] - pb[0] || pa[1] - pb[1] || keyOf(a).localeCompare(keyOf(b));
 }
 
+function edges([left, top, width, height]) {
+  return [left, top, left + width, top + height];
+}
+
+/**
+ * Whether the after-box still holds the whole before-box. A cover that shrinks or shifts, by however little, may
+ * leave part of a value readable, so only growth is forgiven, up to the move tolerance.
+ */
+function covers(after, before) {
+  const [al, at, aw, ah] = after;
+  const [bl, bt, bw, bh] = before;
+  return al <= bl + ROUNDING && at <= bt + ROUNDING && al + aw >= bl + bw - ROUNDING && at + ah >= bt + bh - ROUNDING;
+}
+
 function samePlace(a, b) {
   if (a.wholePage || b.wholePage) return Boolean(a.wholePage && b.wholePage);
-  if (a.box && b.box) return a.box.every((v, i) => Math.abs(v - b.box[i]) <= MOVE_TOLERANCE);
+  if (a.box && b.box) {
+    const before = edges(a.box);
+    const after = edges(b.box);
+    return covers(b.box, a.box) && before.every((v, i) => Math.abs(v - after[i]) <= MOVE_TOLERANCE);
+  }
   if (a.at && b.at) return a.at[0] === b.at[0] && a.at[1] === b.at[1];
   return false;
 }
@@ -160,6 +180,17 @@ function describe(e) {
   if (!e) return '';
   const place = e.wholePage ? 'whole page' : e.box ? `box ${e.box.join(',')}` : `at ${e.at?.join('-')}`;
   return `${e.kind} ${e.outcome}${e.reason ? ` (${e.reason})` : ''} by ${e.source}, ${place}`;
+}
+
+/** The last line of a comparison: how many changes, and how many of them sit on pages whose reading changed. */
+export function summaryOf(changes) {
+  if (changes.length === 0) return 'no change';
+  const fromReading = changes.filter((c) => c.readingChanged);
+  const pages = new Set(fromReading.map((c) => `${c.file}#${c.page}`)).size;
+  const tail = fromReading.length
+    ? `, ${fromReading.length} of them on ${pages} page${pages === 1 ? '' : 's'} whose reading changed`
+    : '';
+  return `${changes.length} change${changes.length === 1 ? '' : 's'}${tail}`;
 }
 
 /** One line per change, for the gate's report. Holds kinds, outcomes and places only. */

@@ -15,7 +15,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { corpusCases, loadCorpus } from './cases.mjs';
-import { compareRuns, lineOf, pageRecord } from './covers.mjs';
+import { compareRuns, lineOf, pageRecord, summaryOf } from './covers.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(HERE, '..', '..');
@@ -96,7 +96,7 @@ function main(args) {
   if (command === 'compare' && a && b) {
     const changes = compareRuns(readRecord(a), readRecord(b));
     for (const c of changes) console.log(lineOf(c));
-    console.log(changes.length === 0 ? 'no change' : `${changes.length} changes`);
+    console.log(summaryOf(changes));
     return changes.length === 0 ? 0 : 1;
   }
   console.error('usage: replay-gate.mjs run <record.json> [--traps] | record <case folder> <record.json> | compare <before.json> <after.json>');

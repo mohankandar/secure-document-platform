@@ -1,7 +1,7 @@
 // Tests for the replay gate's pure parts (node --test test-tools/replay-gate/covers.test.mjs). Made-up traces.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { compareRuns, entriesOfPage, lineOf, pageRecord, reasonOf, sourceOf } from './covers.mjs';
+import { compareRuns, entriesOfPage, lineOf, pageRecord, reasonOf, sourceOf, summaryOf } from './covers.mjs';
 
 const SECRET = '123-45-6789';
 
@@ -99,4 +99,26 @@ test('an identity page no longer held for a person is a removal', () => {
   const changes = compareRuns(a, b);
   assert.equal(changes.length, 1);
   assert.match(lineOf(changes[0]), /removed ID_PAGE person \(ID_PAGE_TO_PERSON\) by rule, whole page/);
+});
+
+test('a cover that shrinks, even by less than the move tolerance, is listed', () => {
+  const a = [pageRecord('a.pdf', 1, trace([cover([0.1, 0.2, 0.1, 0.01])]))];
+  const shrunk = [pageRecord('a.pdf', 1, trace([cover([0.103, 0.2, 0.094, 0.01])]))];
+  const changes = compareRuns(a, shrunk);
+  assert.deepEqual(changes.map((c) => c.change), ['moved']);
+});
+
+test('a cover that grows a little, or is redrawn at the rounding, is the same place', () => {
+  const a = [pageRecord('a.pdf', 1, trace([cover([0.1, 0.2, 0.1, 0.01])]))];
+  const grown = [pageRecord('a.pdf', 1, trace([cover([0.097, 0.199, 0.106, 0.012])]))];
+  const redrawn = [pageRecord('a.pdf', 1, trace([cover([0.1004, 0.2, 0.0997, 0.01])]))];
+  assert.deepEqual(compareRuns(a, grown), []);
+  assert.deepEqual(compareRuns(a, redrawn), []);
+});
+
+test('the summary counts the changes that come with a changed reading apart', () => {
+  const a = [pageRecord('a.pdf', 1, trace([cover([0.1, 0.2, 0.1, 0.01])])), pageRecord('b.pdf', 1, trace([cover([0.1, 0.2, 0.1, 0.01])]))];
+  const b = [pageRecord('a.pdf', 1, trace([])), pageRecord('b.pdf', 1, trace([], ['other words']))];
+  assert.equal(summaryOf(compareRuns(a, b)), '2 changes, 1 of them on 1 page whose reading changed');
+  assert.equal(summaryOf([]), 'no change');
 });
