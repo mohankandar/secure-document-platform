@@ -234,6 +234,10 @@ public final class DetectionSettings {
     public static final String MERGE_KEEPS_COVER = "securedoc.detection.merge-keeps-cover.enabled";
     public static final String MERGE_KEEPS_COVER_DEFAULT = "false";
     public static final String MERGE_KEEPS_COVER_VALUE = "${" + MERGE_KEEPS_COVER + ":" + MERGE_KEEPS_COVER_DEFAULT + "}";
+    /** A header word of a kind over a column labels the values under it (default off). */
+    public static final String COLUMN_HEADER_WORDS = "securedoc.detection.column-header-words.enabled";
+    public static final String COLUMN_HEADER_WORDS_DEFAULT = "false";
+    public static final String COLUMN_HEADER_WORDS_VALUE = "${" + COLUMN_HEADER_WORDS + ":" + COLUMN_HEADER_WORDS_DEFAULT + "}";
 
     /** Task 0279: the own-label rule's spaced licence candidates. */
     public static final String SPACED_LICENCE = "securedoc.detection.own-label.spaced-licence";

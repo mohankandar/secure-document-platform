@@ -1817,6 +1817,7 @@ public final class OwnLabelRule {
             // Task 0325 (a): a label word inside running text further up ("..., born March 9, 1985, acknowledges") heads
             // no column, so it labels no value below it.
             if (rowIndex > 0) labels = labels.stream().filter(m -> !inRunningText(page, row, m.words())).toList();
+            if (columnHeaderWords) labels = withHeaderWord(kind, page, row, rowIndex, labels, x0 - skew, x1 + skew);
             // Task 0189 (real-21): past a value with its own label on its row ("DL V661-160-28-721-3" on an ID card), the
             // words further up are no header of a column of values: a label of something else there ("DRIVER LICENSE",
             // the card's title) claims nothing. A label of the value's own kind still counts, so no own label is lost.
@@ -1836,6 +1837,46 @@ public final class OwnLabelRule {
             rowIndex++;
         }
         return new Found(List.of(), false);
+    }
+
+    /**
+     * {@code securedoc.detection.column-header-words.enabled} (default off): in {@link #above}, a header word of the
+     * value's own kind ({@link KindLabels#HEADER_ONLY}: "Score") in the cell over the value's column labels it, as a
+     * full label there would. It only ever adds a label of the value's own kind, so it never takes a value away from
+     * another rule; the walk up the column, and where it stops, stay {@link #above}'s.
+     */
+    private static volatile boolean columnHeaderWords;
+
+    /** Switches it (the detection service's wiring at start; tests set and reset it). */
+    public static void columnHeaderWords(boolean on) {
+        columnHeaderWords = on;
+    }
+
+    /**
+     * The labels found on this row of the column, with the value's own header word added when the cell over the value
+     * holds one and no digit (a cell with a digit is a value of the column, not its header). A header word inside running
+     * text further up heads no column.
+     */
+    private static List<Match> withHeaderWord(EntityType kind, PageWords page, List<PageWord> row, int rowIndex,
+                                              List<Match> labels, double x0, double x1) {
+        List<List<String>> headerWords = KindLabels.HEADER_ONLY.getOrDefault(kind, List.of());
+        if (headerWords.isEmpty() || labels.stream().anyMatch(m -> m.kinds().contains(kind))) return labels;
+        List<PageWord> cell = cellOver(page, row, x0, x1);
+        if (cell.isEmpty() || cell.stream().anyMatch(PageWord::hasDigit)) return labels;
+        for (List<String> phrase : headerWords) {
+            for (int i = 0; i + phrase.size() <= cell.size(); i++) {
+                boolean same = true;
+                for (int k = 0; k < phrase.size() && same; k++) same = matchesAt(k, phrase.get(k), cell.get(i + k));
+                if (!same) continue;
+                List<PageWord> header = List.copyOf(cell.subList(i, i + phrase.size()));
+                if (rowIndex > 0 && inRunningText(page, row, header)) return labels;
+                List<Match> with = new ArrayList<>(labels);
+                with.add(new Match(header, rowIndex == 0 ? LabelPlace.LINE_ABOVE : LabelPlace.COLUMN_HEADER,
+                        java.util.EnumSet.of(kind)));
+                return with;
+            }
+        }
+        return labels;
     }
 
     /**

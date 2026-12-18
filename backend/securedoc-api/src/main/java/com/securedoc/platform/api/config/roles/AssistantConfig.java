@@ -370,6 +370,8 @@ public class AssistantConfig {
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.MERGE_KEEPS_COVER_VALUE) boolean mergeKeepsCover,
             @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.settings.DetectionSettings.COLUMN_HEADER_WORDS_VALUE) boolean columnHeaderWords,
+            @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.WASHINGTON_LICENCE_VALUE) boolean washingtonLicence,
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.TWO_DIGIT_BIRTH_YEAR_VALUE) boolean twoDigitBirthYear,
@@ -481,6 +483,8 @@ public class AssistantConfig {
                 .withIdPagesToPerson(idPagesToPerson)
                 // A rule's cover is kept where only the AI would hold the same place (default off).
                 .withMergeKeepsCover(mergeKeepsCover)
+                // A header word of a kind over a column labels the values under it (default off).
+                .withColumnHeaderWords(columnHeaderWords)
                 .withWashingtonLicence(washingtonLicence)
                 .withTwoDigitBirthYear(twoDigitBirthYear)
                 .withHeldCoverWholeValue(heldCoverWholeValue)
