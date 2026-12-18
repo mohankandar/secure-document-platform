@@ -368,6 +368,8 @@ public class AssistantConfig {
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.ID_PAGES_TO_PERSON_VALUE) boolean idPagesToPerson,
             @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.settings.DetectionSettings.SLANTED_TEXT_TO_PERSON_VALUE) boolean slantedTextToPerson,
+            @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.WASHINGTON_LICENCE_VALUE) boolean washingtonLicence,
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.TWO_DIGIT_BIRTH_YEAR_VALUE) boolean twoDigitBirthYear,
@@ -459,6 +461,8 @@ public class AssistantConfig {
                 .withDateRole(dateRole)
                 // Owner 14 Dec 08:51: every identity document's page to a person (default on).
                 .withIdPagesToPerson(idPagesToPerson)
+                // A page with text set at a slant goes to a person (default off).
+                .withSlantedTextToPerson(slantedTextToPerson)
                 .withWashingtonLicence(washingtonLicence)
                 .withTwoDigitBirthYear(twoDigitBirthYear)
                 .withDateStrayMark(dateStrayMark)

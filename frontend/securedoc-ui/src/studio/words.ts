@@ -271,6 +271,11 @@ export const PAGE_CHECK_WORDS: Record<string, { label: string; why: string }> = 
     label: 'ID page: check by hand',
     why: 'This page looks like an ID card. Please check it: look over the whole page and mark anything sensitive.',
   },
+  // Slanted text (a stamp, a value written across the page) is read in pieces, so a person checks the page.
+  SLANTED_TEXT_TO_PERSON: {
+    label: 'Slanted text: check by hand',
+    why: 'This page has text set at a slant, such as a stamp or a number written across it. Look over the whole page and mark anything sensitive.',
+  },
   VISION_OFF: {
     label: 'Not read: check by hand',
     why: 'This page needs the vision model, and the vision model is switched off for your entity. Nothing on it was passed unread: look over the whole page.',
@@ -431,6 +436,7 @@ const PAGE_CHECK_REASONS: Record<string, string> = {
   READ_IN_PART: 'The photo reading stopped part-way through this page; look over all of it.',
   VISION_OFF: 'This page needs the photo reading, which is off for your entity.',
   ID_PAGE_TO_PERSON: 'This page looks like an ID card. Please check it.',
+  SLANTED_TEXT_TO_PERSON: 'This page has text set at a slant. Please check it.',
 };
 
 /** A kind's name inside a sentence: "date of birth", but "Social Security Number" and "ITIN" as they are. */

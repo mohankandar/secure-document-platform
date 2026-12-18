@@ -336,6 +336,16 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return this;
     }
 
+    /**
+     * A page whose reading shows text set at a slant ({@link SlantedPages}) gets a page check for a person, reason
+     * {@link SlantedPages#REASON}; the reading looks for slanted text only while this is on. Wired from
+     * {@code securedoc.detection.slanted-text-to-person.enabled} (default off).
+     */
+    public SensitiveDataDetectionService withSlantedTextToPerson(boolean on) {
+        SlantedPages.on(on);
+        return this;
+    }
+
     public SensitiveDataDetectionService withOtherLabelBeatsShape(boolean on) {
         this.otherLabelBeatsShape = on;
         return this;
@@ -956,6 +966,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         }
 
         if (idPagesToPerson) findings.addAll(idPagesForAPerson(document, pagesByNumber, findings));
+        if (SlantedPages.on()) findings.addAll(slantedPagesForAPerson(document, pagesByNumber, findings));
 
         log.info("FINDING_EVIDENCE_SUMMARY document={} semanticRaw={} semanticLocated={} semanticUnlocated={} semanticDroppedByRule={} deterministic={} ocrGuardLocated={} ocrGuardReview={} ocrGuardStrongLabels={} ocrGuardSpatialScoreCandidates={} ocrGuardBlankFields={} merged={} semanticByType={} deterministicByType={} semanticLocatedByPageType={} deterministicByPageType={}",
                 command.documentId(), semanticOutput.findings().size(), semanticResolution.located().size(),
@@ -1768,6 +1779,27 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         if (!bySign.isEmpty()) {
             log.info("ID_PAGES_TO_PERSON document={} pages={} signs={}", document.id(), out.size(), bySign);
         }
+        return out;
+    }
+
+    /** A page check for each page with text set at a slant, unless the page already has one. Logs the count only. */
+    static List<Finding> slantedPagesForAPerson(Document document, Map<Integer, PageText> pagesByNumber,
+                                                List<Finding> findings) {
+        Set<Integer> checked = new java.util.HashSet<>();
+        for (Finding f : findings) {
+            if (f.entityType() == EntityType.UNREAD_PAGE) checked.add(f.location().pageNumber());
+        }
+        List<Finding> out = new ArrayList<>();
+        for (Map.Entry<Integer, PageText> page : new java.util.TreeMap<>(pagesByNumber).entrySet()) {
+            if (!SlantedPages.slanted(page.getValue())) continue;
+            if (DebugTrace.on()) {
+                DebugTrace.record(page.getKey(), "slantedPage.held", DebugTrace.data("reason", SlantedPages.REASON));
+            }
+            if (checked.add(page.getKey())) {
+                out.add(pageForAPerson(document, page.getKey(), SlantedPages.REASON, SlantedPages.DETECTOR));
+            }
+        }
+        if (!out.isEmpty()) log.info("SLANTED_PAGES_TO_PERSON document={} pages={}", document.id(), out.size());
         return out;
     }
 
