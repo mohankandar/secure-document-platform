@@ -8,6 +8,12 @@ import com.securedoc.platform.domain.business.ReviewMode;
 import com.securedoc.platform.domain.business.TenantRedactionPolicy;
 import com.securedoc.platform.domain.finding.EntityType;
 import com.securedoc.platform.domain.finding.Finding;
+import com.securedoc.platform.domain.vo.Confidence;
+import com.securedoc.platform.domain.finding.DetectionPath;
+import com.securedoc.platform.domain.finding.FindingOrigin;
+import com.securedoc.platform.domain.finding.DetectorSource;
+import com.securedoc.platform.domain.finding.FindingLocation.BoundingBox;
+import com.securedoc.platform.domain.finding.FindingLocation;
 import com.securedoc.platform.domain.identity.DocumentId;
 import com.securedoc.platform.domain.identity.TenantId;
 import java.io.IOException;
@@ -80,6 +86,34 @@ class MrzHoldBoxTest {
         assertEquals(text.indexOf("L898902C3"), at[0]);
         assertEquals(text.length(), at[1]);
         assertNull(MrzDates.place("L898902C36UTO<<<<<<2F1204159ZE184226B<<<<<10"), "birth covered");
+    }
+
+    /** C's should: before review, a waiting date of birth at the row's birth date is that hold; one elsewhere is not. */
+    @Test
+    void beforeReviewAWaitingDateOfBirthAtTheRowsBirthDateIsThatHold() {
+        // Row 2's birth date: characters 13 to 19 of its 44, on the row's box (0.10, 0.85, 0.80 wide).
+        BoundingBox birth = BoundingBox.of(0.10 + 0.80 * 13 / 44, 0.85, 0.80 * 6 / 44, 0.03);
+        FinalPatternCheck.Result result = beforeReview(check(passport(true)).withMrzHoldBox(true), waitingDob(birth));
+        assertEquals(List.of(), result.pagesToCheck(), "the person sees the waiting finding: one item, not two");
+    }
+
+    @Test
+    void beforeReviewAWaitingDateOfBirthElsewhereLeavesTheRowHeld() {
+        BoundingBox printed = BoundingBox.of(0.40, 0.30, 0.12, 0.02);
+        Finding held = only(beforeReview(check(passport(true)).withMrzHoldBox(true), waitingDob(printed)));
+        assertEquals(EntityType.DATE_OF_BIRTH, held.entityType());
+        assertEquals(0.85, held.location().boundingBox().top(), 0.01);
+    }
+
+    private static Finding waitingDob(BoundingBox box) {
+        return Finding.create(TenantId.generate(), DocumentId.generate(), EntityType.DATE_OF_BIRTH,
+                FindingLocation.withBounds(1, 0, 0, box), Confidence.of(0.9), new DetectorSource("rules", "1"),
+                FindingOrigin.of(DetectionPath.TEXT, List.of()));
+    }
+
+    private FinalPatternCheck.Result beforeReview(FinalPatternCheck check, Finding waiting) {
+        return check.run(tenant, document, policy(), InputStream::nullInputStream, List.of(), new ArrayList<>(),
+                List.of(), Set.of(), List.of(waiting), FinalPatternCheck.Moment.BEFORE_REVIEW, null);
     }
 
     private static Finding only(FinalPatternCheck.Result result) {
