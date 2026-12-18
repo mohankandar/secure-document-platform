@@ -34,6 +34,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * Task 0064: the vision model, asked exactly as in the benchmark (reports 0033 and 0040): one page image, prompt v2,
@@ -125,13 +126,17 @@ public final class VisionModelAdapter implements VisionModelPort {
     }
 
     @Override
-    public VisionPageResult read(PageImage image, int page) {
+    public VisionPageResult read(PageImage image, int page, Set<VisionPageResult.Kind> asked) {
         try {
             if (chat == null) return notRead(page, LvErrorCode.AI_006, "AI_NOT_CONFIGURED");
             if (localOnly && !local()) return notRead(page, LvErrorCode.AI_006, "SERVER_NOT_LOCAL");
             Answer first = askReadable(image, page, 0);
             VisionPageResult result = first.result();
             if (first.cutShort() || first.repeats()) result = again(image, page, first);
+            // The model is asked every kind (prompt v5; a prompt naming only the on
+            // kinds lost on-kind items). Its items of a kind not asked are discarded here unless their characters fit
+            // an asked kind, which they are then weighed as (VisionPageResult.onlyOf).
+            result = result.onlyOf(asked);
             if (!result.read()) {
                 // Codes only: no value and no answer text.
                 log.warn("VISION_PAGE_NOT_READ page={} code={} reasonCode={} prompt={}", page, result.code(),

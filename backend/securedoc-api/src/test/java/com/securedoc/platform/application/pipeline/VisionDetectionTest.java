@@ -103,7 +103,7 @@ class VisionDetectionTest {
     private VisionSettings settings = VisionSettings.DEFAULTS;
     private Set<EntityType> kinds = EnumSet.of(EntityType.SSN, EntityType.DATE_OF_BIRTH);
     private Set<EntityType> keepLastFour = Set.of();
-    private VisionModelPort model = (image, page) -> VisionPageResult.read(page, MODEL, List.of(
+    private VisionModelPort model = (image, page, asked) -> VisionPageResult.read(page, MODEL, List.of(
             new VisionPageResult.Item(page == 2 ? VisionPageResult.Kind.SSN : VisionPageResult.Kind.DATE_OF_BIRTH,
                     BoundingBox.of(0.5, 0.5, 0.2, 0.03))), false);
 
@@ -209,9 +209,9 @@ class VisionDetectionTest {
     @Test
     void whateverKeepsTheModelFromReadingAPageItGoesToAPersonAndNeverPassesUnread() {
         VisionModelPort[] models = {
-                (image, page) -> VisionPageResult.notRead(page, "LV-AI-008", "MODEL_DIGEST_MISMATCH"),
-                (image, page) -> VisionPageResult.notRead(page, "LV-AI-004", "MODEL_NOT_INSTALLED"),
-                (image, page) -> { throw new IllegalStateException("test"); }};
+                (image, page, asked) -> VisionPageResult.notRead(page, "LV-AI-008", "MODEL_DIGEST_MISMATCH"),
+                (image, page, asked) -> VisionPageResult.notRead(page, "LV-AI-004", "MODEL_NOT_INSTALLED"),
+                (image, page, asked) -> { throw new IllegalStateException("test"); }};
         for (VisionModelPort failing : models) {
             model = failing;
             Run run = new Run();
@@ -220,7 +220,7 @@ class VisionDetectionTest {
             assertUnread(run);
         }
         settings = new VisionSettings(false, 0.85);
-        model = (image, page) -> {
+        model = (image, page, asked) -> {
             throw new AssertionError("switched off: the model is never asked");
         };
         Run off = new Run();
@@ -237,7 +237,7 @@ class VisionDetectionTest {
      */
     @Test
     void aPageOcrCannotReadGoesToAPersonEvenWhenTheModelReadIt() {
-        model = (image, page) -> VisionPageResult.read(page, MODEL, List.of(), false);
+        model = (image, page, asked) -> VisionPageResult.read(page, MODEL, List.of(), false);
         for (boolean asJobs : new boolean[]{false, true}) {
             Run run = new Run();
             run.text.execute(run.extractCommand());
@@ -281,9 +281,9 @@ class VisionDetectionTest {
         run.text.execute(run.extractCommand());
         int[] asked = {0};
         VisionModelPort real = model;
-        model = (image, page) -> {
+        model = (image, page, wanted) -> {
             asked[0]++;
-            return real.read(image, page);
+            return real.read(image, page, wanted);
         };
         run.findAsJobs(() -> kinds = EnumSet.of(EntityType.DATE_OF_BIRTH));
         assertEquals(2, asked[0]);
@@ -413,7 +413,7 @@ class VisionDetectionTest {
             find = new SensitiveDataDetectionService(documents, packages, artifactStore, storage, ai, rules, rules,
                     policies, extraction, findingStore, event -> { }, audit, checksums,
                     new SensitiveDataDetectionService.Vision(routeStore, new VisionPageReader(artifactStore, storage,
-                            new PdfPageImageAdapter(), (image, page) -> model.read(image, page))));
+                            new PdfPageImageAdapter(), (image, page, asked) -> model.read(image, page, asked))));
         }
 
         List<PageRoute> routeList() {

@@ -101,7 +101,7 @@ class Task0253ScorelessOnlyNowhereTest {
     private static List<SecondCheck.Seen> read(VisionPageResult.Item item, List<Object[]> row) {
         PageText words = finished(row);
         VisionPageResult answer = VisionPageResult.read(1, MODEL, List.of(item), false);
-        VisionModelPort model = (image, page) -> answer;
+        VisionModelPort model = (image, page, asked) -> answer;
         PageImagePort images = (pdf, page, side) -> new PageImagePort.PageImage(png(), 200, 200);
         TenantRedactionPolicy policy = new TenantRedactionPolicy(TenantId.generate(),
                 EnumSet.of(EntityType.CREDIT_SCORE, EntityType.SSN), 0.80, ReviewMode.UNCERTAIN_ONLY, true, Instant.now(),

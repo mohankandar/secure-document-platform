@@ -127,7 +127,7 @@ class Task0265HeldBoxCutTest {
     private List<SecondCheck.Seen> read(Page page, VisionPageResult.Item item) {
         PageText words = page.build();
         VisionPageResult answer = VisionPageResult.read(1, MODEL, List.of(item), false);
-        VisionModelPort model = (image, number) -> answer;
+        VisionModelPort model = (image, number, asked) -> answer;
         PageImagePort images = (pdf, number, side) -> new PageImagePort.PageImage(png(), 200, 200);
         return SecondCheck.readItems(images, model, 1, words.text(), words, null, policy(),
                 InputStream::nullInputStream, List.of(), List.of(), new LinkedHashSet<>(), Set.of());

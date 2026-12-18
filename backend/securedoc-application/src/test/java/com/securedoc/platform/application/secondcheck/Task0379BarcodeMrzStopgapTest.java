@@ -164,7 +164,7 @@ class Task0379BarcodeMrzStopgapTest {
                 return List.of();
             }
         };
-        return new FinalPatternCheck(reading, rules).withVision(routes, images, (image, page) -> {
+        return new FinalPatternCheck(reading, rules).withVision(routes, images, (image, page, asked) -> {
             throw new AssertionError("the vision model is not asked here");
         });
     }

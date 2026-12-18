@@ -210,7 +210,7 @@ class Task0249PlaceholderLoopTest {
 
     private static List<SecondCheck.Seen> read(PageText words, VisionPageResult answer, Set<EntityType> kinds,
                                                RedactionTarget... covers) {
-        VisionModelPort model = (image, page) -> answer;
+        VisionModelPort model = (image, page, asked) -> answer;
         PageImagePort images = (pdf, page, side) -> new PageImagePort.PageImage(png(), 200, 200);
         return SecondCheck.readItems(images, model, 1, words.text(), words, policy(kinds), InputStream::nullInputStream,
                 List.of(covers), List.of(), new LinkedHashSet<>(), Set.of());

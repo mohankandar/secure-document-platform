@@ -93,7 +93,7 @@ class Task0261MrzRowTailTest {
     private List<SecondCheck.Seen> read(Page other, VisionPageResult.Item item, boolean passportOn) {
         PageText words = standard().build();
         VisionPageResult answer = VisionPageResult.read(1, MODEL, List.of(item), false);
-        VisionModelPort model = (image, number) -> answer;
+        VisionModelPort model = (image, number, asked) -> answer;
         PageImagePort images = (pdf, number, side) -> new PageImagePort.PageImage(png(), 200, 200);
         return SecondCheck.readItems(images, model, 1, words.text(), words, other.build(), policy(passportOn),
                 InputStream::nullInputStream, List.of(MRZ_DOB), List.of(), new LinkedHashSet<>(), Set.of());

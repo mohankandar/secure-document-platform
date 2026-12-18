@@ -97,7 +97,7 @@ class Task0196FinalCheckVisionTest {
     }
 
     private List<SecondCheck.Seen> read(PageText words, VisionPageResult answer) {
-        VisionModelPort model = (image, page) -> answer;
+        VisionModelPort model = (image, page, asked) -> answer;
         PageImagePort images = (pdf, page, side) -> new PageImagePort.PageImage(png(), 200, 200);
         return SecondCheck.readItems(images, model, 1, words.text(), words, policy(), InputStream::nullInputStream,
                 List.of(), List.of(), new LinkedHashSet<>(), Set.of());

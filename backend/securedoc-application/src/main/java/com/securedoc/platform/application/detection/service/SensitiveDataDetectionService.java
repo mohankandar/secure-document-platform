@@ -540,7 +540,8 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
     @Override
     public VisionPageResult readVisionPage(DetectSensitiveDataCommand command, int page) {
         Document document = loadDetecting(command);
-        return vision().reader().read(document, policyOf(command.tenantId()).vision(), page);
+        TenantRedactionPolicy policy = policyOf(command.tenantId());
+        return vision().reader().read(document, policy.vision(), VisionKinds.asked(policy.enabledEntityTypes()), page);
     }
 
     @Override
@@ -708,8 +709,11 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                 others.addAll(VisionFindings.signatures(route, policy.enabledEntityTypes()));
             }
             if (!route.vision()) continue;
+            // A reading kept from before the entity's kinds changed holds no kind that is off now.
+            Set<VisionPageResult.Kind> asked = VisionKinds.asked(policy.enabledEntityTypes());
             VisionPageResult result = pagesRead.get(route.page());
-            if (result == null) result = vision.reader().read(document, policy.vision(), route.page());
+            result = result == null ? vision.reader().read(document, policy.vision(), asked, route.page())
+                    : result.onlyOf(asked);
             if (result.read()) {
                 models.add(result.model());
                 // Task 0100: OCR could not read it at all; the model's reading alone does not pass it.
