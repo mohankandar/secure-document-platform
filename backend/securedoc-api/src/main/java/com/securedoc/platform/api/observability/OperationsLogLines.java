@@ -128,6 +128,8 @@ public class OperationsLogLines {
                 + " washingtonLicence=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.WASHINGTON_LICENCE, com.securedoc.platform.application.settings.DetectionSettings.WASHINGTON_LICENCE_DEFAULT))
                 // W10 (ts1w-05): a birth date's 2-digit year read into the future is of the century before (default off).
                 + " twoDigitBirthYear=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.TWO_DIGIT_BIRTH_YEAR, com.securedoc.platform.application.settings.DetectionSettings.TWO_DIGIT_BIRTH_YEAR_DEFAULT))
+                // An SSN's last four as running text wraps and words it: "ending with", the four on the next line (default off).
+                + " lastFourForms=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.LAST_FOUR_FORMS, com.securedoc.platform.application.settings.DetectionSettings.LAST_FOUR_FORMS_DEFAULT))
                 // W10 (ts1w-48): a vision card read as a masked card, its box on no valid card, is dropped (default off).
                 + " maskedCardOwnText=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.MASKED_CARD_OWN_TEXT, com.securedoc.platform.application.settings.DetectionSettings.MASKED_CARD_OWN_TEXT_DEFAULT))
                 // W10 (ts1w-25): a held vision card whose box digits pass the check and agree with the model is covered (default off).

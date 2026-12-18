@@ -50,7 +50,7 @@ final class KindLabels {
         String k = key(w);
         String t = w.text().strip();
         return FILLER.contains(k) || FILLER.contains(lettersFor(k, 'i')) || t.startsWith("(") || t.endsWith(")")
-                || t.endsWith("):");
+                || t.endsWith("):") || (OwnLabelRule.lastFourForms() && k.equals("with")); // "SSN ending with 4321"
     }
 
     /** An ID card's field code before its label ("3 DOB", "4d DLN", "4a ISS"). */
