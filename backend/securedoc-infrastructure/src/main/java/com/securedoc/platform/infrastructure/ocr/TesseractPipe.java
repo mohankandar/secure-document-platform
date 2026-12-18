@@ -17,10 +17,14 @@ import java.util.concurrent.TimeUnit;
  */
 public final class TesseractPipe {
 
-    /** What Tesseract answered: its exit status and everything it wrote, or that it ran out of time (then killed). */
-    public record Answer(boolean timedOut, int exitStatus, byte[] output) {
+    /**
+     * What Tesseract answered: its exit status and everything it wrote, or that it ran out of time (then killed).
+     * {@code cut}: the answer is not whole (longer than the most kept, or still being read when the wait ended). A cut
+     * answer is never used: words missing from a reading are values never found.
+     */
+    public record Answer(boolean timedOut, boolean cut, int exitStatus, byte[] output) {
         public boolean ok() {
-            return !timedOut && exitStatus == 0;
+            return !timedOut && !cut && exitStatus == 0;
         }
 
         /** The answer's lines, split as {@code Files.readAllLines} splits a file. */
@@ -40,7 +44,7 @@ public final class TesseractPipe {
     /**
      * Runs {@code executable stdin stdout options...} with {@code image} as its input.
      *
-     * @param maxOutput the most bytes of the answer kept (the rest is read and dropped)
+     * @param maxOutput the most bytes of the answer kept (the rest is read and dropped, and the answer is {@code cut})
      * @throws IOException when Tesseract can't be started
      */
     public static Answer run(String executable, List<String> options, byte[] image, long timeoutSeconds, int maxOutput)
@@ -60,12 +64,14 @@ public final class TesseractPipe {
             }
         });
         ByteArrayOutputStream answer = new ByteArrayOutputStream();
+        java.util.concurrent.atomic.AtomicBoolean overCap = new java.util.concurrent.atomic.AtomicBoolean();
         Thread reader = Thread.ofVirtual().start(() -> {
             byte[] buffer = new byte[8192];
             try (InputStream out = process.getInputStream()) {
                 for (int n; (n = out.read(buffer)) > 0; ) {
                     int keep = Math.min(n, maxOutput - answer.size());
                     if (keep > 0) answer.write(buffer, 0, keep);
+                    if (keep < n) overCap.set(true);
                 }
             } catch (IOException closed) {
                 // The process was killed: the answer is not used.
@@ -75,11 +81,13 @@ public final class TesseractPipe {
             if (!process.waitFor(Math.max(1, timeoutSeconds), TimeUnit.SECONDS)) {
                 process.destroyForcibly();
                 process.waitFor(5, TimeUnit.SECONDS);
-                return new Answer(true, -1, new byte[0]);
+                return new Answer(true, false, -1, new byte[0]);
             }
-            reader.join(TimeUnit.SECONDS.toMillis(Math.max(1, timeoutSeconds)));
+            boolean readToTheEnd = reader.join(java.time.Duration.ofSeconds(Math.max(1, timeoutSeconds)));
             writer.join(1000);
-            return new Answer(false, process.exitValue(), answer.toByteArray());
+            if (!readToTheEnd) process.destroyForcibly();
+            boolean cut = !readToTheEnd || overCap.get();
+            return new Answer(false, cut, process.exitValue(), cut ? new byte[0] : answer.toByteArray());
         } catch (InterruptedException e) {
             process.destroyForcibly();
             throw e;

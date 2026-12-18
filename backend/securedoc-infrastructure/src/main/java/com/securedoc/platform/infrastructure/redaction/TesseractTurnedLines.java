@@ -112,6 +112,7 @@ public class TesseractTurnedLines implements TurnedLinesPort {
                 properties.getTimeoutSeconds(), 64 * 1024 * 1024);
         if (answer.timedOut()) throw new java.util.concurrent.TimeoutException("tesseract");
         if (answer.exitStatus() != 0) throw new IllegalStateException("tesseract exit " + answer.exitStatus());
+        if (answer.cut()) throw new IllegalStateException("tesseract answer not read whole");
         return turned(answer.lines(), w, h);
     }
 

@@ -294,6 +294,11 @@ public class TesseractOcrAdapter implements OcrPort {
                         Math.max(1, properties.getTimeoutSeconds()));
                 throw onPage(input, TechnicalFailureCode.OCR_TIMEOUT, true, "OCR provider timed out", null);
             }
+            if (answer.cut()) {
+                // Words left out of a reading are values never found: the page fails as it would on a timeout.
+                log.warn("OCR_PROCESS_FAILED reasonCode=OCR_OUTPUT_CUT maxBytes={}", MAX_TSV_BYTES);
+                throw onPage(input, TechnicalFailureCode.OCR_PROCESS_FAILED, false, "OCR provider output was not read whole", null);
+            }
             int exitStatus = answer.exitStatus();
             if (exitStatus != 0) {
                 // Task 0023 C7 (#110): the cause is usually the install (language data, option), not the

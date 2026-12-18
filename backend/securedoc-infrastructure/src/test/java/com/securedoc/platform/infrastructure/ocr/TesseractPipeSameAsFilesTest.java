@@ -21,6 +21,7 @@ import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -58,6 +59,17 @@ class TesseractPipeSameAsFilesTest {
             assertTrue(fromFiles.length > 100, "a real reading, psm " + psm);
             assertArrayEquals(fromFiles, fromPipe, "psm " + psm);
         }
+    }
+
+    @Test
+    void anAnswerLongerThanTheMostKeptIsCutAndNotUsed() throws Exception {
+        TesseractPipe.Answer answer = TesseractPipe.run(SETTINGS.getExecutable(),
+                List.of("-l", SETTINGS.getLanguage(), "--psm", Integer.toString(SETTINGS.getPageSegmentationMode()), "tsv"),
+                png(formPage(false)), 120, 64);
+        assertEquals(0, answer.exitStatus());
+        assertTrue(answer.cut(), "a TSV longer than 64 bytes is cut");
+        assertFalse(answer.ok(), "a cut answer is never used");
+        assertEquals(0, answer.output().length, "nothing of a cut answer is kept");
     }
 
     @Test
