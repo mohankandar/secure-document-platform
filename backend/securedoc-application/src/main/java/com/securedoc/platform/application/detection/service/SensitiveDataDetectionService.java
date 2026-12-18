@@ -251,6 +251,12 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return this;
     }
 
+    /** {@code securedoc.detection.glued-label-value.enabled}, default off: see {@code PageWords#gluedLabelValue}. */
+    public SensitiveDataDetectionService withGluedLabelValue(boolean on) {
+        com.securedoc.platform.application.detection.ownlabel.PageWords.gluedLabelValue(on);
+        return this;
+    }
+
     /** Check 1 ({@code securedoc.detection.date-stray-mark.enabled}, default on since round 24): see {@link SensitiveCandidatePlausibilityPolicy}. */
     public SensitiveDataDetectionService withDateStrayMark(boolean on) {
         SensitiveCandidatePlausibilityPolicy.strayMarkAfterMonth(on);

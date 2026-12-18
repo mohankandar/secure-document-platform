@@ -117,6 +117,9 @@ final class OwnLabelRuleReader {
     private static final Pattern NATIONAL_ID = Pattern.compile(
             "(?<![A-Za-z0-9-])([A-Z0-9]{6,20}|[A-Z]{0,3}\\d{1,4}(?:[ -]\\d{2,4}){1,4}[A-Z]?)(?![A-Za-z0-9-]| \\d)");
     private static final Pattern SHORT_NUMBER = Pattern.compile("(?<![\\w$.,/:(-])(\\d{3,6})(?![\\w%/:)-]|[.,]\\d)");
+    /** A short number glued to a word of letters by a colon or semicolon ("CVV2:482"; never a time such as "10:30"). */
+    private static final Pattern GLUED_SHORT_NUMBER = Pattern.compile(
+            "(?<=(?<![\\p{L}\\p{N}])\\p{L}[\\p{L}\\p{N}]{0,20}[:;])(\\d{3,6})(?![\\w%/:)-]|[.,]\\d)");
     /** A code OCR split with one stray space ("7 34", "82 64"). */
     private static final Pattern SPACED_CODE = Pattern.compile("(?<![\\w$.,/:(-])(\\d{1,4} \\d{1,4})(?![\\w%/:)-]|[.,]\\d)");
     /** DET-25: the end of a line and the start of the next, both digits (a value split over two lines). */
@@ -987,7 +990,13 @@ final class OwnLabelRuleReader {
     /** CVV (3-4 digits) and PIN (4-6 digits): only with their own label; no "near a card" guess any more (R100). */
     private void shortCodes(Page p, EntityType kind, int min, int max) {
         if (!p.mayBeLabelled(kind)) return;
-        Matcher m = SHORT_NUMBER.matcher(p.text());
+        shortCodes(p, kind, min, max, SHORT_NUMBER);
+        // With glued labels read apart, a code glued to its label is a candidate too; its own label still decides.
+        if (PageWords.gluedLabelValue()) shortCodes(p, kind, min, max, GLUED_SHORT_NUMBER);
+    }
+
+    private void shortCodes(Page p, EntityType kind, int min, int max, Pattern pattern) {
+        Matcher m = pattern.matcher(p.text());
         while (m.find()) {
             int length = m.group(1).length();
             if (length < min || length > max) continue;
