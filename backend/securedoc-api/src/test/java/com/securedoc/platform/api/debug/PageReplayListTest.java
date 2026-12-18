@@ -51,8 +51,13 @@ class PageReplayListTest {
     void theRedactedCopysSafetyStopIsAResultNotAFailedReplay() {
         assertTrue(PageReplayTool.stoppedByVerification(new TechnicalDependencyException(TechnicalDependency.REDACTION,
                 TechnicalFailureCode.REDACTION_REGION_NOT_COVERED, false, "Redacted output failed security verification")));
+        assertTrue(PageReplayTool.stoppedByVerification(new TechnicalDependencyException(TechnicalDependency.REDACTION,
+                TechnicalFailureCode.REDACTION_VALUE_IN_OUTPUT_TEXT, false,
+                "Redacted output failed security verification: NATIONAL_ID INSIDE_WORD page 1")));
+        assertTrue(PageReplayTool.stoppedByVerification(new TechnicalDependencyException(TechnicalDependency.REDACTION,
+                TechnicalFailureCode.REDACTION_TARGETS_NOT_APPLIED, false, "Redaction engine did not apply every expected target")));
         assertFalse(PageReplayTool.stoppedByVerification(new TechnicalDependencyException(TechnicalDependency.REDACTION,
-                TechnicalFailureCode.REDACTION_REGION_NOT_COVERED, false, "Redaction could not be applied")));
+                TechnicalFailureCode.REDACTION_LOCATION_MISSING, false, "Redaction location could not be determined")));
         assertFalse(PageReplayTool.stoppedByVerification(new TechnicalDependencyException(TechnicalDependency.OCR,
                 TechnicalFailureCode.REDACTION_REGION_NOT_COVERED, false, "Redacted output failed security verification")));
     }
