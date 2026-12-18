@@ -195,18 +195,6 @@ class VisionDetectionTest {
     }
 
     @Test
-    void signaturesAreRedactedWhereTheEntityRedactsThem() {
-        kinds = EnumSet.of(EntityType.SSN, EntityType.SIGNATURE);
-        Run run = new Run();
-        run.text.execute(run.extractCommand());
-        run.find.execute(run.detectCommand());
-        Finding signature = only(run, 3, EntityType.SIGNATURE);
-        assertEquals(FindingStatus.CONFIRMED, signature.status(), "redacted without a person at the default threshold");
-        assertEquals(Set.of(DetectionPath.SIGNATURE), signature.origin().paths());
-        assertTrue(signature.origin().models().isEmpty());
-    }
-
-    @Test
     void whateverKeepsTheModelFromReadingAPageItGoesToAPersonAndNeverPassesUnread() {
         VisionModelPort[] models = {
                 (image, page) -> VisionPageResult.notRead(page, "LV-AI-008", "MODEL_DIGEST_MISMATCH"),

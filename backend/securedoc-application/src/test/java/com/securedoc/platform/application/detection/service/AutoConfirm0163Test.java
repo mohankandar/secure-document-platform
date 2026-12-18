@@ -29,7 +29,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class AutoConfirm0163Test {
     private static final TenantId TENANT = TenantId.generate();
     private static final TenantRedactionPolicy POLICY = new TenantRedactionPolicy(TENANT,
-            EnumSet.of(EntityType.SSN, EntityType.PERSON_NAME), 0.80, ReviewMode.UNCERTAIN_ONLY, true, Instant.now());
+            EnumSet.of(EntityType.SSN), 0.80, ReviewMode.UNCERTAIN_ONLY, true, Instant.now());
 
     /** Audit bug 2 (0160 V12): a box the model drew implausibly is never covered without a person, whatever its score. */
     @Test
@@ -65,8 +65,6 @@ class AutoConfirm0163Test {
         assertTrue(SensitiveDataDetectionService.autoConfirms(finding(EntityType.SSN, 0.95, placed), POLICY));
         assertTrue(SensitiveDataDetectionService.autoConfirms(finding(EntityType.SSN, 0.95, null), POLICY),
                 "a finding saved before task 0105 has no placement");
-        assertFalse(SensitiveDataDetectionService.autoConfirms(finding(EntityType.PERSON_NAME, 0.99, placed), POLICY),
-                "names: always a person");
         TenantRedactionPolicy all = new TenantRedactionPolicy(TENANT, EnumSet.of(EntityType.SSN), 0.80,
                 ReviewMode.REVIEW_ALL, true, Instant.now());
         assertFalse(SensitiveDataDetectionService.autoConfirms(finding(EntityType.SSN, 0.95, placed), all),

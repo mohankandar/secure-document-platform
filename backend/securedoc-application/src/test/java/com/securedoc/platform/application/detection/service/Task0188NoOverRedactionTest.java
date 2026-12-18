@@ -141,19 +141,19 @@ class Task0188NoOverRedactionTest {
     // ------------------------------------------------------------- item 5: another kind's hold where it is covered
 
     @Test
-    void aLicenceNumberCoveredAsALicenceIsNotAlsoOfferedAsARoutingNumber() {
-        // real-10: "Driver License 068562807" has a routing number's check digit; the licence covers it.
+    void aLicenceNumberCoveredAsALicenceIsNotAlsoOfferedAsAnAccountNumber() {
+        // real-10: "Driver License 068562807" held as another kind too; the licence covers it.
         PageText page = row("Driver", "License", "068562807", "Phone", "(652)", "555-0119");
         String text = page.text();
         Map<Integer, PageText> pages = Map.of(1, page);
         DetectedEntity licence = at(text, "DRIVERS_LICENSE_NUMBER", "068562807");
-        DetectedEntity routing = held(text, "BANK_ROUTING_NUMBER", "068562807", "OTHER_LABEL_CLAIMS");
-        assertEquals(List.of(licence), SensitiveDataDetectionService.notAnotherKindWhereCovered(List.of(licence, routing),
+        DetectedEntity other = held(text, "BANK_ACCOUNT_NUMBER", "068562807", "OTHER_LABEL_CLAIMS");
+        assertEquals(List.of(licence), SensitiveDataDetectionService.notAnotherKindWhereCovered(List.of(licence, other),
                 policy(ReviewMode.UNCERTAIN_ONLY), pages));
         // The score plays no part: a covering licence read with a low number still covers.
         DetectedEntity low = new DetectedEntity("DRIVERS_LICENSE_NUMBER", 1, licence.startOffset(), licence.endOffset(),
                 0.70, "reader", "1");
-        assertEquals(List.of(low), SensitiveDataDetectionService.notAnotherKindWhereCovered(List.of(low, routing),
+        assertEquals(List.of(low), SensitiveDataDetectionService.notAnotherKindWhereCovered(List.of(low, other),
                 policy(ReviewMode.UNCERTAIN_ONLY), pages));
     }
 
@@ -162,27 +162,27 @@ class Task0188NoOverRedactionTest {
         PageText page = row("Driver", "License", "068562807", "Phone", "(652)", "555-0119");
         String text = page.text();
         DetectedEntity licence = at(text, "DRIVERS_LICENSE_NUMBER", "068562807");
-        DetectedEntity routing = held(text, "BANK_ROUTING_NUMBER", "068562807", "OTHER_LABEL_CLAIMS");
+        DetectedEntity other = held(text, "BANK_ACCOUNT_NUMBER", "068562807", "OTHER_LABEL_CLAIMS");
         // A person decides the licence too.
         DetectedEntity licenceHeld = held(text, "DRIVERS_LICENSE_NUMBER", "068562807", "SHAPE_NOT_VALID");
-        assertEquals(2, SensitiveDataDetectionService.notAnotherKindWhereCovered(List.of(licenceHeld, routing),
+        assertEquals(2, SensitiveDataDetectionService.notAnotherKindWhereCovered(List.of(licenceHeld, other),
                 policy(ReviewMode.UNCERTAIN_ONLY), Map.of(1, page)).size());
         // No box to cover it: nothing is covered without a person, so the hold stays.
         PageText noPlaces = new PageText(1, 612, 792, text, List.of(), ExtractionSource.OCR, 0.9);
-        assertEquals(2, SensitiveDataDetectionService.notAnotherKindWhereCovered(List.of(licence, routing),
+        assertEquals(2, SensitiveDataDetectionService.notAnotherKindWhereCovered(List.of(licence, other),
                 policy(ReviewMode.UNCERTAIN_ONLY), Map.of(1, noPlaces)).size());
         // A review mode where a person sees everything covers nothing on its own.
-        assertEquals(2, SensitiveDataDetectionService.notAnotherKindWhereCovered(List.of(licence, routing),
+        assertEquals(2, SensitiveDataDetectionService.notAnotherKindWhereCovered(List.of(licence, other),
                 policy(ReviewMode.REVIEW_ALL), Map.of(1, page)).size());
         // Any other reason on the hold stays as it was.
-        DetectedEntity strong = held(text, "BANK_ROUTING_NUMBER", "068562807", "STRONG_SHAPE_NO_LABEL");
+        DetectedEntity strong = held(text, "BANK_ACCOUNT_NUMBER", "068562807", "STRONG_SHAPE_NO_LABEL");
         assertEquals(2, SensitiveDataDetectionService.notAnotherKindWhereCovered(List.of(licence, strong),
                 policy(ReviewMode.UNCERTAIN_ONLY), Map.of(1, page)).size());
     }
 
     private static TenantRedactionPolicy policy(ReviewMode mode) {
         return new TenantRedactionPolicy(TenantId.generate(), EnumSet.of(EntityType.DRIVERS_LICENSE_NUMBER,
-                EntityType.BANK_ROUTING_NUMBER), 0.80, mode, true, Instant.now());
+                EntityType.BANK_ACCOUNT_NUMBER), 0.80, mode, true, Instant.now());
     }
 
     // ----------------------------------------------------------------------------------------------- helpers

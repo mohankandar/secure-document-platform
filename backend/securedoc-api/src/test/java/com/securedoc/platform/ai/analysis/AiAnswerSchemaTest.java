@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -69,16 +70,16 @@ class AiAnswerSchemaTest {
                 new OpenAiCompatibleSensitiveContentAnalysisAdapter("http://127.0.0.1:" + server.getAddress().getPort(), "m",
                         "", Duration.ofSeconds(30), 1, 1, Duration.ZERO, true, 2048, 2, 14_000)
                         .analyze(new AnalysisRequest(null, List.of(new PageContent(1, "page")),
-                                new AnalysisPolicy(Set.of(EntityType.SSN, EntityType.PERSON_NAME), true)));
+                                new AnalysisPolicy(Set.of(EntityType.SSN), true)));
             }
         } finally {
             server.stop(0);
         }
-        assertEquals(4, bodies.size());
-        assertEquals(bodies.get(0), bodies.get(2));
-        assertEquals(bodies.get(1), bodies.get(3));
+        // R25-A3: person name is no longer a kind, so no names request is sent (was 4 bodies, the names one second).
+        assertEquals(2, bodies.size());
+        assertEquals(bodies.get(0), bodies.get(1));
         assertTrue(bodies.get(0).contains(SHAPE + FIND + "}}"), bodies.get(0));
-        assertTrue(bodies.get(1).contains(SHAPE + NAMES + "}}"), bodies.get(1));
+        assertFalse(bodies.get(0).contains(NAMES), bodies.get(0));
         assertTrue(bodies.get(0).contains("\"messages\":[{\"role\":\"system\",\"content\":"), bodies.get(0));
     }
 }

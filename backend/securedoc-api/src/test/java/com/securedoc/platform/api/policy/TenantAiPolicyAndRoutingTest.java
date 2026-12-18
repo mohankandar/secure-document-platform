@@ -48,7 +48,7 @@ class TenantAiPolicyAndRoutingTest {
 
     /** Task 0072 (model change gate): without Person name the prompt is byte for byte the approved one. */
     @Test
-    void thePromptsOfTheOtherKindsAreUnchangedAndNamesHaveTheirOwn() throws Exception {
+    void thePromptsOfTheOtherKindsAreUnchangedAndANameIsNoKindToAsk() throws Exception {
         SensitiveContentPromptBuilder builder = new SensitiveContentPromptBuilder();
         AnalysisPolicy four = AnalysisPolicy.v1Defaults();
         // Task 0103: both prompts changed (every kind, no label needed). Task 0140: the untrusted-page sentence; version 1.5.0, names name2; the gate is the benchmark.
@@ -57,9 +57,10 @@ class TenantAiPolicyAndRoutingTest {
         assertEquals("87ee0fdd4ecb59c3aa9b73a032a744b9f32e1939d868b245773034e2f5e8a228", sha(builder.buildNames()), "a change of the names prompt needs a new version and the gate");
         assertTrue((SensitiveContentPromptBuilder.NAMES_VERSION + ";validation=NOT_APPLICABLE;plausibility=PASS").length() <= 50,
                 "findings.detector_version");
+        // R25-A3: person name is no longer a kind; an analysis policy that names it is refused (was: the same prompt).
         java.util.Set<EntityType> five = java.util.EnumSet.copyOf(four.enabledEntityTypes());
         five.add(EntityType.PERSON_NAME);
-        assertEquals(builder.buildCompact(four), builder.buildCompact(new AnalysisPolicy(five, true)));
+        assertThrows(IllegalArgumentException.class, () -> new AnalysisPolicy(five, true));
     }
 
     private static String sha(String text) throws Exception {
