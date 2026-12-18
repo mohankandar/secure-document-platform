@@ -11,9 +11,12 @@ import java.awt.RenderingHints;
 import java.awt.font.TextLayout;
 import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
+import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -127,5 +130,26 @@ class SlantedTextTest {
         // 12 from the image's level, 8 from the page's own lines
         assertTrue(SlantedText.regions(page("4402 9177 3015 8821", 8, 34, 1, 4), 150, READS_NOTHING).isEmpty());
         assertEquals(1, SlantedText.regions(page("4402 9177 3015 8821", 30, 34, 1, 4), 150, READS_NOTHING).size());
+    }
+
+    @Test
+    void aLevelWordWhoseTallLettersComeLastIsNotSlanted() {
+        // three short letters, then three tall ones, all standing on one base line: the centres rise about 18 degrees
+        List<SlantedText.Letter> word = new ArrayList<>();
+        for (int i = 0; i < 6; i++) {
+            boolean tall = i >= 3;
+            word.add(new SlantedText.Letter(i * 8, tall ? 88 : 98, tall ? 20 : 6, 100));
+        }
+        assertNull(SlantedText.chain(word, List.of(0, 1, 2, 3, 4, 5), 18, 0));
+    }
+
+    @Test
+    void aLineWhoseFeetLeanWithItsCentresIsSlanted() {
+        // six letters of one height on a line rising about 18 degrees
+        List<SlantedText.Letter> line = new ArrayList<>();
+        for (int i = 0; i < 6; i++) {
+            line.add(new SlantedText.Letter(i * 8, 95 - i * 2.6, 10, 100 - i * 2.6));
+        }
+        assertNotNull(SlantedText.chain(line, List.of(0, 1, 2, 3, 4, 5), 18, 0));
     }
 }

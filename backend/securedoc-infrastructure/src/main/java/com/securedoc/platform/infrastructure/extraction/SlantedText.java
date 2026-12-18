@@ -52,8 +52,11 @@ final class SlantedText {
     record Chain(int letters, double size, double degrees, double minX, double minY, double maxX, double maxY) {
     }
 
-    /** A letter-sized ink piece: its centre and its size (the larger of height and width, so a turned letter keeps it). */
-    private record Letter(double x, double y, double size) {
+    /**
+     * A letter-sized ink piece: its centre, its size (the larger of height and width, so a turned letter keeps it) and
+     * its foot (its lowest row).
+     */
+    record Letter(double x, double y, double size, double foot) {
     }
 
     /** A page's letters and their usual height. */
@@ -194,26 +197,28 @@ final class SlantedText {
 
     /**
      * A group of linked letters as a chain: in a row on one line, long enough, and slanted by its own angle measured
-     * from the page's own lines ({@code skew}).
+     * from the page's own lines ({@code skew}), through the letters' centres and through their feet.
      */
-    private static Chain chain(List<Letter> letters, List<Integer> group, double centre, double skew) {
+    static Chain chain(List<Letter> letters, List<Integer> group, double centre, double skew) {
         if (group.size() < MIN_CHAIN) return null;
-        double mx = 0, my = 0;
+        double mx = 0, my = 0, mf = 0;
         double[] sizes = new double[group.size()];
         for (int i = 0; i < group.size(); i++) {
             Letter l = letters.get(group.get(i));
             mx += l.x();
             my += l.y();
+            mf += l.foot();
             sizes[i] = l.size();
         }
         mx /= group.size();
         my /= group.size();
+        mf /= group.size();
         double size = median(sizes);
         double th = Math.toRadians(centre);
         double ux = Math.cos(th), uy = -Math.sin(th); // along the bin's angle, on the image (y down)
         double[] across = new double[group.size()];
         double minAlong = Double.MAX_VALUE, maxAlong = -Double.MAX_VALUE;
-        double cxx = 0, cyy = 0, cxy = 0;
+        double cxx = 0, cyy = 0, cxy = 0, fyy = 0, fxy = 0;
         double minX = Double.MAX_VALUE, minY = Double.MAX_VALUE, maxX = -Double.MAX_VALUE, maxY = -Double.MAX_VALUE;
         for (int i = 0; i < group.size(); i++) {
             Letter l = letters.get(group.get(i));
@@ -225,6 +230,9 @@ final class SlantedText {
             cxx += dx * dx;
             cyy += dy * dy;
             cxy -= dx * dy; // up is positive, as an angle is read
+            double df = l.foot() - mf;
+            fyy += df * df;
+            fxy -= dx * df;
             minX = Math.min(minX, l.x());
             minY = Math.min(minY, l.y());
             maxX = Math.max(maxX, l.x());
@@ -232,10 +240,22 @@ final class SlantedText {
         }
         if (median(across) > LINE_RESIDUAL * size) return null;
         if (maxAlong - minAlong < (MIN_CHAIN - 1) * 0.6 * size) return null;
-        double theta = Math.toDegrees(0.5 * Math.atan2(2 * cxy, cxx - cyy)) - skew;
-        double degrees = Math.abs(((theta + 90) % 180 + 180) % 180 - 90);
-        if (degrees < MIN_DEGREES || degrees > 90 - MIN_DEGREES) return null;
+        double degrees = fromPageLines(cxx, cyy, cxy, skew);
+        if (!slanted(degrees)) return null;
+        // Tall and short letters put their centres at different heights, so a few letters of one level word can lean
+        // through their centres; their feet stand on one base line. A slanted line leans through both.
+        if (!slanted(fromPageLines(cxx, fyy, fxy, skew))) return null;
         return new Chain(group.size(), size, degrees, minX, minY, maxX, maxY);
+    }
+
+    /** The angle of a set of points' main line (from their spreads), in degrees from the page's own lines. */
+    private static double fromPageLines(double xx, double yy, double xy, double skew) {
+        double theta = Math.toDegrees(0.5 * Math.atan2(2 * xy, xx - yy)) - skew;
+        return Math.abs(((theta + 90) % 180 + 180) % 180 - 90);
+    }
+
+    private static boolean slanted(double degrees) {
+        return degrees >= MIN_DEGREES && degrees <= 90 - MIN_DEGREES;
     }
 
     private static int root(int[] parent, int a) {
@@ -341,7 +361,7 @@ final class SlantedText {
             int[] p = pieces.get(i);
             int ph = p[3] - p[1] + 1, pw = p[2] - p[0] + 1;
             if (ph < 0.5 * usual || ph > 4.0 * usual || pw > 1.6 * ph || p[4] < 0.05 * ph * ph) continue;
-            letters.add(new Letter(centres.get(i)[0], centres.get(i)[1], Math.max(ph, pw)));
+            letters.add(new Letter(centres.get(i)[0], centres.get(i)[1], Math.max(ph, pw), p[3]));
         }
         return new Letters(letters, usual);
     }
