@@ -219,7 +219,7 @@ public final class SensitiveContentPromptBuilder {
                 """;
     }
 
-    /** Task 0103: the opt-in kinds and the card codes, one line each. */
+    /** Task 0103: the opt-in kinds and the card codes, one line each (a routing or employer number is no kind). */
     private static List<String> otherKinds(Set<EntityType> kinds) {
         List<String> categories = new ArrayList<>();
         if (kinds.contains(EntityType.BANK_ACCOUNT_NUMBER)) {

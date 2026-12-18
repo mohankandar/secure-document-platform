@@ -18,8 +18,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class OptInPatternDetectorTest {
 
-    private static final Set<String> NEW_KINDS = Set.of(OptInPatternDetector.ROUTING, OptInPatternDetector.ACCOUNT,
-            OptInPatternDetector.ITIN, OptInPatternDetector.EIN, OptInPatternDetector.DRIVERS_LICENSE,
+    /** No kinds any more: a routing number and an employer number are never found, whatever their label. */
+    private static final String ROUTING_KIND = "BANK_ROUTING_NUMBER";
+    private static final String EIN_KIND = "EIN";
+
+    private static final Set<String> NEW_KINDS = Set.of(ROUTING_KIND, OptInPatternDetector.ACCOUNT,
+            OptInPatternDetector.ITIN, EIN_KIND, OptInPatternDetector.DRIVERS_LICENSE,
             OptInPatternDetector.PASSPORT);
 
     private static final String ROUTING = aba("03200071");
@@ -31,47 +35,45 @@ class OptInPatternDetectorTest {
 
     // ------------------------------------------------------------------ routing number
 
+    /** A routing number is no kind: whatever its label or shape, the rules never find one. */
     @Nested
     class RoutingNumber {
         @Test
         void labelledOnTheSameLine() {
-            assertSpans("Routing number: " + ROUTING, OptInPatternDetector.ROUTING, ROUTING);
-            assertSpans("ABA # " + ROUTING_2, OptInPatternDetector.ROUTING, ROUTING_2);
-            assertSpans("RTN " + ROUTING, OptInPatternDetector.ROUTING, ROUTING);
+            assertNone("Routing number: " + ROUTING, ROUTING_KIND);
+            assertNone("ABA # " + ROUTING_2, ROUTING_KIND);
+            assertNone("RTN " + ROUTING, ROUTING_KIND);
         }
 
         @Test
         void labelOnTheLineAboveInAFormHeaderRow() {
             String text = "Checking account number Bank routing number\n" + ACCOUNT + " " + ROUTING;
-            assertSpans(text, OptInPatternDetector.ROUTING, ROUTING);
+            assertNone(text, ROUTING_KIND);
             assertSpans(text, OptInPatternDetector.ACCOUNT, ACCOUNT);
             String reversed = "Routing number Account number\n" + ROUTING + " " + ACCOUNT;
-            assertSpans(reversed, OptInPatternDetector.ROUTING, ROUTING);
+            assertNone(reversed, ROUTING_KIND);
             assertSpans(reversed, OptInPatternDetector.ACCOUNT, ACCOUNT);
         }
 
         @Test
-        void ocrMisreadIsFoundAndGoesToReview() {
+        void anOcrMisreadIsNotFoundEither() {
             String misread = "O" + ROUTING.substring(1); // OCR read the leading 0 as the letter O
             assertTrue(ROUTING.startsWith("0"));
-            List<DetectedEntity> found = of("Routing number: " + misread, OptInPatternDetector.ROUTING);
-            assertEquals(1, found.size());
-            assertTrue(found.get(0).confidence() < 0.80, "a corrected misread is below the default threshold");
-            List<DetectedEntity> label = of("Rout1ng number: " + ROUTING, OptInPatternDetector.ROUTING);
-            assertEquals(1, label.size(), "misread label");
+            assertNone("Routing number: " + misread, ROUTING_KIND);
+            assertNone("Rout1ng number: " + ROUTING, ROUTING_KIND);
         }
 
         @Test
         void nearMissesAreNotRoutingNumbers() {
             String badChecksum = ROUTING.substring(0, 8) + ((ROUTING.charAt(8) - '0' + 1) % 10);
             // Task 0162 (D1): its own label and a failed check digit: a person (SHAPE_NOT_VALID); was nothing.
-            assertHeldForAPerson("Routing number: " + badChecksum, OptInPatternDetector.ROUTING);
+            assertNone("Routing number: " + badChecksum, ROUTING_KIND);
             // Task 0162 (D3, D10): an ABA-valid number under the label of something else goes to a person
             // (OTHER_LABEL_CLAIMS); it was dropped.
-            assertHeldForAPerson("Your reference " + ROUTING + " is on file.", OptInPatternDetector.ROUTING);
-            assertHeldForAPerson("Order number: " + ROUTING, OptInPatternDetector.ROUTING);
-            assertNone("Routing number: 000000000", OptInPatternDetector.ROUTING);
-            assertNone("Routing: call (555) 201-0142 or ZIP 32007-1234", OptInPatternDetector.ROUTING);
+            assertNone("Your reference " + ROUTING + " is on file.", ROUTING_KIND);
+            assertNone("Order number: " + ROUTING, ROUTING_KIND);
+            assertNone("Routing number: 000000000", ROUTING_KIND);
+            assertNone("Routing: call (555) 201-0142 or ZIP 32007-1234", ROUTING_KIND);
         }
     }
 
@@ -82,7 +84,7 @@ class OptInPatternDetectorTest {
         @Test
         void transitSymbolsAsPrinted() {
             String text = "PAY TO THE ORDER OF Sample Title Company\n⑆" + ROUTING + "⑆ " + ACCOUNT + "⑈ 1042";
-            assertSpans(text, OptInPatternDetector.ROUTING, ROUTING);
+            assertNone(text, ROUTING_KIND);
             assertSpans(text, OptInPatternDetector.ACCOUNT, ACCOUNT);
             assertNone(text.replace(ACCOUNT, "").replace(ROUTING, ""), OptInPatternDetector.ACCOUNT);
         }
@@ -90,24 +92,24 @@ class OptInPatternDetectorTest {
         @Test
         void transitSymbolsAsOcrReadsThem() {
             String text = "Memo\n:" + ROUTING + ":  " + ACCOUNT + "\"  1042";
-            assertSpans(text, OptInPatternDetector.ROUTING, ROUTING);
+            assertNone(text, ROUTING_KIND);
             assertSpans(text, OptInPatternDetector.ACCOUNT, ACCOUNT);
             String pipes = "|:" + ROUTING + "|: " + ACCOUNT + "|| 1042";
-            assertSpans(pipes, OptInPatternDetector.ROUTING, ROUTING);
+            assertNone(pipes, ROUTING_KIND);
             assertSpans(pipes, OptInPatternDetector.ACCOUNT, ACCOUNT);
         }
 
         @Test
         void businessCheckWithTheCheckNumberFirst() {
             String text = "⑈001042⑈ ⑆" + ROUTING + "⑆ " + ACCOUNT + "⑈";
-            assertSpans(text, OptInPatternDetector.ROUTING, ROUTING);
+            assertNone(text, ROUTING_KIND);
             assertSpans(text, OptInPatternDetector.ACCOUNT, ACCOUNT);
         }
 
         @Test
         void plainRoutingAccountCheckNumberLine() {
             String text = "Sample Community Bank\n" + ROUTING + " " + ACCOUNT + " 1042\nThank you";
-            assertSpans(text, OptInPatternDetector.ROUTING, ROUTING);
+            assertNone(text, ROUTING_KIND);
             assertSpans(text, OptInPatternDetector.ACCOUNT, ACCOUNT);
         }
 
@@ -118,7 +120,7 @@ class OptInPatternDetectorTest {
             String noisy = ROUTING_WITH_6.replaceFirst("6", "b");
             String text = "EARNEST MONEY DEPOSIT - COPY OF CHECK\nAmount in words and 00/100 DOLLARS\n*"
                     + noisy + ": " + ACCOUNT + "\" eoO4y2";
-            assertEquals(1, of(text, OptInPatternDetector.ROUTING).size());
+            assertNone(text, ROUTING_KIND);
             assertSpans(text, OptInPatternDetector.ACCOUNT, ACCOUNT);
         }
 
@@ -126,9 +128,9 @@ class OptInPatternDetectorTest {
         void aNumberLineThatIsNotACheckLine() {
             // Checksum-invalid, or no symbols and no check wording, or a table of figures.
             String badChecksum = ROUTING.substring(0, 8) + ((ROUTING.charAt(8) - '0' + 1) % 10);
-            assertNone(":" + badChecksum + ": " + ACCOUNT + "\" 1042", OptInPatternDetector.ROUTING);
+            assertNone(":" + badChecksum + ": " + ACCOUNT + "\" 1042", ROUTING_KIND);
             // Task 0162 (D3): "Totals" is the label of something else; the ABA-valid number goes to a person.
-            assertHeldForAPerson("Totals " + ROUTING + " " + ACCOUNT + " 1042 2026", OptInPatternDetector.ROUTING);
+            assertNone("Totals " + ROUTING + " " + ACCOUNT + " 1042 2026", ROUTING_KIND);
             // Task 0103: a 10-digit number nothing names is held for a person (0.70), not taken from a check line.
             // Task 0147 (owner, D16): only on a page with bank context; with no bank word it is no account at all.
             assertNone("Quarterly totals for every region and every office\nTotals " + ROUTING + " " + ACCOUNT
@@ -202,23 +204,23 @@ class OptInPatternDetectorTest {
         }
 
         @Test
-        void einWithItsLabel() {
-            assertSpans("EIN: 12-3456789", OptInPatternDetector.EIN, "12-3456789");
-            assertSpans("Employer Identification Number 45-6789012", OptInPatternDetector.EIN, "45-6789012");
-            assertSpans("Federal Tax ID 98-7654321", OptInPatternDetector.EIN, "98-7654321");
-            assertSpans("FEIN 371234567", OptInPatternDetector.EIN, "371234567");
-            assertSpans("12-3456789 (EIN)", OptInPatternDetector.EIN, "12-3456789");
-            assertSpans("Employer EIN\n27-1234567", OptInPatternDetector.EIN, "27-1234567");
+        void einWithItsLabelIsNotFound() {
+            assertNone("EIN: 12-3456789", EIN_KIND);
+            assertNone("Employer Identification Number 45-6789012", EIN_KIND);
+            assertNone("Federal Tax ID 98-7654321", EIN_KIND);
+            assertNone("FEIN 371234567", EIN_KIND);
+            assertNone("12-3456789 (EIN)", EIN_KIND);
+            assertNone("Employer EIN\n27-1234567", EIN_KIND);
         }
 
         @Test
         void einNearMisses() {
-            assertNone("EIN: 07-1234567", OptInPatternDetector.EIN); // prefix never issued
-            assertNone("EIN: 89-1234567", OptInPatternDetector.EIN);
-            assertNone("Part number 12-3456789", OptInPatternDetector.EIN);
-            assertNone("EIN applied for\n371234567", OptInPatternDetector.EIN); // plain 9 digits not next to the label
-            assertNone("EIN: 123-45-6789", OptInPatternDetector.EIN); // SSN-shaped
-            assertNone("Tax ID: 12-34567890", OptInPatternDetector.EIN); // 10 digits
+            assertNone("EIN: 07-1234567", EIN_KIND); // prefix never issued
+            assertNone("EIN: 89-1234567", EIN_KIND);
+            assertNone("Part number 12-3456789", EIN_KIND);
+            assertNone("EIN applied for\n371234567", EIN_KIND); // plain 9 digits not next to the label
+            assertNone("EIN: 123-45-6789", EIN_KIND); // SSN-shaped
+            assertNone("Tax ID: 12-34567890", EIN_KIND); // 10 digits
         }
 
         @Test
@@ -284,14 +286,14 @@ class OptInPatternDetectorTest {
         /** Task 0069: the labels the requirement names, the right check digits, and the same values without them. */
         @Test
         void theNamedLabelsAndTheCheckDigits() {
-            assertSpans("Routing 032000719", OptInPatternDetector.ROUTING, "032000719");
-            assertHeldForAPerson("Routing 032000718", OptInPatternDetector.ROUTING); // task 0162 (D1): SHAPE_NOT_VALID
-            assertHeldForAPerson("Batch 032000719", OptInPatternDetector.ROUTING); // task 0162 (D3): strong shape
+            assertNone("Routing 032000719", ROUTING_KIND);
+            assertNone("Routing 032000718", ROUTING_KIND); // task 0162 (D1): SHAPE_NOT_VALID
+            assertNone("Batch 032000719", ROUTING_KIND); // task 0162 (D3): strong shape
             assertSpans("Acct 4410098765", OptInPatternDetector.ACCOUNT, "4410098765");
             assertNone("Batch 4410098765", OptInPatternDetector.ACCOUNT);
             assertSpans("DL# K7302215", OptInPatternDetector.DRIVERS_LICENSE, "K7302215");
             assertSpans("Passport No. X12345678", OptInPatternDetector.PASSPORT, "X12345678");
-            assertNone("EIN 00-1234567", OptInPatternDetector.EIN);
+            assertNone("EIN 00-1234567", EIN_KIND);
             // Task 0188: a 9xx value is an ITIN whatever its group; labelled, covered as a labelled SSN is (task 0162, D10).
             assertSpans("ITIN 912-00-1234", OptInPatternDetector.ITIN, "912-00-1234");
         }
@@ -436,7 +438,7 @@ class OptInPatternDetectorTest {
         all.stream().filter(e -> NEW_KINDS.contains(e.entityType()))
                 .forEach(e -> assertEquals(OwnLabelRuleReader.DETECTOR_NAME, e.detectorName()));
         assertTrue(all.stream().map(DetectedEntity::entityType).toList().containsAll(List.of("SSN", "DATE_OF_BIRTH")));
-        assertEquals(1, of(text, OptInPatternDetector.ROUTING).size());
+        assertEquals(0, of(text, ROUTING_KIND).size());
         assertEquals(1, of(text, OptInPatternDetector.ACCOUNT).size());
         all.stream().filter(e -> List.of("SSN", "DATE_OF_BIRTH").contains(e.entityType()))
                 .forEach(e -> assertEquals(OwnLabelRuleReader.DETECTOR_NAME, e.detectorName()));

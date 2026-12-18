@@ -13,8 +13,9 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Task 0178 (E2): the MICR line is the label of the routing and account numbers; the check number is no finding. The
- * lines are the v6d voided checks as Tesseract reads them (synthetic test data).
+ * Task 0178 (E2): the MICR line is the label of the account number; the routing number (no kind) shows where the
+ * account is and is no finding, nor is the check number. The lines are the v6d voided checks as Tesseract reads them
+ * (synthetic test data).
  */
 class Task0178MicrLineTest {
 
@@ -30,11 +31,11 @@ class Task0178MicrLineTest {
         String page = "Voided check for direct debit set-up\nPAY TO THE ORDER OF\nPinnacle Savings Bank\nMEMO\n" + line;
         List<DetectedEntity> found = new ArrayList<>();
         new OptInPatternDetector().detectCheckLinesOnly(page, 1, found);
-        assertEquals(2, found.size(), found.toString());
-        DetectedEntity r = found.get(0);
-        DetectedEntity a = found.get(1);
-        assertEquals("BANK_ROUTING_NUMBER", r.entityType());
-        assertEquals(routing, page.substring(r.startOffset(), r.endOffset()));
+        assertEquals(1, found.size(), found.toString());
+        DetectedEntity a = found.get(0);
+        int r = page.lastIndexOf(routing);
+        assertTrue(found.stream().noneMatch(e -> e.startOffset() < r + routing.length() && r < e.endOffset()),
+                "the routing number stays visible");
         assertEquals("BANK_ACCOUNT_NUMBER", a.entityType());
         assertEquals(account, page.substring(a.startOffset(), a.endOffset()));
         for (DetectedEntity e : found) {
@@ -58,30 +59,27 @@ class Task0178MicrLineTest {
                 + ": : 231734776]: I 1634772258931 1128";
         List<DetectedEntity> found = new ArrayList<>();
         new OptInPatternDetector().detectCheckLinesOnly(page, 1, found);
-        assertEquals(2, found.size(), found.toString());
-        assertEquals("231734776", page.substring(found.get(0).startOffset(), found.get(0).endOffset()));
-        assertEquals("BANK_ACCOUNT_NUMBER", found.get(1).entityType());
-        assertEquals("1634772258931", page.substring(found.get(1).startOffset(), found.get(1).endOffset()));
+        assertEquals(1, found.size(), found.toString());
+        assertEquals("BANK_ACCOUNT_NUMBER", found.get(0).entityType());
+        assertEquals("1634772258931", page.substring(found.get(0).startOffset(), found.get(0).endOffset()));
     }
 
     /**
      * Task 0237: the reading service read the bar of the closing transit symbol as a "1" joined to the routing number
      * (v6d-28's and v6e-12's checks; digits made up). Ten digits, the first nine a valid routing number, the tenth a
-     * "1" right before the symbol's colon: the routing number and that bar are covered together, and the account follows.
+     * "1" right before the symbol's colon: the routing number and that bar are read together, and the account follows.
      */
     @ParameterizedTest
     @CsvSource(delimiter = ';', value = {
             ":2317347761: 16347722589311' 1128;2317347761;16347722589311",
             ":2210852861: 613142051288 1109;2210852861;613142051288"})
-    void aTransitBarReadAsATrailingOneIsCoveredWithTheRoutingNumber(String line, String covered, String account) {
+    void aTransitBarReadAsATrailingOneStillLeadsToTheAccount(String line, String routing, String account) {
         String page = "Voided check for direct debit set-up\nPAY TO THE ORDER OF\nPinnacle Savings Bank\nMEMO\n" + line;
         List<DetectedEntity> found = new ArrayList<>();
         new OptInPatternDetector().detectCheckLinesOnly(page, 1, found);
-        assertEquals(2, found.size(), found.toString());
-        assertEquals("BANK_ROUTING_NUMBER", found.get(0).entityType());
-        assertEquals(covered, page.substring(found.get(0).startOffset(), found.get(0).endOffset()));
-        assertEquals("BANK_ACCOUNT_NUMBER", found.get(1).entityType());
-        assertEquals(account, page.substring(found.get(1).startOffset(), found.get(1).endOffset()));
+        assertEquals(1, found.size(), found.toString());
+        assertEquals("BANK_ACCOUNT_NUMBER", found.get(0).entityType());
+        assertEquals(account, page.substring(found.get(0).startOffset(), found.get(0).endOffset()));
         for (DetectedEntity e : found) {
             assertEquals(MicrLine.LABEL_WORDS, e.labelWords(), "the MICR line is the label");
             assertNull(e.reasonCode(), "covered, nothing for a person");

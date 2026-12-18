@@ -97,12 +97,10 @@ class Task0130RuleReadersTest {
     }
 
     @Test
-    void routingNumbersAreCheckedByTheirCheckDigit() {
-        assertEquals(ValidationOutcome.SUPPORTS, validate("BANK_ROUTING_NUMBER", "021000021", "Ref 021000021"));
-        assertEquals(ValidationOutcome.CONTRADICTS, validate("BANK_ROUTING_NUMBER", "021000022", "Ref 021000022"));
+    void aRoutingNumberIsNoKindSoTheRulesGiveNoOpinion() {
+        assertEquals(ValidationOutcome.NOT_APPLICABLE, validate("BANK_ROUTING_NUMBER", "021000021", "Ref 021000021"));
         assertEquals(ValidationOutcome.NOT_APPLICABLE,
-                validate("BANK_ROUTING_NUMBER", "021000022", "Routing number: 021000022"), "its label owns it");
-        assertEquals(ValidationOutcome.CONTRADICTS, validate("BANK_ROUTING_NUMBER", "02100002", "Routing 02100002"));
+                validate("BANK_ROUTING_NUMBER", "021000022", "Routing number: 021000022"));
     }
 
     @Test
@@ -127,7 +125,7 @@ class Task0130RuleReadersTest {
         assertOwn("DATE_OF_BIRTH", "DOB: ", "01/02/1980", true);
         assertOwn("DATE_OF_BIRTH", "Issue date: ", "01/02/1980", false);
         assertOwn("CREDIT_SCORE", "Credit score: ", "721", true);
-        assertOwn("BANK_ROUTING_NUMBER", "Routing number: ", "021000021", true);
+        assertOwn("BANK_ROUTING_NUMBER", "Routing number: ", "021000021", false); // no kind: owns nothing
         assertOwn("BANK_ROUTING_NUMBER", "Reference ", "021000021", false);
         assertOwn("DRIVERS_LICENSE_NUMBER", "Driver's License: ", "0387-13-4909", true);
         assertOwn("BANK_ACCOUNT_NUMBER", "Account number: ", "4410098765", true);

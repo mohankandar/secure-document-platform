@@ -96,7 +96,6 @@ final class OwnLabelRuleReader {
      */
     private static final Pattern MASK_BEFORE = Pattern.compile("(?i)[x*•#]{2,}[\"'’”`]?[ -]?$");
     private static final Pattern ITIN = Pattern.compile("(?<![\\w-])(9\\d{2})([- ]?)(\\d{2})\\2(\\d{4})(?![\\w-])");
-    private static final Pattern EIN = Pattern.compile("(?<![\\w-])(\\d{2})(-?)(\\d{7})(?![\\w-])");
     private static final Pattern LICENCE = Pattern.compile(
             "(?<![A-Za-z0-9*-])([A-Z]{0,3}\\d[A-Z0-9\\-]{3,18}[A-Z0-9]|[A-Z][A-Z*]{4}[A-Z][A-Z*]\\d{3}[A-Z0-9]{2}"
                     + "|WDL[A-Z0-9]{9})(?![A-Za-z0-9*-])");
@@ -124,10 +123,13 @@ final class OwnLabelRuleReader {
     /** A token with digits and OCR's letters for digits ("O21OOOO21", "482Ol93746", "9l2-78-1234"). */
     private static final Pattern MISREAD_TOKEN = Pattern.compile(
             "(?<![A-Za-z0-9])([A-Z]{0,2}[0-9OoIl|SB][0-9OoIl|SB/-]{2,22}[0-9OoIl|SB])(?![A-Za-z0-9])");
-    /** The kinds a damaged or split value after its own label can be, in the order they are tried. */
+    /**
+     * The kinds a damaged or split value after its own label can be, in the order they are tried. A routing number and
+     * an employer number are no kinds: their labels still claim their values for no kind (proof-not), never found.
+     */
     private static final List<EntityType> LABELLED_KINDS = List.of(EntityType.SSN, EntityType.DATE_OF_BIRTH,
-            EntityType.CREDIT_CARD_NUMBER, EntityType.BANK_ROUTING_NUMBER, EntityType.BANK_ACCOUNT_NUMBER,
-            EntityType.ITIN, EntityType.EIN, EntityType.DRIVERS_LICENSE_NUMBER, EntityType.PASSPORT_NUMBER,
+            EntityType.CREDIT_CARD_NUMBER, EntityType.BANK_ACCOUNT_NUMBER,
+            EntityType.ITIN, EntityType.DRIVERS_LICENSE_NUMBER, EntityType.PASSPORT_NUMBER,
             EntityType.NATIONAL_ID_NUMBER, EntityType.CREDIT_SCORE, EntityType.CVV, EntityType.PIN);
     /**
      * E7: a passport's second MRZ line (TD3), 44 characters, matched on one line with its spaces taken out (OCR puts
@@ -203,10 +205,8 @@ final class OwnLabelRuleReader {
         mrz(p);
         cards(p);
         scores(p);
-        routing(p);
         accounts(p);
         itins(p);
-        eins(p);
         licences(p);
         passports(p);
         nationalIds(p);
@@ -789,29 +789,6 @@ final class OwnLabelRuleReader {
         }
     }
 
-    private void routing(Page p) {
-        Matcher m = NINE_DIGITS.matcher(p.text());
-        while (m.find()) {
-            String raw = m.group(1);
-            String digits = digitsOf(raw);
-            if (digits.length() != 9 || realDigits(raw) < 7) continue;
-            if (digits.chars().distinct().count() == 1) continue; // "000000000": a blank field, no number
-            ValueShape shape = OwnLabelRule.shapeOf(EntityType.BANK_ROUTING_NUMBER, digits, p.today());
-            if (shape != ValueShape.STRONG && !p.mayBeLabelled(EntityType.BANK_ROUTING_NUMBER)) {
-                continue;
-            }
-            Evidence evidence = p.evidence(EntityType.BANK_ROUTING_NUMBER, shape,
-                    ValuePlace.ofText(m.start(1), m.end(1)), misread(raw));
-            Outcome outcome = OwnLabelRule.decide(EntityType.BANK_ROUTING_NUMBER, evidence);
-            // An account label owns a nine-digit account number that happens to pass the ABA check: it is that account.
-            if (outcome.reason() == ReasonCode.OTHER_LABEL_CLAIMS
-                    && evidence.otherLabel().kind() == EntityType.BANK_ACCOUNT_NUMBER) {
-                continue;
-            }
-            add(p, EntityType.BANK_ROUTING_NUMBER, m.start(1), m.end(1), outcome, DETECTOR_NAME);
-        }
-    }
-
     private void accounts(Page p) {
         if (!p.mayBeLabelled(EntityType.BANK_ACCOUNT_NUMBER)) return;
         Matcher m = ACCOUNT.matcher(p.text());
@@ -843,16 +820,6 @@ final class OwnLabelRuleReader {
             ValueShape shape = OwnLabelRule.shapeOf(EntityType.ITIN, m.group(), p.today());
             if (shape == ValueShape.NONE) continue;
             decide(p, EntityType.ITIN, m.start(), m.end(), shape, false, DETECTOR_NAME);
-        }
-    }
-
-    private void eins(Page p) {
-        if (!p.mayBeLabelled(EntityType.EIN)) return;
-        Matcher m = EIN.matcher(p.text());
-        while (m.find()) {
-            if (!OptInPatternDetector.isValidEinPrefix(Integer.parseInt(m.group(1)))) continue;
-            ValueShape shape = OwnLabelRule.shapeOf(EntityType.EIN, m.group(), p.today());
-            decide(p, EntityType.EIN, m.start(), m.end(), shape, false, DETECTOR_NAME);
         }
     }
 
