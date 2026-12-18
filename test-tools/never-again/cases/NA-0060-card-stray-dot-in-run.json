@@ -6,6 +6,7 @@
   "reading": "python",
   "kinds": "SSN,DATE_OF_BIRTH,CREDIT_CARD_NUMBER,CREDIT_SCORE,CVV,PIN,BANK_ACCOUNT_NUMBER,DRIVERS_LICENSE_NUMBER,PASSPORT_NUMBER,NATIONAL_ID_NUMBER",
   "kind": "CREDIT_CARD_NUMBER",
+  "open": "R26-A6",
   "page": {
     "pdf": "watched-drops-ts1w/ts1w-10-timeshare-brightwater/739991977873-02-state-disclosure-sc-signed.pdf",
     "page": 1,

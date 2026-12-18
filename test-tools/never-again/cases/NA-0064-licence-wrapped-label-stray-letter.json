@@ -6,6 +6,7 @@
   "reading": "python",
   "kinds": "SSN,DATE_OF_BIRTH,CREDIT_CARD_NUMBER,CREDIT_SCORE,CVV,PIN,BANK_ACCOUNT_NUMBER,DRIVERS_LICENSE_NUMBER,PASSPORT_NUMBER,NATIONAL_ID_NUMBER",
   "kind": "DRIVERS_LICENSE_NUMBER",
+  "open": "R26-A8",
   "page": {
     "pdf": "watched-drops-ts1w/ts1w-02-timeshare-haddad/733862513683-08-state-disclosure-de-property.pdf",
     "page": 1,

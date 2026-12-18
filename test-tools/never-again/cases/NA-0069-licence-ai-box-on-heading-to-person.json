@@ -6,6 +6,7 @@
   "reading": "python",
   "kinds": "SSN,DATE_OF_BIRTH,CREDIT_CARD_NUMBER,CREDIT_SCORE,CVV,PIN,BANK_ACCOUNT_NUMBER,DRIVERS_LICENSE_NUMBER,PASSPORT_NUMBER,NATIONAL_ID_NUMBER",
   "kind": "DRIVERS_LICENSE_NUMBER",
+  "open": "1.1 ID path",
   "page": {
     "pdf": "watched-drops-ts1w/ts1w-28-timeshare-underhill/732654571528-09-id-payment-verification.pdf",
     "page": 1,

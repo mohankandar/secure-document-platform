@@ -6,6 +6,7 @@
   "reading": "python",
   "kinds": "SSN,DATE_OF_BIRTH,CREDIT_CARD_NUMBER,CREDIT_SCORE,CVV,PIN,BANK_ACCOUNT_NUMBER,DRIVERS_LICENSE_NUMBER,PASSPORT_NUMBER,NATIONAL_ID_NUMBER",
   "kind": "CREDIT_CARD_NUMBER",
+  "open": "R28-A2 Decide",
   "page": {
     "pdf": "watched-drops-ts1w/ts1w-05-timeshare-cordova/734822312032-03-card-imprint-slip.pdf",
     "page": 1,
