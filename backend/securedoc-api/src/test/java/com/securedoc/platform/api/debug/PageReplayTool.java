@@ -326,6 +326,9 @@ class PageReplayTool {
                 visionModel == null ? null : new SensitiveDataDetectionService.Vision(new Routes(),
                         new VisionPageReader(new Artifacts(), new Storage(), images, visionModel)));
         // Owner 14 Dec 08:51: every identity document's page to a person (REPLAY_ID_PAGES on|off, default on, as the app).
+        // The search's switches as the app sets them (each at its DetectionSettings default; REPLAY_SWITCHES overrides).
+        Map<String, Boolean> switches = ReplaySwitches.apply(new ReplaySwitches.Targets(rules, detection),
+                env("REPLAY_SWITCHES", ""));
         detection.withIdPagesToPerson(!env("REPLAY_ID_PAGES", "on").equalsIgnoreCase("off"));
         detection.withContextLayer(contextLayer).withPageRegions(contextLayer && doclingCells
                 ? new com.securedoc.platform.infrastructure.regions.ReadingServicePageRegions(
@@ -340,7 +343,8 @@ class PageReplayTool {
                     "pages", List.copyOf(pages), "ai", ai, "answers", answers == null ? null : answers.toString(),
                     "kinds", policy.enabledEntityTypes().stream().map(Enum::name).sorted().toList(),
                     "maskSsnLastFour", policy.maskSsnLastFour(), "vision", vision, "reading", python ? "PYTHON" : "STANDARD",
-                    "contextLayer", contextLayer, "contextRegions", contextLayer && doclingCells ? "DOCLING" : "READER_LINES"));
+                    "contextLayer", contextLayer, "contextRegions", contextLayer && doclingCells ? "DOCLING" : "READER_LINES",
+                    "switches", switches));
             var command = DetectSensitiveDataCommand.of(document.id(), pkg.id(), tenantId, CorrelationId.generate());
             ReadingScope.using(python ? ReadingEngine.PYTHON : ReadingEngine.STANDARD, () -> {
                 detection.execute(command);
