@@ -96,7 +96,7 @@ Status changes (search `git grep -n "markRedacted(\|\.confirm(\|\.override(" -- 
 - REDACTED is set at `DocumentRedactionService.java:616`.
 - OVERRIDDEN is set only by `ManualFallbackService.java:236`.
 
-- **0181 (debug trace, development only):** each pipeline job runs in a debug-trace scope (`StagedProcessingService.java:525`, opened by `openDebugTrace` `:540`; a case is traced only when its drop names `metadata.test_source`, `:561`, or `lexavault.debug.trace-other-cases` is on). Off (always outside the local profile) the scope does nothing. The detection service records the AI's proposals, the rules' finds, the merge, the case-value drops and each finding with its decision and box (`SensitiveDataDetectionService.java:643`, `:1138`, `:1597`); `DETECTION-MAP.md` section 8.
+- **0181 (debug trace, development only):** each pipeline job runs in a debug-trace scope (`StagedProcessingService.java:525`, opened by `openDebugTrace` `:540`; a case is traced only when its drop names `metadata.test_source`, `:561`, or `lexavault.debug.trace-other-cases` is on). Off (always outside the local profile) the scope does nothing. The detection service records the AI's proposals, the rules' finds, the merge, the case-value drops, each finding with its decision and box, and in `complete` each page check the document ends with (`pageCheck`: page, reason, the step that made it; `tracePageChecks`, test `TracePageChecksTest`) (`SensitiveDataDetectionService.java:643`, `:1138`, `:1597`); `DETECTION-MAP.md` section 8.
 
 ### Find as one call: `CheckOne.run` and `FindResult` (R26-A1, architecture v2, step 1)
 

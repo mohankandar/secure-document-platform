@@ -25,12 +25,16 @@ Shows every change in what Find decided between two builds, on a fixed set of te
   traces the page replay (`test-tools/page-replay/Replay-Page.ps1`) wrote for one case and writes a record: per
   page, every value Find saw with its kind, outcome (cover, person, visible), reason, reader (rule, AI, both,
   vision) and place (box, or reading offsets for a value left visible), plus counts per kind and outcome.
-  Verify's own steps are left out.
+  Verify's own steps are left out. Apart from those entries, `pageChecks` lists every page check the document
+  ended with on that page (the whole page to a person), with its reason and the step that made it. These are
+  detection's page checks only: a hold the final check or Verify makes later is not among them. A tree that traces
+  them writes one `pageChecksTraced` marker per document; without it the record has none recorded, not zero.
 - **compare**: `node test-tools/replay-gate/replay-gate.mjs compare <before.json> <after.json>` lists each added,
   removed, moved or changed entry, one line each. A box counts as moved when it no longer holds the whole earlier
   box (a cover that shrinks or shifts, by any amount above the 0.001 rounding) or grew by more than 0.005 of the page
-  on a side. The last line counts the changes on pages whose reading changed apart. Exit 0 no change, 1 changes, 2 a
-  record could not be read.
+  on a side. A page check added or removed is a change too. When only one record has page checks recorded (a
+  record made before they were), they are not compared and a line says so. The last line counts the changes on
+  pages whose reading changed apart. Exit 0 no change, 1 changes, 2 a record could not be read.
 - **Verify's stop:** when the redacted copy's safety check stops a file (a cover not covering, or a covered value
   still in its text), the replay reports it as stopped, not failed; the record lists those files with the check's
   code, and compare lists a stop that appears or goes away. Any other failure still fails the whole run.

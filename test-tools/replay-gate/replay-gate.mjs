@@ -19,7 +19,7 @@ import { createHash } from 'node:crypto';
 import { delimiter, dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { corpusCases, loadCorpus } from './cases.mjs';
-import { compareRuns, compareStops, lineOf, pageRecord, summaryOf } from './covers.mjs';
+import { compareRuns, compareStops, lineOf, pageChecksNote, pageRecord, summaryOf } from './covers.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(HERE, '..', '..');
@@ -307,10 +307,12 @@ export function recordCase(caseDir) {
   for (const file of readdirSync(caseDir).sort()) {
     const fileDir = join(caseDir, file);
     if (!existsSync(join(fileDir, 'document'))) continue;
+    const documentPath = join(fileDir, 'document', 'trace.json');
+    const documentTrace = existsSync(documentPath) ? JSON.parse(readFileSync(documentPath, 'utf8')) : null;
     for (const pageDir of readdirSync(fileDir).filter((d) => /^page-\d+$/.test(d))) {
       const tracePath = join(fileDir, pageDir, 'trace.json');
       if (!existsSync(tracePath)) continue;
-      pages.push(pageRecord(file, Number(pageDir.slice(5)), JSON.parse(readFileSync(tracePath, 'utf8'))));
+      pages.push(pageRecord(file, Number(pageDir.slice(5)), JSON.parse(readFileSync(tracePath, 'utf8')), documentTrace));
     }
   }
   return pages.sort((a, b) => a.file.localeCompare(b.file) || a.page - b.page);
@@ -337,6 +339,8 @@ async function main(args) {
     const after = readRecord(b);
     const changes = [...compareStops(before.stopped, after.stopped), ...compareRuns(before.pages, after.pages)];
     for (const c of changes) console.log(lineOf(c));
+    const note = pageChecksNote(before.pages, after.pages);
+    if (note) console.log(note);
     console.log(summaryOf(changes));
     return changes.length === 0 ? 0 : 1;
   }
