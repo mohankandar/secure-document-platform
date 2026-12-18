@@ -13,6 +13,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -100,5 +101,35 @@ class FinalCheckOtherDateTest {
         assertFalse(VisionFindings.dateUnderAnotherDatesLabel(EntityType.DATE_OF_BIRTH,
                 BoundingBox.of(0.09, 0.178, 0.1, 0.015), page, TODAY));
         assertFalse(VisionFindings.dateUnderAnotherDatesLabel(EntityType.SSN, BOX, page, TODAY));
+    }
+
+    @Test
+    void aSecondDateInTheBoxUnderABirthLabelKeepsItHeld() {
+        PageText page = page(new W("Wire", 0.553, 0.163), new W("date", 0.59, 0.163), new W("Date", 0.66, 0.163),
+                new W("of", 0.70, 0.163), new W("birth", 0.72, 0.163), new W("3/14/79", 0.555, 0.183),
+                new W("5/2/61", 0.66, 0.183));
+        assertFalse(VisionFindings.dateUnderAnotherDatesLabel(EntityType.DATE_OF_BIRTH,
+                BoundingBox.of(0.54, 0.178, 0.2, 0.015), page, TODAY));
+    }
+
+    @Test
+    void aDateOfSeveralWordsInTheBoxKeepsItHeld() {
+        PageText page = page(new W("Wire", 0.553, 0.163), new W("date", 0.59, 0.163), new W("3/14/79", 0.555, 0.183),
+                new W("March", 0.62, 0.183), new W("14,", 0.66, 0.183), new W("1979", 0.69, 0.183));
+        assertFalse(VisionFindings.dateUnderAnotherDatesLabel(EntityType.DATE_OF_BIRTH,
+                BoundingBox.of(0.54, 0.178, 0.2, 0.015), page, TODAY));
+    }
+
+    @Test
+    void onlyFaintMarksWithoutADigitAreSetAside() {
+        PageText page = new PageText(1, 612, 792, "Wire date\nnn 7 a\n3/14/79", List.of(
+                new TextSpan(0, 4, 0.55, 0.163, 0.03, 0.007, 0.96), new TextSpan(5, 9, 0.59, 0.163, 0.03, 0.007, 0.96),
+                new TextSpan(10, 12, 0.48, 0.175, 0.05, 0.001, 0.30), new TextSpan(13, 14, 0.50, 0.175, 0.01, 0.001, 0.30),
+                new TextSpan(15, 16, 0.54, 0.175, 0.03, 0.005, 0.28), new TextSpan(17, 24, 0.555, 0.183, 0.06, 0.008, 0.95)),
+                ExtractionSource.OCR, 0.85);
+        PageText clean = VisionFindings.withoutFaintMarks(page);
+        // "nn" and "a" are blanked where they stand; the faint "7" (a digit) and every other word stay.
+        assertEquals("Wire date\n   7  \n3/14/79", clean.text());
+        assertEquals(4, clean.spans().size());
     }
 }
