@@ -169,9 +169,15 @@ export function readerFingerprint(classDirs, classpathEntries) {
 /** Each side-by-side JVM's heap cap (one replay JVM held under 4 GB in the one-at-a-time gate). */
 const WORKER_HEAP = '4g';
 
-/** True when the test classpath takes the application module from this build's classes folder, not from a jar. */
+/**
+ * True when the test classpath takes every one of our modules from this build's classes folders: the application module
+ * is there, and no module of ours comes in as a jar (one installed earlier would replay older code).
+ */
 export function classpathUsesThisBuild(classpathText) {
-  return classpathText.split(delimiter).some((e) => /securedoc-application[\\/]target[\\/]classes$/.test(e.trim()));
+  const entries = classpathText.split(delimiter).map((e) => e.trim()).filter(Boolean);
+  const ours = entries.filter((e) => /[\\/]securedoc-[^\\/]*$|[\\/]securedoc-[^\\/]+[\\/]target[\\/]classes$/.test(e));
+  return entries.some((e) => /securedoc-application[\\/]target[\\/]classes$/.test(e))
+    && ours.every((e) => /[\\/]target[\\/]classes$/.test(e));
 }
 
 /** The --workers value: a whole number from 1 to 16; anything else is refused, never guessed. */
@@ -259,7 +265,7 @@ export async function replayListSideBySide(listText, name, envIn, n) {
   // escape inside an argument file's quotes.
   const built = readFileSync(join(api, 'target', 'replay-classpath.txt'), 'utf8').trim();
   // The other modules must come from this build's own classes, never from a jar installed earlier.
-  if (!classpathUsesThisBuild(built)) throw new Error(`the classpath does not name this build's securedoc-application/target/classes: ${out}/${caseName}-build.log`);
+  if (!classpathUsesThisBuild(built)) throw new Error(`the classpath does not take every securedoc module from this build's target/classes: ${out}/${caseName}-build.log`);
   const classpath = [join(api, 'target', 'test-classes'), join(api, 'target', 'classes'), built].join(delimiter).replace(/\\/g, '/');
   if (env.REPLAY_SAVED_READINGS) {
     const backend = join(REPO, 'backend');
