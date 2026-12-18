@@ -24,8 +24,57 @@ public final class PageWords {
 
     private PageWords(String text, List<PageWord> words, boolean boxesKnown) {
         this.text = text == null ? "" : text;
-        this.words = List.copyOf(hashSplit(hyphenSplit(words)));
+        List<PageWord> split = hashSplit(hyphenSplit(words));
+        this.words = List.copyOf(gluedLabelValue ? gluedSplit(split) : split);
         this.boxesKnown = boxesKnown;
+    }
+
+    private static volatile boolean gluedLabelValue;
+
+    /**
+     * Whether a label glued to its value by a colon or semicolon, with no space ("CVV2:482", "DOB:03/14/1962"), is
+     * read as the label and the value. Default off.
+     */
+    public static void gluedLabelValue(boolean on) {
+        gluedLabelValue = on;
+    }
+
+    public static boolean gluedLabelValue() {
+        return gluedLabelValue;
+    }
+
+    /** Letters (a digit may follow the first letter: "CVV2"), then ":" or ";", then the rest. */
+    private static final Pattern GLUED = Pattern.compile("(\\p{L}[\\p{L}\\p{N}]*[:;])(\\S+)");
+
+    /**
+     * A scan or fax can close the space after a label's colon, so "CVV2: 482" is read as one word "CVV2:482" and no
+     * label is found next to the value. Such a word is read as the label with its colon and the value, each with its
+     * share of the box, only when the part before the colon is a word of a language-pack label phrase and the part
+     * after it holds a digit. Any other word stays as read.
+     */
+    static List<PageWord> gluedSplit(List<PageWord> words) {
+        List<PageWord> out = new ArrayList<>(words.size());
+        for (PageWord w : words) {
+            String t = w.text();
+            Matcher m = GLUED.matcher(t);
+            if (!m.matches() || m.group(2).chars().noneMatch(Character::isDigit)) {
+                out.add(w);
+                continue;
+            }
+            String label = m.group(1);
+            String key = label.substring(0, label.length() - 1).toLowerCase(java.util.Locale.ROOT);
+            if (!PACK_WORDS.contains(key)) {
+                out.add(w);
+                continue;
+            }
+            int cut = m.end(1);
+            double share = t.length();
+            out.add(new PageWord(label, w.start(), w.start() + cut, w.left(), w.top(), w.width() * cut / share,
+                    w.height(), w.confidence()));
+            out.add(new PageWord(m.group(2), w.start() + cut, w.end(), w.left() + w.width() * cut / share, w.top(),
+                    w.width() * (t.length() - cut) / share, w.height(), w.confidence()));
+        }
+        return out;
     }
 
 
