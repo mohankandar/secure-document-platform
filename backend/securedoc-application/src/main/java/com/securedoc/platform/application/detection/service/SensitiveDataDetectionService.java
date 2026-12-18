@@ -257,6 +257,48 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return this;
     }
 
+    /** {@code securedoc.detection.held-cover-whole-value.enabled}, default off: see {@code VisionFindings#fromItem}. */
+    public SensitiveDataDetectionService withHeldCoverWholeValue(boolean on) {
+        VisionFindings.heldCoverWholeValue(on);
+        return this;
+    }
+
+    /** {@code securedoc.detection.value-across-marks.enabled}, default off: see {@code OcrSensitiveFieldSafetyPolicy#valueLength}. */
+    public SensitiveDataDetectionService withValueAcrossMarks(boolean on) {
+        OcrSensitiveFieldSafetyPolicy.valueAcrossMarks(on);
+        return this;
+    }
+
+    /** {@code securedoc.detection.id-date-forms.enabled}, default off: see {@code OwnLabelRule#idDateForms}. */
+    public SensitiveDataDetectionService withIdDateForms(boolean on) {
+        com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.idDateForms(on);
+        return this;
+    }
+
+    /** {@code securedoc.detection.glued-label-value.enabled}, default off: see {@code PageWords#gluedLabelValue}. */
+    public SensitiveDataDetectionService withGluedLabelValue(boolean on) {
+        com.securedoc.platform.application.detection.ownlabel.PageWords.gluedLabelValue(on);
+        return this;
+    }
+
+    /** {@code securedoc.detection.title-number.enabled}, default off: see {@code OwnLabelRule#titleNumber}. */
+    public SensitiveDataDetectionService withTitleNumber(boolean on) {
+        OwnLabelRule.titleNumber(on);
+        return this;
+    }
+
+    /** {@code securedoc.detection.licence-word-on-licence.enabled}, default off: see {@code OwnLabelRule#licenceWordOnLicence}. */
+    public SensitiveDataDetectionService withLicenceWordOnLicence(boolean on) {
+        com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.licenceWordOnLicence(on);
+        return this;
+    }
+
+    /** {@code securedoc.detection.last-four-forms.enabled}, default off: see {@code OwnLabelRule#lastFourForms}. */
+    public SensitiveDataDetectionService withLastFourForms(boolean on) {
+        com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.lastFourForms(on);
+        return this;
+    }
+
     /** Check 1 ({@code securedoc.detection.date-stray-mark.enabled}, default on since round 24): see {@link SensitiveCandidatePlausibilityPolicy}. */
     public SensitiveDataDetectionService withDateStrayMark(boolean on) {
         SensitiveCandidatePlausibilityPolicy.strayMarkAfterMonth(on);
@@ -272,6 +314,18 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
     /** W10 ({@code securedoc.detection.card-digits-agree.enabled}, default off): {@link VisionFindings#cardDigitsAgree}. */
     public SensitiveDataDetectionService withCardDigitsAgree(boolean on) {
         VisionFindings.cardDigitsAgree(on);
+        return this;
+    }
+
+    /** {@code securedoc.detection.month-name-dash-date.enabled}, default off: see {@code OwnLabelRule#monthNameDashDate}. */
+    public SensitiveDataDetectionService withMonthNameDashDate(boolean on) {
+        OwnLabelRule.monthNameDashDate(on);
+        return this;
+    }
+
+    /** {@code securedoc.detection.score-model-number.enabled}, default off: see {@code OwnLabelRule#scoreModelNumber}. */
+    public SensitiveDataDetectionService withScoreModelNumber(boolean on) {
+        OwnLabelRule.scoreModelNumber(on);
         return this;
     }
 

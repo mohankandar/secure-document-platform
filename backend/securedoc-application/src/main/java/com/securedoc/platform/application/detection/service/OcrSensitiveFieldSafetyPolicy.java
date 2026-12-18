@@ -646,23 +646,53 @@ final class OcrSensitiveFieldSafetyPolicy {
 
     private static final Pattern WORD = Pattern.compile("\\S+");
 
+    private static volatile boolean valueAcrossMarks;
+
     /**
-     * Task 0131 (D8): how much of the text after a label is the value: its first word and the words right after it that
-     * carry digits or a mask ("123 45 6789", "XXXX 1005"); never the rest of the row.
+     * Whether a lone mark between two parts of a value is part of the value: a hand-written separator the reader split
+     * off or misread ("3/ 14 ( 62" for 3/14/62, "123 - 45 - 6789"). Off: the value ends at the mark, and what follows it
+     * stays readable.
+     */
+    static void valueAcrossMarks(boolean on) {
+        valueAcrossMarks = on;
+    }
+
+    /**
+     * How much of the text after a label is the value: its first word and the words right after it that carry digits
+     * or a mask ("123 45 6789", "XXXX 1005"); never the rest of the row. With {@link #valueAcrossMarks} on, a mark of
+     * one or two characters between two such words (each one space away) is taken in too.
      */
     static int valueLength(String rawValue) {
+        List<int[]> words = new ArrayList<>();
         Matcher word = WORD.matcher(rawValue);
+        while (word.find()) words.add(new int[] {word.start(), word.end()});
         int end = 0;
-        int words = 0;
-        while (word.find()) {
-            boolean valueLike = word.group().chars()
-                    .anyMatch(c -> Character.isDigit(c) || c == 'X' || c == 'x' || c == '*');
-            if (words > 0 && (!valueLike || word.start() - end > 1)) break;
-            end = word.end();
-            words++;
+        for (int i = 0; i < words.size(); i++) {
+            String text = rawValue.substring(words.get(i)[0], words.get(i)[1]);
+            boolean valueLike = valueLike(text);
+            if (i > 0 && words.get(i)[0] - end > 1) break;
+            if (i > 0 && !valueLike) {
+                if (valueAcrossMarks && mark(text) && i + 1 < words.size()
+                        && words.get(i + 1)[0] - words.get(i)[1] <= 1
+                        && valueLike(rawValue.substring(words.get(i + 1)[0], words.get(i + 1)[1]))) {
+                    end = words.get(++i)[1];
+                    continue;
+                }
+                break;
+            }
+            end = words.get(i)[1];
             if (!valueLike) break;
         }
         return end == 0 ? rawValue.length() : end;
+    }
+
+    private static boolean valueLike(String word) {
+        return word.chars().anyMatch(c -> Character.isDigit(c) || c == 'X' || c == 'x' || c == '*');
+    }
+
+    /** One or two characters, neither a letter nor a digit: a separator ("/", "-", ".") or a reader's misreading of one. */
+    private static boolean mark(String word) {
+        return word.length() <= 2 && word.chars().noneMatch(Character::isLetterOrDigit);
     }
 
     /** Today, for the date checks of the label binding. */

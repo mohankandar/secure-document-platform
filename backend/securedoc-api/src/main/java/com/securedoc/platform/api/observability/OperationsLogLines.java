@@ -133,16 +133,38 @@ public class OperationsLogLines {
                 + " sidewaysText=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.SIDEWAYS_TEXT, com.securedoc.platform.application.settings.DetectionSettings.SIDEWAYS_TEXT_DEFAULT))
                 // W10 cause 2: a strong card with no label, a card word within two lines, is covered (default off).
                 + " cardContextWords=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.CARD_CONTEXT_WORDS, com.securedoc.platform.application.settings.DetectionSettings.CARD_CONTEXT_WORDS_DEFAULT))
+                // An account number printed in spaced digit groups is a candidate under its own label (default off).
+                + " spacedAccount=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.SPACED_ACCOUNT, com.securedoc.platform.application.settings.DetectionSettings.SPACED_ACCOUNT_DEFAULT))
+                // An account number with letters among its digits is a candidate under its own label (default off).
+                + " accountWithLetters=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.ACCOUNT_WITH_LETTERS, com.securedoc.platform.application.settings.DetectionSettings.ACCOUNT_WITH_LETTERS_DEFAULT))
                 // W10 (ts1w-33): the own-label shape test takes a Washington licence's form (default off).
                 + " washingtonLicence=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.WASHINGTON_LICENCE, com.securedoc.platform.application.settings.DetectionSettings.WASHINGTON_LICENCE_DEFAULT))
                 // W10 (ts1w-05): a birth date's 2-digit year read into the future is of the century before (default off).
                 + " twoDigitBirthYear=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.TWO_DIGIT_BIRTH_YEAR, com.securedoc.platform.application.settings.DetectionSettings.TWO_DIGIT_BIRTH_YEAR_DEFAULT))
+              // A vision item held for a person covers the whole value its box reaches (default off).
+                + " heldCoverWholeValue=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.HELD_COVER_WHOLE_VALUE, com.securedoc.platform.application.settings.DetectionSettings.HELD_COVER_WHOLE_VALUE_DEFAULT))
+                // A lone mark between two parts of a labelled value is part of the value (default off).
+                + " valueAcrossMarks=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.VALUE_ACROSS_MARKS, com.securedoc.platform.application.settings.DetectionSettings.VALUE_ACROSS_MARKS_DEFAULT))
+                // An identity document's ways of writing a date of birth: slash-glued labels, "DD MM YYYY" (default off).
+                + " idDateForms=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.ID_DATE_FORMS, com.securedoc.platform.application.settings.DetectionSettings.ID_DATE_FORMS_DEFAULT))
+              // A label glued to its value by a colon is read as label and value (default off).
+                + " gluedLabelValue=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.GLUED_LABEL_VALUE, com.securedoc.platform.application.settings.DetectionSettings.GLUED_LABEL_VALUE_DEFAULT))
+              // A value after a bare number word takes its kind from the page's title (default off).
+                + " titleNumber=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.TITLE_NUMBER, com.securedoc.platform.application.settings.DetectionSettings.TITLE_NUMBER_DEFAULT))
+                // On a page titled as a driving licence, a bare "LIC" or "LICENSE" labels the licence number (default off).
+                + " licenceWordOnLicence=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.LICENCE_WORD_ON_LICENCE, com.securedoc.platform.application.settings.DetectionSettings.LICENCE_WORD_ON_LICENCE_DEFAULT))
+                // An SSN's last four as running text wraps and words it: "ending with", the four on the next line (default off).
+                + " lastFourForms=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.LAST_FOUR_FORMS, com.securedoc.platform.application.settings.DetectionSettings.LAST_FOUR_FORMS_DEFAULT))
                 // W10 (ts1w-48): a vision card read as a masked card, its box on no valid card, is dropped (default off).
                 + " maskedCardOwnText=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.MASKED_CARD_OWN_TEXT, com.securedoc.platform.application.settings.DetectionSettings.MASKED_CARD_OWN_TEXT_DEFAULT))
                 // W10 (ts1w-25): a held vision card whose box digits pass the check and agree with the model is covered (default off).
                 + " cardDigitsAgree=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.CARD_DIGITS_AGREE, com.securedoc.platform.application.settings.DetectionSettings.CARD_DIGITS_AGREE_DEFAULT))
                 // W10 (ts1w-05): an AI or vision card proposal gets card-context-words' step (default off).
                 + " cardContextProposals=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.CARD_CONTEXT_PROPOSALS, com.securedoc.platform.application.settings.DetectionSettings.CARD_CONTEXT_PROPOSALS_DEFAULT))
+                // A date written day, month's name, year with dashes is read as a date (default off).
+                + " monthNameDashDate=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.MONTH_NAME_DASH_DATE, com.securedoc.platform.application.settings.DetectionSettings.MONTH_NAME_DASH_DATE_DEFAULT))
+                // A score model's number after a credit score label is part of the label (default off).
+                + " scoreModelNumber=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.SCORE_MODEL_NUMBER, com.securedoc.platform.application.settings.DetectionSettings.SCORE_MODEL_NUMBER_DEFAULT))
                 // W10 (owner 14 Dec 14:30): a held SSN-shaped value the text AI proves to be a business number is let go (default off).
                 + " ssnNamedKindQuote=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.SSN_NAMED_KIND_QUOTE, com.securedoc.platform.application.settings.DetectionSettings.SSN_NAMED_KIND_QUOTE_DEFAULT))
                 // W10 (ts1w-13): a merged card's box as wide as the reader's card words (default off).
