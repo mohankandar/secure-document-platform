@@ -1,6 +1,7 @@
 package com.securedoc.platform.application.detection.service;
 
 import com.securedoc.platform.application.port.out.SensitiveDataValidationPort.ValidationOutcome;
+import com.securedoc.platform.application.detection.ownlabel.OwnLabelRule;
 import com.securedoc.platform.domain.finding.EntityType;
 
 import java.time.DateTimeException;
@@ -428,6 +429,11 @@ final class SensitiveCandidatePlausibilityPolicy {
 
     private LocalDate parsePlausibleBirthDate(String value) {
         LocalDate date = parseBirthDate(value);
+        if (date == null && OwnLabelRule.monthNameDashDate()) {
+            LocalDate dashed = OwnLabelRule.date(value);
+            LocalDate today = LocalDate.now();
+            if (dashed != null && !dashed.isAfter(today) && !dashed.isBefore(today.minusYears(125))) return dashed;
+        }
         if (date != null || !strayMarkAfterMonth) return date;
         var mark = STRAY_MARK_AFTER_MONTH.matcher(value);
         return mark.find() ? parseBirthDate(mark.group(1) + value.substring(mark.end())) : null;
