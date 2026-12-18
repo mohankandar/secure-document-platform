@@ -436,10 +436,10 @@ class StagedPipelinePostgresTest {
     }
 
     @Test
-    void eachDocumentsSearchIsRecordedBeforeItsFirstFindJob() {
+    void eachDocumentsSearchIsRecordedWhenItsResultIsKeptAndTheResultNamesIt() {
         DocumentPackage pkg = submittedCase(3);
-        java.util.List<Long> findJobsWhenRecorded = new java.util.ArrayList<>();
-        java.util.Set<com.securedoc.platform.domain.identity.DocumentId> recorded = new java.util.HashSet<>();
+        java.util.Map<com.securedoc.platform.domain.identity.DocumentId, java.util.UUID> recorded =
+                new java.util.concurrent.ConcurrentHashMap<>();
         com.securedoc.platform.application.find.SearchRecord made = com.securedoc.platform.application.find.SearchRecord
                 .of(java.util.Map.of("kindsList", "2026.12.1"), java.util.Map.of("policy.kindsOn", "SSN"));
         StagedProcessingService recording = service.withSearchRecords(
@@ -450,23 +450,25 @@ class StagedPipelinePostgresTest {
                                                  com.securedoc.platform.domain.identity.DocumentId document,
                                                  com.securedoc.platform.application.find.SearchRecord record) {
                         assertEquals(made, record);
-                        findJobsWhenRecorded.add(count(pkg, PipelineStage.FIND));
-                        recorded.add(document);
-                        return java.util.UUID.randomUUID();
+                        java.util.UUID id = java.util.UUID.randomUUID();
+                        recorded.put(document, id);
+                        return id;
                     }
 
                     @Override
                     public java.util.Optional<java.util.UUID> latest(com.securedoc.platform.domain.identity.TenantId t,
                                                                      com.securedoc.platform.domain.identity.DocumentId d) {
-                        return java.util.Optional.empty();
+                        return java.util.Optional.ofNullable(recorded.get(d));
                     }
                 }, tenant -> made);
         recording.plan(trigger(pkg));
         runAll(PipelineStage.TEXT);
+        assertEquals(java.util.Map.of(), recorded, "nothing is recorded while the search waits in the queue");
+        runAll(PipelineStage.FIND);
         assertEquals(3, recorded.size(), "one record per document searched");
-        assertEquals(java.util.List.of(0L, 1L, 2L), findJobsWhenRecorded,
-                "each record is written before its own document's FIND job is queued");
-        assertEquals(3, count(pkg, PipelineStage.FIND));
+        documents.findByPackageIdAndTenantId(pkg.id(), pkg.tenantId()).forEach(d -> assertEquals(recorded.get(d.id()),
+                findAndRedact.files().kept(pkg.tenantId(), d.id()).orElseThrow().searchRecord(),
+                "the kept result names its search's record"));
     }
 
     @Test

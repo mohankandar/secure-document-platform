@@ -345,10 +345,6 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
             // The search and the vision pages are gathered together, so the search is a batch too.
             ranges = List.of(new PageBatchPlan.Range(1, document.pageCount()));
         }
-        // What searches the document, written before its first FIND job is queued: no search without its record.
-        if (searchRecords != null) {
-            searchRecords.record(tenantId, packageId, document.id(), searchRecordSource.now(tenantId));
-        }
         queueRanges(PipelineStage.FIND, tenantId, packageId, document.id(), ranges, cycle, correlationId);
         // Task 0317: the kinds list that searches this case, for its redaction record (R7, R15).
         if (kindsListVersion != null) kindsListVersion.record(tenantId, packageId, kindsListVersionValue);
@@ -993,10 +989,14 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
                 batchesOf(search, PipelineStage.FIND), batchesOf(search, PipelineStage.VISION)));
     }
 
-    /** Keeps the result with the id of its search's record, written when the search started; none: refused. */
+    /**
+     * Keeps the result with its search's record, written here, right after the search: so it describes the engines and
+     * settings the search ran with (a FIND can wait in the queue while a policy changes), and a document queued before
+     * records were kept is recorded too. Without a store the result has no record and is refused.
+     */
     private void keep(PipelineJob job, CorrelationId correlationId, FindResult result) {
-        java.util.UUID record = searchRecords == null ? null
-                : searchRecords.latest(job.tenantId(), job.documentId()).orElse(null);
+        java.util.UUID record = searchRecords == null ? null : searchRecords.record(job.tenantId(), job.packageId(),
+                job.documentId(), searchRecordSource.now(job.tenantId()));
         findAndRedact.files().keep(job.packageId(), job.tenantId(), correlationId,
                 record == null ? result : result.withSearchRecord(record));
     }

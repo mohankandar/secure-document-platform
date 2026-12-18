@@ -29,7 +29,7 @@ The links between the main tables are drawn in [RELATIONSHIPS.md](RELATIONSHIPS.
 | [`case_instructions`](#case_instructions) | Where each case's instructions file is stored, one row per case, the text itself is kept encrypted in the file and in no column. |
 | [`case_page_settings`](#case_page_settings) | The entity's Cases-page settings chosen by the Business Admin: when waiting time turns amber and red, and after how many days a case without documents expires. No row: the defaults. |
 | [`case_priorities`](#case_priorities) | A case's priority when it is not the default NORMAL, kept apart from document_packages so processing cannot undo a reviewer's change. |
-| [`case_search_records`](#case_search_records) | What searched each document: the engines (readers, prompts, kinds list, models as a SHA-256) and the settings in force (the entity's policy, the install's switches). One row each time a document's search starts; insert only, kept as long as audit rows. Never a value, a file name, a URL, a key or a secret. |
+| [`case_search_records`](#case_search_records) | What searched each document: the engines (readers, prompts, kinds list, models as a SHA-256) and the settings in force (the entity's policy, the install's switches). One row each time a document's search ends (with its result); insert only, kept as long as audit rows. Never a value, a file name, a URL, a key or a secret. |
 | [`dashboard_column_settings`](#dashboard_column_settings) | Per-entity setup of the case list columns: which may be shown, which show by default and in what order. |
 | [`delivery_approval_requests`](#delivery_approval_requests) | Links an approval request sent to supervisors to the case and case version it asks to approve for delivery. Ids only. |
 | [`delivery_attempts`](#delivery_attempts) | Each attempt to deliver a case submission to the main destination, with its outcome. |
@@ -521,7 +521,7 @@ A case's priority when it is not the default NORMAL, kept apart from document_pa
 
 ### case_search_records
 
-What searched each document: the engines (readers, prompts, kinds list, models as a SHA-256) and the settings in force (the entity's policy, the install's switches). One row each time a document's search starts; insert only, kept as long as audit rows. Never a value, a file name, a URL, a key or a secret.
+What searched each document: the engines (readers, prompts, kinds list, models as a SHA-256) and the settings in force (the entity's policy, the install's switches). One row each time a document's search ends (with its result); insert only, kept as long as audit rows. Never a value, a file name, a URL, a key or a secret.
 
 | Column | Type | Required | Default | Meaning |
 |---|---|---|---|---|
@@ -529,7 +529,7 @@ What searched each document: the engines (readers, prompts, kinds list, models a
 | `tenant_id` | uuid | yes |  | The entity the case belongs to. |
 | `package_id` | uuid | yes |  | The case. |
 | `document_id` | uuid | yes |  | The document searched. |
-| `searched_at` | timestamp with time zone | yes |  | When the document's search started. |
+| `searched_at` | timestamp with time zone | yes |  | When the document's search ended and its result was kept. |
 | `format_version` | integer | yes |  | The layout of engines and settings (1), so a later layout can still read older rows. |
 | `engines` | text | yes |  | JSON object of engine names and versions: readers, the AI prompts, the kinds list, the AI models as a SHA-256 of their names. |
 | `settings` | text | yes |  | JSON object of the settings in force: the entity's policy (kinds on, last four, review mode, thresholds and the like) and the install's switches that change what is found or covered. |
