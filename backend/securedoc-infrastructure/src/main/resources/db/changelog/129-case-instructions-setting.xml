@@ -15,8 +15,9 @@
         Both columns' remarks are also in 090 (run on change, after this file), which would otherwise set the earlier
         column's old remark again.
 
-        Included right after 085, which adds the column copied here, not at the end (the roll-back tests count change
-        sets from the end).
+        Included right after 128, not at the end: the roll-back tests count change sets from the end. On a new database
+        085 has not run yet at this place, so there is nothing to copy and the copy is marked as run; 085 then adds
+        the earlier column with the same default (off). On a database that ran 085 the copy runs.
     -->
     <changeSet id="129-01-case-instructions-setting" author="lexavault" labels="expand">
         <addColumn tableName="tenant_redaction_policies">
@@ -25,11 +26,19 @@
                 <constraints nullable="false"/>
             </column>
         </addColumn>
+        <rollback>
+            <dropColumn tableName="tenant_redaction_policies" columnName="case_instructions_enabled"/>
+        </rollback>
+    </changeSet>
+    <changeSet id="129-02-case-instructions-copied" author="lexavault" labels="expand">
+        <preConditions onFail="MARK_RAN">
+            <columnExists tableName="tenant_redaction_policies" columnName="document_context_enabled"/>
+        </preConditions>
         <sql>
             UPDATE tenant_redaction_policies SET case_instructions_enabled = document_context_enabled;
         </sql>
         <rollback>
-            <dropColumn tableName="tenant_redaction_policies" columnName="case_instructions_enabled"/>
+            <!-- The new column goes with 129-01; the earlier one was never changed. -->
         </rollback>
     </changeSet>
 </databaseChangeLog>

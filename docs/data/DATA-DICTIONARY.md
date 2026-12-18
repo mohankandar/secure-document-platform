@@ -2237,6 +2237,7 @@ An entity's sensitive-data policy: review rules, thresholds and processing switc
 | `mask_ssn_last_four` | boolean | yes | `true` | Whether a social security number's last four digits, shown on their own and labelled as an SSN, are found and redacted (true, the default) or left visible and not found (false); a full nine-digit SSN is found either way while SSN is on. The admin screen calls it 'Treat labeled last-four SSNs as sensitive'. |
 | `accept_duplicate_documents` | boolean | yes | `true` | Business Admin setting Accept duplicate documents (task 0223, on by default for every entity): true takes a file received before in again as a new arrival; false refuses it as already received (LV-INT-017). |
 | `accept_repeated_drop_names` | boolean | yes | `true` | Business Admin setting Accept a drop folder name used before (task 0227, on by default): true takes a watched-folder drop with the same name and files as an earlier one as a new case when that earlier drop was accepted and its folder moved away (needs accept_duplicate_documents on); false records it as a duplicate. |
+| `case_instructions_enabled` | boolean | yes | `false` | Whether New case and the case panel show a box for the case's instructions, kept with the case for the people who work on it; no search reads them. Off by default. |
 | `searchable_redacted_pages` | boolean | yes | `true` | Whether redacted pages get an invisible text layer so they can be searched, on by default. |
 | `page_batch_size` | integer | yes | `20` | Pages per batch when large documents are split for text and find, 1 to 500, default 20. |
 | `page_batch_overlap` | integer | yes | `2` | Pages each batch shares with the next one, 0 to 20, default 2. |
@@ -2245,7 +2246,6 @@ An entity's sensitive-data policy: review rules, thresholds and processing switc
 | `vision_ocr_threshold` | double precision | yes | `0.85` | Text-reading confidence below which a page is routed to the vision model, 0.50 to 0.99, default 0.85. |
 | `second_check_enabled` | boolean | yes | `false` | Whether a second AI reads the finished file before it is kept, off by default. |
 | `document_context_enabled` | boolean | yes | `false` | The earlier name of case_instructions_enabled, written alike for one release so the release before can be put back; never read. Dropped in the release after. |
-| `case_instructions_enabled` | boolean | yes | `false` | Whether New case and the case panel show a box for the case's instructions, kept with the case for the people who work on it; no search reads them. Off by default. |
 | `final_check_reread_enabled` | boolean | yes | `true` | Whether the final check reads again, with OCR and the vision model, the picture pages no person looked at in the case, on by default. |
 
 - Primary key: `tenant_id`
