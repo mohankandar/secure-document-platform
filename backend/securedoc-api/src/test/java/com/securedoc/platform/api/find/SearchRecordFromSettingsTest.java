@@ -19,6 +19,8 @@ class SearchRecordFromSettingsTest {
 
     private static final TenantId TENANT = TenantId.of(UUID.randomUUID());
 
+    private static final String BUILD = "0.1.0-SNAPSHOT+2026-12-18T08:00:00Z";
+
     /** An entity that never saved its policy. */
     private static final TenantRedactionPolicyRepository NO_POLICY = new TenantRedactionPolicyRepository() {
         @Override
@@ -43,11 +45,12 @@ class SearchRecordFromSettingsTest {
 
     @Test
     void theRecordNamesTheEnginesAndKeepsEachModelOnlyAsAHash() {
-        SearchRecord record = new SearchRecordFromSettings(install(), NO_POLICY).now(TENANT);
+        SearchRecord record = new SearchRecordFromSettings(install(), NO_POLICY, BUILD).now(TENANT);
         assertEquals(KindsList.builtIn().version(), record.engines().get("kindsList"));
         assertEquals("vision-prompt-v5", record.engines().get("visionPrompt"));
         assertEquals(SearchRecordFromSettings.modelHash("made-up-text-model"), record.engines().get("textModel"));
         assertTrue(record.engines().get("visionModel").startsWith("sha256:"));
+        assertEquals(BUILD, record.engines().get("app"), "the build stands for the rules until they have a version");
         String all = record.enginesJson() + record.settingsJson();
         for (String never : new String[] {"made-up-text-model", "made-up-vision-model", "ai.example.test", "work/in", "work:in",
                 "node-a"}) {
@@ -57,7 +60,7 @@ class SearchRecordFromSettingsTest {
 
     @Test
     void theRecordHoldsTheEntitysPolicyAndTheInstallsSwitches() {
-        SearchRecord record = new SearchRecordFromSettings(install(), NO_POLICY).now(TENANT);
+        SearchRecord record = new SearchRecordFromSettings(install(), NO_POLICY, BUILD).now(TENANT);
         TenantRedactionPolicy defaults = TenantRedactionPolicy.defaults(TENANT);
         assertEquals(defaults.reviewMode().name(), record.settings().get("policy.reviewMode"));
         assertTrue(record.settings().get("policy.kindsOn").contains("SSN"), record.settingsJson());
@@ -74,5 +77,7 @@ class SearchRecordFromSettingsTest {
         assertEquals("default:default", SearchRecordFromSettings.word("default/default"));
         assertEquals("unreadable", SearchRecordFromSettings.word("two words"));
         assertEquals("none", SearchRecordFromSettings.modelHash(" "));
+        assertEquals("unknown", new SearchRecordFromSettings(install(), NO_POLICY, null).engines().get("app"),
+                "a jar without build information");
     }
 }

@@ -10,7 +10,6 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 
 import java.sql.Timestamp;
-import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -22,15 +21,9 @@ import java.util.UUID;
 public class JdbcCaseSearchRecords implements CaseSearchRecords {
 
     private final NamedParameterJdbcTemplate jdbc;
-    private final Clock clock;
 
     public JdbcCaseSearchRecords(NamedParameterJdbcTemplate jdbc) {
-        this(jdbc, Clock.systemUTC());
-    }
-
-    JdbcCaseSearchRecords(NamedParameterJdbcTemplate jdbc, Clock clock) {
         this.jdbc = Objects.requireNonNull(jdbc);
-        this.clock = Objects.requireNonNull(clock);
     }
 
     @Override
@@ -44,7 +37,7 @@ public class JdbcCaseSearchRecords implements CaseSearchRecords {
                 .addValue("tenant", tenant.value())
                 .addValue("package", caseId.value())
                 .addValue("document", document.value())
-                .addValue("at", Timestamp.from(Instant.now(clock)))
+                .addValue("at", Timestamp.from(Instant.now()))
                 .addValue("format", SearchRecord.FORMAT_VERSION)
                 .addValue("engines", record.enginesJson())
                 .addValue("settings", record.settingsJson()));

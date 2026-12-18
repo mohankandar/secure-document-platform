@@ -26,7 +26,7 @@ import java.util.stream.Collectors;
 
 /**
  * What would search one of the entity's documents now. Engines: the kinds list, the AI prompts, the reader, and each AI
- * model as a SHA-256 of its name (the product names no model). Settings: the entity's policy, and the install's switches
+ * model as a SHA-256 of its name (the product names no model), and the app's build. Settings: the entity's policy, and the install's switches
  * as {@code STARTUP_SETTINGS} lists them, less what names a machine, a place or a model.
  */
 public final class SearchRecordFromSettings implements SearchRecordSource {
@@ -39,10 +39,19 @@ public final class SearchRecordFromSettings implements SearchRecordSource {
 
     private final Environment environment;
     private final TenantRedactionPolicyRepository policies;
+    private final String build;
 
-    public SearchRecordFromSettings(Environment environment, TenantRedactionPolicyRepository policies) {
+    /** {@code build}: the app's build (version and build time), or null when the jar carries none. */
+    public SearchRecordFromSettings(Environment environment, TenantRedactionPolicyRepository policies, String build) {
         this.environment = Objects.requireNonNull(environment);
         this.policies = Objects.requireNonNull(policies);
+        this.build = build;
+    }
+
+    /** The build as the record names it: version and build time, until the decision table has a version of its own. */
+    public static String build(org.springframework.boot.info.BuildProperties properties) {
+        if (properties == null || properties.getVersion() == null) return null;
+        return properties.getVersion() + (properties.getTime() == null ? "" : "+" + properties.getTime());
     }
 
     @Override
@@ -64,8 +73,7 @@ public final class SearchRecordFromSettings implements SearchRecordSource {
         engines.put("visionPrompt", VisionModelAdapter.PROMPT_VERSION);
         engines.put("textModel", modelHash(environment.getProperty("securedoc.ai.model", "")));
         engines.put("visionModel", modelHash(environment.getProperty("securedoc.ai.vision.model", "")));
-        String app = SearchRecordFromSettings.class.getPackage().getImplementationVersion();
-        engines.put("app", app == null || app.isBlank() ? "unknown" : word(app));
+        engines.put("app", build == null || build.isBlank() ? "unknown" : word(build));
         return engines;
     }
 

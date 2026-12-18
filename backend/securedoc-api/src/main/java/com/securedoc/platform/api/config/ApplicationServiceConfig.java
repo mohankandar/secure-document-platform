@@ -1162,7 +1162,8 @@ public class ApplicationServiceConfig {
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.EVIDENCE_RECORD_VALUE) boolean evidenceRecord,
             org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.port.out.CaseSearchRecords>
-                    caseSearchRecords) {
+                    caseSearchRecords,
+            org.springframework.beans.factory.ObjectProvider<org.springframework.boot.info.BuildProperties> buildProperties) {
         // Task 0049: page batches. A page count that cannot be told means one job, whose step reports the problem.
         var batching = new com.securedoc.platform.application.processing.service.StagedProcessingService.PageBatching(
                 tenant -> tenantRedactionPolicyRepository.findByTenantId(tenant)
@@ -1214,7 +1215,8 @@ public class ApplicationServiceConfig {
                 // What searched each document (engines and settings), written as its search starts.
                 .withSearchRecords(caseSearchRecords.getIfAvailable(), caseSearchRecords.getIfAvailable() == null ? null
                         : new com.securedoc.platform.api.find.SearchRecordFromSettings(readingSettings,
-                        tenantRedactionPolicyRepository));
+                        tenantRedactionPolicyRepository, com.securedoc.platform.api.find.SearchRecordFromSettings
+                        .build(buildProperties.getIfAvailable())));
     }
 
     /**
