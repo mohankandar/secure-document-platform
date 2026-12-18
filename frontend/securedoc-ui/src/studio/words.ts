@@ -344,15 +344,13 @@ export function finalCheckWhy(kinds: readonly string[] | null | undefined): stri
 
 /** Task 0065. */
 export const DOCUMENT_CONTEXT_WORDS = {
-  toggle: 'Find the people of a document on every page',
-  toggleHint: 'One first pass reads the beginning of each document for the people it is about and the short names used for them. Every page is then searched for those names, also where they look like ordinary words. New case and the case panel get a box for instructions. Names always go to Review, so expect more items there, some of them wrong. Needs Person name. Adds a few seconds a document and up to about a second a page.',
-  needsNames: 'Turn on Person name as well: without it nothing is searched for.',
-  suggested: (pack: string) => `Suggested with ${pack}.`,
+  toggle: 'Case instructions',
+  toggleHint: 'New case and the case panel get a box for instructions about the case, kept with it for the people who work on it. The search does not read them.',
 } as const;
 export const CASE_INSTRUCTIONS = {
-  label: 'Instructions for the AI',
-  hint: 'The people in this case and whose names to protect. Do not write anything else here.',
-  caseHint: 'The people in this case and whose names to protect. Used the next time the case is searched.',
+  label: 'Instructions',
+  hint: 'What the people who work on this case should know. Never write a value from a document here.',
+  caseHint: 'What the people who work on this case should know. Never write a value from a document here.',
   max: 2000,
   save: 'Save instructions',
   saved: 'Instructions saved.',

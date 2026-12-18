@@ -112,11 +112,12 @@ class FinalCheck0165Test {
     }
 
     @Test
-    void anExpiryDateAndAMaskedCardRaiseNothingAndALabelledRoutingNumberThatFailsItsChecksumGoesToAPerson() {
+    void anExpiryDateAMaskedCardAndARoutingNumberRaiseNothing() {
         // Was task 0131's final-check gate (FinalCheckFormat0131Test); the rule reader decides it now.
         assertEquals("[]", kinds(check("EXP 12/05/2031\nCard XXXXXXXXXXXX1005", policy(true))));
-        // D1: its own label, but not a valid shape: a person decides, as in detection (0131 dropped it here).
-        assertEquals("[BANK_ROUTING_NUMBER/SHAPE_NOT_VALID]", kinds(check("Routing 123456789", policy(true))));
+        // R25-A3: routing is no longer a kind, and its label is another kind's for an account (was: a labelled routing
+        // number failing its checksum went to a person as BANK_ROUTING_NUMBER/SHAPE_NOT_VALID).
+        assertEquals("[]", kinds(check("Routing 123456789", policy(true))));
     }
 
     // ------------------------------------------------------------------------------------------------ DET-23
@@ -195,7 +196,7 @@ class FinalCheck0165Test {
 
     private TenantRedactionPolicy policy(boolean lastFours) {
         return new TenantRedactionPolicy(tenant, EnumSet.of(EntityType.SSN, EntityType.DATE_OF_BIRTH,
-                EntityType.CREDIT_CARD_NUMBER, EntityType.BANK_ROUTING_NUMBER, EntityType.BANK_ACCOUNT_NUMBER,
+                EntityType.CREDIT_CARD_NUMBER, EntityType.BANK_ACCOUNT_NUMBER,
                 EntityType.DRIVERS_LICENSE_NUMBER, EntityType.PASSPORT_NUMBER), 0.80, ReviewMode.UNCERTAIN_ONLY,
                 lastFours, Instant.now());
     }

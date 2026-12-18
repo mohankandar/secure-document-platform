@@ -72,8 +72,9 @@ class PolicyKeptAtUpgradePostgresTest {
         exec("insert into tenant_redaction_catalog (tenant_id, kind_key, enabled, style, updated_at)"
                 + " values ('" + saved + "', 'SSN', true, 'REMOVE_FULLY', now())");
 
-        // The upgrade: the change set runs once on a database that has entities.
-        exec("delete from databasechangelog where id = '" + CHANGE_SET + "'");
+        // The upgrade: the change set runs once on a database that has entities, and so does 127 after it (R25-A3:
+        // the rows of the five kinds that left the list are deleted).
+        exec("delete from databasechangelog where id in ('" + CHANGE_SET + "', '127-01-removed-kinds-rows')");
         assertEquals(0, apply());
         assertEquals("EXECUTED", one("select exectype from databasechangelog where id = '" + CHANGE_SET + "'"));
 

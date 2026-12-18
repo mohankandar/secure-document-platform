@@ -23,7 +23,6 @@ import com.securedoc.platform.domain.finding.FindingPlacement;
 import com.securedoc.platform.domain.finding.FindingPlacement.How;
 import com.securedoc.platform.domain.finding.FindingPlacement.Method;
 import com.securedoc.platform.domain.finding.FindingPlacement.Reader;
-import com.securedoc.platform.domain.vision.PageRoute;
 import com.securedoc.platform.domain.vision.VisionPageResult;
 
 import com.securedoc.platform.application.port.out.TextExtractionPort.PageText;
@@ -49,8 +48,6 @@ public final class VisionFindings {
      * (0.80), so a person sees it first (owner, 0040 answer 2: "a false flag only goes to review").
      */
     static final double VISION_CONFIDENCE = 0.75;
-    /** The signature detector: 74 of 74 found with no false flag in the benchmark (report 0033). */
-    static final double SIGNATURE_CONFIDENCE = 0.95;
     /** Task 0092: after the kind's name in the file of a vision job. */
     private static final String CHECK_LINE = "+LINE";
     private static final double AGREEMENT_BOOST = 0.05;
@@ -66,19 +63,6 @@ public final class VisionFindings {
     private static final double SAME_ROW_HEIGHTS = 3;
 
     private VisionFindings() {
-    }
-
-    /** What the signature detector found on the page, where the entity redacts signatures. */
-    static List<Candidate> signatures(PageRoute route, Set<EntityType> enabled) {
-        if (!enabled.contains(EntityType.SIGNATURE)) return List.of();
-        List<Candidate> found = new ArrayList<>();
-        for (BoundingBox box : route.signatures()) {
-            found.add(new Candidate(EntityType.SIGNATURE, FindingLocation.withBounds(route.page(), 0, 0, box),
-                    SIGNATURE_CONFIDENCE, new DetectorSource("signature-detector", "1"),
-                    FindingOrigin.of(DetectionPath.SIGNATURE, List.of()),
-                    FindingPlacement.automatic(Reader.SIGNATURE, Method.PATTERN, How.READER_WORDS)));
-        }
-        return found;
     }
 
     /** The page's vision findings, of the kinds the entity redacts; a page that needs a person says so. */
@@ -1587,8 +1571,8 @@ public final class VisionFindings {
             case ROUTING_NUMBER -> first(enabled, EntityType.BANK_ROUTING_NUMBER);
             // One kind for both: the model does not tell them apart.
             case GOVERNMENT_ID -> first(enabled, EntityType.DRIVERS_LICENSE_NUMBER, EntityType.PASSPORT_NUMBER);
-            case SIGNATURE -> first(enabled, EntityType.SIGNATURE);
-            case FACE_PHOTO -> first(enabled, EntityType.FACE_PHOTO);
+            // Signatures and face photos are no kind of the kinds list: the model still names them, nothing is found.
+            case SIGNATURE, FACE_PHOTO -> null;
             case CVV -> first(enabled, EntityType.CVV);
         };
     }

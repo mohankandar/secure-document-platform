@@ -197,8 +197,8 @@ class Task0365FinalCheckHoldsUnlabelledTest {
     }
 
     private static TenantRedactionPolicy policy() {
-        return new TenantRedactionPolicy(TenantId.generate(), EnumSet.of(EntityType.BANK_ACCOUNT_NUMBER,
-                EntityType.BANK_ROUTING_NUMBER), 0.80, ReviewMode.UNCERTAIN_ONLY, true, Instant.now(), true,
+        return new TenantRedactionPolicy(TenantId.generate(), EnumSet.of(EntityType.BANK_ACCOUNT_NUMBER),
+                0.80, ReviewMode.UNCERTAIN_ONLY, true, Instant.now(), true,
                 PageBatchSettings.DEFAULTS, Set.of(), Set.of(), true, new VisionSettings(true, 0.85));
     }
 

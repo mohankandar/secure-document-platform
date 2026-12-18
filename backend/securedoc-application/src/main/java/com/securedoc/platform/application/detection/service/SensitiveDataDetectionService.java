@@ -200,14 +200,6 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                 : new PageBatchFiles(artifactRepository, storagePort, checksumPort);
     }
 
-    /** Task 0065: null where it is not wired (then no document has a context). */
-    private DocumentContext context;
-
-    public SensitiveDataDetectionService withContext(DocumentContext documentContext) {
-        this.context = Objects.requireNonNull(documentContext);
-        return this;
-    }
-
     /** Task 0140: when the AI's "nothing found" on a page is not believed. */
     private EmptyAnswerCheck emptyAnswerCheck = EmptyAnswerCheck.defaults();
 
@@ -473,11 +465,9 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return this;
     }
 
+    /** Nothing to prepare: the document summary for the names search went with person name (R25-A3). */
     @Override
     public void prepareBatch(DetectSensitiveDataCommand command) {
-        if (context == null) return;
-        TenantRedactionPolicy policy = policyOf(command.tenantId());
-        if (DocumentContext.wanted(policy)) context.prepare(loadDetecting(command), policy);
     }
 
     @Override
@@ -509,10 +499,9 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
             Document document = loadDetecting(whole);
             TenantRedactionPolicy policy = policyOf(command.tenantId());
             Map<Integer, PageText> pages = extractPagePositions(document, command.tenantId(), command.batch().pages());
-            PageFindings found = com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.inFindStep(() -> findOnPages(whole, document, policy, pages,
-                    context == null ? KnownNames.NONE : context.ofBatch(document, policy)));
+            PageFindings found = com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.inFindStep(() -> findOnPages(whole, document, policy, pages));
             batchFiles().save(com.securedoc.platform.domain.artifact.ArtifactType.FINDINGS_BATCH, command, out ->
-                    PageBatchFindings.write(out, new PageBatchFindings.Result(stamp(document, policy),
+                    PageBatchFindings.write(out, new PageBatchFindings.Result(policyStamp(policy),
                             found.unlocatedSemantic(),
                             found.findings().stream().map(PageBatchFindings.Candidate::of).toList(),
                             found.models(), found.releases())));
@@ -579,7 +568,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                 }
             }
             DetectSensitiveDataResult result;
-            String stamp = stamp(document, policy);
+            String stamp = policyStamp(policy);
             if (results.stream().anyMatch(r -> !r.policyStamp().equals(stamp))) {
                 // The entity's policy changed between the batches: one policy must decide for the whole document.
                 log.info("DETECTION_BATCHES_SEARCHED_AGAIN document={} reasonCode=POLICY_CHANGED",
@@ -594,7 +583,6 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                 result = com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.inFindStep(() -> complete(command, document, policy, all, unlocated, startedNanos, correlationId));
                 keepReleases(command, document, results.stream().flatMap(r -> r.releases().stream()).toList());
             }
-            if (context != null) context.discard(document);
             if (!visionPages.isEmpty()) {
                 batchFiles().discard(ArtifactType.VISION_PAGE, command.documentId(), command.tenantId());
             }
@@ -623,11 +611,6 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return batchFiles;
     }
 
-    /** Task 0065: with the setting and the case's instructions, when the setting is on. */
-    private String stamp(Document document, TenantRedactionPolicy policy) {
-        return policyStamp(policy) + (context == null ? "" : context.stamp(document, policy));
-    }
-
     /** What a batch searched for: a policy change between batches is noticed. Names of kinds only. */
     private static String policyStamp(TenantRedactionPolicy policy) {
         return policy.enabledEntityTypes().stream().map(Enum::name).sorted()
@@ -648,8 +631,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         // Trusted positional text is the common normalization layer for both semantic discovery
         // and deterministic recognition. Unit 17 will feed OCR text/coordinates into the same shape.
         Map<Integer, PageText> pagesByNumber = extractPagePositions(document, command.tenantId(), null);
-        PageFindings found = findOnPages(command, document, tenantPolicy, pagesByNumber,
-                context == null ? KnownNames.NONE : context.of(document, tenantPolicy));
+        PageFindings found = findOnPages(command, document, tenantPolicy, pagesByNumber);
         AllFindings all = vision == null
                 ? new AllFindings(found.findings(), List.of(), Map.of(), found.models())
                 : withVision(document, tenantPolicy,
@@ -705,9 +687,6 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         Map<Integer, PageText> words = pageTexts != null ? pageTexts : visionPageWords(document, routes);
         java.time.LocalDate today = java.time.LocalDate.now(java.time.ZoneOffset.UTC);
         for (PageRoute route : routes) {
-            if (route.path() == PageRoute.Path.FAST_SIGNATURE) {
-                others.addAll(VisionFindings.signatures(route, policy.enabledEntityTypes()));
-            }
             if (!route.vision()) continue;
             // A reading kept from before the entity's kinds changed holds no kind that is off now.
             Set<VisionPageResult.Kind> asked = VisionKinds.asked(policy.enabledEntityTypes());
@@ -722,7 +701,6 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                 }
             } else {
                 notRead.put(route.page(), result.code() == null ? result.reason() : result.code());
-                others.addAll(VisionFindings.signatures(route, policy.enabledEntityTypes()));
             }
             PageText page = words.get(route.page());
             // Task 0193 B1: an unlabelled text proposal the vision model read under its own label is covered.
@@ -815,8 +793,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
     }
 
     private PageFindings findOnPages(DetectSensitiveDataCommand command, Document document,
-                                     TenantRedactionPolicy tenantPolicy, Map<Integer, PageText> pagesByNumber,
-                                     KnownNames known) {
+                                     TenantRedactionPolicy tenantPolicy, Map<Integer, PageText> pagesByNumber) {
         Set<EntityType> enabledTypes = tenantPolicy.enabledEntityTypes();
         List<PageInput> deterministicInputs = buildDeterministicInputs(pagesByNumber);
         List<SensitiveContentAnalysisPort.PageContent> semanticInputs = buildSemanticInputs(pagesByNumber);
@@ -941,12 +918,6 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                 .collect(java.util.stream.Collectors.toCollection(java.util.HashSet::new));
         // Task 0163 (D1): the AI-alone cap (task 0103) is gone; the own-label rule decides every value (byRule).
         List<AiModel> models = new ArrayList<>(semanticOutput.models());
-        if (!known.forms().isEmpty() && aiNotRead == null) {
-            SensitiveContentAnalysisPort.AnalysisOutput answered = knownNames(command, pagesByNumber, known, mergedEntities);
-            answered.findings().forEach(f -> aiNames.add(f.analyzerName()));
-            models.addAll(known.models());
-            models.addAll(answered.models());
-        }
         List<Finding> findings = createFindings(new DetectionOutput(mergedEntities), document, pagesByNumber,
                 enabledTypes, aiNames, models, semanticResolution.matched(), businessHolds, semanticTypes,
                 aiNotRead != null);
@@ -1236,47 +1207,6 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
 
     /** Task 0130 (owner decision 2): the least such a value keeps: the default line for automatic redaction. */
     static final double OWN_LABEL_FLOOR = 0.80;
-
-    /**
-     * Task 0065: the places where a name the document is known to use stands and the names search found none: the model is
-     * asked what it is in each sentence, and a person is added to {@code entities}. Each place is decided by itself.
-     */
-    private SensitiveContentAnalysisPort.AnalysisOutput knownNames(DetectSensitiveDataCommand command,
-                                                                   Map<Integer, PageText> pages, KnownNames known,
-                                                                   List<DetectedEntity> entities) {
-        List<Integer> pageOf = new ArrayList<>();
-        List<KnownNames.Place> places = new ArrayList<>();
-        pages.forEach((number, page) -> {
-            List<int[]> taken = entities.stream().filter(e -> e.pageNumber() == number
-                    && parseEntityType(e.entityType()) == EntityType.PERSON_NAME)
-                    .map(e -> new int[]{e.startOffset(), e.endOffset()}).toList();
-            for (KnownNames.Place place : known.places(page.text(), taken)) {
-                pageOf.add(number);
-                places.add(place);
-            }
-        });
-        if (places.isEmpty()) return new SensitiveContentAnalysisPort.AnalysisOutput(List.of());
-        List<SensitiveContentAnalysisPort.PageContent> sentences = new ArrayList<>();
-        for (int i = 0; i < places.size(); i++) {
-            sentences.add(new SensitiveContentAnalysisPort.PageContent(i + 1, places.get(i).sentence()));
-        }
-        SensitiveContentAnalysisPort.AnalysisOutput output = semanticAnalysisPort.analyze(
-                new SensitiveContentAnalysisPort.AnalysisRequest(command.tenantId(), sentences,
-                        SensitiveContentAnalysisPort.AnalysisPolicy.of(
-                                SensitiveContentAnalysisPort.AnalysisPolicy.Ask.KNOWN_NAMES)));
-        int persons = 0;
-        for (DiscoveredSensitiveContent answer : output.findings()) {
-            if (answer.pageNumber() > places.size()) continue;
-            KnownNames.Place place = places.get(answer.pageNumber() - 1);
-            entities.add(new DetectedEntity(EntityType.PERSON_NAME.name(), pageOf.get(answer.pageNumber() - 1),
-                    place.start(), place.end(), answer.confidence(), answer.analyzerName(), answer.analyzerVersion()));
-            persons++;
-        }
-        // Counts only.
-        log.info("KNOWN_NAMES_ASKED document={} forms={} places={} persons={}", command.documentId(), known.forms().size(),
-                places.size(), persons);
-        return output;
-    }
 
     /**
      * Whether a finding is covered without a person: {@link #coversWithoutAPerson}, with the reason on its placement

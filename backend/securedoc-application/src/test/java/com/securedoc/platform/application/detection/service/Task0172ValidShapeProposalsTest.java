@@ -105,7 +105,7 @@ class Task0172ValidShapeProposalsTest {
 
     private static TenantRedactionPolicy policy() {
         return new TenantRedactionPolicy(TenantId.generate(), EnumSet.of(EntityType.SSN, EntityType.DATE_OF_BIRTH,
-                EntityType.BANK_ACCOUNT_NUMBER, EntityType.BANK_ROUTING_NUMBER), 0.8, ReviewMode.UNCERTAIN_ONLY, true,
+                EntityType.BANK_ACCOUNT_NUMBER), 0.8, ReviewMode.UNCERTAIN_ONLY, true,
                 Instant.now());
     }
 }

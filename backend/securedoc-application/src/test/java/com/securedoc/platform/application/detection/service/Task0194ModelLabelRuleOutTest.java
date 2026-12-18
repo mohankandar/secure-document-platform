@@ -110,10 +110,6 @@ class Task0194ModelLabelRuleOutTest {
         List<Candidate> held = vision(ssn, item(Kind.SSN, VALUE_BOX, "412-55-7531", "Loan #"), kinds());
         assertEquals(1, held.size());
         assertNotNull(held.get(0).placement().reason(), "a person, not covered");
-        // D3: an ABA-valid routing number under another label goes to a person.
-        PageText batch = new Page().row(0.307, "032000719", 0.36).build();
-        assertEquals(1, vision(batch, item(Kind.ROUTING_NUMBER, VALUE_BOX, "032000719", "Batch"),
-                policy(EnumSet.of(EntityType.BANK_ROUTING_NUMBER))).size());
     }
 
     // --------------------------------------------------------------------------------------------------- helpers

@@ -16,7 +16,6 @@ import com.securedoc.platform.application.port.out.DocumentRepository;
 import com.securedoc.platform.application.port.out.DomainEventPublisher;
 import com.securedoc.platform.application.port.out.FindingRepository;
 import com.securedoc.platform.application.port.out.PackageRepository;
-import com.securedoc.platform.application.port.out.ProcessingLockPort;
 import com.securedoc.platform.application.port.out.SensitiveContentAnalysisPort;
 import com.securedoc.platform.application.port.out.SensitiveDataDetectionPort;
 import com.securedoc.platform.application.port.out.SensitiveDataValidationPort;
@@ -359,9 +358,6 @@ public class AssistantConfig {
             com.securedoc.platform.application.port.out.PageRouteRepository pageRouteRepository,
             com.securedoc.platform.application.port.out.PageImagePort pageImagePort,
             com.securedoc.platform.application.port.out.VisionModelPort visionModelPort,
-            com.securedoc.platform.application.intake.CaseInstructionsService caseInstructionsService,
-            ProcessingLockPort processingLockPort,
-            com.securedoc.platform.application.port.out.TransactionPort transactionPort,
             com.securedoc.platform.application.casefields.CaseFieldService caseFields,
             @org.springframework.beans.factory.annotation.Value(
                     "${securedoc.ai.empty-answer.long-page-characters:8000}") int emptyAnswerLongPage,
@@ -429,10 +425,6 @@ public class AssistantConfig {
                 new SensitiveDataDetectionService.Vision(pageRouteRepository,
                         new com.securedoc.platform.application.vision.VisionPageReader(artifactRepository, storagePort,
                                 pageImagePort, visionModelPort)))
-                // Task 0065.
-                .withContext(new com.securedoc.platform.application.detection.service.DocumentContext(semanticAnalysisPort,
-                        artifactRepository, storagePort, checksumPort, caseInstructionsService, processingLockPort,
-                        transactionPort))
                 // Task 0295 (R3): a held value whose context names its kind and whose own check passes is covered.
                 .withContextLayer(contextLayer)
                 .withPageRegions(contextLayer ? pageRegions(contextRegions, regionsUrl) : null)

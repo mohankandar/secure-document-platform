@@ -29,7 +29,7 @@ function catalogKinds(which: 'policy' | 'off' = 'policy'): string[] {
 
 test('every sensitive type the policy can enable has a name in the vocabulary', () => {
   const types = catalogKinds();
-  assert.equal(types.length, 16, `expected the catalog, found ${types.join(', ')}`);
+  assert.equal(types.length, 12, `expected the catalog, found ${types.join(', ')}`);
   for (const type of types) {
     const known = findSensitiveType(type);
     assert.ok(known, `${type} has no name in words.ts`);
@@ -39,7 +39,7 @@ test('every sensitive type the policy can enable has a name in the vocabulary', 
 
 test('task 0043: every opt-in pattern kind has a name, a plural and a one-line "off by default" description', () => {
   const kinds = catalogKinds('off');
-  assert.deepEqual([...kinds].sort(), ['BANK_ACCOUNT_NUMBER', 'BANK_ROUTING_NUMBER', 'CARD_EXPIRY', 'DRIVERS_LICENSE_NUMBER', 'EIN', 'FACE_PHOTO', 'ITIN', 'PASSPORT_NUMBER', 'PERSON_NAME', 'SIGNATURE']);
+  assert.deepEqual([...kinds].sort(), ['BANK_ACCOUNT_NUMBER', 'CARD_EXPIRY', 'DRIVERS_LICENSE_NUMBER', 'ITIN', 'PASSPORT_NUMBER']);
   for (const kind of kinds) {
     const known = findSensitiveType(kind);
     assert.ok(known, `${kind} has no name in words.ts`);

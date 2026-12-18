@@ -83,8 +83,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
- * Task 0065: a document's people are read once, every batch looks for their names, and neither the names nor the case's
- * instructions are anywhere but in encrypted storage. The AI is a stand-in; invented names only.
+ * Task 0065: the case's instructions are kept in encrypted storage only. R25-A3: the document summary and the names
+ * search went with person name; only the kinds are asked. The AI is a stand-in; invented names only.
  */
 class DocumentContextTest {
     private List<String> texts = TEXTS;
@@ -113,7 +113,6 @@ class DocumentContextTest {
     private TenantRedactionPolicy policy = policy(true, true);
     private CaseInstructionsService instructions;
     private SensitiveDataDetectionService find;
-    private DocumentContext context;
 
     @BeforeEach
     void setUp() {
@@ -174,12 +173,9 @@ class DocumentContextTest {
         PackageLifecycleRepository lifecycles = mock(PackageLifecycleRepository.class);
         when(lifecycles.findByPackageIdAndTenantId(any(), any())).thenReturn(Optional.empty());
         instructions = new CaseInstructionsService(store, storage, packages, policies, lifecycles, TransactionPort.DIRECT, audit);
-        ProcessingLockPort locks = mock(ProcessingLockPort.class);
-        when(locks.tryAcquire(any(), any())).thenReturn(Optional.of("token"));
-        context = new DocumentContext(r -> ai.analyze(r), artifactStore, storage, checksums, instructions, locks, TransactionPort.DIRECT);
         LocalRuleBasedDetectionAdapter rules = new LocalRuleBasedDetectionAdapter();
         find = new SensitiveDataDetectionService(documents, packages, artifactStore, storage, r -> ai.analyze(r), rules, rules, policies,
-                extraction, findingStore, events::add, audit, checksums).withContext(context);
+                extraction, findingStore, events::add, audit, checksums);
         artifact(ArtifactType.ORIGINAL, "original", new byte[]{1});
         artifact(ArtifactType.EXTRACTED_TEXT, "text", String.join(TextExtractionService.PAGE_SEPARATOR, TEXTS)
                 .getBytes(StandardCharsets.UTF_8));
@@ -191,78 +187,14 @@ class DocumentContextTest {
     }
 
     @Test
-    void namesOfTheFirstPageAreFoundOnLaterPagesAndOnlyWithTheSetting() {
+    void withTheSettingOnOnlyTheKindsAreAsked() {
+        // R25-A3: the document summary and the names search went with person name; the setting now only lets a case
+        // hold instructions for people.
         processing();
-        find.execute(detect());
-        assertEquals(List.of("1:Hope Quillfeather", "1:Quill", "1:Sparrowhawk", "2:Quill", "3:SPARROWHAWK"), found());
-        assertTrue(findings.stream().filter(f -> f.entityType() == EntityType.PERSON_NAME)
-                .allMatch(f -> f.status() == FindingStatus.DETECTED), "a person decides every name");
-        assertEquals(List.of(Ask.SUMMARY, Ask.KINDS, Ask.KNOWN_NAMES), asked.stream().map(r -> r.policy().ask()).toList());
-        assertFalse(artifacts.values().stream().anyMatch(a -> a.artifactType() == ArtifactType.DOCUMENT_SUMMARY),
-                "a document searched as a whole stores nothing");
-        assertNoNamesOutsideStorage();
-    }
-
-    @Test
-    void offOrWithoutPersonNameNothingIsAskedOrStored() {
-        processing();
-        policy = policy(false, true);
+        policy = policy(true, true);
         find.execute(detect());
         assertEquals(List.of(), found());
         assertEquals(List.of(Ask.KINDS), asked.stream().map(r -> r.policy().ask()).toList());
-        asked.clear();
-        policy = policy(true, false);
-        assertFalse(DocumentContext.wanted(policy));
-        assertEquals("", context.stamp(document, policy));
-    }
-
-    @Test
-    void pageBatchesShareOneSummaryThatGoesWhenTheyAreGathered() {
-        processing();
-        find.prepareBatch(detect());
-        List<PageBatch> batches = List.of(new PageBatch(UUID.randomUUID(), 1, 2), new PageBatch(UUID.randomUUID(), 3, 4));
-        batches.forEach(b -> find.detectBatch(new PageBatchCommand(b, document.id(), pkg.id(), tenant, CorrelationId.generate())));
-        Artifact summary = artifacts.values().stream().filter(a -> a.artifactType() == ArtifactType.DOCUMENT_SUMMARY)
-                .findFirst().orElseThrow();
-        assertEquals(ArtifactStatus.AVAILABLE, summary.status());
-        StagedStepScope.tracking(new ArrayList<>(), discarded, () -> find.completeFromBatches(detect(), batches));
-        assertEquals(List.of("1:Hope Quillfeather", "1:Quill", "1:Sparrowhawk", "2:Quill", "3:SPARROWHAWK"), found());
-        assertEquals(1, asked.stream().filter(r -> r.policy().ask() == Ask.SUMMARY).count());
-        assertEquals(ArtifactStatus.DELETED, summary.status());
-        assertTrue(discarded.contains(summary.storageReference()));
-        for (Map.Entry<String, byte[]> file : files.entrySet()) {
-            if (file.getKey().contains("FINDINGS_BATCH")) {
-                assertFalse(new String(file.getValue(), StandardCharsets.ISO_8859_1).contains("Quill"), "places only");
-            }
-        }
-        assertNoNamesOutsideStorage();
-    }
-
-    @Test
-    void aChangedSummaryFileIsRefused() {
-        processing();
-        find.prepareBatch(detect());
-        String key = artifacts.values().stream().filter(a -> a.artifactType() == ArtifactType.DOCUMENT_SUMMARY)
-                .findFirst().orElseThrow().storageReference().key();
-        files.put(key, "document-names-1\nnone\n\nOther".getBytes(StandardCharsets.UTF_8));
-        assertThrows(IllegalStateException.class, () -> context.of(document, policy));
-    }
-
-    @Test
-    void instructionsAreGivenToTheFirstPassAndAChangeMakesItAnew() {
-        instructions.change(tenant, person, pkg.id(), "Protect Wrenfield, the child.", CorrelationId.generate());
-        processing();
-        find.prepareBatch(detect());
-        assertTrue(asked.get(0).pages().get(0).text().startsWith("Instructions for this case:\nProtect Wrenfield, the child.\n\n"));
-        assertFalse(asked.toString().contains("Wrenfield"), "no text form shows it");
-        String before = context.stamp(document, policy);
-        rows.computeIfPresent(pkg.id(), (id, s) -> new CaseInstructionsRepository.Stored(UUID.randomUUID(), s.reference()));
-        assertFalse(before.equals(context.stamp(document, policy)), "batches of both are never mixed");
-        find.prepareBatch(detect());
-        assertEquals(2, asked.stream().filter(r -> r.policy().ask() == Ask.SUMMARY).count());
-        assertEquals("characters=29", audits.stream().filter(a -> a.action() == AuditAction.CASE_INSTRUCTIONS_CHANGED)
-                .findFirst().orElseThrow().detail());
-        assertNoNamesOutsideStorage();
     }
 
     @Test
@@ -296,84 +228,6 @@ class DocumentContextTest {
                 CorrelationId.generate()));
     }
 
-    @Test
-    void formsAreNamesNotRolesOrOrdinaryWords() {
-        assertEquals(List.of("Hope Banks", "Banks", "Ray Shore Jr.", "J.B.", "Little Bird"), KnownNames.forms(
-                List.of("Hope  Banks", "Ray Shore Jr."), List.of("\"J.B.\"", "the Plaintiff", "Minor", "the child", "B", "Little Bird")));
-    }
-
-    @Test
-    void aPlaceIsAWholeWordInItsSentence() {
-        KnownNames names = new KnownNames(List.of("Hope Banks", "Banks"), List.of());
-        List<KnownNames.Place> places = names.places("One thing. Then Hope\nBanks paid. BANKS and Banksia, banks. Banks left.",
-                List.of(new int[]{57, 62}));
-        assertEquals(List.of("\"Hope Banks\" in: Then Hope Banks paid.", "\"BANKS\" in: BANKS and Banksia, banks."),
-                places.stream().map(KnownNames.Place::sentence).toList());
-    }
-
-    /**
-     * The measurement, with the real model and the product's own code: {@code LEXAVAULT_CONTEXT_PAGES} is a folder outside the
-     * repository of JSON files ({@code pages}: texts; {@code wanted}: "page:name", or none when nobody knows), and
-     * {@code LEXAVAULT_CONTEXT_OUT} where the numbers go; the AI is named by {@code SECUREDOC_AI_BASE_URL} and
-     * {@code SECUREDOC_AI_MODEL}. Off, then on. Counts and times only.
-     */
-    @Test
-    @org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable(named = "LEXAVAULT_CONTEXT_PAGES", matches = ".+")
-    void measured() throws Exception {
-        var mapper = tools.jackson.databind.json.JsonMapper.builder().build();
-        StringBuilder out = new StringBuilder();
-        try (var all = java.nio.file.Files.list(java.nio.file.Path.of(System.getenv("LEXAVAULT_CONTEXT_PAGES")))) {
-            for (java.nio.file.Path file : all.filter(p -> p.toString().endsWith(".json")).sorted().toList()) {
-                var json = mapper.readTree(java.nio.file.Files.readString(file));
-                for (boolean on : new boolean[]{false, true}) {
-                    DocumentContextTest run = new DocumentContextTest();
-                    List<String> pages = new ArrayList<>();
-                    json.path("pages").forEach(p -> pages.add(p.asString()));
-                    Set<String> wanted = new java.util.TreeSet<>();
-                    json.path("wanted").forEach(w -> wanted.add(w.asString()));
-                    run.texts = pages;
-                    long[] summaryMillis = {0};
-                    // Task 0139: the AI link and text model the app reads (SECUREDOC_AI_BASE_URL, SECUREDOC_AI_MODEL).
-                    var real = new com.securedoc.platform.ai.analysis.OpenAiCompatibleSensitiveContentAnalysisAdapter(
-                            System.getenv("SECUREDOC_AI_BASE_URL"), System.getenv("SECUREDOC_AI_MODEL"),
-                            System.getenv().getOrDefault("SECUREDOC_AI_API_KEY", ""), java.time.Duration.ofSeconds(120), 1, 2,
-                            java.time.Duration.ofMillis(500), true, 2048, 2, 14_000);
-                    run.ai = request -> {
-                        long from = System.nanoTime();
-                        AnalysisOutput answer = real.analyze(request);
-                        if (request.policy().ask() == Ask.SUMMARY) summaryMillis[0] += (System.nanoTime() - from) / 1_000_000;
-                        run.asked.add(request);
-                        return answer;
-                    };
-                    run.setUp();
-                    if (json.hasNonNull("instructions")) run.instructions.change(run.tenant, run.person, run.pkg.id(),
-                            json.path("instructions").asString(), CorrelationId.generate());
-                    run.files.put("text", String.join(TextExtractionService.PAGE_SEPARATOR, pages).getBytes(StandardCharsets.UTF_8));
-                    run.policy = new TenantRedactionPolicy(run.tenant, Set.of(EntityType.PERSON_NAME), 0.8, ReviewMode.UNCERTAIN_ONLY,
-                            true, Instant.now(), true, PageBatchSettings.DEFAULTS, Set.of(), Set.of(), false, VisionSettings.DEFAULTS,
-                            false, on);
-                    run.processing();
-                    long started = System.nanoTime();
-                    run.find.execute(run.detect());
-                    long millis = (System.nanoTime() - started) / 1_000_000;
-                    Set<String> found = new java.util.TreeSet<>(run.found());
-                    long later = wanted.stream().filter(w -> !w.startsWith("1:")).count();
-                    long caught = wanted.stream().filter(w -> !w.startsWith("1:") && found.contains(w)).count();
-                    long other = found.stream().filter(f -> !f.startsWith("1:") && !wanted.contains(f)).count();
-                    out.append(file.getFileName()).append(on ? " ON " : " OFF ").append("pages=").append(pages.size());
-                    if (!wanted.isEmpty()) out.append(" caught=").append(caught).append('/').append(later).append(" other=").append(other);
-                    out.append(" distinctNamesOnPages=").append(found.size()).append(" places=").append(run.findings.size())
-                            .append(" sentencesAsked=").append(run.asked.stream().filter(r -> r.policy().ask() == Ask.KNOWN_NAMES)
-                                    .mapToInt(r -> r.pages().size()).sum())
-                            .append(" summaryMs=").append(summaryMillis[0]).append(" ms=").append(millis).append('\n');
-                    run.assertNoLogHolds(wanted);
-                    run.tearDown();
-                }
-            }
-        }
-        java.nio.file.Files.writeString(java.nio.file.Path.of(System.getenv("LEXAVAULT_CONTEXT_OUT")), out);
-    }
-
     private void assertNoLogHolds(Set<String> wanted) {
         StringBuilder all = new StringBuilder();
         logs.list.forEach(e -> all.append(e.getFormattedMessage()).append(e.getKeyValuePairs()));
@@ -388,17 +242,6 @@ class DocumentContextTest {
     private AnalysisOutput answer(AnalysisRequest request) {
         asked.add(request);
         List<DiscoveredSensitiveContent> out = new ArrayList<>();
-        switch (request.policy().ask()) {
-            case SUMMARY -> {
-                out.add(item("SUMMARY_PERSON", 1, "Hope Quillfeather"));
-                out.add(item("SUMMARY_ALSO_CALLED", 1, "Quill"));
-                out.add(item("SUMMARY_PERSON", 1, "Sparrowhawk"));
-            }
-            case KNOWN_NAMES -> request.pages().forEach(p -> {
-                if (!p.text().contains("Inn was closed")) out.add(item("PERSON_NAME", p.pageNumber(), "person"));
-            });
-            default -> { }
-        }
         return new AnalysisOutput(out, List.of(AiModel.of("stand-in", "text-" + request.policy().ask(), null)));
     }
 
@@ -451,7 +294,8 @@ class DocumentContextTest {
     }
 
     private TenantRedactionPolicy policy(boolean on, boolean names) {
-        return new TenantRedactionPolicy(tenant, names ? Set.of(EntityType.SSN, EntityType.PERSON_NAME) : Set.of(EntityType.SSN), 0.8,
+        // R25-A3: person name is no longer a kind, so no policy can switch names on; `names` no longer changes the policy.
+        return new TenantRedactionPolicy(tenant, Set.of(EntityType.SSN), 0.8,
                 ReviewMode.UNCERTAIN_ONLY, true, Instant.now(), true, PageBatchSettings.DEFAULTS, Set.of(), Set.of(), true,
                 VisionSettings.DEFAULTS, false, on);
     }
