@@ -75,7 +75,8 @@ class DerivedRoutingFailureRecordingTest {
         when(packages.findByIdAndTenantId(pkg.id(), tenant)).thenReturn(Optional.of(pkg));
         when(connections.findByTenantIdAndId(tenant, destination.id())).thenReturn(Optional.of(destination));
         when(artifacts.findByIdAndTenantId(derivedArtifact.id(), tenant)).thenReturn(Optional.of(derivedArtifact));
-        deliveryService = new DerivedDeliveryService(deliveries, connections, artifacts, storage, port, audit, packages);
+        deliveryService = new DerivedDeliveryService(deliveries, connections, artifacts, storage, new com.securedoc.platform.application.lifecycle.hold.HeldSendGate((entity, caseId) -> false).gated(port), audit,
+                packages);
     }
 
     private DerivedDelivery pendingDelivery() {

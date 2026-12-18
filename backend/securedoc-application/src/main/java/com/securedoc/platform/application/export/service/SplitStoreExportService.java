@@ -54,6 +54,7 @@ public final class SplitStoreExportService {
     private final DerivedDeliveryRepository deliveries;
     private final ArtifactRepository artifacts;
     private final StoragePort storage;
+    /** Only the gated port: every send to the document store passes the delivery hold check first. */
     private final DeliveryPort deliveryPort;
     private final DeliverySubmissionRepository submissions;
     private final CaseFieldService caseFields;
@@ -66,7 +67,8 @@ public final class SplitStoreExportService {
                                    RoutingRuleRepository rules, DerivedDeliveryRepository deliveries,
                                    ArtifactRepository artifacts,
                                    StoragePort storage,
-                                   DeliveryPort deliveryPort, DeliverySubmissionRepository submissions,
+                                   com.securedoc.platform.application.lifecycle.hold.HeldSendGate.GatedDeliveryPort deliveryPort,
+                                   DeliverySubmissionRepository submissions,
                                    CaseFieldService caseFields, AuditService audit) {
         this.packages = Objects.requireNonNull(packages);
         this.documents = Objects.requireNonNull(documents);

@@ -165,7 +165,10 @@ final class ExportJobFixture {
         };
 
         export = new PackageDocumentExportService(documentRepository, packageRepository,
-                mock(CaseFieldService.class), artifactRepository, storage, destination, submissionRepository,
+                mock(CaseFieldService.class), artifactRepository, storage,
+                // The gate asks the same hold the job service asks, as in the app.
+                new com.securedoc.platform.application.lifecycle.hold.HeldSendGate((entity, caseId) -> lifecycle.heldByOperations(caseId, entity)).gated(destination),
+                submissionRepository,
                 lifecycle, audit);
         probe = (tenantId, connectionId) -> {
             synchronized (checked) {

@@ -166,4 +166,50 @@ class DeliveryHoldExportTest {
         verify(f.lifecycle, never()).grantFinalApproval(any(), any(), any());
         verifyNoInteractions(dispatcher);
     }
+
+    @Test
+    void aHoldSetWhileTheCaseIsGoingOutStopsTheDocumentsNotYetSentAndTheCaseWaitsForItsRelease() {
+        ExportJobFixture f = new ExportJobFixture();
+        DocumentPackage pkg = f.caseReadyForExport(3);
+        java.util.concurrent.atomic.AtomicBoolean hold = new java.util.concurrent.atomic.AtomicBoolean();
+        when(f.lifecycle.heldByOperations(pkg.id(), f.tenant)).thenAnswer(call -> hold.get());
+        when(f.lifecycle.requiresFinalApproval(pkg.id(), f.tenant)).thenAnswer(call -> hold.get());
+        List<Object> opened = new java.util.ArrayList<>();
+        // The destination sends the documents one by one; the hold comes on once the first is out.
+        f.destination.real = new com.securedoc.platform.application.port.out.DeliveryPort() {
+            @Override
+            public DeliveryDescriptor describe(com.securedoc.platform.domain.identity.TenantId tenantId) {
+                return f.destination.describe(tenantId);
+            }
+
+            @Override
+            public BatchDeliveryReference deliverBatch(DeliveryBatch batch) {
+                for (DeliveryItem item : batch.items()) {
+                    item.contentSource().open();
+                    opened.add(item.documentId());
+                    hold.set(true);
+                }
+                return null;
+            }
+        };
+
+        f.drain();
+
+        assertEquals(1, opened.size(), "the documents not yet sent stay");
+        assertTrue(f.destination.acceptedCalls.isEmpty());
+        assertEquals(PipelineJobStatus.PAUSED, f.jobOf(pkg).status(), "no attempt used; the release sends the rest");
+        assertEquals(PackageStatus.PENDING_FINAL_APPROVAL, pkg.status());
+    }
+
+    @Test
+    void aFailureWithNoHoldIsJudgedAsBefore() {
+        ExportJobFixture f = new ExportJobFixture();
+        DocumentPackage pkg = f.caseReadyForExport();
+        f.destination.failWith = LvErrorCode.DLV_004;
+
+        f.drain();
+
+        assertEquals(PipelineJobStatus.WAITING_FOR_YOU, f.jobOf(pkg).status());
+        assertEquals(LvErrorCode.DLV_004.code(), f.jobOf(pkg).lastLvCode());
+    }
 }

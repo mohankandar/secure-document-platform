@@ -38,6 +38,8 @@ class DerivedDeliveryNeverTwiceTest {
     private DerivedDestinationDeliveryPort port;
     private AuditService audit;
     private DerivedDeliveryService service;
+    /** Whether a delivery hold covers the case, as the send gate asks it. */
+    private final java.util.concurrent.atomic.AtomicBoolean hold = new java.util.concurrent.atomic.AtomicBoolean();
 
     @BeforeEach
     void setUp() {
@@ -75,7 +77,8 @@ class DerivedDeliveryNeverTwiceTest {
         when(storage.retrieve(any())).thenAnswer(call -> new ByteArrayInputStream("PDF".getBytes()));
         when(packages.findByIdAndTenantId(pkg.id(), tenant)).thenReturn(Optional.of(pkg));
         when(port.checkPresence(any(), any())).thenReturn(DerivedDeliveryChecks.Presence.NOT_SET_UP);
-        service = new DerivedDeliveryService(deliveries, connections, artifacts, storage, port, audit, packages);
+        service = new DerivedDeliveryService(deliveries, connections, artifacts, storage, new com.securedoc.platform.application.lifecycle.hold.HeldSendGate((entity, caseId) -> hold.get()).gated(port), audit,
+                packages);
     }
 
     private void presenceAnswers(DerivedDeliveryChecks.Presence answer) {
@@ -230,5 +233,60 @@ class DerivedDeliveryNeverTwiceTest {
     void onlyAMaybeIsReconciled() {
         assertThrows(ValidationException.class, () -> service.reconcile(tenant, delivery.id(),
                 DerivedDeliveryService.Reconciled.DESTINATION_HAS_IT, ActorId.generate(), CorrelationId.generate()));
+    }
+
+    @Test
+    void aSplitTheHoldGateRefusesIsNotSentAndCanGoAgainOnceTheHoldIsLifted() {
+        hold.set(true);
+
+        RuntimeException refused = assertThrows(RuntimeException.class,
+                () -> service.autoSend(tenant, delivery.id(), CorrelationId.generate()));
+
+        assertEquals(com.securedoc.platform.domain.error.LvErrorCode.DLV_018,
+                com.securedoc.platform.application.error.LvErrorCodes.of(refused));
+        verify(port, never()).deliver(any(), any());
+        assertEquals(DerivedDeliveryStatus.RETRY_PENDING, delivery.status(), "not received, never 'may have arrived'");
+        assertTrue(DerivedDeliveryService.definitelyNotReceived(delivery));
+        assertEquals(DerivedDeliveryService.HELD, delivery.lastFailureCategory());
+    }
+
+    /** The gate's refusal, as an adapter would get it when the content is opened. */
+    private RuntimeException refusal() {
+        return assertThrows(com.securedoc.platform.application.lifecycle.hold.HeldSendGate.SendHeld.class,
+                () -> new com.securedoc.platform.application.lifecycle.hold.HeldSendGate((entity, caseId) -> true)
+                        .check(tenant, delivery.packageId()));
+    }
+
+    /** An adapter's own coded failure that carries the gate's refusal as its cause. */
+    private static final class AdapterFailure extends RuntimeException
+            implements com.securedoc.platform.domain.error.LvCoded {
+        AdapterFailure(Throwable cause) {
+            super("adapter", cause);
+        }
+
+        @Override
+        public com.securedoc.platform.domain.error.LvErrorCode lvCode() {
+            return com.securedoc.platform.domain.error.LvErrorCode.DLV_002;
+        }
+    }
+
+    @Test
+    void aRefusalAnAdapterWrapsInItsOwnCodedFailureIsStillNotReceived() {
+        List<RuntimeException> wrapped = List.of(
+                new com.securedoc.platform.application.exception.TechnicalDependencyException(
+                        com.securedoc.platform.application.exception.TechnicalDependency.DELIVERY,
+                        com.securedoc.platform.application.exception.TechnicalFailureCode.DELIVERY_IO, true,
+                        "content not opened", refusal()).withLvCode(com.securedoc.platform.domain.error.LvErrorCode.DLV_002),
+                new AdapterFailure(refusal()));
+        for (RuntimeException failure : wrapped) {
+            reset(port);
+            when(port.deliver(any(), any())).thenThrow(failure);
+
+            assertThrows(RuntimeException.class, () -> service.autoSend(tenant, delivery.id(), CorrelationId.generate()));
+
+            assertEquals(DerivedDeliveryStatus.RETRY_PENDING, delivery.status(), failure.getClass().getSimpleName());
+            assertEquals(DerivedDeliveryService.HELD, delivery.lastFailureCategory());
+            verify(port, never()).checkPresence(any(), any());
+        }
     }
 }

@@ -61,7 +61,8 @@ class ExportAuditNoFileNameTest {
         });
 
         new PackageDocumentExportService(documents, packages, mock(CaseFieldService.class), artifacts,
-                mock(StoragePort.class), delivery, submissions, lifecycle, audit)
+                mock(StoragePort.class), new com.securedoc.platform.application.lifecycle.hold.HeldSendGate((entity, caseId) -> false).gated(delivery), submissions,
+                lifecycle, audit)
                 .execute(ExportPackageDocumentsCommand.of(pkg.id(), tenant, CorrelationId.generate()));
 
         ArgumentCaptor<String> detail = ArgumentCaptor.forClass(String.class);
