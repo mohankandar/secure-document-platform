@@ -41,8 +41,8 @@ public final class FinalDeliveryApprovalService implements ApproveFinalDeliveryU
             throw new ValidationException(LvErrorCode.REV_002, "Package is not waiting for final delivery approval");
         }
         if (lifecycleService.heldByOperations(command.packageId(), command.tenantId())) {
-            // Task 0361: LexaVault's Platform Operations hold this case's delivery; only lifting the hold releases it.
-            throw new ValidationException(LvErrorCode.REV_002, "Delivery is held by LexaVault Operations");
+            // A delivery hold covers this case; only lifting the hold releases it.
+            throw new ValidationException(LvErrorCode.REV_002, "Delivery is on hold (set by your IT Admin or LexaVault Operations)");
         }
         lifecycleService.grantFinalApproval(command.packageId(), command.tenantId(), Instant.now());
         pkg.resumeAfterFinalApproval();

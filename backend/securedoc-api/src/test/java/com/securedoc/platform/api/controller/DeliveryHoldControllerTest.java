@@ -2,8 +2,10 @@ package com.securedoc.platform.api.controller;
 
 import com.securedoc.platform.api.context.RequestContextResolver;
 import com.securedoc.platform.api.security.RequireCapability;
+import com.securedoc.platform.api.security.ProductAuthorizationPolicy;
 import com.securedoc.platform.api.security.UserCapability;
 import com.securedoc.platform.application.context.AuthenticatedPrincipal;
+import com.securedoc.platform.application.exception.AccessDeniedException;
 import com.securedoc.platform.application.exception.ValidationException;
 import com.securedoc.platform.application.lifecycle.hold.DeliveryHold;
 import com.securedoc.platform.application.lifecycle.hold.DeliveryHoldService;
@@ -52,74 +54,124 @@ class DeliveryHoldControllerTest {
         }
 
         @Override
-        public boolean lift(UUID id, Instant liftedAt, String liftedBy) {
+        public boolean lift(UUID id, Instant liftedAt, String liftedBy, DeliveryHold.Reason reason) {
             return active().stream().anyMatch(h -> h.id().equals(id)) && lifted.add(id);
         }
     };
+    private final java.util.Map<HttpServletRequest, AuthenticatedPrincipal> principals = new java.util.HashMap<>();
     private final TenantId ownEntity = TenantId.generate();
+    private final TenantId otherEntity = TenantId.generate();
     private final TenantId noSuchEntity = TenantId.generate();
-    private final HttpServletRequest request = mock(HttpServletRequest.class);
+    private final HttpServletRequest ops = request("ops-person", ownEntity, "PLATFORM_OPERATIONS_ADMIN");
+    private final HttpServletRequest itAdmin = request("it-person", ownEntity, "TENANT_IT_ADMIN");
+    private final HttpServletRequest otherItAdmin = request("it-other", otherEntity, "TENANT_IT_ADMIN");
+    private final RequestContextResolver context = mock(RequestContextResolver.class);
     private final DeliveryHoldController controller;
 
+    private static final DeliveryHoldController.LiftRequest DONE = new DeliveryHoldController.LiftRequest("OTHER");
+
     DeliveryHoldControllerTest() {
-        RequestContextResolver context = mock(RequestContextResolver.class);
-        when(context.resolvePrincipal(request)).thenReturn(AuthenticatedPrincipal.of(ActorId.generate(), ownEntity,
-                "ops-person", Set.of("PLATFORM_OPERATIONS_ADMIN")));
-        when(context.resolveCorrelationId(request)).thenReturn(CorrelationId.generate());
+        for (var r : List.of(ops, itAdmin, otherItAdmin)) {
+            when(context.resolvePrincipal(r)).thenReturn(principals.get(r));
+            when(context.resolveCorrelationId(r)).thenReturn(CorrelationId.generate());
+        }
         controller = new DeliveryHoldController(context, new DeliveryHoldService(store,
                 (t, p, key) -> Optional.empty(), new AuditService(audits::add), Clock.systemUTC())
-                .entityCheck(entity -> !entity.equals(noSuchEntity)));
+                .entityCheck(entity -> !entity.equals(noSuchEntity)), new ProductAuthorizationPolicy());
+    }
+
+    private HttpServletRequest request(String name, TenantId entity, String role) {
+        HttpServletRequest r = mock(HttpServletRequest.class);
+        principals.put(r, AuthenticatedPrincipal.of(ActorId.generate(), entity, name, Set.of(role)));
+        return r;
+    }
+
+    private static DeliveryHoldController.SetRequest entity(TenantId entity, String reason) {
+        return new DeliveryHoldController.SetRequest("ENTITY", entity.value().toString(), null, null, null, reason);
     }
 
     @Test
     void anEntityHoldIsSetListedAndLiftedOnce() {
         TenantId held = TenantId.generate();
-        var set = controller.set(new DeliveryHoldController.SetRequest("ENTITY", held.value().toString(), null, null,
-                null), request).getBody();
+        var set = controller.set(entity(held, "SUSPECTED_LEAK"), ops).getBody();
         assertEquals("ENTITY", set.scope());
         assertEquals(held.value().toString(), set.entityId());
         assertEquals("ops-person", set.setBy());
+        assertEquals("PLATFORM_OPERATIONS", set.setRole());
+        assertEquals("SUSPECTED_LEAK", set.reason());
 
-        var listed = controller.active();
+        var listed = controller.active(ops);
         assertTrue(listed.getHeaders().getCacheControl().contains("no-store"));
         assertEquals(List.of(set.id()), listed.getBody().stream().map(DeliveryHoldController.HoldView::id).toList());
 
-        assertTrue(controller.lift(set.id(), request).getBody().lifted());
-        assertFalse(controller.lift(set.id(), request).getBody().lifted(), "a lifted hold can't be lifted again");
-        assertTrue(controller.active().getBody().isEmpty());
+        assertTrue(controller.lift(set.id(), DONE, ops).getBody().lifted());
+        assertFalse(controller.lift(set.id(), DONE, ops).getBody().lifted(), "a lifted hold can't be lifted again");
+        assertTrue(controller.active(ops).getBody().isEmpty());
         assertEquals(List.of(AuditAction.DELIVERY_HOLD_SET, AuditAction.DELIVERY_HOLD_LIFTED),
                 audits.stream().map(AuditRecord::action).toList());
     }
 
     @Test
     void anAllHoldNeedsNoEntity() {
-        var set = controller.set(new DeliveryHoldController.SetRequest("ALL", null, null, null, null), request).getBody();
+        var set = controller.set(new DeliveryHoldController.SetRequest("ALL", null, null, null, null, "ENGINE_PROBLEM"),
+                ops).getBody();
         assertEquals("ALL", set.scope());
         assertNull(set.entityId());
     }
 
     @Test
-    void unclearRequestsAreRefusedAndSetNothing() {
-        for (var wrong : Arrays.asList(null,
-                new DeliveryHoldController.SetRequest(null, null, null, null, null),
-                new DeliveryHoldController.SetRequest("EVERYTHING", null, null, null, null),
-                new DeliveryHoldController.SetRequest("ENTITY", "not-an-id", null, null, null),
-                new DeliveryHoldController.SetRequest("ENTITY", null, null, null, null),
-                new DeliveryHoldController.SetRequest("ENTITY", noSuchEntity.value().toString(), null, null, null),
-                new DeliveryHoldController.SetRequest("ENGINE", null, "clerk", null, null))) {
-            assertThrows(ValidationException.class, () -> controller.set(wrong, request), String.valueOf(wrong));
-        }
-        assertThrows(ValidationException.class, () -> controller.lift("not-an-id", request));
-        assertTrue(holds.isEmpty());
-        assertTrue(audits.isEmpty());
+    void anItAdminHoldsListsAndLiftsItsOwnEntityOnly() {
+        var own = controller.set(entity(ownEntity, "CUSTOMER_REQUEST"), itAdmin).getBody();
+        assertEquals("IT_ADMIN", own.setRole());
+        controller.set(entity(otherEntity, "SUSPECTED_LEAK"), ops);
+
+        assertThrows(AccessDeniedException.class, () -> controller.set(entity(otherEntity, "OTHER"), itAdmin));
+        assertThrows(AccessDeniedException.class, () -> controller.set(
+                new DeliveryHoldController.SetRequest("ALL", null, null, null, null, "OTHER"), itAdmin));
+        assertEquals(List.of(own.id()), controller.active(itAdmin).getBody().stream()
+                .map(DeliveryHoldController.HoldView::id).toList(), "only its own entity's holds");
+        assertEquals(2, controller.active(ops).getBody().size());
+
+        assertThrows(AccessDeniedException.class, () -> controller.lift(own.id(), DONE, ops), "ops can't lift IT's");
+        assertThrows(AccessDeniedException.class, () -> controller.lift(own.id(), DONE, otherItAdmin), "another entity");
+        assertTrue(controller.lift(own.id(), DONE, itAdmin).getBody().lifted());
     }
 
     @Test
-    void everyEndpointNeedsPlatformOperations() {
+    void anItAdminCanNotLiftAPlatformOperationsHold() {
+        var byOps = controller.set(entity(ownEntity, "SUSPECTED_LEAK"), ops).getBody();
+        assertThrows(AccessDeniedException.class, () -> controller.lift(byOps.id(), DONE, itAdmin));
+        assertEquals(1, controller.active(ops).getBody().size());
+    }
+
+    @Test
+    void unclearRequestsAreRefusedAndSetNothing() {
+        for (var wrong : Arrays.asList(null,
+                new DeliveryHoldController.SetRequest(null, null, null, null, null, "OTHER"),
+                new DeliveryHoldController.SetRequest("EVERYTHING", null, null, null, null, "OTHER"),
+                new DeliveryHoldController.SetRequest("ENTITY", "not-an-id", null, null, null, "OTHER"),
+                new DeliveryHoldController.SetRequest("ENTITY", null, null, null, null, "OTHER"),
+                entity(noSuchEntity, "OTHER"),
+                new DeliveryHoldController.SetRequest("ENGINE", null, "clerk", null, null, "OTHER"),
+                entity(ownEntity, null),
+                entity(ownEntity, "because I said so"))) {
+            assertThrows(ValidationException.class, () -> controller.set(wrong, ops), String.valueOf(wrong));
+        }
+        assertThrows(ValidationException.class, () -> controller.lift("not-an-id", DONE, ops));
+        var set = controller.set(entity(ownEntity, "OTHER"), ops).getBody();
+        assertThrows(ValidationException.class, () -> controller.lift(set.id(), null, ops), "a lift needs a reason");
+        assertThrows(ValidationException.class,
+                () -> controller.lift(set.id(), new DeliveryHoldController.LiftRequest("free text"), ops));
+        assertEquals(1, holds.size());
+        assertEquals(1, audits.size());
+    }
+
+    @Test
+    void everyEndpointIsForPlatformOperationsOrTheItAdmin() {
         for (String method : List.of("active", "set", "lift")) {
             var found = Arrays.stream(DeliveryHoldController.class.getMethods())
                     .filter(m -> m.getName().equals(method)).findFirst().orElseThrow();
-            assertEquals(List.of(UserCapability.PLATFORM_OPERATIONS),
+            assertEquals(List.of(UserCapability.PLATFORM_OPERATIONS, UserCapability.TECHNICAL_HOLD_MANAGE),
                     List.of(found.getAnnotation(RequireCapability.class).value()), method);
         }
     }

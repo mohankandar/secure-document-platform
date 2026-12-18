@@ -412,9 +412,9 @@ public enum LvErrorCode {
     DLV_017("LV-DLV-017", Area.DLV, "Maybe received: check by hand",
             "A routed document was sent, but no clear answer came back, so it may have arrived.",
             Kind.EXPORT_FAILED, "IT Admin", null, false),
-    /** Task 0361: a split export of a case covered by a Platform Operations delivery hold waits at IT, not sent. */
+    /** A split export of a case covered by a delivery hold waits at IT, not sent. */
     DLV_018("LV-DLV-018", Area.DLV, "Held: deliveries on hold",
-            "A split document was not sent because LexaVault Operations hold deliveries.",
+            "A split document was not sent because deliveries are on hold (set by your IT Admin or LexaVault Operations).",
             Kind.WAITING, "IT Admin", null, false),
     AUT_001("LV-AUT-001", Area.AUT, "Please sign in again",
             "The session ended or the sign-in can't be checked.",

@@ -1816,16 +1816,16 @@ The codes are listed by area: INT intake, SCN scanner and Scan Bridge, PRC proce
 
 ### LV-DLV-018 Held: deliveries on hold
 
-- **Means:** A split document was not sent because LexaVault Operations hold deliveries.
+- **Means:** A split document was not sent because deliveries are on hold (set by your IT Admin or LexaVault Operations).
 - **Kind:** Waiting
 - **Who acts:** IT Admin
 - **HTTP status:** —
-- **Support tells the customer:** LexaVault Operations have put deliveries on hold, for example while a problem is checked, so a split document of this case was not sent. It goes out when the hold is lifted and your IT Admin retries it.
+- **Support tells the customer:** Your IT Admin or LexaVault Operations have put deliveries on hold, for example while a problem is checked, so a split document of this case was not sent. It goes out when the hold is lifted and your IT Admin retries it.
 
 **What to do:**
 
-1. Nothing to fix here: LexaVault Operations hold deliveries for now (for example while a problem is checked).
-2. Once LexaVault Operations say the hold is lifted, retry the job from the IT error queue. It is sent then, once.
+1. Nothing to fix here: deliveries are on hold for now (set by your IT Admin or LexaVault Operations, for example while a problem is checked).
+2. Once the hold is lifted, retry the job from the IT error queue. It is sent then, once.
 3. If it is still held after the hold was lifted, ask support, with the code and the reference number.
 
 ## AUT: sign-in and access

@@ -2,6 +2,7 @@ package com.securedoc.platform.application.lifecycle.hold;
 
 import com.securedoc.platform.application.service.AuditService;
 import com.securedoc.platform.domain.audit.AuditAction;
+import com.securedoc.platform.domain.audit.AuditOutcome;
 import com.securedoc.platform.domain.audit.AuditRecord;
 import com.securedoc.platform.domain.identity.ActorId;
 import com.securedoc.platform.domain.identity.CorrelationId;
@@ -15,6 +16,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -42,7 +44,7 @@ class DeliveryHoldServiceTest {
         }
 
         @Override
-        public boolean lift(UUID id, Instant liftedAt, String liftedBy) {
+        public boolean lift(UUID id, Instant liftedAt, String liftedBy, DeliveryHold.Reason reason) {
             if (active().stream().noneMatch(h -> h.id().equals(id))) return false;
             return lifted.add(id);
         }
@@ -62,7 +64,21 @@ class DeliveryHoldServiceTest {
     private final ActorId operator = ActorId.generate();
 
     private DeliveryHold set(DeliveryHold.Scope scope, TenantId entity, String key, String value) {
-        return service.set(scope, entity, key, value, null, entityA, operator, "ops", CorrelationId.generate());
+        return service.set(scope, entity, key, value, null, OPS, LEAK, entityA, operator, "ops", CorrelationId.generate());
+    }
+
+    private static final DeliveryHold.Setter OPS = DeliveryHold.Setter.PLATFORM_OPERATIONS;
+    private static final DeliveryHold.Setter IT = DeliveryHold.Setter.IT_ADMIN;
+    private static final DeliveryHold.Reason LEAK = DeliveryHold.Reason.SUSPECTED_LEAK;
+    private static final DeliveryHold.Reason DONE = DeliveryHold.Reason.OTHER;
+
+    private DeliveryHold setByItAdmin(DeliveryHold.Scope scope, TenantId entity, TenantId signedInTo) {
+        return service.set(scope, entity, null, null, null, IT, DeliveryHold.Reason.CUSTOMER_REQUEST, signedInTo,
+                operator, "it", CorrelationId.generate());
+    }
+
+    private boolean lift(DeliveryHold hold, Set<DeliveryHold.Setter> roles, TenantId signedInTo) {
+        return service.lift(hold.id(), roles, DONE, signedInTo, operator, "someone", CorrelationId.generate());
     }
 
     @Test
@@ -124,7 +140,7 @@ class DeliveryHoldServiceTest {
             public void add(DeliveryHold hold) { }
 
             @Override
-            public boolean lift(UUID id, Instant liftedAt, String liftedBy) {
+            public boolean lift(UUID id, Instant liftedAt, String liftedBy, DeliveryHold.Reason reason) {
                 return false;
             }
         }, null, new AuditService(audits::add), Clock.systemUTC());
@@ -139,13 +155,17 @@ class DeliveryHoldServiceTest {
         assertEquals(AuditAction.DELIVERY_HOLD_SET, audits.get(0).action());
         assertTrue(audits.get(0).detail().contains("scope=ENTITY, entity=" + entityB.value()), audits.get(0).detail());
 
-        assertTrue(service.lift(hold.id(), entityA, operator, "ops", CorrelationId.generate()));
+        assertTrue(audits.get(0).detail().contains("setter=PLATFORM_OPERATIONS, reason=SUSPECTED_LEAK"),
+                audits.get(0).detail());
+
+        assertTrue(lift(hold, Set.of(OPS), entityA));
         assertEquals(AuditAction.DELIVERY_HOLD_LIFTED, audits.get(1).action());
+        assertTrue(audits.get(1).detail().endsWith("liftReason=OTHER"), audits.get(1).detail());
         assertEquals(1, releases.get());
         assertFalse(service.covers(entityB, plainCase));
 
-        assertFalse(service.lift(hold.id(), entityA, operator, "ops", CorrelationId.generate()), "lifted already");
-        assertFalse(service.lift(UUID.randomUUID(), entityA, operator, "ops", CorrelationId.generate()));
+        assertFalse(lift(hold, Set.of(OPS), entityA), "lifted already");
+        assertFalse(service.lift(UUID.randomUUID(), Set.of(OPS), DONE, entityA, operator, "ops", CorrelationId.generate()));
         assertEquals(1, releases.get(), "nothing released again");
         assertEquals(2, audits.size());
     }
@@ -164,8 +184,54 @@ class DeliveryHoldServiceTest {
         DeliveryHoldService none = new DeliveryHoldService(DeliveryHoldStore.NONE, null, new AuditService(audits::add),
                 Clock.systemUTC());
         assertThrows(IllegalStateException.class, () -> none.set(DeliveryHold.Scope.ALL, null, null, null, null,
-                entityA, operator, "ops", CorrelationId.generate()));
+                OPS, LEAK, entityA, operator, "ops", CorrelationId.generate()));
         assertFalse(none.covers(entityA, plainCase));
         assertTrue(audits.isEmpty());
+    }
+
+    @Test
+    void anItAdminHoldsTheEntityItIsSignedInToAndNothingElse() {
+        DeliveryHold own = setByItAdmin(DeliveryHold.Scope.ENTITY, entityA, entityA);
+        assertEquals(IT, own.setter());
+        assertTrue(service.covers(entityA, plainCase));
+
+        assertThrows(DeliveryHoldService.NotAllowed.class, () -> setByItAdmin(DeliveryHold.Scope.ENTITY, entityB, entityA),
+                "another entity");
+        assertThrows(DeliveryHoldService.NotAllowed.class, () -> setByItAdmin(DeliveryHold.Scope.ALL, null, entityA),
+                "all entities");
+        assertFalse(service.covers(entityB, plainCase));
+        assertEquals(1, store.holds.size());
+        assertEquals(2, audits.stream().filter(a -> a.outcome() == AuditOutcome.DENIED).count(), "refusals audited");
+    }
+
+    @Test
+    void onlyTheRoleThatSetAHoldLiftsIt() {
+        DeliveryHold byOps = set(DeliveryHold.Scope.ENTITY, entityA, null, null);
+        DeliveryHold byIt = setByItAdmin(DeliveryHold.Scope.ENTITY, entityA, entityA);
+
+        assertThrows(DeliveryHoldService.NotAllowed.class, () -> lift(byOps, Set.of(IT), entityA), "IT can't lift ops'");
+        assertThrows(DeliveryHoldService.NotAllowed.class, () -> lift(byIt, Set.of(OPS), entityA), "ops can't lift IT's");
+        assertEquals(2, store.active().size());
+
+        assertTrue(lift(byIt, Set.of(IT), entityA), "another IT admin of the same entity");
+        assertTrue(lift(byOps, Set.of(OPS, IT), entityB), "someone in both roles");
+        assertTrue(store.active().isEmpty());
+    }
+
+    @Test
+    void anItAdminLiftsOnlyOnItsOwnEntity() {
+        DeliveryHold byIt = setByItAdmin(DeliveryHold.Scope.ENTITY, entityA, entityA);
+        assertThrows(DeliveryHoldService.NotAllowed.class, () -> lift(byIt, Set.of(IT), entityB));
+        assertEquals(1, store.active().size());
+    }
+
+    @Test
+    void anItAdminSeesOnlyTheHoldsOnItsOwnEntity() {
+        set(DeliveryHold.Scope.ALL, null, null, null);
+        set(DeliveryHold.Scope.ENTITY, entityB, null, null);
+        DeliveryHold own = setByItAdmin(DeliveryHold.Scope.ENTITY, entityA, entityA);
+        DeliveryHold opsOnA = set(DeliveryHold.Scope.ENTITY, entityA, null, null);
+        assertEquals(List.of(own, opsOnA), service.activeOn(entityA));
+        assertEquals(4, service.active().size());
     }
 }

@@ -152,16 +152,17 @@ class DeliveryHoldLiftPostgresTest {
         ActorId operator = ActorId.generate();
 
         App before = app();
-        DeliveryHold onA = before.holds().set(DeliveryHold.Scope.ENTITY, entityA, null, null, null, entityA, operator,
-                "ops", CorrelationId.generate());
-        DeliveryHold onB = before.holds().set(DeliveryHold.Scope.ENTITY, entityB, null, null, null, entityA, operator,
-                "ops", CorrelationId.generate());
+        DeliveryHold onA = before.holds().set(DeliveryHold.Scope.ENTITY, entityA, null, null, null, DeliveryHold.Setter.PLATFORM_OPERATIONS,
+                DeliveryHold.Reason.SUSPECTED_LEAK, entityA, operator, "ops", CorrelationId.generate());
+        DeliveryHold onB = before.holds().set(DeliveryHold.Scope.ENTITY, entityB, null, null, null, DeliveryHold.Setter.PLATFORM_OPERATIONS,
+                DeliveryHold.Reason.SUSPECTED_LEAK, entityA, operator, "ops", CorrelationId.generate());
 
         App after = app(); // restart: nothing kept in memory
         assertTrue(after.holds().covers(entityA, a1));
         assertTrue(after.holds().covers(entityB, b1));
 
-        assertTrue(after.holds().lift(onA.id(), entityA, operator, "ops", CorrelationId.generate()));
+        assertTrue(after.holds().lift(onA.id(), Set.of(DeliveryHold.Setter.PLATFORM_OPERATIONS), DeliveryHold.Reason.OTHER, entityA, operator,
+                "ops", CorrelationId.generate()));
         assertEquals(Set.of(a1, a2), Set.copyOf(after.dispatched()));
         assertEquals(2, after.dispatched().size(), "each released case is sent once");
         assertEquals(PackageStatus.PROCESSING, status(a1));
@@ -169,7 +170,8 @@ class DeliveryHoldLiftPostgresTest {
         assertEquals(PackageStatus.PENDING_FINAL_APPROVAL, status(b1), "entity B is still held");
         assertEquals(PackageStatus.PROCESSING, status(aWorking));
 
-        assertTrue(after.holds().lift(onB.id(), entityA, operator, "ops", CorrelationId.generate()));
+        assertTrue(after.holds().lift(onB.id(), Set.of(DeliveryHold.Setter.PLATFORM_OPERATIONS), DeliveryHold.Reason.OTHER, entityA, operator,
+                "ops", CorrelationId.generate()));
         assertEquals(List.of(a1, a2, b1).size(), after.dispatched().size());
         assertEquals(b1, after.dispatched().get(2), "the second lift sends only entity B's case");
         assertEquals(PackageStatus.PROCESSING, status(b1));

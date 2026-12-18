@@ -6,7 +6,7 @@ Meanings ending in "(to confirm)" are drafted from the code and wait for the own
 
 The links between the main tables are drawn in [RELATIONSHIPS.md](RELATIONSHIPS.md).
 
-136 tables, 1314 columns.
+136 tables, 1317 columns.
 
 ## LexaVault tables
 
@@ -32,7 +32,7 @@ The links between the main tables are drawn in [RELATIONSHIPS.md](RELATIONSHIPS.
 | [`dashboard_column_settings`](#dashboard_column_settings) | Per-entity setup of the case list columns: which may be shown, which show by default and in what order. |
 | [`delivery_approval_requests`](#delivery_approval_requests) | Links an approval request sent to supervisors to the case and case version it asks to approve for delivery. Ids only. |
 | [`delivery_attempts`](#delivery_attempts) | Each attempt to deliver a case submission to the main destination, with its outcome. |
-| [`delivery_holds`](#delivery_holds) | Holds on deliveries set by Platform Operations (all cases, one entity's, or the cases that started with one engine value). While one covers a case nothing of it is delivered and its approver can't release it. Lifted holds stay, with their lifted time; nothing is deleted. Codes and ids only. |
+| [`delivery_holds`](#delivery_holds) | Holds on deliveries set by Platform operations (all cases, one entity's, or the cases that started with one engine value) or by a customer's IT admin (its own entity only). While one covers a case nothing of it is delivered and its approver can't release it. Only the role that set a hold lifts it. Lifted holds stay, with their lifted time and reason; nothing is deleted. Codes and ids only. |
 | [`delivery_submission_documents`](#delivery_submission_documents) | Each redacted document included in a delivery submission, with its checksum and the destination's acknowledgement. |
 | [`delivery_submissions`](#delivery_submissions) | One delivery of a case's redacted documents to the main destination per export cycle and part (the case's documents, or SPLITS since task 0312), with its status and progress. |
 | [`derived_deliveries`](#derived_deliveries) | Split documents made from pages matched by a routing rule, and their delivery to the rule's destination. |
@@ -583,7 +583,7 @@ Each attempt to deliver a case submission to the main destination, with its outc
 
 ### delivery_holds
 
-Holds on deliveries set by Platform Operations (all cases, one entity's, or the cases that started with one engine value). While one covers a case nothing of it is delivered and its approver can't release it. Lifted holds stay, with their lifted time; nothing is deleted. Codes and ids only.
+Holds on deliveries set by Platform operations (all cases, one entity's, or the cases that started with one engine value) or by a customer's IT admin (its own entity only). While one covers a case nothing of it is delivered and its approver can't release it. Only the role that set a hold lifts it. Lifted holds stay, with their lifted time and reason; nothing is deleted. Codes and ids only.
 
 | Column | Type | Required | Default | Meaning |
 |---|---|---|---|---|
@@ -593,10 +593,13 @@ Holds on deliveries set by Platform Operations (all cases, one entity's, or the 
 | `engine_key` | character varying(64) |  |  | ENGINE only: the engine choice's key (for example clerk), as fixed on a case at its start; null otherwise. |
 | `engine_value` | character varying(64) |  |  | ENGINE only: the engine choice's value the held cases started with; null otherwise. |
 | `investigation_id` | uuid |  |  | The leak investigation the hold belongs to, if any. |
-| `set_by` | character varying(200) | yes |  | Who set the hold: the Platform Operations user's name as shown to people (the audit record of the change carries their actor id). |
+| `set_by` | character varying(200) | yes |  | Who set the hold: the user's name as shown to people (the audit record of the change carries their actor id). |
 | `set_at` | timestamp with time zone | yes |  | When the hold was set. |
+| `set_role` | character varying(32) | yes |  | The role that set the hold, and so the only role that lifts it: PLATFORM_OPERATIONS or IT_ADMIN (an IT admin holds only its own entity). |
+| `set_reason` | character varying(32) | yes |  | Why the hold was set, a fixed code: SUSPECTED_LEAK, ENGINE_PROBLEM, CUSTOMER_REQUEST, MAINTENANCE or OTHER. Never free text. |
 | `lifted_by` | character varying(200) |  |  | Who lifted the hold: the user's name as shown to people (the audit record carries their actor id); null while it is in force. |
 | `lifted_at` | timestamp with time zone |  |  | When the hold was lifted; null while it is in force. |
+| `lift_reason` | character varying(32) |  |  | Why the hold was lifted, a fixed code (as set_reason); null while it is in force. |
 
 - Primary key: `id`
 - Indexes:

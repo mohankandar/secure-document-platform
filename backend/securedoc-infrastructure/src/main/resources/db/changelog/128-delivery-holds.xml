@@ -4,15 +4,16 @@
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.27.xsd">
 
     <!--
-        The delivery holds Platform Operations sets while a possible leak is investigated. One row per hold; a hold in
-        force has no lifted_at; lifting writes lifted_at and lifted_by, and nothing is ever deleted, so the record of who
-        held and released deliveries stays. Codes and ids only, never a document value.
+        The delivery holds Platform operations, or a customer's IT admin for its own entity, sets. One row per hold; a
+        hold in force has no lifted_at; lifting writes lifted_at, lifted_by and lift_reason, and nothing is ever deleted,
+        so the record of who held and released deliveries, and why, stays. Only the role that set a hold lifts it.
+        Codes and ids only, never a document value: reasons are fixed codes, never free text.
 
         Expand only: a new table, nothing existing changes.
     -->
     <changeSet id="128-01-delivery-holds" author="lexavault" labels="expand">
         <createTable tableName="delivery_holds"
-                     remarks="Holds on deliveries set by Platform Operations (all cases, one entity's, or the cases that started with one engine value). While one covers a case nothing of it is delivered and its approver can't release it. Lifted holds stay, with their lifted time; nothing is deleted. Codes and ids only.">
+                     remarks="Holds on deliveries set by Platform operations (all cases, one entity's, or the cases that started with one engine value) or by a customer's IT admin (its own entity only). While one covers a case nothing of it is delivered and its approver can't release it. Only the role that set a hold lifts it. Lifted holds stay, with their lifted time and reason; nothing is deleted. Codes and ids only.">
             <column name="id" type="UUID" remarks="The hold's own id.">
                 <constraints primaryKey="true" nullable="false"/>
             </column>
@@ -31,16 +32,25 @@
             <column name="investigation_id" type="UUID" remarks="The leak investigation the hold belongs to, if any.">
                 <constraints nullable="true"/>
             </column>
-            <column name="set_by" type="VARCHAR(200)" remarks="Who set the hold: the Platform Operations user's name as shown to people (the audit record of the change carries their actor id).">
+            <column name="set_by" type="VARCHAR(200)" remarks="Who set the hold: the user's name as shown to people (the audit record of the change carries their actor id).">
                 <constraints nullable="false"/>
             </column>
             <column name="set_at" type="TIMESTAMP WITH TIME ZONE" remarks="When the hold was set.">
+                <constraints nullable="false"/>
+            </column>
+            <column name="set_role" type="VARCHAR(32)" remarks="The role that set the hold, and so the only role that lifts it: PLATFORM_OPERATIONS or IT_ADMIN (an IT admin holds only its own entity).">
+                <constraints nullable="false"/>
+            </column>
+            <column name="set_reason" type="VARCHAR(32)" remarks="Why the hold was set, a fixed code: SUSPECTED_LEAK, ENGINE_PROBLEM, CUSTOMER_REQUEST, MAINTENANCE or OTHER. Never free text.">
                 <constraints nullable="false"/>
             </column>
             <column name="lifted_by" type="VARCHAR(200)" remarks="Who lifted the hold: the user's name as shown to people (the audit record carries their actor id); null while it is in force.">
                 <constraints nullable="true"/>
             </column>
             <column name="lifted_at" type="TIMESTAMP WITH TIME ZONE" remarks="When the hold was lifted; null while it is in force.">
+                <constraints nullable="true"/>
+            </column>
+            <column name="lift_reason" type="VARCHAR(32)" remarks="Why the hold was lifted, a fixed code (as set_reason); null while it is in force.">
                 <constraints nullable="true"/>
             </column>
         </createTable>
@@ -53,7 +63,13 @@
                 check ((engine_key is null or engine_key ~ '^[a-z0-9][a-z0-9.-]{0,63}$')
                     and (engine_value is null or engine_value ~ '^[a-z0-9][a-z0-9.-]{0,63}$'));
             alter table delivery_holds add constraint ck_delivery_holds_lifted
-                check ((lifted_at is null) = (lifted_by is null));
+                check ((lifted_at is null) = (lifted_by is null) and (lifted_at is null) = (lift_reason is null));
+            alter table delivery_holds add constraint ck_delivery_holds_setter
+                check (set_role in ('PLATFORM_OPERATIONS', 'IT_ADMIN') and (set_role = 'PLATFORM_OPERATIONS' or scope = 'ENTITY'));
+            alter table delivery_holds add constraint ck_delivery_holds_reasons
+                check (set_reason in ('SUSPECTED_LEAK', 'ENGINE_PROBLEM', 'CUSTOMER_REQUEST', 'MAINTENANCE', 'OTHER')
+                    and (lift_reason is null
+                        or lift_reason in ('SUSPECTED_LEAK', 'ENGINE_PROBLEM', 'CUSTOMER_REQUEST', 'MAINTENANCE', 'OTHER')));
             create index ix_delivery_holds_in_force on delivery_holds (set_at) where lifted_at is null;
         </sql>
         <rollback>

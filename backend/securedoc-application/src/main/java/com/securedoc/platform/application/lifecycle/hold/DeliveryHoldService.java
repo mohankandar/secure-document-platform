@@ -13,6 +13,7 @@ import java.time.Clock;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
@@ -66,8 +67,16 @@ public final class DeliveryHoldService {
         return this;
     }
 
+    /** Every hold in force (Platform operations' view). */
     public List<DeliveryHold> active() {
         return store.active();
+    }
+
+    /** The holds in force an IT admin of this entity sees: those set on its own entity, by anyone. */
+    public List<DeliveryHold> activeOn(TenantId entity) {
+        Objects.requireNonNull(entity, "entity");
+        return store.active().stream()
+                .filter(h -> h.scope() == DeliveryHold.Scope.ENTITY && h.tenantId().equals(entity)).toList();
     }
 
     /** True when a hold in force covers this case. */
@@ -103,15 +112,26 @@ public final class DeliveryHoldService {
         };
     }
 
-    /** Sets a hold; audited {@code DELIVERY_HOLD_SET} in the acting person's entity. */
+    /**
+     * Sets a hold; audited {@code DELIVERY_HOLD_SET} in the acting person's entity. An IT admin holds only the entity
+     * it is signed in to ({@link NotAllowed} otherwise).
+     */
     public DeliveryHold set(DeliveryHold.Scope scope, TenantId entity, String engineKey, String engineValue,
-                            UUID investigation, TenantId actorTenant, ActorId actor, String actorName,
-                            CorrelationId correlationId) {
+                            UUID investigation, DeliveryHold.Setter setter, DeliveryHold.Reason reason,
+                            TenantId actorTenant, ActorId actor, String actorName, CorrelationId correlationId) {
+        Objects.requireNonNull(setter, "setter");
+        if (setter == DeliveryHold.Setter.IT_ADMIN
+                && (scope != DeliveryHold.Scope.ENTITY || !actorTenant.equals(entity))) {
+            audit.recordDenied(actorTenant, actor, AuditAction.DELIVERY_HOLD_SET, "DeliveryHold",
+                    entity == null ? scope.name() : entity.value().toString(), correlationId,
+                    "Hold refused: setter=" + setter + ", scope=" + scope);
+            throw new NotAllowed("An IT admin holds only the entity it is signed in to: sign in to that entity to hold it");
+        }
         if (scope == DeliveryHold.Scope.ENTITY && entity != null && !entityExists.test(entity)) {
             throw new IllegalArgumentException("No entity has this id, so a hold on it would hold nothing: check the entity id");
         }
         DeliveryHold hold = new DeliveryHold(UUID.randomUUID(), scope, entity, engineKey, engineValue, investigation,
-                clock.instant(), actorName == null ? actor.toString() : actorName);
+                clock.instant(), actorName == null ? actor.toString() : actorName, setter, reason);
         store.add(hold);
         audit.recordSuccess(actorTenant, actor, AuditAction.DELIVERY_HOLD_SET, "DeliveryHold", hold.id().toString(),
                 correlationId, "Deliveries held: " + hold.describe());
@@ -119,16 +139,36 @@ public final class DeliveryHoldService {
         return hold;
     }
 
-    /** Lifts a hold and releases the cases no hold covers any more. False when no hold in force has this id. */
-    public boolean lift(UUID id, TenantId actorTenant, ActorId actor, String actorName, CorrelationId correlationId) {
+    /**
+     * Lifts a hold, with a reason, and releases the cases no hold covers any more. Only someone in the role that set
+     * it lifts it, and an IT admin only on the entity it is signed in to ({@link NotAllowed} otherwise). False when no
+     * hold in force has this id.
+     */
+    public boolean lift(UUID id, Set<DeliveryHold.Setter> actorRoles, DeliveryHold.Reason reason, TenantId actorTenant,
+                        ActorId actor, String actorName, CorrelationId correlationId) {
+        Objects.requireNonNull(reason, "reason");
         DeliveryHold hold = store.active().stream().filter(h -> h.id().equals(id)).findFirst().orElse(null);
-        if (hold == null || !store.lift(id, clock.instant(), actorName == null ? actor.toString() : actorName)) {
+        if (hold == null) return false;
+        if (!actorRoles.contains(hold.setter())
+                || (hold.setter() == DeliveryHold.Setter.IT_ADMIN && !hold.tenantId().equals(actorTenant))) {
+            audit.recordDenied(actorTenant, actor, AuditAction.DELIVERY_HOLD_LIFTED, "DeliveryHold", id.toString(),
+                    correlationId, "Lift refused: set by " + hold.setter() + ", lifter roles " + actorRoles);
+            throw new NotAllowed("Only someone in the role that set this hold lifts it, an IT admin only on its own entity");
+        }
+        if (!store.lift(id, clock.instant(), actorName == null ? actor.toString() : actorName, reason)) {
             return false;
         }
         audit.recordSuccess(actorTenant, actor, AuditAction.DELIVERY_HOLD_LIFTED, "DeliveryHold", id.toString(),
-                correlationId, "Deliveries hold lifted: " + hold.describe());
+                correlationId, "Deliveries hold lifted: " + hold.describe() + ", liftReason=" + reason);
         log.warn("DELIVERY_HOLD_LIFTED {}", hold.describe());
         afterLift.accept(correlationId);
         return true;
+    }
+
+    /** The acting person's role may not set or lift this hold. */
+    public static final class NotAllowed extends RuntimeException {
+        public NotAllowed(String message) {
+            super(message);
+        }
     }
 }

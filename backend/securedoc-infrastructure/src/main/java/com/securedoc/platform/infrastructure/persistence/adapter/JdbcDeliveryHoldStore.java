@@ -30,7 +30,8 @@ public class JdbcDeliveryHoldStore implements DeliveryHoldStore {
     @Override
     public List<DeliveryHold> active() {
         return jdbc.query("""
-                select id, scope, tenant_id, engine_key, engine_value, investigation_id, set_at, set_by
+                select id, scope, tenant_id, engine_key, engine_value, investigation_id, set_at, set_by, set_role,
+                       set_reason
                 from delivery_holds where lifted_at is null order by set_at, id""", new MapSqlParameterSource(),
                 (rs, n) -> new DeliveryHold(rs.getObject("id", UUID.class),
                         DeliveryHold.Scope.valueOf(rs.getString("scope")),
@@ -38,27 +39,32 @@ public class JdbcDeliveryHoldStore implements DeliveryHoldStore {
                                 : TenantId.of(rs.getObject("tenant_id", UUID.class)),
                         rs.getString("engine_key"), rs.getString("engine_value"),
                         rs.getObject("investigation_id", UUID.class),
-                        rs.getTimestamp("set_at").toInstant(), rs.getString("set_by")));
+                        rs.getTimestamp("set_at").toInstant(), rs.getString("set_by"),
+                        DeliveryHold.Setter.valueOf(rs.getString("set_role")),
+                        DeliveryHold.Reason.valueOf(rs.getString("set_reason"))));
     }
 
     @Override
     public void add(DeliveryHold hold) {
         jdbc.update("""
-                insert into delivery_holds (id, scope, tenant_id, engine_key, engine_value, investigation_id, set_by, set_at)
-                values (:id, :scope, :tenant, :key, :value, :investigation, :by, :at)""",
+                insert into delivery_holds (id, scope, tenant_id, engine_key, engine_value, investigation_id, set_by, set_at,
+                                            set_role, set_reason)
+                values (:id, :scope, :tenant, :key, :value, :investigation, :by, :at, :role, :reason)""",
                 new MapSqlParameterSource().addValue("id", hold.id()).addValue("scope", hold.scope().name())
                         .addValue("tenant", hold.tenantId() == null ? null : hold.tenantId().value())
                         .addValue("key", hold.engineKey()).addValue("value", hold.engineValue())
                         .addValue("investigation", hold.investigation()).addValue("by", hold.setBy())
-                        .addValue("at", Timestamp.from(hold.setAt())));
+                        .addValue("at", Timestamp.from(hold.setAt())).addValue("role", hold.setter().name())
+                        .addValue("reason", hold.reason().name()));
     }
 
     @Override
-    public boolean lift(UUID id, Instant liftedAt, String liftedBy) {
+    public boolean lift(UUID id, Instant liftedAt, String liftedBy, DeliveryHold.Reason reason) {
         return jdbc.update("""
-                update delivery_holds set lifted_at = :at, lifted_by = :by
+                update delivery_holds set lifted_at = :at, lifted_by = :by, lift_reason = :reason
                 where id = :id and lifted_at is null""",
                 new MapSqlParameterSource().addValue("id", id).addValue("at", Timestamp.from(liftedAt))
-                        .addValue("by", Objects.requireNonNull(liftedBy))) == 1;
+                        .addValue("by", Objects.requireNonNull(liftedBy))
+                        .addValue("reason", Objects.requireNonNull(reason).name())) == 1;
     }
 }

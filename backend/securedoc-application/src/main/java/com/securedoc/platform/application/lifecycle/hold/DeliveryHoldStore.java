@@ -20,7 +20,7 @@ public interface DeliveryHoldStore {
         }
 
         @Override
-        public boolean lift(UUID id, Instant liftedAt, String liftedBy) {
+        public boolean lift(UUID id, Instant liftedAt, String liftedBy, DeliveryHold.Reason reason) {
             return false;
         }
     };
@@ -30,6 +30,6 @@ public interface DeliveryHoldStore {
 
     void add(DeliveryHold hold);
 
-    /** Lifts a hold in force; false when there is none with this id. */
-    boolean lift(UUID id, Instant liftedAt, String liftedBy);
+    /** Lifts a hold in force, with the lifter's reason; false when there is none with this id. */
+    boolean lift(UUID id, Instant liftedAt, String liftedBy, DeliveryHold.Reason reason);
 }
