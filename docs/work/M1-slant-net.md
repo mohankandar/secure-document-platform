@@ -44,6 +44,13 @@ The design chat's order (13:46): build (b), the slant net. Start at 15° and kee
   - The covers are the same off and on: the boxes match on all 37 pages.
 - Full build: GitHub CI on the tip.
 
+## Readings and the gate (review should)
+
+- The slanted-text regions are made while the page is read, and only with the switch on.
+- No saved readings exist to go stale: the replay tool, the replay gate and the reading service keep no reading cache. Every replay reads each page afresh, so a gate run with the switch on gets the regions.
+- If a reading cache is ever added, this switch must be part of its key (§4b, "settings").
+- Only pages read by OCR get the check. A born-digital PDF whose text layer holds rotated text is not looked at. That is the case for scans only, which is what this net is for.
+
 ## Measure
 
 The corpus gate with the switch on counts the extra holds (stamps and signatures at a slant included).
