@@ -57,10 +57,10 @@ Added 18 Dec (B, R26-B1, design chat 06:46): **NA-0050 to NA-0071** (no NA-0054 
 in the leak direction, one per fix, named by behaviour: 15 COVERED, 6 PERSON. Every box comes from the set's key
 (`placed_by: key`), never drawn; every page is a made-up working-set page; the answers are the corpus run's for the
 page (`test-tools/replay-gate/corpus.json`) or, for pages outside it, a traced run of 15 Dec. Kinds as NA-0049 without
-routing (removed in round 25) and with national IDs. Reading `standard`, **a stand-in**: the product's one default is
-the Python reading service (0230, R25-C2), and under it a page is never read the standard way. The cases read
-`standard` because the replay gate's baseline does and the reading service is not always running; the design chat
-decides whether they move to `python` (B, 18 Dec).
+routing (removed in round 25) and with national IDs. Reading `python`, the product's one default
+(0230, R25-C2) and what the fixes were proven on (design chat, 18 Dec 07:02): each replay needs the reading service
+(`reading-service/`, `--engine doctr`) on `127.0.0.1:8765`. The replay gate between two builds stays on the built-in
+reader.
 NA-0054 is kept for ts1w-13's sideways margin card (0380), whose key has no box: placed by eye first.
 
 Added 18 Dec (B, R26-B1, over-redaction batch): **NA-0072 to NA-0081**, fixed wrong covers and false holds: 9 VISIBLE

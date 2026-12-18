@@ -3,7 +3,7 @@
   "title": "A handwritten licence in any format under its label reaches a person, not delivered readable",
   "from": "check1-label-causes-report.md (licence any format) (fix since round 18); R26-B1, B, 18 Dec; design chat 06:46",
   "expect": "PERSON",
-  "reading": "standard",
+  "reading": "python",
   "kinds": "SSN,DATE_OF_BIRTH,CREDIT_CARD_NUMBER,CREDIT_SCORE,CVV,PIN,BANK_ACCOUNT_NUMBER,DRIVERS_LICENSE_NUMBER,PASSPORT_NUMBER,NATIONAL_ID_NUMBER",
   "kind": "DRIVERS_LICENSE_NUMBER",
   "page": {

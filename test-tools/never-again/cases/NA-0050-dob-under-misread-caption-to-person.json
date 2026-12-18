@@ -3,7 +3,7 @@
   "title": "A date of birth under a caption the reading misread reaches a person, not delivered readable",
   "from": "0229-report.md (fix since round 18); R26-B1, B, 18 Dec; design chat 06:46",
   "expect": "PERSON",
-  "reading": "standard",
+  "reading": "python",
   "kinds": "SSN,DATE_OF_BIRTH,CREDIT_CARD_NUMBER,CREDIT_SCORE,CVV,PIN,BANK_ACCOUNT_NUMBER,DRIVERS_LICENSE_NUMBER,PASSPORT_NUMBER,NATIONAL_ID_NUMBER",
   "kind": "DATE_OF_BIRTH",
   "page": {
