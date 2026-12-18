@@ -248,11 +248,10 @@ securedoc:
     # Task 0218 (owner 4 Dec 20:40): how pages are read for finding values, for the whole platform; ours, not a customer
     # setting. STANDARD (LexaVault's own reading) or PYTHON (the reading service beside the app,
     # docs/install/READING-SERVICE.md). Logged at start-up (READING_ENGINE). The burn check and the final check always
-    # read standard. Under PYTHON a page the service does not read is read the standard way (READING_FALLBACK); with no
-    # url every page is. Waiting for a page is limited by the OCR timeout above.
-    # Task 0230 (owner 5 Dec 22:25): PYTHON by default, at the service's own address on this machine; a page it does not
-    # read (not running, busy) is read the standard way. SECUREDOC_READING_ENGINE=STANDARD turns it off.
-    engine: ${SECUREDOC_READING_ENGINE:PYTHON}
+    # read standard. Under PYTHON a page the service does not read is never read the standard way: the case waits while
+    # the service is down, and PYTHON with no url stops the start. Waiting for a page is limited by the OCR timeout above.
+    # PYTHON by default (DetectionSettings.READING_ENGINE_DEFAULT, the only default), at the service's own address on
+    # this machine. SECUREDOC_READING_ENGINE=STANDARD turns it off.
     python:
       url: ${SECUREDOC_READING_PYTHON_URL:http://127.0.0.1:8765}
       connect-timeout-ms: ${SECUREDOC_READING_PYTHON_CONNECT_TIMEOUT_MS:2000}

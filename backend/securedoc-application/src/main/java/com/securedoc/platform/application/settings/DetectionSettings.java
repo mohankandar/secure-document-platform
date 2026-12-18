@@ -217,9 +217,12 @@ public final class DetectionSettings {
     public static final String TURNED_TEXT_DEFAULT = "true";
     public static final String TURNED_TEXT_VALUE = "${" + TURNED_TEXT + ":" + TURNED_TEXT_DEFAULT + "}";
 
-    /** Task 0218: the platform's reading, STANDARD or PYTHON. */
+    /**
+     * The platform's reading, STANDARD or PYTHON (the reading service at {@code securedoc.reading.python.url}). Under
+     * PYTHON a page the service does not read is never read the standard way: the case waits for the service.
+     */
     public static final String READING_ENGINE = "securedoc.reading.engine";
-    public static final String READING_ENGINE_DEFAULT = "STANDARD";
+    public static final String READING_ENGINE_DEFAULT = "PYTHON";
     public static final String READING_ENGINE_VALUE = "${" + READING_ENGINE + ":" + READING_ENGINE_DEFAULT + "}";
 
     /**
