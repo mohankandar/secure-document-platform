@@ -1230,18 +1230,22 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
     }
 
     /**
-     * Every page check the document ends with, once, in the development trace: its page, reason and the step that made
-     * it, so a replay compare counts a page held for a person whatever made the check. Nothing when tracing is off.
+     * Every page check detection ends the document with, once, in the development trace: its page, reason (a fixed
+     * NO_REASON when it has none) and the step that made it, so a replay compare counts a page held for a person whatever
+     * made the check; then one document marker that page checks were traced. Nothing when tracing is off.
      */
     static void tracePageChecks(List<Finding> findings) {
         if (!DebugTrace.on()) return;
+        int count = 0;
         for (Finding f : findings) {
             if (f.entityType() != EntityType.UNREAD_PAGE) continue;
-            String reason = f.placement() != null && f.placement().reason() != null ? f.placement().reason()
-                    : f.detectorSource().version();
+            String reason = f.placement() != null && f.placement().reason() != null ? f.placement().reason() : "NO_REASON";
             DebugTrace.record(f.location().pageNumber(), "pageCheck", DebugTrace.data("reason", reason,
                     "detector", f.detectorSource().detectorName()));
+            count++;
         }
+        // One marker per document, page checks or none, so a record tells "none" from "not traced by this tree".
+        DebugTrace.record(DebugTrace.DOCUMENT, "pageChecksTraced", DebugTrace.data("pageChecks", count));
     }
 
     /** Policy, findings, state, events and audit of the document (whole document or gathered batches). */

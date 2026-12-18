@@ -108,8 +108,8 @@ export function checkHoldsOfPage(trace) {
 }
 
 /**
- * The page checks the document ended with on this page (step "pageCheck": every one, whatever made it), once each per
- * reason and maker. A page check sends the whole page to a person. Kept apart from the entries, so a record made
+ * The page checks detection ended the document with on this page (step "pageCheck": every one, whatever made it), once
+ * each per reason and maker. Holds the final check or Verify make later are not among them. A page check sends the whole page to a person. Kept apart from the entries, so a record made
  * before page checks were recorded still compares entry by entry.
  */
 export function pageChecksOfPage(trace) {
@@ -125,10 +125,21 @@ export function pageChecksOfPage(trace) {
   return checks;
 }
 
-export function pageRecord(file, page, trace) {
+/** Whether the document's trace says its tree records page checks (one marker per document, page checks or none). */
+export function pageChecksTraced(documentTrace) {
+  return (documentTrace?.steps ?? []).some((s) => s.step === 'pageChecksTraced');
+}
+
+/**
+ * One page's record. Page checks are recorded only when the document's trace carries the marker: a tree that does not
+ * trace them gives a record with none recorded, never one with zero.
+ */
+export function pageRecord(file, page, trace, documentTrace = null) {
   const entries = entriesOfPage(trace);
-  return { file, page, reading: readingOf(trace), counts: countsOf(entries), entries, checkHolds: checkHoldsOfPage(trace),
-    pageChecks: pageChecksOfPage(trace) };
+  const record = { file, page, reading: readingOf(trace), counts: countsOf(entries), entries,
+    checkHolds: checkHoldsOfPage(trace) };
+  if (pageChecksTraced(documentTrace)) record.pageChecks = pageChecksOfPage(trace);
+  return record;
 }
 
 const hasPageChecks = (pages) => pages.some((p) => Array.isArray(p.pageChecks));

@@ -150,6 +150,9 @@ test('the final check\'s holds are kept apart from the entries, once each per co
 });
 
 const pageCheck = (reason, detector = 'slanted-page-check') => ({ step: 'pageCheck', data: { reason, detector } });
+// The document trace of a tree that records page checks: one marker per document, page checks or none.
+const traced = { steps: [{ step: 'pageChecksTraced', data: { pageChecks: 0 } }] };
+const rec = (file, page, t) => pageRecord(file, page, t, traced);
 
 test('every page check the document ends with is in the record, with its reason and maker, on the whole page', () => {
   const t = trace([pageCheck('SLANTED_TEXT_TO_PERSON'), pageCheck('AI_NOT_READ', 'ai-page-check'),
@@ -158,16 +161,16 @@ test('every page check the document ends with is in the record, with its reason 
     { kind: 'PAGE_CHECK', outcome: 'person', reason: 'SLANTED_TEXT_TO_PERSON', source: 'slanted-page-check', wholePage: true },
     { kind: 'PAGE_CHECK', outcome: 'person', reason: 'AI_NOT_READ', source: 'ai-page-check', wholePage: true },
   ]);
-  const record = pageRecord('a.pdf', 1, t);
+  const record = rec('a.pdf', 1, t);
   assert.equal(record.pageChecks.length, 2);
   assert.equal(record.entries.length, 1, 'page checks are kept apart from the entries');
 });
 
 test('a page check that appears or goes away is a change of its own', () => {
-  const a = [pageRecord('a.pdf', 1, trace([cover([0.1, 0.2, 0.1, 0.01])])),
-    pageRecord('a.pdf', 2, trace([pageCheck('AI_NOT_READ', 'ai-page-check')]))];
-  const b = [pageRecord('a.pdf', 1, trace([pageCheck('SLANTED_TEXT_TO_PERSON'), cover([0.1, 0.2, 0.1, 0.01])])),
-    pageRecord('a.pdf', 2, trace([]))];
+  const a = [rec('a.pdf', 1, trace([cover([0.1, 0.2, 0.1, 0.01])])),
+    rec('a.pdf', 2, trace([pageCheck('AI_NOT_READ', 'ai-page-check')]))];
+  const b = [rec('a.pdf', 1, trace([pageCheck('SLANTED_TEXT_TO_PERSON'), cover([0.1, 0.2, 0.1, 0.01])])),
+    rec('a.pdf', 2, trace([]))];
   const lines = compareRuns(a, b).map(lineOf);
   assert.deepEqual(lines, [
     'a.pdf p1: added PAGE_CHECK person (SLANTED_TEXT_TO_PERSON) by slanted-page-check, whole page',
@@ -176,18 +179,29 @@ test('a page check that appears or goes away is a change of its own', () => {
 });
 
 test('the same page checks are no change; a different reason is a removal and an addition', () => {
-  const a = [pageRecord('a.pdf', 1, trace([pageCheck('SLANTED_TEXT_TO_PERSON')]))];
-  assert.deepEqual(compareRuns(a, [pageRecord('a.pdf', 1, trace([pageCheck('SLANTED_TEXT_TO_PERSON')]))]), []);
-  const changed = compareRuns(a, [pageRecord('a.pdf', 1, trace([pageCheck('ID_PAGE_TO_PERSON', 'id-page-check')]))]);
+  const a = [rec('a.pdf', 1, trace([pageCheck('SLANTED_TEXT_TO_PERSON')]))];
+  assert.deepEqual(compareRuns(a, [rec('a.pdf', 1, trace([pageCheck('SLANTED_TEXT_TO_PERSON')]))]), []);
+  const changed = compareRuns(a, [rec('a.pdf', 1, trace([pageCheck('ID_PAGE_TO_PERSON', 'id-page-check')]))]);
   assert.deepEqual(changed.map((c) => c.change), ['removed', 'added']);
 });
 
 test('a record made before page checks were recorded is not compared on them, and the compare says so', () => {
   const old = [{ file: 'a.pdf', page: 1, reading: null, counts: {}, entries: [], checkHolds: [] }];
-  const now = [pageRecord('a.pdf', 1, trace([pageCheck('SLANTED_TEXT_TO_PERSON')], []))];
+  const now = [rec('a.pdf', 1, trace([pageCheck('SLANTED_TEXT_TO_PERSON')], []))];
   now[0].reading = null;
   assert.deepEqual(compareRuns(old, now), []);
   assert.equal(pageChecksNote(old, now), 'page checks not compared: the before record has none recorded (1 page check after)');
   assert.equal(pageChecksNote(now, old), 'page checks not compared: the after record has none recorded (1 page check before)');
   assert.equal(pageChecksNote(now, now), null);
+});
+
+test('a page traced on a tree that does not record page checks has none recorded, not zero', () => {
+  const t = trace([cover([0.1, 0.2, 0.1, 0.01])]);
+  assert.equal('pageChecks' in pageRecord('a.pdf', 1, t), false, 'no document trace');
+  assert.equal('pageChecks' in pageRecord('a.pdf', 1, t, { steps: [] }), false, 'a document trace without the marker');
+  assert.deepEqual(pageRecord('a.pdf', 1, t, traced).pageChecks, [], 'marker, no page check: recorded, zero');
+  const old = [pageRecord('a.pdf', 1, t)];
+  const now = [rec('a.pdf', 1, trace([pageCheck('SLANTED_TEXT_TO_PERSON'), cover([0.1, 0.2, 0.1, 0.01])]))];
+  assert.deepEqual(compareRuns(old, now), [], 'never counted as added against a record without them');
+  assert.match(pageChecksNote(old, now), /the before record has none recorded/);
 });

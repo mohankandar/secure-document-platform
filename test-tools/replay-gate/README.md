@@ -26,7 +26,9 @@ Shows every change in what Find decided between two builds, on a fixed set of te
   page, every value Find saw with its kind, outcome (cover, person, visible), reason, reader (rule, AI, both,
   vision) and place (box, or reading offsets for a value left visible), plus counts per kind and outcome.
   Verify's own steps are left out. Apart from those entries, `pageChecks` lists every page check the document
-  ended with on that page (the whole page to a person), with its reason and the step that made it.
+  ended with on that page (the whole page to a person), with its reason and the step that made it. These are
+  detection's page checks only: a hold the final check or Verify makes later is not among them. A tree that traces
+  them writes one `pageChecksTraced` marker per document; without it the record has none recorded, not zero.
 - **compare**: `node test-tools/replay-gate/replay-gate.mjs compare <before.json> <after.json>` lists each added,
   removed, moved or changed entry, one line each. A box counts as moved when it no longer holds the whole earlier
   box (a cover that shrinks or shifts, by any amount above the 0.001 rounding) or grew by more than 0.005 of the page

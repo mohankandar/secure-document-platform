@@ -32,7 +32,9 @@ class TracePageChecksTest {
     private final List<String> written = new ArrayList<>();
     private final DebugTrace.Sink sink = (target, entries, images, boxes) -> {
         for (DebugTrace.Entry e : entries) {
-            if (e.step().equals("pageCheck")) written.add(e.page() + " " + e.data());
+            if (e.step().equals("pageCheck") || e.step().equals("pageChecksTraced")) {
+                written.add(e.page() + " " + e.step() + " " + e.data());
+            }
         }
     };
 
@@ -53,11 +55,37 @@ class TracePageChecksTest {
         try (DebugTrace.Scope ignored = DebugTrace.open(new DebugTrace.Target("case", "a.pdf"), true)) {
             SensitiveDataDetectionService.tracePageChecks(List.of(cover, slanted, unread));
         }
-        assertEquals(2, written.size(), written.toString());
-        assertTrue(written.get(0).startsWith("2 ") && written.get(0).contains("reason=SLANTED_TEXT_TO_PERSON")
+        assertEquals(3, written.size(), written.toString());
+        assertTrue(written.get(0).startsWith("2 pageCheck ") && written.get(0).contains("reason=SLANTED_TEXT_TO_PERSON")
                 && written.get(0).contains("detector=slanted-page-check"), written.get(0));
-        assertTrue(written.get(1).startsWith("3 ") && written.get(1).contains("reason=AI_NOT_READ")
+        assertTrue(written.get(1).startsWith("3 pageCheck ") && written.get(1).contains("reason=AI_NOT_READ")
                 && written.get(1).contains("detector=ai-page-check"), written.get(1));
+        assertTrue(written.get(2).startsWith(DebugTrace.DOCUMENT + " pageChecksTraced ")
+                && written.get(2).contains("pageChecks=2"), written.get(2));
+    }
+
+    @Test
+    @DisplayName("no page check: the document still says page checks were traced, so a record tells none from not recorded")
+    void noPageCheckStillMarked() {
+        DebugTrace.install(sink, false);
+        try (DebugTrace.Scope ignored = DebugTrace.open(new DebugTrace.Target("case", "a.pdf"), true)) {
+            SensitiveDataDetectionService.tracePageChecks(List.of());
+        }
+        assertEquals(List.of(DebugTrace.DOCUMENT + " pageChecksTraced {pageChecks=0}"), written);
+    }
+
+    @Test
+    @DisplayName("a page check with no reason is traced with a fixed NO_REASON, never its maker's version")
+    void noReasonIsFixed() {
+        Finding bare = Finding.create(TENANT, DocumentId.generate(), EntityType.UNREAD_PAGE, FindingLocation.unlocated(4),
+                Confidence.of(0.0), new DetectorSource("vision-page-check", "7.1"),
+                FindingOrigin.of(DetectionPath.PAGE_CHECK, List.of()));
+        DebugTrace.install(sink, false);
+        try (DebugTrace.Scope ignored = DebugTrace.open(new DebugTrace.Target("case", "a.pdf"), true)) {
+            SensitiveDataDetectionService.tracePageChecks(List.of(bare));
+        }
+        assertTrue(written.get(0).startsWith("4 pageCheck ") && written.get(0).contains("reason=NO_REASON")
+                && !written.get(0).contains("7.1"), written.get(0));
     }
 
     @Test
