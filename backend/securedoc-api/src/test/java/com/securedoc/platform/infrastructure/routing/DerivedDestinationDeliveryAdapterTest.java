@@ -14,6 +14,7 @@ import java.io.InputStream;
 import java.net.http.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Instant;
 import java.util.Map;
 
@@ -210,6 +211,37 @@ class DerivedDestinationDeliveryAdapterTest {
         try (var left = Files.list(root)) {
             assertEquals(0, left.count());
         }
+    }
+
+    /**
+     * A server killed between writing and renaming leaves the split under its own delivery's name, never a random one:
+     * the next attempt writes over it and delivers the whole file.
+     */
+    @Test
+    void aSplitIsWrittenUnderItsOwnDeliverysNameAndALeftoverOfItIsWrittenOver() throws Exception {
+        var root = Files.createTempDirectory("derived-destination-");
+        Path leftover = root.resolve(".lexavault-derived-123.tmp");
+        Files.write(leftover, "PART OF AN EARLIER ATTEMPT, LONGER THAN THE BODY".getBytes(StandardCharsets.UTF_8));
+        var adapter = new DerivedDestinationDeliveryAdapter(JsonMapper.builderWithJackson2Defaults().build(), mock(HttpClient.class));
+
+        adapter.deliver(fileConnection(root.toString()), request());
+
+        assertArrayEquals("PDF-CONTENT".getBytes(StandardCharsets.UTF_8),
+                Files.readAllBytes(root.resolve("derived-123__routed.pdf")));
+        assertFalse(Files.exists(leftover), "renamed into place");
+        try (var left = Files.list(root)) {
+            assertEquals(1, left.count());
+        }
+    }
+
+    @Test
+    void anIdThatIsNoSafeFileNameIsRefusedBeforeAnythingIsWritten() throws Exception {
+        var root = Files.createTempDirectory("derived-destination-");
+        var adapter = new DerivedDestinationDeliveryAdapter(JsonMapper.builderWithJackson2Defaults().build(), mock(HttpClient.class));
+        for (String id : java.util.List.of("../derived-1", "a/b", ".hidden", "x".repeat(121))) {
+            assertThrows(TechnicalDependencyException.class, () -> adapter.leftoverName(root, id), id);
+        }
+        assertEquals(root.resolve(".lexavault-derived-1.tmp"), adapter.leftoverName(root, "derived-1"));
     }
 
     /** Task 0052: with export-mode inline, an export job's attempt is still one try; anything else keeps its retries. */

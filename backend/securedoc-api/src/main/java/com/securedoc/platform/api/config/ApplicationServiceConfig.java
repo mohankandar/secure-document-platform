@@ -1017,7 +1017,10 @@ public class ApplicationServiceConfig {
                 unrecordedFileSweepPort, auditService, keepHours);
     }
 
-    /** Task 0097: what a killed server left of a delivery to a folder, run by the retention purge scheduler. */
+    /**
+     * Task 0097: what a killed server left of a delivery to a folder, run by the retention purge scheduler: the case's
+     * own folder delivery (when deliveries go to a folder) and the splits' folder destinations.
+     */
     @Bean
     public com.securedoc.platform.application.lifecycle.service.DeliveryLeftoverService deliveryLeftoverService(
             org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.port.out.DeliveryLeftoverPort> deliveryLeftoverPort,
@@ -1025,7 +1028,7 @@ public class ApplicationServiceConfig {
             com.securedoc.platform.application.pipeline.ExportJobSettings exportJobSettings,
             @org.springframework.beans.factory.annotation.Value("${securedoc.processing.coordination.lease-duration-ms:30000}") long processingLeaseMs) {
         return new com.securedoc.platform.application.lifecycle.service.DeliveryLeftoverService(
-                java.util.Optional.ofNullable(deliveryLeftoverPort.getIfAvailable()), auditService,
+                deliveryLeftoverPort.orderedStream().toList(), auditService,
                 java.time.Duration.ofMillis(Math.max(processingLeaseMs, exportJobSettings.claimLease().toMillis())));
     }
 

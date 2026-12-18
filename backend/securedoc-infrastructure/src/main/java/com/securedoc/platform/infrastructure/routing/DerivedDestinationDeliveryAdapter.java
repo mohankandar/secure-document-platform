@@ -146,9 +146,12 @@ public class DerivedDestinationDeliveryAdapter implements DerivedDestinationDeli
         Path temp=null;
         try{
             Files.createDirectories(root);
-            temp=Files.createTempFile(root,"derived-",".tmp");
+            // The split is written under a name of its own delivery (.lexavault-<id>.tmp), then renamed. A server killed
+            // in between leaves it there: the next attempt writes over it, and once the delivery has ended the delivery
+            // leftover clean-up removes it (DerivedFolderLeftoverAdapter). Never a random name no one can trace.
+            temp=leftoverName(root,r.sourceDerivedDocumentId());
             try(InputStream in=r.contentSource().open();
-                FileChannel channel=FileChannel.open(temp,StandardOpenOption.WRITE,StandardOpenOption.TRUNCATE_EXISTING);
+                FileChannel channel=FileChannel.open(temp,StandardOpenOption.CREATE,StandardOpenOption.WRITE,StandardOpenOption.TRUNCATE_EXISTING,LinkOption.NOFOLLOW_LINKS);
                 OutputStream out=Channels.newOutputStream(channel)){
                 in.transferTo(out);
                 out.flush();
@@ -200,6 +203,16 @@ public class DerivedDestinationDeliveryAdapter implements DerivedDestinationDeli
         return URI.create(c.endpoint());}
     /** Test seam (task 0145): how host names are resolved for the address rule; the system resolver outside tests. */
     static volatile com.securedoc.platform.application.integration.OutboundAddressRule.Resolver resolver=com.securedoc.platform.application.integration.OutboundAddressRule.SYSTEM;
+    /** The split's in-progress name in {@code root}: {@code .lexavault-<source derived document id>.tmp}. */
+    Path leftoverName(Path root,String sourceDerivedDocumentId){
+        if(sourceDerivedDocumentId==null||!LEFTOVER_ID.matcher(sourceDerivedDocumentId).matches())throw invalid("Derived document id is not a safe file name",null);
+        Path temp=root.resolve(LEFTOVER_PREFIX+sourceDerivedDocumentId+LEFTOVER_SUFFIX).normalize();
+        if(!root.equals(temp.getParent()))throw invalid("Derived file path escaped configured root",null);
+        return temp;
+    }
+    static final String LEFTOVER_PREFIX=".lexavault-";
+    static final String LEFTOVER_SUFFIX=".tmp";
+    static final java.util.regex.Pattern LEFTOVER_ID=java.util.regex.Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]{0,119}");
     private Path safeRoot(IntegrationConnection c){try{return Path.of(c.fileShareRoot()).toAbsolutePath().normalize();}catch(Exception e){throw invalid("Derived file-share root is invalid",e);}}
     private HttpRequest.Builder authorized(IntegrationConnection c,HttpRequest.Builder b){if(c.authenticationType()==IntegrationAuthenticationType.NONE||c.authenticationType()==IntegrationAuthenticationType.MTLS)return b;String secret=secret(c);return switch(c.authenticationType()){case BASIC->b.header("Authorization","Basic "+Base64.getEncoder().encodeToString(secret.getBytes(StandardCharsets.UTF_8)));case API_KEY->b.header("X-API-Key",secret);case JWT->b.header("Authorization","Bearer "+secret);case OAUTH2_CLIENT_CREDENTIALS->throw invalid("Derived V1 authentication type requires a provider-specific connector",null);case MTLS->b;case NONE->b;};}
     private String secret(IntegrationConnection c){try{return secrets.read(c);}catch(com.securedoc.platform.infrastructure.secrets.IntegrationSecrets.NotRead e){throw invalid(e.getMessage(),null).withLvCode(com.securedoc.platform.domain.error.LvErrorCode.DLV_005);}}
