@@ -21,6 +21,15 @@ public interface OcrPort {
         return recognize(input);
     }
 
+    /**
+     * One reading of a small image (part of a page) as a single block of text, as it lies: not straightened and not
+     * turned, so text set at a slant is read only as far as a straight reading reads it. A provider without such a
+     * reading returns {@link #recognize}.
+     */
+    default OcrPageOutput readBlock(OcrPageInput input) {
+        return recognize(input);
+    }
+
     record OcrPageInput(
             int pageNumber,
             byte[] imageBytes,

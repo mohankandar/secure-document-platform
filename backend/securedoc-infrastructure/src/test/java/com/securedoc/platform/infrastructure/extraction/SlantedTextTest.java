@@ -1,6 +1,5 @@
 package com.securedoc.platform.infrastructure.extraction;
 
-import com.securedoc.platform.application.port.out.OcrPort;
 import com.securedoc.platform.application.port.out.TextExtractionPort.VisualRegion;
 import com.securedoc.platform.application.port.out.TextExtractionPort.VisualRegionType;
 import org.junit.jupiter.api.Test;
@@ -12,92 +11,107 @@ import java.awt.RenderingHints;
 import java.awt.font.TextLayout;
 import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
-import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Slanted text is told from level text by where its ink runs, not by its box alone: a big level heading and a text
- * stamp turned a little have tall boxes too. Drawn pages, made-up words.
+ * Slanted text is a line of letters in a row at a slant that a straight reading did not read: one turned group of a
+ * few letters, level text, a big level heading, upright text and a slanted line the reading reads anyway are not.
+ * Drawn pages at 150 pixels per inch (or 300, scaled), made-up numbers; the straight reading is stood in for.
  */
 class SlantedTextTest {
 
-    private static final int W = 1200;
-    private static final int H = 1600;
+    private static final SlantedText.StraightReading READS_NOTHING = area -> 0;
+    private static final SlantedText.StraightReading READS_ALL = area -> 1000;
 
-    /** A page of level body lines, plus one extra word drawn at the given angle and size; its box is the reading's. */
-    private static List<VisualRegion> read(double degrees, int fontSize) {
-        BufferedImage image = new BufferedImage(W, H, BufferedImage.TYPE_INT_RGB);
+    /** A page of level body lines, plus {@code line} drawn at {@code degrees} in a {@code size} font; {@code scale} 2 is 300 dpi. */
+    private static BufferedImage page(String line, double degrees, int size, int scale) {
+        int w = 1275 * scale, h = 1650 * scale;
+        BufferedImage image = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
         Graphics2D g = image.createGraphics();
         g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
         g.setColor(Color.WHITE);
-        g.fillRect(0, 0, W, H);
+        g.fillRect(0, 0, w, h);
         g.setColor(Color.BLACK);
-        Font body = new Font(Font.SANS_SERIF, Font.PLAIN, 22);
-        g.setFont(body);
-        StringBuilder text = new StringBuilder();
-        List<OcrPort.OcrTextSpan> spans = new ArrayList<>();
-        for (int row = 0; row < 12; row++) {
-            int y = 120 + row * 40;
-            for (int col = 0; col < 4; col++) {
-                String word = "Account" + row + col;
-                int x = 80 + col * 260;
-                g.drawString(word, x, y);
-                Rectangle2D b = new TextLayout(word, body, g.getFontRenderContext()).getBounds();
-                int start = text.length();
-                text.append(word).append(' ');
-                spans.add(span(start, start + word.length(), x, y + b.getY(), b.getWidth(), b.getHeight()));
-            }
+        g.scale(scale, scale);
+        g.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 18));
+        for (int row = 0; row < 14; row++) {
+            g.drawString("Payment schedule for the account holder, row " + row + " of the agreement", 90, 120 + row * 34);
         }
-        Font big = new Font(Font.SANS_SERIF, Font.BOLD, fontSize);
-        String word = "4402 9177 3015";
-        TextLayout layout = new TextLayout(word, big, g.getFontRenderContext());
-        Rectangle2D b = layout.getBounds();
-        double cx = 600, cy = 1100;
-        g.translate(cx, cy);
-        g.rotate(-Math.toRadians(degrees));
-        layout.draw(g, (float) (-b.getWidth() / 2), (float) (b.getHeight() / 2));
+        if (line != null) {
+            Font font = new Font(Font.SANS_SERIF, Font.BOLD, size);
+            TextLayout layout = new TextLayout(line, font, g.getFontRenderContext());
+            Rectangle2D b = layout.getBounds();
+            g.translate(640, 1150);
+            g.rotate(-Math.toRadians(degrees));
+            layout.draw(g, (float) (-b.getWidth() / 2), (float) (b.getHeight() / 2));
+        }
         g.dispose();
-        // The reading boxes the word level: the box around the turned ink.
-        double r = Math.toRadians(degrees);
-        double bw = Math.abs(b.getWidth() * Math.cos(r)) + Math.abs(b.getHeight() * Math.sin(r));
-        double bh = Math.abs(b.getWidth() * Math.sin(r)) + Math.abs(b.getHeight() * Math.cos(r));
-        int start = text.length();
-        text.append(word);
-        spans.add(span(start, start + word.length(), cx - bw / 2, cy - bh / 2, bw, bh));
-        return SlantedText.regions(image, new OcrPort.OcrPageOutput(text.toString(), spans, 0.9));
+        return image;
     }
 
-    private static OcrPort.OcrTextSpan span(int start, int end, double x, double y, double w, double h) {
-        return new OcrPort.OcrTextSpan(start, end, x / W, y / H, w / W, h / H, 0.9);
+    private static List<VisualRegion> slanted(String line, double degrees, SlantedText.StraightReading reading) {
+        return SlantedText.regions(page(line, degrees, 34, 1), 150, reading);
     }
 
     @Test
-    void aNumberWrittenAcrossThePageAtThirtyDegreesIsSlanted() {
-        List<VisualRegion> regions = read(30, 40);
+    void aLineOfDigitsAtThirtyDegreesTheReadingMissedIsSlanted() {
+        List<VisualRegion> regions = slanted("4402 9177 3015 8821", 30, READS_NOTHING);
         assertEquals(1, regions.size());
         assertEquals(VisualRegionType.SLANTED_TEXT, regions.get(0).type());
+        // the region is where the line was drawn: across the page's middle, in its lower half
+        VisualRegion r = regions.get(0);
+        assertTrue(r.left() < 0.5 && r.left() + r.width() > 0.5 && r.top() > 0.5, r.toString());
     }
 
     @Test
-    void aNumberAtTheFifteenDegreeBarIsSlanted() {
-        assertEquals(1, read(16, 40).size());
+    void aLineAtTwelveDegreesTheReadingMissedIsSlanted() {
+        assertEquals(1, slanted("4402 9177 3015 8821", 12, READS_NOTHING).size());
     }
 
     @Test
-    void aBigLevelHeadingIsNotSlanted() {
-        assertTrue(read(0, 64).isEmpty());
+    void aLineTurnedUnderTenDegreesIsNotSlanted() {
+        assertTrue(slanted("4402 9177 3015 8821", 6, READS_NOTHING).isEmpty());
     }
 
     @Test
-    void aStampTurnedUnderTheBarIsNotSlanted() {
-        assertTrue(read(8, 40).isEmpty());
+    void aSlantedLineTheStraightReadingReadsIsNotSlantedText() {
+        assertTrue(slanted("4402 9177 3015 8821", 30, READS_ALL).isEmpty());
+    }
+
+    @Test
+    void aStraightReadingThatFailsCountsAsUnread() {
+        SlantedText.StraightReading fails = area -> {
+            throw new IllegalStateException("no reading");
+        };
+        assertEquals(1, slanted("4402 9177 3015 8821", 30, fails).size());
+    }
+
+    @Test
+    void aFewSlantedLettersAreNoLine() {
+        assertTrue(slanted("4402", 30, READS_NOTHING).isEmpty());
     }
 
     @Test
     void levelBodyTextAloneIsNotSlanted() {
-        assertTrue(read(0, 22).isEmpty());
+        assertTrue(slanted(null, 0, READS_NOTHING).isEmpty());
+    }
+
+    @Test
+    void aBigLevelHeadingIsNotSlanted() {
+        assertTrue(SlantedText.regions(page("STATEMENT OF ACCOUNT", 0, 64, 1), 150, READS_NOTHING).isEmpty());
+    }
+
+    @Test
+    void uprightTextIsLeftToThePageTurn() {
+        assertTrue(slanted("4402 9177 3015 8821", 90, READS_NOTHING).isEmpty());
+    }
+
+    @Test
+    void aPageRenderedAtThreeHundredDpiIsLookedAtTheSameWay() {
+        assertEquals(1, SlantedText.regions(page("4402 9177 3015 8821", 30, 34, 2), 300, READS_NOTHING).size());
+        assertTrue(SlantedText.regions(page(null, 0, 34, 2), 300, READS_NOTHING).isEmpty());
     }
 }

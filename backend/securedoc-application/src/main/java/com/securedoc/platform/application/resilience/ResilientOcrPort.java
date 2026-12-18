@@ -48,4 +48,10 @@ public final class ResilientOcrPort implements OcrPort {
             return retryExecutor.execute(() -> secondary.recognizeWithSparseText(input));
         }
     }
+
+    /** A block reading is a check, not the page's reading: no retry and no fail-over; a failure counts as unread. */
+    @Override
+    public OcrPageOutput readBlock(OcrPageInput input) {
+        return primary.readBlock(input);
+    }
 }

@@ -279,6 +279,29 @@ public class HybridPdfTextExtractionAdapter implements TextExtractionPort {
         return route;
     }
 
+    /** A word read with at least this confidence counts as read by the straight reading. */
+    private static final double READ_CONFIDENCE = 0.70;
+
+    /** The letters and digits of the words a straight reading of {@code area} reads with confidence. */
+    private int lettersRead(BufferedImage area, int pageNumber) {
+        ByteArrayOutputStream png = new ByteArrayOutputStream();
+        try {
+            if (!ImageIO.write(area, "png", png)) throw new IllegalStateException("not written");
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
+        }
+        OcrPort.OcrPageOutput read = ocrPort.readBlock(new OcrPort.OcrPageInput(pageNumber, png.toByteArray(),
+                "image/png", area.getWidth(), area.getHeight()));
+        int letters = 0;
+        for (OcrPort.OcrTextSpan word : read.spans()) {
+            if (word.confidence() < READ_CONFIDENCE) continue;
+            for (int i = word.startOffset(); i < word.endOffset() && i < read.text().length(); i++) {
+                if (Character.isLetterOrDigit(read.text().charAt(i))) letters++;
+            }
+        }
+        return letters;
+    }
+
     /** @param readable false only when lenient: OCR could not read the page (no text, or too poor) */
     private record Recognized(PageText page, OcrPort.OcrPageOutput output, boolean readable) { }
 
@@ -330,7 +353,7 @@ public class HybridPdfTextExtractionAdapter implements TextExtractionPort {
             visualRegions.addAll(FieldInk.regions(renderer.renderImageWithDPI(pageIndex, PageRouter.INK_DPI,
                     ImageType.GRAY), output));
             if (com.securedoc.platform.application.detection.service.SlantedPages.on()) {
-                visualRegions.addAll(SlantedText.regions(image, output));
+                visualRegions.addAll(SlantedText.regions(image, dpi, area -> lettersRead(area, pageNumber)));
             }
             return new Recognized(new PageText(pageNumber, pageWidth, pageHeight,
                     output.text(), spans, visualRegions, ExtractionSource.OCR, output.confidence()), output,

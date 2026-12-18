@@ -1,0 +1,34 @@
+# M1 slant net: the chain test replaces the per-box test
+
+## Why
+
+The slant net held 27 pages in the page-turn and slant gate. The design chat judged them by eye: nothing on 24 of them is slanted.
+- Measured: 31 of the 33 boxes that fired held 1 to 4 characters, and only just passed the old thresholds: an italic or written letter, a letter touching a "/" or a rule, a tick, or a box over a photo's corner.
+- A scripted proof of concept (`queue/review/m1-gates/slant/slant_chain.py`, with overlays and `chain-test-results.tsv`) tested a narrower trigger. The design chat accepted it at 17:53: build it in place of the per-box test, at 10°.
+
+## What changed
+
+- `SlantedText` looks at the OCR render in grey at 150 dpi.
+  - Slanted text is a chain of 6 or more letter-sized ink pieces in a row along one angle. Each piece is within 1.8 letter sizes of the next, on one line, and the chain's own angle is 10° or more from level and from upright.
+  - A chain counts only when the straight reading misses it: fewer than 60% of its letters come back as words of confidence 0.70 or more. A reading that fails counts as unread (fail closed).
+- `OcrPort.readBlock` is new. By default it is `recognize`. The Tesseract adapter overrides it with one block read as the image lies (page mode 6), with no straightening and no turn, and never through the reading service.
+  - `ResilientOcrAdapter` forwards it.
+  - `ResilientOcrPort` calls the primary only: it is a check, not the page's reading.
+- `HybridPdfTextExtractionAdapter.lettersRead` counts the confident letters and digits.
+- The switch, its default (off) and the page check are unchanged.
+- Known limit, logged as D-033: joined cursive script forms no chain.
+- Map `01-detection/04-ocr-vision.md` is updated.
+
+## Proof
+
+- `SlantedTextTest` has 10 tests on drawn pages:
+  - held: a line at 30° and at 12° the reading missed; a failed reading;
+  - not held: under 10°; read in full; 4 letters only; level body text; a big heading; upright text;
+  - a 300 dpi render is looked at the same way.
+- `TesseractReadBlockTest`: a level line is read as one block.
+- `mvn -o -q -Pdev-build -pl securedoc-infrastructure -am test`: domain 251, application 1569, infrastructure 679, 0 failures.
+- API tests `*Ocr*,*Hybrid*,*Slant*,*Resilien*,*Tesseract*,StartupSettingsLineTest`: 19 tests, 0 failures. The new block-read test: 1 / 0.
+- `python docs/architecture/maps/check-refs.py .`: 0 broken.
+- Corpus gate with the switch on: to follow.
+
+No other product's name or behaviour in code.
