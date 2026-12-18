@@ -1422,13 +1422,13 @@ async function fieldCheckOf(packageId) {
  * Task 0133: switches kinds on for the round's entity the way a Business Admin does (the saved policy plus these kinds,
  * through the policy API, so the product's own rules and audit apply), then checks the catalog says so. Before any drop.
  */
-/** R25-B2: the kinds R25-A3 removed from the kinds list; the app refuses a policy that names one, so a set's list skips them. */
+/** Kinds that are no longer in the app's kinds list: the app refuses a policy that names one, so a set's list skips them. */
 const REMOVED_KINDS = ['BANK_ROUTING_NUMBER', 'EIN', 'PERSON_NAME', 'SIGNATURE', 'FACE_PHOTO'];
 
 async function switchKindsOn(setKinds, settings = null) {
   const skipped = setKinds.filter((k) => REMOVED_KINDS.includes(k));
   const kinds = setKinds.filter((k) => !REMOVED_KINDS.includes(k));
-  if (skipped.length) say(`Not switched on (no longer kinds, R25-A3): ${skipped.join(', ')}`);
+  if (skipped.length) say(`Not switched on (no longer kinds): ${skipped.join(', ')}`);
   const read = async () => {
     const res = await fetch(`${base}/api/v1/business-admin/configuration`, { headers: PERSON });
     if (!res.ok) throw new Error(`reading the entity's policy answered HTTP ${res.status}`);
