@@ -59,6 +59,8 @@
     <include file="db/changelog/116-before-review-page-readings.xml"/>
     <!-- Task 0317: document_packages.kinds_list_version (which kinds list searched the case); after 113, not at the end. -->
     <include file="db/changelog/119-case-kinds-list-version.xml"/>
+    <!-- What searched each document; right after 119, not at the end: the roll-back tests count change sets from the end (see the file). -->
+    <include file="db/changelog/130-case-search-records.xml"/>
     <include file="db/changelog/120-finding-evidence.xml"/>
     <!-- Task 0318 fix: findings.value_fingerprint's comment reworded (every text finding with the record on); after 120, not at the end. -->
     <include file="db/changelog/123-finding-value-fingerprint-comment.xml"/>

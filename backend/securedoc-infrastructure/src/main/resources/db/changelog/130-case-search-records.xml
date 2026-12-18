@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.27.xsd">
+
+    <!--
+        What searched each document: the engines and the settings in force, one row each time a document's search ends
+        (written with its result, so it describes the search that ran).
+        A record about the work, kept as long as the audit rows, so it outlives the document's files. Insert only. Expand
+        only: a new table. Included right after 119 (the case's kinds list version), not at the end, so the roll-back
+        tests that count change sets from the end need no new count.
+    -->
+    <changeSet id="130-01-case-search-records" author="lexavault" labels="expand">
+        <createTable tableName="case_search_records"
+                     remarks="What searched each document: the engines (readers, prompts, kinds list, models as a SHA-256) and the settings in force (the entity's policy, the install's switches). One row each time a document's search ends (with its result); insert only, kept as long as audit rows. Never a value, a file name, a URL, a key or a secret.">
+            <column name="id" type="UUID" remarks="Unique id of the record; the document's FindResult and its redaction record name it.">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="tenant_id" type="UUID" remarks="The entity the case belongs to.">
+                <constraints nullable="false"/>
+            </column>
+            <column name="package_id" type="UUID" remarks="The case.">
+                <constraints nullable="false"/>
+            </column>
+            <column name="document_id" type="UUID" remarks="The document searched.">
+                <constraints nullable="false"/>
+            </column>
+            <column name="searched_at" type="TIMESTAMP WITH TIME ZONE" remarks="When the document's search ended and its result was kept.">
+                <constraints nullable="false"/>
+            </column>
+            <column name="format_version" type="INTEGER" remarks="The layout of engines and settings (1), so a later layout can still read older rows.">
+                <constraints nullable="false"/>
+            </column>
+            <column name="engines" type="TEXT" remarks="JSON object of engine names and versions: readers, the AI prompts, the kinds list, the AI models as a SHA-256 of their names.">
+                <constraints nullable="false"/>
+            </column>
+            <column name="settings" type="TEXT" remarks="JSON object of the settings in force: the entity's policy (kinds on, last four, review mode, thresholds and the like) and the install's switches that change what is found or covered.">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <createIndex tableName="case_search_records" indexName="idx_case_search_records_document">
+            <column name="tenant_id"/>
+            <column name="document_id"/>
+            <column name="searched_at"/>
+        </createIndex>
+        <createIndex tableName="case_search_records" indexName="idx_case_search_records_case">
+            <column name="tenant_id"/>
+            <column name="package_id"/>
+        </createIndex>
+        <rollback>
+            <dropTable tableName="case_search_records"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

@@ -452,6 +452,20 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
         return this;
     }
 
+    private com.securedoc.platform.application.port.out.CaseSearchRecords searchRecords;
+    private com.securedoc.platform.application.find.SearchRecordSource searchRecordSource;
+
+    /** Records the engines and settings that search each document (both or neither). */
+    public StagedProcessingService withSearchRecords(com.securedoc.platform.application.port.out.CaseSearchRecords records,
+                                                     com.securedoc.platform.application.find.SearchRecordSource source) {
+        if ((records == null) != (source == null)) {
+            throw new IllegalArgumentException("Search records need both the store and the source");
+        }
+        this.searchRecords = records;
+        this.searchRecordSource = source;
+        return this;
+    }
+
     /** Task 0116: an AI server outage makes the work wait (see {@link AiServerOutage}). */
     private com.securedoc.platform.application.port.out.CaseKindsListVersion kindsListVersion;
     private String kindsListVersionValue;
@@ -975,8 +989,16 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
                 batchesOf(search, PipelineStage.FIND), batchesOf(search, PipelineStage.VISION)));
     }
 
+    /**
+     * Keeps the result with its search's record, written here, right after the search: so it describes the engines and
+     * settings the search ran with (a FIND can wait in the queue while a policy changes), and a document queued before
+     * records were kept is recorded too. Without a store the result has no record and is refused.
+     */
     private void keep(PipelineJob job, CorrelationId correlationId, FindResult result) {
-        findAndRedact.files().keep(job.packageId(), job.tenantId(), correlationId, result);
+        java.util.UUID record = searchRecords == null ? null : searchRecords.record(job.tenantId(), job.packageId(),
+                job.documentId(), searchRecordSource.now(job.tenantId()));
+        findAndRedact.files().keep(job.packageId(), job.tenantId(), correlationId,
+                record == null ? result : result.withSearchRecord(record));
     }
 
     /** The document's kept FindResult; a document searched before results were kept gets one from its findings. */

@@ -231,7 +231,7 @@ public final class RedactionRecordService {
                 records.add(build(tenantId, packageId, exportCycle, destination, deliveredAt, d,
                         findings.findByDocumentIdAndTenantId(d.documentId(), tenantId), rows, Instant.now(),
                         kindsListVersions == null ? null : kindsListVersions.of(tenantId, packageId).orElse(null),
-                        settings(tenantId, deliveredAt), leftOut, documentType));
+                        settings(tenantId, deliveredAt), leftOut, documentType, searchRecord(tenantId, d.documentId())));
                 written++;
             } catch (RuntimeException e) {
                 // The document is delivered; the record view then says 'not recorded' for it (never made up).
@@ -250,6 +250,19 @@ public final class RedactionRecordService {
             com.securedoc.platform.application.port.out.CaseKindsListVersion versions) {
         this.kindsListVersions = versions;
         return this;
+    }
+
+    private com.securedoc.platform.application.port.out.CaseSearchRecords searchRecords;
+
+    /** The record's body names the document's search record, so a delivered file leads to what searched it. */
+    public RedactionRecordService withSearchRecords(com.securedoc.platform.application.port.out.CaseSearchRecords records) {
+        this.searchRecords = records;
+        return this;
+    }
+
+    /** The document's latest search record, or null when it has none (searched before records were kept). */
+    private UUID searchRecord(TenantId tenantId, DocumentId documentId) {
+        return searchRecords == null ? null : searchRecords.latest(tenantId, documentId).orElse(null);
     }
 
     /** Task 0322: the entity's sensitive-data settings in force at a time (kinds on, presets on). */
@@ -336,17 +349,27 @@ public final class RedactionRecordService {
                                  List<AuditRecordSummary> caseRows, Instant now, String kindsListVersion,
                                  Settings settings, int routingRulesLeftOut) {
         return build(tenantId, packageId, exportCycle, destination, deliveredAt, d, documentFindings, caseRows, now,
-                kindsListVersion, settings, routingRulesLeftOut, null);
+                kindsListVersion, settings, routingRulesLeftOut, null, null);
+    }
+
+    /** As above; {@code searchRecord}, when known, is the id of the document's search record, written as such. */
+    static RedactionRecord build(TenantId tenantId, PackageId packageId, int exportCycle, String destination,
+                                 Instant deliveredAt, Delivered d, List<Finding> documentFindings,
+                                 List<AuditRecordSummary> caseRows, Instant now, String kindsListVersion,
+                                 Settings settings, int routingRulesLeftOut, UUID searchRecord) {
+        return build(tenantId, packageId, exportCycle, destination, deliveredAt, d, documentFindings, caseRows, now,
+                kindsListVersion, settings, routingRulesLeftOut, null, searchRecord);
     }
 
     /**
      * As above; {@code documentType} (task 0362, leak playbook GAP 2b) is the document type the sender declared for the
      * case, already made safe ({@link #safeDocumentType}), written as {@code documentType}; null: no key.
+     * {@code searchRecord}, when known, is the id of the document's search record, written as such.
      */
     static RedactionRecord build(TenantId tenantId, PackageId packageId, int exportCycle, String destination,
                                  Instant deliveredAt, Delivered d, List<Finding> documentFindings,
                                  List<AuditRecordSummary> caseRows, Instant now, String kindsListVersion,
-                                 Settings settings, int routingRulesLeftOut, String documentType) {
+                                 Settings settings, int routingRulesLeftOut, String documentType, UUID searchRecord) {
         String document = d.documentId().toString();
         Map<String, String> names = new HashMap<>();
         for (AuditRecordSummary r : caseRows) {
@@ -356,7 +379,7 @@ public final class RedactionRecordService {
             }
         }
 
-        Json json = new Json();
+        RecordJson json = new RecordJson();
         json.open();
         json.field("format", RedactionRecord.FORMAT_VERSION);
         json.field("case", packageId.toString());
@@ -370,6 +393,7 @@ public final class RedactionRecordService {
         json.field("deliveredAt", deliveredAt.toString());
         if (kindsListVersion != null) json.field("kindsListVersion", kindsListVersion);
         if (documentType != null) json.field("documentType", documentType);
+        if (searchRecord != null) json.field("searchRecord", searchRecord.toString());
         if (settings != null) {
             json.object("settings");
             json.array("kindsOn");
@@ -438,7 +462,7 @@ public final class RedactionRecordService {
                 .map(com.securedoc.platform.domain.kinds.KindsList.Kind::name).orElse(f.kind());
     }
 
-    private static void item(Json json, Finding f, Map<String, String> names) {
+    private static void item(RecordJson json, Finding f, Map<String, String> names) {
         json.open();
         json.field("page", f.location().pageNumber());
         json.field("kind", f.kind());
@@ -487,7 +511,7 @@ public final class RedactionRecordService {
         json.close('}');
     }
 
-    private static void person(Json json, String actorId, Map<String, String> names) {
+    private static void person(RecordJson json, String actorId, Map<String, String> names) {
         json.field("person", actorId == null ? null : names.get(actorId));
         json.field("personId", actorId);
     }
@@ -506,84 +530,6 @@ public final class RedactionRecordService {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8)));
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException("SHA-256 unavailable", e);
-        }
-    }
-
-    /** A small JSON writer: the application module has no JSON library, and the record's layout is fixed. */
-    static final class Json {
-        private final StringBuilder out = new StringBuilder();
-        private final List<Boolean> first = new ArrayList<>();
-
-        void open() {
-            comma();
-            out.append('{');
-            first.add(true);
-        }
-
-        void array(String name) {
-            key(name);
-            out.append('[');
-            first.add(true);
-        }
-
-        void object(String name) {
-            key(name);
-            out.append('{');
-            first.add(true);
-        }
-
-        void close(char c) {
-            out.append(c);
-            first.remove(first.size() - 1);
-        }
-
-        void value(String value) {
-            comma();
-            string(value);
-        }
-
-        void field(String name, Object value) {
-            key(name);
-            if (value == null) out.append("null");
-            else if (value instanceof Number || value instanceof Boolean) out.append(value);
-            else string(value.toString());
-        }
-
-        private void key(String name) {
-            comma();
-            string(name);
-            out.append(':');
-        }
-
-        private void comma() {
-            if (first.isEmpty()) return;
-            int top = first.size() - 1;
-            if (!first.get(top)) out.append(',');
-            first.set(top, false);
-        }
-
-        private void string(String s) {
-            out.append('"');
-            for (int i = 0; i < s.length(); i++) {
-                char c = s.charAt(i);
-                switch (c) {
-                    case '"' -> out.append("\\\"");
-                    case '\\' -> out.append("\\\\");
-                    case '\n' -> out.append("\\n");
-                    case '\r' -> out.append("\\r");
-                    case '\t' -> out.append("\\t");
-                    default -> {
-                        if (c < 0x20) out.append(String.format("\\u%04x", (int) c));
-                        else out.append(c);
-                    }
-                }
-            }
-            out.append('"');
-        }
-
-        @Override
-        public String toString() {
-            return out.toString();
         }
     }
 }

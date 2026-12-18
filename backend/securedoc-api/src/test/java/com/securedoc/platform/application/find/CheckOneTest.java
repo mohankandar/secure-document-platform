@@ -141,7 +141,7 @@ class CheckOneTest {
 
     @Test
     void aKeptResultHoldsNoneOfTheValuesAsStored() {
-        FindResult result = run();
+        FindResult result = run().withSearchRecord(java.util.UUID.randomUUID());
         MemoryFiles memory = new MemoryFiles();
         memory.findResultFiles().keep(fixture.pkg.id(), tenantId, com.securedoc.platform.domain.identity.CorrelationId
                 .generate(), result);

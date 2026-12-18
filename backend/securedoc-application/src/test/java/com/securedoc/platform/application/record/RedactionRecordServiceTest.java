@@ -125,6 +125,16 @@ class RedactionRecordServiceTest {
     }
 
     @Test
+    void theRecordNamesTheDocumentsSearchRecordWhenItHasOne() {
+        java.util.UUID searchRecord = java.util.UUID.randomUUID();
+        String body = RedactionRecordService.build(TENANT, CASE, 1, "LOCAL_FOLDER", DELIVERED,
+                new RedactionRecordService.Delivered(DOC, 3, new Checksum("SHA-256", "ab".repeat(32)), 1234L),
+                findings(), caseRows(), DELIVERED, "2026.12.1", null, 0, searchRecord).body();
+        assertTrue(body.contains("\"kindsListVersion\":\"2026.12.1\",\"searchRecord\":\"" + searchRecord + "\""), body);
+        assertFalse(built().body().contains("searchRecord"), "searched before records were kept: no key");
+    }
+
+    @Test
     void task0322_theRecordNamesTheKindsAndPresetsOnByKeyAndNeverMakesThemUp() {
         String body = RedactionRecordService.build(TENANT, CASE, 1, "LOCAL_FOLDER", DELIVERED,
                 new RedactionRecordService.Delivered(DOC, 3, new Checksum("SHA-256", "ab".repeat(32)), 1234L),

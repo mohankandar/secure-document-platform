@@ -230,6 +230,8 @@
                     <execution>
                         <goals>
                             <goal>repackage</goal>
+                            <!-- META-INF/build-info.properties: the build each search record names (R26-C1). -->
+                            <goal>build-info</goal>
                         </goals>
                     </execution>
                 </executions>
