@@ -8,8 +8,6 @@ import com.securedoc.platform.application.port.out.OcrPort;
 import com.securedoc.platform.application.port.out.PageTurn;
 import com.securedoc.platform.application.reading.ReadingScope;
 import com.securedoc.platform.application.reading.ReadingEngine;
-import com.securedoc.platform.infrastructure.pdf.TempFileCleanup;
-import com.securedoc.platform.infrastructure.pdf.WorkFolder;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -20,16 +18,12 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.concurrent.TimeUnit;
 
 /**
  * Local/on-prem OCR adapter using the Tesseract CLI and TSV output.
@@ -49,8 +43,6 @@ public class TesseractOcrAdapter implements OcrPort {
     private static final Logger log = LoggerFactory.getLogger(TesseractOcrAdapter.class);
 
     private final TesseractOcrProperties properties;
-    /** Test seam: where the per-page temp folder is created (null = the work folder, task 0144). */
-    private Path tempRoot;
 
     /** Task 0218: the reading service, or null when there is none (then every page is read by the command). */
     private final ReadingServiceClient readingService;
@@ -80,10 +72,6 @@ public class TesseractOcrAdapter implements OcrPort {
     TesseractOcrAdapter(TesseractOcrProperties properties, ReadingServiceClient readingService) {
         this.properties = Objects.requireNonNull(properties);
         this.readingService = readingService;
-    }
-
-    void useTempRoot(Path root) {
-        this.tempRoot = root;
     }
 
     /**
@@ -187,32 +175,17 @@ public class TesseractOcrAdapter implements OcrPort {
      * fails (the page is then read as it is).
      */
     public int quarterTurn(BufferedImage page) {
-        Path tempDir = null;
         try {
-            tempDir = tempRoot == null ? WorkFolder.newDirectory("securedoc-osd-")
-                    : Files.createTempDirectory(tempRoot, "securedoc-osd-");
-            Path imagePath = tempDir.resolve("page.png");
-            Files.write(imagePath, png(page));
-            Process process = new ProcessBuilder(List.of(properties.getExecutable(), imagePath.toString(), "stdout",
-                    "--psm", "0")).redirectError(ProcessBuilder.Redirect.DISCARD).start();
-            byte[] answer;
-            try (InputStream in = process.getInputStream()) {
-                answer = in.readNBytes(4096);
-            }
-            if (!process.waitFor(Math.max(1, properties.getTimeoutSeconds()), TimeUnit.SECONDS)) {
-                process.destroyForcibly();
-                return 0;
-            }
-            if (process.exitValue() != 0) return 0;
-            return quarterTurn(new String(answer, StandardCharsets.UTF_8));
+            TesseractPipe.Answer answer = TesseractPipe.run(properties.getExecutable(), List.of("--psm", "0"), png(page),
+                    properties.getTimeoutSeconds(), 4096);
+            if (!answer.ok()) return 0;
+            return quarterTurn(new String(answer.output(), StandardCharsets.UTF_8));
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return 0;
         } catch (IOException | RuntimeException failed) {
             log.debug("OCR_ORIENTATION_NOT_KNOWN failureType={}", failed.getClass().getSimpleName());
             return 0;
-        } finally {
-            TempFileCleanup.deleteTreeQuietly(tempDir, "OCR");
         }
     }
 
@@ -260,33 +233,19 @@ public class TesseractOcrAdapter implements OcrPort {
         } else {
             ReadingScope.readStandard();
         }
-        Path tempDir = null;
-        try {
-            tempDir = tempRoot == null
-                    ? WorkFolder.newDirectory("securedoc-ocr-")
-                    : Files.createTempDirectory(tempRoot, "securedoc-ocr-");
-            Path imagePath = tempDir.resolve("page.png");
-            Files.write(imagePath, input.imageBytes());
-            List<String> first = tesseract(input, imagePath, tempDir.resolve("result"),
-                    properties.getPageSegmentationMode());
-            List<String> sparse = List.of();
-            if (sparseToo && properties.getPageSegmentationMode() != SPARSE_TEXT_PSM) {
-                try {
-                    sparse = tesseract(input, imagePath, tempDir.resolve("sparse"), SPARSE_TEXT_PSM);
-                } catch (OcrProcessingException failed) {
-                    // Only labels are lost: a value without its label goes to a person, it is never left readable.
-                    log.warn("OCR_SPARSE_READ_FAILED page={} reasonCode={}", input.pageNumber(), failed.failureCode());
-                }
+        // The image goes to Tesseract on its input and the text comes back on its output: nothing of the page is
+        // written to a file.
+        List<String> first = tesseract(input, properties.getPageSegmentationMode());
+        List<String> sparse = List.of();
+        if (sparseToo && properties.getPageSegmentationMode() != SPARSE_TEXT_PSM) {
+            try {
+                sparse = tesseract(input, SPARSE_TEXT_PSM);
+            } catch (OcrProcessingException failed) {
+                // Only labels are lost: a value without its label goes to a person, it is never left readable.
+                log.warn("OCR_SPARSE_READ_FAILED page={} reasonCode={}", input.pageNumber(), failed.failureCode());
             }
-            return parseTsv(first, sparse, input.pixelWidth(), input.pixelHeight(), input.pageNumber());
-        } catch (IOException e) {
-            // The exception message can hold the executable path or a temp path: log the type only.
-            log.warn("OCR_PROCESS_FAILED reasonCode=OCR_UNAVAILABLE failureType={}", e.getClass().getSimpleName());
-            throw onPage(input, TechnicalFailureCode.OCR_UNAVAILABLE, false, "OCR provider could not be executed", e);
-        } finally {
-            // Task 0023 B9 (#370): the folder holds the page image and the recognized text.
-            TempFileCleanup.deleteTreeQuietly(tempDir, "OCR");
         }
+        return parseTsv(first, sparse, input.pixelWidth(), input.pixelHeight(), input.pageNumber());
     }
 
     /**
@@ -321,31 +280,21 @@ public class TesseractOcrAdapter implements OcrPort {
         }
     }
 
+    /** The most of one TSV answer kept (a page's TSV is far smaller). */
+    private static final int MAX_TSV_BYTES = 64 * 1024 * 1024;
+
     /** One Tesseract run at page mode {@code psm}: the TSV lines. */
-    private List<String> tesseract(OcrPageInput input, Path imagePath, Path outputBase, int psm) {
+    private List<String> tesseract(OcrPageInput input, int psm) {
         try {
-            List<String> command = List.of(
-                    properties.getExecutable(),
-                    imagePath.toString(),
-                    outputBase.toString(),
-                    "-l", properties.getLanguage(),
-                    "--psm", Integer.toString(psm),
-                    "tsv"
-            );
-
-            Process process = new ProcessBuilder(command)
-                    .redirectError(ProcessBuilder.Redirect.DISCARD)
-                    .start();
-
-            boolean completed = process.waitFor(
-                    Math.max(1, properties.getTimeoutSeconds()), TimeUnit.SECONDS);
-            if (!completed) {
-                process.destroyForcibly();
+            TesseractPipe.Answer answer = TesseractPipe.run(properties.getExecutable(),
+                    List.of("-l", properties.getLanguage(), "--psm", Integer.toString(psm), "tsv"),
+                    input.imageBytes(), properties.getTimeoutSeconds(), MAX_TSV_BYTES);
+            if (answer.timedOut()) {
                 log.warn("OCR_PROCESS_FAILED reasonCode=OCR_TIMEOUT timeoutSeconds={}",
                         Math.max(1, properties.getTimeoutSeconds()));
                 throw onPage(input, TechnicalFailureCode.OCR_TIMEOUT, true, "OCR provider timed out", null);
             }
-            int exitStatus = process.exitValue();
+            int exitStatus = answer.exitStatus();
             if (exitStatus != 0) {
                 // Task 0023 C7 (#110): the cause is usually the install (language data, option), not the
                 // document. Log the exit status for IT; stderr stays discarded because it can echo input.
@@ -354,19 +303,18 @@ public class TesseractOcrAdapter implements OcrPort {
                 throw onPage(input, TechnicalFailureCode.OCR_PROCESS_FAILED, false, "OCR provider returned a non-zero exit status", null);
             }
 
-            Path tsv = Path.of(outputBase + ".tsv");
-            if (!Files.isRegularFile(tsv)) {
+            if (answer.output().length == 0) {
                 log.warn("OCR_PROCESS_FAILED reasonCode=OCR_OUTPUT_MISSING");
                 throw onPage(input, TechnicalFailureCode.OCR_PROCESS_FAILED, false, "OCR provider did not produce expected output", null);
             }
 
-            return Files.readAllLines(tsv, StandardCharsets.UTF_8);
+            return answer.lines();
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             log.warn("OCR_PROCESS_FAILED reasonCode=OCR_INTERRUPTED");
             throw onPage(input, TechnicalFailureCode.OCR_PROCESS_FAILED, false, "OCR processing interrupted", e);
         } catch (IOException e) {
-            // The exception message can hold the executable path or a temp path: log the type only.
+            // The exception message can hold the executable path: log the type only.
             log.warn("OCR_PROCESS_FAILED reasonCode=OCR_UNAVAILABLE failureType={}", e.getClass().getSimpleName());
             throw onPage(input, TechnicalFailureCode.OCR_UNAVAILABLE, false, "OCR provider could not be executed", e);
         }

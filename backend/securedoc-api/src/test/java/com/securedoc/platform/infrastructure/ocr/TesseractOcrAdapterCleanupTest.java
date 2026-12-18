@@ -20,8 +20,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Task 0023 B9 (#370) and C7 (#110): the OCR temp folder (page image + recognized text) is removed
- * on every failure path, and the failure is logged with a code, never with content or paths.
+ * Task 0023 B9 (#370) and C7 (#110): a failed reading leaves nothing of the page behind (the image and the text pass
+ * through Tesseract's input and output, never a file), and the failure is logged with a code, never with content or
+ * paths.
  */
 class TesseractOcrAdapterCleanupTest {
 
@@ -29,7 +30,7 @@ class TesseractOcrAdapterCleanupTest {
     Path tempRoot;
 
     @Test
-    void nonZeroExitRemovesTheTempFolderAndLogsTheExitStatus() throws IOException {
+    void nonZeroExitLeavesNothingAndLogsTheExitStatus() throws IOException {
         // The Java launcher exits non-zero when given an image path as its main class.
         String java = ProcessHandle.current().info().command().orElse("java");
         TesseractOcrAdapter adapter = adapter(java);
@@ -50,7 +51,7 @@ class TesseractOcrAdapterCleanupTest {
     }
 
     @Test
-    void missingExecutableRemovesTheTempFolderAndLogsTheTypeOnly() throws IOException {
+    void missingExecutableLeavesNothingAndLogsTheTypeOnly() throws IOException {
         TesseractOcrAdapter adapter = adapter("definitely-not-installed-ocr-" + System.nanoTime());
 
         ListAppender<ILoggingEvent> logs = capture();
@@ -85,18 +86,21 @@ class TesseractOcrAdapterCleanupTest {
         TesseractOcrProperties properties = new TesseractOcrProperties();
         properties.setExecutable(executable);
         properties.setTimeoutSeconds(30);
-        TesseractOcrAdapter adapter = new TesseractOcrAdapter(properties);
-        adapter.useTempRoot(tempRoot);
-        return adapter;
+        return new TesseractOcrAdapter(properties);
     }
 
     private static OcrPort.OcrPageInput page() {
         return new OcrPort.OcrPageInput(1, new byte[]{1, 2, 3, 4}, "image/png", 10, 10);
     }
 
+    /** Nothing of the page in the work folder, nor in the test's own folder. */
     private static void assertEmpty(Path folder) throws IOException {
         try (Stream<Path> left = Files.list(folder)) {
-            assertFalse(left.findAny().isPresent(), "The OCR temp folder must be deleted");
+            assertFalse(left.findAny().isPresent(), "Nothing of the page is written");
+        }
+        try (Stream<Path> left = Files.list(com.securedoc.platform.infrastructure.pdf.WorkFolder.current())) {
+            assertFalse(left.anyMatch(p -> p.getFileName().toString().startsWith("securedoc-ocr-")),
+                    "No OCR folder in the work folder");
         }
     }
 

@@ -2,6 +2,7 @@ package com.securedoc.platform.infrastructure.redaction;
 
 import com.securedoc.platform.application.port.out.TurnedLinesPort;
 import com.securedoc.platform.infrastructure.ocr.TesseractOcrProperties;
+import com.securedoc.platform.infrastructure.ocr.TesseractPipe;
 import com.securedoc.platform.infrastructure.pdf.PdfBoxTempFileSupport;
 import org.apache.pdfbox.rendering.PDFRenderer;
 import org.slf4j.Logger;
@@ -12,9 +13,6 @@ import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
 import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -22,7 +20,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
-import java.util.concurrent.TimeUnit;
 
 /**
  * Task 0328 (R1/R3; design chat 10 Dec 09:40; proof of concept {@code queue/docs/turned-poc/result-t1.md}): the turned
@@ -32,8 +29,9 @@ import java.util.concurrent.TimeUnit;
  * ({@link TesseractOcrProperties}: executable, language, page mode, time limit) as TSV, which keeps Tesseract's own
  * lines. A line is turned when its box is at least {@link #TURNED_RATIO} times taller than wide.
  *
- * <p>Words stay in memory; the image and the TSV are written to a temporary folder that is deleted at once. A page that
- * cannot be read is left out (its failure's type is logged, nothing about the page). Never throws.
+ * <p>Words stay in memory; the image and the TSV pass through Tesseract's input and output ({@link TesseractPipe}),
+ * never a file. A page that cannot be read is left out (its failure's type is logged, nothing about the page). Never
+ * throws.
  */
 public class TesseractTurnedLines implements TurnedLinesPort {
 
@@ -52,16 +50,14 @@ public class TesseractTurnedLines implements TurnedLinesPort {
     public Map<Integer, List<List<Word>>> turnedLines(InputStream pdf, Set<Integer> pages) {
         Map<Integer, List<List<Word>>> out = new TreeMap<>();
         if (pdf == null || pages == null || pages.isEmpty()) return out;
-        Path dir = null;
         try (PdfBoxTempFileSupport.StagedPdf staged = PdfBoxTempFileSupport.stage(pdf, "lexavault-turned-lines-")) {
-            dir = Files.createTempDirectory("lexavault-turned-lines-");
             PDFRenderer renderer = new PDFRenderer(staged.document());
             renderer.setAnnotationsFilter(PdfOutputCleaner::drawnIntoThePage);
             int count = staged.document().getNumberOfPages();
             for (int page : new java.util.TreeSet<>(pages)) {
                 if (page < 1 || page > count) continue;
                 try {
-                    List<List<Word>> lines = read(renderer, page, dir);
+                    List<List<Word>> lines = read(renderer, page);
                     if (!lines.isEmpty()) out.put(page, lines);
                 } catch (Exception e) {
                     if (Thread.currentThread().isInterrupted()) break;
@@ -70,8 +66,6 @@ public class TesseractTurnedLines implements TurnedLinesPort {
             }
         } catch (Exception e) {
             log.warn("TURNED_LINES_NOT_READ pages={} type={}", pages.size(), e.getClass().getSimpleName());
-        } finally {
-            deleteQuietly(dir);
         }
         return out;
     }
@@ -82,21 +76,18 @@ public class TesseractTurnedLines implements TurnedLinesPort {
      */
     public List<List<Word>> turnedLines(org.apache.pdfbox.pdmodel.PDDocument document, int page) {
         if (document == null || page < 1 || page > document.getNumberOfPages()) return List.of();
-        Path dir = null;
         try {
-            dir = Files.createTempDirectory("lexavault-turned-lines-");
             PDFRenderer renderer = new PDFRenderer(document);
             renderer.setAnnotationsFilter(PdfOutputCleaner::drawnIntoThePage);
-            return read(renderer, page, dir);
+            return read(renderer, page);
         } catch (Exception e) {
             log.warn("TURNED_LINES_PAGE_NOT_READ page={} type={}", page, e.getClass().getSimpleName());
             return List.of();
-        } finally {
-            deleteQuietly(dir);
         }
     }
 
-    private List<List<Word>> read(PDFRenderer renderer, int page, Path dir) throws Exception {
+    /** The page's turned lines; the image goes to Tesseract on its input and the TSV comes back on its output. */
+    private List<List<Word>> read(PDFRenderer renderer, int page) throws Exception {
         BufferedImage image = renderer.renderImageWithDPI(page - 1, PdfBoxBurnFlatRedactionAdapter.RENDER_DPI);
         int w = image.getWidth() * PdfBoxBurnFlatRedactionAdapter.OCR_UPSCALE;
         int h = image.getHeight() * PdfBoxBurnFlatRedactionAdapter.OCR_UPSCALE;
@@ -109,31 +100,19 @@ public class TesseractTurnedLines implements TurnedLinesPort {
             g.dispose();
             image.flush();
         }
-        Path png = dir.resolve("page.png");
-        Path base = dir.resolve("page");
-        try {
-            ImageIO.write(enlarged, "png", png.toFile());
+        byte[] png;
+        try (java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream()) {
+            ImageIO.write(enlarged, "png", bytes);
+            png = bytes.toByteArray();
         } finally {
             enlarged.flush();
         }
-        Process process = new ProcessBuilder(properties.getExecutable(), png.toString(), base.toString(),
-                "-l", properties.getLanguage(), "--psm", Integer.toString(properties.getPageSegmentationMode()), "tsv")
-                .redirectError(ProcessBuilder.Redirect.DISCARD)
-                .redirectOutput(ProcessBuilder.Redirect.DISCARD)
-                .start();
-        try {
-            if (!process.waitFor(Math.max(1, properties.getTimeoutSeconds()), TimeUnit.SECONDS)) {
-                process.destroyForcibly();
-                throw new java.util.concurrent.TimeoutException("tesseract");
-            }
-            if (process.exitValue() != 0) throw new IllegalStateException("tesseract exit " + process.exitValue());
-            Path tsv = dir.resolve("page.tsv");
-            List<String> rows = Files.readAllLines(tsv, StandardCharsets.UTF_8);
-            Files.deleteIfExists(tsv);
-            return turned(rows, w, h);
-        } finally {
-            Files.deleteIfExists(png);
-        }
+        TesseractPipe.Answer answer = TesseractPipe.run(properties.getExecutable(), List.of("-l", properties.getLanguage(),
+                "--psm", Integer.toString(properties.getPageSegmentationMode()), "tsv"), png,
+                properties.getTimeoutSeconds(), 64 * 1024 * 1024);
+        if (answer.timedOut()) throw new java.util.concurrent.TimeoutException("tesseract");
+        if (answer.exitStatus() != 0) throw new IllegalStateException("tesseract exit " + answer.exitStatus());
+        return turned(answer.lines(), w, h);
     }
 
     /**
@@ -176,15 +155,5 @@ public class TesseractTurnedLines implements TurnedLinesPort {
             out.add(List.copyOf(turned));
         }
         return out;
-    }
-
-    private static void deleteQuietly(Path dir) {
-        if (dir == null) return;
-        try (var files = Files.list(dir)) {
-            for (Path f : files.toList()) Files.deleteIfExists(f);
-            Files.deleteIfExists(dir);
-        } catch (Exception ignored) {
-            // A temporary folder left behind holds no value: the image and the TSV are deleted after each page.
-        }
     }
 }
