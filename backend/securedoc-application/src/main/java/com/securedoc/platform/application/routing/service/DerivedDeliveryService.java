@@ -157,6 +157,7 @@ public final class DerivedDeliveryService {
                             +", sensitivityLevel="+documentLevel+", caseSensitivityLevel="+caseLevel);
             return d;
         }catch(TechnicalDependencyException reported){
+            if(com.securedoc.platform.application.lifecycle.hold.HeldSendGate.refusedIn(reported)) throw held(d,attempt,tenantId,actorId,correlationId,reported);
             TechnicalDependencyException e=source.failureOr(reported);
             if(e.lvCode()==LvErrorCode.DLV_017){
                 // Task 0310 (R14): maybe received; never sent again blindly. The destination's presence check is asked
@@ -169,14 +170,7 @@ public final class DerivedDeliveryService {
             audit.recordFailure(tenantId,actorId,AuditAction.DERIVED_DOCUMENT_DELIVERY_FAILED,"DerivedDelivery",d.id().toString(),correlationId,
                     "Derived delivery failed: "+com.securedoc.platform.application.error.LvErrorCodes.auditDetail(com.securedoc.platform.application.error.LvErrorCodes.of(e),e.failureCode().name(),"retryable="+e.retryable()+", received=no")); throw e;
         }catch(RuntimeException e){
-            if(com.securedoc.platform.application.error.LvErrorCodes.optional(e).orElse(null)==LvErrorCode.DLV_018){
-                // The hold gate refused before the document was handed over: not received, so it goes again once the
-                // hold is lifted; the destination did nothing wrong, so its record is left as it is.
-                d.markFailure(HELD,true,Instant.now()); deliveries.save(d); deliveries.saveAttempt(attempt.failure(HELD,Instant.now()));
-                audit.recordFailure(tenantId,actorId,AuditAction.DERIVED_DOCUMENT_DELIVERY_FAILED,"DerivedDelivery",d.id().toString(),correlationId,
-                        "Derived delivery held: "+com.securedoc.platform.application.error.LvErrorCodes.auditDetail(LvErrorCode.DLV_018,HELD,"retryable=true, received=no"));
-                throw e;
-            }
+            if(com.securedoc.platform.application.lifecycle.hold.HeldSendGate.refusedIn(e)) throw held(d,attempt,tenantId,actorId,correlationId,e);
             // An unexpected failure says nothing about whether the document went out: fail closed.
             d.markUnconfirmed("DERIVED_DELIVERY_RUNTIME",Instant.now()); deliveries.save(d); deliveries.saveAttempt(attempt.failure("DERIVED_DELIVERY_RUNTIME",Instant.now()));
             connections.save(c.recordOperationalFailure("DERIVED_DELIVERY_RUNTIME",Instant.now()));
@@ -184,6 +178,19 @@ public final class DerivedDeliveryService {
             unconfirmed(d,tenantId,actorId,correlationId,"DERIVED_DELIVERY_RUNTIME");
             throw maybeReceived("Routed document delivery failed unexpectedly; it may have arrived");
         }
+    }
+
+    /**
+     * The hold gate refused before the document was handed over (the refusal anywhere in the failure's causes): not
+     * received, so it goes again once the hold is lifted. The destination did nothing wrong, so its record is left as
+     * it is. Returns the failure to throw.
+     */
+    private RuntimeException held(DerivedDelivery d,DerivedDeliveryAttempt attempt,TenantId tenantId,ActorId actorId,
+                                  CorrelationId correlationId,RuntimeException failure){
+        d.markFailure(HELD,true,Instant.now()); deliveries.save(d); deliveries.saveAttempt(attempt.failure(HELD,Instant.now()));
+        audit.recordFailure(tenantId,actorId,AuditAction.DERIVED_DOCUMENT_DELIVERY_FAILED,"DerivedDelivery",d.id().toString(),correlationId,
+                "Derived delivery held: "+com.securedoc.platform.application.error.LvErrorCodes.auditDetail(LvErrorCode.DLV_018,HELD,"retryable=true, received=no"));
+        return failure;
     }
 
     /**

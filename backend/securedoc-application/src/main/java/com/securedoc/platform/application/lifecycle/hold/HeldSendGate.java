@@ -68,6 +68,19 @@ public final class HeldSendGate {
         return new GatedDerivedPort(Objects.requireNonNull(port, "port"), this);
     }
 
+    /**
+     * Whether the gate refused somewhere in this failure's causes. An adapter may wrap the refusal in a coded failure of
+     * its own (the HTTP client opens the content on its own thread), so the first code in the chain is not enough.
+     */
+    public static boolean refusedIn(Throwable failure) {
+        int depth = 0;
+        for (Throwable t = failure; t != null && depth < 16; t = t.getCause(), depth++) {
+            if (t instanceof SendHeld) return true;
+            if (t.getCause() == t) break;
+        }
+        return false;
+    }
+
     /** A send refused by the gate: nothing of the document was handed to the destination. */
     public static final class SendHeld extends RuntimeException implements LvCoded {
         /** A delivery hold in force covers the case. */

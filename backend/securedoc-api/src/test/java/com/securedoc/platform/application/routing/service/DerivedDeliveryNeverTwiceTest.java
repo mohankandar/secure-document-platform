@@ -249,4 +249,44 @@ class DerivedDeliveryNeverTwiceTest {
         assertTrue(DerivedDeliveryService.definitelyNotReceived(delivery));
         assertEquals(DerivedDeliveryService.HELD, delivery.lastFailureCategory());
     }
+
+    /** The gate's refusal, as an adapter would get it when the content is opened. */
+    private RuntimeException refusal() {
+        return assertThrows(com.securedoc.platform.application.lifecycle.hold.HeldSendGate.SendHeld.class,
+                () -> new com.securedoc.platform.application.lifecycle.hold.HeldSendGate((entity, caseId) -> true)
+                        .check(tenant, delivery.packageId()));
+    }
+
+    /** An adapter's own coded failure that carries the gate's refusal as its cause. */
+    private static final class AdapterFailure extends RuntimeException
+            implements com.securedoc.platform.domain.error.LvCoded {
+        AdapterFailure(Throwable cause) {
+            super("adapter", cause);
+        }
+
+        @Override
+        public com.securedoc.platform.domain.error.LvErrorCode lvCode() {
+            return com.securedoc.platform.domain.error.LvErrorCode.DLV_002;
+        }
+    }
+
+    @Test
+    void aRefusalAnAdapterWrapsInItsOwnCodedFailureIsStillNotReceived() {
+        List<RuntimeException> wrapped = List.of(
+                new com.securedoc.platform.application.exception.TechnicalDependencyException(
+                        com.securedoc.platform.application.exception.TechnicalDependency.DELIVERY,
+                        com.securedoc.platform.application.exception.TechnicalFailureCode.DELIVERY_IO, true,
+                        "content not opened", refusal()).withLvCode(com.securedoc.platform.domain.error.LvErrorCode.DLV_002),
+                new AdapterFailure(refusal()));
+        for (RuntimeException failure : wrapped) {
+            reset(port);
+            when(port.deliver(any(), any())).thenThrow(failure);
+
+            assertThrows(RuntimeException.class, () -> service.autoSend(tenant, delivery.id(), CorrelationId.generate()));
+
+            assertEquals(DerivedDeliveryStatus.RETRY_PENDING, delivery.status(), failure.getClass().getSimpleName());
+            assertEquals(DerivedDeliveryService.HELD, delivery.lastFailureCategory());
+            verify(port, never()).checkPresence(any(), any());
+        }
+    }
 }

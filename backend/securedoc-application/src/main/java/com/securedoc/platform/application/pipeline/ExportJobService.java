@@ -728,14 +728,15 @@ public final class ExportJobService {
     }
 
     /**
-     * A send the hold gate refused, or any failure while a hold covers the case. The gate asks before each document, so
+     * A send the hold gate refused (anywhere in the failure's causes), or any failure while a hold covers the case. The
+     * gate asks before each document, so
      * a hold that came on while the case was going out stops the rest; a destination's adapter may report that refusal
      * as a failure of its own, so the hold is asked again here (fail closed). A case export then waits for the hold's
      * release, as one held before sending does: no attempt is used, and the documents already out are not sent again. A
      * split goes to IT as held. Null when no hold is the cause: the failure is judged as it is.
      */
     private Outcome heldDuringSend(PipelineJob job, Exception failure, CorrelationId correlationId) {
-        boolean refused = LvErrorCodes.optional(failure).orElse(null) == LvErrorCode.DLV_018;
+        boolean refused = com.securedoc.platform.application.lifecycle.hold.HeldSendGate.refusedIn(failure);
         if (!refused && !splitHeld(job)) return null;
         if (job.stage() != PipelineStage.EXPORT) {
             return Outcome.of(Kind.OTHER, LvErrorCode.DLV_018, HELD_BY_OPERATIONS, null);
