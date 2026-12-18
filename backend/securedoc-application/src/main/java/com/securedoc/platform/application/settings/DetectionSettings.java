@@ -82,6 +82,10 @@ public final class DetectionSettings {
     public static final String ID_DATE_FORMS = "securedoc.detection.id-date-forms.enabled";
     public static final String ID_DATE_FORMS_DEFAULT = "false";
     public static final String ID_DATE_FORMS_VALUE = "${" + ID_DATE_FORMS + ":" + ID_DATE_FORMS_DEFAULT + "}";
+    /** A label glued to its value by a colon or semicolon with no space ("CVV2:482") is read as label and value. */
+    public static final String GLUED_LABEL_VALUE = "securedoc.detection.glued-label-value.enabled";
+    public static final String GLUED_LABEL_VALUE_DEFAULT = "false";
+    public static final String GLUED_LABEL_VALUE_VALUE = "${" + GLUED_LABEL_VALUE + ":" + GLUED_LABEL_VALUE_DEFAULT + "}";
 
     /** W10 (ts1w-48): a vision card item read as a masked card, its box on no valid card, is the masked card (dropped). */
     public static final String MASKED_CARD_OWN_TEXT = "securedoc.detection.masked-card-own-text.enabled";

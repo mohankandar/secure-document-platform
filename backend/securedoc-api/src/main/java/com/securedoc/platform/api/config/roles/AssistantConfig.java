@@ -377,6 +377,7 @@ public class AssistantConfig {
                     com.securedoc.platform.application.settings.DetectionSettings.VALUE_ACROSS_MARKS_VALUE) boolean valueAcrossMarks,
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.ID_DATE_FORMS_VALUE) boolean idDateForms,
+                    com.securedoc.platform.application.settings.DetectionSettings.GLUED_LABEL_VALUE_VALUE) boolean gluedLabelValue,
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.MASKED_CARD_OWN_TEXT_VALUE) boolean maskedCardOwnText,
             @org.springframework.beans.factory.annotation.Value(
@@ -473,6 +474,7 @@ public class AssistantConfig {
                 .withHeldCoverWholeValue(heldCoverWholeValue)
                 .withValueAcrossMarks(valueAcrossMarks)
                 .withIdDateForms(idDateForms)
+                .withGluedLabelValue(gluedLabelValue)
                 .withDateStrayMark(dateStrayMark)
                 .withMaskedCardOwnText(maskedCardOwnText)
                 .withCardDigitsAgree(cardDigitsAgree)

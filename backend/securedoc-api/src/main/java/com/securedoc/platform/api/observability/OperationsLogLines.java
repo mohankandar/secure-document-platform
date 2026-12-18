@@ -136,6 +136,8 @@ public class OperationsLogLines {
                 + " valueAcrossMarks=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.VALUE_ACROSS_MARKS, com.securedoc.platform.application.settings.DetectionSettings.VALUE_ACROSS_MARKS_DEFAULT))
                 // An identity document's ways of writing a date of birth: slash-glued labels, "DD MM YYYY" (default off).
                 + " idDateForms=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.ID_DATE_FORMS, com.securedoc.platform.application.settings.DetectionSettings.ID_DATE_FORMS_DEFAULT))
+              // A label glued to its value by a colon is read as label and value (default off).
+                + " gluedLabelValue=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.GLUED_LABEL_VALUE, com.securedoc.platform.application.settings.DetectionSettings.GLUED_LABEL_VALUE_DEFAULT))
                 // W10 (ts1w-48): a vision card read as a masked card, its box on no valid card, is dropped (default off).
                 + " maskedCardOwnText=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.MASKED_CARD_OWN_TEXT, com.securedoc.platform.application.settings.DetectionSettings.MASKED_CARD_OWN_TEXT_DEFAULT))
                 // W10 (ts1w-25): a held vision card whose box digits pass the check and agree with the model is covered (default off).
