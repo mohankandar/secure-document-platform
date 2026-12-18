@@ -379,6 +379,7 @@ public class AssistantConfig {
                     com.securedoc.platform.application.settings.DetectionSettings.CARD_CONTEXT_PROPOSALS_VALUE) boolean cardContextProposals,
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.ID_TWO_READERS_VALUE) boolean idTwoReaders,
+                    com.securedoc.platform.application.settings.DetectionSettings.FINAL_CHECK_OTHER_DATE_VALUE) boolean finalCheckOtherDate,
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.SSN_NAMED_KIND_QUOTE_VALUE) boolean ssnNamedKindQuote,
             @org.springframework.beans.factory.annotation.Value(
@@ -468,6 +469,7 @@ public class AssistantConfig {
                 .withCardDigitsAgree(cardDigitsAgree)
                 .withCardContextProposals(cardContextProposals)
                 .withIdTwoReaders(idTwoReaders)
+                .withFinalCheckOtherDate(finalCheckOtherDate)
                 .withSsnNamedKindQuote(ssnNamedKindQuote)
                 .withVisionCardBoxTrim(visionCardBoxTrim)
                 .withAboveCaptionOnly(aboveCaptionOnly)

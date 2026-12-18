@@ -83,6 +83,7 @@ class StartupSettingsLineTest {
         assertTrue(line.contains(" cardDigitsAgree=off"), line);
         assertTrue(line.contains(" cardContextProposals=off"), line);
         assertTrue(line.contains(" idTwoReaders=off"), line);
+        assertTrue(line.contains(" finalCheckOtherDate=off"), line);
         assertTrue(line.contains(" ssnNamedKindQuote=off"), line);
         assertTrue(line.contains(" visionCardBoxTrim=off"), line);
         assertTrue(line.contains(" burnTurnedWords=off"), line);
@@ -133,6 +134,7 @@ class StartupSettingsLineTest {
         String other = new OperationsLogLines(flipped, mock(PipelineJobRepository.class)).startupSettingsLine();
         for (String part : List.of(" sameValue=on", " otherLabelBeatsShape=on", " dateRole=on",
                 " evidenceRecord=on", " contextLayer=on", " contextRegions=DOCLING", " spacedLicence=off", " idPagesToPerson=off", " cardContextWords=on", " maskedCardOwnText=on", " twoDigitBirthYear=on", " washingtonLicence=on", " cardDigitsAgree=on", " cardContextProposals=on", " idTwoReaders=on", " visionCardBoxTrim=on", " ssnNamedKindQuote=on", " burnTurnedWords=on",
+                " evidenceRecord=on", " contextLayer=on", " contextRegions=DOCLING", " spacedLicence=off", " idPagesToPerson=off", " cardContextWords=on", " maskedCardOwnText=on", " twoDigitBirthYear=on", " washingtonLicence=on", " cardDigitsAgree=on", " cardContextProposals=on", " finalCheckOtherDate=on", " visionCardBoxTrim=on", " ssnNamedKindQuote=on", " burnTurnedWords=on",
                 " beforeReviewReading=on", " finalCheckEveryPage=off", " turnedLineCopies=on", " coverMarginTrim=on", " zoneRowGuard=on", " turnedText=off", " reading=STANDARD", " mrzZoneRepair=on", " samePageCopies=on",
                 " turnedCardCovers=on", " visionOtherNames=on", " cardStopsAtDate=on", " cardBorderBar=on", " licenceAnyFormat=on", " finalCoverSpends=on", " cardStrayDot=on", " cardColumnGap=on", " licenceLetterDash=off", " aboveCaptionOnly=off", " strayMark=off", " dateStrayMark=off", " finalCheckVision=off-for-tests")) {
             assertTrue(other.contains(part), part + " in " + other);

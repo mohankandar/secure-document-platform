@@ -553,6 +553,74 @@ public final class VisionFindings {
         dateRole = on;
     }
 
+    /** {@code securedoc.detection.final-check-other-date.enabled}, default off: {@link #dateUnderAnotherDatesLabel}. */
+    private static volatile boolean finalCheckOtherDate;
+
+    /** Switches it (the detection service's wiring at start; tests set and reset it). */
+    public static void finalCheckOtherDate(boolean on) {
+        finalCheckOtherDate = on;
+    }
+
+    /**
+     * The final check's picture date of birth that the page's own labels give another meaning ("Wire date" above it):
+     * every date the finished page's words show in its box stands under the label of something else and none under a
+     * birth label, as the own-label rule reads it at that date's own words ({@code OTHER_LABEL}), past the page's faint
+     * marks ({@link #withoutFaintMarks}: a row of stamp ink between the label and the date hides no label). Such an item is no date
+     * of birth and is not held. A date with no label at all, a box with no date in its words, or any date there under a
+     * birth label, or a word with a digit in the box that is no whole date by itself ("March 14, 1979", a date OCR
+     * split, a field code): false, and it is held as before (the final check is a safety net). Off: always false.
+     */
+    public static boolean dateUnderAnotherDatesLabel(EntityType type, BoundingBox box, PageText page, LocalDate today) {
+        if (!finalCheckOtherDate || type != EntityType.DATE_OF_BIRTH || page == null || box == null) return false;
+        PageWords asRead = PageWords.fromPageText(page);
+        PageWords words = PageWords.fromPageText(withoutFaintMarks(page));
+        boolean found = false;
+        for (OcrLabelBinding.Word w : OcrLabelBinding.inReadingOrder(page, box)) {
+            boolean digit = w.raw().chars().anyMatch(Character::isDigit);
+            // A word with a digit that is no whole date by itself (a date of several words or split by OCR, a field
+            // code) is not weighed here: the item stays held (fail closed).
+            if (digit && !onlyADate(w.raw())) return false;
+            if (!digit) continue;
+            ValueShape shape = OwnLabelRule.shapeOf(type, w.raw(), today);
+            ValuePlace place = ValuePlace.ofText(w.start(), w.end());
+            // A birth label is looked for on the page as read, faint words included: a label OCR read faintly is
+            // still the date's own (fail closed). The cleaned page only finds the label of something else.
+            if (OwnLabelRule.evidence(type, shape, asRead, place, false).hasOwnLabel()) return false;
+            com.securedoc.platform.application.detection.ownlabel.Evidence evidence =
+                    OwnLabelRule.evidence(type, shape, words, place, false);
+            if (evidence.hasOwnLabel() || !evidence.hasOtherLabel()) return false;
+            found = true;
+        }
+        return found;
+    }
+
+    /** A word this flat (share of the page's height) is a speck or a ruling line read as a mark, not a word. */
+    static final double FLAT_MARK = 0.002;
+
+    /**
+     * The page without its faint marks, for reading a date's label past them: a word with no digit that OCR read below
+     * {@link OwnLabelRule#UNSURE_WORD_CONFIDENCE} or that is flatter than {@link #FLAT_MARK} (stamp ink, a table rule read
+     * as "~", "_", "nn" between a label and its value). The text and every other word keep their places.
+     */
+    static PageText withoutFaintMarks(PageText page) {
+        List<com.securedoc.platform.application.port.out.TextExtractionPort.TextSpan> kept = new ArrayList<>();
+        char[] text = page.text().toCharArray();
+        for (var span : page.spans()) {
+            boolean inText = span.startOffset() >= 0 && span.endOffset() <= text.length
+                    && span.endOffset() > span.startOffset();
+            String word = inText ? page.text().substring(span.startOffset(), span.endOffset()) : "";
+            boolean faint = span.confidence() < OwnLabelRule.UNSURE_WORD_CONFIDENCE || span.height() < FLAT_MARK;
+            if (inText && faint && word.chars().noneMatch(Character::isDigit)) {
+                // Blanked where it stands, so no other word moves.
+                java.util.Arrays.fill(text, span.startOffset(), span.endOffset(), ' ');
+                continue;
+            }
+            kept.add(span);
+        }
+        return new PageText(page.pageNumber(), page.width(), page.height(), new String(text), kept,
+                page.visualRegions(), page.source(), page.sourceConfidence());
+    }
+
     /** W10 (ts1w-25): {@code securedoc.detection.card-digits-agree.enabled}, default off. */
     private static volatile boolean cardDigitsAgree;
 

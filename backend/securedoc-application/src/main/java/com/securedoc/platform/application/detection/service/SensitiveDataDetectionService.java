@@ -272,6 +272,9 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
     /** {@code securedoc.detection.id-two-readers.enabled}, default off: see {@link IdTwoReaders}. */
     public SensitiveDataDetectionService withIdTwoReaders(boolean on) {
         IdTwoReaders.on(on);
+    /** {@code securedoc.detection.final-check-other-date.enabled}, default off: {@link VisionFindings#dateUnderAnotherDatesLabel}. */
+    public SensitiveDataDetectionService withFinalCheckOtherDate(boolean on) {
+        VisionFindings.finalCheckOtherDate(on);
         return this;
     }
 
