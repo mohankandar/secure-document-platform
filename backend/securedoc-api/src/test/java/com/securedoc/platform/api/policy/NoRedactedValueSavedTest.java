@@ -1,5 +1,6 @@
 package com.securedoc.platform.api.policy;
 
+import com.securedoc.platform.api.testsupport.ValueTraces;
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
@@ -84,7 +85,7 @@ import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -260,51 +261,14 @@ class NoRedactedValueSavedTest {
 
     // --- the search --------------------------------------------------------------------------
 
-    /** Full value as written, digits only, and last 4, for every fake value. */
-    private static List<String> forbidden() {
-        List<String> needles = new ArrayList<>();
-        for (String value : List.of(SSN, CARD, DOB)) {
-            String digits = value.replaceAll("[^0-9]", "");
-            needles.add(value);
-            needles.add(digits);
-            needles.add(digits.substring(digits.length() - 4));
-        }
-        needles.add(CARD.replace(" ", "-"));
-        return needles;
-    }
-
-    private static final java.util.regex.Pattern ID_TIME_OR_HASH = java.util.regex.Pattern.compile(
-            "\\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\b"
-                    + "|\\b\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,9})?Z"
-                    + "|\\b[0-9a-f]{32,}\\b");
-
-    /**
-     * The shapes left out are exactly an id, a time and a hash (32 hex characters or more), and four digits count
-     * only as a whole number; the last 4 anywhere else are still found.
-     */
-    @Test
-    void theLastFourAreStillFoundOutsideIdsTimesHashesAndLongerNumbers() {
-        assertNoValueIn("ok", List.of("at=2026-11-24T05:58:19.637957531Z id=03fe7531-6f6e-46cf-857c-75183b064848",
-                "fileSha256=431346f53aea09768279c65d7531f63c2a000a9c65adbe7a2eb23e33bc93d0b1",
-                "fingerprint=9410f1176a7b2bd829fabe9adea0fffee13145435b24ae38c17d4eddda99d1962", "pages 175310", "1196202"));
-        for (String leak : List.of("last4=7531", "***-**-7531", "ref-7531-x", "2026-11-24 7531Z", "born 1962", "x7531",
-                SSN)) {
-            assertThrows(AssertionError.class, () -> assertNoValueIn("leak", List.of(leak)), leak);
-        }
-    }
+    /** Every made-up value, as written; {@link ValueTraces} also searches its digits and its tail. */
+    private static final List<String> VALUES = List.of(SSN, CARD, CARD.replace(" ", "-"), DOB);
 
     private static void assertNoValueIn(String where, List<String> texts) {
         for (String text : texts) {
-            // Four digits also occur by chance in a random id, a time's nanoseconds, a file's hash or a longer number
-            // ("637957531Z" holds "7531"). For the last-4 needles only, those shapes are left out and the four digits
-            // must stand as a whole number.
-            String withoutIdsTimesAndHashes = ID_TIME_OR_HASH.matcher(text).replaceAll("#");
-            for (String needle : forbidden()) {
-                boolean found = needle.length() == 4
-                        ? java.util.regex.Pattern.compile("(?<!\\d)" + needle + "(?!\\d)")
-                                .matcher(withoutIdsTimesAndHashes).find()
-                        : text.contains(needle);
-                assertFalse(found, () -> where + " holds '" + needle + "': " + text);
+            for (String value : VALUES) {
+                String trace = ValueTraces.traceOf(value, text);
+                assertNull(trace, () -> where + " holds '" + trace + "': " + text);
             }
         }
     }
