@@ -65,6 +65,11 @@ public final class DetectionSettings {
     public static final String TWO_DIGIT_BIRTH_YEAR_DEFAULT = "false";
     public static final String TWO_DIGIT_BIRTH_YEAR_VALUE = "${" + TWO_DIGIT_BIRTH_YEAR + ":" + TWO_DIGIT_BIRTH_YEAR_DEFAULT + "}";
 
+    /** A value after a bare number word ("NO.") takes its kind from the page's title ("OPERATOR LICENSE"). */
+    public static final String TITLE_NUMBER = "securedoc.detection.title-number.enabled";
+    public static final String TITLE_NUMBER_DEFAULT = "false";
+    public static final String TITLE_NUMBER_VALUE = "${" + TITLE_NUMBER + ":" + TITLE_NUMBER_DEFAULT + "}";
+
     /** W10 (ts1w-48): a vision card item read as a masked card, its box on no valid card, is the masked card (dropped). */
     public static final String MASKED_CARD_OWN_TEXT = "securedoc.detection.masked-card-own-text.enabled";
     public static final String MASKED_CARD_OWN_TEXT_DEFAULT = "false";
