@@ -220,6 +220,11 @@ public final class DetectionSettings {
     public static final String FINAL_CHECK_EVERY_PAGE_VALUE =
             "${" + FINAL_CHECK_EVERY_PAGE + ":" + FINAL_CHECK_EVERY_PAGE_DEFAULT + "}";
 
+    /** The final check holds a machine-readable zone's readable date of birth at the row's box, not as a page check. */
+    public static final String MRZ_HOLD_BOX = "securedoc.redaction.mrz-hold-box.enabled";
+    public static final String MRZ_HOLD_BOX_DEFAULT = "false";
+    public static final String MRZ_HOLD_BOX_VALUE = "${" + MRZ_HOLD_BOX + ":" + MRZ_HOLD_BOX_DEFAULT + "}";
+
     /** Task 0328: a turned copy of a covered value is covered too. */
     public static final String TURNED_LINE_COPIES = "securedoc.redaction.turned-line-copies.enabled";
     public static final String TURNED_LINE_COPIES_DEFAULT = "false";
