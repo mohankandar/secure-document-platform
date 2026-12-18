@@ -1451,6 +1451,12 @@ public final class VisionFindings {
         if (ReasonCode.SHAPE_NOT_VALID.name().equals(dropReason)) {
             Decision byChecksum = byChecksum(type, inside.text(), item);
             if (byChecksum != null) return byChecksum;
+            // An ID number of a format the shape rules don't know, read alike by the model and in its box: a person's.
+            if (item != null && IdTwoReaders.agree(type, item.text(), inside.text())) {
+                log.info("ID_TWO_READERS kind={} page={}", type, page.pageNumber());
+                DebugTrace.record(page.pageNumber(), "vision.idTwoReaders", DebugTrace.data("kind", type.name()));
+                return new Decision(ReasonCode.SHAPE_NOT_VALID.name(), null);
+            }
         }
         dropped(type, page, dropReason);
         return null;
