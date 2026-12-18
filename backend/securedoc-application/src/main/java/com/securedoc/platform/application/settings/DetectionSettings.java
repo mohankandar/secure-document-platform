@@ -86,6 +86,10 @@ public final class DetectionSettings {
     public static final String GLUED_LABEL_VALUE = "securedoc.detection.glued-label-value.enabled";
     public static final String GLUED_LABEL_VALUE_DEFAULT = "false";
     public static final String GLUED_LABEL_VALUE_VALUE = "${" + GLUED_LABEL_VALUE + ":" + GLUED_LABEL_VALUE_DEFAULT + "}";
+    /** A value after a bare number word ("NO.") takes its kind from the page's title ("OPERATOR LICENSE"). */
+    public static final String TITLE_NUMBER = "securedoc.detection.title-number.enabled";
+    public static final String TITLE_NUMBER_DEFAULT = "false";
+    public static final String TITLE_NUMBER_VALUE = "${" + TITLE_NUMBER + ":" + TITLE_NUMBER_DEFAULT + "}";
 
     /** W10 (ts1w-48): a vision card item read as a masked card, its box on no valid card, is the masked card (dropped). */
     public static final String MASKED_CARD_OWN_TEXT = "securedoc.detection.masked-card-own-text.enabled";

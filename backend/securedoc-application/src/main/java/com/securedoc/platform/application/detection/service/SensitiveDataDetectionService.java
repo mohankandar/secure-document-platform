@@ -269,6 +269,9 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
     /** {@code securedoc.detection.glued-label-value.enabled}, default off: see {@code PageWords#gluedLabelValue}. */
     public SensitiveDataDetectionService withGluedLabelValue(boolean on) {
         com.securedoc.platform.application.detection.ownlabel.PageWords.gluedLabelValue(on);
+    /** {@code securedoc.detection.title-number.enabled}, default off: see {@code OwnLabelRule#titleNumber}. */
+    public SensitiveDataDetectionService withTitleNumber(boolean on) {
+        OwnLabelRule.titleNumber(on);
         return this;
     }
 
