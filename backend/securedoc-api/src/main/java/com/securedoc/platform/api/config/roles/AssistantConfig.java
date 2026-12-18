@@ -373,6 +373,7 @@ public class AssistantConfig {
                     com.securedoc.platform.application.settings.DetectionSettings.COLUMN_HEADER_WORDS_VALUE) boolean columnHeaderWords,
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.LABEL_INSIDE_CAPTION_VALUE) boolean labelInsideCaption,
+            @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.SLASHED_LABEL_AFTER_VALUE_VALUE) boolean slashedLabelAfterValue,
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.WASHINGTON_LICENCE_VALUE) boolean washingtonLicence,
