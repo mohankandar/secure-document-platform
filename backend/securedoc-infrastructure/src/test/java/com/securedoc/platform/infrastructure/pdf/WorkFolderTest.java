@@ -7,7 +7,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileStore;
@@ -62,7 +61,7 @@ class WorkFolderTest {
         assertEquals(WorkFolder.current(), file.getParent());
         assertEquals(WorkFolder.current(), dir.getParent());
 
-        try (PdfBoxTempFileSupport.StagedPdf staged = PdfBoxTempFileSupport.stage(new ByteArrayInputStream(onePagePdf()),
+        try (PdfBoxTempFileSupport.StagedPdf staged = PdfBoxTempFileSupport.stage(new ByteArrayInputStream(LargeTestPdf.bytes()),
                 "lexavault-test-")) {
             assertEquals(WorkFolder.current(), staged.path().getParent());
         }
@@ -127,14 +126,6 @@ class WorkFolderTest {
     private static long count(Path folder) throws Exception {
         try (Stream<Path> list = Files.list(folder)) {
             return list.count();
-        }
-    }
-
-    private static byte[] onePagePdf() throws Exception {
-        try (PDDocument document = new PDDocument(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-            document.addPage(new PDPage());
-            document.save(out);
-            return out.toByteArray();
         }
     }
 }

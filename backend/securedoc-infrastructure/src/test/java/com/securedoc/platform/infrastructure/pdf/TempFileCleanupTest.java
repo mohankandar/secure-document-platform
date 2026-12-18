@@ -83,16 +83,10 @@ class TempFileCleanupTest {
 
     @Test
     void stagedCopyOfTheOriginalIsRemovedWhenTheStagedPdfIsClosed() throws IOException {
-        byte[] pdf;
-        try (var doc = new org.apache.pdfbox.pdmodel.PDDocument(); var out = new java.io.ByteArrayOutputStream()) {
-            // Enough pages that the copy outgrows the one page a staged copy keeps in memory.
-            for (int i = 0; i < 150; i++) doc.addPage(new org.apache.pdfbox.pdmodel.PDPage());
-            doc.save(out);
-            pdf = out.toByteArray();
-        }
+        byte[] pdf = LargeTestPdf.bytes();
         Path staged;
         try (PdfBoxTempFileSupport.StagedPdf stagedPdf = PdfBoxTempFileSupport.stage(new ByteArrayInputStream(pdf), "lexavault-test-")) {
-            assertEquals(150, stagedPdf.document().getNumberOfPages());
+            assertEquals(1, stagedPdf.document().getNumberOfPages());
             staged = stagedPdf.path();
             assertTrue(Files.exists(staged));
             assertFalse(new String(Files.readAllBytes(staged), StandardCharsets.ISO_8859_1).startsWith("%PDF"),
