@@ -67,4 +67,35 @@ class SlashedLabelAfterValueTest {
         Outcome o = eval(ACCOUNT_OR_CONTRACT);
         assertEquals(Outcome.Decision.COVER, o.decision(), o.toString());
     }
+
+    @Test
+    void aSlashGluedToTheSecondLabelStillJoinsTheTwo() {
+        OwnLabelRule.slashedLabelAfterValue(true);
+        Outcome o = eval("Card holder: Kendra Szymanski\n" + NUMBER + "   (Account /Contract)\nSignature");
+        assertEquals(Outcome.Decision.PERSON, o.decision(), o.toString());
+        assertEquals(ReasonCode.TWO_LABELS_CLAIM, o.reason(), o.toString());
+    }
+
+    @Test
+    void aSlashGluedToTheFirstLabelStillJoinsTheTwo() {
+        OwnLabelRule.slashedLabelAfterValue(true);
+        Outcome o = eval("Card holder: Kendra Szymanski\n" + NUMBER + "   (Account/ Contract)\nSignature");
+        assertEquals(Outcome.Decision.PERSON, o.decision(), o.toString());
+        assertEquals(ReasonCode.TWO_LABELS_CLAIM, o.reason(), o.toString());
+    }
+
+    @Test
+    void aDateInAnotherColumnOfTheRowDoesNotUndoTheJoin() {
+        OwnLabelRule.slashedLabelAfterValue(true);
+        Outcome o = eval("Card holder: Kendra Szymanski\n" + NUMBER + "   (Account / Contract)                         05/06/2026\nSignature");
+        assertEquals(Outcome.Decision.PERSON, o.decision(), o.toString());
+        assertEquals(ReasonCode.TWO_LABELS_CLAIM, o.reason(), o.toString());
+    }
+
+    @Test
+    void aNumberRightAfterTheSecondLabelInItsCellStartsTheNextField() {
+        OwnLabelRule.slashedLabelAfterValue(true);
+        Outcome o = eval("Card holder: Kendra Szymanski\n" + NUMBER + "   Account / Contract 7\nSignature");
+        assertEquals(Outcome.Decision.DROP, o.decision(), o.toString());
+    }
 }

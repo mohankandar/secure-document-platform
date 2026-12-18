@@ -33,3 +33,9 @@ No other product's name or behaviour in code.
 - The replay was PageReplayTool on the gate's list lines for the three pages, with standard reading and the recorded AI answers. Each run: 3 files, 0 stopped, 0 failed.
 - `SPACED_ACCOUNT=on`: 731246402094-08 and 732142727084-04 cover the number (rule); 737421465829-02 goes to a person (TWO_LABELS_CLAIM).
 - `SPACED_ACCOUNT=on,SLASHED_LABEL_AFTER_VALUE=on`: all three go to a person (TWO_LABELS_CLAIM). Nothing else on the pages is covered by this change.
+
+## Tightening (C's look notes 1 and 2, accepted 18 Dec 17:37)
+
+- The "a number follows" test looks only within the second label's cell (up to `cellGap`), not at the whole row. A date in another column of the row no longer undoes the join.
+- A slash glued to either label ("Account/ Contract", "Account /Contract") joins the two labels the same way as a lone slash.
+- `SlashedLabelAfterValueTest` now has 9 tests. The 4 new ones are: slash glued on each side, a date in another column, and a number right after the second label in its cell (no join, as before). The first 3 were red before the change.
