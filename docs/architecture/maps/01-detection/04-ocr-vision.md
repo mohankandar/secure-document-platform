@@ -86,6 +86,7 @@ Short names: `EXT` = `securedoc-infrastructure/src/main/java/com/securedoc/platf
 - **XFA-only form stops the document (LV-PRC-010)** — `EXT/PdfBoxTextExtractionAdapter.java:149-167`. Task 0053. Label: IN USE. Test: `FormFieldValuesTest.aFormThatIsOnlyXfaStopsWithItsCodeAndAFormWithBothIsReadByItsFields`.
 - **Solid dark rectangles** — compact, ≥82% filled, wider than 1.4× its height, height 0.4%-6% of the page → "already blacked out" evidence. `EXT/SolidDarkRectangleDetector.java:23-125`. Label: IN USE (read only by the OCR guard, `OcrSensitiveFieldSafetyPolicy.java:327-386`). Test: `SolidDarkRectangleDetectorTest`.
 - **Unexplained ink (E6)** — `EXT/FieldInk.java:30-57`, read only by the OCR guard's blank-field check (`OcrSensitiveFieldSafetyPolicy.java:699-727`). Label: IN USE. Test: `BlankFieldE6Test` (a scanned page through the adapter).
+- **Slanted text** — `EXT/SlantedText.java`, called from `HybridPdfTextExtractionAdapter` beside `FieldInk` only while `SlantedPages.on()` (switch `securedoc.detection.slanted-text-to-person.enabled`, default off). On the OCR render: a word box at least 1.6 times the page's usual word height (median height of words of 3+ characters wider than tall) is looked at; its ink (grey < 140, at least 50 pixels) must run along an axis 15° to 75° from level, at least 2 times longer than wide. Each such box becomes a `SLANTED_TEXT` region; detection sends its page to a person (orchestration map, step 13). A big level heading, or a stamp turned under 15°, is not slanted. Geometry only. Label: IN USE when on. Test: `SlantedTextTest` (drawn pages).
 
 **Routing (which pages go to vision, and why)** — `EXT/PageRouter.java`, task 0064. Reasons are stored (`PageRoute.Reason`, `securedoc-domain/.../vision/PageRoute.java:25-31`).
 - **NOT_READABLE** — OCR could not read the page (no text, or page confidence <0.55). `PageRouter.java:201`. Label: IN USE.
@@ -205,6 +206,7 @@ Short names: `EXT` = `securedoc-infrastructure/src/main/java/com/securedoc/platf
 - `EXT/ScanTextLayer.java` 121
 - `EXT/HybridPdfTextExtractionAdapter.java` 423
 - `EXT/FieldInk.java` 58
+- `EXT/SlantedText.java` 98
 - `EXT/PageRouter.java` 453
 - `EXT/PdfBoxTextExtractionAdapter.java` 284
 - `EXT/TurnedText.java` 202

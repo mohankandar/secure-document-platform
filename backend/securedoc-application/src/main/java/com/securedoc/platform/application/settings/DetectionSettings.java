@@ -183,6 +183,11 @@ public final class DetectionSettings {
     public static final String ID_PAGES_TO_PERSON_DEFAULT = "true";
     public static final String ID_PAGES_TO_PERSON_VALUE = "${" + ID_PAGES_TO_PERSON + ":" + ID_PAGES_TO_PERSON_DEFAULT + "}";
 
+    /** A page with text set at a slant (a stamp, a value written across the page) goes to a person (default off). */
+    public static final String SLANTED_TEXT_TO_PERSON = "securedoc.detection.slanted-text-to-person.enabled";
+    public static final String SLANTED_TEXT_TO_PERSON_DEFAULT = "false";
+    public static final String SLANTED_TEXT_TO_PERSON_VALUE = "${" + SLANTED_TEXT_TO_PERSON + ":" + SLANTED_TEXT_TO_PERSON_DEFAULT + "}";
+
     /** Task 0279: the own-label rule's spaced licence candidates. */
     public static final String SPACED_LICENCE = "securedoc.detection.own-label.spaced-licence";
     public static final String SPACED_LICENCE_DEFAULT = "true";

@@ -398,4 +398,7 @@ test('ID page wording: every page check the backend sends has its own sentence a
   assert.equal(reviewReason({ entityType: 'UNREAD_PAGE', pageCheck: 'ID_PAGE_TO_PERSON' }), 'This page looks like an ID card. Please check it.');
   assert.equal(pageCheckLabel('ID_PAGE_TO_PERSON'), 'ID page: check by hand');
   assert.doesNotMatch(pageCheckWhy('ID_PAGE_TO_PERSON'), /could not be read/);
+  assert.ok(codes.includes('SLANTED_TEXT_TO_PERSON'));
+  assert.equal(pageCheckLabel('SLANTED_TEXT_TO_PERSON'), 'Slanted text: check by hand');
+  assert.doesNotMatch(pageCheckWhy('SLANTED_TEXT_TO_PERSON'), /could not be read/);
 });
