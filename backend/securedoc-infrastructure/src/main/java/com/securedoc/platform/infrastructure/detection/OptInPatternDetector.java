@@ -14,13 +14,11 @@ import java.util.regex.Pattern;
  * every entity; the detection service keeps a finding only when the entity's policy has the kind switched on.
  *
  * <ul>
- *   <li>{@code BANK_ROUTING_NUMBER}: 9 digits with the ABA 3-7-1 checksum, bound to a routing label, or on a check's
- *       MICR line (transit symbols, or the routing / account / check-number pattern).</li>
- *   <li>{@code BANK_ACCOUNT_NUMBER}: 4-17 digits bound to an account label, or the account field of a MICR line;
- *       never a phone, date, amount, ZIP+4 or another kind's value.</li>
+ *   <li>{@code BANK_ACCOUNT_NUMBER}: 4-17 digits bound to an account label, or the account field of a MICR line (after
+ *       the routing number, 9 digits with the ABA 3-7-1 checksum, which is no kind and never found itself); never a
+ *       phone, date, amount, ZIP+4 or another kind's value.</li>
  *   <li>{@code ITIN}: 9NN-NN-NNNN with the group in 70-88, 90-92 or 94-99, bound to an ITIN label (an SSN label
  *       nearer the value wins, so an SSN stays an SSN).</li>
- *   <li>{@code EIN}: NN-NNNNNNN with a valid IRS prefix, bound to an EIN or tax-ID label.</li>
  *   <li>{@code DRIVERS_LICENSE_NUMBER} and {@code PASSPORT_NUMBER}: a plausible number, only with its label. A
  *       driver's licence label names the driver (task 0047): "license number" alone is not enough.</li>
  * </ul>
@@ -34,10 +32,8 @@ final class OptInPatternDetector {
     static final String DETECTOR_NAME = "local-pattern-kinds";
     static final String DETECTOR_VERSION = "1.3.0"; // 1.3.0: task 0103 (any wording, no label, split, damaged); 1.1.0: task 0047 (ITIN or SSN label, driver context); 1.2.0: task 0069 (US state licence formats)
 
-    static final String ROUTING = "BANK_ROUTING_NUMBER";
     static final String ACCOUNT = "BANK_ACCOUNT_NUMBER";
     static final String ITIN = "ITIN";
-    static final String EIN = "EIN";
     static final String DRIVERS_LICENSE = "DRIVERS_LICENSE_NUMBER";
     static final String PASSPORT = "PASSPORT_NUMBER";
 
@@ -46,10 +42,7 @@ final class OptInPatternDetector {
 
     // ---------------------------------------------------------------- labels
 
-    // Task 0103: old, short and Spanish wordings too ("Bnk Rte", "Acct.", "Fed. Employer No.", "Numero de cuenta").
-    private static final Pattern ROUTING_LABEL = Pattern.compile(
-            "(?i)(?<![a-z])(?:rout(?:ing|1ng|lng|mg|in9)|aba|rtn|r/t|transit\\s+(?:number|no\\.?|#)|(?:bnk|bank)\\.?\\s*rte|"
-                    + "rte|n[uú]mero\\s+de\\s+ruta|ruta(?:\\s+bancaria)?)(?![a-z])");
+    // Task 0103: old, short and Spanish wordings too ("Acct.", "Numero de cuenta").
     // Task 0147 (D18): "Account Owner", "Account Holder", "Account Type", "Name on Account" name something else than the
     // account's number.
     private static final Pattern ACCOUNT_LABEL = Pattern.compile(
@@ -59,12 +52,6 @@ final class OptInPatternDetector {
     private static final Pattern ITIN_LABEL = Pattern.compile(
             "(?i)(?<![a-z])(?:itin|individual\\s+taxpayer\\s+identification(?:\\s+number)?|"
                     + "indiv(?:idual|\\.)?\\s+taxpayer\\s+id(?:\\.|entification)?(?:\\s+(?:number|no\\.?))?)(?![a-z])");
-    private static final Pattern EIN_LABEL = Pattern.compile(
-            "(?i)(?<![a-z])(?:e\\.?i\\.?n\\.?|f\\.?e\\.?i\\.?n\\.?|employer\\s+identification(?:\\s+number)?|"
-                    + "federal\\s+(?:tax|employer)\\s+id(?:entification)?(?:\\s+number)?|federal\\s+id(?:\\s+number)?|"
-                    + "fed(?:eral|\\.)?\\s*(?:employer|emp\\.?)\\s*(?:no\\.?|id|number|#)|employer\\s+id|"
-                    + "(?:n[uú]mero\\s+de\\s+)?identificaci[oó]n\\s+patronal|"
-                    + "tax\\s+id(?:entification)?(?:\\s+number)?|t\\.?i\\.?n\\.?)(?![a-z])");
     /**
      * Task 0047, item 4: a driver's licence label names the driver ("driver's license/licence", "DL", "D.L.", or the
      * DMV wording: driving / operator's / chauffeur's licence, "DMV number"). "License number" alone is
@@ -180,8 +167,7 @@ final class OptInPatternDetector {
             boolean plainTriple = micrLike && !anySymbol && groups.size() == 3 && i == 0;
             if (!(transit && (micrLike || checkPage)) && !plainTriple) continue;
             double base = transit ? 0.90 : 0.85;
-            addMicr(found, ROUTING, pageNumber, lineStart + group[0], lineStart + group[1],
-                    base - mapped.substitutions() * MISREAD_PENALTY);
+            // The routing number itself is no kind (a bank's public number): it only shows where the account is.
             if (i + 1 < groups.size()) {
                 int[] account = groups.get(i + 1);
                 String accountToken = line.substring(account[0], account[1]);
@@ -221,31 +207,14 @@ final class OptInPatternDetector {
      */
     boolean ownLabelOnLine(String kind, String text, int start, int end) {
         Pattern label = switch (kind) {
-            case ROUTING -> ROUTING_LABEL;
             case ACCOUNT -> ACCOUNT_LABEL;
             case ITIN -> ITIN_LABEL;
-            case EIN -> EIN_LABEL;
             case DRIVERS_LICENSE -> DRIVERS_LICENSE_LABEL;
             case PASSPORT -> PASSPORT_LABEL;
             default -> null;
         };
         if (label == null) return false;
         return labelBeforeOnLine(text, start, label);
-    }
-
-    /** Task 0130 (item 4): a routing label before the value in this context, with at most 40 characters between. */
-    static boolean routingLabelBefore(String context, String value) {
-        if (context == null || value == null || value.isBlank()) return false;
-        int at = context.indexOf(value);
-        while (at >= 0) {
-            Matcher label = ROUTING_LABEL.matcher(context);
-            label.region(Math.max(0, at - 60), at);
-            while (label.find()) {
-                if (at - label.end() <= 40) return true;
-            }
-            at = context.indexOf(value, at + 1);
-        }
-        return false;
     }
 
     // ---------------------------------------------------------------- value rules

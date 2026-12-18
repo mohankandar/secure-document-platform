@@ -73,14 +73,14 @@ class Task0147FalseAlarmsRulesTest {
         assertEquals(List.of(), values(boxed, "BANK_ACCOUNT_NUMBER"));
     }
 
-    /** D18: the phone on the autopay form is never a bank number; the account and routing pair still is. */
+    /** D18: the phone on the autopay form is never a bank number; the account still is (a routing number is no kind). */
     @Test
     void thePhoneOnTheAutopayFormIsNoBankNumberAndTheBankPairStillIs() throws IOException {
         String text = page("610015328228-autopay-enrollment-text.txt");
         List<String> accounts = values(text, "BANK_ACCOUNT_NUMBER");
         assertTrue(accounts.stream().noneMatch(v -> v.contains("555") || v.contains("876")), accounts.toString());
         assertEquals(List.of("93170012131"), accounts);
-        assertEquals(List.of("075849209"), values(text, "BANK_ROUTING_NUMBER"));
+        assertEquals(List.of(), values(text, "BANK_ROUTING_NUMBER"));
         for (String phone : List.of("Phone (876) 555-0123", "Tel: 876-555-0123", "Mobile 555-0123",
                 "Account Owner\nName on Account Maria Castellano\nPhone (876) 555-0123")) {
             assertEquals(List.of(), values("Bank Account Information\n" + phone, "BANK_ACCOUNT_NUMBER"), phone);

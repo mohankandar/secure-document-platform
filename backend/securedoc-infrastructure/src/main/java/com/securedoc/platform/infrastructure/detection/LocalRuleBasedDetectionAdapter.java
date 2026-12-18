@@ -219,7 +219,6 @@ public class LocalRuleBasedDetectionAdapter implements SensitiveDataDetectionPor
             case "DATE_OF_BIRTH", "DOB" -> validateDob(candidate.matchedText(), candidate.contextText());
             case "CREDIT_SCORE", "FICO_SCORE" -> validateCreditScore(candidate.matchedText(), candidate.contextText());
             // Task 0130 (item 4): real checks for these kinds too, so a valid, labelled value can be supported.
-            case "BANK_ROUTING_NUMBER" -> validateRouting(candidate.matchedText(), candidate.contextText());
             case "DRIVERS_LICENSE_NUMBER" -> OptInPatternDetector.plausibleLicense(
                     candidate.matchedText().trim().toUpperCase(Locale.ROOT))
                     ? ValidationEvidence.supports(DETECTOR_NAME, DETECTOR_VERSION)
@@ -227,24 +226,6 @@ public class LocalRuleBasedDetectionAdapter implements SensitiveDataDetectionPor
                     : ValidationEvidence.notApplicable(DETECTOR_NAME, DETECTOR_VERSION);
             default -> ValidationEvidence.notApplicable(DETECTOR_NAME, DETECTOR_VERSION);
         };
-    }
-
-    /**
-     * Task 0130 (item 4): nine digits with a valid ABA check digit are a routing number. Without one it is not, unless a
-     * routing label owns it (then a misread or a typo is possible and a person looks: no opinion).
-     */
-    private ValidationEvidence validateRouting(String raw, String contextText) {
-        String value = raw.trim();
-        String digits = value.replaceAll("[^0-9]", "");
-        if (!value.matches("[0-9 \\-]+") || digits.length() != 9) {
-            return ValidationEvidence.contradicts(DETECTOR_NAME, DETECTOR_VERSION);
-        }
-        if (OptInPatternDetector.isAbaValid(digits)) {
-            return ValidationEvidence.supports(DETECTOR_NAME, DETECTOR_VERSION);
-        }
-        return OptInPatternDetector.routingLabelBefore(contextText, value)
-                ? ValidationEvidence.notApplicable(DETECTOR_NAME, DETECTOR_VERSION)
-                : ValidationEvidence.contradicts(DETECTOR_NAME, DETECTOR_VERSION);
     }
 
     /**

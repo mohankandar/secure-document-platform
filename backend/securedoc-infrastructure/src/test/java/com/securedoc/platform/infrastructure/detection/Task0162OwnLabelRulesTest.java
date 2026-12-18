@@ -140,8 +140,9 @@ class Task0162OwnLabelRulesTest {
     void cardsAndRouting() {
         assertEquals("4111 1111 1111 1111@0.95", found("Account Number 4111 1111 1111 1111", "CREDIT_CARD_NUMBER"));
         String routing = OptInPatternDetectorTest.aba("03200071");
-        assertEquals(routing + "@0.95", found("Routing number " + routing, "BANK_ROUTING_NUMBER"));
-        assertEquals(routing + "@0.7/STRONG_SHAPE_NO_LABEL", found("Memo " + routing, "BANK_ROUTING_NUMBER"));
+        // A routing number is no kind: never found, with its label or without.
+        assertEquals("", found("Routing number " + routing, "BANK_ROUTING_NUMBER"));
+        assertEquals("", found("Memo " + routing, "BANK_ROUTING_NUMBER"));
     }
 
     @Test

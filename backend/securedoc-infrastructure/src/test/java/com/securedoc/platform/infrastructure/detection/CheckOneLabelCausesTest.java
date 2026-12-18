@@ -277,11 +277,11 @@ class CheckOneLabelCausesTest {
         assertEquals("", found("Account Number\nRef\n31004215566", "BANK_ACCOUNT_NUMBER"), "the reference right above labels it");
     }
 
-    /** A head naming another sensitive kind frees nothing: a person decides. */
+    /** A head naming another sensitive kind frees nothing: a person decides. A routing number is no kind: never found. */
     @Test
     void aHeadOfAnotherSensitiveKindKeepsTheValueWithAPerson() {
         String text = "Routing Account\n021000021";
-        assertEquals("BANK_ROUTING_NUMBER=021000021@0.7", found(text, "BANK_ROUTING_NUMBER"));
+        assertEquals("", found(text, "BANK_ROUTING_NUMBER"));
         assertEquals("BANK_ACCOUNT_NUMBER=021000021@0.7", found(text, "BANK_ACCOUNT_NUMBER"));
     }
 
