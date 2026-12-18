@@ -1,5 +1,6 @@
 package com.securedoc.install;
 
+import com.securedoc.platform.api.testsupport.ValueTraces;
 import com.documentplatform.notifications.NotificationSettings;
 import com.documentplatform.monitoring.DependencyStatus;
 import com.securedoc.platform.application.intake.IntakeGate;
@@ -58,6 +59,7 @@ import java.util.concurrent.Future;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -312,7 +314,11 @@ class NotificationsAppPostgresTest {
         Map<String, String> links = ask(caseId, 1);
         assertEquals(Set.of("ann@a.example"), links.keySet(), "the submitter and the other entity's Supervisor get none");
         FakeMailServer.Mail mail = mails(0, 1, caseId.toString(), "/approvals/link/").get(0);
-        for (String never : List.of("Jane", "6789", "borrower", LINK_KEY)) assertFalse(mail.text().contains(never), never);
+        for (String never : List.of("Jane", "borrower", LINK_KEY)) assertFalse(mail.text().contains(never), never);
+        // The case's made-up SSN, as written, as digits or as its last four standing as a whole number; the link's
+        // random token is left out first, as four digits can occur in it by chance.
+        String withoutToken = mail.text().replace(token(links.get("ann@a.example")), "#");
+        assertNull(ValueTraces.traceOf("123-45-6789", withoutToken), withoutToken);
         assertEquals(0, jdbc.queryForObject("select count(*) from notif_outbox where array_to_string(body_lines, ' ') like '%approvals/link%'",
                 Integer.class), "no link is stored");
         String token = token(links.get("ann@a.example"));
