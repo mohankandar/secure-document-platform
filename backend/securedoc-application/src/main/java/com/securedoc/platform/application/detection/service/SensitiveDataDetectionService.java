@@ -686,9 +686,6 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         Map<Integer, PageText> words = pageTexts != null ? pageTexts : visionPageWords(document, routes);
         java.time.LocalDate today = java.time.LocalDate.now(java.time.ZoneOffset.UTC);
         for (PageRoute route : routes) {
-            if (route.path() == PageRoute.Path.FAST_SIGNATURE) {
-                others.addAll(VisionFindings.signatures(route, policy.enabledEntityTypes()));
-            }
             if (!route.vision()) continue;
             VisionPageResult result = pagesRead.get(route.page());
             if (result == null) result = vision.reader().read(document, policy.vision(), route.page());
@@ -700,7 +697,6 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                 }
             } else {
                 notRead.put(route.page(), result.code() == null ? result.reason() : result.code());
-                others.addAll(VisionFindings.signatures(route, policy.enabledEntityTypes()));
             }
             PageText page = words.get(route.page());
             // Task 0193 B1: an unlabelled text proposal the vision model read under its own label is covered.
