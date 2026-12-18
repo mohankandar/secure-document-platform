@@ -126,7 +126,7 @@ test('Keeping records: fewer years say what the next clean-up erases and save on
   await expect(card.getByText('1 to 30 years after a case ends. Default: 7 years.')).toBeVisible();
 
   await card.getByLabel('Keep records for', { exact: true }).fill('31');
-  await expect(card.getByText('Enter a whole number of years from 1 to 30.')).toBeVisible();
+  await expect(card.getByText('Enter a whole number of years from 1 year up to 30 years.')).toBeVisible();
   await expect(card.getByRole('button', { name: 'Save changes' })).toBeDisabled();
 
   await card.getByLabel('Keep records for', { exact: true }).fill('2');

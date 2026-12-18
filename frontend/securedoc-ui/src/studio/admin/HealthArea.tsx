@@ -17,7 +17,6 @@ import { watchedFolderStatus } from './integrationRules';
 import { SECTION_LABELS, intervalText, serviceName, serviceProduct, serviceStatus, serviceStatusText, servicesTitle } from './platformRules';
 import { LvText } from '../help/LvCodeLink';
 import { RECORD_RETENTION_WORDS, isRecordRetention, yearsText } from './recordRetentionRules';
-import { checked } from '../failure';
 
 type Section = 'overview' | 'storage' | 'capacity' | 'branding' | 'telemetry';
 const SECTIONS = (Object.keys(SECTION_LABELS) as Section[]).map((k) => [k, SECTION_LABELS[k]] as const);
@@ -194,9 +193,9 @@ function Overview({ canOperate }: { canOperate: boolean }) {
  * read it sees nothing here.
  */
 function RecordRetentionNote() {
-  const { data } = useSWR('record-retention', () => checked('GET /business-admin/record-retention', apiClient.getRecordRetention(), isRecordRetention),
-    { revalidateOnFocus: false, shouldRetryOnError: false });
-  if (!data) return null;
+  // Its own key: optional information, so a refused or unknown answer shows nothing and is not reported as a failure.
+  const { data } = useSWR('record-retention-note', () => apiClient.getRecordRetention(), { revalidateOnFocus: false, shouldRetryOnError: false });
+  if (!isRecordRetention(data)) return null;
   return (
     <section className="cf-ad-card" aria-labelledby="cf-pl-records" data-testid="record-retention-note">
       <header className="cf-ad-card-head">
