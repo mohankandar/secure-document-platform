@@ -979,8 +979,10 @@ public final class OwnLabelRule {
                     boolean same = true;
                     for (int k = 0; k < n && same; k++) same = matchesAt(k, phrase.words().get(k), sorted.get(i + k));
                     if (same) {
-                        boolean rightAbove = r == rows.size() - 1
-                                || rows.get(r + 1).stream().anyMatch(w -> PageRows.sameRow(w, first));
+                        // Right above when no word of the page stands between the title's row and the value's.
+                        double rowBottom = row.stream().mapToDouble(w -> w.top() + w.height()).max().orElse(0);
+                        boolean rightAbove = page.words().stream().noneMatch(w -> !row.contains(w)
+                                && !PageRows.sameRow(w, first) && w.centre() > rowBottom && w.centre() < first.top());
                         return new Match(sorted.subList(i, i + n), rightAbove ? LabelPlace.LINE_ABOVE
                                 : LabelPlace.COLUMN_HEADER, phrase.kinds());
                     }
