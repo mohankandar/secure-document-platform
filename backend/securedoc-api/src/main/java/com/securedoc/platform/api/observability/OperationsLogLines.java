@@ -139,6 +139,8 @@ public class OperationsLogLines {
                 + " finalCheckOtherDate=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.FINAL_CHECK_OTHER_DATE, com.securedoc.platform.application.settings.DetectionSettings.FINAL_CHECK_OTHER_DATE_DEFAULT))
                 // A date written day, month's name, year with dashes is read as a date (default off).
                 + " monthNameDashDate=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.MONTH_NAME_DASH_DATE, com.securedoc.platform.application.settings.DetectionSettings.MONTH_NAME_DASH_DATE_DEFAULT))
+                // A score model's number after a credit score label is part of the label (default off).
+                + " scoreModelNumber=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.SCORE_MODEL_NUMBER, com.securedoc.platform.application.settings.DetectionSettings.SCORE_MODEL_NUMBER_DEFAULT))
                 // W10 (owner 14 Dec 14:30): a held SSN-shaped value the text AI proves to be a business number is let go (default off).
                 + " ssnNamedKindQuote=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.SSN_NAMED_KIND_QUOTE, com.securedoc.platform.application.settings.DetectionSettings.SSN_NAMED_KIND_QUOTE_DEFAULT))
                 // W10 (ts1w-13): a merged card's box as wide as the reader's card words (default off).
