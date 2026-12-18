@@ -83,3 +83,7 @@ failed only while the replay left switches off. They gate from now on. NA-0081 e
 left readable with the app's switches, which is right) and is closed; R26-A6 keeps NA-0058. NA-0064's box
 started at the '#' of its wrapped label 'DL #' (design chat by eye, 07:37): its left edge now starts at the value, and
 it is closed (it passes as COVERED on next with the app's switches).
+Added 18 Dec from R25-B2 (round 25 `74bcda92`, fs1w-01..05; design chat 08:45, by eye:
+`queue/review/r25b2/MARKS-design-chat.md`), answers from that run's trace 20261218-132644, open on arrival:
+NA-0082 UK licence number COVERED (R26-A9, leak with licences on), NA-0083 one cover never spans two table cells
+(R26-A10), NA-0084 wire date and NA-0085 ACH first debit VISIBLE (R26-A11). Library: 84 cases, 15 open.
