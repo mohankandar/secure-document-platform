@@ -6,7 +6,7 @@ Meanings ending in "(to confirm)" are drafted from the code and wait for the own
 
 The links between the main tables are drawn in [RELATIONSHIPS.md](RELATIONSHIPS.md).
 
-135 tables, 1304 columns.
+135 tables, 1305 columns.
 
 ## LexaVault tables
 
