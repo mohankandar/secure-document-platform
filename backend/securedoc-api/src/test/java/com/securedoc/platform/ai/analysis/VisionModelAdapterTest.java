@@ -389,13 +389,6 @@ class VisionModelAdapterTest {
         assertTrue(asked.get(0).contains("Locate personal and financial identifiers"));
     }
 
-    /** Task 0065 (BL7): likewise. */
-    @Test
-    void theDocumentContextPromptsAreTheMeasuredOnes() throws Exception {
-        assertEquals("6818f741a32d", sha(SensitiveContentPromptBuilder.text(SensitiveContentPromptBuilder.SUMMARY_VERSION))); // task 0140: v2
-        assertEquals("7f9d211292b3", sha(SensitiveContentPromptBuilder.text(SensitiveContentPromptBuilder.KNOWN_NAMES_VERSION)));
-    }
-
     private static String sha(String text) throws Exception {
         return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
                 .digest(text.getBytes(StandardCharsets.UTF_8))).substring(0, 12);

@@ -67,7 +67,7 @@ class Task0317KindsListTest {
         assertEquals(java.util.Set.of(), RegulationPack.FRCP_5_2.suggested());
         for (RegulationPack pack : RegulationPack.values()) {
             assertEquals(pack == RegulationPack.FRCP_5_2, pack.secondCheck(), pack.name());
-            assertEquals(pack == RegulationPack.FRCP_5_2, pack.suggestsDocumentContext(), pack.name());
+            assertFalse(pack.suggestsDocumentContext(), pack.name() + ": R25-A3, no pack suggests it any more");
         }
     }
 

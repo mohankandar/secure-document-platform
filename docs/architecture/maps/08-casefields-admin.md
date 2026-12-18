@@ -169,7 +169,7 @@ Paths are relative to the repository root. `app/` = `backend/securedoc-applicati
 - **Vision on/off and routing threshold 0.50-0.99 (default on, 0.85)** — `dom/business/VisionSettings.java`; read by detection (`SensitiveDataDetectionService.java:378`) and text extraction routing. Task 0064. IN USE.
 - **Searchable redacted pages (default on)** — read by `DocumentRedactionService.java:276`. Task 0044. IN USE. Test: SearchableRedactedPagesSettingTest, SearchableRedactedPagesPolicyPostgresTest.
 - **Page batches (20 / 2)** — `dom/business/PageBatchSettings.java`; read by staged pipeline (`ApplicationServiceConfig.java:945-947`). Task 0049. IN USE. Test: PageBatchSettingsSaveTest.
-- **Document context (default off; no pack turns it on)** — read by `app/detection/service/DocumentContext.java:71`. Task 0065. IN USE. Test: OptInKindsPolicySaveTest.theDocumentContextIsOffUntilTheEntityTurnsItOn.
+- **Document context (default off; no pack turns it on; FRCP's suggestion removed in R25-A3)** — read by `app/intake/CaseInstructionsService.java:134` and `api/controller/CaseInstructionsController.java:73`: it only lets a case hold instructions for people. The names search it once started is deleted (R25-A3), and so is the screen warning "Turn on Person name as well" (`studio/admin/PolicyArea.tsx`). Task 0065. IN USE. Test: OptInKindsPolicySaveTest.theDocumentContextIsOffUntilTheEntityTurnsItOn.
 - **Accept duplicate documents (default on)** — `tenant_redaction_policies.accept_duplicate_documents` (`CL/105`), read by watched folder and external intake (intake map). Task 0223. IN USE. Test: Task0223IntakeSettingsTest (6).
 - **Accept a drop folder with a name used before (default on)** — `tenant_redaction_policies.accept_repeated_drop_names` (`CL/106`), read by the watched folder (intake map). Task 0227. IN USE. Test: Task0223IntakeSettingsTest.task0227* (3).
 - **Final-check re-read (default on)** — read by `app/secondcheck/FinalPatternCheck.java:231`. Task 0119. IN USE.
@@ -233,7 +233,7 @@ Paths are relative to the repository root. `app/` = `backend/securedoc-applicati
 | `page_batch_size/overlap` | same | staged pipeline | page batches | IN USE |
 | `vision_enabled`, `vision_ocr_threshold` | same | detection, routing | vision model | IN USE |
 | `second_check_enabled` | same | `DocumentRedactionService.java:294` | second AI pass | IN USE |
-| `document_context_enabled` | same | `DocumentContext.java:71` | summary for names search | IN USE |
+| `document_context_enabled` | same | `CaseInstructionsService.java:134` | case instructions on or off | IN USE |
 | `final_check_reread_enabled` | same | `FinalPatternCheck.java:261` | re-read picture pages | IN USE |
 | `locked_items_on` | same | only the no-change comparison `BusinessAdminConfigurationService.java:323`; API answer is hard-coded `true` (`BusinessAdminController.java:207`) | forces one save of an old entity; locked items are on regardless (`TenantRedactionPolicy.java:131-134`) | **DOES NOTHING** (for behaviour) |
 | Lifecycle hours, final approval | lifecycle policy table (retention map) | retention, `TriggerPackageProcessingService.java:244` | keep periods, approval step | IN USE (border) |

@@ -334,7 +334,7 @@ export interface DocumentSummary {
 }
 
 export interface CreatePackageRequest {
-  /** Task 0065: the New case "Instructions for the AI"; only where the entity switched them on. */
+  /** Task 0065: the New case instructions (for people since R25-A3); only where the entity switched them on. */
   caseInstructions?: string;
   /** Task 0073: the New case "Priority" choice. */
   priority?: string;

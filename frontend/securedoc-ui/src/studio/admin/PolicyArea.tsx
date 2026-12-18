@@ -169,7 +169,6 @@ function SensitiveDataCard({ data, mutate, entityName }: { data: BusinessAdminCo
           <Toggle label={FINAL_CHECK_WORDS.rereadToggle} hint={FINAL_CHECK_WORDS.rereadHint} checked={d.finalCheckRereadEnabled !== false} onChange={(v) => set({ ...d, finalCheckRereadEnabled: v })} />
           <Toggle label={SECOND_CHECK_WORDS.toggle} hint={SECOND_CHECK_WORDS.toggleHint} checked={d.secondCheckEnabled === true} onChange={(v) => set({ ...d, secondCheckEnabled: v })} />
           <Toggle label={DOCUMENT_CONTEXT_WORDS.toggle} hint={[DOCUMENT_CONTEXT_WORDS.toggleHint, ...(catalog?.packs ?? []).filter((p) => p.suggestsDocumentContext && (d.enabledPacks ?? []).includes(p.key)).map((p) => DOCUMENT_CONTEXT_WORDS.suggested(p.name))].join(' ')} checked={d.documentContextEnabled === true} onChange={(v) => set({ ...d, documentContextEnabled: v })} />
-          {d.documentContextEnabled === true && !d.enabledEntityTypes.includes('PERSON_NAME') && <p className="cf-ad-warn">{DOCUMENT_CONTEXT_WORDS.needsNames}</p>}
           </div>
         </fieldset>
         );

@@ -108,7 +108,8 @@ class OptInKindsPolicySaveTest {
     void theDocumentContextIsOffUntilTheEntityTurnsItOn() {
         Set<com.securedoc.platform.domain.business.RegulationPack> frcp =
                 Set.of(com.securedoc.platform.domain.business.RegulationPack.FRCP_5_2);
-        assertTrue(com.securedoc.platform.domain.business.RegulationPack.FRCP_5_2.suggestsDocumentContext());
+        // R25-A3: FRCP 5.2 no longer suggests it (it served the minors' names search, gone with person name).
+        assertFalse(com.securedoc.platform.domain.business.RegulationPack.FRCP_5_2.suggestsDocumentContext());
         assertFalse(TenantRedactionPolicy.defaults(tenant).documentContext());
         save(frcp, null);
         assertFalse(policies.saved.documentContext());

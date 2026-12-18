@@ -83,8 +83,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
- * Task 0065: a document's people are read once, every batch looks for their names, and neither the names nor the case's
- * instructions are anywhere but in encrypted storage. The AI is a stand-in; invented names only.
+ * Task 0065: the case's instructions are kept in encrypted storage only. R25-A3: the document summary and the names
+ * search went with person name; only the kinds are asked. The AI is a stand-in; invented names only.
  */
 class DocumentContextTest {
     private List<String> texts = TEXTS;
@@ -113,7 +113,6 @@ class DocumentContextTest {
     private TenantRedactionPolicy policy = policy(true, true);
     private CaseInstructionsService instructions;
     private SensitiveDataDetectionService find;
-    private DocumentContext context;
 
     @BeforeEach
     void setUp() {
@@ -174,12 +173,9 @@ class DocumentContextTest {
         PackageLifecycleRepository lifecycles = mock(PackageLifecycleRepository.class);
         when(lifecycles.findByPackageIdAndTenantId(any(), any())).thenReturn(Optional.empty());
         instructions = new CaseInstructionsService(store, storage, packages, policies, lifecycles, TransactionPort.DIRECT, audit);
-        ProcessingLockPort locks = mock(ProcessingLockPort.class);
-        when(locks.tryAcquire(any(), any())).thenReturn(Optional.of("token"));
-        context = new DocumentContext(r -> ai.analyze(r), artifactStore, storage, checksums, instructions, locks, TransactionPort.DIRECT);
         LocalRuleBasedDetectionAdapter rules = new LocalRuleBasedDetectionAdapter();
         find = new SensitiveDataDetectionService(documents, packages, artifactStore, storage, r -> ai.analyze(r), rules, rules, policies,
-                extraction, findingStore, events::add, audit, checksums).withContext(context);
+                extraction, findingStore, events::add, audit, checksums);
         artifact(ArtifactType.ORIGINAL, "original", new byte[]{1});
         artifact(ArtifactType.EXTRACTED_TEXT, "text", String.join(TextExtractionService.PAGE_SEPARATOR, TEXTS)
                 .getBytes(StandardCharsets.UTF_8));
@@ -191,16 +187,14 @@ class DocumentContextTest {
     }
 
     @Test
-    void offOrWithoutPersonNameNothingIsAskedOrStored() {
+    void withTheSettingOnOnlyTheKindsAreAsked() {
+        // R25-A3: the document summary and the names search went with person name; the setting now only lets a case
+        // hold instructions for people.
         processing();
-        policy = policy(false, true);
+        policy = policy(true, true);
         find.execute(detect());
         assertEquals(List.of(), found());
         assertEquals(List.of(Ask.KINDS), asked.stream().map(r -> r.policy().ask()).toList());
-        asked.clear();
-        policy = policy(true, false);
-        assertFalse(DocumentContext.wanted(policy));
-        assertEquals("", context.stamp(document, policy));
     }
 
     @Test
@@ -234,21 +228,6 @@ class DocumentContextTest {
                 CorrelationId.generate()));
     }
 
-    @Test
-    void formsAreNamesNotRolesOrOrdinaryWords() {
-        assertEquals(List.of("Hope Banks", "Banks", "Ray Shore Jr.", "J.B.", "Little Bird"), KnownNames.forms(
-                List.of("Hope  Banks", "Ray Shore Jr."), List.of("\"J.B.\"", "the Plaintiff", "Minor", "the child", "B", "Little Bird")));
-    }
-
-    @Test
-    void aPlaceIsAWholeWordInItsSentence() {
-        KnownNames names = new KnownNames(List.of("Hope Banks", "Banks"), List.of());
-        List<KnownNames.Place> places = names.places("One thing. Then Hope\nBanks paid. BANKS and Banksia, banks. Banks left.",
-                List.of(new int[]{57, 62}));
-        assertEquals(List.of("\"Hope Banks\" in: Then Hope Banks paid.", "\"BANKS\" in: BANKS and Banksia, banks."),
-                places.stream().map(KnownNames.Place::sentence).toList());
-    }
-
     private void assertNoLogHolds(Set<String> wanted) {
         StringBuilder all = new StringBuilder();
         logs.list.forEach(e -> all.append(e.getFormattedMessage()).append(e.getKeyValuePairs()));
@@ -263,17 +242,6 @@ class DocumentContextTest {
     private AnalysisOutput answer(AnalysisRequest request) {
         asked.add(request);
         List<DiscoveredSensitiveContent> out = new ArrayList<>();
-        switch (request.policy().ask()) {
-            case SUMMARY -> {
-                out.add(item("SUMMARY_PERSON", 1, "Hope Quillfeather"));
-                out.add(item("SUMMARY_ALSO_CALLED", 1, "Quill"));
-                out.add(item("SUMMARY_PERSON", 1, "Sparrowhawk"));
-            }
-            case KNOWN_NAMES -> request.pages().forEach(p -> {
-                if (!p.text().contains("Inn was closed")) out.add(item("PERSON_NAME", p.pageNumber(), "person"));
-            });
-            default -> { }
-        }
         return new AnalysisOutput(out, List.of(AiModel.of("stand-in", "text-" + request.policy().ask(), null)));
     }
 
