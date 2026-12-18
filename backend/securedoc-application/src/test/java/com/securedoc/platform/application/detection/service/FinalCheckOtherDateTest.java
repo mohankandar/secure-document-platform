@@ -132,4 +132,16 @@ class FinalCheckOtherDateTest {
         assertEquals("Wire date\n   7  \n3/14/79", clean.text());
         assertEquals(4, clean.spans().size());
     }
+
+    @Test
+    void aBirthLabelReadFaintlyIsStillTheDatesOwn() {
+        // "Wire date" over the date; "Date of birth" before it on its row, read faintly. Blanked, only "Wire date" would
+        // be left; the birth label is looked for on the page as read, so the date stays held.
+        PageText page = new PageText(1, 612, 792, "Wire date\nDate of birth 3/14/79", List.of(
+                new TextSpan(0, 4, 0.553, 0.163, 0.029, 0.007, 0.96), new TextSpan(5, 9, 0.59, 0.163, 0.029, 0.007, 0.96),
+                new TextSpan(10, 14, 0.43, 0.183, 0.03, 0.008, 0.30), new TextSpan(15, 17, 0.464, 0.183, 0.015, 0.008, 0.30),
+                new TextSpan(18, 23, 0.483, 0.183, 0.035, 0.008, 0.30), new TextSpan(24, 31, 0.555, 0.183, 0.059, 0.008, 0.95)),
+                ExtractionSource.OCR, 0.85);
+        assertFalse(VisionFindings.dateUnderAnotherDatesLabel(EntityType.DATE_OF_BIRTH, BOX, page, TODAY));
+    }
 }

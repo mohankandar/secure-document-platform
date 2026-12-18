@@ -140,4 +140,20 @@ class FinalCheckOtherDateHeldTest {
                 ReviewMode.UNCERTAIN_ONLY, true, Instant.now(), true, PageBatchSettings.DEFAULTS, Set.of(), Set.of(),
                 true, new VisionSettings(true, 0.85));
     }
+
+    @Test
+    void aBirthLabelReadFaintlyBesideTheDateKeepsItHeld() {
+        // "Wire date" over the date; "Date of birth" before it on its row, read faintly. Both labels claim the date: held.
+        StringBuilder text = new StringBuilder();
+        List<TextSpan> spans = new ArrayList<>();
+        add(text, spans, "Wire", 0.553, 0.163, 0.029, 0.007, 0.96, false);
+        add(text, spans, "date", 0.59, 0.163, 0.029, 0.007, 0.96, false);
+        add(text, spans, "Date", 0.43, 0.183, 0.03, 0.008, 0.30, true);
+        add(text, spans, "of", 0.464, 0.183, 0.015, 0.008, 0.30, false);
+        add(text, spans, "birth", 0.483, 0.183, 0.035, 0.008, 0.30, false);
+        // The date read unsurely, so the item is held (CHARACTERS_UNSURE under its own label), not covered.
+        add(text, spans, "3/14/79", 0.555, 0.183, 0.059, 0.008, 0.45, false);
+        PageText page = new PageText(1, 612, 792, text.toString(), spans, ExtractionSource.OCR, 0.85);
+        assertEquals(1, read(page, "Wire date").size());
+    }
 }

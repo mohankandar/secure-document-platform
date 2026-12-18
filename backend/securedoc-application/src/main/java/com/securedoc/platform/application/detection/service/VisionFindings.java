@@ -572,6 +572,7 @@ public final class VisionFindings {
      */
     public static boolean dateUnderAnotherDatesLabel(EntityType type, BoundingBox box, PageText page, LocalDate today) {
         if (!finalCheckOtherDate || type != EntityType.DATE_OF_BIRTH || page == null || box == null) return false;
+        PageWords asRead = PageWords.fromPageText(page);
         PageWords words = PageWords.fromPageText(withoutFaintMarks(page));
         boolean found = false;
         for (OcrLabelBinding.Word w : OcrLabelBinding.inReadingOrder(page, box)) {
@@ -580,8 +581,13 @@ public final class VisionFindings {
             // code) is not weighed here: the item stays held (fail closed).
             if (digit && !onlyADate(w.raw())) return false;
             if (!digit) continue;
-            com.securedoc.platform.application.detection.ownlabel.Evidence evidence = OwnLabelRule.evidence(type,
-                    OwnLabelRule.shapeOf(type, w.raw(), today), words, ValuePlace.ofText(w.start(), w.end()), false);
+            ValueShape shape = OwnLabelRule.shapeOf(type, w.raw(), today);
+            ValuePlace place = ValuePlace.ofText(w.start(), w.end());
+            // A birth label is looked for on the page as read, faint words included: a label OCR read faintly is
+            // still the date's own (fail closed). The cleaned page only finds the label of something else.
+            if (OwnLabelRule.evidence(type, shape, asRead, place, false).hasOwnLabel()) return false;
+            com.securedoc.platform.application.detection.ownlabel.Evidence evidence =
+                    OwnLabelRule.evidence(type, shape, words, place, false);
             if (evidence.hasOwnLabel() || !evidence.hasOtherLabel()) return false;
             found = true;
         }
