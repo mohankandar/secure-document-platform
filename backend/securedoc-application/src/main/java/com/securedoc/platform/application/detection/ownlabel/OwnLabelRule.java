@@ -2199,17 +2199,25 @@ public final class OwnLabelRule {
      * True when the words of {@code row} from {@code from} up to the next cell gap are filler, words in brackets or the
      * start of another label: a caption ends with its label ("Date of Birth (mm/dd/yyyy)"); "EIN applied for" is no
      * caption. With {@code labelMayFollow} false the caption must stand alone in its cell: another label's word after it
-     * ("Credit Card Payment Authorization", where "payment" labels a date) makes it a title.
+     * ("Credit Card Payment Authorization", where "payment" labels a date) makes it a title. With the identity document
+     * forms on, a slash right after the label ends its caption too: what follows is the same caption in another language
+     * ("Passport No./Passeport N°").
      */
     private static boolean endsItsCell(PageWords page, List<PageWord> row, int from, boolean labelMayFollow) {
         for (int j = from; j < row.size(); j++) {
             if (cellGap(page, row.get(j - 1), row.get(j))) return true;
             PageWord w = row.get(j);
             if (w.text().equals("|")) return true;
+            if (j == from && labelMayFollow && idDateForms && afterSlash(page, w)) return true;
             if (KindLabels.filler(w)) continue;
             return labelMayFollow && startsALabel(row, j);
         }
         return true;
+    }
+
+    /** The word stands right after a slash in the page's text (a part of a slash-glued word). */
+    private static boolean afterSlash(PageWords page, PageWord w) {
+        return w.start() > 0 && w.start() <= page.text().length() && page.text().charAt(w.start() - 1) == '/';
     }
 
     private static boolean startsALabel(List<PageWord> row, int j) {

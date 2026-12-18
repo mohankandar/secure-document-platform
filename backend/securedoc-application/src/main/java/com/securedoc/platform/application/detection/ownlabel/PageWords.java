@@ -190,28 +190,36 @@ public final class PageWords {
         return out;
     }
 
-    private static final Pattern LETTERS_SLASHED = Pattern.compile("\\p{L}+(?:/\\p{L}+)+[.:]?");
+    /** A part between slashes: letters, hyphens inside ("Pass-Nr"), a closing full stop ("No."). */
+    private static final Pattern SLASH_PART = Pattern.compile("\\p{L}+(?:-\\p{L}+)*\\.?");
+    private static final Pattern PARTS_SLASHED =
+            Pattern.compile(SLASH_PART.pattern() + "(?:/" + SLASH_PART.pattern() + ")+[.:]?");
 
     /**
      * A label of several languages read with its slashes glued to the words ("NACIMIENTO/DATE OF BIRTH/DATE DE
-     * NAISSANCE" read as "NACIMIENTO/DATE", "OF", "BIRTH/DATE"): such a word, letters joined by slashes, is read as its
-     * words, each with its share of the box, when one of them is a word of the pack's labels of four letters or more
-     * ("DATE", "BIRTH"). Other slashed words stay whole, short joining words too ("and/or").
+     * NAISSANCE" read as "NACIMIENTO/DATE", "OF", "BIRTH/DATE"; "Pass-Nr./Passport No./Passeport N°" read as
+     * "Pass-Nr/Passport", "No./Passeport"): such a word is read as its parts, each with its share of the box, when one
+     * of them is a word of the pack's labels of four letters or more ("DATE", "PASSPORT"), or when its first part ends a
+     * pack label phrase with the words just before it ("Passport" then "No."). A part keeps its hyphens and its closing
+     * full stop. Other slashed words stay whole, short joining words too ("and/or").
      */
     static List<PageWord> slashSplit(List<PageWord> words) {
         List<PageWord> out = new ArrayList<>(words.size());
         for (PageWord w : words) {
             String t = w.text();
-            if (!LETTERS_SLASHED.matcher(t).matches()) {
+            if (!PARTS_SLASHED.matcher(t).matches()) {
                 out.add(w);
                 continue;
             }
             List<int[]> parts = new ArrayList<>();
-            Matcher part = LETTERS.matcher(t);
+            Matcher part = SLASH_PART.matcher(t);
             while (part.find()) parts.add(new int[] {part.start(), part.end()});
-            boolean labelWord = parts.stream().anyMatch(p -> p[1] - p[0] >= 4 && PACK_WORDS.contains(
-                    t.substring(p[0], p[1]).toLowerCase(java.util.Locale.ROOT)));
-            if (!labelWord) {
+            boolean labelWord = parts.stream().anyMatch(p -> {
+                String k = t.substring(p[0], p[1]).replace(".", "").toLowerCase(java.util.Locale.ROOT);
+                return k.length() >= 4 && PACK_WORDS.contains(k);
+            });
+            String first = t.substring(parts.get(0)[0], parts.get(0)[1]).replace(".", "").toLowerCase(java.util.Locale.ROOT);
+            if (!labelWord && !endsPhrase(out, first)) {
                 out.add(w);
                 continue;
             }
@@ -223,6 +231,21 @@ public final class PageWords {
             }
         }
         return out;
+    }
+
+    /** {@code last} ends a pack label phrase of two words or more whose other words are the last ones of {@code before}. */
+    private static boolean endsPhrase(List<PageWord> before, String last) {
+        for (KindLabels.Phrase phrase : KindLabels.ALL) {
+            List<String> pw = phrase.words();
+            int n = pw.size();
+            if (n < 2 || phrase.misreadOnly() || n - 1 > before.size() || !pw.get(n - 1).equals(last)) continue;
+            boolean same = true;
+            for (int k = 0; k < n - 1 && same; k++) {
+                same = KindLabels.matches(pw.get(k), before.get(before.size() - (n - 1) + k));
+            }
+            if (same) return true;
+        }
+        return false;
     }
 
     /** Every word of every label phrase of the language pack, as written (hyphened ones whole). */
