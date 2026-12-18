@@ -262,6 +262,8 @@ class PageReplayTool {
         }
 
         TesseractOcrProperties ocrSettings = new TesseractOcrProperties();
+        // REPLAY_PAGE_TURN=on reads a page scanned sideways or upside down turned upright, as the app's switch does.
+        ocrSettings.setPageTurn(env("REPLAY_PAGE_TURN", "off").equalsIgnoreCase("on"));
         TesseractOcrAdapter tesseract = new TesseractOcrAdapter(ocrSettings);
         // Task 0224: REPLAY_READING=python reads detection's pages through the reading service (REPLAY_READING_URL,
         // default http://127.0.0.1:8765), as a python run does; the final check and the burn check stay standard.
