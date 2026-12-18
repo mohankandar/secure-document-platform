@@ -5,6 +5,7 @@ import com.securedoc.platform.domain.error.LvErrorCode;
 import com.securedoc.platform.application.context.AuthenticatedPrincipal;
 import com.securedoc.platform.application.exception.NotFoundException;
 import com.securedoc.platform.application.exception.ValidationException;
+import com.securedoc.platform.application.intake.command.UploadContent;
 import com.securedoc.platform.application.intake.command.UploadDocumentCommand;
 import com.securedoc.platform.application.licensing.IntakeLicence;
 import com.securedoc.platform.application.intake.command.UploadDocumentResult;
