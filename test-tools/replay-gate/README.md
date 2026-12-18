@@ -13,4 +13,8 @@ Shows every change in what Find decided between two builds, on a fixed set of te
 - **Values:** a record holds no values and no label words; the page traces it reads do (test pages only).
 - **Reading:** each page carries a fingerprint of its first reading. When it differs, the page's changes are
   marked `[reading changed]`: the reading moved, not necessarily a decision.
-- **Tests:** `node --test test-tools/replay-gate/covers.test.mjs` (made-up traces).
+- **Case set:** `corpus.json`: the kept traces of the five-set baseline (each traced file found exactly once in
+  its set's test-PDF folder, its trace folder holding the recorded AI and vision answers) plus the leak-trap
+  pages no run traced, each pinned to one earlier live replay's bundle. `cases.mjs` builds the list and refuses
+  anything it can't find exactly. 691 files, 781 pages.
+- **Tests:** `node --test test-tools/replay-gate/covers.test.mjs test-tools/replay-gate/cases.test.mjs` (made-up traces and folders).
