@@ -13,6 +13,7 @@ import com.securedoc.platform.application.detection.ownlabel.Outcome;
 import com.securedoc.platform.application.detection.ownlabel.OwnLabelRule;
 import com.securedoc.platform.application.detection.ownlabel.PageWords;
 import com.securedoc.platform.application.detection.ownlabel.ReasonCode;
+import com.securedoc.platform.application.detection.ownlabel.PageWord;
 import com.securedoc.platform.application.detection.ownlabel.ValuePlace;
 import com.securedoc.platform.application.detection.ownlabel.ValueShape;
 import com.securedoc.platform.application.port.out.SensitiveDataDetectionPort;
@@ -454,6 +455,37 @@ final class OwnLabelRuleReader {
         return this;
     }
 
+    /** See {@link #beforeColumnGap}. */
+    private boolean cardColumnGap;
+
+    OwnLabelRuleReader withCardColumnGap(boolean on) {
+        cardColumnGap = on;
+        return this;
+    }
+
+    /** A gap between two words of one row wider than this many times the taller word's height is a column gap. */
+    private static final double COLUMN_GAP_HEIGHTS = 4;
+
+    /**
+     * {@code securedoc.detection.card-column-gap.enabled} (default off): the text offset where a run's words cross a column
+     * gap on their row, or -1. OCR joins a row's fields with one space, so an old card's last four in the left column and
+     * a rewards number in the right one read as one 16-digit run, which passes the check one time in ten. Measure over every
+     * recorded page (queue/docs/check1-map/column_gap_measure.py): 49 true cards, each with gaps of at most 1.5 heights;
+     * 6 of the 7 runs holding a must-not, 26 to 27 heights.
+     */
+    private static int beforeColumnGap(Page p, int start, int end) {
+        if (!p.words().boxesKnown()) return -1;
+        List<PageWord> words = p.words().wordsAt(ValuePlace.ofText(start, end));
+        for (int i = 1; i < words.size(); i++) {
+            PageWord a = words.get(i - 1);
+            PageWord b = words.get(i);
+            double height = Math.max(a.height(), b.height());
+            boolean sameRow = Math.abs(a.top() - b.top()) < height;
+            if (sameRow && b.left() - a.right() > height * COLUMN_GAP_HEIGHTS) return Math.max(start, b.start());
+        }
+        return -1;
+    }
+
     /** Check 1, work10c leak (design chat 15 Dec 04:27): see {@link #licences}. */
     private boolean licenceAnyFormat;
 
@@ -610,10 +642,21 @@ final class OwnLabelRuleReader {
 
     private void cards(Page p) {
         Matcher m = (dateRole && !cardStopsAtDate ? CARD_RUN_BEFORE_DATE : CARD_RUN).matcher(p.text());
-        while (m.find()) {
+        int from = 0;
+        while (from < p.text().length() && m.find(from)) {
             String raw = m.group();
             int start = m.start();
             int end = m.end();
+            from = end;
+            if (cardColumnGap) {
+                int right = beforeColumnGap(p, start, end);
+                if (right > start) {
+                    // The left column's part is read alone; the right one is looked at again as a run of its own.
+                    from = right;
+                    end = p.text().substring(start, right).stripTrailing().length() + start;
+                    raw = p.text().substring(start, end);
+                }
+            }
             if (cardBorderBar) {
                 // B's Lambda case (15 Dec 00:52): Tesseract read a table's rule line as a lone "|" before a 12-digit contract
                 // number, and the look-alike class made it a 13-digit card. No printed card has a one-character end group, so a

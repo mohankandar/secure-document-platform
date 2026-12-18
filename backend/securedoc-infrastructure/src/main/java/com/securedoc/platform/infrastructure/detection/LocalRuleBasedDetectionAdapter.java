@@ -152,6 +152,14 @@ public class LocalRuleBasedDetectionAdapter implements SensitiveDataDetectionPor
         ownLabelRule.withStrayMark(on);
     }
 
+    /** A card run never joins digits across a column gap ({@code securedoc.detection.card-column-gap.enabled}, default off). */
+    @org.springframework.beans.factory.annotation.Autowired
+    public void cardColumnGap(
+            @org.springframework.beans.factory.annotation.Value(com.securedoc.platform.application.settings.DetectionSettings.CARD_COLUMN_GAP_VALUE)
+            boolean on) {
+        ownLabelRule.withCardColumnGap(on);
+    }
+
     /** Check 1, work10c leak: a licence in no known state format goes to a person ({@code securedoc.detection.licence-any-format.enabled}, default off). */
     @org.springframework.beans.factory.annotation.Autowired
     public void licenceAnyFormat(
