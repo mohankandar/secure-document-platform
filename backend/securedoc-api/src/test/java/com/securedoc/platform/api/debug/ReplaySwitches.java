@@ -64,6 +64,10 @@ final class ReplaySwitches {
         FIND.put("PARTIAL_DATE_OF_BIRTH", (t, on) -> t.search().withPartialDateOfBirth(on));
         FIND.put("UNREADABLE_DATE_OF_BIRTH", (t, on) -> t.search().withUnreadableDateOfBirth(on));
         FIND.put("COVER_MARGIN_TRIM", (t, on) -> t.search().withCoverMarginTrim(on));
+        FIND.put("ID_DATE_FORMS", (t, on) -> t.search().withIdDateForms(on));
+        FIND.put("VALUE_ACROSS_MARKS", (t, on) -> t.search().withValueAcrossMarks(on));
+        FIND.put("HELD_COVER_WHOLE_VALUE", (t, on) -> t.search().withHeldCoverWholeValue(on));
+        FIND.put("SPACED_ACCOUNT", (t, on) -> t.rules().spacedAccount(on));
     }
 
     private ReplaySwitches() {

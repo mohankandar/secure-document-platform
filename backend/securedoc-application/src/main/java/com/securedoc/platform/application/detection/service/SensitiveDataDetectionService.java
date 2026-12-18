@@ -254,9 +254,15 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
     /** {@code securedoc.detection.held-cover-whole-value.enabled}, default off: see {@code VisionFindings#fromItem}. */
     public SensitiveDataDetectionService withHeldCoverWholeValue(boolean on) {
         VisionFindings.heldCoverWholeValue(on);
+        return this;
+    }
+
     /** {@code securedoc.detection.value-across-marks.enabled}, default off: see {@code OcrSensitiveFieldSafetyPolicy#valueLength}. */
     public SensitiveDataDetectionService withValueAcrossMarks(boolean on) {
         OcrSensitiveFieldSafetyPolicy.valueAcrossMarks(on);
+        return this;
+    }
+
     /** {@code securedoc.detection.id-date-forms.enabled}, default off: see {@code OwnLabelRule#idDateForms}. */
     public SensitiveDataDetectionService withIdDateForms(boolean on) {
         com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.idDateForms(on);
