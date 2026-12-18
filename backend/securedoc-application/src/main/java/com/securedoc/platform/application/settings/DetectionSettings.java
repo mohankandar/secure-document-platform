@@ -183,6 +183,11 @@ public final class DetectionSettings {
     public static final String ID_PAGES_TO_PERSON_DEFAULT = "true";
     public static final String ID_PAGES_TO_PERSON_VALUE = "${" + ID_PAGES_TO_PERSON + ":" + ID_PAGES_TO_PERSON_DEFAULT + "}";
 
+    /** Where a rule covers a value, an AI hold at the same place never replaces the cover (default off). */
+    public static final String MERGE_KEEPS_COVER = "securedoc.detection.merge-keeps-cover.enabled";
+    public static final String MERGE_KEEPS_COVER_DEFAULT = "false";
+    public static final String MERGE_KEEPS_COVER_VALUE = "${" + MERGE_KEEPS_COVER + ":" + MERGE_KEEPS_COVER_DEFAULT + "}";
+
     /** Task 0279: the own-label rule's spaced licence candidates. */
     public static final String SPACED_LICENCE = "securedoc.detection.own-label.spaced-licence";
     public static final String SPACED_LICENCE_DEFAULT = "true";
