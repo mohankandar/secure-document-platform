@@ -22,12 +22,20 @@ public interface PageImagePort {
 
     record CheckLine(BoundingBox routing, BoundingBox account) { }
 
+    /** A barcode that decodes: its format and its text (in memory for the call only). */
+    record Barcode(String format, String text) {
+        @Override
+        public String toString() {
+            return format;
+        }
+    }
+
     /**
-     * Task 0379 (stopgap for ADR-001 until 0376): the barcode formats (PDF417, QR, ...) that still decode to text on the
-     * page, one entry per code. Formats only: the decoded text is never returned, kept or logged. Empty where nothing
-     * decodes; an adapter that cannot look throws, so the caller holds the page rather than passing it.
+     * The barcodes (PDF417, QR, ...) that still decode to text on the page, one entry per code, with that text so the
+     * final check can look for a value of an on kind in it. The text is never kept or logged ({@link Barcode#toString}
+     * shows the format only). Empty where nothing decodes; an adapter that cannot look throws.
      */
-    default List<String> decodingBarcodes(InputStream pdf, int page) throws IOException {
+    default List<Barcode> decodingBarcodes(InputStream pdf, int page) throws IOException {
         throw new IOException("Barcodes are not read by this adapter");
     }
 
