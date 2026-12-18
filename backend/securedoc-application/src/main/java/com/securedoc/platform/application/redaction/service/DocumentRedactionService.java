@@ -365,7 +365,7 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
 
     /**
      * Owner guardrail 14 Dec 15:52 (partial-page hold; design chat 15:59): after review, the final check reads every
-     * page of the document before it is kept ({@code securedoc.redaction.final-check-every-page.enabled}, default off).
+     * page of the document before it is kept ({@code securedoc.redaction.final-check-every-page.enabled}, default on).
      * The pages read clean before review (task 0316) are then not taken as read; the final check itself reads the pages
      * a person finished again ({@link com.securedoc.platform.application.secondcheck.FinalPatternCheck#withEveryPage}).
      */

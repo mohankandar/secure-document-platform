@@ -194,7 +194,7 @@ public final class DetectionSettings {
      * before the finished file is kept, the pages a person finished included; the before-review reuse is not used.
      */
     public static final String FINAL_CHECK_EVERY_PAGE = "securedoc.redaction.final-check-every-page.enabled";
-    public static final String FINAL_CHECK_EVERY_PAGE_DEFAULT = "false";
+    public static final String FINAL_CHECK_EVERY_PAGE_DEFAULT = "true";
     public static final String FINAL_CHECK_EVERY_PAGE_VALUE =
             "${" + FINAL_CHECK_EVERY_PAGE + ":" + FINAL_CHECK_EVERY_PAGE_DEFAULT + "}";
 
