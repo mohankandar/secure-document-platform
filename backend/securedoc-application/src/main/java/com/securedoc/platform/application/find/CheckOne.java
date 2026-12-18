@@ -63,7 +63,17 @@ public final class CheckOne {
             detect.execute(document);
             scope.seen().stream().filter(s -> kinds.contains(s.kind())).forEach(seen::add);
         }
-        return result(document, kinds, seen);
+        return result(document.documentId(), document.tenantId(), kinds, seen);
+    }
+
+    /**
+     * A document searched before FindResults were kept: its result from the saved findings alone. What the search left
+     * visible then was not recorded, so the result has no VISIBLE entry; what is covered and what waits for a person is
+     * whole.
+     */
+    public FindResult fromSaved(com.securedoc.platform.domain.identity.DocumentId document,
+                                com.securedoc.platform.domain.identity.TenantId tenant) {
+        return result(document, tenant, kindsOf(tenant), new ArrayList<>());
     }
 
     /** One page batch of a staged search; what it left visible is kept until {@link #complete}. */
@@ -87,7 +97,7 @@ public final class CheckOne {
             detect.completeFromBatches(document, batches, visionPages);
             scope.seen().stream().filter(s -> kinds.contains(s.kind())).forEach(seen::add);
         }
-        FindResult result = result(document, kinds, seen);
+        FindResult result = result(document.documentId(), document.tenantId(), kinds, seen);
         parts.clear(document.tenantId(), document.documentId());
         return result;
     }
@@ -98,9 +108,11 @@ public final class CheckOne {
         return policy.enabledEntityTypes();
     }
 
-    private FindResult result(DetectSensitiveDataCommand document, Set<EntityType> kinds, List<FindResult.Seen> seen) {
+    private FindResult result(com.securedoc.platform.domain.identity.DocumentId document,
+                              com.securedoc.platform.domain.identity.TenantId tenant, Set<EntityType> kinds,
+                              List<FindResult.Seen> seen) {
         Map<String, java.util.Set<String>> versions = new java.util.TreeMap<>();
-        for (Finding f : findings.findByDocumentIdAndTenantId(document.documentId(), document.tenantId())) {
+        for (Finding f : findings.findByDocumentIdAndTenantId(document, tenant)) {
             // Covered without a person (CONFIRMED), or waiting for one (DETECTED); a person's own later word is not Find's.
             if (f.status() != FindingStatus.CONFIRMED && f.status() != FindingStatus.DETECTED) continue;
             if (f.entityType() != EntityType.UNREAD_PAGE && !kinds.contains(f.entityType())) continue;
@@ -111,7 +123,7 @@ public final class CheckOne {
         versions.forEach((name, all) -> {
             if (all.size() == 1) one.put(name, all.iterator().next());
         });
-        return new FindResult(document.documentId(), KindsList.builtIn().version(), one, seen);
+        return new FindResult(document, KindsList.builtIn().version(), one, seen);
     }
 
     /**

@@ -68,17 +68,32 @@ public final class Redactor {
         }
     }
 
-    /** Find's covers with no finding left to cover them, counted by "kind page N". */
+    /**
+     * Find's covers with no finding left to cover them, counted by "kind page N". A cover is matched by its kind, page
+     * and box first; one still unmatched is then taken by a finding of its kind and page whose box a person placed
+     * (a person may move a cover, and the moved cover is theirs).
+     */
     static Map<String, Integer> missing(FindResult found, List<Finding> saved) {
         List<Finding> pool = new ArrayList<>(saved.stream().filter(f -> STILL_DECIDED.contains(f.status())).toList());
-        Map<String, Integer> missing = new TreeMap<>();
+        List<FindResult.Seen> unmatched = new ArrayList<>();
         for (FindResult.Seen seen : found.seen()) {
             if (seen.outcome() != Outcome.COVER) continue;
             Finding match = pool.stream().filter(f -> covers(f, seen)).findFirst().orElse(null);
             if (match != null) pool.remove(match);
+            else unmatched.add(seen);
+        }
+        Map<String, Integer> missing = new TreeMap<>();
+        for (FindResult.Seen seen : unmatched) {
+            Finding moved = pool.stream().filter(f -> placedByAPerson(f) && f.entityType() == seen.kind()
+                    && f.location().pageNumber() == seen.page()).findFirst().orElse(null);
+            if (moved != null) pool.remove(moved);
             else missing.merge(seen.kind().name() + " page " + seen.page(), 1, Integer::sum);
         }
         return missing;
+    }
+
+    private static boolean placedByAPerson(Finding f) {
+        return f.placement() != null && f.placement().placedBy() != null;
     }
 
     private static boolean covers(Finding f, FindResult.Seen seen) {

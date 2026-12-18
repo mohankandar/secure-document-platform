@@ -119,6 +119,16 @@ class RedactorTest {
     }
 
     @Test
+    void aCoverAPersonMovedIsStillItsCover() {
+        Finding moved = confirmed(EntityType.SSN, 1, SSN_BOX);
+        moved.placeByPerson(BoundingBox.of(0.12, 0.21, 0.2, 0.02), ActorId.generate(), java.time.Instant.now());
+        saved.add(moved);
+        assertEquals(Map.of(), Redactor.missing(found(cover(EntityType.SSN, 1, SSN_BOX)), saved));
+        assertEquals(Map.of("SSN page 2", 1), Redactor.missing(found(cover(EntityType.SSN, 2, SSN_BOX)), saved),
+                "a moved cover stays on its own page");
+    }
+
+    @Test
     void anotherDocumentsResultIsRefused() {
         FindResult other = new FindResult(DocumentId.generate(), "1", Map.of(), List.of());
         assertThrows(IllegalArgumentException.class, () -> redactor.redact(CASE_DOCUMENT, other));

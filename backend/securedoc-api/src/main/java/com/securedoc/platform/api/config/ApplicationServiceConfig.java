@@ -1151,6 +1151,7 @@ public class ApplicationServiceConfig {
             @org.springframework.beans.factory.annotation.Value(com.securedoc.platform.application.settings.DetectionSettings.READING_ENGINE_VALUE) String readingEngine,
             @org.springframework.beans.factory.annotation.Value("${securedoc.reading.python.url:}") String readingServiceUrl, org.springframework.core.env.Environment readingSettings,
             FindingRepository findingRepository,
+            ChecksumPort checksumPort,
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.OTHER_LABEL_BEATS_SHAPE_VALUE) boolean otherLabelBeatsShape,
             org.springframework.beans.factory.ObjectProvider<CaseFieldConfig.Parts> caseFieldParts,
@@ -1185,6 +1186,8 @@ public class ApplicationServiceConfig {
                 extractDocumentTextUseCase, detectSensitiveDataUseCase, redactDocumentUseCase, packageLifecycleService,
                 processingIncidentService, packageProcessingRecoveryService, auditService,
                 productTelemetryService, triggerPackageProcessingService, transactionPort, storagePort, batching)
+                .withFindAndRedact(findAndRedact(detectSensitiveDataUseCase, redactDocumentUseCase, findingRepository,
+                        tenantRedactionPolicyRepository, artifactRepository, storagePort, checksumPort))
                 .withAiOutage(aiOutage(ai, visionUrl, visionModel, outageProbeSeconds))
                 // Task 0218: the platform's reading, read and logged at start-up.
                 .withReading(ReadersConfig.readingEngine(readingEngine, readingServiceUrl)).withReadingOutage(ReadersConfig.readingOutage(readingEngine, readingServiceUrl, readingSettings)) // 0270
@@ -1616,6 +1619,21 @@ public class ApplicationServiceConfig {
             ProcessingWorkerConfig config) {
         return new ProcessingWorker(packageRepository, coordinator, config);
     }
+    /**
+     * Find and Redact as one call each: the search goes through CheckOne, which keeps each document's FindResult with
+     * its other files (encrypted like them), and the redaction through the Redactor with that result.
+     */
+    static com.securedoc.platform.application.processing.service.StagedProcessingService.FindAndRedact findAndRedact(
+            DetectSensitiveDataUseCase detect, RedactDocumentUseCase redact, FindingRepository findings,
+            TenantRedactionPolicyRepository policies, ArtifactRepository artifacts, StoragePort storage,
+            ChecksumPort checksums) {
+        var files = new com.securedoc.platform.application.find.FindResultFiles(
+                new com.securedoc.platform.application.pipeline.PageBatchFiles(artifacts, storage, checksums));
+        return new com.securedoc.platform.application.processing.service.StagedProcessingService.FindAndRedact(
+                new com.securedoc.platform.application.find.CheckOne(detect, findings, policies, files), files,
+                new com.securedoc.platform.application.redact.Redactor(redact, findings));
+    }
+
     private static void putIfPresent(Map<String, String> target, String key, String value) {
         if (value != null && !value.isBlank()) {
             target.put(key, value.trim());
