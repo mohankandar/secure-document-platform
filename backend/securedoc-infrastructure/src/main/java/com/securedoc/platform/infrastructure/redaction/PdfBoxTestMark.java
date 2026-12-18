@@ -4,8 +4,7 @@ import com.securedoc.platform.application.port.out.PdfRedactionPort.RedactionTar
 import com.securedoc.platform.application.port.out.ReplayableContent;
 import com.securedoc.platform.application.port.out.TestMarkPort;
 import com.securedoc.platform.infrastructure.pdf.PdfBoxTempFileSupport;
-import com.securedoc.platform.infrastructure.pdf.TempFileCleanup;
-import com.securedoc.platform.infrastructure.pdf.TempFileReplayableContent;
+import com.securedoc.platform.infrastructure.pdf.SealedReplayableContent;
 import org.apache.pdfbox.contentstream.operator.Operator;
 import org.apache.pdfbox.cos.COSBase;
 import org.apache.pdfbox.cos.COSDictionary;
@@ -21,7 +20,6 @@ import org.apache.pdfbox.text.PDFTextStripper;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
@@ -53,7 +51,6 @@ public final class PdfBoxTestMark implements TestMarkPort {
     public ReplayableContent stamp(ReplayableContent finished, List<RedactionTarget> targets) {
         Objects.requireNonNull(finished);
         List<RedactionTarget> boxes = targets == null ? List.of() : targets;
-        Path output = null;
         try (InputStream in = finished.openStream();
              PdfBoxTempFileSupport.StagedPdf staged = PdfBoxTempFileSupport.stage(in, "lexavault-test-mark-in-")) {
             PDDocument document = staged.document();
@@ -63,15 +60,9 @@ public final class PdfBoxTestMark implements TestMarkPort {
                         boxes.stream().filter(t -> t.pageNumber() == number).toList());
             }
             NonProductionMark.flag(document);
-            output = PdfBoxTempFileSupport.newOutputPath("lexavault-test-mark-out-");
-            PdfBoxTempFileSupport.saveInto(document, output);
-            ReplayableContent stamped = TempFileReplayableContent.owned(output);
-            output = null;
-            return stamped;
+            return PdfBoxTempFileSupport.save(document, "lexavault-test-mark-out-");
         } catch (IOException e) {
             throw new IllegalStateException("The test mark could not be stamped", e);
-        } finally {
-            if (output != null) TempFileCleanup.deleteQuietly(output, "TEST_MARK");
         }
     }
 

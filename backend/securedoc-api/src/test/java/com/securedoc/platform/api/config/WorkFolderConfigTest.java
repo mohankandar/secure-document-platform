@@ -20,6 +20,13 @@ class WorkFolderConfigTest {
     Path root;
 
     @Test
+    void imageReadingKeepsNoCacheFileOutsideTheWorkFolder() {
+        javax.imageio.ImageIO.setUseCache(true);
+        new WorkFolderConfig(root.resolve("work").toString(), 12, "test", "0");
+        assertFalse(javax.imageio.ImageIO.getUseCache());
+    }
+
+    @Test
     void theTimerSweepDeletesOldCopiesOfEveryServerAndKeepsTheUploadFolder() throws Exception {
         Instant now = Instant.now();
         FileTime old = FileTime.from(now.minus(Duration.ofHours(13)));

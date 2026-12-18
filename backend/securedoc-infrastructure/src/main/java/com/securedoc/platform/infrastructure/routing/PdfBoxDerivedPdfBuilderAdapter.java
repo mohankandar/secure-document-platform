@@ -3,15 +3,13 @@ package com.securedoc.platform.infrastructure.routing;
 import com.securedoc.platform.application.port.out.DerivedPdfBuilderPort;
 import com.securedoc.platform.application.port.out.ReplayableContent;
 import com.securedoc.platform.infrastructure.pdf.PdfBoxTempFileSupport;
-import com.securedoc.platform.infrastructure.pdf.TempFileCleanup;
-import com.securedoc.platform.infrastructure.pdf.TempFileReplayableContent;
+import com.securedoc.platform.infrastructure.pdf.SealedReplayableContent;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
-import java.nio.file.Path;
 import java.util.List;
 
 /** Builds a page-subset PDF exclusively from the permanently redacted master. */
@@ -23,8 +21,7 @@ public class PdfBoxDerivedPdfBuilderAdapter implements DerivedPdfBuilderPort {
             throw new IllegalArgumentException("At least one derived page is required");
         }
         List<Integer> ordered = pageNumbers.stream().distinct().sorted().toList();
-        Path outputPath = null;
-        TempFileReplayableContent result = null;
+        SealedReplayableContent result = null;
         try (PdfBoxTempFileSupport.StagedPdf staged = PdfBoxTempFileSupport.stage(redactedPdf, "lexavault-derived-source-");
              PDDocument output = PdfBoxTempFileSupport.newDiskBackedDocument()) {
             PDDocument source = staged.document();
@@ -36,10 +33,7 @@ public class PdfBoxDerivedPdfBuilderAdapter implements DerivedPdfBuilderPort {
             }
             // Task 0057: pages of a marked output make a marked file.
             com.securedoc.platform.infrastructure.redaction.NonProductionMark.carry(source, output);
-            outputPath = PdfBoxTempFileSupport.newOutputPath("lexavault-derived-output-");
-            PdfBoxTempFileSupport.saveInto(output, outputPath);
-            result = TempFileReplayableContent.owned(outputPath);
-            outputPath = null;
+            result = PdfBoxTempFileSupport.save(output, "lexavault-derived-output-");
             return result;
         } catch (IOException e) {
             // Task 0023 B9: also reached when closing the source fails after the output exists.
@@ -48,10 +42,6 @@ public class PdfBoxDerivedPdfBuilderAdapter implements DerivedPdfBuilderPort {
         } catch (RuntimeException e) {
             if (result != null) result.close();
             throw e;
-        } finally {
-            if (outputPath != null) {
-                TempFileCleanup.deleteQuietly(outputPath, "DERIVED_OUTPUT");
-            }
         }
     }
 }

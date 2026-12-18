@@ -7,14 +7,12 @@ import java.io.BufferedOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
-import java.nio.file.StandardOpenOption;
 
 /**
- * Shared bounded-memory PDFBox staging helpers for large PDF processing. PDFBox needs a plain file: the copy and the
- * scratch files go to the {@link WorkFolder} (task 0144), live only while the step runs, and are swept after a crash.
+ * Shared bounded-memory PDFBox staging helpers for large PDF processing. The staged copy, PDFBox's scratch files and a
+ * saved output live in the {@link WorkFolder} (task 0144), encrypted with a key held only in memory
+ * ({@link SealedRandomAccess}, {@link SealedWorkFile}); they live only while the step runs and are swept after a crash.
  */
 public final class PdfBoxTempFileSupport {
     private PdfBoxTempFileSupport() {}
@@ -23,18 +21,15 @@ public final class PdfBoxTempFileSupport {
         if (content == null) {
             throw new IllegalArgumentException("PDF content is required");
         }
-        Path path = WorkFolder.newFile(safePrefix(prefix), ".pdf");
+        SealedRandomAccess copy = SealedRandomAccess.of(content, safePrefix(prefix));
         boolean success = false;
         try {
-            Files.copy(content, path, StandardCopyOption.REPLACE_EXISTING);
-            PDDocument document = Loader.loadPDF(path.toFile(), WorkFolder.pdfScratch());
+            PDDocument document = Loader.loadPDF(copy, WorkFolder.pdfScratch());
             success = true;
-            return new StagedPdf(path, document);
+            return new StagedPdf(copy, document);
         } finally {
-            if (!success) {
-                // Task 0023 B9: never mask the load failure; a failed delete is logged with a temp id.
-                TempFileCleanup.deleteQuietly(path, "PDF_STAGE");
-            }
+            // Task 0023 B9: never mask the load failure; the copy is closed (and its file deleted) at once.
+            if (!success) copy.close();
         }
     }
 
@@ -42,19 +37,24 @@ public final class PdfBoxTempFileSupport {
         return new PDDocument(WorkFolder.pdfScratch());
     }
 
-    public static Path newOutputPath(String prefix) throws IOException {
-        return WorkFolder.newFile(safePrefix(prefix), ".pdf");
-    }
-
     /**
-     * Saves the document into a file from {@link #newOutputPath} (task 0155). The file already exists: it was made
-     * empty, with a unique name and owner-only rights, and it stays that file. Writing through a stream keeps it, and
-     * PDFBox's {@code save(File)} would warn about "overwriting the existing file" for every document.
+     * Saves the document into a new encrypted work file and returns it as content the caller owns (closing it deletes
+     * the file). An empty save is refused, and its file deleted.
      */
-    public static void saveInto(PDDocument document, Path output) throws IOException {
-        try (OutputStream out = new BufferedOutputStream(
-                Files.newOutputStream(output, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING))) {
-            document.save(out);
+    public static SealedReplayableContent save(PDDocument document, String prefix) throws IOException {
+        SealedWorkFile file = SealedWorkFile.create(safePrefix(prefix));
+        boolean success = false;
+        try {
+            long written;
+            try (CountingOutputStream out = new CountingOutputStream(new BufferedOutputStream(file.openOutput()))) {
+                document.save(out);
+                written = out.count;
+            }
+            SealedReplayableContent content = SealedReplayableContent.owned(file, written);
+            success = true;
+            return content;
+        } finally {
+            if (!success) file.close();
         }
     }
 
@@ -64,12 +64,32 @@ public final class PdfBoxTempFileSupport {
         return value;
     }
 
+    private static final class CountingOutputStream extends java.io.FilterOutputStream {
+        private long count;
+
+        CountingOutputStream(OutputStream out) {
+            super(out);
+        }
+
+        @Override
+        public void write(int b) throws IOException {
+            out.write(b);
+            count++;
+        }
+
+        @Override
+        public void write(byte[] b, int off, int len) throws IOException {
+            out.write(b, off, len);
+            count += len;
+        }
+    }
+
     public static final class StagedPdf implements AutoCloseable {
-        private final Path path;
+        private final SealedRandomAccess copy;
         private final PDDocument document;
 
-        private StagedPdf(Path path, PDDocument document) {
-            this.path = path;
+        private StagedPdf(SealedRandomAccess copy, PDDocument document) {
+            this.copy = copy;
             this.document = document;
         }
 
@@ -84,20 +104,16 @@ public final class PdfBoxTempFileSupport {
          */
         @Override
         public void close() throws IOException {
-            IOException failure = null;
             try {
                 document.close();
-            } catch (IOException e) {
-                failure = e;
             } finally {
-                TempFileCleanup.deleteQuietly(path, "PDF_STAGE");
+                copy.close();
             }
-            if (failure != null) throw failure;
         }
 
-        /** Test seam: the staged copy's location. */
+        /** Test seam: the staged copy's encrypted file (null while it fits in one page in memory). */
         Path path() {
-            return path;
+            return copy.path();
         }
     }
 }

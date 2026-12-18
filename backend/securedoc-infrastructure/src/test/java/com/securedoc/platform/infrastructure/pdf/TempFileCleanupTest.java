@@ -85,14 +85,18 @@ class TempFileCleanupTest {
     void stagedCopyOfTheOriginalIsRemovedWhenTheStagedPdfIsClosed() throws IOException {
         byte[] pdf;
         try (var doc = new org.apache.pdfbox.pdmodel.PDDocument(); var out = new java.io.ByteArrayOutputStream()) {
-            doc.addPage(new org.apache.pdfbox.pdmodel.PDPage());
+            // Enough pages that the copy outgrows the one page a staged copy keeps in memory.
+            for (int i = 0; i < 150; i++) doc.addPage(new org.apache.pdfbox.pdmodel.PDPage());
             doc.save(out);
             pdf = out.toByteArray();
         }
         Path staged;
         try (PdfBoxTempFileSupport.StagedPdf stagedPdf = PdfBoxTempFileSupport.stage(new ByteArrayInputStream(pdf), "lexavault-test-")) {
+            assertEquals(150, stagedPdf.document().getNumberOfPages());
             staged = stagedPdf.path();
             assertTrue(Files.exists(staged));
+            assertFalse(new String(Files.readAllBytes(staged), StandardCharsets.ISO_8859_1).startsWith("%PDF"),
+                    "the staged copy is encrypted");
         }
         assertFalse(Files.exists(staged), "The full copy of the original must not stay in the temp folder");
     }
@@ -103,8 +107,7 @@ class TempFileCleanupTest {
         assertThrows(IOException.class, () -> PdfBoxTempFileSupport.stage(
                 new ByteArrayInputStream("not a pdf".getBytes(StandardCharsets.UTF_8)), prefix));
 
-        Path tmp = Path.of(System.getProperty("java.io.tmpdir"));
-        try (Stream<Path> files = Files.list(tmp)) {
+        try (Stream<Path> files = Files.list(WorkFolder.current())) {
             List<Path> left = files.filter(p -> p.getFileName().toString().startsWith(prefix)).toList();
             assertTrue(left.isEmpty(), "No staged copy may be left after a failed load");
         }

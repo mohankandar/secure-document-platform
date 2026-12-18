@@ -1,6 +1,5 @@
 package com.securedoc.platform.infrastructure.pdf;
 
-import org.apache.pdfbox.io.MemoryUsageSetting;
 import org.apache.pdfbox.io.RandomAccessStreamCache;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -25,7 +24,8 @@ import java.util.stream.Stream;
 
 /**
  * Task 0144 (REGISTER LV-002): the one folder every working copy of customer content goes to: PDF staging, PDFBox
- * scratch files, decrypted copies, OCR page images, upload and polling copies. It lives inside the protected storage
+ * scratch files, decrypted copies, OCR page images, upload and polling copies. Copies and PDFBox scratch are encrypted
+ * ({@link SealedWorkFile}, {@link SealedRandomAccess}) with a key held only in memory. It lives inside the protected storage
  * area that IT configures ({@code securedoc.work-folder.path}), is readable by the app's own account only, and has one
  * subfolder per server, so a server emptying its own subfolder at start never touches another server's work.
  *
@@ -94,13 +94,12 @@ public final class WorkFolder {
         return folder;
     }
 
-    /** PDFBox scratch files (decoded streams of an open document) in the work folder instead of the OS temp folder. */
+    /**
+     * PDFBox scratch files (decoded streams of an open document) in the work folder, encrypted
+     * ({@link SealedStreamCache}), instead of plain in the OS temp folder.
+     */
     public static RandomAccessStreamCache.StreamCacheCreateFunction pdfScratch() {
-        try {
-            return MemoryUsageSetting.setupTempFileOnly().setTempDir(present().toFile()).streamCache;
-        } catch (IOException e) {
-            throw new java.io.UncheckedIOException(e);
-        }
+        return SealedStreamCache::new;
     }
 
     /**

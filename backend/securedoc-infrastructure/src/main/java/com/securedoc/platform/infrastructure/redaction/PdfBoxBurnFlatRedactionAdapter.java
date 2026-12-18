@@ -16,8 +16,7 @@ import org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject;
 import org.apache.pdfbox.rendering.PDFRenderer;
 import org.springframework.stereotype.Component;
 import com.securedoc.platform.infrastructure.pdf.PdfBoxTempFileSupport;
-import com.securedoc.platform.infrastructure.pdf.TempFileCleanup;
-import com.securedoc.platform.infrastructure.pdf.TempFileReplayableContent;
+import com.securedoc.platform.infrastructure.pdf.SealedReplayableContent;
 
 import java.awt.Color;
 import java.awt.Graphics2D;
@@ -29,8 +28,6 @@ import java.util.Objects;
 import javax.imageio.ImageIO;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -142,8 +139,7 @@ public class PdfBoxBurnFlatRedactionAdapter implements PdfRedactionPort {
         List<RedactionTarget> safeTargets = targets == null ? List.of() : List.copyOf(targets);
         Map<Integer, List<RedactionTarget>> targetsByPage = safeTargets.stream()
                 .collect(Collectors.groupingBy(RedactionTarget::pageNumber));
-        Path outputPath = null;
-        TempFileReplayableContent content = null;
+        SealedReplayableContent content = null;
 
         try (PdfBoxTempFileSupport.StagedPdf staged = PdfBoxTempFileSupport.stage(originalPdf, "lexavault-redaction-source-");
              PDDocument outputDoc = PdfBoxTempFileSupport.newDiskBackedDocument()) {
@@ -184,10 +180,7 @@ public class PdfBoxBurnFlatRedactionAdapter implements PdfRedactionPort {
             boolean signed = !sourceDoc.getSignatureDictionaries().isEmpty();
             PdfOutputCleaner.clean(outputDoc, clock.instant());
             if (mark) NonProductionMark.flag(outputDoc);
-            outputPath = PdfBoxTempFileSupport.newOutputPath("lexavault-redaction-output-");
-            PdfBoxTempFileSupport.saveInto(outputDoc, outputPath);
-            content = TempFileReplayableContent.owned(outputPath);
-            outputPath = null;
+            content = PdfBoxTempFileSupport.save(outputDoc, "lexavault-redaction-output-");
             return new RedactionOutput(content, pageCount, totalRedactions, signed);
         } catch (IOException e) {
             // Task 0023 B9 (#373): also reached when closing the staged source fails after the
@@ -197,12 +190,6 @@ public class PdfBoxBurnFlatRedactionAdapter implements PdfRedactionPort {
         } catch (RuntimeException e) {
             if (content != null) content.close();
             throw e;
-        } finally {
-            // Task 0023 B9 (#373): the redacted temp output is removed on every failure path.
-            // A failed delete is logged with a temp id, never a name or path.
-            if (outputPath != null) {
-                TempFileCleanup.deleteQuietly(outputPath, "REDACTION_OUTPUT");
-            }
         }
     }
 

@@ -30,6 +30,8 @@ import java.util.stream.Stream;
  *   <li>Every {@code sweep-interval-ms} anything older than {@code max-age-hours} is deleted from every server's
  *       subfolder (a server that is gone for good leaves nothing behind for long).</li>
  *   <li>Tomcat writes upload parts there too (the multipart location), not to its own temp folder.</li>
+ *   <li>Java's image reading and writing keeps no cache file ({@code ImageIO.setUseCache(false)}): it would otherwise
+ *       write page images to the OS temp folder, outside the work folder.</li>
  * </ul>
  */
 @Configuration
@@ -48,6 +50,7 @@ public class WorkFolderConfig {
         if (maxAgeHours < 1) throw new IllegalArgumentException("securedoc.work-folder.max-age-hours must be at least 1");
         this.root = Path.of(path).toAbsolutePath().normalize();
         this.maxAge = Duration.ofHours(maxAgeHours);
+        javax.imageio.ImageIO.setUseCache(false);
         try {
             WorkFolder.configure(root, nodeId + "-" + hostName() + "-" + port);
         } catch (IOException e) {
