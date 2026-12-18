@@ -64,6 +64,19 @@ final class ReplaySwitches {
         FIND.put("PARTIAL_DATE_OF_BIRTH", (t, on) -> t.search().withPartialDateOfBirth(on));
         FIND.put("UNREADABLE_DATE_OF_BIRTH", (t, on) -> t.search().withUnreadableDateOfBirth(on));
         FIND.put("COVER_MARGIN_TRIM", (t, on) -> t.search().withCoverMarginTrim(on));
+        FIND.put("MERGE_KEEPS_COVER", (t, on) -> t.search().withMergeKeepsCover(on));
+        FIND.put("COLUMN_HEADER_WORDS", (t, on) -> t.search().withColumnHeaderWords(on));
+        FIND.put("ACCOUNT_WITH_LETTERS", (t, on) -> t.rules().accountWithLetters(on));
+        FIND.put("LAST_FOUR_FORMS", (t, on) -> t.search().withLastFourForms(on));
+        FIND.put("LICENCE_WORD_ON_LICENCE", (t, on) -> t.search().withLicenceWordOnLicence(on));
+        FIND.put("TITLE_NUMBER", (t, on) -> t.search().withTitleNumber(on));
+        FIND.put("GLUED_LABEL_VALUE", (t, on) -> t.search().withGluedLabelValue(on));
+        FIND.put("SCORE_MODEL_NUMBER", (t, on) -> t.search().withScoreModelNumber(on));
+        FIND.put("MONTH_NAME_DASH_DATE", (t, on) -> t.search().withMonthNameDashDate(on));
+        FIND.put("ID_DATE_FORMS", (t, on) -> t.search().withIdDateForms(on));
+        FIND.put("VALUE_ACROSS_MARKS", (t, on) -> t.search().withValueAcrossMarks(on));
+        FIND.put("HELD_COVER_WHOLE_VALUE", (t, on) -> t.search().withHeldCoverWholeValue(on));
+        FIND.put("SPACED_ACCOUNT", (t, on) -> t.rules().spacedAccount(on));
     }
 
     private ReplaySwitches() {

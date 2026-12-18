@@ -24,13 +24,91 @@ public final class PageWords {
 
     private PageWords(String text, List<PageWord> words, boolean boxesKnown) {
         this.text = text == null ? "" : text;
-        this.words = List.copyOf(hashSplit(hyphenSplit(words)));
+        List<PageWord> split = hashSplit(hyphenSplit(OwnLabelRule.idDateForms() ? slashSplit(words) : words));
+        List<PageWord> glued = gluedLabelValue ? gluedSplit(split) : split;
+        this.words = List.copyOf(OwnLabelRule.titleNumberOn() ? numberWordSplit(glued) : glued);
         this.boxesKnown = boxesKnown;
+    }
+
+    private static volatile boolean gluedLabelValue;
+
+    /**
+     * Whether a label glued to its value by a colon or semicolon, with no space ("CVV2:482", "DOB:03/14/1962"), is
+     * read as the label and the value. Default off.
+     */
+    public static void gluedLabelValue(boolean on) {
+        gluedLabelValue = on;
+    }
+
+    public static boolean gluedLabelValue() {
+        return gluedLabelValue;
+    }
+
+    /** Letters (a digit may follow the first letter: "CVV2"), then ":" or ";", then the rest. */
+    private static final Pattern GLUED = Pattern.compile("(\\p{L}[\\p{L}\\p{N}]*[:;])(\\S+)");
+
+    /**
+     * A scan or fax can close the space after a label's colon, so "CVV2: 482" is read as one word "CVV2:482" and no
+     * label is found next to the value. Such a word is read as the label with its colon and the value, each with its
+     * share of the box, only when the part before the colon is a word of a language-pack label phrase and the part
+     * after it holds a digit. Any other word stays as read.
+     */
+    static List<PageWord> gluedSplit(List<PageWord> words) {
+        List<PageWord> out = new ArrayList<>(words.size());
+        for (PageWord w : words) {
+            String t = w.text();
+            Matcher m = GLUED.matcher(t);
+            if (!m.matches() || m.group(2).chars().noneMatch(Character::isDigit)) {
+                out.add(w);
+                continue;
+            }
+            String label = m.group(1);
+            String key = label.substring(0, label.length() - 1).toLowerCase(java.util.Locale.ROOT);
+            if (!PACK_WORDS.contains(key)) {
+                out.add(w);
+                continue;
+            }
+            int cut = m.end(1);
+            double share = t.length();
+            out.add(new PageWord(label, w.start(), w.start() + cut, w.left(), w.top(), w.width() * cut / share,
+                    w.height(), w.confidence()));
+            out.add(new PageWord(m.group(2), w.start() + cut, w.end(), w.left() + w.width() * cut / share, w.top(),
+                    w.width() * (t.length() - cut) / share, w.height(), w.confidence()));
+        }
+        return out;
     }
 
 
 
 
+
+    /** A number word ("No", "Nbr", "Num", "Number") with a ".", ":" or "#" after it, then the rest of the word. */
+    private static final Pattern NUMBER_WORD_GLUED =
+            Pattern.compile("(?i)((?:no|nr|nbr|num|number)[.:#])(\\S+)");
+
+    /**
+     * OCR often reads a bold "NO. S1234567" as one word, "NO.S1234567", so nothing names the number before it. Such a
+     * word is read as the number word with its mark and the value, each with its share of the box, only when the part
+     * after the mark holds a digit. Any other word stays as read.
+     */
+    static List<PageWord> numberWordSplit(List<PageWord> words) {
+        List<PageWord> out = new ArrayList<>(words.size());
+        for (PageWord w : words) {
+            String t = w.text();
+            Matcher m = NUMBER_WORD_GLUED.matcher(t);
+            if (!m.matches() || m.group(2).chars().noneMatch(Character::isDigit)) {
+                out.add(w);
+                continue;
+            }
+            int cut = m.end(1);
+            double share = t.length();
+            out.add(new PageWord(m.group(1), w.start(), w.start() + cut, w.left(), w.top(), w.width() * cut / share,
+                    w.height(), w.confidence()));
+            out.add(new PageWord(m.group(2), w.start() + cut, w.end(), w.left() + w.width() * cut / share, w.top(),
+                    w.width() * (t.length() - cut) / share, w.height(), w.confidence()));
+        }
+        return out;
+    }
 
     /** A capitalised abbreviation with a glued "#" read as a letter (E, I, H) or a glued "NO", a stop or colon after. */
     private static final java.util.regex.Pattern HASH_MISREAD =
@@ -107,6 +185,41 @@ public final class PageWords {
                 out.add(new PageWord(part.group(), w.start() + part.start(), w.start() + part.end(),
                         w.left() + w.width() * part.start() / share, w.top(),
                         w.width() * (part.end() - part.start()) / share, w.height(), w.confidence()));
+            }
+        }
+        return out;
+    }
+
+    private static final Pattern LETTERS_SLASHED = Pattern.compile("\\p{L}+(?:/\\p{L}+)+[.:]?");
+
+    /**
+     * A label of several languages read with its slashes glued to the words ("NACIMIENTO/DATE OF BIRTH/DATE DE
+     * NAISSANCE" read as "NACIMIENTO/DATE", "OF", "BIRTH/DATE"): such a word, letters joined by slashes, is read as its
+     * words, each with its share of the box, when one of them is a word of the pack's labels of four letters or more
+     * ("DATE", "BIRTH"). Other slashed words stay whole, short joining words too ("and/or").
+     */
+    static List<PageWord> slashSplit(List<PageWord> words) {
+        List<PageWord> out = new ArrayList<>(words.size());
+        for (PageWord w : words) {
+            String t = w.text();
+            if (!LETTERS_SLASHED.matcher(t).matches()) {
+                out.add(w);
+                continue;
+            }
+            List<int[]> parts = new ArrayList<>();
+            Matcher part = LETTERS.matcher(t);
+            while (part.find()) parts.add(new int[] {part.start(), part.end()});
+            boolean labelWord = parts.stream().anyMatch(p -> p[1] - p[0] >= 4 && PACK_WORDS.contains(
+                    t.substring(p[0], p[1]).toLowerCase(java.util.Locale.ROOT)));
+            if (!labelWord) {
+                out.add(w);
+                continue;
+            }
+            double share = t.length();
+            for (int[] p : parts) {
+                out.add(new PageWord(t.substring(p[0], p[1]), w.start() + p[0], w.start() + p[1],
+                        w.left() + w.width() * p[0] / share, w.top(), w.width() * (p[1] - p[0]) / share, w.height(),
+                        w.confidence()));
             }
         }
         return out;

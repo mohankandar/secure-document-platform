@@ -182,7 +182,9 @@ public final class VisionFindings {
                 OwnLabelRule.LastFour.detect(policy.maskSsnLastFour()), item);
         if (decision == null) return null;
         // Task 0198: a covered item covers the whole of its value (v6-16: a box half a row high).
-        if (decision.reason() == null) box = coverWholeValue(box, page, item);
+        // A held item's box also takes in the whole value it reaches, so a person's yes covers all of it (a box that
+        // stands mostly on the row above would otherwise cover that row and leave the value half covered).
+        if (decision.reason() == null || heldCoverWholeValue) box = coverWholeValue(box, page, item);
         FindingPlacement placement = modelBox(box, item.checkLine());
         // Task 0163 (audit bug 3): a kind the entity turned off is never covered as the kind it can't be told from.
         // Task 0188: an ITIN known by its value (9xx) is no stand-in.
@@ -1873,6 +1875,14 @@ public final class VisionFindings {
         }
         if (top == both.top() && bottom == both.top() + both.height()) return both;
         return box(both.left(), top, both.left() + both.width(), bottom);
+    }
+
+    /** {@code securedoc.detection.held-cover-whole-value.enabled}, default off: see {@link #fromItem}. */
+    private static volatile boolean heldCoverWholeValue;
+
+    /** Switches it (the detection service's wiring at start; tests set and reset it). */
+    static void heldCoverWholeValue(boolean on) {
+        heldCoverWholeValue = on;
     }
 
     /** W10 (ts1w-13's AZ card deposit date): {@code securedoc.detection.vision-card-box-trim.enabled}, default off. */
