@@ -272,6 +272,9 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
     /** {@code securedoc.detection.title-number.enabled}, default off: see {@code OwnLabelRule#titleNumber}. */
     public SensitiveDataDetectionService withTitleNumber(boolean on) {
         OwnLabelRule.titleNumber(on);
+    /** {@code securedoc.detection.licence-word-on-licence.enabled}, default off: see {@code OwnLabelRule#licenceWordOnLicence}. */
+    public SensitiveDataDetectionService withLicenceWordOnLicence(boolean on) {
+        com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.licenceWordOnLicence(on);
         return this;
     }
 

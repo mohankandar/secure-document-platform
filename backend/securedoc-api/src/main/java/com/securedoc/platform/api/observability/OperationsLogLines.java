@@ -140,6 +140,8 @@ public class OperationsLogLines {
                 + " gluedLabelValue=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.GLUED_LABEL_VALUE, com.securedoc.platform.application.settings.DetectionSettings.GLUED_LABEL_VALUE_DEFAULT))
               // A value after a bare number word takes its kind from the page's title (default off).
                 + " titleNumber=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.TITLE_NUMBER, com.securedoc.platform.application.settings.DetectionSettings.TITLE_NUMBER_DEFAULT))
+                // On a page titled as a driving licence, a bare "LIC" or "LICENSE" labels the licence number (default off).
+                + " licenceWordOnLicence=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.LICENCE_WORD_ON_LICENCE, com.securedoc.platform.application.settings.DetectionSettings.LICENCE_WORD_ON_LICENCE_DEFAULT))
                 // W10 (ts1w-48): a vision card read as a masked card, its box on no valid card, is dropped (default off).
                 + " maskedCardOwnText=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.MASKED_CARD_OWN_TEXT, com.securedoc.platform.application.settings.DetectionSettings.MASKED_CARD_OWN_TEXT_DEFAULT))
                 // W10 (ts1w-25): a held vision card whose box digits pass the check and agree with the model is covered (default off).
