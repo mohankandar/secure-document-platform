@@ -108,6 +108,32 @@ class RereadTest(unittest.TestCase):
             self.assertGreater(w["height"], w["width"], "a turned word stands up on the page")
             self.assertLess(w["left"] + w["width"], 200, "and lies in the margin")
 
+    def test_an_upright_word_inside_the_column_stays_and_only_the_turned_pieces_go(self):
+        page = margin_page()
+        label = word("SSN", 70, 650, 90, 40)  # an upright label at the body's left edge, inside the padded column
+        pieces = [word("E", 45, 600, 22, 90), word("8", 45, 700, 22, 100), word("1", 50, 820, 12, 20)]
+        words = tt.reread(png(page), upright_line() + [label] + pieces,
+                          lambda image: [word("4111", 5, 5, 80, 30, confidence=99.0)])
+        texts = [w["text"] for w in words]
+        self.assertIn("SSN", texts, "the upright label is kept")
+        self.assertNotIn("E", texts)
+        self.assertNotIn("1", texts, "a small piece narrower than a usual height goes")
+        self.assertIn("4111", texts)
+
+    def test_the_turn_is_weighed_by_characters(self):
+        # word by word the wrong turn reads better (74.5 against 60); character by character the right one does
+        wrong = [word("L", 5, 5, 20, 30, confidence=99.0), word("pueo", 30, 5, 80, 30, confidence=50.0)]
+        right = [word("4111111111111111", 5, 5, 300, 30, confidence=80.0), word("x", 310, 5, 20, 30, confidence=40.0)]
+        self.assertGreater(tt._confidence(right), tt._confidence(wrong))
+
+    def test_at_most_max_columns_are_read_again_on_one_page(self):
+        page = Image.new("RGB", (2550, 3300), "white")
+        body = upright_line(100) + upright_line(200) + upright_line(300)
+        tall = [word("E", 100 + 400 * i, 1000, 22, 120) for i in range(tt.MAX_COLUMNS + 2)]
+        reads = []
+        tt.reread(png(page), body + tall, lambda image: reads.append(1) or [])
+        self.assertEqual(2 * tt.MAX_COLUMNS, len(reads))
+
     def test_a_page_with_no_turned_column_is_not_read_again(self):
         page = Image.new("RGB", (1275, 1650), "white")
         body = upright_line()

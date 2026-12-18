@@ -28,6 +28,9 @@ INK_TALL_MIN = 3
 # A turned reading is kept only when it reads with at least this confidence (0 to 100): ink that is no text (a stamp, a
 # signature) reads as little or nothing, and the upright reading stays.
 MIN_CONFIDENCE = 60
+# At most this many columns are read again on one page (two reads each), so a page of thick rules or stamps stays quick;
+# the rest keep the upright reading.
+MAX_COLUMNS = 4
 
 
 def _usual_height(words):
@@ -152,15 +155,24 @@ def _png(image):
 
 
 def _confidence(words):
-    known = [w["confidence"] for w in words if w["confidence"] >= 0]
-    return statistics.mean(known) if known else -1
+    """Mean confidence weighed by characters, so one short word read confidently in the wrong turn does not outweigh a
+    long number read a little less surely in the right one."""
+    known = [(w["confidence"], max(1, len(w["text"]))) for w in words if w["confidence"] >= 0]
+    return sum(c * n for c, n in known) / sum(n for _, n in known) if known else -1
+
+
+def _piece(word, usual):
+    """A piece of turned text in the upright reading: a box taller than wide, or one narrower than a usual height. An
+    upright word (wider than tall, a label or a value beside the column) is never one, so it is never replaced."""
+    return word["height"] > word["width"] or word["width"] < usual
 
 
 def reread(image_bytes, words, read):
     """The page's words with each turned column read again: `read` reads a PNG and answers its words. A column is a
     group of tall word boxes, or ink no word box covers shaped as a turned line. A column whose better turned reading
-    is not confident enough keeps the upright reading. The turned words come after the page's own, one
-    block for each column, in the order read."""
+    is not confident enough keeps the upright reading. Only the turned text's own pieces in a column are replaced; an
+    upright word there stays. The turned words come after the page's own, one block for each column, in the order
+    read."""
     from PIL import Image
     page = Image.open(io.BytesIO(image_bytes))
     page.load()
@@ -169,6 +181,7 @@ def reread(image_bytes, words, read):
     usual = _usual_height(words)
     columns = [grown_by_ink(gray, c, usual) for c in turned_columns(words, width, height)]
     columns += [c for c in unread_columns(gray, words, usual) if not any(_overlap(c, o) for o in columns)]
+    columns = columns[:MAX_COLUMNS]
     if not columns:
         return words
     kept = list(words)
@@ -182,7 +195,7 @@ def reread(image_bytes, words, read):
                 best, best_turn = found, turn
         left, top, right, bottom = column
         inside = [w for w in kept if left <= w["left"] + w["width"] / 2 <= right
-                  and top <= w["top"] + w["height"] / 2 <= bottom]
+                  and top <= w["top"] + w["height"] / 2 <= bottom and _piece(w, usual)]
         if best_turn is None or _confidence(best) < MIN_CONFIDENCE:
             continue
         kept = [w for w in kept if not any(w is i for i in inside)]
