@@ -629,6 +629,21 @@ public final class OwnLabelRule {
     }
 
     /** Task 0378: set at start, tests set and reset it. */
+    private static volatile boolean idDateForms;
+
+    /**
+     * Whether an identity document's ways of writing a date of birth are read: a label of several languages glued by
+     * slashes ("NACIMIENTO/DATE OF BIRTH/DATE") is split into its words, and a date written day, month and year with
+     * single spaces ("14 03 1962") is a date of birth when its own label says so. Off: neither.
+     */
+    public static void idDateForms(boolean on) {
+        idDateForms = on;
+    }
+
+    public static boolean idDateForms() {
+        return idDateForms;
+    }
+
     private static volatile boolean partialDateOfBirth;
 
     public static void partialDateOfBirth(boolean on) {

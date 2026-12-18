@@ -75,6 +75,9 @@ final class OwnLabelRuleReader {
      */
     private static final Pattern EITHER_ORDER_DATE = Pattern.compile(
             "(?<![\\w/.-])(\\d{1,2})([/. -])(\\d{1,2})\\2(\\d{4})(?![\\w/-]|\\.\\d)");
+    /** A date of day, month and four-digit year with single spaces, an identity document's way ("14 03 1962"). */
+    private static final Pattern SPACED_DATE = Pattern.compile(
+            "(?<![\\w/.-])(\\d{1,2}) (\\d{1,2}) (\\d{4})(?![\\w/-]|\\.\\d)");
     /** E3: dates written in words, "December 9, 1989", "9 de marzo de 1980". */
     private static final Pattern WORD_DATE = Pattern.compile(
             "(?i)(?<![a-z])" + MONTHS + "\\.?\\s+\\d{1,2}(?:st|nd|rd|th)?,?\\s+\\d{4}(?!\\d)"
@@ -322,6 +325,15 @@ final class OwnLabelRuleReader {
             Matcher d = pattern.matcher(p.text());
             while (d.find()) {
                 ValueShape shape = OwnLabelRule.shapeOf(EntityType.DATE_OF_BIRTH, d.group(), p.today());
+                decide(p, EntityType.DATE_OF_BIRTH, d.start(), d.end(), shape, false, DETECTOR_NAME);
+            }
+        }
+        if (OwnLabelRule.idDateForms()) {
+            // Its shape is judged as the same date with slashes; only its own label makes it a date of birth.
+            Matcher d = SPACED_DATE.matcher(p.text());
+            while (d.find()) {
+                String slashed = d.group(1) + "/" + d.group(2) + "/" + d.group(3);
+                ValueShape shape = OwnLabelRule.shapeOf(EntityType.DATE_OF_BIRTH, slashed, p.today());
                 decide(p, EntityType.DATE_OF_BIRTH, d.start(), d.end(), shape, false, DETECTOR_NAME);
             }
         }
