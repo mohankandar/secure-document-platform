@@ -57,7 +57,7 @@ public record IntegrationConnection(
         boolean clientCertificateAlso,
         /* Task 0310 (R14): a routed-document destination's checks (Expect: 100-continue, presence); null for the rest. */
         DerivedDeliveryChecks derivedChecks,
-        /* R27-C2 (design chat 18 Dec 08:45): when IT stopped using this main destination; never used again. Null: in use. */
+        /* When IT stopped using this main destination; never used again. Null: in use. */
         Instant retiredAt) {
 
     public static final int DEFAULT_TIMEOUT_SECONDS = 60;
@@ -148,7 +148,7 @@ public record IntegrationConnection(
         }
     }
 
-    /** Before R27-C2: not retired. */
+    /** Without a retired time: not retired. */
     public IntegrationConnection(IntegrationConnectionId id, TenantId tenantId, String name, String description,
                                  IntegrationPurpose purpose, IntegrationDirection direction, IntegrationProviderType providerType,
                                  IntegrationAuthenticationType authenticationType, String clientPrincipal, String endpoint,
@@ -168,13 +168,13 @@ public record IntegrationConnection(
                 lastFailureCategory, createdAt, updatedAt, destination, allowedHosts, clientCertificateAlso, derivedChecks, null);
     }
 
-    /** R27-C2: whether IT stopped using this main destination (never used again, kept for history). */
+    /** Whether IT stopped using this main destination (never used again, kept for history). */
     public boolean isRetired() {
         return retiredAt != null;
     }
 
     /**
-     * R27-C2 (design chat 18 Dec 08:45): IT stops using this main destination. Only a switched-off one, once: it is
+     * IT stops using this main destination. Only a switched-off one, once: it is
      * never switched on again (IT adds a new one instead).
      */
     public IntegrationConnection retire(Instant now) {
@@ -303,12 +303,12 @@ public record IntegrationConnection(
                 lastFailureAt, lastFailureCategory, createdAt, updatedAt, settings, allowedHosts, clientCertificateAlso, derivedChecks, retiredAt);
     }
 
-    /** R27-C2: the entity's main destination is its own folder (stored purpose {@code DOCUMENT_STORE_DELIVERY}, FILE_SHARE). */
+    /** The entity's main destination is its own folder (stored purpose {@code DOCUMENT_STORE_DELIVERY}, FILE_SHARE). */
     public boolean isMainDestinationFolder() {
         return purpose == IntegrationPurpose.DOCUMENT_STORE_DELIVERY && providerType == IntegrationProviderType.FILE_SHARE;
     }
 
-    /** R27-C2: one of the entity's main destinations (a document store or a folder), enabled or not. */
+    /** One of the entity's main destinations (a document store or a folder), enabled or not. */
     public boolean isMainDestination() {
         return purpose == IntegrationPurpose.DOCUMENT_STORE_DELIVERY;
     }
@@ -508,7 +508,7 @@ public record IntegrationConnection(
                 }
             }
             case FILE_SHARE -> {
-                // R27-C2: also an entity's main destination (its own folder), besides a split destination.
+                // Also an entity's main destination (its own folder), besides a split destination.
                 if (direction != IntegrationDirection.OUTBOUND || (purpose != IntegrationPurpose.DERIVED_DOCUMENT_DELIVERY
                         && purpose != IntegrationPurpose.DOCUMENT_STORE_DELIVERY)) {
                     throw new IllegalArgumentException("FILE_SHARE is only valid for outbound delivery (main destination or split)");

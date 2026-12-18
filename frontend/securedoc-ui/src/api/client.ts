@@ -401,7 +401,7 @@ class ApiClient {
     return this.request(`/integrations/${connectionId}/${enabled ? 'enable' : 'disable'}`, { method: 'POST' });
   }
 
-  /** R27-C2: IT stops using a switched-off main destination, for good, with a reason (audited). */
+  /** IT stops using a switched-off main destination, for good, with a reason (audited). */
   async retireIntegrationConnection(connectionId: string, reason: string): Promise<IntegrationConnection> {
     return this.request(`/integrations/${connectionId}/retire`, { method: 'POST', body: JSON.stringify({ reason }) });
   }
@@ -473,7 +473,7 @@ class ApiClient {
     return this.request('/integrations/destination-profiles');
   }
 
-  /** R27-C2: where this entity's finished cases go now (the kind and the connection's id, never a path). */
+  /** Where this entity's finished cases go now (the kind and the connection's id, never a path). */
   async getMainDestination(): Promise<MainDestinationNow> {
     return this.request('/integrations/main-destination');
   }

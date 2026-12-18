@@ -762,7 +762,7 @@ export interface IntegrationConnection {
   allowedHosts?: string[];
   /** Task 0310: a routed-document destination's checks; null or absent when none. */
   derivedChecks?: DerivedDeliveryChecks | null;
-  /** R27-C2: when IT stopped using this main destination for good; null while in use. */
+  /** When IT stopped using this main destination for good; null while in use. */
   retiredAt?: string | null;
   fileShareRoot?: string | null;
   secretConfigured: boolean;
@@ -853,7 +853,7 @@ export interface DestinationSettings {
 }
 
 /** Task 0087: one profile file of the installation's profile folder. */
-/** R27-C2: where an entity's finished cases go now. */
+/** Where an entity's finished cases go now. */
 export interface MainDestinationNow {
   kind: 'ENTITY_FOLDER' | 'ENTITY_STORE' | 'INSTALL_FOLDER' | 'SWITCHED_OFF' | 'NOT_SET_UP';
   connectionId?: string;

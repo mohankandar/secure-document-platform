@@ -19,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
- * R27-C2 (design chat 18 Dec 08:29): an entity's own folder never overlaps another entity's folder or LexaVault's own
+ * An entity's own folder never overlaps another entity's folder or LexaVault's own
  * folders, after links and ".." are resolved. Fail closed.
  */
 class MainDestinationFoldersTest {
@@ -94,7 +94,7 @@ class MainDestinationFoldersTest {
                 rule().refusal(entityB, IntegrationConnectionId.generate(), base.resolve("shares/a/sub").toString()));
     }
 
-    /** R27-C2: a retired main destination's folder stays another entity's (its old cases are there), not its own entity's. */
+    /** A retired main destination's folder stays another entity's (its old cases are there), not its own entity's. */
     @Test
     void aRetiredFolderStillBlocksOtherEntitiesButNotItsOwn() {
         IntegrationConnection old = repository.mainFolder(entityA, base.resolve("shares/a").toString(), false);

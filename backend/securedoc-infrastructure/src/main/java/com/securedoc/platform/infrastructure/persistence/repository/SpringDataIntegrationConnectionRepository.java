@@ -12,7 +12,7 @@ public interface SpringDataIntegrationConnectionRepository extends JpaRepository
     Optional<IntegrationConnectionEntity> findByIdAndTenantId(UUID id, UUID tenantId);
     Optional<IntegrationConnectionEntity> findByTenantIdAndClientPrincipalAndProviderTypeAndEnabledTrue(
             UUID tenantId, String clientPrincipal, String providerType);
-    /** R27-C2: every connection of these transport families, enabled or not, of every entity. */
+    /** Every connection of these transport families, enabled or not, of every entity. */
     List<IntegrationConnectionEntity> findByProviderTypeInOrderByNameAsc(java.util.Collection<String> providerTypes);
     List<IntegrationConnectionEntity> findByPurposeAndDirectionAndProviderTypeAndEnabledTrueOrderByNameAsc(
             String purpose, String direction, String providerType);

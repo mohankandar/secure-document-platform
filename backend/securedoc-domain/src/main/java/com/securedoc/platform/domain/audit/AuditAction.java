@@ -174,7 +174,7 @@ public enum AuditAction {
     INTEGRATION_CONNECTION_UPDATED,
     INTEGRATION_CONNECTION_ENABLED,
     INTEGRATION_CONNECTION_DISABLED,
-    /** R27-C2: IT stopped using a main destination (switched off already, for good); the detail holds the reason. */
+    /** IT stopped using a main destination (switched off already, for good); the detail holds the reason. */
     INTEGRATION_CONNECTION_RETIRED,
     /** Task 0309: a connection's client certificate added, switched, scheduled or discarded (state and fingerprint only). */
     INTEGRATION_CLIENT_CERTIFICATE_CHANGED,

@@ -47,7 +47,7 @@ public class DeliveryLeftoverErasure {
         StoredFileErasure.guarded(() -> staging(request));
     }
 
-    /** The staging folder a record names: in the install's folder, or (R27-C2) in an entity's own folder. */
+    /** The staging folder a record names: in the install's folder, or in an entity's own folder. */
     private static StagingFolder folder(EraseRequest request) {
         return EraseRecord.ENTITY_FOLDER_DELIVERY.equals(request.recordType())
                 ? EraseRecord.EntityFolderDelivery.of(request).folder() : EraseRecord.folderDelivery(request);
@@ -89,7 +89,7 @@ public class DeliveryLeftoverErasure {
     }
 
     /**
-     * R27-C2: the staging place in the entity's own folder its record names. A main destination no longer in the
+     * The staging place in the entity's own folder its record names. A main destination no longer in the
      * database has nothing to look at; its folder not being there is a failure (as for the install's folder while it is
      * used), never "gone".
      */

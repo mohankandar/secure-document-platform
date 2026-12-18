@@ -15,7 +15,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
-/** R27-C2 tests: the connections of every entity, in memory. */
+/** The connections of every entity, in memory. */
 public final class MainDestinationTestRepository implements IntegrationConnectionRepository {
     final List<IntegrationConnection> all = new ArrayList<>();
 

@@ -170,7 +170,7 @@ class DerivedDestinationDeliveryAdapterTest {
 
     @Test
     void fileShareWritesOnlyBeneathConfiguredRoot() throws Exception {
-        var root = Files.createTempDirectory("derived-destination-").toRealPath(); // LV-339: a split folder is refused through a link
+        var root = Files.createTempDirectory("derived-destination-").toRealPath(); // A split folder is refused through a link
         var adapter = new DerivedDestinationDeliveryAdapter(JsonMapper.builderWithJackson2Defaults().build(), mock(HttpClient.class));
         adapter.deliver(fileConnection(root.toString()), request());
 
@@ -184,7 +184,7 @@ class DerivedDestinationDeliveryAdapterTest {
     /** Task 0023 (B4, #222): the receipt kept in the delivery row and returned by the API names no file and no path. */
     @Test
     void fileShareReceiptCarriesTheDerivedIdOnly() throws Exception {
-        var root = Files.createTempDirectory("derived-destination-").toRealPath(); // LV-339: a split folder is refused through a link
+        var root = Files.createTempDirectory("derived-destination-").toRealPath(); // A split folder is refused through a link
         var adapter = new DerivedDestinationDeliveryAdapter(JsonMapper.builderWithJackson2Defaults().build(), mock(HttpClient.class));
         var receipt = adapter.deliver(fileConnection(root.toString()), request());
 
@@ -197,7 +197,7 @@ class DerivedDestinationDeliveryAdapterTest {
     /** Task 0023 (#222): a failed write no longer leaves a temp file with redacted content on the share. */
     @Test
     void aFailedFileShareWriteLeavesNoTempFile() throws Exception {
-        var root = Files.createTempDirectory("derived-destination-").toRealPath(); // LV-339: a split folder is refused through a link
+        var root = Files.createTempDirectory("derived-destination-").toRealPath(); // A split folder is refused through a link
         var adapter = new DerivedDestinationDeliveryAdapter(JsonMapper.builderWithJackson2Defaults().build(), mock(HttpClient.class));
         var failing = new DerivedDestinationDeliveryPort.DeliveryRequest("derived-123", "routed.pdf", "application/pdf",
                 3, "a".repeat(64), null, Map.of(), () -> new InputStream() {
@@ -213,7 +213,7 @@ class DerivedDestinationDeliveryAdapterTest {
     }
 
     /**
-     * LV-339: a split folder is checked under the main destination's rule before every use. A refused folder is never
+     * A split folder is checked under the main destination's rule before every use. A refused folder is never
      * written to or tested, waits for IT (DLV-006, not retried), and the error never repeats the path.
      */
     @Test
@@ -235,7 +235,7 @@ class DerivedDestinationDeliveryAdapterTest {
         }
     }
 
-    /** LV-339: without the app's rule the path itself is still checked: never through a link, never relative. */
+    /** Without the app's rule the path itself is still checked: never through a link, never relative. */
     @Test
     void aSplitFolderThroughALinkOrNotAFullPathIsRefusedEvenWithoutTheAppsRule() throws Exception {
         var base = Files.createTempDirectory("derived-destination-").toRealPath();

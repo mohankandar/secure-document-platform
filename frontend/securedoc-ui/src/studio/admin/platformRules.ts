@@ -96,7 +96,7 @@ export function serviceName(item: Pick<PlatformHealthItem, 'key' | 'label' | 'pr
     case 'storage': return 'Processing storage';
     case 'delivery': switch (item.provider) {
       case 'local': return 'Delivery to a local folder';
-      // R27-C2: the entity's own folder, or its main destination when it is switched off or not set up.
+      // The entity's own folder, or its main destination when it is switched off or not set up.
       case 'entity-folder': return "Delivery to the entity's own folder";
       case 'main-destination': return 'Delivery to the main destination';
       default: return 'Delivery to the document store';

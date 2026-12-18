@@ -16,7 +16,7 @@ public final class EraseRecord {
     public static final String CASE = "case";
     public static final String FILE = "file";
     public static final String FOLDER_DELIVERY = "folder-delivery";
-    /** R27-C2: a delivery to an entity's own folder, {@code <main destination>/<case>/<case run>/<delivery>}. */
+    /** A delivery to an entity's own folder, {@code <main destination>/<case>/<case run>/<delivery>}. */
     public static final String ENTITY_FOLDER_DELIVERY = "entity-folder-delivery";
 
     /** Every stored file of a case except its split copies. */
@@ -75,7 +75,7 @@ public final class EraseRecord {
         return new StagingFolder(id(parts[0]), Integer.parseInt(parts[1]), id(parts[2]));
     }
 
-    /** R27-C2: a staging folder in an entity's own folder, and the main destination it belongs to. */
+    /** A staging folder in an entity's own folder, and the main destination it belongs to. */
     record EntityFolderDelivery(UUID connectionId, StagingFolder folder) {
         static String of(UUID connectionId, StagingFolder folder) {
             return connectionId + "/" + folderDelivery(folder);

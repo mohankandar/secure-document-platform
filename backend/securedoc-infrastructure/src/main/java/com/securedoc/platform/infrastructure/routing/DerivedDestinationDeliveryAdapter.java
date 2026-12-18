@@ -30,7 +30,7 @@ public class DerivedDestinationDeliveryAdapter implements DerivedDestinationDeli
     /** Task 0027: with export jobs on, one attempt per call; the export job spaces the tries. */
     private final boolean singleAttempt;
     /**
-     * LV-339: a split folder is checked before every use under the main destination's rule (no overlap with LexaVault's
+     * A split folder is checked before every use under the main destination's rule (no overlap with LexaVault's
      * own folders or any other connection's folder, no link). Without the app's rule only the path itself is checked.
      */
     private com.securedoc.platform.application.port.out.MainDestinationFolderRule folderRule=PATH_ONLY;
@@ -44,7 +44,7 @@ public class DerivedDestinationDeliveryAdapter implements DerivedDestinationDeli
                 com.securedoc.platform.application.pipeline.ExportMode.parse(exportMode)==com.securedoc.platform.application.pipeline.ExportMode.JOB,secrets);
         this.folderRule=Objects.requireNonNull(folderRule);
     }
-    /** LV-339: the app's folder rule (tests). */
+    /** The app's folder rule (tests). */
     DerivedDestinationDeliveryAdapter withFolderRule(com.securedoc.platform.application.port.out.MainDestinationFolderRule rule){this.folderRule=Objects.requireNonNull(rule);return this;}
     public DerivedDestinationDeliveryAdapter(ObjectMapper mapper){this(mapper,HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build());}
     DerivedDestinationDeliveryAdapter(ObjectMapper mapper,HttpClient client){this(mapper,client,false);}
@@ -211,7 +211,7 @@ public class DerivedDestinationDeliveryAdapter implements DerivedDestinationDeli
         return URI.create(c.endpoint());}
     /** Test seam (task 0145): how host names are resolved for the address rule; the system resolver outside tests. */
     static volatile com.securedoc.platform.application.integration.OutboundAddressRule.Resolver resolver=com.securedoc.platform.application.integration.OutboundAddressRule.SYSTEM;
-    /** LV-339: the split folder, checked again before every use: another folder or a link may have come since it was saved. */
+    /** The split folder, checked again before every use: another folder or a link may have come since it was saved. */
     private Path safeRoot(IntegrationConnection c){
         Optional<String> refused=folderRule.refusal(c.tenantId(),c.id(),c.fileShareRoot());
         if(refused.isPresent())throw invalid("The split folder is refused: "+refused.get(),null).withLvCode(com.securedoc.platform.domain.error.LvErrorCode.DLV_006);

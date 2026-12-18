@@ -242,8 +242,8 @@ public final class IntegrationConnectionService {
         } catch (IllegalArgumentException e) {
             throw new ValidationException(LvErrorCode.CFG_001, e.getMessage());
         }
-        // R27-C2: a main-destination folder is checked again when it is switched on (other folders may have come since);
-        // LV-339: so is a split folder.
+        // A main-destination folder is checked again when it is switched on (other folders may have come since);
+        // So is a split folder.
         if (enabled && isSentToFolder(updated)) folderChecked(updated);
         repository.save(updated);
         auditService.recordSuccess(tenantId, actorId,
@@ -318,7 +318,7 @@ public final class IntegrationConnectionService {
                 && wanted.enabled() && settings == null) {
             throw new ValidationException(LvErrorCode.CFG_003, "Enter the source's token address and client ID before switching it on");
         }
-        // R27-C2: a main-destination folder has no profile (the domain refuses destination settings on it).
+        // A main-destination folder has no profile (the domain refuses destination settings on it).
         if (destinationProfiles == null || wanted.purpose() != IntegrationPurpose.DOCUMENT_STORE_DELIVERY
                 || wanted.isMainDestinationFolder()) return wanted;
         if (settings == null) {
@@ -336,12 +336,12 @@ public final class IntegrationConnectionService {
         if (another) throw new ValidationException(LvErrorCode.CFG_005, "Only one main destination may be switched on per entity");
     }
 
-    /** R27-C2: what a retired main destination says when it is changed or switched on. */
+    /** What a retired main destination says when it is changed or switched on. */
     public static final String RETIRED = "This main destination is retired: it is never used again. Add a new one instead";
     static final int MAX_RETIRE_REASON = 500;
 
     /**
-     * R27-C2 (design chat 18 Dec 08:45, (a)): IT stops using a main destination that is switched off, with a reason.
+     * IT stops using a main destination that is switched off, with a reason.
      * Final: it is never switched on or changed again, and stays in the list for history (cases delivered to it, its
      * attempts and jobs keep pointing at it). The entity then uses the install's export folder, or a new main
      * destination. Audited with the reason.
@@ -492,7 +492,7 @@ public final class IntegrationConnectionService {
     private com.securedoc.platform.application.port.out.MainDestinationFolderRule mainFolders =
             com.securedoc.platform.application.port.out.MainDestinationFolderRule.REFUSE_ALL;
 
-    /** R27-C2: where an entity's own main-destination folder may be (no link, no overlap with any other folder). */
+    /** Where an entity's own main-destination folder may be (no link, no overlap with any other folder). */
     public IntegrationConnectionService withMainDestinationFolders(
             com.securedoc.platform.application.port.out.MainDestinationFolderRule rule) {
         this.mainFolders = Objects.requireNonNull(rule);
@@ -500,7 +500,7 @@ public final class IntegrationConnectionService {
     }
 
     /**
-     * Task 0274: a watched folder's path is checked on save; R27-C2: so is a main-destination folder's; LV-339: and a
+     * A watched folder's path is checked on save; so is a main-destination folder's; and a
      * split folder's, under the same rule. The error gives the reason, never the path.
      */
     private IntegrationConnection folderChecked(IntegrationConnection connection) {
@@ -518,7 +518,7 @@ public final class IntegrationConnectionService {
         return connection;
     }
 
-    /** LV-339: a folder LexaVault sends to, a main destination's or a split's (FILE_SHARE is outbound only). */
+    /** A folder LexaVault sends to, a main destination's or a split's (FILE_SHARE is outbound only). */
     private static boolean isSentToFolder(IntegrationConnection connection) {
         return connection.providerType() == com.securedoc.platform.domain.integration.IntegrationProviderType.FILE_SHARE;
     }

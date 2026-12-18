@@ -83,7 +83,7 @@ function applyMethod(cur: Draft, method: Method): Draft {
       destination: cur.destination ?? emptyDestination(), // task 0309: its OAuth 2.0 token settings
     });
     case 'DOCUMENT_STORE': return { ...base, destination: cur.destination ?? emptyDestination(), purpose: 'DOCUMENT_STORE_DELIVERY', direction: 'OUTBOUND', providerType: 'HTTP_API', endpoint: cur.endpoint, acknowledgementMode: 'SUBMISSION_ACK' };
-    // R27-C2: the entity's own folder as its main destination (written by LexaVault's own account; no sign-in).
+    // The entity's own folder as its main destination (written by LexaVault's own account; no sign-in).
     case 'MAIN_FOLDER': return { ...base, purpose: 'DOCUMENT_STORE_DELIVERY', direction: 'OUTBOUND', providerType: 'FILE_SHARE', authenticationType: 'NONE', fileShareRoot: cur.fileShareRoot, acknowledgementMode: 'DURABLE_FILE_WRITE' };
     case 'BARCODE_WEB': return { ...base, checks: cur.checks ?? checksDraft(null), purpose: 'DERIVED_DOCUMENT_DELIVERY', direction: 'OUTBOUND', providerType: 'HTTP_API', endpoint: cur.endpoint, acknowledgementMode: 'DESTINATION_RECEIPT' };
     case 'BARCODE_SHARE': return { ...base, purpose: 'DERIVED_DOCUMENT_DELIVERY', direction: 'OUTBOUND', providerType: 'FILE_SHARE', authenticationType: 'NONE', fileShareRoot: cur.fileShareRoot, acknowledgementMode: 'DURABLE_FILE_WRITE' };
@@ -154,7 +154,7 @@ function checksOrNone(c: ChecksDraft) {
 
 /** Which saved connections LexaVault can test: the ones it connects to itself. */
 const testKind = (c: Pick<IntegrationConnection, 'purpose' | 'providerType'>): 'document-store' | 'derived' | 'polling' | null =>
-  c.purpose === 'DOCUMENT_STORE_DELIVERY' ? 'document-store' // R27-C2: a folder too (a test file is written and deleted)
+  c.purpose === 'DOCUMENT_STORE_DELIVERY' ? 'document-store' // A folder too (a test file is written and deleted)
     : c.purpose === 'DERIVED_DOCUMENT_DELIVERY' ? 'derived'
       : isPolling(c) ? 'polling' : null;
 
@@ -338,7 +338,7 @@ function Connection({ c, showGroup, folder, onChanged, onEdit, onToggle, onRetir
       <div className="cf-ad-conn-actions">
         {polls && <button type="button" className="cf-btn" data-size="sm" disabled={!c.enabled || !!busy} onClick={() => void collect()}>{busy === 'collect' && <Spinner label="Collecting" />}Collect now</button>}
         {(folder || own) && <button type="button" className="cf-btn" data-size="sm" disabled={(folder ? !folder.enabled : !c.enabled || !mine?.perEntitySwitchOn || !!mine?.refusal) || !!busy} onClick={() => void check()}>{busy === 'check' && <Spinner label="Checking" />}Check now</button>}
-        {/* R27-C2: a retired main destination is never switched on or changed again. */}
+        {/* A retired main destination is never switched on or changed again. */}
         {!c.retiredAt && <button type="button" className="cf-btn" data-size="sm" data-variant="ghost" disabled={!!busy} onClick={onToggle}>{c.enabled ? 'Switch off' : 'Switch on'}</button>}
         {mayRetire(c) && <button type="button" className="cf-btn" data-size="sm" data-variant="ghost" onClick={onRetire}>Stop using</button>}
         {!c.retiredAt && <button type="button" className="cf-btn" data-size="sm" onClick={onEdit}>Edit</button>}
@@ -547,7 +547,7 @@ function ToggleConfirm({ conn, onClose, onDone }: { conn: IntegrationConnection 
 }
 
 /**
- * R27-C2 (design chat 18 Dec 08:45): IT stops using a switched-off main destination for good, with a reason. It stays
+ * IT stops using a switched-off main destination for good, with a reason. It stays
  * in the list, marked Retired; the entity then uses the install's export folder, or a new main destination.
  */
 function RetireConfirm({ conn, onClose, onDone }: { conn: IntegrationConnection | null; onClose: () => void; onDone: () => Promise<unknown> }) {

@@ -15,7 +15,7 @@ test('view names are the vocabulary words', () => {
   for (const v of VIEWS) assert.doesNotMatch(`${v.label} ${v.title} ${v.note}`, /intake|master|derived/i);
 });
 
-test('R27-C2: a main destination is a document store or a folder, and the screen says where cases go now', () => {
+test('a main destination is a document store or a folder, and the screen says where cases go now', () => {
   assert.equal(methodOf({ purpose: 'DOCUMENT_STORE_DELIVERY', providerType: 'HTTP_API' }), 'DOCUMENT_STORE');
   assert.equal(methodOf({ purpose: 'DOCUMENT_STORE_DELIVERY', providerType: 'FILE_SHARE' }), 'MAIN_FOLDER');
   assert.equal(methodOf({ purpose: 'DERIVED_DOCUMENT_DELIVERY', providerType: 'FILE_SHARE' }), 'BARCODE_SHARE');
@@ -28,7 +28,7 @@ test('R27-C2: a main destination is a document store or a folder, and the screen
   }
 });
 
-test('R27-C2: only a switched-off main destination may be retired, once; a retired one says so', () => {
+test('only a switched-off main destination may be retired, once; a retired one says so', () => {
   const main = { purpose: 'DOCUMENT_STORE_DELIVERY' as const, enabled: false, retiredAt: null };
   assert.equal(mayRetire(main), true);
   assert.equal(mayRetire({ ...main, enabled: true }), false);

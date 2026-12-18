@@ -17,7 +17,7 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * R27-C2 (design chat 18 Dec 08:29): where an entity's own main-destination folder may be. Fail closed: one entity's
+ * Where an entity's own main-destination folder may be. Fail closed: one entity's
  * documents must never be able to land where another entity's are, or in LexaVault's own folders.
  * <ul>
  *   <li>an absolute path, with no {@code ..};</li>

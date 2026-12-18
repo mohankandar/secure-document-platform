@@ -16,7 +16,7 @@ import java.nio.file.Path;
 import java.util.Objects;
 
 /**
- * R27-C2 (owner 17 Dec 21:47, design chat 18 Dec 08:29): the one main-destination delivery. For each entity, at each
+ * The one main-destination delivery. For each entity, at each
  * call, it picks ({@link MainDestination#choose}) the entity's own folder, the entity's own document store, or the
  * install's export folder, and fails closed otherwise (LV-DLV-006: switched off, or nothing set up). It is also the
  * main-destination connection test: a folder writes and deletes a test file, a document store is asked as before.

@@ -8,7 +8,7 @@ import java.util.Comparator;
 import java.util.List;
 
 /**
- * R27-C2 (owner 17 Dec 21:47, design chat 18 Dec 08:29): where an entity's finished cases go. Its own main destination
+ * Where an entity's finished cases go. Its own main destination
  * when it has one (a document store or its own folder), else the install's default (the install's export folder, when
  * the install has one). Fail closed: an entity whose main destination is switched off waits; it never falls back to
  * the install's folder, until IT retires it.
@@ -35,7 +35,7 @@ public sealed interface MainDestination {
      * @param installFolder     whether the install has an export folder ({@code securedoc.delivery.type=local})
      */
     static MainDestination choose(List<IntegrationConnection> entityConnections, boolean installFolder) {
-        // A retired one (design chat 18 Dec 08:45) is never used again: as if it were not there.
+        // A retired one is never used again: as if it were not there.
         List<IntegrationConnection> own = entityConnections.stream()
                 .filter(c -> c.isMainDestination() && !c.isRetired()).toList();
         List<IntegrationConnection> on = own.stream().filter(IntegrationConnection::enabled).toList();

@@ -35,7 +35,7 @@ import java.util.UUID;
  *   <li>it can be set aside (on Windows not while a file in it is open).</li>
  * </ul>
  * Anything else is kept, and so are the destination check's own test files (no case data). Links are never followed.
- * R27-C2: on every install, in the install's folder when it is there, and in every entity's own main-destination folder.
+ * On every install, in the install's folder when it is there, and in every entity's own main-destination folder.
  */
 @Component
 public class DeliveryLeftoverAdapter implements DeliveryLeftoverPort {
@@ -99,7 +99,7 @@ public class DeliveryLeftoverAdapter implements DeliveryLeftoverPort {
     }
 
     /**
-     * R27-C2: the same in each entity's own main-destination folder (switched on or off), under the same rules; each
+     * The same in each entity's own main-destination folder (switched on or off), under the same rules; each
      * removal is logged with the main destination it was in.
      */
     private int entityFolders(Instant quietSince, int limit, Map<TenantId, Integer> removed) {
