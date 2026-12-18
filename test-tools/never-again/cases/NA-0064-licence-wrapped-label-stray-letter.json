@@ -6,20 +6,20 @@
   "reading": "python",
   "kinds": "SSN,DATE_OF_BIRTH,CREDIT_CARD_NUMBER,CREDIT_SCORE,CVV,PIN,BANK_ACCOUNT_NUMBER,DRIVERS_LICENSE_NUMBER,PASSPORT_NUMBER,NATIONAL_ID_NUMBER",
   "kind": "DRIVERS_LICENSE_NUMBER",
-  "open": "R26-A8",
   "page": {
     "pdf": "watched-drops-ts1w/ts1w-02-timeshare-haddad/733862513683-08-state-disclosure-de-property.pdf",
     "page": 1,
     "cover": 0,
     "box": [
-      0.0862,
+      0.105,
       0.8238,
-      0.1251,
+      0.1063,
       0.0136
     ],
     "what": "State disclosure (property), scanned (dotmatrix); the key's driver's license number (expected item 0)",
     "era": "scanned (dotmatrix)",
-    "placed_by": "key",
-    "answers": "20261215-155230"
+    "placed_by": "key, left edge trimmed",
+    "answers": "20261215-155230",
+    "note": "The key's box starts at the '#' of the wrapped label 'DL #', not at the value (design chat by eye, 18 Dec 07:37): the left edge is moved to where the value starts (0.105, the replay's cover); top, height and right edge are the key's."
   }
 }
