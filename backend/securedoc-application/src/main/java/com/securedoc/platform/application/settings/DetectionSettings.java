@@ -183,6 +183,11 @@ public final class DetectionSettings {
     public static final String ID_PAGES_TO_PERSON_DEFAULT = "true";
     public static final String ID_PAGES_TO_PERSON_VALUE = "${" + ID_PAGES_TO_PERSON + ":" + ID_PAGES_TO_PERSON_DEFAULT + "}";
 
+    /** The caption over a value labels it when its own label stands one letter off among other words, as in a caption of several languages (default off). */
+    public static final String LABEL_INSIDE_CAPTION = "securedoc.detection.label-inside-caption.enabled";
+    public static final String LABEL_INSIDE_CAPTION_DEFAULT = "false";
+    public static final String LABEL_INSIDE_CAPTION_VALUE = "${" + LABEL_INSIDE_CAPTION + ":" + LABEL_INSIDE_CAPTION_DEFAULT + "}";
+
     /** Task 0279: the own-label rule's spaced licence candidates. */
     public static final String SPACED_LICENCE = "securedoc.detection.own-label.spaced-licence";
     public static final String SPACED_LICENCE_DEFAULT = "true";

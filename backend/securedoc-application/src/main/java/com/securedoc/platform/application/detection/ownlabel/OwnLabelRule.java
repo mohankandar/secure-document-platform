@@ -215,8 +215,33 @@ public final class OwnLabelRule {
         double skew = page.boxesKnown() ? first.height() * 0.5 : 0;
         List<PageWord> cell = cellOver(page, row, x0 - skew, x1 + skew);
         found = oneLetterOff(cell, targets, exact, true);
+        if (found == null && labelInsideCaption) found = oneLetterOffInside(cell, targets, exact);
         if (found != null && skipProse && inRunningText(page, row, foundWords(cell, found))) return null;
         return found != null && !otherKindsLabel(kind, cell) ? found : null;
+    }
+
+    private static volatile boolean labelInsideCaption;
+
+    /**
+     * Whether the caption over a value labels it when the kind's own label stands one letter off among other words of
+     * the caption, not only at its end. Default off.
+     */
+    public static void labelInsideCaption(boolean on) {
+        labelInsideCaption = on;
+    }
+
+    /**
+     * A caption of several languages holds the label in the middle ("Geburtstag/Date off birth/Date de naissance"), so
+     * a reading slip in it is not at the caption's end, where {@link #oneLetterOff} looks. Here any run of whole words
+     * in the caption may be the phrase one letter off; the value's valid shape and the other checks of
+     * {@link #ownLabelOneLetterOff} stand as for the end of the caption.
+     */
+    private static String oneLetterOffInside(List<PageWord> cell, List<List<String>> targets, Set<String> exact) {
+        for (int end = cell.size() - 1; end > 0; end--) {
+            String found = oneLetterOff(cell.subList(0, end), targets, exact, true);
+            if (found != null) return found;
+        }
+        return null;
     }
 
     private static String letters(List<PageWord> words) {
