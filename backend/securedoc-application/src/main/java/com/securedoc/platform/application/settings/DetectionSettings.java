@@ -80,6 +80,11 @@ public final class DetectionSettings {
     public static final String CARD_CONTEXT_PROPOSALS_DEFAULT = "false";
     public static final String CARD_CONTEXT_PROPOSALS_VALUE = "${" + CARD_CONTEXT_PROPOSALS + ":" + CARD_CONTEXT_PROPOSALS_DEFAULT + "}";
 
+    /** A score model's number between a credit score label and the score ("FICO 2 696") is part of the label. */
+    public static final String SCORE_MODEL_NUMBER = "securedoc.detection.score-model-number.enabled";
+    public static final String SCORE_MODEL_NUMBER_DEFAULT = "false";
+    public static final String SCORE_MODEL_NUMBER_VALUE = "${" + SCORE_MODEL_NUMBER + ":" + SCORE_MODEL_NUMBER_DEFAULT + "}";
+
     /** W10 (owner 14 Dec 14:30): a held SSN-shaped value is let go only on the text AI's checked quote naming a business number. */
     public static final String SSN_NAMED_KIND_QUOTE = "securedoc.detection.ssn-named-kind-quote.enabled";
     public static final String SSN_NAMED_KIND_QUOTE_DEFAULT = "false";
