@@ -45,12 +45,15 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -116,6 +119,17 @@ class CaseBatchIntakeTest {
         assertEquals(3, delivered.documents().stream().filter(d -> d.status() == DocumentStatus.UPLOADED).count(),
                 "only the batch's new documents are processed");
         assertTrue(store.recorded.stream().allMatch(f -> f.outcome() == Outcome.NEW_DOCUMENT));
+    }
+
+    @Test
+    void aFileKeptAsReceivedGoesWithItIntoTheCase() throws Exception {
+        deliveredCase(PackageStatus.COMPLETED);
+        CaseBatchIntake.IncomingFile locked = file("letter.pdf", "a letter").withAsReceived(file("x", "as sent").content());
+        intake.join(principal, delivered, "PUSH_API", List.of(locked, file("deed.pdf", "a deed")), cid());
+        var sent = org.mockito.ArgumentCaptor.forClass(UploadDocumentCommand.class);
+        verify(upload, times(2)).execute(sent.capture(), any());
+        assertArrayEquals(bytes("as sent"), sent.getAllValues().get(0).asReceived().openStream().readAllBytes());
+        assertNull(sent.getAllValues().get(1).asReceived(), "a file with nothing kept beside it carries nothing");
     }
 
     /** Owner 2026-11-28 09:45: every file received before: refused as "already received" (the intake's LV-INT-017). */

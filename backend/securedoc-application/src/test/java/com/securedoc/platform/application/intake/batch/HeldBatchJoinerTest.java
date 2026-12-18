@@ -56,6 +56,19 @@ class HeldBatchJoinerTest {
     }
 
     @Test
+    void aHeldFileKeptAsReceivedJoinsTheCaseWithItsUnlockedCopy() throws Exception {
+        Harness h = new Harness(PackageStatus.COMPLETED, Map.of("first.pdf", "first", "second.pdf", "second"));
+        h.keepAsReceived("second.pdf", "second, locked as sent");
+
+        assertEquals(HeldBatchJoiner.Outcome.JOINED,
+                h.joiner.complete(principal, h.holding.id(), "PUSH_API", h.sourceIds, CorrelationId.generate()));
+
+        assertEquals(List.of("second.pdf"), h.uploaded);
+        assertEquals("second, locked as sent", h.asReceived.get("second.pdf"), "the file as sent goes with it");
+        assertEquals(3, h.erased.size(), "the holding case's stored files are erased, the kept one too");
+    }
+
+    @Test
     void aBusyCaseMakesTheHeldDocumentsWaitUntouched() {
         Harness h = new Harness(PackageStatus.IN_REVIEW, Map.of("second.pdf", "second"));
 
@@ -114,6 +127,9 @@ class HeldBatchJoinerTest {
         final Map<DocumentId, String> sourceIds = new HashMap<>();
         final Map<String, byte[]> stored = new HashMap<>();
         final Map<DocumentId, Artifact> originals = new HashMap<>();
+        final Map<DocumentId, Artifact> kept = new HashMap<>();
+        final Map<String, DocumentId> byName = new HashMap<>();
+        final Map<String, String> asReceived = new HashMap<>();
         final List<String> uploaded = new ArrayList<>();
         final List<PackageId> dispatched = new ArrayList<>();
         final List<Artifact> erased = new ArrayList<>();
@@ -142,6 +158,7 @@ class HeldBatchJoinerTest {
                 Document d = Document.create(tenant, holding.id(), FileName.of(file.getKey()), MimeType.of("application/pdf"),
                         bytes.length, Checksum.sha256(sha(file.getValue())), DocumentType.PDF);
                 holding.addDocument(d);
+                byName.put(file.getKey(), d.id());
                 String key = "held/" + (++n);
                 stored.put(key, bytes);
                 originals.put(d.id(), Artifact.reconstitute(ArtifactId.generate(), tenant, d.id(), ArtifactType.ORIGINAL,
@@ -196,6 +213,13 @@ class HeldBatchJoinerTest {
             UploadDocumentUseCase upload = (command, p) -> {
                 assertTrue(command.isForNextBatch());
                 uploaded.add(command.fileName());
+                if (command.asReceived() != null) {
+                    try (InputStream in = command.asReceived().openStream()) {
+                        asReceived.put(command.fileName(), new String(in.readAllBytes(), StandardCharsets.UTF_8));
+                    } catch (java.io.IOException e) {
+                        throw new java.io.UncheckedIOException(e);
+                    }
+                }
                 Document d = Document.createWithId(command.nextBatchDocumentId(), tenant, target.id(),
                         FileName.of(command.fileName()), MimeType.of("application/pdf"), command.contentLength(),
                         Checksum.sha256(sha(command.fileName())), DocumentType.PDF, command.sensitivityLevel());
@@ -207,8 +231,10 @@ class HeldBatchJoinerTest {
                 @Override public void save(Artifact artifact) { }
                 @Override public Optional<Artifact> findByIdAndTenantId(ArtifactId id, TenantId t) { return Optional.empty(); }
                 @Override public List<Artifact> findByDocumentIdAndTenantId(DocumentId documentId, TenantId t) {
-                    Artifact a = originals.get(documentId);
-                    return a == null ? List.of() : List.of(a);
+                    List<Artifact> found = new ArrayList<>();
+                    if (originals.containsKey(documentId)) found.add(originals.get(documentId));
+                    if (kept.containsKey(documentId)) found.add(kept.get(documentId));
+                    return found;
                 }
             };
             StoragePort storage = new StoragePort() {
@@ -233,6 +259,17 @@ class HeldBatchJoinerTest {
                     in -> PdfFileIdentityPort.PdfIdentity.NONE, Clock.systemUTC());
             joiner = new HeldBatchJoiner(store, batches, packages, artifacts, storage, erasure, visibility,
                     command -> dispatched.add(command.packageId()));
+        }
+
+        /** The held document of this name was a password-protected PDF: the file as sent is stored beside it. */
+        void keepAsReceived(String fileName, String content) {
+            byte[] bytes = content.getBytes(StandardCharsets.UTF_8);
+            String key = "kept/" + fileName;
+            stored.put(key, bytes);
+            DocumentId id = byName.get(fileName);
+            kept.put(id, Artifact.reconstitute(ArtifactId.generate(), tenant, id, ArtifactType.ORIGINAL_AS_RECEIVED,
+                    MimeType.of("application/pdf"), bytes.length, Checksum.sha256(sha(content)), Instant.now(),
+                    ArtifactStatus.AVAILABLE, ArtifactStorageReference.of("local", "test", key), Instant.now()));
         }
     }
 

@@ -65,11 +65,31 @@ public class CaseBatchIntake {
      * {@code documentId}); {@code replaces} the name or id it says it replaces; either may be null.
      */
     public record IncomingFile(String fileName, String mimeType, UploadContent content, String sourceDocumentId,
-                               String replaces) {
+                               String replaces, UploadContent asReceived) {
         public IncomingFile {
             Objects.requireNonNull(fileName, "fileName");
             Objects.requireNonNull(content, "content");
         }
+
+        public IncomingFile(String fileName, String mimeType, UploadContent content, String sourceDocumentId,
+                            String replaces) {
+            this(fileName, mimeType, content, sourceDocumentId, replaces, null);
+        }
+
+        /** The same file, with the file as received that was kept beside it (a password-protected PDF). */
+        public IncomingFile withAsReceived(UploadContent received) {
+            return new IncomingFile(fileName, mimeType, content, sourceDocumentId, replaces,
+                    Objects.requireNonNull(received, "received"));
+        }
+    }
+
+    /** The file as received kept beside a stored document's original (a password-protected PDF), if there is one. */
+    public static java.util.Optional<com.securedoc.platform.domain.artifact.Artifact> keptAsReceived(
+            List<com.securedoc.platform.domain.artifact.Artifact> artifacts) {
+        return artifacts.stream()
+                .filter(a -> a.artifactType() == com.securedoc.platform.domain.artifact.ArtifactType.ORIGINAL_AS_RECEIVED
+                        && a.isAvailable())
+                .findFirst();
     }
 
     /**
@@ -289,8 +309,9 @@ public class CaseBatchIntake {
                 skipped++;
                 continue;
             }
-            upload.execute(UploadDocumentCommand.forNextBatch(caseId, file.fileName(), file.mimeType(), file.content(),
-                    correlationId, openCase.sensitivityLevel(), DocumentId.of(decision.newDocumentId())), principal);
+            UploadDocumentCommand next = UploadDocumentCommand.forNextBatch(caseId, file.fileName(), file.mimeType(),
+                    file.content(), correlationId, openCase.sensitivityLevel(), DocumentId.of(decision.newDocumentId()));
+            upload.execute(file.asReceived() == null ? next : next.withAsReceived(file.asReceived()), principal);
             pending.flush();
             store.setVersion(tenant, decision.newDocumentId(), batch.id(), r, identities.get(i).pdfIdHash(),
                     identities.get(i).xmpDocumentIdHash(), arrival.sourceDocumentId());

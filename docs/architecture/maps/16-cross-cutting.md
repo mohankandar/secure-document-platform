@@ -112,7 +112,7 @@ _Review 2 (29 Nov): narrowed. `DeliveryApprovals` uses a TransactionTemplate (`D
 - Only the finding decision path guards against this (`:46-59`). Map 04 S3 covers packages only.
 
 ### X-12 Duplicate-file and next-batch checks race (medium, checked)
-- `CaseBatchIntake.receivedBefore` and `alreadyRecorded` compare SHA-256 values in memory (`APP/intake/batch/CaseBatchIntake.java:159-164`, `:213-223`). Then `recordFile` inserts (`INF/intake/JdbcCaseBatchStore.java:271-279`).
+- `CaseBatchIntake.receivedBefore` and `alreadyRecorded` compare SHA-256 values in memory (`APP/intake/batch/CaseBatchIntake.java:179-184`, `:213-223`). Then `recordFile` inserts (`INF/intake/JdbcCaseBatchStore.java:271-279`).
 - `idx_case_batch_files_fingerprint` is not unique (`backend/securedoc-infrastructure/src/main/resources/db/changelog/094-case-batches-versions.xml:56-58`).
 - `openBatch` handles "Two batches for one case at once" by taking the next number (`JdbcCaseBatchStore.java:250-267`).
 - With X-10, two arrivals of the same file (watched folder plus push, or two polling nodes) can both pass.

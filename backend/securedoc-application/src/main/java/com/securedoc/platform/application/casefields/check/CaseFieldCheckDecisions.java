@@ -316,8 +316,10 @@ public final class CaseFieldCheckDecisions {
                     .filter(a -> a.artifactType() == ArtifactType.ORIGINAL && a.isAvailable()).findFirst()
                     .orElseThrow(() -> new ValidationException(LvErrorCode.REV_002,
                             "A document of this case has no stored original to move"));
-            files.add(new CaseBatchIntake.IncomingFile(document.fileName().value(), document.mimeType().value(),
-                    content(original, document.sizeBytes()), null, null));
+            CaseBatchIntake.IncomingFile file = new CaseBatchIntake.IncomingFile(document.fileName().value(),
+                    document.mimeType().value(), content(original, document.sizeBytes()), null, null);
+            files.add(CaseBatchIntake.keptAsReceived(artifacts.findByDocumentIdAndTenantId(document.id(), tenant))
+                    .map(kept -> file.withAsReceived(content(kept, kept.sizeBytes()))).orElse(file));
         }
         CaseBatchIntake.Result joined = batches.join(principal, other, "UPLOAD", files, correlationId,
                 new CaseBatchIntake.Contract(record.value(), keys));
