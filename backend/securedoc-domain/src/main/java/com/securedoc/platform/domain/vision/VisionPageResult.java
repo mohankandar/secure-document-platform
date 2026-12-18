@@ -122,7 +122,8 @@ public record VisionPageResult(int page, boolean read, String code, String reaso
 
     /**
      * The items of the asked kinds only: an item of a kind that was not asked is never weighed, unless its own characters
-     * have the shape of an asked kind (0 leaks first). Such an item is weighed as that kind
+     * pass an asked kind's own check (0 leaks first; never a generic shape, so no over-redaction). Such an item is
+     * weighed as that kind
      * (the first that fits, in {@link #SHAPE_ORDER}), through the decision table like any other: nine digits the model
      * named something else while SSN is asked are an SSN item. An item with no characters, or whose characters fit no
      * asked kind, is discarded.
@@ -147,33 +148,26 @@ public record VisionPageResult(int page, boolean read, String code, String reaso
 
     /** The order an off-kind item's characters are tried in: the strong shapes first, the loosest (an account) last. */
     static final List<Kind> SHAPE_ORDER = List.of(Kind.SSN, Kind.CREDIT_CARD_NUMBER, Kind.ROUTING_NUMBER,
-            Kind.DATE_OF_BIRTH, Kind.CREDIT_SCORE, Kind.CVV, Kind.GOVERNMENT_ID, Kind.BANK_ACCOUNT);
+            Kind.DATE_OF_BIRTH, Kind.CREDIT_SCORE, Kind.CVV, Kind.BANK_ACCOUNT);
 
-    private static final java.util.regex.Pattern NUMBER = java.util.regex.Pattern.compile("[0-9][0-9 .\\-]*[0-9]|[0-9]");
-    private static final java.util.regex.Pattern DATE = java.util.regex.Pattern.compile(
-            "(?i).*(\\d{1,2}[/.\\- ]\\d{1,2}[/.\\- ]\\d{2,4}|\\d{4}[/.\\-]\\d{1,2}[/.\\-]\\d{1,2}"
-                    + "|(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.? ?\\d{1,2},? ?\\d{2,4}"
-                    + "|\\d{1,2} ?(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.? ?\\d{2,4}).*");
-    private static final java.util.regex.Pattern ID = java.util.regex.Pattern.compile("(?=.*[0-9])[A-Za-z0-9 \\-]{5,24}");
-
-    /** The first asked kind (in {@link #SHAPE_ORDER}) whose shape the characters have; null: none, or no characters. */
+    /**
+     * The first asked kind (in {@link #SHAPE_ORDER}) whose own check the characters pass ({@link StrongShapes}); null:
+     * none, or no characters. A government ID has no such check (any run of letters and digits could be one), so an
+     * item of another kind never becomes one: a passport number with passports off stays the customer's choice.
+     */
     static Kind shapeOf(String text, java.util.Set<Kind> asked) {
-        if (text == null) return null;
-        String t = text.strip();
-        boolean number = NUMBER.matcher(t).matches();
-        int digits = t.replaceAll("[^0-9]", "").length();
+        if (text == null || text.isBlank()) return null;
         for (Kind kind : SHAPE_ORDER) {
             if (!asked.contains(kind)) continue;
             boolean fits = switch (kind) {
-                case SSN, ROUTING_NUMBER -> number && digits == 9;
-                case CREDIT_CARD_NUMBER -> number && digits >= 13 && digits <= 19;
-                case DATE_OF_BIRTH -> DATE.matcher(t).matches();
-                case CREDIT_SCORE -> number && digits == 3 && Integer.parseInt(t.replaceAll("[^0-9]", "")) >= 300
-                        && Integer.parseInt(t.replaceAll("[^0-9]", "")) <= 850;
-                case CVV -> number && (digits == 3 || digits == 4);
-                case GOVERNMENT_ID -> ID.matcher(t).matches() && digits >= 4;
-                case BANK_ACCOUNT -> number && digits >= 4 && digits <= 17;
-                case SIGNATURE, FACE_PHOTO -> false;
+                case SSN -> StrongShapes.ssnOrItin(text);
+                case CREDIT_CARD_NUMBER -> StrongShapes.card(text);
+                case ROUTING_NUMBER -> StrongShapes.routing(text);
+                case DATE_OF_BIRTH -> StrongShapes.realDate(text);
+                case CREDIT_SCORE -> StrongShapes.score(text);
+                case CVV -> StrongShapes.cvv(text);
+                case BANK_ACCOUNT -> StrongShapes.account(text);
+                case GOVERNMENT_ID, SIGNATURE, FACE_PHOTO -> false;
             };
             if (fits) return kind;
         }
