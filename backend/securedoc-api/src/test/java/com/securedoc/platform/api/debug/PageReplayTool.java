@@ -1,6 +1,9 @@
 package com.securedoc.platform.api.debug;
 
 import com.securedoc.platform.ai.analysis.OpenAiCompatibleSensitiveContentAnalysisAdapter;
+import com.securedoc.platform.application.exception.TechnicalDependency;
+import com.securedoc.platform.application.exception.TechnicalDependencyException;
+import com.securedoc.platform.application.exception.TechnicalFailureCode;
 import com.securedoc.platform.ai.analysis.VisionModelAdapter;
 import com.securedoc.platform.application.debug.DebugTrace;
 import com.securedoc.platform.application.detection.command.DetectSensitiveDataCommand;
@@ -88,6 +91,7 @@ import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.Stream;
 
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
@@ -99,6 +103,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
  * database and no running app.
  *
  * <p>Settings (environment): {@code REPLAY_FILE} the PDF; {@code REPLAY_PAGES} pages ("3", "1,4-6"; empty: all);
+ * or {@code REPLAY_LIST}, a list file of many PDFs replayed in one run, each with its pages and answers ({@link #entries});
  * {@code REPLAY_OUT} the trace folder; {@code REPLAY_CASE} the case folder's name; {@code REPLAY_AI} {@code off} (rules
  * only), {@code live} (the models in {@code REPLAY_AI_SETTINGS}, lexavault-ai.properties) or {@code recorded} (the AI's
  * proposals and the vision model's items from the earlier bundle {@code REPLAY_ANSWERS}, the file's folder; no model is
@@ -144,24 +149,108 @@ class PageReplayTool {
     private byte[] keptFile;
     private TenantRedactionPolicy policy;
 
+    /** One file to replay: its pages ("" for all) and, for a recorded replay, the earlier bundle's file folder. */
+    record Entry(Path pdf, String pages, Path answers) {
+    }
+
     @Test
     void replay() throws Exception {
+        String list = env("REPLAY_LIST", "");
         String file = env("REPLAY_FILE", "");
-        assumeTrue(!file.isBlank(), "REPLAY_FILE not set: the page-replay tool runs only from Replay-Page.ps1");
-        Path source = Path.of(file).toAbsolutePath();
+        assumeTrue(!list.isBlank() || !file.isBlank(),
+                "REPLAY_FILE or REPLAY_LIST not set: the page-replay tool runs only from its scripts");
+        if (list.isBlank()) {
+            String answers = env("REPLAY_ANSWERS", "");
+            String ai = env("REPLAY_AI", "");
+            if (!answers.isBlank() && !ai.isBlank() && !ai.equalsIgnoreCase("recorded")) {
+                throw new IllegalArgumentException("REPLAY_ANSWERS is set but REPLAY_AI is " + ai + ": answers mean recorded");
+            }
+            replayFile(new Entry(Path.of(file).toAbsolutePath(), env("REPLAY_PAGES", ""),
+                    answers.isBlank() ? null : Path.of(answers).toAbsolutePath()));
+            return;
+        }
+        // Many files in one run, each with its own state; a file that fails is reported and the run goes on, but the
+        // run itself then fails, so a gate never reads a partial run as a whole one. The check of the redacted copy
+        // stopping the file is the product failing safe, not the replay failing: it is reported as stopped and counts.
+        List<Entry> entries = entries(Path.of(list));
+        List<String> failed = new ArrayList<>();
+        int stopped = 0;
+        for (Entry entry : entries) {
+            try {
+                new PageReplayTool().replayFile(entry);
+            } catch (TechnicalDependencyException e) {
+                if (stoppedByVerification(e)) {
+                    stopped++;
+                    System.out.println("REPLAY_STOPPED " + entry.pdf() + " " + e.failureCode());
+                } else {
+                    failed.add(entry.pdf().getFileName().toString());
+                    System.out.println("REPLAY_FAILED " + entry.pdf() + " " + e.getClass().getSimpleName());
+                }
+            } catch (Exception | AssertionError e) {
+                failed.add(entry.pdf().getFileName().toString());
+                System.out.println("REPLAY_FAILED " + entry.pdf() + " " + e.getClass().getSimpleName());
+            }
+        }
+        System.out.println("REPLAY_LIST_DONE files=" + entries.size() + " stopped=" + stopped + " failed=" + failed.size());
+        assertTrue(failed.isEmpty(), "files that failed: " + failed);
+    }
+
+    /** The redacted copy failed its safety check (a cover not covering, or a covered value still in its text). */
+    static boolean stoppedByVerification(TechnicalDependencyException e) {
+        return e.dependency() == TechnicalDependency.REDACTION && SAFETY_STOPS.contains(e.failureCode());
+    }
+
+    /**
+     * The redacted copy's safety stops: Verify's checks on the copy, and a cover Find asked for that the copy lacks.
+     * Matched by code, not message: Verify's message names the value it found.
+     */
+    private static final java.util.Set<TechnicalFailureCode> SAFETY_STOPS = java.util.EnumSet.of(
+            TechnicalFailureCode.REDACTION_TARGETS_NOT_APPLIED,
+            TechnicalFailureCode.REDACTION_OUTPUT_EMPTY,
+            TechnicalFailureCode.REDACTION_TEXT_LAYER_REMAINS,
+            TechnicalFailureCode.REDACTION_ANNOTATIONS_REMAIN,
+            TechnicalFailureCode.REDACTION_HIDDEN_CONTENT_REMAINS,
+            TechnicalFailureCode.REDACTION_REGION_NOT_COVERED,
+            TechnicalFailureCode.REDACTION_OUTPUT_UNPARSABLE,
+            TechnicalFailureCode.REDACTION_VALUE_IN_OUTPUT_TEXT,
+            TechnicalFailureCode.REDACTION_VALUE_LEFT_ON_CHECKED_PAGE);
+
+    /**
+     * The list file: one file per line, tab-separated: the PDF, its pages ("" or "-" for all) and the earlier bundle's
+     * file folder whose answers are used again ("-" for none). Blank lines and lines starting with # are skipped.
+     */
+    static List<Entry> entries(Path list) throws Exception {
+        List<Entry> entries = new ArrayList<>();
+        for (String line : Files.readAllLines(list)) {
+            if (line.isBlank() || line.startsWith("#")) continue;
+            String[] parts = line.split("\t", -1);
+            if (parts.length != 3) throw new IllegalArgumentException("a list line is pdf<TAB>pages<TAB>answers: " + line);
+            String pages = parts[1].trim().equals("-") ? "" : parts[1].trim();
+            Path answers = parts[2].trim().equals("-") ? null : Path.of(parts[2].trim()).toAbsolutePath();
+            entries.add(new Entry(Path.of(parts[0].trim()).toAbsolutePath(), pages, answers));
+        }
+        if (entries.isEmpty()) throw new IllegalArgumentException("the list names no file: " + list);
+        return entries;
+    }
+
+    private void replayFile(Entry entry) throws Exception {
+        Path source = entry.pdf();
         pdf = Files.readAllBytes(source);
         int pageCount;
         try (var doc = org.apache.pdfbox.Loader.loadPDF(pdf)) {
             pageCount = doc.getNumberOfPages();
         }
-        Set<Integer> pages = pages(env("REPLAY_PAGES", ""), pageCount);
-        String ai = env("REPLAY_AI", "off").toLowerCase(java.util.Locale.ROOT);
+        Set<Integer> pages = pages(entry.pages(), pageCount);
+        String ai = entry.answers() != null ? "recorded" : env("REPLAY_AI", "off").toLowerCase(java.util.Locale.ROOT);
+        if (ai.equals("recorded") && (entry.answers() == null || !Files.isDirectory(entry.answers()))) {
+            throw new IllegalArgumentException("not a folder of an earlier bundle: " + entry.answers());
+        }
         Path out = Path.of(env("REPLAY_OUT", ".run/debug/replay")).toAbsolutePath();
         String caseRef = env("REPLAY_CASE", "replay");
         Properties settings = ai.equals("live") ? aiSettings() : new Properties();
         // Recorded: vision only when the earlier run had it (its answers are used again); live: when a model is named.
         boolean vision = ai.equals("recorded")
-                ? !steps(Path.of(env("REPLAY_ANSWERS", ".")).toAbsolutePath(), "vision.decided").isEmpty()
+                ? !steps(entry.answers(), "vision.decided").isEmpty()
                 : ai.equals("live") && !settings.getProperty("securedoc.ai.vision.model", "").isBlank();
 
         policy = policy(vision);
@@ -200,10 +289,7 @@ class PageReplayTool {
         boolean contextLayer = env("REPLAY_CONTEXT_LAYER", "off").equalsIgnoreCase("on");
         boolean doclingCells = env("REPLAY_CONTEXT_REGIONS", "reader-lines").equalsIgnoreCase("docling");
         rules.contextLayer(contextLayer);
-        Path answers = ai.equals("recorded") ? Path.of(env("REPLAY_ANSWERS", "")).toAbsolutePath() : null;
-        if (answers != null && !Files.isDirectory(answers)) {
-            throw new IllegalArgumentException("REPLAY_ANSWERS is not a folder of an earlier bundle: " + answers);
-        }
+        Path answers = ai.equals("recorded") ? entry.answers() : null;
         SensitiveContentAnalysisPort semantic = switch (ai) {
             // As the app runs locally (application-local.yml): a thinking model's thinking off, a 2048-token answer cap,
             // two pages per call; each can be set in the settings file (B, QUEUE-C 11:16: without them qwen3.5 spent
@@ -240,6 +326,9 @@ class PageReplayTool {
                 visionModel == null ? null : new SensitiveDataDetectionService.Vision(new Routes(),
                         new VisionPageReader(new Artifacts(), new Storage(), images, visionModel)));
         // Owner 14 Dec 08:51: every identity document's page to a person (REPLAY_ID_PAGES on|off, default on, as the app).
+        // The search's switches as the app sets them (each at its DetectionSettings default; REPLAY_SWITCHES overrides).
+        Map<String, Boolean> switches = ReplaySwitches.apply(new ReplaySwitches.Targets(rules, detection),
+                env("REPLAY_SWITCHES", ""));
         detection.withIdPagesToPerson(!env("REPLAY_ID_PAGES", "on").equalsIgnoreCase("off"));
         detection.withContextLayer(contextLayer).withPageRegions(contextLayer && doclingCells
                 ? new com.securedoc.platform.infrastructure.regions.ReadingServicePageRegions(
@@ -254,7 +343,8 @@ class PageReplayTool {
                     "pages", List.copyOf(pages), "ai", ai, "answers", answers == null ? null : answers.toString(),
                     "kinds", policy.enabledEntityTypes().stream().map(Enum::name).sorted().toList(),
                     "maskSsnLastFour", policy.maskSsnLastFour(), "vision", vision, "reading", python ? "PYTHON" : "STANDARD",
-                    "contextLayer", contextLayer, "contextRegions", contextLayer && doclingCells ? "DOCLING" : "READER_LINES"));
+                    "contextLayer", contextLayer, "contextRegions", contextLayer && doclingCells ? "DOCLING" : "READER_LINES",
+                    "switches", switches));
             var command = DetectSensitiveDataCommand.of(document.id(), pkg.id(), tenantId, CorrelationId.generate());
             ReadingScope.using(python ? ReadingEngine.PYTHON : ReadingEngine.STANDARD, () -> {
                 detection.execute(command);

@@ -1,0 +1,114 @@
+{
+  "about": "The kept traces of the five-set baseline (queue/docs/work10/five-set-baseline.md \u00a73): the baseline-code run of each work10 set and the v6 family runs. trace is under C:\\dev\\lexavault\\trace; pdfs is the set's folder under test-pdfs. files: the leak-trap pages (test-tools/leak-traps/traps.json) that no run above traced, each with a fixed earlier live replay's bundle as its recorded answers.",
+  "runs": [
+    {
+      "trace": "C:/dev/lexavault/trace/20261215-155230",
+      "pdfs": "watched-drops-ts1w"
+    },
+    {
+      "trace": "C:/dev/lexavault/trace/20261215-160816",
+      "pdfs": "watched-drops-ts1w"
+    },
+    {
+      "trace": "C:/dev/lexavault/trace/20261215-162505",
+      "pdfs": "watched-drops-ts1w"
+    },
+    {
+      "trace": "C:/dev/lexavault/trace/20261215-164026",
+      "pdfs": "watched-drops-ts1w"
+    },
+    {
+      "trace": "C:/dev/lexavault/trace/20261215-150735",
+      "pdfs": "watched-drops-ts1w"
+    },
+    {
+      "trace": "C:/dev/lexavault/trace/20261215-134548",
+      "pdfs": "watched-drops-v6"
+    },
+    {
+      "trace": "C:/dev/lexavault/trace/20261215-135415",
+      "pdfs": "watched-drops-v6"
+    },
+    {
+      "trace": "C:/dev/lexavault/trace/20261215-140206",
+      "pdfs": "watched-drops-v6d"
+    },
+    {
+      "trace": "C:/dev/lexavault/trace/20261215-140907",
+      "pdfs": "watched-drops-v6d"
+    },
+    {
+      "trace": "C:/dev/lexavault/trace/20261215-141638",
+      "pdfs": "watched-drops-v6e"
+    },
+    {
+      "trace": "C:/dev/lexavault/trace/20261215-153929",
+      "pdfs": "watched-drops-v6e"
+    }
+  ],
+  "files": [
+    {
+      "pdf": "watched-drops-real-v3/real-05-ramirez/610087916827-id-copy.pdf",
+      "answers": "C:/dev/lexavault/lv-b-lambda-0365/.run/debug/leak-traps-r18-0366-0365-traps14_trap-10/610087916827-id-copy.pdf",
+      "pages": [
+        1
+      ]
+    },
+    {
+      "pdf": "watched-drops-real-v3/real-24-pemberton/610099717670-purchase-agreement-signed-scan.pdf",
+      "answers": "C:/dev/lexavault/lv-b-lambda-0365/.run/debug/leak-traps-r18-0366-0365-traps14_trap-06/610099717670-purchase-agreement-signed-scan.pdf",
+      "pages": [
+        1
+      ]
+    },
+    {
+      "pdf": "watched-drops-v6/v6-06-timeshare-rasmussen/737719443871-01-ts-purchase.pdf",
+      "answers": "C:/dev/lexavault/lv-b-lambda-0365/.run/debug/leak-traps-r18-0366-0365-traps14_trap-12/737719443871-01-ts-purchase.pdf",
+      "pages": [
+        1
+      ]
+    },
+    {
+      "pdf": "watched-drops-v6b/v6b-01-timeshare-okonkwo/739744724706-04-handwritten-profile.pdf",
+      "answers": "C:/dev/lexavault/lv-b-lambda-0365/.run/debug/leak-traps-r18-0366-0365-traps14_trap-09/739744724706-04-handwritten-profile.pdf",
+      "pages": [
+        1
+      ]
+    },
+    {
+      "pdf": "watched-drops-v6b/v6b-04-timeshare-ferreira/736519420825-02-photo-id.pdf",
+      "answers": "C:/dev/lexavault/lv-b-lambda-0365/.run/debug/leak-traps-r18-0366-0365-traps14_trap-14/736519420825-02-photo-id.pdf",
+      "pages": [
+        1
+      ]
+    },
+    {
+      "pdf": "watched-drops-v6b/v6b-19-bank-eastman/584947863492-02-w2.pdf",
+      "answers": "C:/dev/lexavault/lv-b-lambda-0365/.run/debug/leak-traps-r18-0366-0365-traps14_trap-13/584947863492-02-w2.pdf",
+      "pages": [
+        1
+      ]
+    },
+    {
+      "pdf": "watched-drops-v6b/v6b-26-mortgage-thibodeaux/465109821653-05-bank-statement.pdf",
+      "answers": "C:/dev/lexavault/lv-b-lambda-0365/.run/debug/leak-traps-r18-0366-0365-traps14_trap-05/465109821653-05-bank-statement.pdf",
+      "pages": [
+        1
+      ]
+    },
+    {
+      "pdf": "watched-drops-v6d/v6d-09-timeshare-underhill/733367657253-01-ts-purchase.pdf",
+      "answers": "C:/dev/lexavault/lv-b-lambda-0365/.run/debug/leak-traps-r18-0366-0365-traps14_trap-07/733367657253-01-ts-purchase.pdf",
+      "pages": [
+        1
+      ]
+    },
+    {
+      "pdf": "watched-drops-v6d/v6d-09-timeshare-underhill/733367657253-02-card-auth.pdf",
+      "answers": "C:/dev/lexavault/lv-b-lambda-0365/.run/debug/leak-traps-r18-0366-0365-traps14_trap-08/733367657253-02-card-auth.pdf",
+      "pages": [
+        1
+      ]
+    }
+  ]
+}
