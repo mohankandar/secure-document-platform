@@ -1089,7 +1089,13 @@ final class OwnLabelRuleReader {
                             "detector", detector, "outcome", String.valueOf(outcome),
                             "decision", outcome.dropped() ? "DROP" : outcome.covers() ? "COVER" : "PERSON"));
         }
-        if (outcome.dropped()) return;
+        if (outcome.dropped()) {
+            // Find's record: a value of the kind seen here and left visible, with why (never the value).
+            com.securedoc.platform.application.find.FindLog.visible(p.number(), kind, null,
+                    com.securedoc.platform.domain.find.FindResult.Source.RULE,
+                    outcome.dropReason() == null ? null : outcome.dropReason().name());
+            return;
+        }
         double confidence = outcome.covers() ? COVER : PERSON;
         String reason = outcome.reason() == null ? null : outcome.reason().name();
         String text = p.text();

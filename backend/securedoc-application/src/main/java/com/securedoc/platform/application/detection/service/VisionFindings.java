@@ -104,7 +104,10 @@ public final class VisionFindings {
             // Task 0222 (design chat 5 Dec 00:19; v6-16): an item whose box can't be built never stops the document.
             // It is left out, and its page goes to a person (one page check, its cause named).
             try {
+                com.securedoc.platform.application.find.FindLog.takeReason(null);
                 Candidate c = fromItem(item, result, policy, page, today);
+                String dropReason = com.securedoc.platform.application.find.FindLog.takeReason(
+                        com.securedoc.platform.application.find.FindLog.DROPPED);
                 if (c != null) found.add(c);
                 // Task 0225 (design chat 5 Dec 11:05, 11:40): an item of a kind that is on, whose own characters (a value)
                 // stand nowhere on the page's words, holds its page (one page check, its cause named) unless its box is
@@ -115,6 +118,13 @@ public final class VisionFindings {
                 } else if (c == null && noValueInBox(item, policy, page, today)) {
                     // A trusted box whose words decide no value: never dropped either (design chat 12:20, (b)).
                     notOnPage = true;
+                } else if (c == null) {
+                    // Find's record: an item of a kind that is on, read by the model and left visible, with why.
+                    EntityType kind = type(item.kind(), policy.enabledEntityTypes());
+                    if (kind != null) {
+                        com.securedoc.platform.application.find.FindLog.visible(result.page(), kind, item.box(),
+                                com.securedoc.platform.domain.find.FindResult.Source.VISION, dropReason);
+                    }
                 }
             } catch (com.securedoc.platform.domain.error.CodedArgumentException e) {
                 if (e.lvCode() != com.securedoc.platform.domain.error.LvErrorCode.REV_006) throw e;
@@ -1581,6 +1591,7 @@ public final class VisionFindings {
 
     /** Task 0172: a vision proposal the rule dropped, with why (codes only, never a value). */
     private static void dropped(EntityType type, PageText page, String reason) {
+        com.securedoc.platform.application.find.FindLog.dropReason(reason);
         log.info("PROPOSAL_DROPPED path=VISION kind={} page={} reason={}", type, page.pageNumber(), reason);
         DebugTrace.record(page.pageNumber(), "vision.dropped",
                 DebugTrace.data("kind", type.name(), "dropReason", reason));
