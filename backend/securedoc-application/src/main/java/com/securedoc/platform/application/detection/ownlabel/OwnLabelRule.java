@@ -1407,6 +1407,34 @@ public final class OwnLabelRule {
         return row;
     }
 
+    /** A score model's number: 1 to 10, maybe with ".0" ("FICO 2", "VantageScore 4.0"). */
+    private static final Pattern SCORE_MODEL_NUMBER = Pattern.compile("(?:10|[1-9])(?:\\.0)?");
+
+    /**
+     * The word at {@code i} is the number of the score model a credit score label right before it names ("FICO 2 696",
+     * "Vantage 3 702"): part of that label, so the row's label reaches the score. Only with the switch on, only for a
+     * credit score.
+     */
+    private static boolean scoreModelNumber(EntityType kind, List<PageWord> left, int i) {
+        if (!scoreModelNumber || kind != EntityType.CREDIT_SCORE || i == 0
+                || !SCORE_MODEL_NUMBER.matcher(left.get(i).text().strip()).matches()) {
+            return false;
+        }
+        Phrase before = phraseEndingAt(left, i - 1);
+        if (before == null) before = gluedPhrase(left.get(i - 1));
+        return before != null && before.kinds().contains(EntityType.CREDIT_SCORE);
+    }
+
+    /**
+     * A score model's number between a credit score label and the score is part of the label
+     * ({@code securedoc.detection.score-model-number.enabled}, default off; set at start, tests set and reset it).
+     */
+    private static volatile boolean scoreModelNumber;
+
+    public static void scoreModelNumber(boolean on) {
+        scoreModelNumber = on;
+    }
+
     /** Task 0247: a ZIP code, five digits or five and four. */
     private static final java.util.regex.Pattern ZIP = java.util.regex.Pattern.compile("\\d{5}(?:-\\d{4})?");
 
@@ -1466,6 +1494,11 @@ public final class OwnLabelRule {
             }
             if (KindLabels.filler(w) || sameKindValue(kind, w)) {
                 if (!KindLabels.filler(w)) onlyQualifiers = false;
+                i--;
+                continue;
+            }
+            if (scoreModelNumber(kind, left, i)) {
+                onlyQualifiers = false;
                 i--;
                 continue;
             }

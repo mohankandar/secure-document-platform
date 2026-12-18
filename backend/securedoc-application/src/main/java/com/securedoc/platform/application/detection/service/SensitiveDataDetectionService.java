@@ -290,6 +290,9 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
     /** {@code securedoc.detection.month-name-dash-date.enabled}, default off: see {@code OwnLabelRule#monthNameDashDate}. */
     public SensitiveDataDetectionService withMonthNameDashDate(boolean on) {
         OwnLabelRule.monthNameDashDate(on);
+    /** {@code securedoc.detection.score-model-number.enabled}, default off: see {@code OwnLabelRule#scoreModelNumber}. */
+    public SensitiveDataDetectionService withScoreModelNumber(boolean on) {
+        OwnLabelRule.scoreModelNumber(on);
         return this;
     }
 
