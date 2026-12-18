@@ -60,6 +60,11 @@ public class OperationsLogLines {
         log.info(startupSettingsLine());
     }
 
+    /** The install's settings as {@code STARTUP_SETTINGS} names them; the search record takes the same list. */
+    public static String startupSettingsLine(Environment environment) {
+        return new OperationsLogLines(environment, null).startupSettingsLine();
+    }
+
     String startupSettingsLine() {
         String effort = environment.getProperty("securedoc.ai.reasoning-effort", "");
         String visionModel = environment.getProperty("securedoc.ai.vision.model", "");

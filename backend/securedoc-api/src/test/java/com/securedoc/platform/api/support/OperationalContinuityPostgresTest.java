@@ -361,7 +361,9 @@ class OperationalContinuityPostgresTest {
                 incidents, recovery, audit, telemetry, inline, transactions, storage)
                 // Find and Redact as the product wires them; their own files in memory.
                 .withFindAndRedact(com.securedoc.platform.application.find.MemoryFiles.findAndRedact(detect, redact,
-                        findings));
+                        findings))
+                .withSearchRecords(com.securedoc.platform.application.find.MemoryFiles.searchRecords(),
+                        t -> com.securedoc.platform.application.find.MemoryFiles.SEARCH_RECORD);
 
         // The Support API as the product wires it, with the real authorization policy; the "Reprocess after fix" redrive
         // goes to the staged pipeline as the dispatcher sends it.

@@ -61,8 +61,11 @@ public final class FindResultFiles implements FindParts {
         files.discard(ArtifactType.FIND_PART, document, tenant);
     }
 
-    /** The document's FindResult, replacing the one kept before. */
+    /** The document's FindResult, replacing the one kept before; one without its search record is refused. */
     public void keep(PackageId caseId, TenantId tenant, CorrelationId correlation, FindResult result) {
+        if (result.searchRecord() == null) {
+            throw new IllegalArgumentException("A FindResult is kept only with the record of what searched it");
+        }
         files.discard(ArtifactType.FIND_RESULT, result.document(), tenant);
         files.save(ArtifactType.FIND_RESULT, new PageBatchCommand(new PageBatch(UUID.randomUUID(), 1, 1),
                 result.document(), caseId, tenant, correlation), out -> write(out, result));

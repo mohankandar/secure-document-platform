@@ -382,7 +382,9 @@ class StagedPipelinePostgresTest {
                 telemetry, inline, transactions, storage,
                 new StagedProcessingService.PageBatching(t -> batchSettings,
                         d -> pages == 0 ? OptionalInt.empty() : OptionalInt.of(pages),
-                        t -> severalPagesPerAiRequest)).withFindAndRedact(findAndRedact);
+                        t -> severalPagesPerAiRequest)).withFindAndRedact(findAndRedact)
+                .withSearchRecords(com.securedoc.platform.application.find.MemoryFiles.searchRecords(),
+                        t -> com.securedoc.platform.application.find.MemoryFiles.SEARCH_RECORD);
         service = serviceWith.apply(settings);
     }
 
@@ -431,6 +433,40 @@ class StagedPipelinePostgresTest {
         assertEquals(9, jobsOf(pkg).size());
         documents.findByPackageIdAndTenantId(pkg.id(), pkg.tenantId()).forEach(d -> assertTrue(
                 findAndRedact.files().kept(pkg.tenantId(), d.id()).isPresent(), "Find kept the document's FindResult"));
+    }
+
+    @Test
+    void eachDocumentsSearchIsRecordedBeforeItsFirstFindJob() {
+        DocumentPackage pkg = submittedCase(3);
+        java.util.List<Long> findJobsWhenRecorded = new java.util.ArrayList<>();
+        java.util.Set<com.securedoc.platform.domain.identity.DocumentId> recorded = new java.util.HashSet<>();
+        com.securedoc.platform.application.find.SearchRecord made = com.securedoc.platform.application.find.SearchRecord
+                .of(java.util.Map.of("kindsList", "2026.12.1"), java.util.Map.of("policy.kindsOn", "SSN"));
+        StagedProcessingService recording = service.withSearchRecords(
+                new com.securedoc.platform.application.port.out.CaseSearchRecords() {
+                    @Override
+                    public java.util.UUID record(com.securedoc.platform.domain.identity.TenantId tenant,
+                                                 com.securedoc.platform.domain.identity.PackageId caseId,
+                                                 com.securedoc.platform.domain.identity.DocumentId document,
+                                                 com.securedoc.platform.application.find.SearchRecord record) {
+                        assertEquals(made, record);
+                        findJobsWhenRecorded.add(count(pkg, PipelineStage.FIND));
+                        recorded.add(document);
+                        return java.util.UUID.randomUUID();
+                    }
+
+                    @Override
+                    public java.util.Optional<java.util.UUID> latest(com.securedoc.platform.domain.identity.TenantId t,
+                                                                     com.securedoc.platform.domain.identity.DocumentId d) {
+                        return java.util.Optional.empty();
+                    }
+                }, tenant -> made);
+        recording.plan(trigger(pkg));
+        runAll(PipelineStage.TEXT);
+        assertEquals(3, recorded.size(), "one record per document searched");
+        assertEquals(java.util.List.of(0L, 1L, 2L), findJobsWhenRecorded,
+                "each record is written before its own document's FIND job is queued");
+        assertEquals(3, count(pkg, PipelineStage.FIND));
     }
 
     @Test

@@ -54,6 +54,8 @@ class FindResultFilesTest {
     private final Map<String, byte[]> stored = memory.stored;
     private final FindResultFiles files = memory.findResultFiles();
 
+    private static final UUID RECORD = UUID.fromString("5a1c0e7d-2b3f-4c8a-9d10-6e4f2a8b3c95");
+
     private static final Seen COVER = new Seen(1, EntityType.SSN, new BoundingBox(0.1, 0.2, 0.2, 0.02), Outcome.COVER,
             null, Source.RULE, true);
     private static final Seen VISIBLE = new Seen(1, EntityType.SSN, null, Outcome.VISIBLE, "OTHER_LABEL_CLAIMS",
@@ -63,25 +65,28 @@ class FindResultFilesTest {
 
     @Test
     void aKeptResultIsReadBackEqual() {
-        FindResult result = new FindResult(DOCUMENT, "2026.12.2", Map.of("VISION", "model-a"), List.of(COVER, VISIBLE, PERSON));
+        FindResult result = new FindResult(DOCUMENT, "2026.12.2", Map.of("VISION", "model-a"), List.of(COVER, VISIBLE, PERSON))
+                .withSearchRecord(RECORD);
         files.keep(CASE, TENANT, CorrelationId.generate(), result);
         assertEquals(Optional.of(result), files.kept(TENANT, DOCUMENT));
     }
 
     @Test
-    void theSearchRecordIsKeptWithTheResultAndAResultWithoutOneStaysWithout() {
+    void theSearchRecordIsKeptWithTheResultAndAResultWithoutOneIsNeverKept() {
         UUID record = UUID.fromString("3f2b8c1e-0a4d-4e7b-9c61-5d2e8f0a1b37");
         FindResult result = new FindResult(DOCUMENT, "1", Map.of(), List.of(COVER)).withSearchRecord(record);
         files.keep(CASE, TENANT, CorrelationId.generate(), result);
         assertEquals(record, files.kept(TENANT, DOCUMENT).orElseThrow().searchRecord());
-        files.keep(CASE, TENANT, CorrelationId.generate(), new FindResult(DOCUMENT, "1", Map.of(), List.of(COVER)));
-        assertEquals(null, files.kept(TENANT, DOCUMENT).orElseThrow().searchRecord());
+        assertThrows(IllegalArgumentException.class, () -> files.keep(CASE, TENANT, CorrelationId.generate(),
+                new FindResult(DOCUMENT, "1", Map.of(), List.of(PERSON))));
+        assertEquals(Optional.of(result), files.kept(TENANT, DOCUMENT), "the kept result is left as it was");
     }
 
     @Test
     void keepingAgainReplacesTheResult() {
-        files.keep(CASE, TENANT, CorrelationId.generate(), new FindResult(DOCUMENT, "1", Map.of(), List.of(COVER)));
-        FindResult again = new FindResult(DOCUMENT, "1", Map.of(), List.of(PERSON));
+        files.keep(CASE, TENANT, CorrelationId.generate(), new FindResult(DOCUMENT, "1", Map.of(), List.of(COVER))
+                .withSearchRecord(RECORD));
+        FindResult again = new FindResult(DOCUMENT, "1", Map.of(), List.of(PERSON)).withSearchRecord(RECORD);
         files.keep(CASE, TENANT, CorrelationId.generate(), again);
         assertEquals(Optional.of(again), files.kept(TENANT, DOCUMENT));
     }
@@ -108,7 +113,8 @@ class FindResultFilesTest {
 
     @Test
     void aChangedFileIsRefused() {
-        files.keep(CASE, TENANT, CorrelationId.generate(), new FindResult(DOCUMENT, "1", Map.of(), List.of(COVER)));
+        files.keep(CASE, TENANT, CorrelationId.generate(), new FindResult(DOCUMENT, "1", Map.of(), List.of(COVER))
+                .withSearchRecord(RECORD));
         stored.replaceAll((path, bytes) -> {
             byte[] changed = bytes.clone();
             changed[changed.length - 1] ^= 1;
@@ -120,7 +126,7 @@ class FindResultFilesTest {
     @Test
     void noStoredByteIsAValue() {
         files.keep(CASE, TENANT, CorrelationId.generate(), new FindResult(DOCUMENT, "1", Map.of(),
-                List.of(COVER, VISIBLE, PERSON)));
+                List.of(COVER, VISIBLE, PERSON)).withSearchRecord(RECORD));
         files.save(batch(new PageBatch(UUID.randomUUID(), 1, 2)), List.of(VISIBLE));
         assertFalse(stored.isEmpty());
         for (byte[] bytes : stored.values()) {

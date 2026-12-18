@@ -52,6 +52,30 @@ public final class MemoryFiles {
                 new com.securedoc.platform.application.redact.Redactor(redact, findings));
     }
 
+    /** A made-up search record: what the stand-in search says searched each document. */
+    public static final com.securedoc.platform.application.find.SearchRecord SEARCH_RECORD =
+            com.securedoc.platform.application.find.SearchRecord.of(Map.of("kindsList", "test"),
+                    Map.of("policy.kindsOn", "SSN"));
+
+    /** The search records in memory, insert only like the table. */
+    public static com.securedoc.platform.application.port.out.CaseSearchRecords searchRecords() {
+        Map<DocumentId, java.util.UUID> latest = new java.util.concurrent.ConcurrentHashMap<>();
+        return new com.securedoc.platform.application.port.out.CaseSearchRecords() {
+            @Override
+            public java.util.UUID record(TenantId tenant, com.securedoc.platform.domain.identity.PackageId caseId,
+                                         DocumentId document, com.securedoc.platform.application.find.SearchRecord r) {
+                java.util.UUID id = java.util.UUID.randomUUID();
+                latest.put(document, id);
+                return id;
+            }
+
+            @Override
+            public Optional<java.util.UUID> latest(TenantId tenant, DocumentId document) {
+                return Optional.ofNullable(latest.get(document));
+            }
+        };
+    }
+
     private final Map<ArtifactId, Artifact> artifacts = new LinkedHashMap<>();
     final Map<String, byte[]> stored = new LinkedHashMap<>();
 

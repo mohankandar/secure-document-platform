@@ -345,6 +345,10 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
             // The search and the vision pages are gathered together, so the search is a batch too.
             ranges = List.of(new PageBatchPlan.Range(1, document.pageCount()));
         }
+        // What searches the document, written before its first FIND job is queued: no search without its record.
+        if (searchRecords != null) {
+            searchRecords.record(tenantId, packageId, document.id(), searchRecordSource.now(tenantId));
+        }
         queueRanges(PipelineStage.FIND, tenantId, packageId, document.id(), ranges, cycle, correlationId);
         // Task 0317: the kinds list that searches this case, for its redaction record (R7, R15).
         if (kindsListVersion != null) kindsListVersion.record(tenantId, packageId, kindsListVersionValue);
@@ -449,6 +453,20 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
 
     public StagedProcessingService withCaseRepeats(com.securedoc.platform.application.detection.service.CaseRepeats repeats) {
         this.caseRepeats = repeats;
+        return this;
+    }
+
+    private com.securedoc.platform.application.port.out.CaseSearchRecords searchRecords;
+    private com.securedoc.platform.application.find.SearchRecordSource searchRecordSource;
+
+    /** Records the engines and settings that search each document (both or neither). */
+    public StagedProcessingService withSearchRecords(com.securedoc.platform.application.port.out.CaseSearchRecords records,
+                                                     com.securedoc.platform.application.find.SearchRecordSource source) {
+        if ((records == null) != (source == null)) {
+            throw new IllegalArgumentException("Search records need both the store and the source");
+        }
+        this.searchRecords = records;
+        this.searchRecordSource = source;
         return this;
     }
 
@@ -975,8 +993,12 @@ public final class StagedProcessingService implements TriggerPackageProcessingUs
                 batchesOf(search, PipelineStage.FIND), batchesOf(search, PipelineStage.VISION)));
     }
 
+    /** Keeps the result with the id of its search's record, written when the search started; none: refused. */
     private void keep(PipelineJob job, CorrelationId correlationId, FindResult result) {
-        findAndRedact.files().keep(job.packageId(), job.tenantId(), correlationId, result);
+        java.util.UUID record = searchRecords == null ? null
+                : searchRecords.latest(job.tenantId(), job.documentId()).orElse(null);
+        findAndRedact.files().keep(job.packageId(), job.tenantId(), correlationId,
+                record == null ? result : result.withSearchRecord(record));
     }
 
     /** The document's kept FindResult; a document searched before results were kept gets one from its findings. */

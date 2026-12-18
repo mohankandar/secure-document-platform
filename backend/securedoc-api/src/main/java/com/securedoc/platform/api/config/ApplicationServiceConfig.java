@@ -1160,7 +1160,9 @@ public class ApplicationServiceConfig {
             org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.port.out.CaseKindsListVersion>
                     caseKindsListVersion,
             @org.springframework.beans.factory.annotation.Value(
-                    com.securedoc.platform.application.settings.DetectionSettings.EVIDENCE_RECORD_VALUE) boolean evidenceRecord) {
+                    com.securedoc.platform.application.settings.DetectionSettings.EVIDENCE_RECORD_VALUE) boolean evidenceRecord,
+            org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.port.out.CaseSearchRecords>
+                    caseSearchRecords) {
         // Task 0049: page batches. A page count that cannot be told means one job, whose step reports the problem.
         var batching = new com.securedoc.platform.application.processing.service.StagedProcessingService.PageBatching(
                 tenant -> tenantRedactionPolicyRepository.findByTenantId(tenant)
@@ -1208,7 +1210,11 @@ public class ApplicationServiceConfig {
                         : null)
                 // Task 0317: the kinds list version that searched each case (changelog 119), in both switch positions.
                 .withKindsListVersion(caseKindsListVersion.getIfAvailable(),
-                        com.securedoc.platform.domain.kinds.KindsList.builtIn().version());
+                        com.securedoc.platform.domain.kinds.KindsList.builtIn().version())
+                // What searched each document (engines and settings), written as its search starts.
+                .withSearchRecords(caseSearchRecords.getIfAvailable(), caseSearchRecords.getIfAvailable() == null ? null
+                        : new com.securedoc.platform.api.find.SearchRecordFromSettings(readingSettings,
+                        tenantRedactionPolicyRepository));
     }
 
     /**
@@ -1426,13 +1432,16 @@ public class ApplicationServiceConfig {
             org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.port.out.CaseKindsListVersion>
                     caseKindsListVersion,
             org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.compliance.ComplianceReportService>
-                    complianceReports) {
+                    complianceReports,
+            org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.port.out.CaseSearchRecords>
+                    caseSearchRecords) {
         return new com.securedoc.platform.application.record.RedactionRecordService(redactionRecordRepository,
                 findingRepository, auditQueryPort, documentRepository, auditService, redactionRecordPdfPort)
                 // Task 0307 (R12): a migration case's record says when routing skips live-only rules.
                 .withRouting(caseIntakeTypes, routingRuleRepository)
                 .withKindsListVersions(caseKindsListVersion.getIfAvailable()) // task 0317
-                .withSettingsAt(settingsAt(complianceReports.getIfAvailable())); // task 0322
+                .withSettingsAt(settingsAt(complianceReports.getIfAvailable())) // task 0322
+                .withSearchRecords(caseSearchRecords.getIfAvailable());
     }
 
     private static com.securedoc.platform.application.record.RedactionRecordService.SettingsAt settingsAt(
