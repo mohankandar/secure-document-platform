@@ -126,7 +126,9 @@ public record VisionPageResult(int page, boolean read, String code, String reaso
      * weighed as that kind
      * (the first that fits, in {@link #SHAPE_ORDER}), through the decision table like any other: nine digits the model
      * named something else while SSN is asked are an SSN item. An item with no characters, or whose characters fit no
-     * asked kind, is discarded.
+     * asked kind, is discarded. Characters that pass no asked strong check but do pass the strong check of a kind that is
+     * off (an SSN or ITIN, a card, a routing number, a real date) are that kind, the customer's choice to leave visible:
+     * they never fall through to an account.
      */
     public VisionPageResult onlyOf(java.util.Set<Kind> asked) {
         return new VisionPageResult(page, read, code, reason, model, weighed(items, asked), incomplete,
@@ -146,9 +148,16 @@ public record VisionPageResult(int page, boolean read, String code, String reaso
         return List.copyOf(kept);
     }
 
-    /** The order an off-kind item's characters are tried in: the strong shapes first, the loosest (an account) last. */
+    /**
+     * The order an off-kind item's characters are tried in: the strong shapes first, an account last. A CVV (three or
+     * four digits) and a credit score (300 to 850) are counts, too weak to name an item of another kind: they never
+     * re-kind, nor do a government ID, a signature or a face.
+     */
     static final List<Kind> SHAPE_ORDER = List.of(Kind.SSN, Kind.CREDIT_CARD_NUMBER, Kind.ROUTING_NUMBER,
-            Kind.DATE_OF_BIRTH, Kind.CREDIT_SCORE, Kind.CVV, Kind.BANK_ACCOUNT);
+            Kind.DATE_OF_BIRTH, Kind.BANK_ACCOUNT);
+
+    /** The kinds with a strong check: characters that pass one of these while it is off are that kind, not another. */
+    static final List<Kind> STRONG = List.of(Kind.SSN, Kind.CREDIT_CARD_NUMBER, Kind.ROUTING_NUMBER, Kind.DATE_OF_BIRTH);
 
     /**
      * The first asked kind (in {@link #SHAPE_ORDER}) whose own check the characters pass ({@link StrongShapes}); null:
@@ -159,19 +168,28 @@ public record VisionPageResult(int page, boolean read, String code, String reaso
         if (text == null || text.isBlank()) return null;
         for (Kind kind : SHAPE_ORDER) {
             if (!asked.contains(kind)) continue;
-            boolean fits = switch (kind) {
-                case SSN -> StrongShapes.ssnOrItin(text);
-                case CREDIT_CARD_NUMBER -> StrongShapes.card(text);
-                case ROUTING_NUMBER -> StrongShapes.routing(text);
-                case DATE_OF_BIRTH -> StrongShapes.realDate(text);
-                case CREDIT_SCORE -> StrongShapes.score(text);
-                case CVV -> StrongShapes.cvv(text);
-                case BANK_ACCOUNT -> StrongShapes.account(text);
-                case GOVERNMENT_ID, SIGNATURE, FACE_PHOTO -> false;
-            };
-            if (fits) return kind;
+            if (kind == Kind.BANK_ACCOUNT && passesAnOffStrongCheck(text, asked)) return null;
+            if (fits(kind, text)) return kind;
         }
         return null;
+    }
+
+    private static boolean passesAnOffStrongCheck(String text, java.util.Set<Kind> asked) {
+        for (Kind kind : STRONG) {
+            if (!asked.contains(kind) && fits(kind, text)) return true;
+        }
+        return false;
+    }
+
+    private static boolean fits(Kind kind, String text) {
+        return switch (kind) {
+            case SSN -> StrongShapes.ssnOrItin(text);
+            case CREDIT_CARD_NUMBER -> StrongShapes.card(text);
+            case ROUTING_NUMBER -> StrongShapes.routing(text);
+            case DATE_OF_BIRTH -> StrongShapes.realDate(text);
+            case BANK_ACCOUNT -> StrongShapes.account(text);
+            case CREDIT_SCORE, CVV, GOVERNMENT_ID, SIGNATURE, FACE_PHOTO -> false;
+        };
     }
 
     public static VisionPageResult notRead(int page, String code, String reason) {

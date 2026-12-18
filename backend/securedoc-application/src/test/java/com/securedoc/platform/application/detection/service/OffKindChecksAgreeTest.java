@@ -16,6 +16,7 @@ import java.util.EnumSet;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -61,13 +62,10 @@ class OffKindChecksAgreeTest {
     }
 
     @Test
-    void scoreCvvAndAccountAgreeWithTheRulesShapes() {
-        for (String v : List.of("712", "300", "850", "299", "851", "71")) {
-            assertEquals(OwnLabelRule.shapeOf(EntityType.CREDIT_SCORE, v, TODAY) == ValueShape.VALID,
-                    weighedAs(Kind.CREDIT_SCORE, v), v);
-        }
-        for (String v : List.of("482", "4821", "48", "48210")) {
-            assertEquals(OwnLabelRule.shapeOf(EntityType.CVV, v, TODAY) == ValueShape.VALID, weighedAs(Kind.CVV, v), v);
+    void anAccountAgreesWithTheRulesShapeAndAScoreOrCvvNeverRekinds() {
+        for (String v : List.of("712", "300", "850", "482", "4821")) {
+            assertFalse(weighedAs(Kind.CREDIT_SCORE, v), v);
+            assertFalse(weighedAs(Kind.CVV, v), v);
         }
         for (String v : List.of("4410", "44100", "4410098765", "441-009-8765", "123456789012345678", "AB44100")) {
             assertEquals(OwnLabelRule.shapeOf(EntityType.BANK_ACCOUNT_NUMBER, v, TODAY) == ValueShape.VALID,

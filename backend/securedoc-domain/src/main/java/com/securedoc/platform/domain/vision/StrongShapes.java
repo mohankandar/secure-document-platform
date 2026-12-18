@@ -75,19 +75,6 @@ final class StrongShapes {
         return (3 * (n[0] + n[3] + n[6]) + 7 * (n[1] + n[4] + n[7]) + (n[2] + n[5] + n[8])) % 10 == 0;
     }
 
-    /** Three digits from 300 to 850. */
-    static boolean score(String text) {
-        String t = clean(text);
-        if (!t.matches("\\d{3}")) return false;
-        int n = Integer.parseInt(t);
-        return n >= 300 && n <= 850;
-    }
-
-    /** Three or four digits. */
-    static boolean cvv(String text) {
-        return clean(text).matches("\\d{3,4}");
-    }
-
     /** 5 to 17 digits (four alone are a last four, not an account). */
     static boolean account(String text) {
         String t = clean(text);

@@ -127,13 +127,43 @@ class VisionPageResultOnlyOfTest {
     }
 
     @Test
-    void scoreCvvAndAccountByTheirOwnChecks() {
-        assertEquals(Kind.CREDIT_SCORE, VisionPageResult.shapeOf("712", EnumSet.of(Kind.CREDIT_SCORE)));
-        assertNull(VisionPageResult.shapeOf("912", EnumSet.of(Kind.CREDIT_SCORE)));
-        assertEquals(Kind.CVV, VisionPageResult.shapeOf("4821", EnumSet.of(Kind.CVV)));
-        assertNull(VisionPageResult.shapeOf("48210", EnumSet.of(Kind.CVV)));
+    void aScoreOrACvvNeverRekindsAndAnAccountGoesByItsOwnCheck() {
+        assertNull(VisionPageResult.shapeOf("712", EnumSet.of(Kind.CREDIT_SCORE)), "a score is a count, too weak");
+        assertNull(VisionPageResult.shapeOf("4821", EnumSet.of(Kind.CVV)), "a CVV is a count, too weak");
         assertEquals(Kind.BANK_ACCOUNT, VisionPageResult.shapeOf("44100", EnumSet.of(Kind.BANK_ACCOUNT)));
         assertNull(VisionPageResult.shapeOf("4410", EnumSet.of(Kind.BANK_ACCOUNT)), "four digits: a last four");
         assertNull(VisionPageResult.shapeOf("AB44100", EnumSet.of(Kind.BANK_ACCOUNT)), "letters: no account");
+    }
+
+    @Test
+    void anSsnWithSsnsOffIsTheCustomersChoiceNotAnAccount() {
+        Set<Kind> accounts = EnumSet.of(Kind.BANK_ACCOUNT);
+        assertEquals(List.of(), kept(accounts, new Item(Kind.SSN, BOX, false, "589-26-2241", "SSN")));
+        assertEquals(List.of(), kept(accounts, new Item(Kind.GOVERNMENT_ID, BOX, false, "589262241", null)));
+    }
+
+    @Test
+    void aRoutingNumberWithRoutingOffIsTheCustomersChoiceNotAnAccount() {
+        Set<Kind> accounts = EnumSet.of(Kind.BANK_ACCOUNT, Kind.DATE_OF_BIRTH);
+        assertEquals(List.of(), kept(accounts, new Item(Kind.ROUTING_NUMBER, BOX, false, "021000021", "Routing")));
+        // A card with cards off, the same.
+        assertEquals(List.of(), kept(accounts, new Item(Kind.CREDIT_CARD_NUMBER, BOX, false, "4111111111111111", null)));
+        // Digits that pass no off kind's strong check are still an account (the leak-side net stays).
+        assertEquals(List.of(Kind.BANK_ACCOUNT), kept(accounts, new Item(Kind.GOVERNMENT_ID, BOX, false, "4410098765",
+                null)).stream().map(Item::kind).toList());
+    }
+
+    @Test
+    void threeOrFourDigitsOfAnotherKindAreNeverACvvOrAScore() {
+        Set<Kind> cvvAndScore = EnumSet.of(Kind.CVV, Kind.CREDIT_SCORE);
+        assertEquals(List.of(), kept(cvvAndScore, new Item(Kind.BANK_ACCOUNT, BOX, false, "712", null)));
+        assertEquals(List.of(), kept(cvvAndScore, new Item(Kind.DATE_OF_BIRTH, BOX, false, "2026", "Year")));
+    }
+
+    @Test
+    void anAskedStrongCheckIsTriedBeforeAnOffOne() {
+        // Nine digits that pass both the SSN check (asked) and the routing check (off): weighed as an SSN, 0 leaks first.
+        assertEquals(Kind.SSN, VisionPageResult.shapeOf("589-26-2241", EnumSet.of(Kind.SSN, Kind.BANK_ACCOUNT)));
+        assertEquals(Kind.SSN, VisionPageResult.shapeOf("589262246", EnumSet.of(Kind.SSN, Kind.BANK_ACCOUNT)));
     }
 }
