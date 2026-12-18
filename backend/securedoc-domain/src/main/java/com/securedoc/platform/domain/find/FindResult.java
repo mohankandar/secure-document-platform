@@ -43,6 +43,8 @@ public record FindResult(DocumentId document, String kindsListVersion, Map<Strin
             .thenComparing(Seen::kind)
             .thenComparingDouble(s -> s.box() == null ? -1 : s.box().top())
             .thenComparingDouble(s -> s.box() == null ? -1 : s.box().left())
+            .thenComparingDouble(s -> s.box() == null ? -1 : s.box().width())
+            .thenComparingDouble(s -> s.box() == null ? -1 : s.box().height())
             .thenComparing(Seen::outcome)
             .thenComparing(s -> s.reason() == null ? "" : s.reason())
             .thenComparing(Seen::source)

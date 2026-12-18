@@ -33,6 +33,18 @@ class FindResultTest {
     }
 
     @Test
+    void boxesDifferingOnlyInSizeAreOrderedTheSameWhicheverCameFirst() {
+        Seen narrow = new Seen(1, EntityType.SSN, new BoundingBox(0.1, 0.2, 0.1, 0.02), Outcome.COVER, null,
+                Source.RULE, false);
+        Seen wide = new Seen(1, EntityType.SSN, new BoundingBox(0.1, 0.2, 0.3, 0.02), Outcome.COVER, null,
+                Source.RULE, false);
+        Seen tall = new Seen(1, EntityType.SSN, new BoundingBox(0.1, 0.2, 0.1, 0.05), Outcome.COVER, null,
+                Source.RULE, false);
+        assertEquals(new FindResult(DOCUMENT, "1", Map.of(), List.of(narrow, wide, tall)),
+                new FindResult(DOCUMENT, "1", Map.of(), List.of(tall, wide, narrow)));
+    }
+
+    @Test
     void countsPerKindPageAndOutcome() {
         FindResult result = new FindResult(DOCUMENT, null, null, List.of(COVERED, ROUTING, ASKED));
         assertEquals(Map.of(1, Map.of(Outcome.COVER, 1, Outcome.VISIBLE, 1)), result.counts().get(EntityType.SSN));

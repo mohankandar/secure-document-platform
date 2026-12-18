@@ -14,7 +14,8 @@ import java.util.regex.Pattern;
  * The values Find left visible, and why, while {@link CheckOne} runs: one scope per run on the detecting thread. Only
  * kinds, pages, boxes and reason codes, never a value. Outside a scope every call does nothing, so the readers that
  * record here cost nothing elsewhere (the final check, tests). Recording never throws: a reason that is not a code is
- * recorded as {@link #DROPPED}.
+ * recorded as {@link #DROPPED}. Per thread: the finders that record run on the detecting thread today; a finder moved to
+ * a pool would record nothing, silently.
  *
  * <p>Scaffolding, not the target: it lets {@link CheckOne} wrap today's detection service unchanged. It goes when each
  * finder returns its own part of the {@link FindResult} directly. Only {@link CheckOne} opens and reads a scope (both

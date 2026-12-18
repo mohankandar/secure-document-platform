@@ -90,8 +90,9 @@ public final class CheckOne {
     private static FindResult.Seen seenOf(Finding f) {
         FindingPlacement placement = f.placement();
         boolean person = f.entityType() == EntityType.UNREAD_PAGE || f.status() == FindingStatus.DETECTED;
-        String reason = placement == null || placement.reason() == null ? null
-                : CODE.matcher(placement.reason()).matches() ? placement.reason() : FindLog.DROPPED;
+        // A reason that is not a code is left out (PERSON allows none) rather than read as a rule's drop.
+        String reason = placement == null || placement.reason() == null
+                || !CODE.matcher(placement.reason()).matches() ? null : placement.reason();
         return new FindResult.Seen(f.location().pageNumber(), f.entityType(),
                 f.location().hasBoundingBox() ? f.location().boundingBox() : null,
                 person ? Outcome.PERSON : Outcome.COVER, person ? reason : null, sourceOf(placement),
