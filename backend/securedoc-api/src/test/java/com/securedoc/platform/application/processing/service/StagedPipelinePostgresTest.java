@@ -161,6 +161,7 @@ class StagedPipelinePostgresTest {
     /** Task 0052: one AI request may cover several pages (then Find batches share pages). */
     private boolean severalPagesPerAiRequest = true;
     private final ArtifactRepository artifacts = mock(ArtifactRepository.class);
+    private StagedProcessingService.FindAndRedact findAndRedact;
     /** Task 0052: where a finished case is handed to export; a test may use the real queue instead of the stand-in. */
     private ExportJobScheduler scheduler = exports;
     private final List<String> batchesRun = new CopyOnWriteArrayList<>();
@@ -373,12 +374,15 @@ class StagedPipelinePostgresTest {
         StagedProcessingSettings settings = new StagedProcessingSettings(PipelineMode.STAGED, Duration.ofSeconds(30),
                 3, 1, 1, 1, Duration.ofMillis(200));
         locks = mock(ProcessingLockPort.class);
+        // Find and Redact as the product wires them; their own files in memory (this test's storage is a stand-in
+        // that counts the pipeline's files).
+        findAndRedact = com.securedoc.platform.application.find.MemoryFiles.findAndRedact(detect, redact, findings);
         serviceWith = chosen -> new StagedProcessingService(chosen, jobs, packages, documents, locks,
                 startPackage, startDocument, extract, detect, redact, lifecycle, incidents, recovery, audit,
                 telemetry, inline, transactions, storage,
                 new StagedProcessingService.PageBatching(t -> batchSettings,
                         d -> pages == 0 ? OptionalInt.empty() : OptionalInt.of(pages),
-                        t -> severalPagesPerAiRequest));
+                        t -> severalPagesPerAiRequest)).withFindAndRedact(findAndRedact);
         service = serviceWith.apply(settings);
     }
 
@@ -425,6 +429,8 @@ class StagedPipelinePostgresTest {
         service.gate(pkg.tenantId(), pkg.id(), CorrelationId.generate());
         verify(exports, times(2)).queueCaseExport(eq(pkg.tenantId()), eq(pkg.id()), eq(1), any());
         assertEquals(9, jobsOf(pkg).size());
+        documents.findByPackageIdAndTenantId(pkg.id(), pkg.tenantId()).forEach(d -> assertTrue(
+                findAndRedact.files().kept(pkg.tenantId(), d.id()).isPresent(), "Find kept the document's FindResult"));
     }
 
     @Test

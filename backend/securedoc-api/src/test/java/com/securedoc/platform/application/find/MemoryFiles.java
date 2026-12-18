@@ -23,8 +23,34 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-/** A document's files in memory, for tests: the artifact records and the stored bytes, as stored. */
-final class MemoryFiles {
+/**
+ * A document's files in memory, for tests: the artifact records and the stored bytes, as stored. Also Find and Redact
+ * on such files, for pipeline tests whose own storage is a stand-in.
+ */
+public final class MemoryFiles {
+
+    /** CheckOne and the Redactor around the given search and redaction, their files in memory, the default kinds. */
+    public static com.securedoc.platform.application.processing.service.StagedProcessingService.FindAndRedact findAndRedact(
+            com.securedoc.platform.application.port.in.DetectSensitiveDataUseCase detect,
+            com.securedoc.platform.application.port.in.RedactDocumentUseCase redact,
+            com.securedoc.platform.application.port.out.FindingRepository findings) {
+        FindResultFiles files = new MemoryFiles().findResultFiles();
+        com.securedoc.platform.application.port.out.TenantRedactionPolicyRepository defaults =
+                new com.securedoc.platform.application.port.out.TenantRedactionPolicyRepository() {
+                    @Override
+                    public Optional<com.securedoc.platform.domain.business.TenantRedactionPolicy> findByTenantId(
+                            TenantId tenant) {
+                        return Optional.empty();
+                    }
+
+                    @Override
+                    public void save(com.securedoc.platform.domain.business.TenantRedactionPolicy policy) {
+                    }
+                };
+        return new com.securedoc.platform.application.processing.service.StagedProcessingService.FindAndRedact(
+                new CheckOne(detect, findings, defaults, files), files,
+                new com.securedoc.platform.application.redact.Redactor(redact, findings));
+    }
 
     private final Map<ArtifactId, Artifact> artifacts = new LinkedHashMap<>();
     final Map<String, byte[]> stored = new LinkedHashMap<>();
@@ -66,7 +92,7 @@ final class MemoryFiles {
         }
     };
 
-    FindResultFiles findResultFiles() {
+    public FindResultFiles findResultFiles() {
         return new FindResultFiles(new PageBatchFiles(artifactRepository, storage, checksums));
     }
 }
