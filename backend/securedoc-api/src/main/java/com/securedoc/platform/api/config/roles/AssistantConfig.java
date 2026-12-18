@@ -384,6 +384,8 @@ public class AssistantConfig {
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.CARD_CONTEXT_PROPOSALS_VALUE) boolean cardContextProposals,
             @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.settings.DetectionSettings.MONTH_NAME_DASH_DATE_VALUE) boolean monthNameDashDate,
+            @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.SSN_NAMED_KIND_QUOTE_VALUE) boolean ssnNamedKindQuote,
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.VISION_CARD_BOX_TRIM_VALUE) boolean visionCardBoxTrim,
@@ -474,6 +476,7 @@ public class AssistantConfig {
                 .withMaskedCardOwnText(maskedCardOwnText)
                 .withCardDigitsAgree(cardDigitsAgree)
                 .withCardContextProposals(cardContextProposals)
+                .withMonthNameDashDate(monthNameDashDate)
                 .withSsnNamedKindQuote(ssnNamedKindQuote)
                 .withVisionCardBoxTrim(visionCardBoxTrim)
                 .withAboveCaptionOnly(aboveCaptionOnly)

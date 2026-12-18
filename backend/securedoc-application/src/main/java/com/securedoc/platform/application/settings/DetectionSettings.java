@@ -98,6 +98,11 @@ public final class DetectionSettings {
     public static final String CARD_CONTEXT_PROPOSALS_DEFAULT = "false";
     public static final String CARD_CONTEXT_PROPOSALS_VALUE = "${" + CARD_CONTEXT_PROPOSALS + ":" + CARD_CONTEXT_PROPOSALS_DEFAULT + "}";
 
+    /** A date written day, month's name, year with "-" or "." between them ("01-SEP-1941") is read as a date. */
+    public static final String MONTH_NAME_DASH_DATE = "securedoc.detection.month-name-dash-date.enabled";
+    public static final String MONTH_NAME_DASH_DATE_DEFAULT = "false";
+    public static final String MONTH_NAME_DASH_DATE_VALUE = "${" + MONTH_NAME_DASH_DATE + ":" + MONTH_NAME_DASH_DATE_DEFAULT + "}";
+
     /** W10 (owner 14 Dec 14:30): a held SSN-shaped value is let go only on the text AI's checked quote naming a business number. */
     public static final String SSN_NAMED_KIND_QUOTE = "securedoc.detection.ssn-named-kind-quote.enabled";
     public static final String SSN_NAMED_KIND_QUOTE_DEFAULT = "false";

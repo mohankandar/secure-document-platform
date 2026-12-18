@@ -82,6 +82,9 @@ final class OwnLabelRuleReader {
     private static final Pattern WORD_DATE = Pattern.compile(
             "(?i)(?<![a-z])" + MONTHS + "\\.?\\s+\\d{1,2}(?:st|nd|rd|th)?,?\\s+\\d{4}(?!\\d)"
                     + "|(?<![\\w])\\d{1,2}\\s+(?:de\\s+)?" + MONTHS + "\\.?,?\\s+(?:de(?:l)?\\s+)?\\d{4}(?!\\d)");
+    /** A day, a month's name and a four-digit year joined by one "-" or "." ("01-SEP-1941"), with the switch on. */
+    private static final Pattern DASHED_WORD_DATE = Pattern.compile(
+            "(?i)(?<![\\w/.-])\\d{1,2}([-.])" + MONTHS + "\\1\\d{4}(?![\\w/-]|\\.\\d)");
     private static final Pattern CARD_RUN = Pattern.compile(
             "(?<![A-Za-z0-9])[0-9lIO|oSB](?:[ -]?[0-9lIO|oSB]){12,18}(?![A-Za-z0-9])");
     /**
@@ -318,6 +321,14 @@ final class OwnLabelRuleReader {
         }
     }
 
+    /** The given date patterns with the dates written in words, the dashed form too when it is on. */
+    private static List<Pattern> wordDates(Pattern... others) {
+        List<Pattern> out = new java.util.ArrayList<>(List.of(others));
+        out.add(WORD_DATE);
+        if (OwnLabelRule.monthNameDashDate()) out.add(DASHED_WORD_DATE);
+        return out;
+    }
+
     private void datesOfBirth(Page p) {
         if (!p.mayBeLabelled(EntityType.DATE_OF_BIRTH)) return;
         Matcher m = NUMERIC_DATE.matcher(p.text());
@@ -327,7 +338,7 @@ final class OwnLabelRuleReader {
             ValueShape shape = OwnLabelRule.shapeOf(EntityType.DATE_OF_BIRTH, mapped, p.today());
             decide(p, EntityType.DATE_OF_BIRTH, m.start(), m.end(), shape, !raw.equals(mapped), DETECTOR_NAME);
         }
-        for (Pattern pattern : List.of(ISO_DATE, WORD_DATE)) {
+        for (Pattern pattern : wordDates(ISO_DATE)) {
             Matcher d = pattern.matcher(p.text());
             while (d.find()) {
                 ValueShape shape = OwnLabelRule.shapeOf(EntityType.DATE_OF_BIRTH, d.group(), p.today());
@@ -352,7 +363,7 @@ final class OwnLabelRuleReader {
      */
     private void partialDatesOfBirth(Page p) {
         List<int[]> whole = new java.util.ArrayList<>();
-        for (Pattern pattern : List.of(NUMERIC_DATE, ISO_DATE, WORD_DATE)) {
+        for (Pattern pattern : wordDates(NUMERIC_DATE, ISO_DATE)) {
             Matcher d = pattern.matcher(p.text());
             while (d.find()) whole.add(new int[] {d.start(), d.end()});
         }
@@ -598,7 +609,7 @@ final class OwnLabelRuleReader {
     private static List<int[]> printedDates(Page p, LocalDate dob) {
         List<int[]> out = new java.util.ArrayList<>();
         if (dob == null) return out;
-        for (Pattern pattern : List.of(NUMERIC_DATE, ISO_DATE, WORD_DATE)) {
+        for (Pattern pattern : wordDates(NUMERIC_DATE, ISO_DATE)) {
             Matcher d = pattern.matcher(p.text());
             while (d.find()) {
                 if (dob.equals(OwnLabelRule.date(lookAlikeDigits(d.group())))) out.add(new int[] {d.start(), d.end()});
