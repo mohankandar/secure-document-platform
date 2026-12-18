@@ -80,6 +80,11 @@ public final class DetectionSettings {
     public static final String CARD_CONTEXT_PROPOSALS_DEFAULT = "false";
     public static final String CARD_CONTEXT_PROPOSALS_VALUE = "${" + CARD_CONTEXT_PROPOSALS + ":" + CARD_CONTEXT_PROPOSALS_DEFAULT + "}";
 
+    /** A field's caption (its label alone on its line) with no value read beside or under it goes to a person. */
+    public static final String CAPTION_VALUE_NOT_READ = "securedoc.detection.caption-value-not-read.enabled";
+    public static final String CAPTION_VALUE_NOT_READ_DEFAULT = "false";
+    public static final String CAPTION_VALUE_NOT_READ_VALUE = "${" + CAPTION_VALUE_NOT_READ + ":" + CAPTION_VALUE_NOT_READ_DEFAULT + "}";
+
     /** W10 (owner 14 Dec 14:30): a held SSN-shaped value is let go only on the text AI's checked quote naming a business number. */
     public static final String SSN_NAMED_KIND_QUOTE = "securedoc.detection.ssn-named-kind-quote.enabled";
     public static final String SSN_NAMED_KIND_QUOTE_DEFAULT = "false";
