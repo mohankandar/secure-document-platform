@@ -377,9 +377,13 @@ public class AssistantConfig {
                     com.securedoc.platform.application.settings.DetectionSettings.VALUE_ACROSS_MARKS_VALUE) boolean valueAcrossMarks,
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.ID_DATE_FORMS_VALUE) boolean idDateForms,
+            @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.GLUED_LABEL_VALUE_VALUE) boolean gluedLabelValue,
+            @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.TITLE_NUMBER_VALUE) boolean titleNumber,
+            @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.LICENCE_WORD_ON_LICENCE_VALUE) boolean licenceWordOnLicence,
+            @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.LAST_FOUR_FORMS_VALUE) boolean lastFourForms,
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.MASKED_CARD_OWN_TEXT_VALUE) boolean maskedCardOwnText,
@@ -389,6 +393,7 @@ public class AssistantConfig {
                     com.securedoc.platform.application.settings.DetectionSettings.CARD_CONTEXT_PROPOSALS_VALUE) boolean cardContextProposals,
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.MONTH_NAME_DASH_DATE_VALUE) boolean monthNameDashDate,
+            @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.SCORE_MODEL_NUMBER_VALUE) boolean scoreModelNumber,
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.SSN_NAMED_KIND_QUOTE_VALUE) boolean ssnNamedKindQuote,

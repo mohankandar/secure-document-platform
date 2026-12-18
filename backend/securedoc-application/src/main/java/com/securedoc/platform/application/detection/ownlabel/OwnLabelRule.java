@@ -644,6 +644,8 @@ public final class OwnLabelRule {
 
     public static boolean idDateForms() {
         return idDateForms;
+    }
+
     private static volatile boolean licenceWordOnLicence;
 
     /**
@@ -664,6 +666,8 @@ public final class OwnLabelRule {
     private static boolean licenceWordHere(PageWords page, PageWord w) {
         return licenceWordOnLicence && LICENCE_WORDS.contains(KindLabels.key(w).replaceAll("[^a-z]", ""))
                 && LanguagePack.namesDrivingLicence(page.text());
+    }
+
     private static volatile boolean lastFourForms;
 
     /**

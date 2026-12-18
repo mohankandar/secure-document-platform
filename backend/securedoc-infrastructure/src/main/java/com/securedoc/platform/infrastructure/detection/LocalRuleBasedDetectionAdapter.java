@@ -88,6 +88,9 @@ public class LocalRuleBasedDetectionAdapter implements SensitiveDataDetectionPor
             @org.springframework.beans.factory.annotation.Value(com.securedoc.platform.application.settings.DetectionSettings.SPACED_ACCOUNT_VALUE)
             boolean on) {
         ownLabelRule.withSpacedAccount(on);
+    }
+
+    /**
      * An account number with letters among its digits is a candidate under its own label
      * ({@code securedoc.detection.account-with-letters.enabled}, default off; named on STARTUP_SETTINGS).
      */

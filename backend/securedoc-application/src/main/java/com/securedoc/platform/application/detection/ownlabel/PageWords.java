@@ -24,11 +24,9 @@ public final class PageWords {
 
     private PageWords(String text, List<PageWord> words, boolean boxesKnown) {
         this.text = text == null ? "" : text;
-        this.words = List.copyOf(hashSplit(hyphenSplit(OwnLabelRule.idDateForms() ? slashSplit(words) : words)));
-        List<PageWord> split = hashSplit(hyphenSplit(words));
-        this.words = List.copyOf(gluedLabelValue ? gluedSplit(split) : split);
-        List<PageWord> split = hashSplit(hyphenSplit(words));
-        this.words = List.copyOf(OwnLabelRule.titleNumberOn() ? numberWordSplit(split) : split);
+        List<PageWord> split = hashSplit(hyphenSplit(OwnLabelRule.idDateForms() ? slashSplit(words) : words));
+        List<PageWord> glued = gluedLabelValue ? gluedSplit(split) : split;
+        this.words = List.copyOf(OwnLabelRule.titleNumberOn() ? numberWordSplit(glued) : glued);
         this.boxesKnown = boxesKnown;
     }
 

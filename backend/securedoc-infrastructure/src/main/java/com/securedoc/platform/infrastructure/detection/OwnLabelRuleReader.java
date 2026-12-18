@@ -126,6 +126,7 @@ final class OwnLabelRuleReader {
      */
     private static final Pattern SPACED_ACCOUNT = Pattern.compile(
             "(?<![A-Za-z0-9$.,/-])(?<!\\d )(\\d{3,6}(?: \\d{3,6}){1,4})(?![A-Za-z0-9/-]|[.,]\\d| \\d)");
+    /**
      * An account number of capitals and digits, in parts joined by dashes ("CHK-4402917730", "4402917730A",
      * "44029-AB-17730", "GB29NWBK60161331926819"); never part of a longer token.
      */
@@ -920,6 +921,10 @@ final class OwnLabelRuleReader {
             if (inside(mixed, start, end)) continue;
             decide(p, EntityType.BANK_ACCOUNT_NUMBER, start, end, shape, false, DETECTOR_NAME);
         }
+        // Only its own account label keeps one, as for a plain one.
+        for (int[] span : mixed) {
+            decide(p, EntityType.BANK_ACCOUNT_NUMBER, span[0], span[1], ValueShape.VALID, false, DETECTOR_NAME);
+        }
         if (!spacedAccount) return;
         Matcher spaced = SPACED_ACCOUNT.matcher(p.text());
         while (spaced.find()) {
@@ -936,9 +941,6 @@ final class OwnLabelRuleReader {
             ValueShape shape = OwnLabelRule.shapeOf(EntityType.BANK_ACCOUNT_NUMBER, value, p.today());
             if (shape != ValueShape.VALID) continue;
             decide(p, EntityType.BANK_ACCOUNT_NUMBER, spaced.start(1), spaced.end(1), shape, false, DETECTOR_NAME);
-        // Only its own account label keeps one, as for a plain one.
-        for (int[] span : mixed) {
-            decide(p, EntityType.BANK_ACCOUNT_NUMBER, span[0], span[1], ValueShape.VALID, false, DETECTOR_NAME);
         }
     }
 

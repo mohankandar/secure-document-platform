@@ -266,15 +266,27 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
     /** {@code securedoc.detection.id-date-forms.enabled}, default off: see {@code OwnLabelRule#idDateForms}. */
     public SensitiveDataDetectionService withIdDateForms(boolean on) {
         com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.idDateForms(on);
+        return this;
+    }
+
     /** {@code securedoc.detection.glued-label-value.enabled}, default off: see {@code PageWords#gluedLabelValue}. */
     public SensitiveDataDetectionService withGluedLabelValue(boolean on) {
         com.securedoc.platform.application.detection.ownlabel.PageWords.gluedLabelValue(on);
+        return this;
+    }
+
     /** {@code securedoc.detection.title-number.enabled}, default off: see {@code OwnLabelRule#titleNumber}. */
     public SensitiveDataDetectionService withTitleNumber(boolean on) {
         OwnLabelRule.titleNumber(on);
+        return this;
+    }
+
     /** {@code securedoc.detection.licence-word-on-licence.enabled}, default off: see {@code OwnLabelRule#licenceWordOnLicence}. */
     public SensitiveDataDetectionService withLicenceWordOnLicence(boolean on) {
         com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.licenceWordOnLicence(on);
+        return this;
+    }
+
     /** {@code securedoc.detection.last-four-forms.enabled}, default off: see {@code OwnLabelRule#lastFourForms}. */
     public SensitiveDataDetectionService withLastFourForms(boolean on) {
         com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.lastFourForms(on);
@@ -302,6 +314,9 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
     /** {@code securedoc.detection.month-name-dash-date.enabled}, default off: see {@code OwnLabelRule#monthNameDashDate}. */
     public SensitiveDataDetectionService withMonthNameDashDate(boolean on) {
         OwnLabelRule.monthNameDashDate(on);
+        return this;
+    }
+
     /** {@code securedoc.detection.score-model-number.enabled}, default off: see {@code OwnLabelRule#scoreModelNumber}. */
     public SensitiveDataDetectionService withScoreModelNumber(boolean on) {
         OwnLabelRule.scoreModelNumber(on);
