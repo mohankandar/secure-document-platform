@@ -178,7 +178,7 @@ class CheckOneTest {
                 ai, rules, rules, new Policies(), new Extraction(), new Findings(),
                 events::add, new AuditService(auditRecords::add));
         fixture();
-        return new CheckOne(service, new Findings(), new Policies()).run(DetectSensitiveDataCommand.of(
+        return new CheckOne(service, new Findings(), new Policies(), new MapFindParts()).run(DetectSensitiveDataCommand.of(
                 fixture.document.id(), fixture.pkg.id(), tenantId, CorrelationId.generate()));
     }
 
