@@ -79,4 +79,5 @@ that failed on arrival on next and round 25 (python reading service). R26-A6: NA
 R26-A8: NA-0064. R26-A3: NA-0068, -0075 (replayed again on its tip). 1.1 ID path: NA-0061, -0062, -0065, -0066, -0069,
 -0070. R28-A2 Decide: NA-0055, -0076. Each fix item removes `open` from its cases in its own commit.
 Closed 18 Dec (design chat 10:35): NA-0060, -0061 and -0067 pass with the app's switches (A's ReplaySwitches); they
-failed only while the replay left switches off. They gate from now on.
+failed only while the replay left switches off. They gate from now on. NA-0081 expects VISIBLE (design chat 10:51: the must-stay contract number is
+left readable with the app's switches, which is right) and is closed; R26-A6 keeps NA-0058.
