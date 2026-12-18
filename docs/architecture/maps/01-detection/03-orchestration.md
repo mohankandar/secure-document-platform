@@ -144,7 +144,7 @@ Status changes (search `git grep -n "markRedacted(\|\.confirm(\|\.override(" -- 
 | `styleOf(kind)` | `TRP` | `SDDS:852` | redaction style stored on the finding (not for vision) | IN USE |
 | `vision().enabled` (default true) | `VisionSettings.java:13` | `SDDS:330`; `SDDS:338,475` passes the settings to the reader | off: no VISION jobs; routed pages still go to the reader / a person | IN USE |
 | `vision().ocrThreshold` (default 0.85) | `VisionSettings.java:13` | `SDDS:540` (routing pages that have no stored route) | which pages go to vision | IN USE |
-| `documentContext` | `TRP` | `app/intake/CaseInstructionsService.java:134` | case instructions for people (the known-names pass is deleted, R25-A3) | IN USE (other area) |
+| `caseInstructions` (was `documentContext`, R26-C6) | `TRP` | `app/intake/CaseInstructionsService.java:134` | case instructions for people (the known-names pass is deleted, R25-A3) | IN USE (other area) |
 | Page batch size/overlap (default 20/2) and several pages per AI request | `PageBatchSettings.java:13` | `SPS:151-166,324,333` | batch jobs; overlap set to 0 with one page per request | IN USE |
 | `ProcessingPolicyDefaults.AUTO_REDACT_THRESHOLD = 0.80` | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/policy/ProcessingPolicyDefaults.java` | nowhere (`git grep -n "ProcessingPolicyDefaults\|AUTO_REDACT_THRESHOLD"` finds only its own file, in main and tests) | none | NOT CALLED / DUPLICATE of `TRP:141` | **Removed in 0143.**
 | `securedoc.worker.enabled` (false) | `backend/securedoc-api/src/main/resources/application.yml:333-334` | `Cfg:1823` | the ProcessingWorker bean exists only when true | DOES NOTHING in practice (see clean-up) |

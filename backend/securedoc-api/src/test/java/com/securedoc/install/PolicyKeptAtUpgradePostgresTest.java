@@ -107,7 +107,8 @@ class PolicyKeptAtUpgradePostgresTest {
             assertEquals(today.vision().enabled(), rs.getBoolean("vision_enabled"));
             assertEquals(today.vision().ocrThreshold(), rs.getDouble("vision_ocr_threshold"), 0.0001);
             assertEquals(today.secondCheck(), rs.getBoolean("second_check_enabled"));
-            assertEquals(today.documentContext(), rs.getBoolean("document_context_enabled"));
+            assertEquals(today.caseInstructions(), rs.getBoolean("case_instructions_enabled"));
+            assertEquals(today.caseInstructions(), rs.getBoolean("document_context_enabled"), "written alike for one release");
             assertEquals(today.finalCheckReread(), rs.getBoolean("final_check_reread_enabled"));
             assertEquals(today.acceptDuplicateDocuments(), rs.getBoolean("accept_duplicate_documents"));
             assertEquals(today.acceptRepeatedDropNames(), rs.getBoolean("accept_repeated_drop_names"));

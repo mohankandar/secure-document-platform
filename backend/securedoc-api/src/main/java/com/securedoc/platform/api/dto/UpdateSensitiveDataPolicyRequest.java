@@ -21,8 +21,36 @@ public record UpdateSensitiveDataPolicyRequest(
         Double visionOcrThreshold,
         /* Task 0083: null keeps the stored value (a pack newly turned on can turn it on). */
         Boolean secondCheckEnabled,
-        /* Task 0065: null keeps the stored value. */
-        Boolean documentContextEnabled,
+        /* Task 0065: the case instructions box on New case and the case panel; null keeps the stored value. */
+        Boolean caseInstructionsEnabled,
         /* Task 0119: the final check reads picture pages again (on by default); null keeps the stored value. */
-        Boolean finalCheckRereadEnabled
-) {}
+        Boolean finalCheckRereadEnabled,
+        /* The earlier name of caseInstructionsEnabled, still read for one release; both given and different is refused. */
+        Boolean documentContextEnabled
+) {
+    /** Without the earlier name (how every caller in this release builds it). */
+    public UpdateSensitiveDataPolicyRequest(Set<String> enabledEntityTypes, double autoRedactThreshold,
+                                            String reviewMode, Boolean maskSsnLastFour,
+                                            Boolean searchableRedactedPages, Integer pageBatchSize,
+                                            Integer pageBatchOverlap, Set<String> enabledPacks,
+                                            Set<String> keepLastFourKinds, Boolean visionEnabled,
+                                            Double visionOcrThreshold, Boolean secondCheckEnabled,
+                                            Boolean caseInstructionsEnabled, Boolean finalCheckRereadEnabled) {
+        this(enabledEntityTypes, autoRedactThreshold, reviewMode, maskSsnLastFour, searchableRedactedPages,
+                pageBatchSize, pageBatchOverlap, enabledPacks, keepLastFourKinds, visionEnabled, visionOcrThreshold,
+                secondCheckEnabled, caseInstructionsEnabled, finalCheckRereadEnabled, null);
+    }
+
+    /**
+     * The case instructions setting asked for: the current name, else the earlier one; null keeps the stored value.
+     * Both names given with different values is unclear, so it is refused rather than one of them picked.
+     */
+    public Boolean caseInstructions() {
+        if (caseInstructionsEnabled != null && documentContextEnabled != null
+                && !caseInstructionsEnabled.equals(documentContextEnabled)) {
+            throw new IllegalArgumentException(
+                    "caseInstructionsEnabled and its earlier name documentContextEnabled disagree; send one");
+        }
+        return caseInstructionsEnabled != null ? caseInstructionsEnabled : documentContextEnabled;
+    }
+}

@@ -74,8 +74,8 @@ export interface SensitiveDataPolicyConfiguration {
   visionOcrThreshold?: number;
   /** Task 0083: a second AI reads the finished file. Absent from an older server: off. */
   secondCheckEnabled?: boolean;
-  /** Task 0065: a document's people are looked for on every page. Absent from an older server: off. */
-  documentContextEnabled?: boolean;
+  /** Task 0065: New case and the case panel show a box for the case's instructions. Absent from an older server: off. */
+  caseInstructionsEnabled?: boolean;
   /** Task 0119: the final check reads picture pages no person looked at again (OCR and the vision model). Absent from an older server: on. */
   finalCheckRereadEnabled?: boolean;
   /** Task 0062: regulation packs in force, and the kinds whose last four digits stay visible. */

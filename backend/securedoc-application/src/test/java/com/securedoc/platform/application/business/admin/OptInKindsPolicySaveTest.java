@@ -105,22 +105,22 @@ class OptInKindsPolicySaveTest {
 
     /** Off by default; turning a pack on never turns it on. */
     @Test
-    void theDocumentContextIsOffUntilTheEntityTurnsItOn() {
+    void theCaseInstructionsAreOffUntilTheEntityTurnsItOn() {
         Set<com.securedoc.platform.domain.business.RegulationPack> frcp =
                 Set.of(com.securedoc.platform.domain.business.RegulationPack.FRCP_5_2);
-        assertFalse(TenantRedactionPolicy.defaults(tenant).documentContext());
+        assertFalse(TenantRedactionPolicy.defaults(tenant).caseInstructions());
         save(frcp, null);
-        assertFalse(policies.saved.documentContext());
+        assertFalse(policies.saved.caseInstructions());
         for (Boolean sent : new Boolean[]{true, null}) {
             service.updateSensitiveDataPolicy(tenant, ActorId.generate(), CorrelationId.generate(),
                     EnumSet.of(EntityType.SSN), 0.80, ReviewMode.UNCERTAIN_ONLY, true, true, null, null, frcp, null, null,
                     null, null, sent);
-            assertTrue(policies.saved.documentContext(), "null keeps it");
+            assertTrue(policies.saved.caseInstructions(), "null keeps it");
         }
-        assertTrue(lastDetail().contains("documentContext=true"), lastDetail());
+        assertTrue(lastDetail().contains("caseInstructions=true"), lastDetail());
         assertTrue(com.securedoc.platform.application.compliance.PolicyHistory.changeLines(com.securedoc.platform
                 .application.compliance.PolicyHistory.parseSensitive(lastDetail()))
-                .contains("Document summary and case instructions: No → Yes"));
+                .contains("Case instructions: No → Yes"));
     }
 
     private void save(Set<com.securedoc.platform.domain.business.RegulationPack> packs, Boolean check) {

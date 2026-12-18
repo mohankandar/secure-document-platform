@@ -132,7 +132,7 @@ This map collects the 103 main files that no other area map named. They fall in 
 | `CL/048-searchable-redacted-pages.xml` (:67) | `tenant_redaction_policies.searchable_redacted_pages`, copies and deletes IMAGE_ONLY rows, halts if a row has no policy `:17-51` (Task 0047) | IN USE: `DocumentRedactionService` via `TenantRedactionPolicy.searchableRedactedPages` |
 | `CL/050-page-batches.xml` (:69) | `page_batch_size` 20, `page_batch_overlap` 2, check `:11-33` (Task 0049) | IN USE: `ApplicationServiceConfig.java:946-947` → `StagedProcessingService.java:151-161` → `PageBatchPlan.java:21,26` |
 | `CL/084-second-check.xml` (:83) | `second_check_enabled` default false `:7-16` (Task 0083) | IN USE (policy `secondCheck`, read by `DocumentRedactionService`, `FocusedReviewController`); matches owner "second check off by default" |
-| `CL/085-document-context.xml` (:85) | `document_context_enabled` default false; table `case_instructions` `:10-32` (Task 0065) | IN USE (12:73; `DocumentContext`) |
+| `CL/085-document-context.xml` (:85) | `document_context_enabled` default false; table `case_instructions` `:10-32` (Task 0065) | table IN USE; the column is LEFTOVER since R26-C6 (`CL/129-case-instructions-setting.xml` copies it to `case_instructions_enabled`; written alike for one release, then dropped) |
 | `CL/091-final-check-reread.xml` (:87) | `final_check_reread_enabled` default true `:11-21` (Task 0119) | IN USE (`FinalPatternCheck`) |
 | `CL/096-retired-document-intelligence.xml` (:91) | table remarks only, marks the 023 tables retired `:15-27` (Task 0117) | IN USE as a comment; drop still pending (owner decision 0117) |
 
