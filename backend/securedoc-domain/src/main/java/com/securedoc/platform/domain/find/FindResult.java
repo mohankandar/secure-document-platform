@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
+import java.util.UUID;
 import java.util.regex.Pattern;
 
 /**
@@ -18,8 +19,11 @@ import java.util.regex.Pattern;
  * outcome, reason code and source, and the versions that decided it. Never a value: every field is an enum, a number,
  * a box or a code checked to be a code, so nothing read from a page can be carried here. The same page and versions
  * give an equal result (the seen values are kept in a fixed order), so two builds can be compared value by value.
+ * {@code searchRecord} is the id of the search's record (which engines and settings made it); none for a result made
+ * from saved findings alone, or before the search writes one.
  */
-public record FindResult(DocumentId document, String kindsListVersion, Map<String, String> versions, List<Seen> seen) {
+public record FindResult(DocumentId document, String kindsListVersion, Map<String, String> versions, List<Seen> seen,
+                         UUID searchRecord) {
 
     /** What became of a value seen. */
     public enum Outcome {
@@ -67,6 +71,16 @@ public record FindResult(DocumentId document, String kindsListVersion, Map<Strin
         ordered.forEach(Objects::requireNonNull);
         ordered.sort(ORDER);
         seen = List.copyOf(ordered);
+    }
+
+    /** A result with no search record yet. */
+    public FindResult(DocumentId document, String kindsListVersion, Map<String, String> versions, List<Seen> seen) {
+        this(document, kindsListVersion, versions, seen, null);
+    }
+
+    /** The same result, made by the search whose record is {@code record}. */
+    public FindResult withSearchRecord(UUID record) {
+        return new FindResult(document, kindsListVersion, versions, seen, Objects.requireNonNull(record, "record"));
     }
 
     /** One value seen: where, what became of it and why. */

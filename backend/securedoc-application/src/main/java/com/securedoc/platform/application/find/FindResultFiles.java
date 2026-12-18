@@ -35,7 +35,8 @@ import java.util.UUID;
  */
 public final class FindResultFiles implements FindParts {
 
-    private static final int BODY = 1;
+    /** 2: the search record's id follows the format number. A file of another format is refused. */
+    private static final int BODY = 2;
 
     private final PageBatchFiles files;
 
@@ -76,6 +77,11 @@ public final class FindResultFiles implements FindParts {
 
     static void write(DataOutputStream out, FindResult result) throws IOException {
         out.writeInt(BODY);
+        out.writeBoolean(result.searchRecord() != null);
+        if (result.searchRecord() != null) {
+            out.writeLong(result.searchRecord().getMostSignificantBits());
+            out.writeLong(result.searchRecord().getLeastSignificantBits());
+        }
         out.writeBoolean(result.kindsListVersion() != null);
         if (result.kindsListVersion() != null) PageBatchFiles.writeText(out, result.kindsListVersion());
         out.writeInt(result.versions().size());
@@ -88,11 +94,12 @@ public final class FindResultFiles implements FindParts {
 
     static FindResult read(DataInputStream in, DocumentId document) throws IOException {
         if (in.readInt() != BODY) throw new IllegalStateException("Unknown FindResult format");
+        UUID record = in.readBoolean() ? new UUID(in.readLong(), in.readLong()) : null;
         String kindsList = in.readBoolean() ? PageBatchFiles.readText(in) : null;
         Map<String, String> versions = new TreeMap<>();
         int count = in.readInt();
         for (int i = 0; i < count; i++) versions.put(PageBatchFiles.readText(in), PageBatchFiles.readText(in));
-        return new FindResult(document, kindsList, versions, readSeen(in));
+        return new FindResult(document, kindsList, versions, readSeen(in), record);
     }
 
     static void writeSeen(DataOutputStream out, List<Seen> seen) throws IOException {

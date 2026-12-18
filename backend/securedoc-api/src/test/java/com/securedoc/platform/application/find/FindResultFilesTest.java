@@ -69,6 +69,16 @@ class FindResultFilesTest {
     }
 
     @Test
+    void theSearchRecordIsKeptWithTheResultAndAResultWithoutOneStaysWithout() {
+        UUID record = UUID.fromString("3f2b8c1e-0a4d-4e7b-9c61-5d2e8f0a1b37");
+        FindResult result = new FindResult(DOCUMENT, "1", Map.of(), List.of(COVER)).withSearchRecord(record);
+        files.keep(CASE, TENANT, CorrelationId.generate(), result);
+        assertEquals(record, files.kept(TENANT, DOCUMENT).orElseThrow().searchRecord());
+        files.keep(CASE, TENANT, CorrelationId.generate(), new FindResult(DOCUMENT, "1", Map.of(), List.of(COVER)));
+        assertEquals(null, files.kept(TENANT, DOCUMENT).orElseThrow().searchRecord());
+    }
+
+    @Test
     void keepingAgainReplacesTheResult() {
         files.keep(CASE, TENANT, CorrelationId.generate(), new FindResult(DOCUMENT, "1", Map.of(), List.of(COVER)));
         FindResult again = new FindResult(DOCUMENT, "1", Map.of(), List.of(PERSON));
