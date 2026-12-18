@@ -286,7 +286,7 @@ public final class UploadDocumentService implements UploadDocumentUseCase {
             throw new UncheckedIOException("Failed to compute checksum", e);
         }
         Artifact kept = Artifact.create(principal.tenantId(), document.id(), ArtifactType.ORIGINAL_AS_RECEIVED,
-                command.mimeType(), received.contentLength(), checksum);
+                MimeType.of(command.mimeType()), received.contentLength(), checksum);
         String path = buildStoragePath(principal.tenantId().toString(), command.packageId().toString(),
                 document.id().toString(), ArtifactType.ORIGINAL_AS_RECEIVED.name(), kept.id().toString());
         try (InputStream in = received.openStream()) {
