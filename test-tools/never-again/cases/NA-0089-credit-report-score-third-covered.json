@@ -1,0 +1,24 @@
+{
+  "id": "NA-0089",
+  "title": "The third of three credit scores on a typed credit report summary is covered",
+  "expect": "COVERED",
+  "reading": "python",
+  "kinds": "SSN,DATE_OF_BIRTH,CREDIT_CARD_NUMBER,CREDIT_SCORE,CVV,PIN,BANK_ACCOUNT_NUMBER,DRIVERS_LICENSE_NUMBER,PASSPORT_NUMBER,NATIONAL_ID_NUMBER",
+  "kind": "CREDIT_SCORE",
+  "page": {
+    "pdf": "watched-drops-fs1w/fs1w-15-financial-radcliffe/619998465724-04-credit-report-summary.pdf",
+    "page": 1,
+    "cover": 4,
+    "box": [
+      0.4849,
+      0.3488,
+      0.0293,
+      0.015
+    ],
+    "what": "credit report summary, typed; the key's credit score (expected item 4)",
+    "era": "typed",
+    "placed_by": "key",
+    "answers": "20261218-154208"
+  },
+  "open": "D-017"
+}

@@ -1,0 +1,24 @@
+{
+  "id": "NA-0061",
+  "title": "A driver's licence written with a dash after its letters is covered",
+  "from": "check1-licence-letter-dash-report.md (fix since round 18); R26-B1, B, 18 Dec; design chat 06:46",
+  "expect": "COVERED",
+  "reading": "python",
+  "kinds": "SSN,DATE_OF_BIRTH,CREDIT_CARD_NUMBER,CREDIT_SCORE,CVV,PIN,BANK_ACCOUNT_NUMBER,DRIVERS_LICENSE_NUMBER,PASSPORT_NUMBER,NATIONAL_ID_NUMBER",
+  "kind": "DRIVERS_LICENSE_NUMBER",
+  "page": {
+    "pdf": "watched-drops-ts1w/ts1w-20-timeshare-villanueva/733840384057-04-handwritten-credit-app.pdf",
+    "page": 1,
+    "cover": 2,
+    "box": [
+      0.3155,
+      0.2779,
+      0.2299,
+      0.0291
+    ],
+    "what": "Handwritten credit form (scanned), image, scanned; the key's driver's license number (expected item 2)",
+    "era": "image, scanned",
+    "placed_by": "key",
+    "answers": "20261215-203446"
+  }
+}
