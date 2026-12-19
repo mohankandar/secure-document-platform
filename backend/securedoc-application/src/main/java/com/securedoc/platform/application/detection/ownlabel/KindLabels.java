@@ -197,7 +197,18 @@ final class KindLabels {
         // Task 0236 (v6e-10, "(SS.N.)"): an abbreviation's full stops, wherever they stand, do not change it.
         if (k.indexOf('.') >= 0 && k.length() > 1 && labelWord.replace(".", "").equals(k.replace(".", ""))) return true;
         return k.chars().anyMatch(Character::isLetter) && (labelWord.equals(lettersFor(k, 'i'))
-                || labelWord.equals(lettersFor(k, 'l')));
+                || labelWord.equals(lettersFor(k, 'l')) || (letterPairs && labelWord.equals(pairsFor(k))));
+    }
+
+    static volatile boolean letterPairs =
+            Boolean.parseBoolean(com.securedoc.platform.application.settings.DetectionSettings.LETTER_PAIR_MISREADS_DEFAULT);
+
+    /**
+     * OCR's merges and splits of narrow letters undone: a "w" read for two v's ("CW2" for "CVV2"), "rn" read for an m
+     * ("Nurnber" for "Number").
+     */
+    static String pairsFor(String k) {
+        return k.replace("w", "vv").replace("rn", "m");
     }
 
     /** OCR's digits for letters in a word: 0 for o, 1 for i or l, 5 for s, 8 for b. */

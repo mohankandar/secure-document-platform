@@ -736,6 +736,18 @@ public final class OwnLabelRule {
                 && LanguagePack.titledDrivingLicence(page.text());
     }
 
+    /**
+     * Whether a label word read with two narrow letters merged or one split ("CW2" for "CVV2", "Nurnber" for "Number")
+     * still reads as the label. Off: as before.
+     */
+    public static void letterPairMisreads(boolean on) {
+        KindLabels.letterPairs = on;
+    }
+
+    public static boolean letterPairMisreads() {
+        return KindLabels.letterPairs;
+    }
+
     private static volatile boolean lastFourForms =
             Boolean.parseBoolean(com.securedoc.platform.application.settings.DetectionSettings.LAST_FOUR_FORMS_DEFAULT);
 
