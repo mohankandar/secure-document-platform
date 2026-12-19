@@ -74,6 +74,15 @@ class DoubtfulReadingsTest {
     }
 
     @Test
+    void eachPageIsJudgedByTheLineOfTheReaderThatReadIt() {
+        assertEquals(0.90, DoubtfulReadings.lineFor(com.securedoc.platform.application.reading.ReadingEngine.PYTHON));
+        assertEquals(0.90, DoubtfulReadings.lineFor(com.securedoc.platform.application.reading.ReadingEngine.STANDARD),
+                "kept at the service's line until the striped-page net for this reader stands");
+        assertTrue(DoubtfulReadings.doubtful(new PageText(1, 612, 792, "Agreement", List.of(), List.of(),
+                ExtractionSource.OCR, 0.85, com.securedoc.platform.application.reading.ReadingEngine.PYTHON)));
+    }
+
+    @Test
     void aTextLayerIsNeverGraded() {
         assertFalse(DoubtfulReadings.doubtful(page(1, ExtractionSource.NATIVE_PDF_TEXT, 0.0)));
     }

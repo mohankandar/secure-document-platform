@@ -258,6 +258,10 @@ public final class DetectionSettings {
     public static final String INK_WITHOUT_WORDS_TO_PERSON = "securedoc.detection.ink-without-words-to-person.enabled";
     public static final String INK_WITHOUT_WORDS_TO_PERSON_DEFAULT = "false";
     public static final String INK_WITHOUT_WORDS_TO_PERSON_VALUE = "${" + INK_WITHOUT_WORDS_TO_PERSON + ":" + INK_WITHOUT_WORDS_TO_PERSON_DEFAULT + "}";
+    /** A page read by the standard reader whose unread ink outweighs its words goes to a person, whole page. */
+    public static final String INK_OVER_WORDS_TO_PERSON = "securedoc.detection.ink-over-words-to-person.enabled";
+    public static final String INK_OVER_WORDS_TO_PERSON_DEFAULT = "false";
+    public static final String INK_OVER_WORDS_TO_PERSON_VALUE = "${" + INK_OVER_WORDS_TO_PERSON + ":" + INK_OVER_WORDS_TO_PERSON_DEFAULT + "}";
 
     /** Task 0279: the own-label rule's spaced licence candidates. */
     public static final String SPACED_LICENCE = "securedoc.detection.own-label.spaced-licence";

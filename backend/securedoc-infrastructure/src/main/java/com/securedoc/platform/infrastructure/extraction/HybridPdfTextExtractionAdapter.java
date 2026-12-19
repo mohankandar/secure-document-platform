@@ -356,7 +356,7 @@ public class HybridPdfTextExtractionAdapter implements TextExtractionPort {
                 visualRegions.addAll(SlantedText.regions(image, dpi, area -> lettersRead(area, pageNumber)));
             }
             return new Recognized(new PageText(pageNumber, pageWidth, pageHeight,
-                    output.text(), spans, visualRegions, ExtractionSource.OCR, output.confidence()), output,
+                    output.text(), spans, visualRegions, ExtractionSource.OCR, output.confidence(), output.reader()), output,
                     !noText && !tooPoor);
         } finally {
             image.flush();

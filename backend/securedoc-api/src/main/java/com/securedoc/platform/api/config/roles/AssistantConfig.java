@@ -382,6 +382,8 @@ public class AssistantConfig {
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.INK_WITHOUT_WORDS_TO_PERSON_VALUE) boolean inkWithoutWordsToPerson,
             @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.settings.DetectionSettings.INK_OVER_WORDS_TO_PERSON_VALUE) boolean inkOverWordsToPerson,
+            @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.WASHINGTON_LICENCE_VALUE) boolean washingtonLicence,
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.TWO_DIGIT_BIRTH_YEAR_VALUE) boolean twoDigitBirthYear,
@@ -504,6 +506,8 @@ public class AssistantConfig {
                 .withDoubtfulReadingToPerson(doubtfulReadingToPerson)
                 // A scanned page with ink and no words read goes to a person (default off).
                 .withInkWithoutWordsToPerson(inkWithoutWordsToPerson)
+                // A page read by the standard reader whose unread ink outweighs its words goes to a person (default off).
+                .withInkOverWordsToPerson(inkOverWordsToPerson)
                 .withWashingtonLicence(washingtonLicence)
                 .withTwoDigitBirthYear(twoDigitBirthYear)
                 .withHeldCoverWholeValue(heldCoverWholeValue)

@@ -63,9 +63,14 @@ public interface OcrPort {
     record OcrPageOutput(
             String text,
             List<OcrTextSpan> spans,
-            double confidence
+            double confidence,
+            /* The reader that read the words: the standard reader, or the reading service. */
+            com.securedoc.platform.application.reading.ReadingEngine reader
     ) {
         public OcrPageOutput {
+            if (reader == null) {
+                reader = com.securedoc.platform.application.reading.ReadingEngine.STANDARD;
+            }
             if (text == null) {
                 text = "";
             }
@@ -77,6 +82,16 @@ public interface OcrPort {
             if (Double.isNaN(confidence) || confidence < 0.0 || confidence > 1.0) {
                 throw new IllegalArgumentException("OCR confidence must be between 0.0 and 1.0");
             }
+        }
+
+        /** A reading by the standard reader. */
+        public OcrPageOutput(String text, List<OcrTextSpan> spans, double confidence) {
+            this(text, spans, confidence, null);
+        }
+
+        /** The same reading, credited to {@code by}. */
+        public OcrPageOutput readBy(com.securedoc.platform.application.reading.ReadingEngine by) {
+            return new OcrPageOutput(text, spans, confidence, by);
         }
 
         /** No OCR text: it holds the values being redacted (task 0015). */

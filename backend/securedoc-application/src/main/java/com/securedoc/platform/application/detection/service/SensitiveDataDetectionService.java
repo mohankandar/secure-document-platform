@@ -438,6 +438,16 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return this;
     }
 
+    /**
+     * A page read by the standard reader whose unread ink outweighs its words ({@link InkOverWords}) gets a page check
+     * for a person, reason {@link InkOverWords#REASON}. Wired from
+     * {@code securedoc.detection.ink-over-words-to-person.enabled} (default off).
+     */
+    public SensitiveDataDetectionService withInkOverWordsToPerson(boolean on) {
+        InkOverWords.on(on);
+        return this;
+    }
+
     public SensitiveDataDetectionService withOtherLabelBeatsShape(boolean on) {
         this.otherLabelBeatsShape = on;
         return this;
@@ -1071,6 +1081,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         if (SlantedPages.on()) findings.addAll(slantedPagesForAPerson(document, pagesByNumber, findings));
         findings.addAll(doubtfulReadingsForAPerson(document, pagesByNumber, findings));
         findings.addAll(inkWithoutWordsForAPerson(document, pagesByNumber, findings));
+        findings.addAll(inkOverWordsForAPerson(document, pagesByNumber, findings));
 
         log.info("FINDING_EVIDENCE_SUMMARY document={} semanticRaw={} semanticLocated={} semanticUnlocated={} semanticDroppedByRule={} deterministic={} ocrGuardLocated={} ocrGuardReview={} ocrGuardStrongLabels={} ocrGuardSpatialScoreCandidates={} ocrGuardBlankFields={} merged={} semanticByType={} deterministicByType={} semanticLocatedByPageType={} deterministicByPageType={}",
                 command.documentId(), semanticOutput.findings().size(), semanticResolution.located().size(),
@@ -1927,57 +1938,60 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return out;
     }
 
-    /**
-     * A page check for each page read with doubtful confidence ({@link DoubtfulReadings}), unless the page already has
-     * one; none while the switch is off. Logs the count only.
-     */
+    /** A page check for each page read with doubtful confidence ({@link DoubtfulReadings}). */
     static List<Finding> doubtfulReadingsForAPerson(Document document, Map<Integer, PageText> pagesByNumber,
                                                     List<Finding> findings) {
-        if (!DoubtfulReadings.on()) return List.of();
-        Set<Integer> checked = new java.util.HashSet<>();
-        for (Finding f : findings) {
-            if (f.entityType() == EntityType.UNREAD_PAGE) checked.add(f.location().pageNumber());
-        }
-        List<Finding> out = new ArrayList<>();
-        for (Map.Entry<Integer, PageText> page : new java.util.TreeMap<>(pagesByNumber).entrySet()) {
-            if (!DoubtfulReadings.doubtful(page.getValue())) continue;
-            if (DebugTrace.on()) {
-                DebugTrace.record(page.getKey(), "doubtfulReading.held", DebugTrace.data("reason", DoubtfulReadings.REASON));
-            }
-            if (checked.add(page.getKey())) {
-                out.add(pageForAPerson(document, page.getKey(), DoubtfulReadings.REASON, DoubtfulReadings.DETECTOR));
-            }
-        }
-        if (!out.isEmpty()) log.info("DOUBTFUL_READINGS_TO_PERSON document={} pages={}", document.id(), out.size());
-        return out;
+        return netForAPerson(document, pagesByNumber, findings, DoubtfulReadings.on(), DoubtfulReadings::doubtful,
+                DoubtfulReadings.REASON, DoubtfulReadings.DETECTOR, "doubtfulReading.held", "DOUBTFUL_READINGS_TO_PERSON");
     }
 
-    /** Task 0139: a page the AI did not read, for a person (the same kind of item as a page the vision model missed). */
-    /**
-     * A page check for each scanned page with ink and no words read ({@link InkWithoutWords}), unless the page already
-     * has one.
-     */
+    /** A page check for each scanned page with ink and no words read ({@link InkWithoutWords}). */
     static List<Finding> inkWithoutWordsForAPerson(Document document, Map<Integer, PageText> pagesByNumber,
                                                    List<Finding> findings) {
-        if (!InkWithoutWords.on()) return List.of();
+        return netForAPerson(document, pagesByNumber, findings, InkWithoutWords.on(), InkWithoutWords::held,
+                InkWithoutWords.REASON, InkWithoutWords.DETECTOR, "inkWithoutWords.held", "INK_WITHOUT_WORDS_TO_PERSON");
+    }
+
+    /** A page check for each page whose unread ink outweighs its words ({@link InkOverWords}). */
+    static List<Finding> inkOverWordsForAPerson(Document document, Map<Integer, PageText> pagesByNumber,
+                                                List<Finding> findings) {
+        if (InkOverWords.on() && DebugTrace.on()) {
+            // The share on every page weighed, held or not, so a gate shows where the working pages sit.
+            for (Map.Entry<Integer, PageText> page : pagesByNumber.entrySet()) {
+                if (InkOverWords.weighed(page.getValue())) {
+                    DebugTrace.record(page.getKey(), "inkOverWords.share",
+                            DebugTrace.data("share", InkOverWords.share(page.getValue())));
+                }
+            }
+        }
+        return netForAPerson(document, pagesByNumber, findings, InkOverWords.on(), InkOverWords::held,
+                InkOverWords.REASON, InkOverWords.DETECTOR, "inkOverWords.held", "INK_OVER_WORDS_TO_PERSON");
+    }
+
+    /**
+     * A net over the pages: each page it holds gets a whole-page check for a person, unless the page already has one;
+     * none while its switch is off. The trace names the page held; the log gives the count only.
+     */
+    private static List<Finding> netForAPerson(Document document, Map<Integer, PageText> pagesByNumber,
+                                               List<Finding> findings, boolean on,
+                                               java.util.function.Predicate<PageText> held, String reason,
+                                               String detector, String traceStep, String logLine) {
+        if (!on) return List.of();
         Set<Integer> checked = new java.util.HashSet<>();
         for (Finding f : findings) {
             if (f.entityType() == EntityType.UNREAD_PAGE) checked.add(f.location().pageNumber());
         }
         List<Finding> out = new ArrayList<>();
         for (Map.Entry<Integer, PageText> page : new java.util.TreeMap<>(pagesByNumber).entrySet()) {
-            if (!InkWithoutWords.held(page.getValue())) continue;
-            if (DebugTrace.on()) {
-                DebugTrace.record(page.getKey(), "inkWithoutWords.held", DebugTrace.data("reason", InkWithoutWords.REASON));
-            }
-            if (checked.add(page.getKey())) {
-                out.add(pageForAPerson(document, page.getKey(), InkWithoutWords.REASON, InkWithoutWords.DETECTOR));
-            }
+            if (!held.test(page.getValue())) continue;
+            if (DebugTrace.on()) DebugTrace.record(page.getKey(), traceStep, DebugTrace.data("reason", reason));
+            if (checked.add(page.getKey())) out.add(pageForAPerson(document, page.getKey(), reason, detector));
         }
-        if (!out.isEmpty()) log.info("INK_WITHOUT_WORDS_TO_PERSON document={} pages={}", document.id(), out.size());
+        if (!out.isEmpty()) log.info("{} document={} pages={}", logLine, document.id(), out.size());
         return out;
     }
 
+    /** A page the AI did not read, for a person: the same kind of item as a page the vision model missed. */
     private static Finding pageForAPerson(Document document, int pageNumber, String why) {
         return pageForAPerson(document, pageNumber, why, "ai-page-check");
     }

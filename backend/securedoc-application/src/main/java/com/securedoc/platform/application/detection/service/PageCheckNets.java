@@ -8,7 +8,7 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * The page checks the nets add on their own (a doubtful reading, ink with no words read) run before the vision step adds
+ * The page checks the nets add on their own (a doubtful reading, ink with no words read, unread ink over words) run before the vision step adds
  * its checks. One page check per page: a net's check gives way to any other page check on the same page, which names
  * the more particular cause. Other findings are kept as they are.
  */
@@ -36,6 +36,7 @@ final class PageCheckNets {
     private static boolean isNet(PageBatchFindings.Candidate c) {
         String detector = c.source() == null ? null : c.source().detectorName();
         return DoubtfulReadings.DETECTOR.equals(detector) || InkWithoutWords.DETECTOR.equals(detector)
+                || InkOverWords.DETECTOR.equals(detector)
                 || (c.placement() != null && DoubtfulReadings.REASON.equals(c.placement().reason()));
     }
 }

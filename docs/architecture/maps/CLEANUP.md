@@ -433,7 +433,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: `WordRow` block/paragraph/line/word fields (only in `toString`). **Task 0168: block, paragraph and line are now read (the row rebuild groups by Tesseract's own lines); only `word` is left.**
 - Label: DOES_NOTHING (map kind: DOES NOTHING). Sources: 01 OCR.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/ocr/TesseractOcrAdapter.java:443-467`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/ocr/TesseractOcrAdapter.java:444-468`.
 - Review 2026-11-29: set and printed by `toString` only. Removing is a code change.
 
 ### CL-029
@@ -1248,7 +1248,7 @@ removed: see LV-206
 - Candidate: Detection rules out of date against owner decisions 1, 2 and 6: `aiAloneGoesToAPerson` (0.75), shape-only checks for opt-in kinds, fixed VISION_CONFIDENCE, GROUP_INCOMPLETE
 - Label: OUT_OF_DATE (map kind: OUT OF DATE). Sources: 01 AI reader, 01 OCR.
 - **Status 2026-11-30:** Not changed in 0143 (behaviour, not text; tracked in REGISTER).
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:671-691`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveCandidatePlausibilityPolicy.java:103-123`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:48`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:225-269`. Behaviour, not text: fixed in the register entries, not deleted.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveDataDetectionService.java:681-701`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/SensitiveCandidatePlausibilityPolicy.java:103-123`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:48`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/detection/service/VisionFindings.java:225-269`. Behaviour, not text: fixed in the register entries, not deleted.
 
 ### CL-148
 

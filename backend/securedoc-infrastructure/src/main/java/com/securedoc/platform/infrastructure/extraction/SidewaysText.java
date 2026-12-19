@@ -64,7 +64,7 @@ public final class SidewaysText {
             all.append('\n');
         }
         return all == null ? page : new PageText(page.pageNumber(), page.width(), page.height(), all.toString(), spans,
-                page.visualRegions(), page.source(), page.sourceConfidence());
+                page.visualRegions(), page.source(), page.sourceConfidence(), page.reader());
     }
 
     /** The page's text whose spans lie over the line's box (in reading order of the page's text). */

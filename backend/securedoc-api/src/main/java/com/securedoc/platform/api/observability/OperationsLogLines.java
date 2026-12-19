@@ -124,6 +124,8 @@ public class OperationsLogLines {
                 + " doubtfulReadingToPerson=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.DOUBTFUL_READING_TO_PERSON, com.securedoc.platform.application.settings.DetectionSettings.DOUBTFUL_READING_TO_PERSON_DEFAULT))
                 // A scanned page with ink and no words read goes to a person (default off).
                 + " inkWithoutWordsToPerson=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.INK_WITHOUT_WORDS_TO_PERSON, com.securedoc.platform.application.settings.DetectionSettings.INK_WITHOUT_WORDS_TO_PERSON_DEFAULT))
+                // A page read by the standard reader whose unread ink outweighs its words goes to a person (default off).
+                + " inkOverWordsToPerson=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.INK_OVER_WORDS_TO_PERSON, com.securedoc.platform.application.settings.DetectionSettings.INK_OVER_WORDS_TO_PERSON_DEFAULT))
                 // Task 0298: every other copy of a found value is covered with it (default off).
                 + " sameValue=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.SAME_VALUE, com.securedoc.platform.application.settings.DetectionSettings.SAME_VALUE_DEFAULT))
                 // Task 0380: a near copy of a proven card on its page is covered with it (default off).

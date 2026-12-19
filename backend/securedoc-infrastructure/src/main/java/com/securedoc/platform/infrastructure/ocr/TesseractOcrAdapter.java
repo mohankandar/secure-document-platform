@@ -184,7 +184,7 @@ public class TesseractOcrAdapter implements OcrPort {
             double[] b = turn.toPage(span.left(), span.top(), span.width(), span.height());
             spans.add(new OcrTextSpan(span.startOffset(), span.endOffset(), b[0], b[1], b[2], b[3], span.confidence()));
         }
-        return new OcrPageOutput(out.text(), spans, out.confidence());
+        return new OcrPageOutput(out.text(), spans, out.confidence(), out.reader());
     }
 
     private static BufferedImage decode(byte[] bytes) {
@@ -364,7 +364,8 @@ public class TesseractOcrAdapter implements OcrPort {
                     first.engineVersion(), first.words(), ms);
             DebugTrace.record(input.pageNumber(), "reading.service", DebugTrace.data("engine", first.engine(),
                     "engineVersion", first.engineVersion(), "words", first.words(), "ms", ms));
-            return parseTsv(first.tsv(), sparse, input.pixelWidth(), input.pixelHeight(), input.pageNumber());
+            return parseTsv(first.tsv(), sparse, input.pixelWidth(), input.pixelHeight(), input.pageNumber())
+                    .readBy(com.securedoc.platform.application.reading.ReadingEngine.PYTHON);
         } catch (ReadingServiceClient.Unavailable unavailable) {
             log.warn("READING_NOT_READ page={} reason={} cause={} reading=NONE", input.pageNumber(),
                     unavailable.reason(), unavailable.causeName());

@@ -50,7 +50,7 @@ class StartupSettingsLineTest {
     void noSourceWritesItsOwnDefaultForTheseSettings() throws Exception {
         Map<String, String> settings = settings();
         // Every setting DetectionSettings names; a built-in rule has none.
-        assertEquals(62, settings.size(), settings.keySet().toString());
+        assertEquals(63, settings.size(), settings.keySet().toString());
         Path backend = Path.of("").toAbsolutePath().getParent();
         List<String> found = new ArrayList<>();
         try (Stream<Path> files = Files.walk(backend)) {
@@ -111,6 +111,7 @@ class StartupSettingsLineTest {
         assertTrue(line.contains(" slantedTextToPerson=on"), line);
         assertTrue(line.contains(" doubtfulReadingToPerson=off"), line);
         assertTrue(line.contains(" inkWithoutWordsToPerson=off"), line);
+        assertTrue(line.contains(" inkOverWordsToPerson=off"), line);
         assertTrue(line.contains(" beforeReviewReading=off"), line);
         assertTrue(line.contains(" finalCheckEveryPage=on"), line);
         assertTrue(line.contains(" turnedLineCopies=off"), line);
@@ -149,7 +150,7 @@ class StartupSettingsLineTest {
         }
         String other = new OperationsLogLines(flipped, mock(PipelineJobRepository.class)).startupSettingsLine();
         for (String part : List.of(" sameValue=on", " otherLabelBeatsShape=on", " dateRole=on",
-                " evidenceRecord=on", " contextLayer=on", " contextRegions=DOCLING", " spacedLicence=off", " idPagesToPerson=off", " slantedTextToPerson=off", " doubtfulReadingToPerson=on", " inkWithoutWordsToPerson=on", " labelInsideCaption=off", " slashedLabelAfterValue=off", " mergeKeepsCover=off", " columnHeaderWords=off", " cardContextWords=on", " maskedCardOwnText=on", " twoDigitBirthYear=on", " heldCoverWholeValue=off", " washingtonLicence=on", " cardDigitsAgree=on", " cardContextProposals=on", " visionCardBoxTrim=on", " ssnNamedKindQuote=on", " burnTurnedWords=on", " valueAcrossMarks=off", " idDateForms=off", " spacedAccount=off", " monthNameDashDate=off", " scoreModelNumber=off", " gluedLabelValue=off", " titleNumber=off", " licenceWordOnLicence=off", " lastFourForms=off", " accountWithLetters=off",
+                " evidenceRecord=on", " contextLayer=on", " contextRegions=DOCLING", " spacedLicence=off", " idPagesToPerson=off", " slantedTextToPerson=off", " doubtfulReadingToPerson=on", " inkWithoutWordsToPerson=on", " inkOverWordsToPerson=on", " labelInsideCaption=off", " slashedLabelAfterValue=off", " mergeKeepsCover=off", " columnHeaderWords=off", " cardContextWords=on", " maskedCardOwnText=on", " twoDigitBirthYear=on", " heldCoverWholeValue=off", " washingtonLicence=on", " cardDigitsAgree=on", " cardContextProposals=on", " visionCardBoxTrim=on", " ssnNamedKindQuote=on", " burnTurnedWords=on", " valueAcrossMarks=off", " idDateForms=off", " spacedAccount=off", " monthNameDashDate=off", " scoreModelNumber=off", " gluedLabelValue=off", " titleNumber=off", " licenceWordOnLicence=off", " lastFourForms=off", " accountWithLetters=off",
                 " beforeReviewReading=on", " finalCheckEveryPage=off", " turnedLineCopies=on", " coverMarginTrim=on", " zoneRowGuard=on", " turnedText=off", " reading=STANDARD", " mrzZoneRepair=on", " samePageCopies=on",
                 " turnedCardCovers=on", " visionOtherNames=on", " cardStopsAtDate=on", " cardBorderBar=on", " licenceAnyFormat=on", " finalCoverSpends=on", " cardStrayDot=on", " cardColumnGap=on", " licenceLetterDash=off", " aboveCaptionOnly=off", " strayMark=off", " dateStrayMark=off", " finalCheckVision=off-for-tests")) {
             assertTrue(other.contains(part), part + " in " + other);

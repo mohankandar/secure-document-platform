@@ -144,7 +144,9 @@ class Task0218ReadingServiceTest {
         OcrPort.OcrPageOutput sameRows = adapter.parseTsv(client(serve(q -> answer(200, WORDS)))
                 .read(png(), "image/png", 200, 100, "eng", 3, false).tsv(), 200, 100);
         assertEquals("SSN 123-45-6789\nName", byService.text());
-        assertEquals(sameRows, byService);
+        assertEquals(sameRows.readBy(ReadingEngine.PYTHON), byService, "the same rows, credited to the reading service");
+        assertEquals(ReadingEngine.PYTHON, byService.reader());
+        assertEquals(ReadingEngine.STANDARD, sameRows.reader());
         assertEquals(3, byService.spans().size());
     }
 

@@ -82,6 +82,7 @@ final class ReplaySwitches {
         FIND.put("SLANTED_TEXT_TO_PERSON", (t, on) -> t.search().withSlantedTextToPerson(on));
         FIND.put("DOUBTFUL_READING_TO_PERSON", (t, on) -> t.search().withDoubtfulReadingToPerson(on));
         FIND.put("INK_WITHOUT_WORDS_TO_PERSON", (t, on) -> t.search().withInkWithoutWordsToPerson(on));
+        FIND.put("INK_OVER_WORDS_TO_PERSON", (t, on) -> t.search().withInkOverWordsToPerson(on));
     }
 
     private ReplaySwitches() {

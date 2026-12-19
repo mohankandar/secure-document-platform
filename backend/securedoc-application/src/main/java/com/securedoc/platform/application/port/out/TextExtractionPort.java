@@ -170,7 +170,10 @@ public interface TextExtractionPort {
             List<TextSpan> spans,
             List<VisualRegion> visualRegions,
             ExtractionSource source,
-            double sourceConfidence
+            double sourceConfidence,
+            /* The reader that read the page's words: the standard reader, or the reading service. Null for a page read
+               from its text layer. Each reader grades its words on its own scale, so its lines are its own. */
+            com.securedoc.platform.application.reading.ReadingEngine reader
     ) {
         public PageText {
             if (pageNumber < 1) {
@@ -195,6 +198,17 @@ public interface TextExtractionPort {
             if (Double.isNaN(sourceConfidence) || sourceConfidence < 0.0 || sourceConfidence > 1.0) {
                 throw new IllegalArgumentException("Source confidence must be between 0.0 and 1.0");
             }
+            if (source != ExtractionSource.OCR) {
+                reader = null;
+            } else if (reader == null) {
+                reader = com.securedoc.platform.application.reading.ReadingEngine.STANDARD;
+            }
+        }
+
+        /** A page whose reader is the standard one when read by OCR. */
+        public PageText(int pageNumber, int width, int height, String text, List<TextSpan> spans,
+                        List<VisualRegion> visualRegions, ExtractionSource source, double sourceConfidence) {
+            this(pageNumber, width, height, text, spans, visualRegions, source, sourceConfidence, null);
         }
 
         public PageText(int pageNumber, int width, int height, String text, List<TextSpan> spans,
