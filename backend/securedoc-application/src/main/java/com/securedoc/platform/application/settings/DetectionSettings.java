@@ -57,7 +57,7 @@ public final class DetectionSettings {
 
     /** An account number printed in digit groups with single spaces is a candidate under its own label. */
     public static final String SPACED_ACCOUNT = "securedoc.detection.spaced-account.enabled";
-    public static final String SPACED_ACCOUNT_DEFAULT = "false";
+    public static final String SPACED_ACCOUNT_DEFAULT = "true";
     public static final String SPACED_ACCOUNT_VALUE = "${" + SPACED_ACCOUNT + ":" + SPACED_ACCOUNT_DEFAULT + "}";
     /** An account number with letters among its digits ("CHK-4402917730") is a candidate under its own label. */
     public static final String ACCOUNT_WITH_LETTERS = "securedoc.detection.account-with-letters.enabled";
@@ -242,6 +242,10 @@ public final class DetectionSettings {
     public static final String LABEL_INSIDE_CAPTION = "securedoc.detection.label-inside-caption.enabled";
     public static final String LABEL_INSIDE_CAPTION_DEFAULT = "true";
     public static final String LABEL_INSIDE_CAPTION_VALUE = "${" + LABEL_INSIDE_CAPTION + ":" + LABEL_INSIDE_CAPTION_DEFAULT + "}";
+    /** A label after the value that a slash joins to the label of another thing ("(Account / Contract)") is no proof alone: both labels stand and a person decides (default on). */
+    public static final String SLASHED_LABEL_AFTER_VALUE = "securedoc.detection.slashed-label-after-value.enabled";
+    public static final String SLASHED_LABEL_AFTER_VALUE_DEFAULT = "true";
+    public static final String SLASHED_LABEL_AFTER_VALUE_VALUE = "${" + SLASHED_LABEL_AFTER_VALUE + ":" + SLASHED_LABEL_AFTER_VALUE_DEFAULT + "}";
 
     /** Task 0279: the own-label rule's spaced licence candidates. */
     public static final String SPACED_LICENCE = "securedoc.detection.own-label.spaced-licence";
