@@ -64,6 +64,18 @@ class FieldInkLetterShareTest {
     }
 
     @Test
+    void aFaintPageWithTooLittleLetterInkToWeighHasNoShare() {
+        Page page = new Page();
+        page.g.setFont(FONT.deriveFont(9f));
+        page.line("Date 1999", 100, 200, true);            // the only words the check can see
+        page.g.setStroke(new BasicStroke(2));
+        page.g.drawPolyline(new int[]{400, 410, 420, 430}, new int[]{700, 688, 702, 690}, 4); // a few specks of grain
+        FieldInk.LetterInk ink = FieldInk.letterInk(page.image, page.read, page.inks());
+        assertTrue(ink.all() > 0 && ink.all() < FieldInk.MIN_LETTER_INK, "too little letter ink: " + ink.all());
+        assertTrue(Double.isNaN(ink.unreadShare()), "a few specks must not decide the page's reading");
+    }
+
+    @Test
     void theInkCheckGivesItsRegionsAsBeforeAndTheShareBesideThem() {
         Page page = new Page();
         page.line("Applicant Jordan Example", 100, 200, true);
@@ -124,7 +136,7 @@ class FieldInkLetterShareTest {
         }
 
         double share() {
-            return FieldInk.unreadLetterShare(image, read, inks());
+            return FieldInk.letterInk(image, read, inks()).unreadShare();
         }
     }
 }

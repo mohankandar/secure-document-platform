@@ -109,3 +109,25 @@ No other product's name or behaviour in code.
 - Clean build (`mvn -o -q -Pdev-build -pl securedoc-api -am clean install -DskipTests`), then `mvn -o -Pdev-build -pl securedoc-application,securedoc-infrastructure,securedoc-api test`: application 1666/0, infrastructure 750/0 (134 skipped), API 1816/0 (237 skipped).
 - My own test fault on the first run: a made-up box 2.5 page-widths wide, refused by `VisualRegion`. Fixed in the test's data (area 0.1, half a page wide).
 - Maps: `04-ocr-vision` (FieldInk's check and the letter share) and `03-orchestration` item 16. Refs shifted once from the base; `check-refs.py` 0 broken.
+
+## Third part: a floor for faint pages
+
+### Why
+The letter-share gate (`11b7671d`, switch on, standard reader, 781 pages, 0 stopped) held 6 pages, against 58 on the box-area gate. Skewed scans: 61 below 0.1, none above 0.2. All 6 held pages were faint:
+- 4 carbon state-disclosure pages: no share (the ink check counted no letter ink at all), held by the 0.90-mean fallback (0.86–0.89);
+- 1 microfilm page: share 0.90 on about 3 pixels of read-word ink (a probe count), a few letter-shaped grain specks deciding it;
+- 1 driver's licence: held by the fallback, giving way to its ID-page check.
+
+Thin grey type at the ink check's 100 dpi barely reaches the ink level, so the share means nothing there. Design chat, 19 Dec 11:08: (a) too little letter ink to weigh is not weighable, so the 0.90-mean fallback (fail closed); show the floor's spread at the gate.
+
+### What changed
+- `FieldInk.MIN_LETTER_INK` 300 px at 100 dpi (read and unread together, about two lines of type). Below it the page has no share, so the stripe net uses its 0.90-mean fallback.
+- `FieldInk.LetterInk` (unread, read) replaces the bare share; `Check` also carries the page's letter ink.
+- Each OCR page's letter ink is traced (`inkCheck.letterInk`: pixels, and whether it was weighed), so a replay shows the floor's spread.
+
+### Tests
+- `FieldInkLetterShareTest` +1 (7): a faint page with too little letter ink to weigh has no share, whatever a few specks say.
+- Run in the reactor (`mvn -o -Pdev-build -pl securedoc-infrastructure -am test -Dtest='FieldInk*,PageRouterTest'`): 12/0.
+- Full proof in this worktree (reactor, no install, while the python pair ran in the other tree): `mvn -o -Pdev-build -pl securedoc-application,securedoc-infrastructure,securedoc-api -am clean test`: application 1666/0, infrastructure 751/0 (134 skipped), API 1816/0 (237 skipped). Maps 0 broken; the map's older FieldInk ref on the adapter's step list is corrected on the way (it named `regions` at the wrong lines).
+
+No other product's name or behaviour in code.

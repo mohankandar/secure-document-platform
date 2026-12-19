@@ -353,6 +353,9 @@ public class HybridPdfTextExtractionAdapter implements TextExtractionPort {
             FieldInk.Check ink = FieldInk.check(renderer.renderImageWithDPI(pageIndex, PageRouter.INK_DPI,
                     ImageType.GRAY), output);
             visualRegions.addAll(ink.regions());
+            // The ink the letter share was weighed on, so a replay shows how many pages fall under the floor.
+            DebugTrace.record(pageNumber, "inkCheck.letterInk", DebugTrace.data("pixels", ink.letterInk(),
+                    "weighed", ink.unreadLetterShare() != null));
             if (com.securedoc.platform.application.detection.service.SlantedPages.on()) {
                 visualRegions.addAll(SlantedText.regions(image, dpi, area -> lettersRead(area, pageNumber)));
             }

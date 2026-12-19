@@ -19,19 +19,35 @@ final class FieldInk {
     /** More regions than this and the page is not a form with blank fields; the guard then holds as before. */
     static final int MAX_REGIONS = 256;
 
+    /**
+     * Less letter ink than this (pixels at {@link PageRouter#INK_DPI}, read and unread together, about two lines of
+     * type) and the check cannot weigh the page's reading: on a faint page thin grey type barely reaches the ink level,
+     * and a few letter-shaped specks would decide the share. Such a page has no share, as if its ink was not checked.
+     */
+    static final long MIN_LETTER_INK = 300;
+
     private FieldInk() {
     }
 
     /**
-     * How much of the page's letter ink no read word explains: the ink of the letter-shaped marks in the unexplained
-     * regions, against that ink plus the ink inside the read words' boxes, both with form lines and table rules taken
-     * out (a rule or a scanner streak through a read word is not that word's ink). Counting only letter-shaped marks
-     * leaves out slanted rules, scan edges and shading, which on a skewed scan make large unexplained boxes with no
-     * letters in them; letters broken by stripes or marks still count, because they are what the reader failed to read.
-     *
-     * @return between 0 and 1; NaN when the page holds no letter ink at all
+     * The page's letter ink: the ink of the letter-shaped marks in the unexplained regions (unread), and the ink inside
+     * the read words' boxes (read), both with form lines and table rules taken out (a rule or a scanner streak through a
+     * read word is not that word's ink). Counting only letter-shaped marks leaves out slanted rules, scan edges and
+     * shading, which on a skewed scan make large unexplained boxes with no letters in them; letters broken by stripes or
+     * marks still count, because they are what the reader failed to read.
      */
-    static double unreadLetterShare(BufferedImage gray, List<PageRouter.Word> explaining, List<PageRouter.Ink> inks) {
+    record LetterInk(long unread, long read) {
+        long all() {
+            return unread + read;
+        }
+
+        /** How much of the letter ink no read word explains, 0 to 1; NaN with less than {@link #MIN_LETTER_INK}. */
+        double unreadShare() {
+            return all() < MIN_LETTER_INK ? Double.NaN : unread / (double) all();
+        }
+    }
+
+    static LetterInk letterInk(BufferedImage gray, List<PageRouter.Word> explaining, List<PageRouter.Ink> inks) {
         long unread = 0;
         for (PageRouter.Ink ink : inks) unread += ink.letterPixels();
         long read = 0;
@@ -52,8 +68,7 @@ final class FieldInk {
                 }
             }
         }
-        long all = unread + read;
-        return all == 0 ? Double.NaN : unread / (double) all;
+        return new LetterInk(unread, read);
     }
 
     /**
@@ -62,11 +77,12 @@ final class FieldInk {
      * @param regions each unexplained-ink region, and one {@link VisualRegionType#INK_CHECKED} region over the whole
      *                page; none when the check could not be made or found too many regions (then the field guard knows
      *                nothing about the ink)
-     * @param unreadLetterShare {@link #unreadLetterShare}; null when the check could not be made or the page holds no
-     *                          letter ink
+     * @param unreadLetterShare {@link LetterInk#unreadShare}; null when the check could not be made or the page holds
+     *                          too little letter ink to weigh
+     * @param letterInk         the page's letter ink, read and unread (pixels); 0 when the check could not be made
      */
-    record Check(List<VisualRegion> regions, Double unreadLetterShare) {
-        static final Check NOT_MADE = new Check(List.of(), null);
+    record Check(List<VisualRegion> regions, Double unreadLetterShare, long letterInk) {
+        static final Check NOT_MADE = new Check(List.of(), null, 0);
     }
 
     /** @param gray the page at {@link PageRouter#INK_DPI}, grey */
@@ -82,10 +98,11 @@ final class FieldInk {
                 if (PageRouter.explains(word)) explaining.add(word);
             }
             List<PageRouter.Ink> inks = PageRouter.inkRegions(gray, explaining, List.of());
-            double share = unreadLetterShare(gray, explaining, inks);
+            LetterInk letterInk = letterInk(gray, explaining, inks);
+            double share = letterInk.unreadShare();
             // The letter share still counts on a page with many regions: a heavily streaked page is the one it is for.
             Double letters = Double.isNaN(share) ? null : share;
-            if (inks.size() > MAX_REGIONS) return new Check(List.of(), letters);
+            if (inks.size() > MAX_REGIONS) return new Check(List.of(), letters, letterInk.all());
             List<VisualRegion> regions = new ArrayList<>(inks.size() + 1);
             for (PageRouter.Ink ink : inks) {
                 double[] b = ink.box();
@@ -96,7 +113,7 @@ final class FieldInk {
                 regions.add(new VisualRegion(VisualRegionType.UNEXPLAINED_INK, left, top, width, height, 1.0));
             }
             regions.add(new VisualRegion(VisualRegionType.INK_CHECKED, 0, 0, 1, 1, 1.0));
-            return new Check(regions, letters);
+            return new Check(regions, letters, letterInk.all());
         } finally {
             gray.flush();
         }
