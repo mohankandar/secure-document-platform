@@ -396,6 +396,8 @@ public class AssistantConfig {
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.HELD_COVER_WHOLE_VALUE_VALUE) boolean heldCoverWholeValue,
             @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.settings.DetectionSettings.LOOK_ALIKE_DIGITS_TO_PERSON_VALUE) boolean lookAlikeDigitsToPerson,
+            @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.VALUE_ACROSS_MARKS_VALUE) boolean valueAcrossMarks,
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.ID_DATE_FORMS_VALUE) boolean idDateForms,
@@ -529,6 +531,8 @@ public class AssistantConfig {
                 .withWashingtonLicence(washingtonLicence)
                 .withTwoDigitBirthYear(twoDigitBirthYear)
                 .withHeldCoverWholeValue(heldCoverWholeValue)
+                // A vision value whose box words differ from it only by look-alike digits goes to a person (default off).
+                .withLookAlikeDigitsToPerson(lookAlikeDigitsToPerson)
                 .withValueAcrossMarks(valueAcrossMarks)
                 .withIdDateForms(idDateForms)
                 .withGluedLabelValue(gluedLabelValue)

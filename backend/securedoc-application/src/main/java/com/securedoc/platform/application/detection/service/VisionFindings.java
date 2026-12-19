@@ -1584,6 +1584,10 @@ public final class VisionFindings {
                 DebugTrace.record(page.pageNumber(), "vision.idTwoReaders", DebugTrace.data("kind", type.name()));
                 return new Decision(ReasonCode.SHAPE_NOT_VALID.name(), null);
             }
+            if (lookAlikeDigits(type, page, box, item, today, lastFour)) {
+                DebugTrace.record(page.pageNumber(), "vision.lookAlikeDigits", DebugTrace.data("kind", type.name()));
+                return new Decision(ReasonCode.CHARACTERS_UNSURE.name(), null);
+            }
         }
         dropped(type, page, dropReason);
         return null;
@@ -1715,13 +1719,19 @@ public final class VisionFindings {
      * Task 0188 (owner 3 Dec 15:25): the entity's kind for an item, by the value its box holds (the page's words in the
      * box, else the model's own characters): a 9xx value is an ITIN, never an SSN or another ID's kind ({@link
      * OwnLabelRule#kindOfValue}), and follows only the ITIN switch (off: no finding); nine digits of another area in an
-     * SSN item are an SSN, never an ITIN stand-in (SSN off: no finding). Otherwise {@link #type}.
+     * SSN item are an SSN, never an ITIN stand-in (SSN off: no finding). Otherwise {@link #type}. A 9xx value that only
+     * the model read, where the page shows it with look-alike marks in its digit places, is as unsure in its kind as in
+     * that digit: with the ITIN switch off it keeps the model's kind, for a person to decide.
      */
     static EntityType typeOf(VisionPageResult.Item item, BoundingBox box, PageText page, Set<EntityType> enabled) {
         String value = boxValue(item, box, page);
         EntityType named = type(item.kind(), java.util.EnumSet.allOf(EntityType.class));
         if (value == null || named == null) return type(item.kind(), enabled);
-        if (itinByValue(item, box, page)) return enabled.contains(EntityType.ITIN) ? EntityType.ITIN : null;
+        if (itinByValue(item, box, page)) {
+            if (enabled.contains(EntityType.ITIN)) return EntityType.ITIN;
+            // Where look-alike marks decide the reading, the kind is as unsure as the digit: never no finding.
+            if (!lookAlikeRead(item, box, page)) return null;
+        }
         String digits = value.replaceAll("\\D", "");
         if (named == EntityType.SSN && digits.length() == 9 && digits.charAt(0) != '9') {
             return enabled.contains(EntityType.SSN) ? EntityType.SSN : null;
@@ -1739,6 +1749,9 @@ public final class VisionFindings {
     /** The page's words in the box when they hold a digit, else the model's own characters (null: none). */
     private static String boxValue(VisionPageResult.Item item, BoundingBox box, PageText page) {
         String inside = page == null ? null : OcrLabelBinding.textIn(page, box).text();
+        // The page's value read worse than the model's (look-alike marks in its digit places) does not name the kind:
+        // the model's reading does, so a 9xx number OCR read as "$87-..." is taken for the ITIN it reads as.
+        if (lookAlikeRead(item, box, page)) return item.text();
         return inside != null && inside.chars().anyMatch(Character::isDigit) ? inside : item.text();
     }
 
@@ -2005,6 +2018,59 @@ public final class VisionFindings {
     /** Switches it (the detection service's wiring at start; tests set and reset it). */
     static void heldCoverWholeValue(boolean on) {
         heldCoverWholeValue = on;
+    }
+
+    /** {@code securedoc.detection.look-alike-digits-to-person.enabled}, default off: see {@link #lookAlikeDigits}. */
+    private static volatile boolean lookAlikeDigitsToPerson =
+            Boolean.parseBoolean(com.securedoc.platform.application.settings.DetectionSettings.LOOK_ALIKE_DIGITS_TO_PERSON_DEFAULT);
+
+    /** Switches it (the detection service's wiring at start; tests set and reset it). */
+    static void lookAlikeDigitsToPerson(boolean on) {
+        lookAlikeDigitsToPerson = on;
+    }
+
+    /**
+     * A value the model read under its kind's own label, valid in its shape, whose box words fail the shape only because
+     * OCR read some of its digits as other marks ("$87-65-4320" for "987-65-4320"): the same value, read worse by one
+     * reader. It is never dropped; a person decides, on the model's box. The page's value must match the model's
+     * character for character, every separator in its place, each difference a digit of the model's read as a
+     * non-digit. A box on another value (a digit read as another digit) or on no digits at all stays as before.
+     */
+    static boolean lookAlikeDigits(EntityType type, PageText page, BoundingBox box, VisionPageResult.Item item,
+                                   LocalDate today, OwnLabelRule.LastFour lastFour) {
+        if (!lookAlikeDigitsToPerson || item == null || item.text() == null || item.labelWords() == null || page == null) {
+            return false;
+        }
+        if (!lookAlikeReading(item.text(), OcrLabelBinding.valueIn(page, box))) return false;
+        if (ownWords(type, item, today, lastFour).covers()) return true;
+        // Its value read as another kind (a 9xx number under an SSN label is an ITIN): valid as that kind is enough,
+        // as either digit may be the misread one and the person decides the kind too.
+        EntityType ofValue = OwnLabelRule.kindOfValue(type, item.text());
+        return ofValue != null && ofValue != type && ownWords(ofValue, item, today, lastFour).covers();
+    }
+
+    /** With the switch on, the page's value in {@code box} is the model's read worse ({@link #lookAlikeReading}). */
+    private static boolean lookAlikeRead(VisionPageResult.Item item, BoundingBox box, PageText page) {
+        return lookAlikeDigitsToPerson && page != null && item.text() != null
+                && lookAlikeReading(item.text(), OcrLabelBinding.valueIn(page, box));
+    }
+
+    /**
+     * {@code read} is {@code own} read worse: the same length (spaces aside), the same character at every place but at
+     * least one where a digit of {@code own} was read as a non-digit, and a digit somewhere in {@code read}.
+     */
+    static boolean lookAlikeReading(String own, String read) {
+        if (own == null || read == null) return false;
+        String o = own.replaceAll("\\s+", "");
+        String r = read.replaceAll("\\s+", "");
+        if (o.isEmpty() || o.length() != r.length() || !r.matches("(?s).*\\d.*")) return false;
+        int differ = 0;
+        for (int i = 0; i < o.length(); i++) {
+            if (o.charAt(i) == r.charAt(i)) continue;
+            if (!Character.isDigit(o.charAt(i)) || Character.isDigit(r.charAt(i))) return false;
+            differ++;
+        }
+        return differ > 0;
     }
 
     /** W10 (ts1w-13's AZ card deposit date): {@code securedoc.detection.vision-card-box-trim.enabled}, default off. */
