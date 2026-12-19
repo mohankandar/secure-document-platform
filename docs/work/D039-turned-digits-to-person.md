@@ -75,3 +75,39 @@ The design chat chose (a), the net, at 11:44, with the item I proposed.
 - The gate with the switch on (standard reader) follows the commit: lines answered per page, and a picture of each answered page.
 
 No other product's name or behaviour in code.
+
+## Second part: values under twelve digits
+The design chat's held-back verdict on rerun 2 (13:17; those pages are scored only, never used to tune): sideways margin lines also carry an SSN or a licence number, which fall under the twelve digits a card needs. The net is widened in general, from made-up lines only.
+
+### Rule
+A sideways line now goes to a person when what no found value takes has a value's shape (`Line.answered`):
+- 12 or more digits in all, as before (a card read in damaged groups);
+- **or one group of 9 or more digits** (an SSN, a taxpayer or account number). A group is digits joined only by spaces, dashes, slashes or dots. A letter, or a digit a found value takes, ends it. A date (8) or a form number stays under it.
+- **or a group of 4 or more digits beside a label of a kind the entity has on** (a licence or passport number under its label, a damaged SSN under "Social Security Number").
+  - The labels are the kinds' own phrases from the language pack (`LanguagePack.kindLabels`).
+  - They are compared folded to letters and digits ("D.O.B." is "dob").
+  - They are read either way along the line, since a turned line may read up or down.
+  - The kinds are the entity's enabled kinds, passed in by Find.
+
+The item is the same: `CUSTOM`, a box over the whole line, reason `TURNED_DIGITS_UNREAD`. The trace step `turnedDigits.held` now also gives the longest group and the labelled kinds.
+
+### Tests (`TurnedDigitLinesTest`, +6, 18 in all)
+- a turned SSN, 9 digits in one group, is answered;
+- a date is no group of 9 (8 in the group, 9 digits in all);
+- a damaged SSN beside its label is answered when the SSN kind is on, and not by its 8 digits alone;
+- a licence number beside its label is answered only when the licence kind is on;
+- a label is read either way along the line;
+- a label beside a value already found is not answered.
+
+**Test change, stated:** my first date test held a date, a form number and a revision, 14 digits in all, so the 12-digit rule answered it. It was the test data, not the group rule. The test now holds a date alone, as its name says.
+
+### Proof
+- `cd backend; mvn -o -Pdev-build -pl securedoc-application,securedoc-infrastructure,securedoc-api -am clean test`: BUILD SUCCESS.
+  - domain 257/0;
+  - application 1735/0;
+  - infrastructure 744/0 (134 skipped);
+  - API 1818/0 (237 skipped).
+- Maps 0 broken.
+- A gate with the switch on (standard reader) follows the commit, with pictures of every page answered.
+
+No other product's name or behaviour in code.

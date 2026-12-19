@@ -25,6 +25,7 @@ import org.junit.jupiter.api.Test;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -177,6 +178,54 @@ class TurnedDigitLinesTest {
         assertEquals(14, lines.get(0).digits(), "the last group's end read flat");
     }
 
+    private static final Set<EntityType> ALL_ON = java.util.EnumSet.allOf(EntityType.class);
+
+    @Test
+    void aTurnedSsnOfNineDigitsInOneGroupIsAnswered() {
+        PageText page = form().turned("Buyer SSN 123-45-6789", 0.04).page();
+        List<TurnedDigitLines.Line> lines = TurnedDigitLines.unaccounted(page, List.of());
+        assertEquals(1, lines.size(), "nine digits in one group, under the twelve a card needs");
+        assertEquals(9, lines.get(0).group());
+    }
+
+    @Test
+    void aDateIsNoGroupOfNine() {
+        PageText page = form().turned("Printed 01/02/2019 page 2", 0.04).page();
+        assertTrue(TurnedDigitLines.unaccounted(page, List.of(), ALL_ON).isEmpty(), "a group of 8, 9 digits in all");
+    }
+
+    @Test
+    void aDamagedSsnBesideItsLabelIsAnsweredWhenTheKindIsOn() {
+        PageText page = form().turned("Social Security Number 123-4S-6789", 0.04).page();
+        assertTrue(TurnedDigitLines.unaccounted(page, List.of(), Set.of()).isEmpty(), "8 digits in two groups alone");
+        List<TurnedDigitLines.Line> lines = TurnedDigitLines.unaccounted(page, List.of(), Set.of(EntityType.SSN));
+        assertEquals(1, lines.size());
+        assertEquals(Set.of(EntityType.SSN), lines.get(0).labels());
+    }
+
+    @Test
+    void aLicenceNumberBesideItsLabelIsAnsweredOnlyWhenTheKindIsOn() {
+        PageText page = form().turned("Driver's License D1234567 MT", 0.04).page();
+        assertEquals(1, TurnedDigitLines.unaccounted(page, List.of(),
+                Set.of(EntityType.DRIVERS_LICENSE_NUMBER)).size());
+        assertTrue(TurnedDigitLines.unaccounted(page, List.of(), Set.of(EntityType.SSN)).isEmpty(),
+                "seven digits and no label of a kind that is on");
+    }
+
+    @Test
+    void aLabelIsReadEitherWayAlongTheLine() {
+        assertEquals(Set.of(EntityType.SSN), TurnedDigitLines.labelsIn(
+                List.of("6789", "123-4S-", "Number", "Security", "Social"), Set.of(EntityType.SSN)));
+    }
+
+    @Test
+    void aLabelBesideAValueAlreadyFoundIsNotAnswered() {
+        Page form = form().turned("Driver's License D1234567 MT", 0.04);
+        int at = form.at("D1234567");
+        assertTrue(TurnedDigitLines.unaccounted(form.page(), List.of(FindingLocation.textOnly(1, at, at + 8)),
+                ALL_ON).isEmpty(), "the licence is found; only its label is left");
+    }
+
     private static final Document DOCUMENT = Document.create(
             TenantId.of(UUID.fromString("00000000-0000-0000-0000-00000000d039")), PackageId.generate(),
             FileName.of("case.pdf"), MimeType.pdf(), 100, Checksum.sha256("e".repeat(64)), DocumentType.PDF);
@@ -191,7 +240,7 @@ class TurnedDigitLinesTest {
         TurnedDigitLines.on(true);
         PageText page = form().turned("Dep. card 4111 1111 1111 1a- auth 482913", 0.04).page();
 
-        List<Finding> out = SensitiveDataDetectionService.turnedDigitsForAPerson(DOCUMENT, Map.of(1, page), List.of());
+        List<Finding> out = SensitiveDataDetectionService.turnedDigitsForAPerson(DOCUMENT, Map.of(1, page), List.of(), ALL_ON);
 
         assertEquals(1, out.size());
         Finding item = out.get(0);
@@ -206,7 +255,7 @@ class TurnedDigitLinesTest {
     void withTheSwitchOffNothingIsAdded() {
         TurnedDigitLines.on(false);
         PageText page = form().turned("Dep. card 4111 1111 1111 1a- auth 482913", 0.04).page();
-        assertTrue(SensitiveDataDetectionService.turnedDigitsForAPerson(DOCUMENT, Map.of(1, page), List.of())
+        assertTrue(SensitiveDataDetectionService.turnedDigitsForAPerson(DOCUMENT, Map.of(1, page), List.of(), ALL_ON)
                 .isEmpty());
     }
 
@@ -219,6 +268,6 @@ class TurnedDigitLinesTest {
                 new DetectorSource("card", "1"), FindingOrigin.of(DetectionPath.TEXT, List.of()));
 
         assertEquals(1, SensitiveDataDetectionService.turnedDigitsForAPerson(DOCUMENT, Map.of(1, form.page()),
-                List.of(elsewhere)).size());
+                List.of(elsewhere), ALL_ON).size());
     }
 }

@@ -1128,7 +1128,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         if (SlantedPages.on()) findings.addAll(slantedPagesForAPerson(document, pagesByNumber, findings));
         findings.addAll(doubtfulReadingsForAPerson(document, pagesByNumber, findings));
         findings.addAll(inkWithoutWordsForAPerson(document, pagesByNumber, findings));
-        findings.addAll(turnedDigitsForAPerson(document, pagesByNumber, findings));
+        findings.addAll(turnedDigitsForAPerson(document, pagesByNumber, findings, enabledTypes));
 
         log.info("FINDING_EVIDENCE_SUMMARY document={} semanticRaw={} semanticLocated={} semanticUnlocated={} semanticDroppedByRule={} deterministic={} ocrGuardLocated={} ocrGuardReview={} ocrGuardStrongLabels={} ocrGuardSpatialScoreCandidates={} ocrGuardBlankFields={} merged={} semanticByType={} deterministicByType={} semanticLocatedByPageType={} deterministicByPageType={}",
                 command.documentId(), semanticOutput.findings().size(), semanticResolution.located().size(),
@@ -2047,12 +2047,12 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
     }
 
     /**
-     * For each sideways line holding a long number that no finding takes ({@link TurnedDigitLines}), an item for a
-     * person with a box over the whole line. It covers nothing by itself: the person decides. None while the switch is
-     * off. Logs the count only.
+     * For each sideways line holding a value no finding takes ({@link TurnedDigitLines}; a label counts for the kinds in
+     * {@code on}), an item for a person with a box over the whole line. It covers nothing by itself: the person decides.
+     * None while the switch is off. Logs the count only.
      */
     static List<Finding> turnedDigitsForAPerson(Document document, Map<Integer, PageText> pagesByNumber,
-                                                List<Finding> findings) {
+                                                List<Finding> findings, Set<EntityType> on) {
         if (!TurnedDigitLines.on()) return List.of();
         Map<Integer, List<FindingLocation>> found = new java.util.HashMap<>();
         for (Finding f : findings) {
@@ -2062,10 +2062,11 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         List<Finding> out = new ArrayList<>();
         for (Map.Entry<Integer, PageText> page : new java.util.TreeMap<>(pagesByNumber).entrySet()) {
             for (TurnedDigitLines.Line line : TurnedDigitLines.unaccounted(page.getValue(),
-                    found.getOrDefault(page.getKey(), List.of()))) {
+                    found.getOrDefault(page.getKey(), List.of()), on)) {
                 if (DebugTrace.on()) {
                     DebugTrace.record(page.getKey(), "turnedDigits.held", DebugTrace.data("digits", line.digits(),
-                            "left", line.left(), "top", line.top(), "width", line.width(), "height", line.height()));
+                            "group", line.group(), "labels", line.labels().toString(), "left", line.left(),
+                            "top", line.top(), "width", line.width(), "height", line.height()));
                 }
                 double left = Math.max(0, line.left()), top = Math.max(0, line.top());
                 FindingLocation.BoundingBox box = FindingLocation.BoundingBox.of(left, top,

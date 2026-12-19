@@ -2,7 +2,9 @@ package com.securedoc.platform.application.detection.service;
 
 import com.securedoc.platform.application.port.out.TextExtractionPort.PageText;
 import com.securedoc.platform.application.port.out.TextExtractionPort.TextSpan;
+import com.securedoc.platform.application.detection.ownlabel.LanguagePack;
 import com.securedoc.platform.application.settings.DetectionSettings;
+import com.securedoc.platform.domain.finding.EntityType;
 import com.securedoc.platform.domain.finding.FindingLocation;
 
 import java.util.ArrayList;
@@ -15,8 +17,10 @@ import java.util.stream.Collectors;
  * A line printed sideways in a margin (a card number noted up the left edge) is read less surely than the body: a
  * small or faint turned note comes back with a digit group damaged or run together, and then no finder sees the value
  * in it. Such a line is found by its words' shape, each box taller than wide, stacked in one column; a gap ends one
- * line and starts the next, so two short notes in one margin are never added up. When the line holds at least
- * {@link #MIN_DIGITS} digits that no found value takes, it is answered as a whole, so it never leaves the page unseen.
+ * line and starts the next, so two short notes in one margin are never added up. The line is answered as a whole, so
+ * it never leaves the page unseen, when what no found value takes is a value's shape: {@link #MIN_DIGITS} digits in all
+ * (a card read in damaged groups), one group of {@link #MIN_GROUP} (an SSN, an account number), or a group of
+ * {@link #MIN_LABELLED_GROUP} beside the label of a kind that is on (a licence or passport number under its label).
  *
  * <p>Only the line's tall words count (any length, to just past its ends), and upright pieces (a damaged group read
  * flat) only just past its ends, so an upright table under a sideways header is not counted. A found value takes only
@@ -34,6 +38,15 @@ public final class TurnedDigitLines {
 
     /** Twelve digits: more than any short code beside a value (an approval code, a date), fewer than a card number. */
     static final int MIN_DIGITS = 12;
+
+    /**
+     * Nine digits in one group (an SSN, a taxpayer or account number): more than a date or a form number holds. A group
+     * is digits joined only by spaces, dashes, slashes or dots; a letter, or a digit a found value takes, ends it.
+     */
+    static final int MIN_GROUP = 9;
+
+    /** Beside a label of a kind that is on, a group of four digits is enough (a licence or passport number, a date). */
+    static final int MIN_LABELLED_GROUP = 4;
 
     /** An upright piece of the line (a damaged group read flat) joins it this close past its ends (page share). */
     static final double REACH = 0.02;
@@ -58,12 +71,29 @@ public final class TurnedDigitLines {
         on = value;
     }
 
-    /** A turned line on the page (page shares) and the digits in it no found value takes. */
-    public record Line(double left, double top, double width, double height, int digits) {
+    /**
+     * A turned line on the page (page shares): the digits in it no found value takes, its longest group of them, and
+     * the kinds (of those on) whose label it holds.
+     */
+    public record Line(double left, double top, double width, double height, int digits, int group,
+                       Set<EntityType> labels) {
+
+        /** Whether the line goes to a person: many digits, one long group, or a value beside its label. */
+        boolean answered() {
+            return digits >= MIN_DIGITS || group >= MIN_GROUP || (!labels.isEmpty() && group >= MIN_LABELLED_GROUP);
+        }
     }
 
-    /** The page's turned lines that hold at least {@link #MIN_DIGITS} digits no found value on the page takes. */
+    /** {@link #unaccounted(PageText, List, Set)} with no kind's label counted. */
     public static List<Line> unaccounted(PageText page, List<FindingLocation> found) {
+        return unaccounted(page, found, Set.of());
+    }
+
+    /**
+     * The page's turned lines that hold a value no found value on the page takes: at least {@link #MIN_DIGITS} digits,
+     * a group of {@link #MIN_GROUP}, or a group of {@link #MIN_LABELLED_GROUP} beside a label of a kind in {@code on}.
+     */
+    public static List<Line> unaccounted(PageText page, List<FindingLocation> found, Set<EntityType> on) {
         List<TextSpan> words = words(page);
         Set<TextSpan> tall = words.stream().filter(s -> tall(page, s)).collect(Collectors.toSet());
         List<double[]> columns = new ArrayList<>();
@@ -86,7 +116,7 @@ public final class TurnedDigitLines {
         List<Line> lines = new ArrayList<>();
         for (double[] c : columns) {
             double left = c[0], top = c[1], right = c[2], bottom = c[3];
-            int digits = 0;
+            List<TextSpan> inColumn = new ArrayList<>();
             for (TextSpan s : words) {
                 double x = s.left() + s.width() / 2, y = s.top() + s.height() / 2;
                 if (x < c[0] || x > c[2]) continue;
@@ -97,11 +127,81 @@ public final class TurnedDigitLines {
                 top = Math.min(top, s.top());
                 right = Math.max(right, s.left() + s.width());
                 bottom = Math.max(bottom, s.top() + s.height());
-                digits += untakenDigits(page, s, tall.contains(s), found);
+                inColumn.add(s);
             }
-            if (digits >= MIN_DIGITS) lines.add(new Line(left, top, right - left, bottom - top, digits));
+            inColumn.sort(Comparator.comparingDouble(s -> s.top() + s.height() / 2));
+            // Each character's class along the line: an untaken digit, a joining mark, or anything that ends a group.
+            StringBuilder marks = new StringBuilder();
+            List<String> lineWords = new ArrayList<>();
+            int digits = 0;
+            for (TextSpan s : inColumn) {
+                boolean[] taken = taken(page, s, tall.contains(s), found);
+                String text = page.text().substring(s.startOffset(), s.endOffset());
+                for (int i = 0; i < text.length(); i++) {
+                    char ch = text.charAt(i);
+                    if (Character.isDigit(ch) && !taken[i]) {
+                        marks.append('d');
+                        digits++;
+                    } else {
+                        marks.append(JOINING.indexOf(ch) >= 0 ? ' ' : '|');
+                    }
+                }
+                marks.append(' ');
+                lineWords.add(text);
+            }
+            Line line = new Line(left, top, right - left, bottom - top, digits, longestGroup(marks),
+                    labelsIn(lineWords, on));
+            if (line.answered()) lines.add(line);
         }
         return lines;
+    }
+
+    /** Marks that join a value's digits into one group: "123-45-6789", "4111 1111", "01/02/1990", "12.345.678". */
+    private static final String JOINING = " -/.";
+
+    private static int longestGroup(CharSequence marks) {
+        int best = 0, run = 0;
+        for (int i = 0; i < marks.length(); i++) {
+            char m = marks.charAt(i);
+            if (m == 'd') best = Math.max(best, ++run);
+            else if (m == '|') run = 0;
+        }
+        return best;
+    }
+
+    /** The kinds in {@code on} whose label phrase the line's words hold, read either way along the line. */
+    static Set<EntityType> labelsIn(List<String> lineWords, Set<EntityType> on) {
+        if (on.isEmpty()) return Set.of();
+        List<String> forward = lineWords.stream().map(TurnedDigitLines::folded).filter(w -> !w.isEmpty()).toList();
+        List<String> backward = new ArrayList<>(forward);
+        java.util.Collections.reverse(backward);
+        Set<EntityType> found = java.util.EnumSet.noneOf(EntityType.class);
+        for (EntityType kind : on) {
+            for (List<String> phrase : LanguagePack.kindLabels(kind.name())) {
+                List<String> words = phrase.stream().map(TurnedDigitLines::folded).filter(w -> !w.isEmpty()).toList();
+                if (!words.isEmpty() && (holds(forward, words) || holds(backward, words))) {
+                    found.add(kind);
+                    break;
+                }
+            }
+        }
+        return Set.copyOf(found);
+    }
+
+    /** A word as labels are compared: lower case, letters and digits only ("D.O.B." is "dob", "SSN:" is "ssn"). */
+    private static String folded(String word) {
+        StringBuilder b = new StringBuilder(word.length());
+        for (char ch : word.toLowerCase(java.util.Locale.ROOT).toCharArray()) {
+            if (Character.isLetterOrDigit(ch)) b.append(ch);
+        }
+        return b.toString();
+    }
+
+    private static boolean holds(List<String> line, List<String> phrase) {
+        for (int i = 0; i + phrase.size() <= line.size(); i++) {
+            if (line.subList(i, i + phrase.size()).equals(phrase)) return true;
+        }
+        return false;
     }
 
     private static List<TextSpan> words(PageText page) {
@@ -120,32 +220,29 @@ public final class TurnedDigitLines {
     }
 
     /**
-     * The word's digits no found value takes. Each digit has its own slice of the word's box: along its width for an
-     * upright word, along its height for a turned one. A turned word may read up or down, so a found box takes a
-     * turned digit only when it holds the digit's slice both ways.
+     * Which of the word's characters a found value takes. Each character has its own slice of the word's box: along its
+     * width for an upright word, along its height for a turned one. A turned word may read up or down, so a found box
+     * takes a turned character only when it holds the character's slice both ways.
      */
-    private static int untakenDigits(PageText page, TextSpan s, boolean turned, List<FindingLocation> found) {
+    private static boolean[] taken(PageText page, TextSpan s, boolean turned, List<FindingLocation> found) {
         int n = s.endOffset() - s.startOffset();
-        int digits = 0;
+        boolean[] taken = new boolean[n];
         for (int i = 0; i < n; i++) {
             int at = s.startOffset() + i;
-            if (!Character.isDigit(page.text().charAt(at))) continue;
             double share = (i + 0.5) / n;
             double x1 = turned ? s.left() + s.width() / 2 : s.left() + s.width() * share;
             double y1 = turned ? s.top() + s.height() * share : s.top() + s.height() / 2;
             double y2 = turned ? s.top() + s.height() * (1 - share) : y1;
-            boolean taken = false;
             for (FindingLocation f : found) {
                 FindingLocation.BoundingBox b = f.boundingBox();
                 if ((f.startOffset() <= at && at < f.endOffset())
                         || (b != null && holds(b, x1, y1) && holds(b, x1, y2))) {
-                    taken = true;
+                    taken[i] = true;
                     break;
                 }
             }
-            if (!taken) digits++;
         }
-        return digits;
+        return taken;
     }
 
     private static boolean holds(FindingLocation.BoundingBox b, double x, double y) {
