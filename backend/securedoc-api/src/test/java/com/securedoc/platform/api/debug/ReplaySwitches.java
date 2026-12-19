@@ -67,6 +67,7 @@ final class ReplaySwitches {
         FIND.put("MERGE_KEEPS_COVER", (t, on) -> t.search().withMergeKeepsCover(on));
         FIND.put("COLUMN_HEADER_WORDS", (t, on) -> t.search().withColumnHeaderWords(on));
         FIND.put("SCORE_BY_ITS_BUREAU", (t, on) -> t.search().withScoreByItsBureau(on));
+        FIND.put("SCORE_COLUMN_ROWS", (t, on) -> t.search().withScoreColumnRows(on));
         FIND.put("LETTER_PAIR_MISREADS", (t, on) -> t.search().withLetterPairMisreads(on));
         FIND.put("BOX_ON_LETTERS_TO_PERSON", (t, on) -> t.search().withBoxOnLettersToPerson(on));
         FIND.put("CONTEXT_ROW_PLACEMENT", (t, on) -> t.search().withContextRowPlacement(on));

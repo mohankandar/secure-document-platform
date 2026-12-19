@@ -1183,6 +1183,8 @@ final class OwnLabelRuleReader {
         // Task 0378 (switch): a partial date of birth under its own label is covered as read.
         outcome = OwnLabelRule.partialDateUnderItsLabel(kind, p.text().substring(start, Math.min(end, p.text().length())),
                 p.words(), outcome, p.today());
+        // A score with no label in the same column as covered scores (its row's name unreadable) goes to a person.
+        outcome = OwnLabelRule.inACoveredColumn(kind, p.words(), ValuePlace.ofText(start, end), outcome, p.today());
         // Task 0313 (b): a date with a role label beside it (expiry, issue, validity; 4a/4b on a card) is never a date of
         // birth or a licence number.
         if (dateRole && (kind == EntityType.DATE_OF_BIRTH || kind == EntityType.DRIVERS_LICENSE_NUMBER)

@@ -251,6 +251,12 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return this;
     }
 
+    /** {@code securedoc.detection.score-column-rows.enabled} (default off): see OwnLabelRule#scoreColumnRows. */
+    public SensitiveDataDetectionService withScoreColumnRows(boolean on) {
+        com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.scoreColumnRows(on);
+        return this;
+    }
+
     /** {@code securedoc.detection.letter-pair-misreads.enabled} (default on since M1 batch 5): see OwnLabelRule#letterPairMisreads. */
     public SensitiveDataDetectionService withLetterPairMisreads(boolean on) {
         com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.letterPairMisreads(on);

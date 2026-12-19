@@ -119,7 +119,83 @@ public final class OwnLabelRule {
         String text = place.isBox() ? joined(value) : page.text().substring(place.start(), place.end());
         if (notThisKind(kind, text)) return Outcome.drop(DropReason.NOT_THIS_KIND);
         Evidence evidence = evidence(kind, shapeOf(kind, text, today), page, place, READ_WORDS_UNSURE);
-        return nearMiss(kind, page, place, evidence, oneDigitOff(kind, text, page, decide(kind, evidence), today));
+        Outcome outcome = nearMiss(kind, page, place, evidence, oneDigitOff(kind, text, page, decide(kind, evidence), today));
+        return inACoveredColumn(kind, page, place, outcome, today);
+    }
+
+    private static volatile boolean scoreColumnRows =
+            Boolean.parseBoolean(com.securedoc.platform.application.settings.DetectionSettings.SCORE_COLUMN_ROWS_DEFAULT);
+
+    /**
+     * Whether a row name OCR misread with a digit for a look-alike letter ("Exper1an") still names its row, and whether a
+     * value of a kind named by row names, with no label, in the same column as covered values of its kind, goes to a
+     * person. Off: both as before.
+     */
+    public static void scoreColumnRows(boolean on) {
+        scoreColumnRows = on;
+    }
+
+    public static boolean scoreColumnRows() {
+        return scoreColumnRows;
+    }
+
+    /**
+     * A word's form: each digit as 9, each letter as a, other characters as they are, a comma, semicolon or full stop
+     * at its end aside ("742," is written like "815").
+     */
+    private static String formOf(String text) {
+        return text.strip().replaceAll("[,;.]+$", "").replaceAll("\\d", "9").replaceAll("\\p{L}", "a");
+    }
+
+    /**
+     * How far down or up the column, in the value's own word heights, a covered value of its kind still counts: a table
+     * that gives each row two or three lines puts the next row's value about four to seven word heights away.
+     */
+    private static final double COLUMN_REACH = 7;
+
+    private static final ThreadLocal<Boolean> IN_COLUMN_CHECK = ThreadLocal.withInitial(() -> false);
+
+    /**
+     * A table names each row's value by a word on its row (a bureau for its score). When that word can't be read, the
+     * row's value has no label while the values above and below it in the same column are covered: one value left
+     * readable in a covered column. Such a value, of a valid shape and dropped only for want of a label, goes to a person
+     * when a value of its kind within {@link #COLUMN_REACH} lines, overlapping it across, is covered. Never covered on
+     * that alone: the column says only that the row is like its neighbours.
+     */
+    public static Outcome inACoveredColumn(EntityType kind, PageWords page, ValuePlace place, Outcome outcome,
+                                           LocalDate today) {
+        if (!scoreColumnRows || IN_COLUMN_CHECK.get() || outcome.dropReason() != DropReason.NO_LABEL
+                || KindLabels.ROW_NAMES.getOrDefault(kind, List.of()).isEmpty()) {
+            return outcome;
+        }
+        List<PageWord> value = page.wordsAt(place);
+        if (value.isEmpty()) return outcome;
+        String text = place.isBox() ? joined(value) : page.text().substring(place.start(), place.end());
+        ValueShape shape = shapeOf(kind, text, today);
+        if (shape != ValueShape.VALID && shape != ValueShape.STRONG) return outcome;
+        PageWord first = value.get(0);
+        // The words the value stands in, as written: "604" inside "604(a)(3)(A)" is a section number, not a score.
+        String form = formOf(joined(value));
+        double left = value.stream().mapToDouble(PageWord::left).min().orElseThrow();
+        double right = value.stream().mapToDouble(PageWord::right).max().orElseThrow();
+        // Set back to false, not to an earlier value: this method returns above whenever the guard is already set.
+        IN_COLUMN_CHECK.set(true);
+        try {
+            for (PageWord w : page.words()) {
+                if (value.contains(w) || PageRows.sameRow(w, first) || w.right() <= left || w.left() >= right
+                        || Math.abs(w.centre() - first.centre()) > COLUMN_REACH * first.height()) {
+                    continue;
+                }
+                // Only a word written like the value counts: "(800)" beside "742" is an area code, not a sibling.
+                if (!formOf(w.text()).equals(form) || shapeOf(kind, w.text(), today) == ValueShape.NONE) continue;
+                if (evaluate(kind, page, ValuePlace.ofText(w.start(), w.end()), today).covers()) {
+                    return Outcome.person(ReasonCode.NO_OWN_LABEL, null);
+                }
+            }
+        } finally {
+            IN_COLUMN_CHECK.set(false);
+        }
+        return outcome;
     }
 
     /**
@@ -1572,12 +1648,21 @@ public final class OwnLabelRule {
         return name == null ? null : new Match(List.of(name), LabelPlace.LINE_ABOVE, java.util.EnumSet.of(kind));
     }
 
-    /** The first word of {@code row} that is one of the one-word row names, punctuation aside; null when none. */
+    /**
+     * The first word of {@code row} that is one of the one-word row names, punctuation aside (and, with {@link
+     * #scoreColumnRows}, digit misreads folded); null when none.
+     */
     private static PageWord rowNameIn(List<List<String>> names, List<PageWord> row) {
         for (PageWord w : row) {
-            String letters = KindLabels.key(w).replaceAll("[^a-z]", "");
+            String key = KindLabels.key(w);
+            String letters = key.replaceAll("[^a-z]", "");
+            // A digit OCR read for a look-alike letter ("Exper1an", "TransUni0n") is folded back, as labels are.
+            String asI = scoreColumnRows ? KindLabels.lettersFor(key, 'i').replaceAll("[^a-z]", "") : letters;
+            String asL = scoreColumnRows ? KindLabels.lettersFor(key, 'l').replaceAll("[^a-z]", "") : letters;
             for (List<String> name : names) {
-                if (name.size() == 1 && name.get(0).equals(letters)) return w;
+                if (name.size() == 1 && (name.get(0).equals(letters) || name.get(0).equals(asI) || name.get(0).equals(asL))) {
+                    return w;
+                }
             }
         }
         return null;
