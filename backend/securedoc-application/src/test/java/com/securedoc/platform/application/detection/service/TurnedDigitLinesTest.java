@@ -3,11 +3,29 @@ package com.securedoc.platform.application.detection.service;
 import com.securedoc.platform.application.port.out.TextExtractionPort.ExtractionSource;
 import com.securedoc.platform.application.port.out.TextExtractionPort.PageText;
 import com.securedoc.platform.application.port.out.TextExtractionPort.TextSpan;
+import com.securedoc.platform.application.settings.DetectionSettings;
+import com.securedoc.platform.domain.document.Document;
+import com.securedoc.platform.domain.document.DocumentType;
+import com.securedoc.platform.domain.finding.DetectionPath;
+import com.securedoc.platform.domain.finding.DetectorSource;
+import com.securedoc.platform.domain.finding.EntityType;
+import com.securedoc.platform.domain.finding.Finding;
 import com.securedoc.platform.domain.finding.FindingLocation;
+import com.securedoc.platform.domain.finding.FindingOrigin;
+import com.securedoc.platform.domain.finding.FindingPlacement;
+import com.securedoc.platform.domain.identity.PackageId;
+import com.securedoc.platform.domain.identity.TenantId;
+import com.securedoc.platform.domain.vo.Checksum;
+import com.securedoc.platform.domain.vo.Confidence;
+import com.securedoc.platform.domain.vo.FileName;
+import com.securedoc.platform.domain.vo.MimeType;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -35,13 +53,26 @@ class TurnedDigitLinesTest {
         }
 
         /** Words of a line turned a quarter: each box narrow and tall, stacked up the margin from the bottom. */
+        double lineTop;
+
         Page turned(String line, double left) {
-            double bottom = 0.72;
+            return turned(line, left, 0.72);
+        }
+
+        Page turned(String line, double left, double bottom) {
             for (String word : line.split(" ")) {
                 double tall = 0.0055 * word.length() * 612 / 792;
                 add(word, left, bottom - tall, 0.009, tall);
+                lineTop = bottom - tall;
                 bottom -= tall + 0.006;
             }
+            text.append('\n');
+            return this;
+        }
+
+        /** One upright word at a set place and size (a group read flat, or a table cell). */
+        Page upright(String word, double left, double top, double width) {
+            add(word, left, top, width, 0.005);
             text.append('\n');
             return this;
         }
@@ -108,5 +139,86 @@ class TurnedDigitLinesTest {
         FindingLocation box = FindingLocation.withBounds(1, 0, 0,
                 FindingLocation.BoundingBox.of(0.035, 0.3, 0.02, 0.45));
         assertTrue(TurnedDigitLines.unaccounted(form.page(), List.of(box)).isEmpty(), "a cover over the whole line");
+    }
+
+    @Test
+    void twoShortTurnedCodesFarApartInOneMarginAreNotAddedUp() {
+        PageText page = form().turned("Ref 48291736", 0.04, 0.95).turned("Lot 55102938", 0.04, 0.30).page();
+        assertTrue(TurnedDigitLines.unaccounted(page, List.of()).isEmpty(), "two lines of 8 digits, not one of 16");
+    }
+
+    @Test
+    void anUprightColumnOfNumbersBesideASidewaysHeaderIsNotCounted() {
+        Page form = form().turned("Account numbers listed below", 0.3, 0.5);
+        for (double top : new double[]{0.38, 0.42, 0.46}) form.upright("48291736", 0.257, top, 0.096);
+        assertTrue(TurnedDigitLines.unaccounted(form.page(), List.of()).isEmpty(), "the table is upright text");
+    }
+
+    @Test
+    void aFoundDateTouchingADamagedGroupTakesOnlyItsOwnDigits() {
+        Page form = form().turned("Dep. card 4111 1111 111-1/09/27 auth 48", 0.04);
+        int date = form.at("1/09/27");
+
+        List<TurnedDigitLines.Line> lines = TurnedDigitLines.unaccounted(form.page(),
+                List.of(FindingLocation.textOnly(1, date, date + "1/09/27".length())));
+
+        assertEquals(1, lines.size(), "the date takes its own digits, not the card group it touches");
+        assertEquals(13, lines.get(0).digits(), "taking the whole word would leave 10");
+    }
+
+    @Test
+    void anUprightPieceJustPastTheLineEndCounts() {
+        Page form = form().turned("Dep. card 4111 1111 1111", 0.04);
+        form.upright("11", 0.04, form.lineTop - 0.012, 0.009);
+
+        List<TurnedDigitLines.Line> lines = TurnedDigitLines.unaccounted(form.page(), List.of());
+
+        assertEquals(1, lines.size());
+        assertEquals(14, lines.get(0).digits(), "the last group's end read flat");
+    }
+
+    private static final Document DOCUMENT = Document.create(
+            TenantId.of(UUID.fromString("00000000-0000-0000-0000-00000000d039")), PackageId.generate(),
+            FileName.of("case.pdf"), MimeType.pdf(), 100, Checksum.sha256("e".repeat(64)), DocumentType.PDF);
+
+    @AfterEach
+    void backToDefault() {
+        TurnedDigitLines.on(Boolean.parseBoolean(DetectionSettings.TURNED_DIGITS_TO_PERSON_DEFAULT));
+    }
+
+    @Test
+    void withTheSwitchOnTheLineGoesToAPersonBoxedWhole() {
+        TurnedDigitLines.on(true);
+        PageText page = form().turned("Dep. card 4111 1111 1111 1a- auth 482913", 0.04).page();
+
+        List<Finding> out = SensitiveDataDetectionService.turnedDigitsForAPerson(DOCUMENT, Map.of(1, page), List.of());
+
+        assertEquals(1, out.size());
+        Finding item = out.get(0);
+        assertEquals(EntityType.CUSTOM, item.entityType());
+        assertEquals(TurnedDigitLines.DETECTOR, item.detectorSource().detectorName());
+        assertEquals(FindingPlacement.TURNED_DIGITS_UNREAD, item.placement().reason(), "a reason: a person decides");
+        FindingLocation.BoundingBox box = item.location().boundingBox();
+        assertTrue(box.left() < 0.05 && box.height() > 0.1, "the box is the whole turned line");
+    }
+
+    @Test
+    void withTheSwitchOffNothingIsAdded() {
+        TurnedDigitLines.on(false);
+        PageText page = form().turned("Dep. card 4111 1111 1111 1a- auth 482913", 0.04).page();
+        assertTrue(SensitiveDataDetectionService.turnedDigitsForAPerson(DOCUMENT, Map.of(1, page), List.of())
+                .isEmpty());
+    }
+
+    @Test
+    void aFindingOnAnotherPageDoesNotTakeTheLine() {
+        TurnedDigitLines.on(true);
+        Page form = form().turned("Dep. card 4111 1111 1111 1a- auth 482913", 0.04);
+        Finding elsewhere = Finding.create(DOCUMENT.tenantId(), DOCUMENT.id(), EntityType.CREDIT_CARD_NUMBER,
+                FindingLocation.textOnly(2, 0, form.text.length()), Confidence.of(0.9),
+                new DetectorSource("card", "1"), FindingOrigin.of(DetectionPath.TEXT, List.of()));
+
+        assertEquals(1, SensitiveDataDetectionService.turnedDigitsForAPerson(DOCUMENT, Map.of(1, form.page()),
+                List.of(elsewhere)).size());
     }
 }

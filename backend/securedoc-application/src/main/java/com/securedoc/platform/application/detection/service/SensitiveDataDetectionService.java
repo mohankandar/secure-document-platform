@@ -486,6 +486,15 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return this;
     }
 
+    /**
+     * A sideways line holding a long number no finder recognised ({@link TurnedDigitLines}) goes to a person, boxed
+     * whole. Wired from {@code securedoc.detection.turned-digits-to-person.enabled} (default off).
+     */
+    public SensitiveDataDetectionService withTurnedDigitsToPerson(boolean on) {
+        TurnedDigitLines.on(on);
+        return this;
+    }
+
     public SensitiveDataDetectionService withOtherLabelBeatsShape(boolean on) {
         this.otherLabelBeatsShape = on;
         return this;
@@ -1119,6 +1128,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         if (SlantedPages.on()) findings.addAll(slantedPagesForAPerson(document, pagesByNumber, findings));
         findings.addAll(doubtfulReadingsForAPerson(document, pagesByNumber, findings));
         findings.addAll(inkWithoutWordsForAPerson(document, pagesByNumber, findings));
+        findings.addAll(turnedDigitsForAPerson(document, pagesByNumber, findings));
 
         log.info("FINDING_EVIDENCE_SUMMARY document={} semanticRaw={} semanticLocated={} semanticUnlocated={} semanticDroppedByRule={} deterministic={} ocrGuardLocated={} ocrGuardReview={} ocrGuardStrongLabels={} ocrGuardSpatialScoreCandidates={} ocrGuardBlankFields={} merged={} semanticByType={} deterministicByType={} semanticLocatedByPageType={} deterministicByPageType={}",
                 command.documentId(), semanticOutput.findings().size(), semanticResolution.located().size(),
@@ -2033,6 +2043,45 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
             }
         }
         if (!out.isEmpty()) log.info("INK_WITHOUT_WORDS_TO_PERSON document={} pages={}", document.id(), out.size());
+        return out;
+    }
+
+    /**
+     * For each sideways line holding a long number that no finding takes ({@link TurnedDigitLines}), an item for a
+     * person with a box over the whole line. It covers nothing by itself: the person decides. None while the switch is
+     * off. Logs the count only.
+     */
+    static List<Finding> turnedDigitsForAPerson(Document document, Map<Integer, PageText> pagesByNumber,
+                                                List<Finding> findings) {
+        if (!TurnedDigitLines.on()) return List.of();
+        Map<Integer, List<FindingLocation>> found = new java.util.HashMap<>();
+        for (Finding f : findings) {
+            found.computeIfAbsent(f.location().pageNumber(), p -> new ArrayList<>()).add(f.location());
+        }
+        String why = com.securedoc.platform.domain.finding.FindingPlacement.TURNED_DIGITS_UNREAD;
+        List<Finding> out = new ArrayList<>();
+        for (Map.Entry<Integer, PageText> page : new java.util.TreeMap<>(pagesByNumber).entrySet()) {
+            for (TurnedDigitLines.Line line : TurnedDigitLines.unaccounted(page.getValue(),
+                    found.getOrDefault(page.getKey(), List.of()))) {
+                if (DebugTrace.on()) {
+                    DebugTrace.record(page.getKey(), "turnedDigits.held", DebugTrace.data("digits", line.digits(),
+                            "left", line.left(), "top", line.top(), "width", line.width(), "height", line.height()));
+                }
+                double left = Math.max(0, line.left()), top = Math.max(0, line.top());
+                FindingLocation.BoundingBox box = FindingLocation.BoundingBox.of(left, top,
+                        Math.min(line.width(), 1 - left), Math.min(line.height(), 1 - top));
+                Finding finding = Finding.create(document.tenantId(), document.id(), EntityType.CUSTOM,
+                        FindingLocation.withBounds(page.getKey(), 0, 0, box), Confidence.of(0.0),
+                        new DetectorSource(TurnedDigitLines.DETECTOR, why),
+                        FindingOrigin.of(DetectionPath.TEXT, List.of()));
+                finding.applyPlacement(com.securedoc.platform.domain.finding.FindingPlacement.forPerson(
+                        com.securedoc.platform.domain.finding.FindingPlacement.Reader.OCR,
+                        com.securedoc.platform.domain.finding.FindingPlacement.Method.CHECK,
+                        com.securedoc.platform.domain.finding.FindingPlacement.How.READER_WORDS, why));
+                out.add(finding);
+            }
+        }
+        if (!out.isEmpty()) log.info("TURNED_DIGITS_TO_PERSON document={} lines={}", document.id(), out.size());
         return out;
     }
 

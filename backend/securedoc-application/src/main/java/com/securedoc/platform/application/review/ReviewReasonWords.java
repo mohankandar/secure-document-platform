@@ -37,6 +37,7 @@ public final class ReviewReasonWords {
             Map.entry(FindingPlacement.KINDS_DISAGREE, "two readings disagree whether it is a %s"),
             Map.entry(FindingPlacement.BOX_WORDS_NOT_KIND, "the picture reading says %s, but the words there are not one"),
             Map.entry(FindingPlacement.KIND_UNSURE, "not sure it is a %s"),
+            Map.entry(FindingPlacement.TURNED_DIGITS_UNREAD, "a sideways line with a long number not recognised"),
             Map.entry(FindingPlacement.LEFT_READABLE, "a %s still readable in the finished file"),
             Map.entry(FindingPlacement.SHAPE_NEAR_KIND_WORD, "the shape of a %s next to its name, still readable"),
             Map.entry(FindingPlacement.LABEL_NOT_RECOGNISED, "its label is not one LexaVault knows for a %s"),

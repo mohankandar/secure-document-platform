@@ -390,6 +390,8 @@ public class AssistantConfig {
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.INK_WITHOUT_WORDS_TO_PERSON_VALUE) boolean inkWithoutWordsToPerson,
             @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.settings.DetectionSettings.TURNED_DIGITS_TO_PERSON_VALUE) boolean turnedDigitsToPerson,
+            @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.WASHINGTON_LICENCE_VALUE) boolean washingtonLicence,
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.TWO_DIGIT_BIRTH_YEAR_VALUE) boolean twoDigitBirthYear,
@@ -526,6 +528,8 @@ public class AssistantConfig {
                 .withDoubtfulReadingToPerson(doubtfulReadingToPerson)
                 // A scanned page with ink and no words read goes to a person (default off).
                 .withInkWithoutWordsToPerson(inkWithoutWordsToPerson)
+                // A sideways line with a long number no finder recognised goes to a person, boxed whole (default off).
+                .withTurnedDigitsToPerson(turnedDigitsToPerson)
                 .withWashingtonLicence(washingtonLicence)
                 .withTwoDigitBirthYear(twoDigitBirthYear)
                 .withHeldCoverWholeValue(heldCoverWholeValue)

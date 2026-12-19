@@ -290,6 +290,10 @@ public final class DetectionSettings {
     public static final String INK_WITHOUT_WORDS_TO_PERSON = "securedoc.detection.ink-without-words-to-person.enabled";
     public static final String INK_WITHOUT_WORDS_TO_PERSON_DEFAULT = "true";
     public static final String INK_WITHOUT_WORDS_TO_PERSON_VALUE = "${" + INK_WITHOUT_WORDS_TO_PERSON + ":" + INK_WITHOUT_WORDS_TO_PERSON_DEFAULT + "}";
+    /** A sideways margin line holding a long number no finder recognised goes to a person, boxed whole. */
+    public static final String TURNED_DIGITS_TO_PERSON = "securedoc.detection.turned-digits-to-person.enabled";
+    public static final String TURNED_DIGITS_TO_PERSON_DEFAULT = "false";
+    public static final String TURNED_DIGITS_TO_PERSON_VALUE = "${" + TURNED_DIGITS_TO_PERSON + ":" + TURNED_DIGITS_TO_PERSON_DEFAULT + "}";
 
     /** Task 0279: the own-label rule's spaced licence candidates. */
     public static final String SPACED_LICENCE = "securedoc.detection.own-label.spaced-licence";

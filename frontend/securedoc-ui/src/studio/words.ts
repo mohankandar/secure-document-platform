@@ -435,6 +435,7 @@ const REASONS: Record<string, (kind: string, label: string | null) => string> = 
   LABELS_NOT_RECOGNISED_ON_PAGE: (k, l) => `Several labels on this page are not known for a ${k}${l ? `, ${l} among them` : ''}.`,
   NO_PLACE_FOUND: (k) => `A ${k} was found in the text, but not where it is on the page.`,
   LABEL_WITHOUT_VALUE: (k, l) => `${l ? `The label ${l}` : `A ${k} label`} is there, but no value was found beside it.`,
+  TURNED_DIGITS_UNREAD: () => 'Sideways line with a long number not recognised; check it.',
   MODEL_BOX_IMPLAUSIBLE: (k) => `The photo reading’s box for this ${k} does not fit the page: check where it is.`,
 };
 
