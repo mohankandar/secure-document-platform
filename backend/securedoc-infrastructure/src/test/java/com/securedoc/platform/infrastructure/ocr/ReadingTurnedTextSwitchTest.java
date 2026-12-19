@@ -18,7 +18,7 @@ import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The internal switch securedoc.reading.python.turned-text in both positions. Off (the default): the page is asked for
@@ -81,12 +81,12 @@ class ReadingTurnedTextSwitchTest {
     }
 
     @Test
-    void offIsTheDefaultAndAsksForThePageAsBefore() throws Exception {
+    void offAsksForThePageAsBeforeAndTheAppsDefaultIsOn() throws Exception {
         String url = start();
         new ReadingServiceClient(url, Duration.ofSeconds(2), Duration.ofSeconds(5))
                 .read(new byte[] {1, 2, 3}, "image/png", 10, 10, "eng", 6, false);
         assertEquals(List.of("POST /v1/read?mode=page&language=eng&psm=6 HTTP/1.1"), requestLines);
-        assertFalse(new ReadingServiceProperties().isTurnedText());
+        assertTrue(new ReadingServiceProperties().isTurnedText()); // M1 batch 3: the app turns it on
     }
 
     @Test

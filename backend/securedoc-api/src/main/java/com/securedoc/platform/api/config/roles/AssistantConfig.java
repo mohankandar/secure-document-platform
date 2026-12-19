@@ -495,7 +495,7 @@ public class AssistantConfig {
                 .withLabelInsideCaption(labelInsideCaption)
                 // A label after the value that a slash joins to the label of another thing ("(Account / Contract)") is no proof alone: both labels stand and a person decides (default on).
                 .withSlashedLabelAfterValue(slashedLabelAfterValue)
-                // A page with text set at a slant goes to a person (default off).
+                // A page with text set at a slant goes to a person (default on).
                 .withSlantedTextToPerson(slantedTextToPerson)
                 .withWashingtonLicence(washingtonLicence)
                 .withTwoDigitBirthYear(twoDigitBirthYear)

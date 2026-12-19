@@ -411,7 +411,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
     /**
      * A page whose reading shows text set at a slant ({@link SlantedPages}) gets a page check for a person, reason
      * {@link SlantedPages#REASON}; the reading looks for slanted text only while this is on. Wired from
-     * {@code securedoc.detection.slanted-text-to-person.enabled} (default off).
+     * {@code securedoc.detection.slanted-text-to-person.enabled} (default on).
      */
     public SensitiveDataDetectionService withSlantedTextToPerson(boolean on) {
         SlantedPages.on(on);

@@ -79,6 +79,7 @@ final class ReplaySwitches {
         FIND.put("SPACED_ACCOUNT", (t, on) -> t.rules().spacedAccount(on));
         FIND.put("LABEL_INSIDE_CAPTION", (t, on) -> t.search().withLabelInsideCaption(on));
         FIND.put("SLASHED_LABEL_AFTER_VALUE", (t, on) -> t.search().withSlashedLabelAfterValue(on));
+        FIND.put("SLANTED_TEXT_TO_PERSON", (t, on) -> t.search().withSlantedTextToPerson(on));
     }
 
     private ReplaySwitches() {

@@ -14,12 +14,13 @@ public final class SlantedPages {
     public static final String REASON = "SLANTED_TEXT_TO_PERSON";
     public static final String DETECTOR = "slanted-text-check";
 
-    private static volatile boolean on;
+    private static volatile boolean on =
+            Boolean.parseBoolean(com.securedoc.platform.application.settings.DetectionSettings.SLANTED_TEXT_TO_PERSON_DEFAULT);
 
     private SlantedPages() {
     }
 
-    /** Whether slanted text is looked for, and its page sent to a person (default off). */
+    /** Whether slanted text is looked for, and its page sent to a person (default on). */
     public static boolean on() {
         return on;
     }
