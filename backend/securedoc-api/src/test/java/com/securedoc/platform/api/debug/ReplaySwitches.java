@@ -64,6 +64,7 @@ final class ReplaySwitches {
         FIND.put("PARTIAL_DATE_OF_BIRTH", (t, on) -> t.search().withPartialDateOfBirth(on));
         FIND.put("UNREADABLE_DATE_OF_BIRTH", (t, on) -> t.search().withUnreadableDateOfBirth(on));
         FIND.put("COVER_MARGIN_TRIM", (t, on) -> t.search().withCoverMarginTrim(on));
+        FIND.put("LABEL_INSIDE_CAPTION", (t, on) -> t.search().withLabelInsideCaption(on));
     }
 
     private ReplaySwitches() {
