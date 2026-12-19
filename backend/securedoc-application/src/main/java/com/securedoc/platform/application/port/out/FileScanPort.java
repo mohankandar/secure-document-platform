@@ -36,7 +36,7 @@ public interface FileScanPort {
      */
     record Verdict(Outcome outcome, String threat) {
 
-        private static final Pattern SAFE_THREAT = Pattern.compile("[A-Za-z0-9._:/+-]{1,120}");
+        private static final Pattern SAFE_THREAT = Pattern.compile("[A-Za-z0-9._:+-]{1,120}");
 
         public Verdict {
             Objects.requireNonNull(outcome);
@@ -55,7 +55,11 @@ public interface FileScanPort {
             return new Verdict(Outcome.NOT_SCANNED, null);
         }
 
-        /** The threat name as the antivirus gave it, when it is a plain name; otherwise "unnamed". */
+        /**
+     * The threat name as the antivirus gave it, when it is a plain name; otherwise "unnamed". No slash: a path-shaped
+     * name (an ICAP server chooses its own text) would carry the file's name. A colon stays, for names such as
+     * {@code HEUR:Trojan.Generic}; without a slash or backslash it cannot make a path.
+     */
         static String safeThreat(String threat) {
             String plain = threat == null ? "" : threat.strip();
             return SAFE_THREAT.matcher(plain).matches() ? plain : "unnamed";
