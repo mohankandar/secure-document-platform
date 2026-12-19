@@ -1501,8 +1501,8 @@ public final class OwnLabelRule {
                 .max(Comparator.comparingDouble(PageWord::centre)).orElse(null);
         if (nearest == null || first.centre() - nearest.centre() > 2 * first.height()) return null;
         List<PageWord> above = page.words().stream().filter(w -> PageRows.sameRow(w, nearest)).toList();
-        java.time.LocalDate today = java.time.LocalDate.now(java.time.ZoneOffset.UTC);
-        if (above.stream().anyMatch(w -> shapeOf(kind, w.text().replaceAll("[^0-9A-Za-z-]", ""), today)
+        // Whether a word has the kind's shape at all, as the other shape checks here ask it: no rule reads the clock.
+        if (above.stream().anyMatch(w -> shapeOf(kind, w.text().replaceAll("[^0-9A-Za-z-]", ""), LocalDate.MAX)
                 != ValueShape.NONE)) {
             return null;
         }
