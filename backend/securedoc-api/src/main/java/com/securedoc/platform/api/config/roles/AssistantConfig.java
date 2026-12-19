@@ -378,6 +378,8 @@ public class AssistantConfig {
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.BOX_ON_LETTERS_TO_PERSON_VALUE) boolean boxOnLettersToPerson,
             @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.settings.DetectionSettings.CONTEXT_ROW_PLACEMENT_VALUE) boolean contextRowPlacement,
+            @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.LABEL_INSIDE_CAPTION_VALUE) boolean labelInsideCaption,
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.SLASHED_LABEL_AFTER_VALUE_VALUE) boolean slashedLabelAfterValue,
@@ -511,6 +513,8 @@ public class AssistantConfig {
                 .withLetterPairMisreads(letterPairMisreads)
                 // A vision box on letters only, its value's digits nowhere on the page, also sends the page to a person (default off).
                 .withBoxOnLettersToPerson(boxOnLettersToPerson)
+                // An AI value OCR misread is placed, for a person, on the row its context's neighbour line points to (default off).
+                .withContextRowPlacement(contextRowPlacement)
                 // The caption over a value labels it when its own label stands one letter off among other words, as in a caption of several languages (default on).
                 .withLabelInsideCaption(labelInsideCaption)
                 // A label after the value that a slash joins to the label of another thing ("(Account / Contract)") is no proof alone: both labels stand and a person decides (default on).
