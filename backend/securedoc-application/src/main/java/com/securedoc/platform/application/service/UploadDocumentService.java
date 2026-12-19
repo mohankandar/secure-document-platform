@@ -213,7 +213,7 @@ public final class UploadDocumentService implements UploadDocumentUseCase {
         artifact.markAvailable(storageRef);
         // A password-protected file: the file as the source sent it is kept too, stored like the original.
         Artifact asReceived = command.asReceived() == null ? null
-                : storeAsReceived(principal, command, document);
+                : storeAsReceivedOrErase(principal, command, document, storageRef);
 
         // 9. Add document to package
         if (command.isForNextBatch()) documentPackage.addBatchDocument(document);
@@ -276,8 +276,31 @@ public final class UploadDocumentService implements UploadDocumentUseCase {
         return DocumentType.OTHER;
     }
 
-    /** The file exactly as the source sent it, beside its unlocked copy: same case folder, same encryption, same erasure. */
-    private Artifact storeAsReceived(AuthenticatedPrincipal principal, UploadDocumentCommand command, Document document) {
+    /**
+     * Stores the file as received; if that fails, the unlocked copy just stored is erased before the failure goes on,
+     * so no file is left that no artifact row names.
+     */
+    private Artifact storeAsReceivedOrErase(AuthenticatedPrincipal principal, UploadDocumentCommand command,
+                                            Document document, ArtifactStorageReference unlocked) {
+        try {
+            return storeAsReceived(principal, command, document);
+        } catch (RuntimeException failed) {
+            try {
+                storagePort.delete(unlocked);
+            } catch (RuntimeException notErased) {
+                // It stays encrypted in the case's folder and goes with the case's files at the final purge.
+                failed.addSuppressed(notErased);
+            }
+            throw failed;
+        }
+    }
+
+    /**
+     * The file exactly as the source sent it, beside its unlocked copy: same case folder, same encryption, same
+     * erasure.
+     */
+    private Artifact storeAsReceived(AuthenticatedPrincipal principal, UploadDocumentCommand command,
+                                     Document document) {
         UploadContent received = command.asReceived();
         Checksum checksum;
         try (InputStream in = received.openStream()) {

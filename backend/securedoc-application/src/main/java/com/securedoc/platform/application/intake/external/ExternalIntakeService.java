@@ -531,7 +531,7 @@ public final class ExternalIntakeService {
     /** Null when the PDF needs no password. */
     private PdfDecryptionPort.DecryptedPdf decrypt(InputStream encrypted, char[] password) {
         if (pdfDecryptionPort == null) {
-            throw new ValidationException(LvErrorCode.INT_008, "Password-protected files are not taken in here");
+            throw new ValidationException(LvErrorCode.INT_051, "Password-protected files are not taken in here");
         }
         return pdfDecryptionPort.decrypt(encrypted, password).orElse(null);
     }
@@ -566,7 +566,8 @@ public final class ExternalIntakeService {
         UploadDocumentCommand upload = UploadDocumentCommand.of(packageId, manifestDocument.originalFileName(),
                 "application/pdf", content, correlationId, manifestDocument.sensitivityLevel());
         // An unlocked copy: the file as the source sent it is kept with it, so what was received can be shown later.
-        var uploadResult = uploadDocumentUseCase.execute(decrypted ? upload.withAsReceived(received) : upload, principal);
+        var uploadResult = uploadDocumentUseCase.execute(
+                decrypted ? upload.withAsReceived(received) : upload, principal);
         try {
             intake.recordReceived(normalizedExternalId, uploadResult.documentId(), actual.value(), normalizedIdempotency,
                     Instant.now(clock));

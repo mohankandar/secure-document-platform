@@ -218,7 +218,7 @@ class WatchedFolderAllOrNothingTest {
             throw new java.io.UncheckedIOException(e);
         }
         if (content.equals(LOCKED)) {
-            throw new ValidationException(LvErrorCode.INT_008, "Password-protected file. Send it through the API.");
+            throw new ValidationException(LvErrorCode.INT_051, "Password-protected file. Send it through the API.");
         }
         if (content.startsWith("pages:")) return new PdfIntakeValidationPort.PdfInfo(Integer.parseInt(content.substring(6)));
         return new PdfIntakeValidationPort.PdfInfo(1);

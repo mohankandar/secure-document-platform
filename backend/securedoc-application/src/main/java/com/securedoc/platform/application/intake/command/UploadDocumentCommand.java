@@ -32,7 +32,10 @@ public record UploadDocumentCommand(
         this(packageId, fileName, mimeType, content, correlationId, sensitivityLevel, nextBatchDocumentId, null);
     }
 
-    /** The same upload, keeping {@code received} too: the file as the source sent it, of which this is the unlocked copy. */
+    /**
+     * The same upload, keeping {@code received} too: the file as the source sent it, of which this is the unlocked
+     * copy.
+     */
     public UploadDocumentCommand withAsReceived(UploadContent received) {
         return new UploadDocumentCommand(packageId, fileName, mimeType, content, correlationId, sensitivityLevel,
                 nextBatchDocumentId, Objects.requireNonNull(received, "received"));

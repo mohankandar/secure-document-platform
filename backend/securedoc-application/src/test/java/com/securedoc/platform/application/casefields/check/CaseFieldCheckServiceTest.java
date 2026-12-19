@@ -96,6 +96,8 @@ class CaseFieldCheckServiceTest {
     private final List<AuditRecord> audit = new ArrayList<>();
     private final List<PackageId> dispatched = new ArrayList<>();
     private Optional<PackageId> openCase = Optional.empty();
+    /** Stored files of a document beyond its extracted text, by document. */
+    private final Map<DocumentId, List<Artifact>> storedFiles = new HashMap<>();
     private int batch = 0;
 
     CaseFieldCheckServiceTest() {
@@ -601,6 +603,44 @@ class CaseFieldCheckServiceTest {
         assertTrue(audit.getLast().detail().contains("held again"));
     }
 
+    @Test
+    void aMovedPasswordProtectedDocumentTakesTheFileAsReceivedWithIt() throws Exception {
+        DocumentPackage pkg = heldCase();
+        DocumentId document = pkg.documents().get(0).id();
+        DocumentId originalKey = DocumentId.generate(), keptKey = DocumentId.generate();
+        texts.put(originalKey, "the unlocked copy");
+        texts.put(keptKey, "the file as sent, locked");
+        storedFiles.put(document, List.of(stored(document, ArtifactType.ORIGINAL, originalKey),
+                stored(document, ArtifactType.ORIGINAL_AS_RECEIVED, keptKey)));
+
+        List<CaseBatchIntake.IncomingFile> files = decisions().filesToMove(tenant, pkg);
+
+        assertEquals(1, files.size());
+        assertNotNull(files.get(0).asReceived(), "the file as received goes with the moved document");
+        try (InputStream in = files.get(0).content().openStream(); InputStream kept = files.get(0).asReceived().openStream()) {
+            assertEquals("the unlocked copy", new String(in.readAllBytes(), StandardCharsets.UTF_8));
+            assertEquals("the file as sent, locked", new String(kept.readAllBytes(), StandardCharsets.UTF_8));
+        }
+    }
+
+    @Test
+    void aMovedOrdinaryDocumentHasNoFileAsReceived() {
+        DocumentPackage pkg = heldCase();
+        DocumentId document = pkg.documents().get(0).id();
+        DocumentId originalKey = DocumentId.generate();
+        texts.put(originalKey, "the original");
+        storedFiles.put(document, List.of(stored(document, ArtifactType.ORIGINAL, originalKey)));
+
+        assertNull(decisions().filesToMove(tenant, pkg).get(0).asReceived());
+    }
+
+    /** A stored file of {@code document}; the test storage reads it from {@code texts} under {@code key}. */
+    private Artifact stored(DocumentId document, ArtifactType type, DocumentId key) {
+        return Artifact.reconstitute(ArtifactId.generate(), tenant, document, type, MimeType.of("application/pdf"), 10,
+                Checksum.sha256("a".repeat(64)), Instant.now(), ArtifactStatus.AVAILABLE,
+                ArtifactStorageReference.of("local", "test", key.value().toString()), Instant.now());
+    }
+
     private DocumentPackage heldCase() {
         DocumentPackage pkg = caseWith(record("779001127009", "79001127009", null),
                 "Contract number: 779001127090 member 79001127009");
@@ -733,6 +773,7 @@ class CaseFieldCheckServiceTest {
             @Override public void save(Artifact artifact) { }
             @Override public Optional<Artifact> findByIdAndTenantId(ArtifactId id, TenantId t) { return Optional.empty(); }
             @Override public List<Artifact> findByDocumentIdAndTenantId(DocumentId documentId, TenantId t) {
+                if (storedFiles.containsKey(documentId)) return storedFiles.get(documentId);
                 if (!texts.containsKey(documentId)) return List.of();
                 return List.of(Artifact.reconstitute(ArtifactId.generate(), tenant, documentId, ArtifactType.EXTRACTED_TEXT,
                         MimeType.plainText(), 10, Checksum.sha256("a".repeat(64)), Instant.now(), ArtifactStatus.AVAILABLE,

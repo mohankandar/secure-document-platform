@@ -124,7 +124,8 @@ class CaseBatchIntakeTest {
     @Test
     void aFileKeptAsReceivedGoesWithItIntoTheCase() throws Exception {
         deliveredCase(PackageStatus.COMPLETED);
-        CaseBatchIntake.IncomingFile locked = file("letter.pdf", "a letter").withAsReceived(file("x", "as sent").content());
+        CaseBatchIntake.IncomingFile locked = file("letter.pdf", "a letter")
+                .withAsReceived(file("x", "as sent").content());
         intake.join(principal, delivered, "PUSH_API", List.of(locked, file("deed.pdf", "a deed")), cid());
         var sent = org.mockito.ArgumentCaptor.forClass(UploadDocumentCommand.class);
         verify(upload, times(2)).execute(sent.capture(), any());

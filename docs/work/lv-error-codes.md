@@ -31,7 +31,7 @@ Inventory row numbers (`#n`) show where each code comes from.
 | LV-INT-005 | Unknown sensitivity level, taken as Standard | The level sent isn't one of Standard, Confidential, Highly Confidential, so the case or document was taken in as Standard. | Warning | Source system | 201 | 17, 19 |
 | LV-INT-006 | File is empty | The file has no content. | Refused | Source system | 400 | 22 |
 | LV-INT-007 | Not a PDF | The file isn't a PDF. Only PDFs are taken in. | Refused | Source system, person uploading | 400 | 23, 45, 60, 66, 70 |
-| LV-INT-008 | PDF can't be opened | The PDF is damaged, or it is a password-protected file. Password-protected file: send it through the API. | Refused | Source system, IT Admin | 400 | 62, 0063 |
+| LV-INT-008 | PDF can't be opened | The PDF is damaged and can't be read. | Refused | Source system, IT Admin | 400 | 62, 0063 |
 | LV-INT-009 | Too many pages | The PDF has more pages than the limit for this source. | Refused | Source system | 400 | 26 |
 | LV-INT-010 | Too many documents | The case lists more documents than the limit for this source. | Refused | Source system | 400 | 30 |
 | LV-INT-011 | Checksum doesn't match the manifest | The checksum sent with the file differs from the one in the case's manifest. | Refused | Source system | 409 | 24 |
@@ -74,6 +74,7 @@ Inventory row numbers (`#n`) show where each code comes from.
 | LV-INT-048 | Contract already migrated | This contract already has a migration case, so it was skipped and not fetched again. | Warning | Nobody | — | task 0308 |
 | LV-INT-049 | Work-list row has no contract number | The row has no contract number where the list's setting says it is, so nothing was fetched for it. | Refused | IT Admin | — | task 0308 |
 | LV-INT-050 | Work list can't be read | The uploaded work list isn't in the chosen format, is over 1 MiB or 50,000 rows, or the setting names no contract number or entity ID. | Refused | IT Admin | 400 | task 0308 |
+| LV-INT-051 | PDF has a password | The PDF needs a password to open and none was sent. Only the API takes a PDF with its password. | Refused | Source system, person uploading | 400 | password-protected told apart from damaged |
 
 ### SCN: scanner and Scan Bridge (001–029)
 

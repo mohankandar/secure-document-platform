@@ -109,6 +109,24 @@ class UploadDocumentPdfCheckTest {
     }
 
     @Test
+    void whenTheFileAsReceivedCannotBeStoredTheUnlockedCopyIsErasedAndNothingIsSaved() throws Exception {
+        PackageId id = packageOf(PackageType.API_SUBMISSION);
+        UploadDocumentService service = service(mock(PdfIntakeValidationPort.class));
+        ArtifactStorageReference unlocked = ArtifactStorageReference.local("t/p/d/ORIGINAL/a");
+        when(storage.storeForPackage(any(), any(), contains("/ORIGINAL/"), any(), anyLong(), anyString()))
+                .thenReturn(unlocked);
+        when(storage.storeForPackage(any(), any(), contains("/ORIGINAL_AS_RECEIVED/"), any(), anyLong(), anyString()))
+                .thenThrow(new IllegalStateException("storage down"));
+        var command = UploadDocumentCommand.of(id, "statement.pdf", "application/pdf", content(onePagePdf()),
+                CorrelationId.generate(), null).withAsReceived(content("locked bytes as sent".getBytes()));
+
+        assertThrows(IllegalStateException.class, () -> service.execute(command, principal));
+        verify(storage).delete(unlocked);
+        verify(artifacts, never()).save(any());
+        verify(packages, never()).save(any());
+    }
+
+    @Test
     void anOrdinaryFileIsStoredOnce() throws Exception {
         PackageId id = packageOf(PackageType.API_SUBMISSION);
         service(mock(PdfIntakeValidationPort.class)).execute(

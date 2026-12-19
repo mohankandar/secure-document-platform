@@ -113,17 +113,16 @@ The codes are listed by area: INT intake, SCN scanner and Scan Bridge, PRC proce
 
 ### LV-INT-008 PDF can't be opened
 
-- **Means:** The PDF is damaged, or it is a password-protected file. Password-protected file: send it through the API.
+- **Means:** The PDF is damaged and can't be read.
 - **Kind:** Refused
 - **Who acts:** Source system, IT Admin
 - **HTTP status:** 400
-- **Support tells the customer:** The PDF couldn't be opened because it is damaged or has a password. Please check that it opens in a normal PDF reader; a file with a password has to be sent through the API.
+- **Support tells the customer:** The PDF couldn't be opened because it is damaged. Please check that it opens in a normal PDF reader.
 
 **What to do:**
 
-1. If the PDF has a password, send it through the API with its password, or save a copy without it.
-2. If it is damaged, create it again from the original document.
-3. Check that it opens in a normal PDF reader, then send it again.
+1. If it is damaged, create it again from the original document.
+2. Check that it opens in a normal PDF reader, then send it again.
 
 ### LV-INT-009 Too many pages
 
@@ -706,6 +705,19 @@ The codes are listed by area: INT intake, SCN scanner and Scan Bridge, PRC proce
 1. Check the format and where the contract number and entity ID are.
 2. Split a list over 1 MiB or 50,000 rows into smaller lists.
 3. Upload it again.
+
+### LV-INT-051 PDF has a password
+
+- **Means:** The PDF needs a password to open and none was sent. Only the API takes a PDF with its password.
+- **Kind:** Refused
+- **Who acts:** Source system, person uploading
+- **HTTP status:** 400
+- **Support tells the customer:** The PDF needs a password to open and none came with it, so nothing was taken in. Please send it through the API with its password, or save a copy without the password and send that.
+
+**What to do:**
+
+1. Send it through the API with its password.
+2. Or save a copy without the password, then send or upload that copy.
 
 ## SCN: scanner and Scan Bridge
 

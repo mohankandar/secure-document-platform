@@ -37,6 +37,7 @@ class PdfBoxIntakeValidationAdapterTest {
         ValidationException refused = assertThrows(ValidationException.class,
                 () -> adapter.inspect(new ByteArrayInputStream("%PDF-1.4 Jane Doe truncated".getBytes())));
         assertEquals(PdfBoxIntakeValidationAdapter.NOT_READABLE, refused.getMessage());
+        assertEquals(LvErrorCode.INT_008, refused.lvCode());
     }
 
     @Test
@@ -44,6 +45,7 @@ class PdfBoxIntakeValidationAdapterTest {
         ValidationException refused = assertThrows(ValidationException.class,
                 () -> adapter.inspect(new ByteArrayInputStream(pdf(1, "open-sesame"))));
         assertEquals(PdfBoxIntakeValidationAdapter.PASSWORD_PROTECTED, refused.getMessage());
+        assertEquals(LvErrorCode.INT_051, refused.lvCode(), "reported apart from a damaged PDF");
     }
 
     @Test

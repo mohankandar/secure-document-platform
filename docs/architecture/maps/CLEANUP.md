@@ -1018,7 +1018,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: `case_batches.source` remark lists WATCHED_FOLDER, API, POLLING, SCAN or UPLOAD; code writes PUSH_API / SCANNER
 - Label: SUPERSEDED (map kind: OUT OF DATE). Sources: 02 O3.
-- Evidence: `backend/securedoc-infrastructure/src/main/resources/db/changelog/094-case-batches-versions.xml:191`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/external/ExternalIntakeService.java:615`. Goes with the batch tables.
+- Evidence: `backend/securedoc-infrastructure/src/main/resources/db/changelog/094-case-batches-versions.xml:191`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/external/ExternalIntakeService.java:616`. Goes with the batch tables.
 
 ### CL-114
 
@@ -1171,7 +1171,7 @@ removed: see LV-206
 - Candidate: LV-DLV-009 and LV-DLV-015 marked reserved but given by `ExportJobService`
 - Label: OUT_OF_DATE (map kind: OUT OF DATE). Sources: 11.
 - **Status 2026-11-30:** Fixed in 0143: both codes are no longer reserved (registry flag, `docs/work/lv-error-codes.md`, `docs/api/error-codes.md`, the generated frontend file). Test `LvErrorCodeRegistryTest.reservedCodesAreTheTwoLeftOfTheThreeTheDesignNames` became `noCodeIsReserved`.
-- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/error/LvErrorCode.java:360-362`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/error/LvErrorCode.java:378-380`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:788`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:857-860`; also `docs/work/lv-error-codes.md`.
+- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/error/LvErrorCode.java:363-365`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/error/LvErrorCode.java:381-383`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:788`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:857-860`; also `docs/work/lv-error-codes.md`.
 
 ### CL-137
 
@@ -1294,13 +1294,13 @@ removed: see LV-206
 
 - Candidate: `CreatePackageCommand.of(type, metadata, corr)`, `SubmitPackageCommand.of(packageId)`, `UploadDocumentCommand.of(..., content)` legacy factories
 - Label: UNKNOWN (map kind: NOT CALLED (unsure)). Sources: 04 C9.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/command/CreatePackageCommand.java:92-96`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/command/SubmitPackageCommand.java:37-39`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/command/UploadDocumentCommand.java:78-81`; not searched per method. Likely TEST_ONLY.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/command/CreatePackageCommand.java:92-96`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/command/SubmitPackageCommand.java:37-39`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/command/UploadDocumentCommand.java:81-84`; not searched per method. Likely TEST_ONLY.
 
 ### CL-155
 
 - Candidate: `PackageMetadata` "classification, tags" free map
 - Label: UNKNOWN (map kind: DOES NOTHING (unsure)). Sources: 04 C12.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/external/ExternalIntakeService.java:660` is the only writer; readers of specific keys not searched.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/external/ExternalIntakeService.java:661` is the only writer; readers of specific keys not searched.
 
 ### CL-156
 
