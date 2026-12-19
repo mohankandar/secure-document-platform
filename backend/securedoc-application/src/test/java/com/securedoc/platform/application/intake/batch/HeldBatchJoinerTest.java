@@ -248,6 +248,7 @@ class HeldBatchJoinerTest {
             };
             ErasurePort erasure = new ErasurePort() {
                 @Override public void eraseArtifact(Artifact artifact, Reason reason) { erased.add(artifact); }
+                @Override public void eraseUnsavedFile(PackageId p, Artifact artifact, Reason reason) { }
                 @Override public void eraseCaseFiles(TenantId t, PackageId p, Reason reason) { }
                 @Override public int eraseUnusedCaseFields(int limit, Reason reason) { return 0; }
             };

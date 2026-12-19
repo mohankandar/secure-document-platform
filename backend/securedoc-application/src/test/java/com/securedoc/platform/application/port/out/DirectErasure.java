@@ -29,6 +29,13 @@ public final class DirectErasure implements ErasurePort {
     }
 
     @Override
+    public void eraseUnsavedFile(PackageId packageId, Artifact artifact, Reason reason) {
+        asked.add("UNSAVED " + artifact.artifactType() + " " + reason.rule());
+        if (refuse != null) throw refuse;
+        if (artifact.storageReference() != null) storage.delete(artifact.storageReference());
+    }
+
+    @Override
     public void eraseCaseFiles(TenantId tenantId, PackageId packageId, Reason reason) {
         asked.add("CASE " + reason.rule());
         if (refuse != null) throw refuse;

@@ -5,6 +5,7 @@ import com.securedoc.platform.application.exception.ValidationException;
 import com.securedoc.platform.application.intake.command.UploadContent;
 import com.securedoc.platform.application.intake.command.UploadDocumentCommand;
 import com.securedoc.platform.application.licensing.IntakeLicence;
+import com.securedoc.platform.application.port.out.ErasurePort;
 import com.securedoc.platform.application.port.out.ArtifactRepository;
 import com.securedoc.platform.application.port.out.ChecksumPort;
 import com.securedoc.platform.application.port.out.DomainEventPublisher;
@@ -144,7 +145,8 @@ class UploadCaseLockPostgresTest {
         PdfIntakeValidationPort onePage = in -> new PdfIntakeValidationPort.PdfInfo(1);
         uploads = new UploadDocumentService(tenants, mock(CapabilityEnforcementService.class),
                 mock(IntakeLicence.class), packages, documents, mock(ArtifactRepository.class), storage, checksum,
-                mock(DomainEventPublisher.class), new AuditService(r -> { }), onePage);
+                mock(DomainEventPublisher.class), new AuditService(r -> { }), onePage,
+                mock(ErasurePort.class));
         // The package is saved through the adapter as the service saves it.
         packagesForSetup = packages;
     }

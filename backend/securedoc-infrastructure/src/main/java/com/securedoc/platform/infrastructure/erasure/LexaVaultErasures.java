@@ -61,6 +61,12 @@ public class LexaVaultErasures implements ErasurePort {
     }
 
     @Override
+    public void eraseUnsavedFile(PackageId packageId, Artifact artifact, Reason reason) {
+        eraseUnrecorded(artifact.tenantId(), packageId.value(), artifact.documentId().value(), artifact.id().value(),
+                reason);
+    }
+
+    @Override
     public void eraseCaseFiles(TenantId tenantId, PackageId packageId, Reason reason) {
         erase(tenantId, EraseRecord.CASE_FILES, EraseRecord.CASE, packageId.value().toString(), reason);
     }

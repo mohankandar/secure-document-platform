@@ -76,7 +76,7 @@ class PollingIntakeServiceBehaviorTest {
 
         assertNotEquals(PollingRunStatus.SUCCESS, result.status());
         verify(external).refusePollingIntake(eq(PackageId.of(packageId)), eq(source), any(), any(),
-                eq(com.securedoc.platform.domain.error.LvErrorCode.INT_008));
+                eq(com.securedoc.platform.domain.error.LvErrorCode.INT_051));
         verify(external, never()).receivePollingDocument(any(), eq("DOC-B"), anyString(), anyString(), anyString(), any(), any(), any(), any());
         verify(sourcePort, never()).acknowledgeReceived(any(), any(), anyInt());
 

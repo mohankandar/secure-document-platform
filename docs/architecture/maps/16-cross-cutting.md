@@ -96,14 +96,14 @@ _Review 2 (29 Nov): not new; it was 03 S10, merged in REGISTER as LV-024._
 - Steps: the purge checks the case is terminal (`PackageLifecycleService.java:461`), then calls `erasure.eraseCaseFiles` for the whole case (`:546`), then `lifecycle.markFinalPurged` and `save` (`:383-384`). It takes no lock on the case and no transaction.
 - A COMPLETED case accepts a next batch (`DocumentPackage.takesNextBatchNow`, 02 S2). `startNextBatch` clears the purge marks and delete times (`domain/.../lifecycle/PackageLifecycle.java:152-163`).
 - If a batch joins between the check and the erase, the new originals are erased. The purge's save then writes back the old lifecycle with `purgedAt` set (the lifecycle adapter copies every field, `INF/persistence/adapter/JpaPackageLifecycleRepositoryAdapter.java:30-40`), and the case is hidden from the dashboard.
-- By contrast, case-field erasure does take a lock "so new cases don't join meanwhile" (`INF/erasure/LexaVaultErasures.java:72-75`).
+- By contrast, case-field erasure does take a lock "so new cases don't join meanwhile" (`INF/erasure/LexaVaultErasures.java:78-81`).
 
 ### X-10 Locks that do nothing (medium, checked)
 
-_Review 2 (29 Nov): narrowed. `DeliveryApprovals` uses a TransactionTemplate (`DeliveryApprovals.java:120,137`) and staged steps run in REQUIRES_NEW transactions (`ApplicationServiceConfig.java:901-913`). Fix only the paths named above; there are 12 `@Scheduled` methods in 10 classes._
+_Review 2 (29 Nov): narrowed. `DeliveryApprovals` uses a TransactionTemplate (`DeliveryApprovals.java:120,137`) and staged steps run in REQUIRES_NEW transactions (`ApplicationServiceConfig.java:903-915`). Fix only the paths named above; there are 12 `@Scheduled` methods in 10 classes._
 - `JpaPackageRepositoryAdapter.lockForUpdate` returns without locking when there is no read-write transaction (`:65-69`; the comment at `:59-63` admits this for watched folder and polling).
 - Transactions come only from `@Transactional` controllers (38 classes, all API or persistence). The application services are plain beans. None of the 13 `@Scheduled` jobs opens one: retention, empty-case expiry, intake expiry, watched folder, polling, recovery, notices.
-- So every scheduled path reads, checks and writes as separate statements, and the case-row lock that upload relies on (`APP/service/UploadDocumentService.java:103`) protects it only against other request paths.
+- So every scheduled path reads, checks and writes as separate statements, and the case-row lock that upload relies on (`APP/service/UploadDocumentService.java:107`) protects it only against other request paths.
 - Already raised one by one: 02 S11, 04 S6, 05 #6.
 
 ### X-11 `@Version` defeated by reload-then-copy saves (medium, checked)

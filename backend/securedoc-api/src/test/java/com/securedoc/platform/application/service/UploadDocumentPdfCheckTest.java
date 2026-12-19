@@ -7,6 +7,7 @@ import com.securedoc.platform.application.intake.command.UploadDocumentCommand;
 import com.securedoc.platform.application.licensing.IntakeLicence;
 import com.securedoc.platform.application.port.out.*;
 import com.securedoc.platform.domain.artifact.ArtifactStorageReference;
+import com.securedoc.platform.domain.artifact.ArtifactType;
 import com.securedoc.platform.domain.document.DocumentPackage;
 import com.securedoc.platform.domain.document.PackageMetadata;
 import com.securedoc.platform.domain.document.PackageType;
@@ -36,6 +37,7 @@ class UploadDocumentPdfCheckTest {
     private final PackageRepository packages = mock(PackageRepository.class);
     private final StoragePort storage = mock(StoragePort.class);
     private final ArtifactRepository artifacts = mock(ArtifactRepository.class);
+    private final ErasurePort erasure = mock(ErasurePort.class);
     private final PdfIntakeValidationPort realPdfCheck = new PdfBoxIntakeValidationAdapter();
 
     private UploadDocumentService service(PdfIntakeValidationPort pdfCheck) {
@@ -50,7 +52,7 @@ class UploadDocumentPdfCheckTest {
         }
         return new UploadDocumentService(tenants, mock(CapabilityEnforcementService.class), mock(IntakeLicence.class),
                 packages, mock(DocumentRepository.class), artifacts, storage, checksum,
-                mock(DomainEventPublisher.class), new AuditService(r -> { }), pdfCheck);
+                mock(DomainEventPublisher.class), new AuditService(r -> { }), pdfCheck, erasure);
     }
 
     private PackageId packageOf(PackageType type) {
@@ -121,7 +123,9 @@ class UploadDocumentPdfCheckTest {
                 CorrelationId.generate(), null).withAsReceived(content("locked bytes as sent".getBytes()));
 
         assertThrows(IllegalStateException.class, () -> service.execute(command, principal));
-        verify(storage).delete(unlocked);
+        verify(erasure).eraseUnsavedFile(eq(id), argThat(file -> file.artifactType() == ArtifactType.ORIGINAL
+                && unlocked.equals(file.storageReference())), argThat(reason -> "upload-not-saved".equals(reason.rule())));
+        verify(storage, never()).delete(any());
         verify(artifacts, never()).save(any());
         verify(packages, never()).save(any());
     }

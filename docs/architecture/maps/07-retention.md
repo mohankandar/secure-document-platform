@@ -55,7 +55,7 @@ LexaVault keeps a customer's files (originals, redacted copies, split copies, wo
 6. Delivery leftovers (folder delivery only): `DeliveryLeftoverService.run` `app/lifecycle/service/DeliveryLeftoverService.java:38-48` → `inf/delivery/DeliveryLeftoverAdapter.java:63-101` → `LexaVaultErasures.eraseDeliveryLeftover`. Task 0097.
 
 ### Flow D: One erasure through the erase log (Task 0060)
-1. Caller → `ErasurePort` (`app/port/out/ErasurePort.java:17-48`) implemented by `LexaVaultErasures` `inf/erasure/LexaVaultErasures.java:33-124`.
+1. Caller → `ErasurePort` (`app/port/out/ErasurePort.java:17-54`) implemented by `LexaVaultErasures` `inf/erasure/LexaVaultErasures.java:33-130`.
 2. `erase(...)` builds an `EraseRequest` (product `LEXAVAULT`, record type/id = ids only, kind, time, by rule or person, new audit id) and calls platform-core `Eraser.erase` `:96-107`. A refused log → `TechnicalDependencyException` ERASE_REPLAY_REQUIRED / STORAGE_IO / ERASE_LOG_UNAVAILABLE, retryable `:109-123`.
 3. Platform-core calls the handler for the kind (`LexaVaultEraseHandlers` `inf/erasure/LexaVaultEraseHandlers.java:12-127`): `check` before logging (folder reachable, path inside root), then `apply`, later `verify`.
 4. `StoredFileErasure.eraseFile`/`eraseCase` `inf/erasure/StoredFileErasure.java:86-100`: deletes the file(s) found by record and in LexaVault's own folders, marks `artifacts.status='DELETED'`, deletes `stored_files` rows (wrapped keys), for a case also the case instructions and the case's findings' value fingerprints (task 0313, `StoredFileErasure.java:96,165-172`; `verifyCase` reports READABLE while one is left, `:174-184,235-238`), and inserts one `FILES_ERASED` audit row under the entry's audit id, all on the log position's connection/transaction `:103-138,222-248,413-435`. Links never followed `:357-363,394-408`.
@@ -126,7 +126,7 @@ LexaVault keeps a customer's files (originals, redacted copies, split copies, wo
 | `/api/v1/platform/processing-storage` (+ `/providers`, `/test`, `/activate-default`, `/activate-tenant/{t}`, `DELETE /tenant-overrides/{t}`, `/retire`) (PLATFORM_OPERATIONS) | `api/controller/ProcessingStorageController.java:23-122` | manage storage providers; each audited (`PROCESSING_STORAGE_*`) | Platform console (other area) | IN USE |
 | Job: storage heartbeat + probe (5 s) | `api/storage/ProcessingStorageNodeMonitor.java:35-50`; probe `inf/storage/ProcessingStorageFilesystemProbe.java:18-53` | node row + per-provider HEALTHY/UNHEALTHY | Spring scheduler (never gated) | IN USE |
 | Startup: LOCAL storage bootstrap | `api/storage/ProcessingStorageLocalBootstrap.java:38-50` | seeds a local provider in `local` profile | ApplicationReadyEvent | IN USE (LOCAL) |
-| Readiness per tenant | `api/storage/ProcessingStorageNodeReadiness.java:30-42` | this server may process for tenant | `api/config/ApplicationServiceConfig.java:1067` | IN USE |
+| Readiness per tenant | `api/storage/ProcessingStorageNodeReadiness.java:30-42` | this server may process for tenant | `api/config/ApplicationServiceConfig.java:1069` | IN USE |
 | `POST /api/v1/vault/entries` | `api/controller/VaultEntryController.java:40-67` | register vault entry | nothing in UI; LOCAL only | delete candidate |
 | `/api/v1/artifact-access-requests` (POST, GET, GET/{id}, /approve, /deny) | `api/controller/ArtifactAccessRequestController.java` | legacy access requests | nothing in UI; LOCAL only | delete candidate |
 | Command-line: `--erase-replay`, `--erase-log-seal` | `EraseLogWorkGate.java:32-34`; scripts `scripts/Invoke-LexaVault-EraseReplay.{ps1,sh}` | replay/seal; such a process takes no work | IT | IN USE (border: install) |
@@ -146,7 +146,7 @@ LexaVault keeps a customer's files (originals, redacted copies, split copies, wo
 | `securedoc.processing.export-jobs.keep-finished-days` (90) / `cleanup-batch-size` (1000) | `application.yml:306` | `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/roles/ManagerConfig.java:113-117` | finished-job clean-up | IN USE |
 | `securedoc.storage.local.root-path` (`./securedoc-storage`) | `inf/storage/LocalStorageProperties.java:5-8` | legacy `local` references `LocalFileStorageAdapter.java:157-160`, `StoredFileErasure.java:349-351`, LOCAL bootstrap | pre-028 files + local dev root | IN USE (legacy) |
 | `securedoc.storage.file-protection` | decided in `LocalProtectionDefaults.java:36` (setting it has no effect, `:19`) | `FileProtectionConfig.java:49-51` | plain vs encrypted | IN USE (internal) |
-| `platform.erase-log.enabled` / `.keyed` / `.location` / `.backup-retention-days` (35) | platform-core | `EraseLogRulesConfig.java:17-25`, `LocalProtectionDefaults.java:38-41`, `ApplicationServiceConfig.java:608` | erase log rules | IN USE |
+| `platform.erase-log.enabled` / `.keyed` / `.location` / `.backup-retention-days` (35) | platform-core | `EraseLogRulesConfig.java:17-25`, `LocalProtectionDefaults.java:38-41`, `ApplicationServiceConfig.java:609` | erase log rules | IN USE |
 | `securedoc.storage.managed.validation-interval-ms` (5000) | — | `ProcessingStorageNodeMonitor.java:35` | probe interval | IN USE |
 | `securedoc.delivery.type=local` | `application.yml:220-227` | `DeliveryLeftoverAdapter.java:39`, `DeliveryLeftoverErasure.java:30` | leftover clean-up on/off | IN USE |
 | `vault_entries.legal_hold`, `retention_min_days`, `retention_max_days`, `sealed` | `vault_entries` | written by `inf/persistence/mapper/VaultEntryMapper.java:52-57`; never read for a decision (search `git grep -n "legalHold\|isIndefinite\|maximumRetentionOpt\|\.seal()"`: only the mapper and the platform erase-log seal) | none | DOES NOTHING |
@@ -268,7 +268,7 @@ Read fully:
 - `app/lifecycle/result/PackageLifecycleSummary.java` 27
 - `app/pipeline/FinishedJobCleanupService.java` 75
 - `app/port/in/PurgeDueRetentionUseCase.java` 7, `app/port/in/GetPackageLifecycleQuery.java` 9, `app/port/in/ExtendTechnicalHoldUseCase.java` 8
-- `app/port/out/ErasurePort.java` 48, `ExportRetentionRepository.java` 40, `SplitCopyRetentionPort.java` 28, `PackageLifecycleRepository.java` 27, `TenantLifecyclePolicyRepository.java` 11, `FinishedJobCleanupPort.java` 38, `DeliveryLeftoverPort.java` 18, `UnrecordedFileSweepPort.java` 23, `StoragePort.java` 58, `ChecksumPort.java` 17, `ArtifactRepository.java` 21, `WorkGate.java` 25
+- `app/port/out/ErasurePort.java` 54, `ExportRetentionRepository.java` 40, `SplitCopyRetentionPort.java` 28, `PackageLifecycleRepository.java` 27, `TenantLifecyclePolicyRepository.java` 11, `FinishedJobCleanupPort.java` 38, `DeliveryLeftoverPort.java` 18, `UnrecordedFileSweepPort.java` 23, `StoragePort.java` 58, `ChecksumPort.java` 17, `ArtifactRepository.java` 21, `WorkGate.java` 25
 - `app/storage/ProcessingStorageConfigurationService.java` 185, `ProcessingStorageOverview.java` 17, `ProcessingStorageTenantSummary.java` 11
 - `app/vault/service/VaultService.java` 249, `app/vault/service/ArtifactAccessService.java` 159
 - `dom/lifecycle/PackageLifecycle.java` 212, `dom/lifecycle/TenantLifecyclePolicy.java` 73 (re-read for task 0141)
