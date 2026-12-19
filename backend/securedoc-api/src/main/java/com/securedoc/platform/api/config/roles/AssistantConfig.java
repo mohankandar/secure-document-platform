@@ -16,7 +16,6 @@ import com.securedoc.platform.application.port.out.DocumentRepository;
 import com.securedoc.platform.application.port.out.DomainEventPublisher;
 import com.securedoc.platform.application.port.out.FindingRepository;
 import com.securedoc.platform.application.port.out.PackageRepository;
-import com.securedoc.platform.application.port.out.ProcessingLockPort;
 import com.securedoc.platform.application.port.out.SensitiveContentAnalysisPort;
 import com.securedoc.platform.application.port.out.SensitiveDataDetectionPort;
 import com.securedoc.platform.application.port.out.SensitiveDataValidationPort;
@@ -359,9 +358,6 @@ public class AssistantConfig {
             com.securedoc.platform.application.port.out.PageRouteRepository pageRouteRepository,
             com.securedoc.platform.application.port.out.PageImagePort pageImagePort,
             com.securedoc.platform.application.port.out.VisionModelPort visionModelPort,
-            com.securedoc.platform.application.intake.CaseInstructionsService caseInstructionsService,
-            ProcessingLockPort processingLockPort,
-            com.securedoc.platform.application.port.out.TransactionPort transactionPort,
             com.securedoc.platform.application.casefields.CaseFieldService caseFields,
             @org.springframework.beans.factory.annotation.Value(
                     "${securedoc.ai.empty-answer.long-page-characters:8000}") int emptyAnswerLongPage,
@@ -372,15 +368,43 @@ public class AssistantConfig {
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.ID_PAGES_TO_PERSON_VALUE) boolean idPagesToPerson,
             @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.settings.DetectionSettings.MERGE_KEEPS_COVER_VALUE) boolean mergeKeepsCover,
+            @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.settings.DetectionSettings.COLUMN_HEADER_WORDS_VALUE) boolean columnHeaderWords,
+            @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.settings.DetectionSettings.LABEL_INSIDE_CAPTION_VALUE) boolean labelInsideCaption,
+            @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.settings.DetectionSettings.SLASHED_LABEL_AFTER_VALUE_VALUE) boolean slashedLabelAfterValue,
+            @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.settings.DetectionSettings.SLANTED_TEXT_TO_PERSON_VALUE) boolean slantedTextToPerson,
+            @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.WASHINGTON_LICENCE_VALUE) boolean washingtonLicence,
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.TWO_DIGIT_BIRTH_YEAR_VALUE) boolean twoDigitBirthYear,
+            @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.settings.DetectionSettings.HELD_COVER_WHOLE_VALUE_VALUE) boolean heldCoverWholeValue,
+            @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.settings.DetectionSettings.VALUE_ACROSS_MARKS_VALUE) boolean valueAcrossMarks,
+            @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.settings.DetectionSettings.ID_DATE_FORMS_VALUE) boolean idDateForms,
+            @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.settings.DetectionSettings.GLUED_LABEL_VALUE_VALUE) boolean gluedLabelValue,
+            @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.settings.DetectionSettings.TITLE_NUMBER_VALUE) boolean titleNumber,
+            @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.settings.DetectionSettings.LICENCE_WORD_ON_LICENCE_VALUE) boolean licenceWordOnLicence,
+            @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.settings.DetectionSettings.LAST_FOUR_FORMS_VALUE) boolean lastFourForms,
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.MASKED_CARD_OWN_TEXT_VALUE) boolean maskedCardOwnText,
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.CARD_DIGITS_AGREE_VALUE) boolean cardDigitsAgree,
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.CARD_CONTEXT_PROPOSALS_VALUE) boolean cardContextProposals,
+            @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.settings.DetectionSettings.MONTH_NAME_DASH_DATE_VALUE) boolean monthNameDashDate,
+            @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.settings.DetectionSettings.SCORE_MODEL_NUMBER_VALUE) boolean scoreModelNumber,
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.SSN_NAMED_KIND_QUOTE_VALUE) boolean ssnNamedKindQuote,
             @org.springframework.beans.factory.annotation.Value(
@@ -429,10 +453,6 @@ public class AssistantConfig {
                 new SensitiveDataDetectionService.Vision(pageRouteRepository,
                         new com.securedoc.platform.application.vision.VisionPageReader(artifactRepository, storagePort,
                                 pageImagePort, visionModelPort)))
-                // Task 0065.
-                .withContext(new com.securedoc.platform.application.detection.service.DocumentContext(semanticAnalysisPort,
-                        artifactRepository, storagePort, checksumPort, caseInstructionsService, processingLockPort,
-                        transactionPort))
                 // Task 0295 (R3): a held value whose context names its kind and whose own check passes is covered.
                 .withContextLayer(contextLayer)
                 .withPageRegions(contextLayer ? pageRegions(contextRegions, regionsUrl) : null)
@@ -467,12 +487,31 @@ public class AssistantConfig {
                 .withDateRole(dateRole)
                 // Owner 14 Dec 08:51: every identity document's page to a person (default on).
                 .withIdPagesToPerson(idPagesToPerson)
+                // A rule's cover is kept where only the AI would hold the same place (default on).
+                .withMergeKeepsCover(mergeKeepsCover)
+                // A header word of a kind over a column labels the values under it (default on).
+                .withColumnHeaderWords(columnHeaderWords)
+                // The caption over a value labels it when its own label stands one letter off among other words, as in a caption of several languages (default on).
+                .withLabelInsideCaption(labelInsideCaption)
+                // A label after the value that a slash joins to the label of another thing ("(Account / Contract)") is no proof alone: both labels stand and a person decides (default on).
+                .withSlashedLabelAfterValue(slashedLabelAfterValue)
+                // A page with text set at a slant goes to a person (default on).
+                .withSlantedTextToPerson(slantedTextToPerson)
                 .withWashingtonLicence(washingtonLicence)
                 .withTwoDigitBirthYear(twoDigitBirthYear)
+                .withHeldCoverWholeValue(heldCoverWholeValue)
+                .withValueAcrossMarks(valueAcrossMarks)
+                .withIdDateForms(idDateForms)
+                .withGluedLabelValue(gluedLabelValue)
+                .withTitleNumber(titleNumber)
+                .withLicenceWordOnLicence(licenceWordOnLicence)
+                .withLastFourForms(lastFourForms)
                 .withDateStrayMark(dateStrayMark)
                 .withMaskedCardOwnText(maskedCardOwnText)
                 .withCardDigitsAgree(cardDigitsAgree)
                 .withCardContextProposals(cardContextProposals)
+                .withMonthNameDashDate(monthNameDashDate)
+                .withScoreModelNumber(scoreModelNumber)
                 .withSsnNamedKindQuote(ssnNamedKindQuote)
                 .withVisionCardBoxTrim(visionCardBoxTrim)
                 .withAboveCaptionOnly(aboveCaptionOnly)

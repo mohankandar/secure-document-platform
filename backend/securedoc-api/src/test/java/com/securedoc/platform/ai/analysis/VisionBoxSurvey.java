@@ -95,7 +95,7 @@ class VisionBoxSurvey {
                             default -> product.render(new ByteArrayInputStream(bytes), page, 2000);
                         };
                         long started = System.nanoTime();
-                        VisionPageResult raw = model.read(image, page);
+                        VisionPageResult raw = model.read(image, page, java.util.EnumSet.allOf(VisionPageResult.Kind.class));
                         VisionPageResult result = VisionPageReader.onPage(raw, image);
                         if (iw != null && result.read()) {
                             for (int i = 0; i < result.items().size(); i++) {

@@ -110,28 +110,16 @@ class Task0178VoidedCheckTest {
     // ------------------------------------------------------------------ item 1: the MICR line is the label (vision)
 
     @Test
-    void aCheckLineBoxHoldingItsValueIsCoveredByTheMicrLabel() {
+    void aCheckLineAccountIsCoveredByTheMicrLabelAndItsRoutingNumberIsNoKind() {
         PageText check = checkPage();
         List<Candidate> items = VisionFindings.of(VisionPageResult.read(1, VISION, List.of(
                 new VisionPageResult.Item(Kind.ROUTING_NUMBER, BoundingBox.of(0.150, 0.343, 0.260, 0.033), true),
                 new VisionPageResult.Item(Kind.BANK_ACCOUNT, BoundingBox.of(0.440, 0.343, 0.235, 0.033), true)),
                 false), policy(), check, false, TODAY);
-        assertEquals(2, items.size());
-        for (Candidate c : items) {
-            assertNull(c.placement().reason(), c.type() + " covered by the MICR line");
-            assertEquals(MicrLine.LABEL_WORDS, c.placement().labelWords());
-        }
-    }
-
-    @Test
-    void aCheckLineBoxWithoutAValidRoutingNumberStillGoesToAPerson() {
-        // Fail closed: nine digits that fail the ABA check digit are not read as the routing number.
-        PageText check = new Page().row(0.348, "|:231734775|:", 0.150, "163477225893||'", 0.440, "3153", 0.700).build();
-        List<Candidate> items = VisionFindings.of(VisionPageResult.read(1, VISION, List.of(
-                new VisionPageResult.Item(Kind.ROUTING_NUMBER, BoundingBox.of(0.150, 0.343, 0.260, 0.033), true)),
-                false), policy(), check, false, TODAY);
         assertEquals(1, items.size());
-        assertTrue(items.get(0).placement().reason() != null, "a person decides");
+        assertEquals(EntityType.BANK_ACCOUNT_NUMBER, items.get(0).type());
+        assertNull(items.get(0).placement().reason(), "covered by the MICR line");
+        assertEquals(MicrLine.LABEL_WORDS, items.get(0).placement().labelWords());
     }
 
     // ------------------------------------------------------------------ item 2: a MICR value wins the kind (text AI)
@@ -233,8 +221,8 @@ class Task0178VoidedCheckTest {
     }
 
     private static TenantRedactionPolicy policy() {
-        return new TenantRedactionPolicy(TenantId.generate(), EnumSet.of(EntityType.BANK_ROUTING_NUMBER,
-                EntityType.BANK_ACCOUNT_NUMBER, EntityType.SSN, EntityType.DRIVERS_LICENSE_NUMBER), 0.8,
+        return new TenantRedactionPolicy(TenantId.generate(), EnumSet.of(EntityType.BANK_ACCOUNT_NUMBER,
+                EntityType.SSN, EntityType.DRIVERS_LICENSE_NUMBER), 0.8,
                 ReviewMode.UNCERTAIN_ONLY, true, Instant.now());
     }
 

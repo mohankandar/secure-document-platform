@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.27.xsd">
+
+    <!--
+        The entity's case instructions setting gets the name of what it does: case_instructions_enabled shows a box for
+        the case's instructions on New case and the case panel. Its earlier column, document_context_enabled (085),
+        named a names search that no longer exists.
+
+        Expand only: the new column is added with each entity's value copied over. The application writes both alike
+        and reads only the new one, so the release before can still be put back. The earlier column is dropped in the
+        release after (contract).
+
+        Both columns' remarks are also in 090 (run on change, after this file), which would otherwise set the earlier
+        column's old remark again.
+
+        Included right after 128, not at the end: the roll-back tests count change sets from the end. On a new database
+        085 has not run yet at this place, so there is nothing to copy and the copy is marked as run; 085 then adds
+        the earlier column with the same default (off). On a database that ran 085 the copy runs.
+    -->
+    <changeSet id="129-01-case-instructions-setting" author="lexavault" labels="expand">
+        <addColumn tableName="tenant_redaction_policies">
+            <column name="case_instructions_enabled" type="BOOLEAN" defaultValueBoolean="false"
+                    remarks="Whether New case and the case panel show a box for the case's instructions, kept with the case for the people who work on it; no search reads them. Off by default.">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="tenant_redaction_policies" columnName="case_instructions_enabled"/>
+        </rollback>
+    </changeSet>
+    <changeSet id="129-02-case-instructions-copied" author="lexavault" labels="expand">
+        <preConditions onFail="MARK_RAN">
+            <columnExists tableName="tenant_redaction_policies" columnName="document_context_enabled"/>
+        </preConditions>
+        <sql>
+            UPDATE tenant_redaction_policies SET case_instructions_enabled = document_context_enabled;
+        </sql>
+        <rollback>
+            <!-- The new column goes with 129-01; the earlier one was never changed. -->
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

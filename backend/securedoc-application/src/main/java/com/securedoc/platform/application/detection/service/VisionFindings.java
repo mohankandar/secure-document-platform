@@ -23,7 +23,6 @@ import com.securedoc.platform.domain.finding.FindingPlacement;
 import com.securedoc.platform.domain.finding.FindingPlacement.How;
 import com.securedoc.platform.domain.finding.FindingPlacement.Method;
 import com.securedoc.platform.domain.finding.FindingPlacement.Reader;
-import com.securedoc.platform.domain.vision.PageRoute;
 import com.securedoc.platform.domain.vision.VisionPageResult;
 
 import com.securedoc.platform.application.port.out.TextExtractionPort.PageText;
@@ -49,8 +48,6 @@ public final class VisionFindings {
      * (0.80), so a person sees it first (owner, 0040 answer 2: "a false flag only goes to review").
      */
     static final double VISION_CONFIDENCE = 0.75;
-    /** The signature detector: 74 of 74 found with no false flag in the benchmark (report 0033). */
-    static final double SIGNATURE_CONFIDENCE = 0.95;
     /** Task 0092: after the kind's name in the file of a vision job. */
     private static final String CHECK_LINE = "+LINE";
     private static final double AGREEMENT_BOOST = 0.05;
@@ -66,19 +63,6 @@ public final class VisionFindings {
     private static final double SAME_ROW_HEIGHTS = 3;
 
     private VisionFindings() {
-    }
-
-    /** What the signature detector found on the page, where the entity redacts signatures. */
-    static List<Candidate> signatures(PageRoute route, Set<EntityType> enabled) {
-        if (!enabled.contains(EntityType.SIGNATURE)) return List.of();
-        List<Candidate> found = new ArrayList<>();
-        for (BoundingBox box : route.signatures()) {
-            found.add(new Candidate(EntityType.SIGNATURE, FindingLocation.withBounds(route.page(), 0, 0, box),
-                    SIGNATURE_CONFIDENCE, new DetectorSource("signature-detector", "1"),
-                    FindingOrigin.of(DetectionPath.SIGNATURE, List.of()),
-                    FindingPlacement.automatic(Reader.SIGNATURE, Method.PATTERN, How.READER_WORDS)));
-        }
-        return found;
     }
 
     /** The page's vision findings, of the kinds the entity redacts; a page that needs a person says so. */
@@ -104,7 +88,10 @@ public final class VisionFindings {
             // Task 0222 (design chat 5 Dec 00:19; v6-16): an item whose box can't be built never stops the document.
             // It is left out, and its page goes to a person (one page check, its cause named).
             try {
+                com.securedoc.platform.application.find.FindLog.takeReason(null);
                 Candidate c = fromItem(item, result, policy, page, today);
+                String dropReason = com.securedoc.platform.application.find.FindLog.takeReason(
+                        com.securedoc.platform.application.find.FindLog.DROPPED);
                 if (c != null) found.add(c);
                 // Task 0225 (design chat 5 Dec 11:05, 11:40): an item of a kind that is on, whose own characters (a value)
                 // stand nowhere on the page's words, holds its page (one page check, its cause named) unless its box is
@@ -115,6 +102,13 @@ public final class VisionFindings {
                 } else if (c == null && noValueInBox(item, policy, page, today)) {
                     // A trusted box whose words decide no value: never dropped either (design chat 12:20, (b)).
                     notOnPage = true;
+                } else if (c == null) {
+                    // Find's record: an item of a kind that is on, read by the model and left visible, with why.
+                    EntityType kind = type(item.kind(), policy.enabledEntityTypes());
+                    if (kind != null) {
+                        com.securedoc.platform.application.find.FindLog.visible(result.page(), kind, item.box(),
+                                com.securedoc.platform.domain.find.FindResult.Source.VISION, dropReason);
+                    }
                 }
             } catch (com.securedoc.platform.domain.error.CodedArgumentException e) {
                 if (e.lvCode() != com.securedoc.platform.domain.error.LvErrorCode.REV_006) throw e;
@@ -188,7 +182,15 @@ public final class VisionFindings {
                 OwnLabelRule.LastFour.detect(policy.maskSsnLastFour()), item);
         if (decision == null) return null;
         // Task 0198: a covered item covers the whole of its value (v6-16: a box half a row high).
-        if (decision.reason() == null) box = coverWholeValue(box, page, item);
+        // A held item's box also takes in the whole value it reaches, so a person's yes covers all of it (a box that
+        // stands mostly on the row above would otherwise cover that row and leave the value half covered). A held box
+        // the page's words already moved onto its value grows over the value's words only: the model's text may also
+        // hold label words ("ending in 5130"), and a yes must not cover those.
+        if (decision.reason() == null) {
+            box = coverWholeValue(box, page, item);
+        } else if (heldCoverWholeValue) {
+            box = onValue == null ? coverWholeValue(box, page, item) : OcrLabelBinding.withValueWords(page, box);
+        }
         FindingPlacement placement = modelBox(box, item.checkLine());
         // Task 0163 (audit bug 3): a kind the entity turned off is never covered as the kind it can't be told from.
         // Task 0188: an ITIN known by its value (9xx) is no stand-in.
@@ -436,10 +438,6 @@ public final class VisionFindings {
                 : decided(type, box, page, checkLine, today, lastFour, item);
         Decision lifted = lifted(type, onPage, box, page, checkLine, today, lastFour, item);
         Decision decision = lifted != null ? lifted : onPage;
-        if (lifted == null && ruledOutByOwnWords(type, onPage, box, page, checkLine, today, lastFour, item)) {
-            dropped(type, page, "OTHER_LABEL_OWN_WORDS");
-            decision = null;
-        }
         if (decision == null && onPage == null) {
             Decision twoLabels = ownLabelOverAnother(type, box, page, checkLine, today, lastFour, item);
             if (twoLabels != null) decision = twoLabels;
@@ -695,31 +693,6 @@ public final class VisionFindings {
         if (t.isEmpty() || t.contains(" ")) return false;
         if (MONTH_YEAR.matcher(t).matches()) return true;
         return FULL_DATE.matcher(t).matches() && ValueShapes.date(t) != null;
-    }
-
-    /**
-     * Task 0194 follow-up (design chat 4 Dec 00:35, "(b), narrowly"): the page's words show no label beside the item
-     * ({@code LABEL_NOT_RECOGNISED}: OCR missed an ID card's "5DD", "ISS", "EXP" or a "Loan #" altogether), and the model's
-     * own label words are the label of something else under which the own-label rule drops the value (a weak shape:
-     * {@code OTHER_LABEL}). The item is then no finding, as it would be had OCR read the label. Only where the page's
-     * characters inside the box are exactly the model's. A strong shape under a rule-out label (option B, an issued-range
-     * SSN; D3, an ABA-valid routing number) is sent to a person by the rule and never dropped here; nor is an item with
-     * unsure characters, on a check line, or a picture. 0184's "lift only" stands for every other case.
-     */
-    static boolean ruledOutByOwnWords(EntityType type, Decision onPage, BoundingBox box, PageText page,
-                                      boolean checkLine, LocalDate today, OwnLabelRule.LastFour lastFour,
-                                      VisionPageResult.Item item) {
-        if (item == null || item.text() == null || item.labelWords() == null || page == null || onPage == null
-                || !ReasonCode.LABEL_NOT_RECOGNISED.name().equals(onPage.reason()) || checkLine
-                || PICTURES.contains(type)) {
-            return false;
-        }
-        if (!sameCharacters(OcrLabelBinding.textIn(page, box).text(), item.text())) return false;
-        String row = item.labelWords() + " " + item.text();
-        ValuePlace place = ValuePlace.ofText(row.length() - item.text().length(), row.length());
-        Outcome own = OwnLabelRule.evaluateProposal(type, PageWords.fromText(row), place, today, lastFour);
-        return own.dropped()
-                && "OTHER_LABEL".equals(OwnLabelRule.proposalDropReason(type, PageWords.fromText(row), place, today));
     }
 
     /** Task 0195: the kinds whose value always holds a digit (not a date of birth, which can be written out, nor a picture). */
@@ -1581,6 +1554,7 @@ public final class VisionFindings {
 
     /** Task 0172: a vision proposal the rule dropped, with why (codes only, never a value). */
     private static void dropped(EntityType type, PageText page, String reason) {
+        com.securedoc.platform.application.find.FindLog.dropReason(reason);
         log.info("PROPOSAL_DROPPED path=VISION kind={} page={} reason={}", type, page.pageNumber(), reason);
         DebugTrace.record(page.pageNumber(), "vision.dropped",
                 DebugTrace.data("kind", type.name(), "dropReason", reason));
@@ -1616,8 +1590,8 @@ public final class VisionFindings {
             case ROUTING_NUMBER -> first(enabled, EntityType.BANK_ROUTING_NUMBER);
             // One kind for both: the model does not tell them apart.
             case GOVERNMENT_ID -> first(enabled, EntityType.DRIVERS_LICENSE_NUMBER, EntityType.PASSPORT_NUMBER);
-            case SIGNATURE -> first(enabled, EntityType.SIGNATURE);
-            case FACE_PHOTO -> first(enabled, EntityType.FACE_PHOTO);
+            // Signatures and face photos are no kind of the kinds list: the model still names them, nothing is found.
+            case SIGNATURE, FACE_PHOTO -> null;
             case CVV -> first(enabled, EntityType.CVV);
         };
     }
@@ -1907,6 +1881,15 @@ public final class VisionFindings {
         }
         if (top == both.top() && bottom == both.top() + both.height()) return both;
         return box(both.left(), top, both.left() + both.width(), bottom);
+    }
+
+    /** {@code securedoc.detection.held-cover-whole-value.enabled}, default off: see {@link #fromItem}. */
+    private static volatile boolean heldCoverWholeValue =
+            Boolean.parseBoolean(com.securedoc.platform.application.settings.DetectionSettings.HELD_COVER_WHOLE_VALUE_DEFAULT);
+
+    /** Switches it (the detection service's wiring at start; tests set and reset it). */
+    static void heldCoverWholeValue(boolean on) {
+        heldCoverWholeValue = on;
     }
 
     /** W10 (ts1w-13's AZ card deposit date): {@code securedoc.detection.vision-card-box-trim.enabled}, default off. */

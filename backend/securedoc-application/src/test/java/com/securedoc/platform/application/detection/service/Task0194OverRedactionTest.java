@@ -106,11 +106,6 @@ class Task0194OverRedactionTest {
         List<Candidate> ssn = vision(page, item(Kind.SSN, VALUE_BOX, "412-55-7531", "Loan #"), licences());
         assertEquals(1, ssn.size(), "a person decides");
         assertFalse(ssn.get(0).placement().reason() == null, "not covered either");
-        // D3: an ABA-valid routing number under another label goes to a person.
-        PageText batch = new Page().row(0.307, "032000719", 0.36).build();
-        List<Candidate> routing = vision(batch, item(Kind.ROUTING_NUMBER, VALUE_BOX, "032000719", "Batch"),
-                policy(EnumSet.of(EntityType.BANK_ROUTING_NUMBER)));
-        assertEquals(1, routing.size(), "a person decides");
     }
 
     // -------------------------------------------------------- item 3: the model's box a row off its characters (fix C)

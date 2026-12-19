@@ -358,7 +358,12 @@ class OperationalContinuityPostgresTest {
         service = new StagedProcessingService(new StagedProcessingSettings(PipelineMode.STAGED, Duration.ofSeconds(30),
                 MAX_LOST_RUNS, 1, 1, 1, Duration.ofMillis(200)), jobs, packages, documents,
                 mock(ProcessingLockPort.class), startPackage, startDocument, extract, detect, redact, lifecycle,
-                incidents, recovery, audit, telemetry, inline, transactions, storage);
+                incidents, recovery, audit, telemetry, inline, transactions, storage)
+                // Find and Redact as the product wires them; their own files in memory.
+                .withFindAndRedact(com.securedoc.platform.application.find.MemoryFiles.findAndRedact(detect, redact,
+                        findings))
+                .withSearchRecords(com.securedoc.platform.application.find.MemoryFiles.searchRecords(),
+                        t -> com.securedoc.platform.application.find.MemoryFiles.SEARCH_RECORD);
 
         // The Support API as the product wires it, with the real authorization policy; the "Reprocess after fix" redrive
         // goes to the staged pipeline as the dispatcher sends it.

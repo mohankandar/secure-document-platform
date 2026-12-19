@@ -91,8 +91,8 @@ class DetectionScoring0130Test {
 
     @Test
     void evenAtAModestModelScoreTheBoundValueReachesTheDefaultLine() {
-        Finding f = aiAlone("Routing number: 021000021", "BANK_ROUTING_NUMBER", "021000021", 0.55,
-                EntityType.BANK_ROUTING_NUMBER);
+        // R25-A3: was a routing number; routing is no longer a kind, so an SSN bound to its label shows the same rule.
+        Finding f = aiAlone("Borrower SSN: 287-65-4321", "SSN", "287-65-4321", 0.55, EntityType.SSN);
         assertEquals(0.80, f.confidence().value(), 1e-9);
         assertEquals(FindingStatus.CONFIRMED, f.status());
     }
@@ -159,13 +159,6 @@ class DetectionScoring0130Test {
         Finding ssn = aiAlone("Notes 287-65-4321 see file", "SSN", "287-65-4321", 0.95, EntityType.SSN);
         assertEquals(FindingStatus.DETECTED, ssn.status());
         assertEquals("STRONG_SHAPE_NO_LABEL", ssn.placement().reason());
-    }
-
-    @Test
-    void aNameStillAlwaysGoesToAPerson() {
-        Finding f = aiAlone("Borrower name: Delphine Quarrington", "PERSON_NAME", "Delphine Quarrington", 0.99,
-                EntityType.PERSON_NAME);
-        assertEquals(FindingStatus.DETECTED, f.status());
     }
 
     // ------------------------------------------------------------------ owner decision 6: the case's own values

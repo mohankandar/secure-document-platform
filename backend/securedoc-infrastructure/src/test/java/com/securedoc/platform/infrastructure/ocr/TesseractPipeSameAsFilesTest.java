@@ -13,6 +13,7 @@ import java.awt.RenderingHints;
 import java.awt.geom.AffineTransform;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -57,7 +58,7 @@ class TesseractPipeSameAsFilesTest {
             byte[] fromFiles = byFiles(page, options, "tsv");
             byte[] fromPipe = byPipe(page, options);
             assertTrue(fromFiles.length > 100, "a real reading, psm " + psm);
-            assertArrayEquals(fromFiles, fromPipe, "psm " + psm);
+            assertEquals(asRead(fromFiles), asRead(fromPipe), "psm " + psm);
         }
     }
 
@@ -77,7 +78,7 @@ class TesseractPipeSameAsFilesTest {
         byte[] page = png(formPage(true));
         List<String> options = List.of("-l", SETTINGS.getLanguage(), "--psm",
                 Integer.toString(SETTINGS.getPageSegmentationMode()), "tsv");
-        assertArrayEquals(byFiles(page, options, "tsv"), byPipe(page, options));
+        assertEquals(asRead(byFiles(page, options, "tsv")), asRead(byPipe(page, options)));
     }
 
     @Test
@@ -98,6 +99,14 @@ class TesseractPipeSameAsFilesTest {
     void theLinesAreSplitAsAFileIsRead() throws Exception {
         TesseractPipe.Answer answer = new TesseractPipe.Answer(false, false, 0, "a\tb\r\nc\nd\re".getBytes());
         assertEquals(List.of("a\tb", "c", "d", "e"), answer.lines());
+    }
+
+    /**
+     * The answer as the adapter reads it. On Windows Tesseract ends its lines with CR LF on its output and LF in a
+     * file; read as lines, the two are the same.
+     */
+    private static List<String> asRead(byte[] answer) throws IOException {
+        return new TesseractPipe.Answer(false, false, 0, answer).lines();
     }
 
     /** The old way: the image in a file, the answer in {@code <base>.<extension>}. */

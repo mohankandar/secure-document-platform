@@ -202,6 +202,17 @@ const SETS = {
     format: 'v6', heldBack: true,
     kindsOn: ['BANK_ROUTING_NUMBER', 'BANK_ACCOUNT_NUMBER', 'DRIVERS_LICENSE_NUMBER', 'PASSPORT_NUMBER', 'EIN', 'CREDIT_SCORE',
       'NATIONAL_ID_NUMBER'] },
+  // M1's fresh sealed held-back set, 10 timeshare (ts1n) and 10 financial
+  // (fs1n), same generators and mix as ts1h and fs1h, their own seeds (queue/review/m1-fresh/SEALED.md). Held back as ts1h
+  // and fs1h; run once, at the M1 rerun. The answer key stays where the generator wrote it (_index.json in the set's
+  // folder), never copied. No trap list: naming trap cases would mean opening the key.
+  ts1n: { folder: 'watched-drops-ts1n', prefix: /^$/, expected: 'watched-drops-ts1n/_index.json',
+    format: 'v6', heldBack: true,
+    kindsOn: ['BANK_ROUTING_NUMBER', 'BANK_ACCOUNT_NUMBER', 'DRIVERS_LICENSE_NUMBER', 'PASSPORT_NUMBER', 'CREDIT_SCORE'] },
+  fs1n: { folder: 'watched-drops-fs1n', prefix: /^$/, expected: 'watched-drops-fs1n/_index.json',
+    format: 'v6', heldBack: true,
+    kindsOn: ['BANK_ROUTING_NUMBER', 'BANK_ACCOUNT_NUMBER', 'DRIVERS_LICENSE_NUMBER', 'PASSPORT_NUMBER', 'EIN', 'CREDIT_SCORE',
+      'NATIONAL_ID_NUMBER'] },
   // Task 0331 (owner 11 Dec 16:35, design chat 20:22): the final held-back proof set grows to about 1,000 contracts, two
   // thirds timeshare (ts2h, 667 cases) and one third financial (fs2h, 333), built by test-tools\heldback\build-hb1k.sh with
   // their own seeds. Held back as ts1h and fs1h. Trap prefixes end with '-' (ts2h-02- is not ts2h-020-...).
@@ -1422,7 +1433,13 @@ async function fieldCheckOf(packageId) {
  * Task 0133: switches kinds on for the round's entity the way a Business Admin does (the saved policy plus these kinds,
  * through the policy API, so the product's own rules and audit apply), then checks the catalog says so. Before any drop.
  */
-async function switchKindsOn(kinds, settings = null) {
+/** Kinds that are no longer in the app's kinds list: the app refuses a policy that names one, so a set's list skips them. */
+const REMOVED_KINDS = ['BANK_ROUTING_NUMBER', 'EIN', 'PERSON_NAME', 'SIGNATURE', 'FACE_PHOTO'];
+
+async function switchKindsOn(setKinds, settings = null) {
+  const skipped = setKinds.filter((k) => REMOVED_KINDS.includes(k));
+  const kinds = setKinds.filter((k) => !REMOVED_KINDS.includes(k));
+  if (skipped.length) say(`Not switched on (no longer kinds): ${skipped.join(', ')}`);
   const read = async () => {
     const res = await fetch(`${base}/api/v1/business-admin/configuration`, { headers: PERSON });
     if (!res.ok) throw new Error(`reading the entity's policy answered HTTP ${res.status}`);

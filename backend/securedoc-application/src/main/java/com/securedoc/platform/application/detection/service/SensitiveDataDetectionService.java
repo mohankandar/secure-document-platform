@@ -200,14 +200,6 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                 : new PageBatchFiles(artifactRepository, storagePort, checksumPort);
     }
 
-    /** Task 0065: null where it is not wired (then no document has a context). */
-    private DocumentContext context;
-
-    public SensitiveDataDetectionService withContext(DocumentContext documentContext) {
-        this.context = Objects.requireNonNull(documentContext);
-        return this;
-    }
-
     /** Task 0140: when the AI's "nothing found" on a page is not believed. */
     private EmptyAnswerCheck emptyAnswerCheck = EmptyAnswerCheck.defaults();
 
@@ -247,6 +239,24 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return this;
     }
 
+    /** {@code securedoc.detection.column-header-words.enabled} (default on): see OwnLabelRule#columnHeaderWords. */
+    public SensitiveDataDetectionService withColumnHeaderWords(boolean on) {
+        com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.columnHeaderWords(on);
+        return this;
+    }
+
+    /** {@code securedoc.detection.label-inside-caption.enabled} (default on): see OwnLabelRule#labelInsideCaption. */
+    public SensitiveDataDetectionService withLabelInsideCaption(boolean on) {
+        com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.labelInsideCaption(on);
+        return this;
+    }
+
+    /** {@code securedoc.detection.slashed-label-after-value.enabled} (default on): see OwnLabelRule#slashedLabelAfterValue. */
+    public SensitiveDataDetectionService withSlashedLabelAfterValue(boolean on) {
+        com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.slashedLabelAfterValue(on);
+        return this;
+    }
+
     /** W10 ({@code securedoc.detection.washington-licence.enabled}, default off): see OwnLabelRule#shapeOf. */
     public SensitiveDataDetectionService withWashingtonLicence(boolean on) {
         com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.washingtonLicence(on);
@@ -256,6 +266,48 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
     /** W10 ({@code securedoc.detection.two-digit-birth-year.enabled}, default off): {@link ValueShapes#birthCentury}. */
     public SensitiveDataDetectionService withTwoDigitBirthYear(boolean on) {
         ValueShapes.twoDigitBirthYear(on);
+        return this;
+    }
+
+    /** {@code securedoc.detection.held-cover-whole-value.enabled}, default off: see {@code VisionFindings#fromItem}. */
+    public SensitiveDataDetectionService withHeldCoverWholeValue(boolean on) {
+        VisionFindings.heldCoverWholeValue(on);
+        return this;
+    }
+
+    /** {@code securedoc.detection.value-across-marks.enabled}, default off: see {@code OcrSensitiveFieldSafetyPolicy#valueLength}. */
+    public SensitiveDataDetectionService withValueAcrossMarks(boolean on) {
+        OcrSensitiveFieldSafetyPolicy.valueAcrossMarks(on);
+        return this;
+    }
+
+    /** {@code securedoc.detection.id-date-forms.enabled}, default off: see {@code OwnLabelRule#idDateForms}. */
+    public SensitiveDataDetectionService withIdDateForms(boolean on) {
+        com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.idDateForms(on);
+        return this;
+    }
+
+    /** {@code securedoc.detection.glued-label-value.enabled}, default off: see {@code PageWords#gluedLabelValue}. */
+    public SensitiveDataDetectionService withGluedLabelValue(boolean on) {
+        com.securedoc.platform.application.detection.ownlabel.PageWords.gluedLabelValue(on);
+        return this;
+    }
+
+    /** {@code securedoc.detection.title-number.enabled}, default off: see {@code OwnLabelRule#titleNumber}. */
+    public SensitiveDataDetectionService withTitleNumber(boolean on) {
+        OwnLabelRule.titleNumber(on);
+        return this;
+    }
+
+    /** {@code securedoc.detection.licence-word-on-licence.enabled}, default off: see {@code OwnLabelRule#licenceWordOnLicence}. */
+    public SensitiveDataDetectionService withLicenceWordOnLicence(boolean on) {
+        com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.licenceWordOnLicence(on);
+        return this;
+    }
+
+    /** {@code securedoc.detection.last-four-forms.enabled}, default off: see {@code OwnLabelRule#lastFourForms}. */
+    public SensitiveDataDetectionService withLastFourForms(boolean on) {
+        com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.lastFourForms(on);
         return this;
     }
 
@@ -274,6 +326,18 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
     /** W10 ({@code securedoc.detection.card-digits-agree.enabled}, default off): {@link VisionFindings#cardDigitsAgree}. */
     public SensitiveDataDetectionService withCardDigitsAgree(boolean on) {
         VisionFindings.cardDigitsAgree(on);
+        return this;
+    }
+
+    /** {@code securedoc.detection.month-name-dash-date.enabled}, default off: see {@code OwnLabelRule#monthNameDashDate}. */
+    public SensitiveDataDetectionService withMonthNameDashDate(boolean on) {
+        OwnLabelRule.monthNameDashDate(on);
+        return this;
+    }
+
+    /** {@code securedoc.detection.score-model-number.enabled}, default off: see {@code OwnLabelRule#scoreModelNumber}. */
+    public SensitiveDataDetectionService withScoreModelNumber(boolean on) {
+        OwnLabelRule.scoreModelNumber(on);
         return this;
     }
 
@@ -341,6 +405,16 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
      */
     public SensitiveDataDetectionService withIdPagesToPerson(boolean on) {
         this.idPagesToPerson = on;
+        return this;
+    }
+
+    /**
+     * A page whose reading shows text set at a slant ({@link SlantedPages}) gets a page check for a person, reason
+     * {@link SlantedPages#REASON}; the reading looks for slanted text only while this is on. Wired from
+     * {@code securedoc.detection.slanted-text-to-person.enabled} (default on).
+     */
+    public SensitiveDataDetectionService withSlantedTextToPerson(boolean on) {
+        SlantedPages.on(on);
         return this;
     }
 
@@ -473,11 +547,9 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return this;
     }
 
+    /** Nothing to prepare: the document summary for the names search went with person name (R25-A3). */
     @Override
     public void prepareBatch(DetectSensitiveDataCommand command) {
-        if (context == null) return;
-        TenantRedactionPolicy policy = policyOf(command.tenantId());
-        if (DocumentContext.wanted(policy)) context.prepare(loadDetecting(command), policy);
     }
 
     @Override
@@ -509,10 +581,9 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
             Document document = loadDetecting(whole);
             TenantRedactionPolicy policy = policyOf(command.tenantId());
             Map<Integer, PageText> pages = extractPagePositions(document, command.tenantId(), command.batch().pages());
-            PageFindings found = com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.inFindStep(() -> findOnPages(whole, document, policy, pages,
-                    context == null ? KnownNames.NONE : context.ofBatch(document, policy)));
+            PageFindings found = com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.inFindStep(() -> findOnPages(whole, document, policy, pages));
             batchFiles().save(com.securedoc.platform.domain.artifact.ArtifactType.FINDINGS_BATCH, command, out ->
-                    PageBatchFindings.write(out, new PageBatchFindings.Result(stamp(document, policy),
+                    PageBatchFindings.write(out, new PageBatchFindings.Result(policyStamp(policy),
                             found.unlocatedSemantic(),
                             found.findings().stream().map(PageBatchFindings.Candidate::of).toList(),
                             found.models(), found.releases())));
@@ -540,7 +611,8 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
     @Override
     public VisionPageResult readVisionPage(DetectSensitiveDataCommand command, int page) {
         Document document = loadDetecting(command);
-        return vision().reader().read(document, policyOf(command.tenantId()).vision(), page);
+        TenantRedactionPolicy policy = policyOf(command.tenantId());
+        return vision().reader().read(document, policy.vision(), VisionKinds.asked(policy.enabledEntityTypes()), page);
     }
 
     @Override
@@ -578,7 +650,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                 }
             }
             DetectSensitiveDataResult result;
-            String stamp = stamp(document, policy);
+            String stamp = policyStamp(policy);
             if (results.stream().anyMatch(r -> !r.policyStamp().equals(stamp))) {
                 // The entity's policy changed between the batches: one policy must decide for the whole document.
                 log.info("DETECTION_BATCHES_SEARCHED_AGAIN document={} reasonCode=POLICY_CHANGED",
@@ -593,7 +665,6 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                 result = com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.inFindStep(() -> complete(command, document, policy, all, unlocated, startedNanos, correlationId));
                 keepReleases(command, document, results.stream().flatMap(r -> r.releases().stream()).toList());
             }
-            if (context != null) context.discard(document);
             if (!visionPages.isEmpty()) {
                 batchFiles().discard(ArtifactType.VISION_PAGE, command.documentId(), command.tenantId());
             }
@@ -622,11 +693,6 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return batchFiles;
     }
 
-    /** Task 0065: with the setting and the case's instructions, when the setting is on. */
-    private String stamp(Document document, TenantRedactionPolicy policy) {
-        return policyStamp(policy) + (context == null ? "" : context.stamp(document, policy));
-    }
-
     /** What a batch searched for: a policy change between batches is noticed. Names of kinds only. */
     private static String policyStamp(TenantRedactionPolicy policy) {
         return policy.enabledEntityTypes().stream().map(Enum::name).sorted()
@@ -647,8 +713,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         // Trusted positional text is the common normalization layer for both semantic discovery
         // and deterministic recognition. Unit 17 will feed OCR text/coordinates into the same shape.
         Map<Integer, PageText> pagesByNumber = extractPagePositions(document, command.tenantId(), null);
-        PageFindings found = findOnPages(command, document, tenantPolicy, pagesByNumber,
-                context == null ? KnownNames.NONE : context.of(document, tenantPolicy));
+        PageFindings found = findOnPages(command, document, tenantPolicy, pagesByNumber);
         AllFindings all = vision == null
                 ? new AllFindings(found.findings(), List.of(), Map.of(), found.models())
                 : withVision(document, tenantPolicy,
@@ -704,12 +769,12 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         Map<Integer, PageText> words = pageTexts != null ? pageTexts : visionPageWords(document, routes);
         java.time.LocalDate today = java.time.LocalDate.now(java.time.ZoneOffset.UTC);
         for (PageRoute route : routes) {
-            if (route.path() == PageRoute.Path.FAST_SIGNATURE) {
-                others.addAll(VisionFindings.signatures(route, policy.enabledEntityTypes()));
-            }
             if (!route.vision()) continue;
+            // A reading kept from before the entity's kinds changed holds no kind that is off now.
+            Set<VisionPageResult.Kind> asked = VisionKinds.asked(policy.enabledEntityTypes());
             VisionPageResult result = pagesRead.get(route.page());
-            if (result == null) result = vision.reader().read(document, policy.vision(), route.page());
+            result = result == null ? vision.reader().read(document, policy.vision(), asked, route.page())
+                    : result.onlyOf(asked);
             if (result.read()) {
                 models.add(result.model());
                 // Task 0100: OCR could not read it at all; the model's reading alone does not pass it.
@@ -718,7 +783,6 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                 }
             } else {
                 notRead.put(route.page(), result.code() == null ? result.reason() : result.code());
-                others.addAll(VisionFindings.signatures(route, policy.enabledEntityTypes()));
             }
             PageText page = words.get(route.page());
             // Task 0193 B1: an unlabelled text proposal the vision model read under its own label is covered.
@@ -811,8 +875,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
     }
 
     private PageFindings findOnPages(DetectSensitiveDataCommand command, Document document,
-                                     TenantRedactionPolicy tenantPolicy, Map<Integer, PageText> pagesByNumber,
-                                     KnownNames known) {
+                                     TenantRedactionPolicy tenantPolicy, Map<Integer, PageText> pagesByNumber) {
         Set<EntityType> enabledTypes = tenantPolicy.enabledEntityTypes();
         List<PageInput> deterministicInputs = buildDeterministicInputs(pagesByNumber);
         List<SensitiveContentAnalysisPort.PageContent> semanticInputs = buildSemanticInputs(pagesByNumber);
@@ -857,17 +920,26 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                 .filter(e -> tenantPolicy.maskSsnLastFour()
                         || !SensitiveDataDetectionPort.SSN_LAST_FOUR_DETECTOR.equals(e.detectorName()))
                 .toList();
+        // The places where a rule's cover was kept over the AI's hold, to be counted and marked on their findings.
+        List<DetectedEntity> keptCovers = new ArrayList<>();
         List<DetectedEntity> mergedEntities = mergeEvidence(semanticResolution.located(), deterministicEntities, enabledTypes,
-                pagesByNumber);
+                pagesByNumber, keptCovers);
 
         // OCR fail-safe: a strong structured field label must not silently disappear between OCR
         // and policy evaluation. Exact OCR credit-score values become normal located findings;
         // unresolved non-empty sensitive fields become review-only signals that block export.
         OcrSensitiveFieldSafetyPolicy.Evaluation ocrSafety = ocrSensitiveFieldSafetyPolicy.evaluate(
                 pagesByNumber, mergedEntities, enabledTypes);
-        mergedEntities = mergeEvidence(mergedEntities, ocrSafety.locatedEntities(), enabledTypes, pagesByNumber);
+        mergedEntities = mergeEvidence(mergedEntities, ocrSafety.locatedEntities(), enabledTypes, pagesByNumber, keptCovers);
         mergedEntities = mergeEvidence(ninesAreItins(mergedEntities, pagesByNumber, enabledTypes), List.of(), enabledTypes,
-                pagesByNumber);
+                pagesByNumber, keptCovers);
+        if (!keptCovers.isEmpty()) {
+            // How often the AI was overruled, with no value: the places counted once, and their kinds.
+            log.info("MERGE_KEPT_COVER document={} count={} kinds={}", command.documentId(),
+                    keptCovers.stream().map(e -> List.of(e.entityType(), e.pageNumber(), e.startOffset(), e.endOffset()))
+                            .distinct().count(),
+                    keptCovers.stream().map(DetectedEntity::entityType).distinct().sorted().toList());
+        }
         mergedEntities = new ArrayList<>(itinWinsOverSsn(mergedEntities));
         mergedEntities = notAnotherKindWhereCovered(mergedEntities, tenantPolicy, pagesByNumber);
         List<DetectedEntity> beforeOwnValues = mergedEntities;
@@ -937,15 +1009,9 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                 .collect(java.util.stream.Collectors.toCollection(java.util.HashSet::new));
         // Task 0163 (D1): the AI-alone cap (task 0103) is gone; the own-label rule decides every value (byRule).
         List<AiModel> models = new ArrayList<>(semanticOutput.models());
-        if (!known.forms().isEmpty() && aiNotRead == null) {
-            SensitiveContentAnalysisPort.AnalysisOutput answered = knownNames(command, pagesByNumber, known, mergedEntities);
-            answered.findings().forEach(f -> aiNames.add(f.analyzerName()));
-            models.addAll(known.models());
-            models.addAll(answered.models());
-        }
         List<Finding> findings = createFindings(new DetectionOutput(mergedEntities), document, pagesByNumber,
                 enabledTypes, aiNames, models, semanticResolution.matched(), businessHolds, semanticTypes,
-                aiNotRead != null);
+                aiNotRead != null, keptCovers);
         findings.addAll(createUnlocatedSemanticFindings(semanticResolution.unlocated(), document, models, pagesByNumber));
         findings.addAll(listKindFindings(document, pagesByNumber));
         findings.addAll(createOcrSafetyReviewFindings(ocrSafety.reviewSignals(), document, pagesByNumber));
@@ -981,6 +1047,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         }
 
         if (idPagesToPerson) findings.addAll(idPagesForAPerson(document, pagesByNumber, findings));
+        if (SlantedPages.on()) findings.addAll(slantedPagesForAPerson(document, pagesByNumber, findings));
 
         log.info("FINDING_EVIDENCE_SUMMARY document={} semanticRaw={} semanticLocated={} semanticUnlocated={} semanticDroppedByRule={} deterministic={} ocrGuardLocated={} ocrGuardReview={} ocrGuardStrongLabels={} ocrGuardSpatialScoreCandidates={} ocrGuardBlankFields={} merged={} semanticByType={} deterministicByType={} semanticLocatedByPageType={} deterministicByPageType={}",
                 command.documentId(), semanticOutput.findings().size(), semanticResolution.located().size(),
@@ -1234,47 +1301,6 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
     static final double OWN_LABEL_FLOOR = 0.80;
 
     /**
-     * Task 0065: the places where a name the document is known to use stands and the names search found none: the model is
-     * asked what it is in each sentence, and a person is added to {@code entities}. Each place is decided by itself.
-     */
-    private SensitiveContentAnalysisPort.AnalysisOutput knownNames(DetectSensitiveDataCommand command,
-                                                                   Map<Integer, PageText> pages, KnownNames known,
-                                                                   List<DetectedEntity> entities) {
-        List<Integer> pageOf = new ArrayList<>();
-        List<KnownNames.Place> places = new ArrayList<>();
-        pages.forEach((number, page) -> {
-            List<int[]> taken = entities.stream().filter(e -> e.pageNumber() == number
-                    && parseEntityType(e.entityType()) == EntityType.PERSON_NAME)
-                    .map(e -> new int[]{e.startOffset(), e.endOffset()}).toList();
-            for (KnownNames.Place place : known.places(page.text(), taken)) {
-                pageOf.add(number);
-                places.add(place);
-            }
-        });
-        if (places.isEmpty()) return new SensitiveContentAnalysisPort.AnalysisOutput(List.of());
-        List<SensitiveContentAnalysisPort.PageContent> sentences = new ArrayList<>();
-        for (int i = 0; i < places.size(); i++) {
-            sentences.add(new SensitiveContentAnalysisPort.PageContent(i + 1, places.get(i).sentence()));
-        }
-        SensitiveContentAnalysisPort.AnalysisOutput output = semanticAnalysisPort.analyze(
-                new SensitiveContentAnalysisPort.AnalysisRequest(command.tenantId(), sentences,
-                        SensitiveContentAnalysisPort.AnalysisPolicy.of(
-                                SensitiveContentAnalysisPort.AnalysisPolicy.Ask.KNOWN_NAMES)));
-        int persons = 0;
-        for (DiscoveredSensitiveContent answer : output.findings()) {
-            if (answer.pageNumber() > places.size()) continue;
-            KnownNames.Place place = places.get(answer.pageNumber() - 1);
-            entities.add(new DetectedEntity(EntityType.PERSON_NAME.name(), pageOf.get(answer.pageNumber() - 1),
-                    place.start(), place.end(), answer.confidence(), answer.analyzerName(), answer.analyzerVersion()));
-            persons++;
-        }
-        // Counts only.
-        log.info("KNOWN_NAMES_ASKED document={} forms={} places={} persons={}", command.documentId(), known.forms().size(),
-                places.size(), persons);
-        return output;
-    }
-
-    /**
      * Whether a finding is covered without a person: {@link #coversWithoutAPerson}, with the reason on its placement
      * (the own-label rule's, or a placement step's such as {@code MODEL_BOX_IMPLAUSIBLE}).
      */
@@ -1293,6 +1319,25 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                 && !com.securedoc.platform.domain.business.RedactionCatalog.alwaysReviewed().contains(kind)
                 && hasBox
                 && !hasReason;
+    }
+
+    /**
+     * Every page check detection ends the document with, once, in the development trace: its page, reason (a fixed
+     * NO_REASON when it has none) and the step that made it, so a replay compare counts a page held for a person whatever
+     * made the check; then one document marker that page checks were traced. Nothing when tracing is off.
+     */
+    static void tracePageChecks(List<Finding> findings) {
+        if (!DebugTrace.on()) return;
+        int count = 0;
+        for (Finding f : findings) {
+            if (f.entityType() != EntityType.UNREAD_PAGE) continue;
+            String reason = f.placement() != null && f.placement().reason() != null ? f.placement().reason() : "NO_REASON";
+            DebugTrace.record(f.location().pageNumber(), "pageCheck", DebugTrace.data("reason", reason,
+                    "detector", f.detectorSource().detectorName()));
+            count++;
+        }
+        // One marker per document, page checks or none, so a record tells "none" from "not traced by this tree".
+        DebugTrace.record(DebugTrace.DOCUMENT, "pageChecksTraced", DebugTrace.data("pageChecks", count));
     }
 
     /** Policy, findings, state, events and audit of the document (whole document or gathered batches). */
@@ -1326,6 +1371,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                 finding.confirmAutomatically("CONFIDENCE_POLICY", "Auto-confirmed by tenant confidence policy");
             }
         }
+        tracePageChecks(findings);
         if (!findings.isEmpty()) {
             findingRepository.saveAll(findings);
         }
@@ -1837,6 +1883,27 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return out;
     }
 
+    /** A page check for each page with text set at a slant, unless the page already has one. Logs the count only. */
+    static List<Finding> slantedPagesForAPerson(Document document, Map<Integer, PageText> pagesByNumber,
+                                                List<Finding> findings) {
+        Set<Integer> checked = new java.util.HashSet<>();
+        for (Finding f : findings) {
+            if (f.entityType() == EntityType.UNREAD_PAGE) checked.add(f.location().pageNumber());
+        }
+        List<Finding> out = new ArrayList<>();
+        for (Map.Entry<Integer, PageText> page : new java.util.TreeMap<>(pagesByNumber).entrySet()) {
+            if (!SlantedPages.slanted(page.getValue())) continue;
+            if (DebugTrace.on()) {
+                DebugTrace.record(page.getKey(), "slantedPage.held", DebugTrace.data("reason", SlantedPages.REASON));
+            }
+            if (checked.add(page.getKey())) {
+                out.add(pageForAPerson(document, page.getKey(), SlantedPages.REASON, SlantedPages.DETECTOR));
+            }
+        }
+        if (!out.isEmpty()) log.info("SLANTED_PAGES_TO_PERSON document={} pages={}", document.id(), out.size());
+        return out;
+    }
+
     /** Task 0139: a page the AI did not read, for a person (the same kind of item as a page the vision model missed). */
     private static Finding pageForAPerson(Document document, int pageNumber, String why) {
         return pageForAPerson(document, pageNumber, why, "ai-page-check");
@@ -2001,6 +2068,15 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                                                List<DetectedEntity> deterministic,
                                                Set<EntityType> enabledTypes,
                                                Map<Integer, PageText> pages) {
+        return mergeEvidence(semantic, deterministic, enabledTypes, pages, new ArrayList<>());
+    }
+
+    /** As above; each rule's cover kept over an AI-only hold is added to {@code keptCovers}. */
+    static List<DetectedEntity> mergeEvidence(List<DetectedEntity> semantic,
+                                               List<DetectedEntity> deterministic,
+                                               Set<EntityType> enabledTypes,
+                                               Map<Integer, PageText> pages,
+                                               List<DetectedEntity> keptCovers) {
         List<DetectedEntity> all = new ArrayList<>();
         all.addAll(semantic);
         deterministic.stream()
@@ -2012,6 +2088,10 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                 .thenComparingInt(DetectedEntity::startOffset)
                 .thenComparingInt(DetectedEntity::endOffset));
 
+        // Which entries a rule read, so an AI-only hold can be told from a rule's (a merged entry keeps either's).
+        Map<DetectedEntity, Boolean> ruleRead = new java.util.IdentityHashMap<>();
+        semantic.forEach(e -> ruleRead.put(e, false));
+        deterministic.forEach(e -> ruleRead.put(e, true));
         List<DetectedEntity> merged = new ArrayList<>();
         for (DetectedEntity candidate : all) {
             int existingIndex = findOverlappingSameType(merged, candidate);
@@ -2045,6 +2125,18 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
             // on that line (LABEL_NOT_RECOGNISED, STRONG_SHAPE_NO_LABEL), which says nothing against the line's fields.
             if (MicrLine.placed(existing)) decides = existing;
             else if (MicrLine.placed(candidate)) decides = candidate;
+            // An AI may add a cover or a reason to look, never take a cover away alone: where a rule covers the place
+            // and only the AI would send it to a person, the rule's cover stays and the AI's reason is recorded with it.
+            DetectedEntity ruleCover = mergeKeepsCover ? ruleCoverOverAiHold(existing, candidate, ruleRead) : null;
+            if (ruleCover != null) {
+                DetectedEntity aiHold = ruleCover == existing ? candidate : existing;
+                if (DebugTrace.on()) {
+                    DebugTrace.record(existing.pageNumber(), "merge.keepsCover", DebugTrace.data(
+                            "kind", existing.entityType(), "aiReason", aiHold.reasonCode()));
+                }
+                decides = ruleCover;
+                keptCovers.add(ruleCover);
+            }
             // Task 0179 (owner option A, 3 Dec 09:10): an unsure character is settled when two readers read the same
             // value under its own label, with a valid shape: covered.
             String reason = decides.reasonCode();
@@ -2055,13 +2147,54 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
             }
             String labelWords = decides.labelWords() != null ? decides.labelWords()
                     : (decides == existing ? candidate : existing).labelWords();
-            merged.set(existingIndex, new DetectedEntity(
+            DetectedEntity joined = new DetectedEntity(
                     existing.entityType(), existing.pageNumber(),
                     Math.min(existing.startOffset(), candidate.startOffset()),
                     Math.max(existing.endOffset(), candidate.endOffset()),
-                    confidence, sourceName, version, reason, labelWords));
+                    confidence, sourceName, version, reason, labelWords);
+            ruleRead.put(joined, Boolean.TRUE.equals(ruleRead.get(existing)) || Boolean.TRUE.equals(ruleRead.get(candidate)));
+            merged.set(existingIndex, joined);
         }
         return intoMicrValues(merged);
+    }
+
+    /** A kept cover of the entity's kind on its page overlaps it: the finding stands where the AI was overruled. */
+    static boolean overrules(List<DetectedEntity> keptCovers, DetectedEntity entity) {
+        return keptCovers.stream().anyMatch(k -> k.entityType().equals(entity.entityType())
+                && k.pageNumber() == entity.pageNumber()
+                && k.startOffset() < entity.endOffset() && entity.startOffset() < k.endOffset());
+    }
+
+    /** The side a rule covers (no reason to look) when the other side is the AI's alone and sends it to a person. */
+    private static DetectedEntity ruleCoverOverAiHold(DetectedEntity a, DetectedEntity b, Map<DetectedEntity, Boolean> ruleRead) {
+        if (ruleCovers(a, ruleRead) && aiOnlyHold(b, ruleRead)) return a;
+        if (ruleCovers(b, ruleRead) && aiOnlyHold(a, ruleRead)) return b;
+        return null;
+    }
+
+    private static boolean ruleCovers(DetectedEntity e, Map<DetectedEntity, Boolean> ruleRead) {
+        return Boolean.TRUE.equals(ruleRead.get(e)) && e.reasonCode() == null;
+    }
+
+    private static boolean aiOnlyHold(DetectedEntity e, Map<DetectedEntity, Boolean> ruleRead) {
+        return Boolean.FALSE.equals(ruleRead.get(e)) && e.reasonCode() != null;
+    }
+
+    /** A rule's cover is kept where only the AI would send the same place to a person (default off). */
+    private static volatile boolean mergeKeepsCover =
+            Boolean.parseBoolean(com.securedoc.platform.application.settings.DetectionSettings.MERGE_KEEPS_COVER_DEFAULT);
+
+    /**
+     * Where a rule covers a value and the AI alone holds the same place for a person, the merge keeps the rule's
+     * cover ({@code securedoc.detection.merge-keeps-cover.enabled}, default off).
+     */
+    public SensitiveDataDetectionService withMergeKeepsCover(boolean on) {
+        mergeKeepsCover(on);
+        return this;
+    }
+
+    static void mergeKeepsCover(boolean on) {
+        mergeKeepsCover = on;
     }
 
     /**
@@ -2289,7 +2422,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                                          Set<EntityType> enabledTypes, Set<String> aiNames,
                                          List<AiModel> models, Set<String> matched,
                                          Set<DetectedEntity> businessHolds, Set<EntityType> aiAsked,
-                                         boolean aiNotRead) {
+                                         boolean aiNotRead, List<DetectedEntity> keptCovers) {
         List<Finding> findings = new ArrayList<>();
         // Task 0131: per OCR page, the values bound to their own label on their row (OcrLabelBinding).
         Map<Integer, List<DetectedEntity>> labelled = new HashMap<>();
@@ -2346,9 +2479,12 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                         page.text(), entity.startOffset(), entity.endOffset(), businessHolds.contains(entity)));
             }
             if (evidenceRecord) {
+                // A rule's cover kept over the AI's hold records the AI as disagreeing, not agreeing.
+                boolean aiOverruled = overrules(keptCovers, entity);
                 finding.applyEvidence(EvidenceOf.text(evidenceKinds(), new EvidenceOf.Known(entityType.name(), page,
-                        entity.startOffset(), entity.endOffset(), finding.placement(), entity.detectorVersion(), byModel,
-                        aiAsked.contains(entityType), aiNotRead, businessHolds.contains(entity)), today));
+                        entity.startOffset(), entity.endOffset(), finding.placement(), entity.detectorVersion(),
+                        byModel && !aiOverruled, aiAsked.contains(entityType) || aiOverruled, aiNotRead,
+                        businessHolds.contains(entity)), today));
             }
             repeatFingerprint(finding, document, page, entity.startOffset(), entity.endOffset());
             findings.add(finding);

@@ -15,6 +15,8 @@ import com.securedoc.platform.domain.identity.ActorId;
 import com.securedoc.platform.domain.identity.CorrelationId;
 import com.securedoc.platform.domain.identity.PackageId;
 import com.securedoc.platform.domain.identity.TenantId;
+import com.securedoc.platform.domain.pipeline.PipelineJob;
+import com.securedoc.platform.domain.pipeline.PipelineJobStatus;
 import com.securedoc.platform.domain.review.RejectionReason;
 
 import java.time.Instant;
@@ -68,12 +70,26 @@ public final class RejectCaseService {
         if (!packages.changeStatus(pkg, step.from)) throw notHere();
         // A running step of the case finds its job gone and saves nothing; a waiting one is never started.
         jobs.removeStageJobs(tenantId, packageId, cycle);
+        stopHeldExports(tenantId, packageId);
         rejections.save(tenantId, packageId, reason, actorId, Instant.now());
         // Task 0141: never delivered: deleted 7 days after the rejection. Delivered before: its own dates stand.
         lifecycle.recordRejection(packageId, tenantId, correlationId);
         audit.recordSuccess(tenantId, actorId, AuditAction.PACKAGE_REJECTED, "DocumentPackage", packageId.toString(),
                 packageId, correlationId, "Case rejected: code=" + reason.code().code() + ", step=" + step);
         return reason;
+    }
+
+    /**
+     * Task 0357: an export held while the case waited for final approval (PAUSED) is stopped: nothing is exported, and
+     * an open job would keep the case's files past their keeping time.
+     */
+    private void stopHeldExports(TenantId tenantId, PackageId packageId) {
+        for (PipelineJob job : jobs.findByTenantIdAndPackageId(tenantId, packageId)) {
+            if (job.stage().isExport() && job.status() == PipelineJobStatus.PAUSED) {
+                jobs.changeStatus(tenantId, job.id(), PipelineJobStatus.PAUSED, PipelineJobStatus.STOPPED,
+                        job.attempts(), null, "CASE_REJECTED");
+            }
+        }
     }
 
     private static ValidationException notHere() {

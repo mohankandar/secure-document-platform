@@ -66,7 +66,7 @@ public class TesseractOcrAdapter implements OcrPort {
         return reading == null || reading.getUrl().isBlank() ? null : new ReadingServiceClient(reading.getUrl(),
                 java.time.Duration.ofMillis(Math.max(100, reading.getConnectTimeoutMs())),
                 java.time.Duration.ofSeconds(Math.max(1, properties.getTimeoutSeconds())), java.time.Clock.systemUTC(),
-                recheck, reading.isCleanUp()).expectEngine(reading.getEngine()); // task C1
+                recheck, reading.isCleanUp()).withTurnedText(reading.isTurnedText()).expectEngine(reading.getEngine());
     }
 
     TesseractOcrAdapter(TesseractOcrProperties properties, ReadingServiceClient readingService) {
@@ -100,13 +100,15 @@ public class TesseractOcrAdapter implements OcrPort {
         if (page == null) return read(input, sparseToo);
         PageStraightener.Straightened upright = PageStraightener.straighten(page);
         OcrPageOutput out = read(input, upright, sparseToo);
-        if (out.confidence() < properties.getMinimumPageConfidence()) {
+        boolean sideways = properties.isPageTurn() && mostlyTall(out.spans(), page.getWidth(), page.getHeight());
+        if (out.confidence() < properties.getMinimumPageConfidence() || sideways) {
             int quarter = quarterTurn(page);
             if (quarter != 0) {
                 BufferedImage turned = PageStraightener.turn(page, quarter);
                 PageTurn first = new PageTurn(quarter, page.getWidth(), page.getHeight(), turned.getWidth(),
                         turned.getHeight());
-                OcrPageOutput other = onPage(read(input, PageStraightener.straighten(turned), sparseToo), first);
+                OcrPageOutput other = onPage(properties.isPageTurn() ? readTurned(input, turned, sparseToo)
+                        : read(input, PageStraightener.straighten(turned), sparseToo), first);
                 log.info("OCR_PAGE_ORIENTATION page={} quarterTurn={} confidenceBefore={} confidenceTurned={}",
                         input.pageNumber(), quarter, String.format(java.util.Locale.ROOT, "%.3f", out.confidence()),
                         String.format(java.util.Locale.ROOT, "%.3f", other.confidence()));
@@ -118,6 +120,31 @@ public class TesseractOcrAdapter implements OcrPort {
             }
         }
         return out;
+    }
+
+    /** Fewer words than this never make a page look sideways. */
+    static final int SIDEWAYS_MIN_WORDS = 12;
+
+    /**
+     * Most words read are taller than wide: on a page lying sideways the reading finds single letters in tall boxes,
+     * often at a confidence above the minimum. Upright text reads as words wider than tall. Boxes are fractions of the
+     * page, so they are compared in pixels.
+     */
+    static boolean mostlyTall(List<OcrTextSpan> spans, int pixelWidth, int pixelHeight) {
+        if (spans.size() < SIDEWAYS_MIN_WORDS) return false;
+        long tall = spans.stream().filter(s -> s.height() * pixelHeight > s.width() * pixelWidth).count();
+        return tall * 3 > spans.size() * 2;
+    }
+
+    /**
+     * The page turned a quarter or half turn, read as turned (and straightened if it is also skewed), with its places
+     * on the turned page.
+     */
+    private OcrPageOutput readTurned(OcrPageInput input, BufferedImage turned, boolean sparseToo) {
+        PageStraightener.Straightened upright = PageStraightener.straighten(turned);
+        if (upright.turn().turned()) return read(input, upright, sparseToo);
+        return read(new OcrPageInput(input.pageNumber(), png(turned), "image/png", turned.getWidth(),
+                turned.getHeight()), sparseToo);
     }
 
     /** The page as Tesseract reads it once turned upright, with its places on the page as given. */
@@ -216,6 +243,20 @@ public class TesseractOcrAdapter implements OcrPort {
      * page-layout mode may leave out the column of small field codes beside the photo; this mode reads them.
      */
     static final int SPARSE_TEXT_PSM = 11;
+
+    /** Tesseract's page mode for one uniform block of text. */
+    static final int BLOCK_PSM = 6;
+
+    /**
+     * One Tesseract reading of the image as a single block of text, as it lies (not straightened, not turned, never the
+     * reading service): a check of whether a straight reading reads part of a page, not the page's own reading.
+     */
+    @Override
+    public OcrPageOutput readBlock(OcrPageInput input) {
+        // Through the pipe like every other reading: nothing of the page is written to a file.
+        return parseTsv(tesseract(input, BLOCK_PSM), List.of(), input.pixelWidth(), input.pixelHeight(),
+                input.pageNumber());
+    }
 
     /**
      * One Tesseract reading of the image as given; with {@code sparseToo} a second, sparse-text reading adds the words
@@ -516,6 +557,19 @@ public class TesseractOcrAdapter implements OcrPort {
                     key -> new Piece()).add(word);
         }
         List<Piece> pieces = new ArrayList<>(byTesseractLine.values());
+        // Text printed sideways, read again turned by the reading service, comes back as one line whose words stand one
+        // above the next. It keeps the order it was read in and stays a line of its own, after the page's upright lines:
+        // sorted left to right or joined to a row, its words would be scattered and no rule would see the value.
+        List<VisualLine> turned = new ArrayList<>();
+        if (readingService != null && readingService.turnedText()) {
+            for (java.util.Iterator<Piece> it = pieces.iterator(); it.hasNext(); ) {
+                Piece piece = it.next();
+                if (piece.stacked()) {
+                    turned.add(new VisualLine(piece));
+                    it.remove();
+                }
+            }
+        }
         for (Piece piece : pieces) piece.sortLeftToRight();
         pieces.sort(Comparator.comparingDouble(Piece::leftCenter).thenComparingInt(Piece::left));
 
@@ -538,6 +592,7 @@ public class TesseractOcrAdapter implements OcrPort {
         }
 
         lines.sort(Comparator.comparingDouble(VisualLine::leftCenter).thenComparingInt(VisualLine::top));
+        lines.addAll(turned);
         return lines;
     }
 
@@ -719,6 +774,22 @@ public class TesseractOcrAdapter implements OcrPort {
                 if (w.height() * 2 >= tallest || w.width() > tallest) body.add(w);
             }
             return body;
+        }
+
+        /**
+         * Whether the words stand one above the next, in the order read: each overlaps the one before across the page
+         * and shares none of its height. Upright words of one line stand side by side, so they never do.
+         */
+        boolean stacked() {
+            if (words.size() < 2) return false;
+            for (int i = 1; i < words.size(); i++) {
+                WordRow before = words.get(i - 1);
+                WordRow word = words.get(i);
+                boolean across = word.left() < before.right() && before.left() < word.right();
+                boolean apart = word.top() >= before.bottom() || word.bottom() <= before.top();
+                if (!across || !apart) return false;
+            }
+            return true;
         }
 
         /** Rise per pixel along the line, from its first and last word; 0 for one word. */

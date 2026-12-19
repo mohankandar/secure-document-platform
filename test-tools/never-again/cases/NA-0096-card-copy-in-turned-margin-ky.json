@@ -1,0 +1,24 @@
+{
+  "id": "NA-0096",
+  "title": "A card number repeated in a turned margin note on a state disclosure is covered there too, so the redacted copy's text never holds the covered value and the file is delivered",
+  "expect": "COVERED",
+  "reading": "python",
+  "kinds": "SSN,DATE_OF_BIRTH,CREDIT_CARD_NUMBER,CREDIT_SCORE,CVV,PIN,BANK_ACCOUNT_NUMBER,DRIVERS_LICENSE_NUMBER,PASSPORT_NUMBER,NATIONAL_ID_NUMBER",
+  "kind": "CREDIT_CARD_NUMBER",
+  "page": {
+    "pdf": "watched-drops-ts1w/ts1w-59-timeshare-pruitt/739617709762-10-state-disclosure-ky-home.pdf",
+    "page": 1,
+    "cover": null,
+    "box": [
+      0.0381,
+      0.595,
+      0.0155,
+      0.085
+    ],
+    "what": "state disclosure (KY), the card number in the turned margin note (the body's copy is covered)",
+    "era": "scanned (faded)",
+    "placed_by": "eye",
+    "answers": "20261215-175130"
+  },
+  "open": "D-029"
+}

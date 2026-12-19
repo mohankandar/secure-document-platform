@@ -79,6 +79,28 @@ public class LocalRuleBasedDetectionAdapter implements SensitiveDataDetectionPor
         ownLabelRule.withCardContextWords(on);
     }
 
+    /**
+     * An account number printed in digit groups with single spaces is a candidate under its own label
+     * ({@code securedoc.detection.spaced-account.enabled}, default off; named on STARTUP_SETTINGS).
+     */
+    @org.springframework.beans.factory.annotation.Autowired
+    public void spacedAccount(
+            @org.springframework.beans.factory.annotation.Value(com.securedoc.platform.application.settings.DetectionSettings.SPACED_ACCOUNT_VALUE)
+            boolean on) {
+        ownLabelRule.withSpacedAccount(on);
+    }
+
+    /**
+     * An account number with letters among its digits is a candidate under its own label
+     * ({@code securedoc.detection.account-with-letters.enabled}, default off; named on STARTUP_SETTINGS).
+     */
+    @org.springframework.beans.factory.annotation.Autowired
+    public void accountWithLetters(
+            @org.springframework.beans.factory.annotation.Value(com.securedoc.platform.application.settings.DetectionSettings.ACCOUNT_WITH_LETTERS_VALUE)
+            boolean on) {
+        ownLabelRule.withAccountWithLetters(on);
+    }
+
     @org.springframework.beans.factory.annotation.Autowired
     public void spacedLicence(
             @org.springframework.beans.factory.annotation.Value(com.securedoc.platform.application.settings.DetectionSettings.SPACED_LICENCE_VALUE)
@@ -152,6 +174,14 @@ public class LocalRuleBasedDetectionAdapter implements SensitiveDataDetectionPor
         ownLabelRule.withStrayMark(on);
     }
 
+    /** A card run never joins digits across a column gap ({@code securedoc.detection.card-column-gap.enabled}, default off). */
+    @org.springframework.beans.factory.annotation.Autowired
+    public void cardColumnGap(
+            @org.springframework.beans.factory.annotation.Value(com.securedoc.platform.application.settings.DetectionSettings.CARD_COLUMN_GAP_VALUE)
+            boolean on) {
+        ownLabelRule.withCardColumnGap(on);
+    }
+
     /** Check 1, work10c leak: a licence in no known state format goes to a person ({@code securedoc.detection.licence-any-format.enabled}, default off). */
     @org.springframework.beans.factory.annotation.Autowired
     public void licenceAnyFormat(
@@ -211,7 +241,6 @@ public class LocalRuleBasedDetectionAdapter implements SensitiveDataDetectionPor
             case "DATE_OF_BIRTH", "DOB" -> validateDob(candidate.matchedText(), candidate.contextText());
             case "CREDIT_SCORE", "FICO_SCORE" -> validateCreditScore(candidate.matchedText(), candidate.contextText());
             // Task 0130 (item 4): real checks for these kinds too, so a valid, labelled value can be supported.
-            case "BANK_ROUTING_NUMBER" -> validateRouting(candidate.matchedText(), candidate.contextText());
             case "DRIVERS_LICENSE_NUMBER" -> OptInPatternDetector.plausibleLicense(
                     candidate.matchedText().trim().toUpperCase(Locale.ROOT))
                     ? ValidationEvidence.supports(DETECTOR_NAME, DETECTOR_VERSION)
@@ -219,24 +248,6 @@ public class LocalRuleBasedDetectionAdapter implements SensitiveDataDetectionPor
                     : ValidationEvidence.notApplicable(DETECTOR_NAME, DETECTOR_VERSION);
             default -> ValidationEvidence.notApplicable(DETECTOR_NAME, DETECTOR_VERSION);
         };
-    }
-
-    /**
-     * Task 0130 (item 4): nine digits with a valid ABA check digit are a routing number. Without one it is not, unless a
-     * routing label owns it (then a misread or a typo is possible and a person looks: no opinion).
-     */
-    private ValidationEvidence validateRouting(String raw, String contextText) {
-        String value = raw.trim();
-        String digits = value.replaceAll("[^0-9]", "");
-        if (!value.matches("[0-9 \\-]+") || digits.length() != 9) {
-            return ValidationEvidence.contradicts(DETECTOR_NAME, DETECTOR_VERSION);
-        }
-        if (OptInPatternDetector.isAbaValid(digits)) {
-            return ValidationEvidence.supports(DETECTOR_NAME, DETECTOR_VERSION);
-        }
-        return OptInPatternDetector.routingLabelBefore(contextText, value)
-                ? ValidationEvidence.notApplicable(DETECTOR_NAME, DETECTOR_VERSION)
-                : ValidationEvidence.contradicts(DETECTOR_NAME, DETECTOR_VERSION);
     }
 
     /**

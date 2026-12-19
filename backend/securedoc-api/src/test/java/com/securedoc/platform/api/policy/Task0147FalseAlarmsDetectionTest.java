@@ -138,8 +138,7 @@ class Task0147FalseAlarmsDetectionTest {
                 finding("DATE_OF_BIRTH", "01/28/2031", "EXP 01/28/2031"),
                 finding("DATE_OF_BIRTH", "01/28/1980", "DOB 01/28/1980")) + "]}");
 
-        run(connector(), EnumSet.of(EntityType.DATE_OF_BIRTH, EntityType.BANK_ACCOUNT_NUMBER,
-                EntityType.BANK_ROUTING_NUMBER));
+        run(connector(), EnumSet.of(EntityType.DATE_OF_BIRTH, EntityType.BANK_ACCOUNT_NUMBER));
 
         assertEquals(List.of(), values(EntityType.BANK_ACCOUNT_NUMBER), "D14, D15, D16: no account on an ID copy");
         assertEquals(List.of("01/28/1980"), values(EntityType.DATE_OF_BIRTH), "D13: the expiry date is no date of birth");
@@ -159,17 +158,16 @@ class Task0147FalseAlarmsDetectionTest {
     }
 
     @Test
-    void thePhoneIsNoBankNumberAndTheBankPairStillIs() throws Exception {
+    void thePhoneIsNoBankNumberAndTheAccountStillIs() throws Exception {
         PAGES = List.of(AUTOPAY);
         startServer("{\"findings\":[" + String.join(",",
                 finding("BANK_ACCOUNT_NUMBER", "555-0123", "Phone (876) 555-0123"),
-                finding("BANK_ROUTING_NUMBER", "075849209", "Routing Number 075849209"),
                 finding("BANK_ACCOUNT_NUMBER", "93170012131", "Account Number 93170012131")) + "]}");
 
-        run(connector(), EnumSet.of(EntityType.BANK_ACCOUNT_NUMBER, EntityType.BANK_ROUTING_NUMBER));
+        run(connector(), EnumSet.of(EntityType.BANK_ACCOUNT_NUMBER));
 
+        // R25-A3: routing is no longer a kind; the routing half of the pair is no longer asserted.
         assertEquals(List.of("93170012131"), values(EntityType.BANK_ACCOUNT_NUMBER));
-        assertEquals(List.of("075849209"), values(EntityType.BANK_ROUTING_NUMBER));
     }
 
     private List<String> values(EntityType type) {

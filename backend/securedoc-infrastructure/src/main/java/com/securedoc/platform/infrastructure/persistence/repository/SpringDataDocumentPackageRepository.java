@@ -66,4 +66,7 @@ public interface SpringDataDocumentPackageRepository extends JpaRepository<Docum
     Optional<DocumentPackageEntity> findByTenantIdAndIntakeFingerprint(UUID tenantId, String intakeFingerprint);
 
     List<DocumentPackageEntity> findByStatus(String status, Pageable pageable);
+
+    /** Task 0361: the cases in one status after an id, in id order (keyset, so no cap hides a case). */
+    List<DocumentPackageEntity> findByStatusAndIdGreaterThanOrderByIdAsc(String status, UUID after, Pageable pageable);
 }

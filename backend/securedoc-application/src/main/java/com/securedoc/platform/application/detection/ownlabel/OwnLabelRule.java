@@ -54,6 +54,8 @@ public final class OwnLabelRule {
             "(?i)^" + MONTHS + "\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?,?\\s+(\\d{4})$");
     private static final Pattern DAY_FIRST = Pattern.compile(
             "(?i)^(\\d{1,2})\\s+(?:de\\s+)?" + MONTHS + "\\.?,?\\s+(?:de(?:l)?\\s+)?(\\d{4})$");
+    /** A day, a month's name and a four-digit year joined by one "-" or "." ("01-SEP-1941"; {@link #monthNameDashDate}). */
+    private static final Pattern DASHED_DAY_FIRST = Pattern.compile("(?i)^(\\d{1,2})([-.])" + MONTHS + "\\2(\\d{4})$");
     private static final Pattern EIN = Pattern.compile("^\\d{2}-?\\d{7}$");
     private static final Pattern PASSPORT = Pattern.compile("^[A-Z]{0,2}\\d{6,9}$");
 
@@ -215,8 +217,70 @@ public final class OwnLabelRule {
         double skew = page.boxesKnown() ? first.height() * 0.5 : 0;
         List<PageWord> cell = cellOver(page, row, x0 - skew, x1 + skew);
         found = oneLetterOff(cell, targets, exact, true);
+        if (found == null && labelInsideCaption) found = oneLetterOffInside(page, cell, targets, exact);
         if (found != null && skipProse && inRunningText(page, row, foundWords(cell, found))) return null;
         return found != null && !otherKindsLabel(kind, cell) ? found : null;
+    }
+
+    private static volatile boolean labelInsideCaption =
+            Boolean.parseBoolean(com.securedoc.platform.application.settings.DetectionSettings.LABEL_INSIDE_CAPTION_DEFAULT);
+
+    /**
+     * Whether the caption over a value labels it when the kind's own label stands one letter off among other words of
+     * the caption, not only at its end. Default off.
+     */
+    public static void labelInsideCaption(boolean on) {
+        labelInsideCaption = on;
+    }
+
+    /**
+     * A caption of several languages holds the label in the middle ("Geburtstag/Date off birth/Date de naissance"), so
+     * a reading slip in it is not at the caption's end, where {@link #oneLetterOff} looks. Here the phrase one letter
+     * off may be a part of the caption of its own: whole words between the caption's separators ("/" or "|", a word
+     * of its own or glued between two words, "Geburtstag/Date"), or before the first one. Words inside a sentence
+     * stand between other words, never between separators, so running text labels nothing here. A word that holds the
+     * phrase whole and one letter more is another word ("Discovery" is not "Discover"), not a slip of it. The value's
+     * valid shape and the other checks of {@link #ownLabelOneLetterOff} stand as for the end of the caption.
+     */
+    private static String oneLetterOffInside(PageWords page, List<PageWord> cell, List<List<String>> targets,
+                                             Set<String> exact) {
+        for (int end = cell.size() - 1; end > 0; end--) {
+            if (captionSeparator(cell.get(end - 1)) || !partedBefore(page, cell, end)) continue;
+            List<PageWord> before = cell.subList(0, end);
+            String found = oneLetterOff(before, targets, exact, true);
+            if (found == null || holdsAPhraseWhole(found, targets)) continue;
+            int start = end - 1;
+            while (start > 0 && !joined(before.subList(start, end)).equals(found)) start--;
+            if (start == 0 || partedBefore(page, cell, start)) return found;
+        }
+        return null;
+    }
+
+    /** A caption's separator stands right before word {@code i}: as a word of its own, or glued between the two. */
+    private static boolean partedBefore(PageWords page, List<PageWord> cell, int i) {
+        PageWord prev = cell.get(i - 1);
+        PageWord next = cell.get(i);
+        if (captionSeparator(prev) || captionSeparator(next)) return true;
+        String text = page.text();
+        if (prev.end() > next.start() || next.start() > text.length()) return false;
+        String between = text.substring(prev.end(), next.start());
+        return between.indexOf('/') >= 0 || between.indexOf('|') >= 0;
+    }
+
+    /** A word that only parts a caption's languages or fields: "/" or "|". */
+    private static boolean captionSeparator(PageWord w) {
+        String t = w.text().strip();
+        return t.equals("/") || t.equals("|");
+    }
+
+    /** The words' letters hold one of the phrases whole, with letters more: a longer word, not the phrase misread. */
+    private static boolean holdsAPhraseWhole(String words, List<List<String>> targets) {
+        String got = words.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z]", "");
+        for (List<String> t : targets) {
+            String phrase = String.join("", t).replaceAll("[^a-z]", "");
+            if (got.length() > phrase.length() && got.contains(phrase)) return true;
+        }
+        return false;
     }
 
     private static String letters(List<PageWord> words) {
@@ -629,6 +693,64 @@ public final class OwnLabelRule {
     }
 
     /** Task 0378: set at start, tests set and reset it. */
+    private static volatile boolean idDateForms =
+            Boolean.parseBoolean(com.securedoc.platform.application.settings.DetectionSettings.ID_DATE_FORMS_DEFAULT);
+
+    /**
+     * Whether an identity document's ways of writing a date of birth are read: a label of several languages glued by
+     * slashes ("NACIMIENTO/DATE OF BIRTH/DATE") is split into its words, and a date written day, month and year with
+     * single spaces ("14 03 1962") is a date of birth when its own label says so. Off: neither.
+     */
+    public static void idDateForms(boolean on) {
+        idDateForms = on;
+    }
+
+    public static boolean idDateForms() {
+        return idDateForms;
+    }
+
+    private static volatile boolean licenceWordOnLicence =
+            Boolean.parseBoolean(com.securedoc.platform.application.settings.DetectionSettings.LICENCE_WORD_ON_LICENCE_DEFAULT);
+
+    /**
+     * Whether, on a page titled as a driving licence, the bare word "LIC", "LICENSE" or "LICENCE" ("LIC#", "LIC NO")
+     * labels the licence number. Elsewhere such a word names some other licence and labels nothing, as before.
+     */
+    public static void licenceWordOnLicence(boolean on) {
+        licenceWordOnLicence = on;
+    }
+
+    public static boolean licenceWordOnLicence() {
+        return licenceWordOnLicence;
+    }
+
+    private static final Set<String> LICENCE_WORDS = Set.of("lic", "license", "licence");
+
+    /**
+     * The word is a bare licence word and one of the page's lines is a driving licence's title (switch on). A form's
+     * "Driver's license no." names a driving licence too, but as a field's label, so the page's other licence numbers
+     * (a contractor's, a marriage licence's) stay readable.
+     */
+    private static boolean licenceWordHere(PageWords page, PageWord w) {
+        return licenceWordOnLicence && LICENCE_WORDS.contains(KindLabels.key(w).replaceAll("[^a-z]", ""))
+                && LanguagePack.titledDrivingLicence(page.text());
+    }
+
+    private static volatile boolean lastFourForms =
+            Boolean.parseBoolean(com.securedoc.platform.application.settings.DetectionSettings.LAST_FOUR_FORMS_DEFAULT);
+
+    /**
+     * Whether an SSN's last four is read in the ways running text wraps and words it: "ending with 4321", the four on
+     * the next line ("SSN ending in" / "4321", "SSN ending" / "in 4321"). Off: only "ending in 4321" on one line.
+     */
+    public static void lastFourForms(boolean on) {
+        lastFourForms = on;
+    }
+
+    public static boolean lastFourForms() {
+        return lastFourForms;
+    }
+
     private static volatile boolean partialDateOfBirth;
 
     public static void partialDateOfBirth(boolean on) {
@@ -903,6 +1025,96 @@ public final class OwnLabelRule {
         washingtonLicence = on;
     }
 
+    /** {@code securedoc.detection.title-number.enabled}, default off; see {@link #titleNumber(EntityType, PageWords, List)}. */
+    private static volatile boolean titleNumber =
+            Boolean.parseBoolean(com.securedoc.platform.application.settings.DetectionSettings.TITLE_NUMBER_DEFAULT);
+
+    public static void titleNumber(boolean on) {
+        titleNumber = on;
+    }
+
+    /** Whether the title-number reading is on (it also reads "NO.S1234567" as "NO." and the value, {@link PageWords}). */
+    static boolean titleNumberOn() {
+        return titleNumber;
+    }
+
+    /** The rows, from the top of the page, in which a card's or a document's title stands. */
+    private static final int TITLE_ROWS = 3;
+
+    /** The words that name a number on their own ("No.", "Nbr", "#"). */
+    private static final Set<String> NUMBER_WORDS = Set.of("no", "nr", "nbr", "num", "number");
+
+    /**
+     * A card names its number by its title: "OPERATOR LICENSE" across the top, then "NO. S1234567" further down, often
+     * with a field code before ("4d NO.") or a field after it on the row ("CLASS C"). A value whose cell holds, before
+     * it, only a number word ("No.", "#"), with at most a field code, filler or the title's own words before that, has
+     * the title as its label when one of the page's top rows is a label phrase of the value's kind with no number on
+     * it. The title then decides before any label after the value on its row. Nothing else is labelled so.
+     */
+    private static Found titleNumber(EntityType kind, PageWords page, List<PageWord> value) {
+        Found none = new Found(List.of(), false);
+        PageWord first = value.get(0);
+        List<PageWord> left = rowLeftOf(page, first, new HashSet<>(value));
+        int start = 0;
+        for (int i = 1; i < left.size(); i++) {
+            if (cellGap(page, left.get(i - 1), left.get(i))) start = i;
+        }
+        List<PageWord> cell = new ArrayList<>(left.subList(start, left.size()));
+        while (!cell.isEmpty() && KindLabels.key(cell.get(cell.size() - 1)).isEmpty()
+                && !cell.get(cell.size() - 1).text().contains("#")) {
+            cell.remove(cell.size() - 1); // a lone ":" or "-" between the number word and the value
+        }
+        if (cell.isEmpty()) return none;
+        PageWord numberWord = cell.get(cell.size() - 1);
+        if (!NUMBER_WORDS.contains(KindLabels.key(numberWord)) && !numberWord.text().strip().startsWith("#")) return none;
+        Match title = titleOfKind(kind, page, first);
+        if (title == null) return none;
+        Set<String> titleWords = new HashSet<>();
+        for (PageWord w : title.words()) titleWords.add(KindLabels.key(w));
+        for (PageWord w : cell.subList(0, cell.size() - 1)) {
+            String key = KindLabels.key(w);
+            if (!KindLabels.fieldCode(key) && !KindLabels.filler(w) && !titleWords.contains(key)) return none;
+        }
+        return new Found(List.of(title), false);
+    }
+
+    /** A label phrase of {@code kind}, alone with no number on its row, in one of the page's top rows above the value. */
+    private static Match titleOfKind(EntityType kind, PageWords page, PageWord first) {
+        List<PageWord> byTop = page.words().stream().sorted(Comparator.comparingDouble(PageWord::top)).toList();
+        List<List<PageWord>> rows = new ArrayList<>();
+        for (PageWord w : byTop) {
+            List<PageWord> row = rows.stream().filter(r -> PageRows.sameRow(r.get(0), w)).findFirst().orElse(null);
+            if (row == null) {
+                if (rows.size() == TITLE_ROWS) break;
+                rows.add(row = new ArrayList<>());
+            }
+            row.add(w);
+        }
+        for (int r = 0; r < rows.size(); r++) {
+            List<PageWord> row = rows.get(r);
+            if (row.stream().anyMatch(w -> PageRows.sameRow(w, first)) || row.get(0).centre() >= first.top()) break;
+            if (row.stream().anyMatch(PageWord::hasDigit)) continue;
+            List<PageWord> sorted = row.stream().sorted(Comparator.comparingDouble(PageWord::left)).toList();
+            for (Phrase phrase : KindLabels.ALL) {
+                if (!phrase.kinds().contains(kind) || phrase.misreadOnly()) continue;
+                int n = phrase.words().size();
+                for (int i = 0; i + n <= sorted.size(); i++) {
+                    boolean same = true;
+                    for (int k = 0; k < n && same; k++) same = matchesAt(k, phrase.words().get(k), sorted.get(i + k));
+                    if (same) {
+                        // Right above when no word of the page stands between the title's row and the value's.
+                        double rowBottom = row.stream().mapToDouble(w -> w.top() + w.height()).max().orElse(0);
+                        boolean rightAbove = page.words().stream().noneMatch(w -> !row.contains(w)
+                                && !PageRows.sameRow(w, first) && w.centre() > rowBottom && w.centre() < first.top());
+                        return new Match(sorted.subList(i, i + n), rightAbove ? LabelPlace.LINE_ABOVE
+                                : LabelPlace.COLUMN_HEADER, phrase.kinds());
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
     // ---------------------------------------------------------------------------------------------------- the shape
 
     /** The shape of {@code valueText} for {@code kind}; {@link ValueShape#NONE} for a kind with no shape check. */
@@ -1070,7 +1282,33 @@ public final class OwnLabelRule {
         if (mf.matches()) return safe(Integer.parseInt(mf.group(3)), month(mf.group(1)), Integer.parseInt(mf.group(2)));
         Matcher df = DAY_FIRST.matcher(t);
         if (df.matches()) return safe(Integer.parseInt(df.group(3)), month(df.group(2)), Integer.parseInt(df.group(1)));
+        if (monthNameDashDate) {
+            Matcher dd = DASHED_DAY_FIRST.matcher(t);
+            if (dd.matches()) return safe(Integer.parseInt(dd.group(4)), month(dd.group(3)), Integer.parseInt(dd.group(1)));
+        }
         return null;
+    }
+
+    /**
+     * A date written day, month's name, year with "-" or "." between them ("01-SEP-1941", a credit report's way) is a
+     * date ({@code securedoc.detection.month-name-dash-date.enabled}, default off; set at start, tests set and reset it).
+     */
+    private static volatile boolean monthNameDashDate =
+            Boolean.parseBoolean(com.securedoc.platform.application.settings.DetectionSettings.MONTH_NAME_DASH_DATE_DEFAULT);
+
+    /** The date, when the value is written day, month's name, year with "-" or "." and the switch is on; else null. */
+    public static LocalDate monthNameDashDate(String t) {
+        if (!monthNameDashDate || t == null) return null;
+        Matcher dd = DASHED_DAY_FIRST.matcher(t);
+        return dd.matches() ? safe(Integer.parseInt(dd.group(4)), month(dd.group(3)), Integer.parseInt(dd.group(1))) : null;
+    }
+
+    public static void monthNameDashDate(boolean on) {
+        monthNameDashDate = on;
+    }
+
+    public static boolean monthNameDashDate() {
+        return monthNameDashDate;
     }
 
     private static int month(String name) {
@@ -1102,6 +1340,9 @@ public final class OwnLabelRule {
         for (String key : page.keys()) keys.addAll(KindLabels.afterFieldCode(key)); // task 0177: "3DOB", "4dDLN"
         for (List<String> phrase : KindLabels.OWN.getOrDefault(kind, List.of())) {
             if (keys.contains(phrase.get(0))) return true;
+        }
+        if (kind == EntityType.DRIVERS_LICENSE_NUMBER && page.words().stream().anyMatch(w -> licenceWordHere(page, w))) {
+            return true;
         }
         // DET-14: a card may carry an account label.
         return kind == EntityType.CREDIT_CARD_NUMBER && mayBeLabelled(EntityType.BANK_ACCOUNT_NUMBER, page);
@@ -1135,6 +1376,10 @@ public final class OwnLabelRule {
             previousPage = null;
         }
         Found found = sameRowBefore(kind, page, value);
+        if (titleNumber && found.labels.isEmpty()) {
+            Found title = titleNumber(kind, page, value);
+            if (!title.labels.isEmpty()) found = title;
+        }
         if (found.labels.isEmpty()) {
             Found after = afterOnRow(kind, page, value);
             if (!after.labels.isEmpty()) found = after;
@@ -1162,7 +1407,9 @@ public final class OwnLabelRule {
         // Task 0387 part 2 (switch; fs1w 175145's accounts, NA-0047): running text wrapped before its value ("...take the
         // payment from my checking account" ending one line, the number starting the next).
         if (found.labels.isEmpty() && !turned(value)
-                && nothingOrAStrayLetter(rowLeftOf(page, value.get(0), new HashSet<>(value)))) {
+                && (nothingOrAStrayLetter(rowLeftOf(page, value.get(0), new HashSet<>(value)))
+                || (lastFourForms && kind == EntityType.SSN
+                && onlyFiller(rowLeftOf(page, value.get(0), new HashSet<>(value)))))) {
             Found wrapped = wrappedFromLineAbove(kind, page, value);
             if (!wrapped.labels.isEmpty()) found = wrapped;
         }
@@ -1365,6 +1612,35 @@ public final class OwnLabelRule {
         return row;
     }
 
+    /** A score model's number: 1 to 10, maybe with ".0" ("FICO 2", "VantageScore 4.0"). */
+    private static final Pattern SCORE_MODEL_NUMBER = Pattern.compile("(?:10|[1-9])(?:\\.0)?");
+
+    /**
+     * The word at {@code i} is the number of the score model a credit score label right before it names ("FICO 2 696",
+     * "Vantage 3 702"): part of that label, so the row's label reaches the score. Only with the switch on, only for a
+     * credit score.
+     */
+    private static boolean scoreModelNumber(EntityType kind, List<PageWord> left, int i) {
+        if (!scoreModelNumber || kind != EntityType.CREDIT_SCORE || i == 0
+                || !SCORE_MODEL_NUMBER.matcher(left.get(i).text().strip()).matches()) {
+            return false;
+        }
+        Phrase before = phraseEndingAt(left, i - 1);
+        if (before == null) before = gluedPhrase(left.get(i - 1));
+        return before != null && before.kinds().contains(EntityType.CREDIT_SCORE);
+    }
+
+    /**
+     * A score model's number between a credit score label and the score is part of the label
+     * ({@code securedoc.detection.score-model-number.enabled}, default off; set at start, tests set and reset it).
+     */
+    private static volatile boolean scoreModelNumber =
+            Boolean.parseBoolean(com.securedoc.platform.application.settings.DetectionSettings.SCORE_MODEL_NUMBER_DEFAULT);
+
+    public static void scoreModelNumber(boolean on) {
+        scoreModelNumber = on;
+    }
+
     /** Task 0247: a ZIP code, five digits or five and four. */
     private static final java.util.regex.Pattern ZIP = java.util.regex.Pattern.compile("\\d{5}(?:-\\d{4})?");
 
@@ -1392,6 +1668,10 @@ public final class OwnLabelRule {
             Phrase phrase = phraseEndingAt(left, i);
             int span = phrase == null ? 0 : phrase.words().size();
             if (phrase == null && (phrase = gluedPhrase(left.get(i))) != null) span = 1;
+            if (phrase == null && licenceWordHere(page, left.get(i))) {
+                phrase = new Phrase(List.of(KindLabels.key(left.get(i))), Set.of(EntityType.DRIVERS_LICENSE_NUMBER));
+                span = 1;
+            }
             if (phrase != null) {
                 int startIndex = i - span + 1;
                 LabelPlace place = startIndex > 0 && KindLabels.fieldCode(KindLabels.key(left.get(startIndex - 1)))
@@ -1424,6 +1704,11 @@ public final class OwnLabelRule {
             }
             if (KindLabels.filler(w) || sameKindValue(kind, w)) {
                 if (!KindLabels.filler(w)) onlyQualifiers = false;
+                i--;
+                continue;
+            }
+            if (scoreModelNumber(kind, left, i)) {
+                onlyQualifiers = false;
                 i--;
                 continue;
             }
@@ -1477,12 +1762,53 @@ public final class OwnLabelRule {
                         new Match(right.subList(end + 1, headEnd + 1), LabelPlace.AFTER_ON_ROW, head.kinds())), false);
             }
         }
+        if (slashedLabelAfterValue) {
+            Found joined = slashJoined(page, right, j, end, phrase);
+            if (joined != null) return joined;
+        }
         boolean bracket = right.get(0).text().startsWith("(") && right.get(end).text().contains(")");
         boolean numberAfter = right.subList(end + 1, right.size()).stream().anyMatch(PageWord::hasDigit);
         if (!bracket && numberAfter) return new Found(List.of(), false);
         if (far && !phrase.kinds().contains(kind)) return new Found(List.of(), false);
         LabelPlace place = bracket ? LabelPlace.AFTER_IN_BRACKETS : LabelPlace.AFTER_ON_ROW;
         return new Found(List.of(new Match(right.subList(j, end + 1), place, phrase.kinds())), false);
+    }
+
+    private static volatile boolean slashedLabelAfterValue =
+            Boolean.parseBoolean(com.securedoc.platform.application.settings.DetectionSettings.SLASHED_LABEL_AFTER_VALUE_DEFAULT);
+
+    /**
+     * Whether a label after the value that a slash joins to a second label ("(Account / Contract)") brings both labels
+     * to the evidence. Default on.
+     */
+    public static void slashedLabelAfterValue(boolean on) {
+        slashedLabelAfterValue = on;
+    }
+
+    /**
+     * The label after the value and the label a slash joins to it ("Account / Contract", "Account/ Contract", "Account
+     * /Contract"), both as found after the value: a caption that names two things labels the value with both, so a label
+     * naming another thing as well is never proof alone and a person decides (the same caption on the line above is read
+     * the same way). Null when no second label follows the slash, or when a number follows it in its cell (the words then
+     * start the next field); a number in another column of the row does not count.
+     */
+    private static Found slashJoined(PageWords page, List<PageWord> right, int j, int end, Phrase phrase) {
+        int second;
+        if (right.get(end).text().endsWith("/")) second = end + 1;
+        else if (end + 1 < right.size() && right.get(end + 1).text().equals("/")) second = end + 2;
+        else if (end + 1 < right.size() && right.get(end + 1).text().startsWith("/")) second = end + 1;
+        else return null;
+        if (second >= right.size()) return null;
+        Phrase other = phraseStartingAt(right, second);
+        if (other == null || other.misreadOnly()) return null;
+        int secondEnd = second + other.words().size() - 1;
+        for (int k = secondEnd + 1; k < right.size() && !cellGap(page, right.get(k - 1), right.get(k)); k++) {
+            if (right.get(k).hasDigit()) return null;
+        }
+        boolean bracket = right.get(0).text().startsWith("(") && right.get(secondEnd).text().contains(")");
+        LabelPlace place = bracket ? LabelPlace.AFTER_IN_BRACKETS : LabelPlace.AFTER_ON_ROW;
+        return new Found(List.of(new Match(right.subList(j, end + 1), place, phrase.kinds()),
+                new Match(right.subList(second, secondEnd + 1), place, other.kinds())), false);
     }
 
     /**
@@ -1604,6 +1930,7 @@ public final class OwnLabelRule {
             // Task 0325 (a): a label word inside running text further up ("..., born March 9, 1985, acknowledges") heads
             // no column, so it labels no value below it.
             if (rowIndex > 0) labels = labels.stream().filter(m -> !inRunningText(page, row, m.words())).toList();
+            if (columnHeaderWords) labels = withHeaderWord(kind, page, row, rowIndex, labels, x0 - skew, x1 + skew);
             // Task 0189 (real-21): past a value with its own label on its row ("DL V661-160-28-721-3" on an ID card), the
             // words further up are no header of a column of values: a label of something else there ("DRIVER LICENSE",
             // the card's title) claims nothing. A label of the value's own kind still counts, so no own label is lost.
@@ -1623,6 +1950,47 @@ public final class OwnLabelRule {
             rowIndex++;
         }
         return new Found(List.of(), false);
+    }
+
+    /**
+     * {@code securedoc.detection.column-header-words.enabled} (default off): in {@link #above}, a header word of the
+     * value's own kind ({@link KindLabels#HEADER_ONLY}: "Score") in the cell over the value's column labels it, as a
+     * full label there would. It only ever adds a label of the value's own kind, so it never takes a value away from
+     * another rule; the walk up the column, and where it stops, stay {@link #above}'s.
+     */
+    private static volatile boolean columnHeaderWords =
+            Boolean.parseBoolean(com.securedoc.platform.application.settings.DetectionSettings.COLUMN_HEADER_WORDS_DEFAULT);
+
+    /** Switches it (the detection service's wiring at start; tests set and reset it). */
+    public static void columnHeaderWords(boolean on) {
+        columnHeaderWords = on;
+    }
+
+    /**
+     * The labels found on this row of the column, with the value's own header word added when the cell over the value
+     * holds one and no digit (a cell with a digit is a value of the column, not its header). A header word inside running
+     * text further up heads no column.
+     */
+    private static List<Match> withHeaderWord(EntityType kind, PageWords page, List<PageWord> row, int rowIndex,
+                                              List<Match> labels, double x0, double x1) {
+        List<List<String>> headerWords = KindLabels.HEADER_ONLY.getOrDefault(kind, List.of());
+        if (headerWords.isEmpty() || labels.stream().anyMatch(m -> m.kinds().contains(kind))) return labels;
+        List<PageWord> cell = cellOver(page, row, x0, x1);
+        if (cell.isEmpty() || cell.stream().anyMatch(PageWord::hasDigit)) return labels;
+        for (List<String> phrase : headerWords) {
+            for (int i = 0; i + phrase.size() <= cell.size(); i++) {
+                boolean same = true;
+                for (int k = 0; k < phrase.size() && same; k++) same = matchesAt(k, phrase.get(k), cell.get(i + k));
+                if (!same) continue;
+                List<PageWord> header = List.copyOf(cell.subList(i, i + phrase.size()));
+                if (rowIndex > 0 && inRunningText(page, row, header)) return labels;
+                List<Match> with = new ArrayList<>(labels);
+                with.add(new Match(header, rowIndex == 0 ? LabelPlace.LINE_ABOVE : LabelPlace.COLUMN_HEADER,
+                        java.util.EnumSet.of(kind)));
+                return with;
+            }
+        }
+        return labels;
     }
 
     /**
@@ -1747,6 +2115,11 @@ public final class OwnLabelRule {
      * never part of the value. Replay (2,622 page traces): of the 3 rows with one character before a value under a
      * label-ending row, only this one has a letter (the other two, a routing number and a company ID, have "|").
      */
+    /** Only filler words ("in", "is") left of a value on its row: the rest of a label phrase wrapped onto the row. */
+    static boolean onlyFiller(List<PageWord> left) {
+        return !left.isEmpty() && left.size() <= 2 && left.stream().allMatch(w -> KindLabels.filler(w) && !w.hasDigit());
+    }
+
     static boolean nothingOrAStrayLetter(List<PageWord> left) {
         if (left.isEmpty()) return true;
         if (left.size() != 1) return false;
@@ -1884,6 +2257,9 @@ public final class OwnLabelRule {
                     break;
                 }
             }
+            if (match == null && licenceWordHere(page, row.get(i))) {
+                match = new Phrase(List.of(KindLabels.key(row.get(i))), Set.of(EntityType.DRIVERS_LICENSE_NUMBER));
+            }
             if (match == null) {
                 i++;
                 continue;
@@ -1912,17 +2288,25 @@ public final class OwnLabelRule {
      * True when the words of {@code row} from {@code from} up to the next cell gap are filler, words in brackets or the
      * start of another label: a caption ends with its label ("Date of Birth (mm/dd/yyyy)"); "EIN applied for" is no
      * caption. With {@code labelMayFollow} false the caption must stand alone in its cell: another label's word after it
-     * ("Credit Card Payment Authorization", where "payment" labels a date) makes it a title.
+     * ("Credit Card Payment Authorization", where "payment" labels a date) makes it a title. With the identity document
+     * forms on, a slash right after the label ends its caption too: what follows is the same caption in another language
+     * ("Passport No./Passeport N°").
      */
     private static boolean endsItsCell(PageWords page, List<PageWord> row, int from, boolean labelMayFollow) {
         for (int j = from; j < row.size(); j++) {
             if (cellGap(page, row.get(j - 1), row.get(j))) return true;
             PageWord w = row.get(j);
             if (w.text().equals("|")) return true;
+            if (j == from && labelMayFollow && idDateForms && afterSlash(page, w)) return true;
             if (KindLabels.filler(w)) continue;
             return labelMayFollow && startsALabel(row, j);
         }
         return true;
+    }
+
+    /** The word stands right after a slash in the page's text (a part of a slash-glued word). */
+    private static boolean afterSlash(PageWords page, PageWord w) {
+        return w.start() > 0 && w.start() <= page.text().length() && page.text().charAt(w.start() - 1) == '/';
     }
 
     private static boolean startsALabel(List<PageWord> row, int j) {

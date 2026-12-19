@@ -40,27 +40,25 @@ class OptInKindsPolicySaveTest {
 
     @Test
     void theOptInKindsAreOptInAndSeparateFromTheV1Four() {
-        assertEquals(EnumSet.of(EntityType.BANK_ROUTING_NUMBER, EntityType.BANK_ACCOUNT_NUMBER, EntityType.ITIN,
-                EntityType.EIN, EntityType.DRIVERS_LICENSE_NUMBER, EntityType.PASSPORT_NUMBER,
-                EntityType.SIGNATURE, EntityType.FACE_PHOTO, EntityType.PERSON_NAME),
+        assertEquals(EnumSet.of(EntityType.BANK_ACCOUNT_NUMBER, EntityType.ITIN, EntityType.DRIVERS_LICENSE_NUMBER,
+                EntityType.PASSPORT_NUMBER),
                 EnumSet.copyOf(RedactionCatalog.entries().stream().filter(e -> !e.onByDefault())
                         .map(RedactionCatalog.Entry::kind).toList()));
         // Task 0103 (owner's rule 3): the AI is asked for every kind found in text, the opt-in ones too. Task 0291: not
         // yet for the national ID number (on by default; its own label and the card's zone).
-        assertEquals(EnumSet.complementOf(EnumSet.of(EntityType.SIGNATURE, EntityType.FACE_PHOTO,
-                        EntityType.NATIONAL_ID_NUMBER)).stream()
+        assertEquals(EnumSet.complementOf(EnumSet.of(EntityType.NATIONAL_ID_NUMBER)).stream()
                         .filter(RedactionCatalog.kinds()::contains).collect(java.util.stream.Collectors.toSet()),
                 java.util.Set.copyOf(RedactionCatalog.askedOfAi()));
-        assertEquals(16, RedactionCatalog.kinds().size()); // task 0291: the national ID number
+        assertEquals(11, RedactionCatalog.kinds().size());
     }
 
     @Test
     void anAdminSwitchesANewKindOnAndOffAgain() {
-        Set<EntityType> on = EnumSet.of(EntityType.SSN, EntityType.BANK_ROUTING_NUMBER, EntityType.ITIN);
+        Set<EntityType> on = EnumSet.of(EntityType.SSN, EntityType.BANK_ACCOUNT_NUMBER, EntityType.ITIN);
         service.updateSensitiveDataPolicy(tenant, ActorId.generate(), CorrelationId.generate(), on, 0.80,
                 ReviewMode.UNCERTAIN_ONLY, true);
         assertEquals(withLocked(on), policies.saved.enabledEntityTypes());
-        assertTrue(lastDetail().contains("enabledTypes=BANK_ROUTING_NUMBER,CREDIT_CARD_NUMBER,CVV,ITIN,PIN,SSN"), lastDetail());
+        assertTrue(lastDetail().contains("enabledTypes=BANK_ACCOUNT_NUMBER,CREDIT_CARD_NUMBER,CVV,ITIN,PIN,SSN"), lastDetail());
 
         service.updateSensitiveDataPolicy(tenant, ActorId.generate(), CorrelationId.generate(),
                 EnumSet.of(EntityType.SSN), 0.80, ReviewMode.UNCERTAIN_ONLY, true);
@@ -71,13 +69,14 @@ class OptInKindsPolicySaveTest {
     @Test
     void onlyNewKindsIsAValidPolicy() {
         service.updateSensitiveDataPolicy(tenant, ActorId.generate(), CorrelationId.generate(),
-                EnumSet.of(EntityType.EIN), 0.80, ReviewMode.UNCERTAIN_ONLY, true);
-        assertEquals(withLocked(Set.of(EntityType.EIN)), policies.saved.enabledEntityTypes());
+                EnumSet.of(EntityType.ITIN), 0.80, ReviewMode.UNCERTAIN_ONLY, true);
+        assertEquals(withLocked(Set.of(EntityType.ITIN)), policies.saved.enabledEntityTypes());
     }
 
     @Test
     void aKindOutsideTheCatalogIsRefused() {
-        for (EntityType unused : List.of(EntityType.ADDRESS, EntityType.CUSTOM)) {
+        for (EntityType unused : List.of(EntityType.ADDRESS, EntityType.CUSTOM, EntityType.BANK_ROUTING_NUMBER,
+                EntityType.EIN, EntityType.PERSON_NAME, EntityType.SIGNATURE, EntityType.FACE_PHOTO)) {
             assertThrows(ValidationException.class, () -> service.updateSensitiveDataPolicy(tenant, ActorId.generate(),
                     CorrelationId.generate(), EnumSet.of(EntityType.SSN, unused), 0.80, ReviewMode.UNCERTAIN_ONLY, true));
         }
@@ -104,25 +103,24 @@ class OptInKindsPolicySaveTest {
                 .contains("Second check of the finished file: No → Yes"));
     }
 
-    /** Task 0065: off by default; the pack suggests it and never turns it on. */
+    /** Off by default; turning a pack on never turns it on. */
     @Test
-    void theDocumentContextIsOffUntilTheEntityTurnsItOn() {
+    void theCaseInstructionsAreOffUntilTheEntityTurnsItOn() {
         Set<com.securedoc.platform.domain.business.RegulationPack> frcp =
                 Set.of(com.securedoc.platform.domain.business.RegulationPack.FRCP_5_2);
-        assertTrue(com.securedoc.platform.domain.business.RegulationPack.FRCP_5_2.suggestsDocumentContext());
-        assertFalse(TenantRedactionPolicy.defaults(tenant).documentContext());
+        assertFalse(TenantRedactionPolicy.defaults(tenant).caseInstructions());
         save(frcp, null);
-        assertFalse(policies.saved.documentContext());
+        assertFalse(policies.saved.caseInstructions());
         for (Boolean sent : new Boolean[]{true, null}) {
             service.updateSensitiveDataPolicy(tenant, ActorId.generate(), CorrelationId.generate(),
                     EnumSet.of(EntityType.SSN), 0.80, ReviewMode.UNCERTAIN_ONLY, true, true, null, null, frcp, null, null,
                     null, null, sent);
-            assertTrue(policies.saved.documentContext(), "null keeps it");
+            assertTrue(policies.saved.caseInstructions(), "null keeps it");
         }
-        assertTrue(lastDetail().contains("documentContext=true"), lastDetail());
+        assertTrue(lastDetail().contains("caseInstructions=true"), lastDetail());
         assertTrue(com.securedoc.platform.application.compliance.PolicyHistory.changeLines(com.securedoc.platform
                 .application.compliance.PolicyHistory.parseSensitive(lastDetail()))
-                .contains("Document summary and case instructions: No → Yes"));
+                .contains("Case instructions: No → Yes"));
     }
 
     private void save(Set<com.securedoc.platform.domain.business.RegulationPack> packs, Boolean check) {
@@ -142,7 +140,7 @@ class OptInKindsPolicySaveTest {
                 ReviewMode.UNCERTAIN_ONLY, false, false, 101, 11, null, null, false, 0.71);
         assertTrue(lastDetail().contains("visionEnabled=false, visionOcrThreshold=0.71"), lastDetail());
         assertFalse(lastDetail().contains("[truncated]"));
-        assertTrue(lastDetail().startsWith("Sensitive-data policy changed: enabledCount=16, threshold=0.50")); // 0291
+        assertTrue(lastDetail().startsWith("Sensitive-data policy changed: enabledCount=11, threshold=0.50"));
     }
 
     /** Task 0062: the locked items are on whatever is chosen. */

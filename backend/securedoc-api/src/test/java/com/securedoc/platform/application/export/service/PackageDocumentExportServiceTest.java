@@ -131,7 +131,7 @@ class PackageDocumentExportServiceTest {
         when(submissions.findByTenantIdAndPackageIdAndExportCycle(tenant, pkg.id(), 1)).thenReturn(Optional.empty());
 
         PackageDocumentExportService service = new PackageDocumentExportService(documents, packages, businesses, artifacts,
-                storage, delivery, submissions, lifecycle, audit, records);
+                storage, new com.securedoc.platform.application.lifecycle.hold.HeldSendGate((entity, caseId) -> false).gated(delivery), submissions, lifecycle, audit, records);
         return new Fixture(tenant, pkg, document, service, delivery, lifecycle, documents, artifacts, storage, records);
     }
 

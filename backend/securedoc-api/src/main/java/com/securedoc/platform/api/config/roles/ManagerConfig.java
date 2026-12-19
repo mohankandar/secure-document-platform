@@ -65,6 +65,8 @@ public class ManagerConfig {
             com.securedoc.platform.application.port.out.AuditQueryPort auditQueryPort,
             @org.springframework.beans.factory.annotation.Value(com.securedoc.platform.application.settings.DetectionSettings.READING_ENGINE_VALUE) String readingEngine,
             com.securedoc.platform.application.casefields.CaseFieldService caseFields,
+            org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.port.out.RoutingRuleRepository>
+                    routingRules,
             // W10 cause 1: the final check lets business references go as detection does (the same setting).
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.OTHER_LABEL_BEATS_SHAPE_VALUE)
@@ -79,7 +81,7 @@ public class ManagerConfig {
                     com.securedoc.platform.application.settings.DetectionSettings.BEFORE_REVIEW_READING_VALUE) boolean beforeReviewReading,
             org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.port.out.BeforeReviewReadings>
                     beforeReviewReadings,
-            // Owner guardrail 14 Dec 15:52: after review, every picture page is read again before keeping (default off).
+            // Owner guardrail 14 Dec 15:52: after review, every picture page is read again before keeping (default on).
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.FINAL_CHECK_EVERY_PAGE_VALUE)
             boolean finalCheckEveryPage,
@@ -155,14 +157,23 @@ public class ManagerConfig {
                         // Owner guardrail 14 Dec 15:52: the pages a person finished are read again before keeping.
                         .withEveryPage(finalCheckEveryPage)
                         .withVisionOffForTests(finalCheckVisionOff)
-                        // Task 0379 (stopgap until 0376): an ID page whose barcode still decodes is held.
-                        .withIdPages((tenant, document) -> findingRepository
-                                .findByDocumentIdAndTenantId(document, tenant).stream()
-                                .filter(f -> f.entityType() == com.securedoc.platform.domain.finding.EntityType.DRIVERS_LICENSE_NUMBER
-                                        || f.entityType() == com.securedoc.platform.domain.finding.EntityType.PASSPORT_NUMBER
-                                        || f.entityType() == com.securedoc.platform.domain.finding.EntityType.NATIONAL_ID_NUMBER)
-                                .map(f -> f.location().pageNumber())
-                                .collect(java.util.stream.Collectors.toSet()))
+                        // Every page's barcodes are decoded; one holding a value of an on kind holds its page. A
+                        // page that can't be decoded is held where it has an ID kind finding, and the entity's own
+                        // routing markers are never held.
+                        .withBarcodeCheck((tenant, document) -> findingRepository
+                                        .findByDocumentIdAndTenantId(document, tenant).stream()
+                                        .filter(f -> f.entityType() == com.securedoc.platform.domain.finding.EntityType.DRIVERS_LICENSE_NUMBER
+                                                || f.entityType() == com.securedoc.platform.domain.finding.EntityType.PASSPORT_NUMBER
+                                                || f.entityType() == com.securedoc.platform.domain.finding.EntityType.NATIONAL_ID_NUMBER)
+                                        .map(f -> f.location().pageNumber())
+                                        .collect(java.util.stream.Collectors.toSet()),
+                                tenant -> {
+                                    var rules = routingRules.getIfAvailable();
+                                    return rules == null ? java.util.Set.of() : rules.findByTenantId(tenant).stream()
+                                            .map(com.securedoc.platform.domain.routing.RoutingRule::markerValue)
+                                            .filter(java.util.Objects::nonNull)
+                                            .collect(java.util.stream.Collectors.toSet());
+                                })
                         // Task 0228 (2): a vision item the standard reading has nowhere is placed on the platform's
                         // other reading of the finished page; its holds and rules stay the standard reading's.
                         .withPlatformReading(com.securedoc.platform.application.reading.ReadingEngine.of(readingEngine)))

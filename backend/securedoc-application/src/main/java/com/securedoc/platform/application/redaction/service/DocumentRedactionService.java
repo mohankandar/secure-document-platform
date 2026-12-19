@@ -365,7 +365,7 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
 
     /**
      * Owner guardrail 14 Dec 15:52 (partial-page hold; design chat 15:59): after review, the final check reads every
-     * page of the document before it is kept ({@code securedoc.redaction.final-check-every-page.enabled}, default off).
+     * page of the document before it is kept ({@code securedoc.redaction.final-check-every-page.enabled}, default on).
      * The pages read clean before review (task 0316) are then not taken as read; the final check itself reads the pages
      * a person finished again ({@link com.securedoc.platform.application.secondcheck.FinalPatternCheck#withEveryPage}).
      */
@@ -905,7 +905,7 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
 
                 RedactionCompletedEvent event = RedactionCompletedEvent.of(
                         command.documentId(), command.packageId(), command.tenantId(),
-                        redactedArtifact.id(), redactionOutput.redactionsApplied(), correlationId);
+                        redactedArtifact.id(), redactionOutput.coversDrawn(), correlationId);
                 eventPublisher.publish(event);
 
                 auditService.recordSuccess(
@@ -915,7 +915,9 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
                         "Document",
                         command.documentId().toString(), command.packageId(),
                         correlationId,
-                        "Redaction completed: redactions=" + redactionOutput.redactionsApplied()
+                        "Redaction completed: redactions=" + redactionOutput.coversDrawn()
+                                + (redactionOutput.copiesCovered() == 0 ? ""
+                                        : ", copiesCovered=" + redactionOutput.copiesCovered())
                                 + ", pages=" + redactionOutput.pagesRendered()
                                 + ", artifactSize=" + redactedSize
                                 + (keptLastFour == 0 ? "" : ", keptLastFour=" + keptLastFour)
@@ -931,7 +933,7 @@ public final class DocumentRedactionService implements RedactDocumentUseCase {
 
                 return RedactDocumentResult.of(
                         command.documentId(), redactedArtifact.id(),
-                        document.status(), redactionOutput.redactionsApplied());
+                        document.status(), redactionOutput.coversDrawn());
             } finally {
                 if (delivered != redactedContent) delivered.close();
             }

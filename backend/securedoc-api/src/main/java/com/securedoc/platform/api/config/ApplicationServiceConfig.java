@@ -978,6 +978,29 @@ public class ApplicationServiceConfig {
                 productTelemetryService, exportRetentionService, caseBatchScope);
     }
 
+    /**
+     * Task 0361 (leak playbook GAP 1a/1b): Platform Operations' delivery holds, asked wherever final approval is asked
+     * and by the split exports; lifting one releases the cases it held. With no store set up, no hold is in force and
+     * none can be set.
+     */
+    @Bean
+    public com.securedoc.platform.application.lifecycle.hold.DeliveryHoldService deliveryHoldService(
+            org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.lifecycle.hold.DeliveryHoldStore> store,
+            PackageLifecycleService packageLifecycleService,
+            PackageRepository packageRepository,
+            PackageProcessingDispatcher packageProcessingDispatcher,
+            AuditService auditService,
+            TenantRepository tenantRepository) {
+        var holds = new com.securedoc.platform.application.lifecycle.hold.DeliveryHoldService(
+                store.getIfAvailable(() -> com.securedoc.platform.application.lifecycle.hold.DeliveryHoldStore.NONE),
+                null, auditService, java.time.Clock.systemUTC());
+        holds.entityCheck(entity -> tenantRepository.findById(entity).isPresent());
+        holds.onLift(new com.securedoc.platform.application.lifecycle.hold.HeldCaseRelease(packageRepository,
+                packageLifecycleService, packageProcessingDispatcher, auditService));
+        packageLifecycleService.withDeliveryHolds(holds);
+        return holds;
+    }
+
     /** Task 0028: retention per export destination (master and each split destination), set by the Business Admin. */
     @Bean
     public com.securedoc.platform.application.lifecycle.service.ExportRetentionService exportRetentionService(
@@ -1154,6 +1177,7 @@ public class ApplicationServiceConfig {
             @org.springframework.beans.factory.annotation.Value(com.securedoc.platform.application.settings.DetectionSettings.READING_ENGINE_VALUE) String readingEngine,
             @org.springframework.beans.factory.annotation.Value("${securedoc.reading.python.url:}") String readingServiceUrl, org.springframework.core.env.Environment readingSettings,
             FindingRepository findingRepository,
+            ChecksumPort checksumPort,
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.OTHER_LABEL_BEATS_SHAPE_VALUE) boolean otherLabelBeatsShape,
             org.springframework.beans.factory.ObjectProvider<CaseFieldConfig.Parts> caseFieldParts,
@@ -1162,7 +1186,10 @@ public class ApplicationServiceConfig {
             org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.port.out.CaseKindsListVersion>
                     caseKindsListVersion,
             @org.springframework.beans.factory.annotation.Value(
-                    com.securedoc.platform.application.settings.DetectionSettings.EVIDENCE_RECORD_VALUE) boolean evidenceRecord) {
+                    com.securedoc.platform.application.settings.DetectionSettings.EVIDENCE_RECORD_VALUE) boolean evidenceRecord,
+            org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.port.out.CaseSearchRecords>
+                    caseSearchRecords,
+            org.springframework.beans.factory.ObjectProvider<org.springframework.boot.info.BuildProperties> buildProperties) {
         // Task 0049: page batches. A page count that cannot be told means one job, whose step reports the problem.
         var batching = new com.securedoc.platform.application.processing.service.StagedProcessingService.PageBatching(
                 tenant -> tenantRedactionPolicyRepository.findByTenantId(tenant)
@@ -1188,6 +1215,8 @@ public class ApplicationServiceConfig {
                 extractDocumentTextUseCase, detectSensitiveDataUseCase, redactDocumentUseCase, packageLifecycleService,
                 processingIncidentService, packageProcessingRecoveryService, auditService,
                 productTelemetryService, triggerPackageProcessingService, transactionPort, storagePort, batching)
+                .withFindAndRedact(findAndRedact(detectSensitiveDataUseCase, redactDocumentUseCase, findingRepository,
+                        tenantRedactionPolicyRepository, artifactRepository, storagePort, checksumPort))
                 .withAiOutage(aiOutage(ai, visionUrl, visionModel, outageProbeSeconds))
                 // Task 0218: the platform's reading, read and logged at start-up.
                 .withReading(ReadersConfig.readingEngine(readingEngine, readingServiceUrl)).withReadingOutage(ReadersConfig.readingOutage(readingEngine, readingServiceUrl, readingSettings)) // 0270
@@ -1208,7 +1237,12 @@ public class ApplicationServiceConfig {
                         : null)
                 // Task 0317: the kinds list version that searched each case (changelog 119), in both switch positions.
                 .withKindsListVersion(caseKindsListVersion.getIfAvailable(),
-                        com.securedoc.platform.domain.kinds.KindsList.builtIn().version());
+                        com.securedoc.platform.domain.kinds.KindsList.builtIn().version())
+                // What searched each document (engines and settings), written as its search starts.
+                .withSearchRecords(caseSearchRecords.getIfAvailable(), caseSearchRecords.getIfAvailable() == null ? null
+                        : new com.securedoc.platform.api.find.SearchRecordFromSettings(readingSettings,
+                        tenantRedactionPolicyRepository, com.securedoc.platform.api.find.SearchRecordFromSettings
+                        .build(buildProperties.getIfAvailable())));
     }
 
     /**
@@ -1327,11 +1361,12 @@ public class ApplicationServiceConfig {
             DocumentRepository documentRepository, RoutingRuleRepository routingRuleRepository,
             DerivedDeliveryRepository derivedDeliveryRepository, ArtifactRepository artifactRepository,
             StoragePort storagePort, DeliveryPort deliveryPort, DeliverySubmissionRepository deliverySubmissionRepository,
-            com.securedoc.platform.application.casefields.CaseFieldService caseFields) {
+            com.securedoc.platform.application.casefields.CaseFieldService caseFields,
+            com.securedoc.platform.application.lifecycle.hold.HeldSendGate heldSendGate) {
         // Task 0312 (R13): the SPLITS part (splits also sent to the document store).
         var splitStore = new com.securedoc.platform.application.export.service.SplitStoreExportService(packageRepository,
                 documentRepository, routingRuleRepository, derivedDeliveryRepository, artifactRepository, storagePort,
-                deliveryPort, deliverySubmissionRepository, caseFields, auditService);
+                heldSendGate.gated(deliveryPort), deliverySubmissionRepository, caseFields, auditService);
         return new com.securedoc.platform.application.pipeline.ExportJobService(pipelineJobRepository,
                 exportDestinationStateRepository, exportReachabilityAlertRepository, exportPackageDocumentsUseCase,
                 rebuildPackageExportUseCase, derivedDeliveryService, packageRepository, packageLifecycleService,
@@ -1406,9 +1441,11 @@ public class ApplicationServiceConfig {
             DeliverySubmissionRepository deliverySubmissionRepository,
             PackageLifecycleService packageLifecycleService,
             AuditService auditService,
-            com.securedoc.platform.application.record.RedactionRecordService redactionRecordService) {
+            com.securedoc.platform.application.record.RedactionRecordService redactionRecordService,
+            com.securedoc.platform.application.lifecycle.hold.HeldSendGate heldSendGate) {
         return new PackageDocumentExportService(documentRepository, packageRepository, caseFields,
-                artifactRepository, storagePort, deliveryPort, deliverySubmissionRepository, packageLifecycleService, auditService,
+                artifactRepository, storagePort, heldSendGate.gated(deliveryPort), deliverySubmissionRepository,
+                packageLifecycleService, auditService,
                 redactionRecordService);
     }
 
@@ -1423,16 +1460,24 @@ public class ApplicationServiceConfig {
             com.securedoc.platform.application.port.out.RedactionRecordPdfPort redactionRecordPdfPort,
             com.securedoc.platform.application.port.out.CaseIntakeTypes caseIntakeTypes,
             RoutingRuleRepository routingRuleRepository,
+            PackageRepository packageRepository,
             org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.port.out.CaseKindsListVersion>
                     caseKindsListVersion,
             org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.compliance.ComplianceReportService>
-                    complianceReports) {
+                    complianceReports,
+            org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.port.out.CaseSearchRecords>
+                    caseSearchRecords) {
         return new com.securedoc.platform.application.record.RedactionRecordService(redactionRecordRepository,
                 findingRepository, auditQueryPort, documentRepository, auditService, redactionRecordPdfPort)
                 // Task 0307 (R12): a migration case's record says when routing skips live-only rules.
                 .withRouting(caseIntakeTypes, routingRuleRepository)
                 .withKindsListVersions(caseKindsListVersion.getIfAvailable()) // task 0317
-                .withSettingsAt(settingsAt(complianceReports.getIfAvailable())); // task 0322
+                .withSettingsAt(settingsAt(complianceReports.getIfAvailable())) // task 0322
+                // Task 0362 (leak playbook GAP 2b): the document type the sender declared for the case.
+                .withDocumentTypes((tenant, pkg) -> packageRepository.findByIdAndTenantId(pkg, tenant)
+                        .flatMap(c -> c.metadata().get(
+                                com.securedoc.platform.application.record.RedactionRecordService.DOCUMENT_TYPE_KEY)))
+                .withSearchRecords(caseSearchRecords.getIfAvailable());
     }
 
     private static com.securedoc.platform.application.record.RedactionRecordService.SettingsAt settingsAt(
@@ -1465,9 +1510,22 @@ public class ApplicationServiceConfig {
                                                          StoragePort storagePort,
                                                          DerivedDestinationDeliveryPort derivedDestinationDeliveryPort,
                                                          AuditService auditService,
-                                                         PackageRepository packageRepository) {
+                                                         PackageRepository packageRepository,
+                                                         com.securedoc.platform.application.lifecycle.hold.HeldSendGate heldSendGate) {
         return new DerivedDeliveryService(derivedDeliveryRepository, integrationConnectionRepository,
-                artifactRepository, storagePort, derivedDestinationDeliveryPort, auditService, packageRepository);
+                artifactRepository, storagePort, heldSendGate.gated(derivedDestinationDeliveryPort), auditService,
+                packageRepository);
+    }
+
+    /**
+     * The one hold check every send passes: the main destination's batches, the document store's splits and each split
+     * to its own destination. The holds are read at each send, not at start, so a hold set or lifted counts at once; a
+     * hold service that can't be had refuses the send (fail closed).
+     */
+    @Bean
+    public com.securedoc.platform.application.lifecycle.hold.HeldSendGate heldSendGate(
+            org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.application.lifecycle.hold.DeliveryHoldService> holds) {
+        return new com.securedoc.platform.application.lifecycle.hold.HeldSendGate((entity, caseId) -> holds.getObject().covers(entity, caseId));
     }
 
     @Bean
@@ -1619,6 +1677,21 @@ public class ApplicationServiceConfig {
             ProcessingWorkerConfig config) {
         return new ProcessingWorker(packageRepository, coordinator, config);
     }
+    /**
+     * Find and Redact as one call each: the search goes through CheckOne, which keeps each document's FindResult with
+     * its other files (encrypted like them), and the redaction through the Redactor with that result.
+     */
+    static com.securedoc.platform.application.processing.service.StagedProcessingService.FindAndRedact findAndRedact(
+            DetectSensitiveDataUseCase detect, RedactDocumentUseCase redact, FindingRepository findings,
+            TenantRedactionPolicyRepository policies, ArtifactRepository artifacts, StoragePort storage,
+            ChecksumPort checksums) {
+        var files = new com.securedoc.platform.application.find.FindResultFiles(
+                new com.securedoc.platform.application.pipeline.PageBatchFiles(artifacts, storage, checksums));
+        return new com.securedoc.platform.application.processing.service.StagedProcessingService.FindAndRedact(
+                new com.securedoc.platform.application.find.CheckOne(detect, findings, policies, files), files,
+                new com.securedoc.platform.application.redact.Redactor(redact, findings));
+    }
+
     private static void putIfPresent(Map<String, String> target, String key, String value) {
         if (value != null && !value.isBlank()) {
             target.put(key, value.trim());

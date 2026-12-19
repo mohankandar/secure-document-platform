@@ -13,6 +13,7 @@ import com.securedoc.platform.application.detection.ownlabel.Outcome;
 import com.securedoc.platform.application.detection.ownlabel.OwnLabelRule;
 import com.securedoc.platform.application.detection.ownlabel.PageWords;
 import com.securedoc.platform.application.detection.ownlabel.ReasonCode;
+import com.securedoc.platform.application.detection.ownlabel.PageWord;
 import com.securedoc.platform.application.detection.ownlabel.ValuePlace;
 import com.securedoc.platform.application.detection.ownlabel.ValueShape;
 import com.securedoc.platform.application.port.out.SensitiveDataDetectionPort;
@@ -25,6 +26,7 @@ import com.securedoc.platform.domain.finding.EntityType;
 
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -53,6 +55,10 @@ final class OwnLabelRuleReader {
     /** E4: "ending in 1234", "last four of SSN: 1234", "SSN (last four only) 1234". */
     private static final Pattern LAST_FOUR = Pattern.compile(
             "(?i)(?<![a-z])(?:ends?(?:ing)?\\s+in|last\\s+(?:four|4)(?:\\s+digits)?)[^0-9\\n]{0,40}?(?<![\\d-])(\\d{4})(?![\\d-])");
+    /** "ending with 1234", and the four on the next line after the phrase ("ending in" / "1234"). */
+    private static final Pattern LAST_FOUR_WRAPPED = Pattern.compile(
+            "(?i)(?<![a-z])(?:ends?(?:ing)?\\s+(?:in|with)|last\\s+(?:four|4)(?:\\s+digits)?)[^0-9\\n]{0,40}?"
+                    + "(?:\\n[^0-9\\n]{0,10}?)?(?<![\\d-])(\\d{4})(?![\\d-])");
     /** Task 0167: four digits with the last-four label right after them ("1234 (last four of SSN)", "1234 - SSN last 4"). */
     private static final Pattern FOUR_THEN_LABEL = Pattern.compile(
             "(?<![\\d-])(\\d{4})(?![\\d-])(?=[ \\t]*[(\\[:=-]?[ \\t]*(?i:last[ \\t]+(?:four|4)|ssn|social))");
@@ -74,10 +80,16 @@ final class OwnLabelRuleReader {
      */
     private static final Pattern EITHER_ORDER_DATE = Pattern.compile(
             "(?<![\\w/.-])(\\d{1,2})([/. -])(\\d{1,2})\\2(\\d{4})(?![\\w/-]|\\.\\d)");
+    /** A date of day, month and four-digit year with single spaces, an identity document's way ("14 03 1962"). */
+    private static final Pattern SPACED_DATE = Pattern.compile(
+            "(?<![\\w/.-])(\\d{1,2}) (\\d{1,2}) (\\d{4})(?![\\w/-]|\\.\\d)");
     /** E3: dates written in words, "December 9, 1989", "9 de marzo de 1980". */
     private static final Pattern WORD_DATE = Pattern.compile(
             "(?i)(?<![a-z])" + MONTHS + "\\.?\\s+\\d{1,2}(?:st|nd|rd|th)?,?\\s+\\d{4}(?!\\d)"
                     + "|(?<![\\w])\\d{1,2}\\s+(?:de\\s+)?" + MONTHS + "\\.?,?\\s+(?:de(?:l)?\\s+)?\\d{4}(?!\\d)");
+    /** A day, a month's name and a four-digit year joined by one "-" or "." ("01-SEP-1941"), with the switch on. */
+    private static final Pattern DASHED_WORD_DATE = Pattern.compile(
+            "(?i)(?<![\\w/.-])\\d{1,2}([-.])" + MONTHS + "\\1\\d{4}(?![\\w/-]|\\.\\d)");
     private static final Pattern CARD_RUN = Pattern.compile(
             "(?<![A-Za-z0-9])[0-9lIO|oSB](?:[ -]?[0-9lIO|oSB]){12,18}(?![A-Za-z0-9])");
     /**
@@ -96,7 +108,6 @@ final class OwnLabelRuleReader {
      */
     private static final Pattern MASK_BEFORE = Pattern.compile("(?i)[x*•#]{2,}[\"'’”`]?[ -]?$");
     private static final Pattern ITIN = Pattern.compile("(?<![\\w-])(9\\d{2})([- ]?)(\\d{2})\\2(\\d{4})(?![\\w-])");
-    private static final Pattern EIN = Pattern.compile("(?<![\\w-])(\\d{2})(-?)(\\d{7})(?![\\w-])");
     private static final Pattern LICENCE = Pattern.compile(
             "(?<![A-Za-z0-9*-])([A-Z]{0,3}\\d[A-Z0-9\\-]{3,18}[A-Z0-9]|[A-Z][A-Z*]{4}[A-Z][A-Z*]\\d{3}[A-Z0-9]{2}"
                     + "|WDL[A-Z0-9]{9})(?![A-Za-z0-9*-])");
@@ -108,6 +119,18 @@ final class OwnLabelRuleReader {
      */
     private static final Pattern SPACED_LICENCE = Pattern.compile(
             "(?<![A-Za-z0-9-])(?<!\\d )([A-Z]{0,3}\\d{1,4}(?: \\d{2,4}){1,4})(?![A-Za-z0-9-]| \\d)");
+    /**
+     * An account number printed in digit groups of 3 to 6 with single spaces ("5523 0098 1176"); never part of a longer
+     * run of groups.
+     */
+    private static final Pattern SPACED_ACCOUNT = Pattern.compile(
+            "(?<![A-Za-z0-9$.,/-])(?<!\\d )(\\d{3,6}(?: \\d{3,6}){1,4})(?![A-Za-z0-9/-]|[.,]\\d| \\d)");
+    /**
+     * An account number of capitals and digits, in parts joined by dashes ("CHK-4402917730", "4402917730A",
+     * "44029-AB-17730", "GB29NWBK60161331926819"); never part of a longer token.
+     */
+    private static final Pattern ACCOUNT_WITH_LETTERS = Pattern.compile(
+            "(?<![A-Za-z0-9-])([A-Z0-9]+(?:-[A-Z0-9]+){0,3})(?![A-Za-z0-9]|-[A-Za-z0-9])");
     private static final Pattern PASSPORT = Pattern.compile("(?<![A-Za-z0-9])([A-Z]{0,2}\\d{6,9})(?![A-Za-z0-9])");
     /**
      * Task 0291: a national ID number, one token of 6 to 20 capital letters and digits, or digit groups joined by single
@@ -116,6 +139,9 @@ final class OwnLabelRuleReader {
     private static final Pattern NATIONAL_ID = Pattern.compile(
             "(?<![A-Za-z0-9-])([A-Z0-9]{6,20}|[A-Z]{0,3}\\d{1,4}(?:[ -]\\d{2,4}){1,4}[A-Z]?)(?![A-Za-z0-9-]| \\d)");
     private static final Pattern SHORT_NUMBER = Pattern.compile("(?<![\\w$.,/:(-])(\\d{3,6})(?![\\w%/:)-]|[.,]\\d)");
+    /** A short number glued to a word of letters by a colon or semicolon ("CVV2:482"; never a time such as "10:30"). */
+    private static final Pattern GLUED_SHORT_NUMBER = Pattern.compile(
+            "(?<=(?<![\\p{L}\\p{N}])\\p{L}[\\p{L}\\p{N}]{0,20}[:;])(\\d{3,6})(?![\\w%/:)-]|[.,]\\d)");
     /** A code OCR split with one stray space ("7 34", "82 64"). */
     private static final Pattern SPACED_CODE = Pattern.compile("(?<![\\w$.,/:(-])(\\d{1,4} \\d{1,4})(?![\\w%/:)-]|[.,]\\d)");
     /** DET-25: the end of a line and the start of the next, both digits (a value split over two lines). */
@@ -124,10 +150,13 @@ final class OwnLabelRuleReader {
     /** A token with digits and OCR's letters for digits ("O21OOOO21", "482Ol93746", "9l2-78-1234"). */
     private static final Pattern MISREAD_TOKEN = Pattern.compile(
             "(?<![A-Za-z0-9])([A-Z]{0,2}[0-9OoIl|SB][0-9OoIl|SB/-]{2,22}[0-9OoIl|SB])(?![A-Za-z0-9])");
-    /** The kinds a damaged or split value after its own label can be, in the order they are tried. */
+    /**
+     * The kinds a damaged or split value after its own label can be, in the order they are tried. A routing number and
+     * an employer number are no kinds: their labels still claim their values for no kind (proof-not), never found.
+     */
     private static final List<EntityType> LABELLED_KINDS = List.of(EntityType.SSN, EntityType.DATE_OF_BIRTH,
-            EntityType.CREDIT_CARD_NUMBER, EntityType.BANK_ROUTING_NUMBER, EntityType.BANK_ACCOUNT_NUMBER,
-            EntityType.ITIN, EntityType.EIN, EntityType.DRIVERS_LICENSE_NUMBER, EntityType.PASSPORT_NUMBER,
+            EntityType.CREDIT_CARD_NUMBER, EntityType.BANK_ACCOUNT_NUMBER,
+            EntityType.ITIN, EntityType.DRIVERS_LICENSE_NUMBER, EntityType.PASSPORT_NUMBER,
             EntityType.NATIONAL_ID_NUMBER, EntityType.CREDIT_SCORE, EntityType.CVV, EntityType.PIN);
     /**
      * E7: a passport's second MRZ line (TD3), 44 characters, matched on one line with its spaces taken out (OCR puts
@@ -203,10 +232,8 @@ final class OwnLabelRuleReader {
         mrz(p);
         cards(p);
         scores(p);
-        routing(p);
         accounts(p);
         itins(p);
-        eins(p);
         licences(p);
         passports(p);
         nationalIds(p);
@@ -299,13 +326,22 @@ final class OwnLabelRuleReader {
 
     private void lastFours(Page p) {
         if (!p.mayBeLabelled(EntityType.SSN)) return;
-        for (Pattern pattern : List.of(LAST_FOUR, MASKED_SSN, FOUR_THEN_LABEL)) {
+        Pattern phrase = OwnLabelRule.lastFourForms() ? LAST_FOUR_WRAPPED : LAST_FOUR;
+        for (Pattern pattern : List.of(phrase, MASKED_SSN, FOUR_THEN_LABEL)) {
             Matcher m = pattern.matcher(p.text());
             while (m.find()) {
                 decide(p, EntityType.SSN, m.start(1), m.end(1), ValueShape.VALID, false,
                         SensitiveDataDetectionPort.SSN_LAST_FOUR_DETECTOR);
             }
         }
+    }
+
+    /** The given date patterns with the dates written in words, the dashed form too when it is on. */
+    private static List<Pattern> wordDates(Pattern... others) {
+        List<Pattern> out = new java.util.ArrayList<>(List.of(others));
+        out.add(WORD_DATE);
+        if (OwnLabelRule.monthNameDashDate()) out.add(DASHED_WORD_DATE);
+        return out;
     }
 
     private void datesOfBirth(Page p) {
@@ -317,10 +353,19 @@ final class OwnLabelRuleReader {
             ValueShape shape = OwnLabelRule.shapeOf(EntityType.DATE_OF_BIRTH, mapped, p.today());
             decide(p, EntityType.DATE_OF_BIRTH, m.start(), m.end(), shape, !raw.equals(mapped), DETECTOR_NAME);
         }
-        for (Pattern pattern : List.of(ISO_DATE, WORD_DATE)) {
+        for (Pattern pattern : wordDates(ISO_DATE)) {
             Matcher d = pattern.matcher(p.text());
             while (d.find()) {
                 ValueShape shape = OwnLabelRule.shapeOf(EntityType.DATE_OF_BIRTH, d.group(), p.today());
+                decide(p, EntityType.DATE_OF_BIRTH, d.start(), d.end(), shape, false, DETECTOR_NAME);
+            }
+        }
+        if (OwnLabelRule.idDateForms()) {
+            // Its shape is judged as the same date with slashes; only its own label makes it a date of birth.
+            Matcher d = SPACED_DATE.matcher(p.text());
+            while (d.find()) {
+                String slashed = d.group(1) + "/" + d.group(2) + "/" + d.group(3);
+                ValueShape shape = OwnLabelRule.shapeOf(EntityType.DATE_OF_BIRTH, slashed, p.today());
                 decide(p, EntityType.DATE_OF_BIRTH, d.start(), d.end(), shape, false, DETECTOR_NAME);
             }
         }
@@ -333,7 +378,7 @@ final class OwnLabelRuleReader {
      */
     private void partialDatesOfBirth(Page p) {
         List<int[]> whole = new java.util.ArrayList<>();
-        for (Pattern pattern : List.of(NUMERIC_DATE, ISO_DATE, WORD_DATE)) {
+        for (Pattern pattern : wordDates(NUMERIC_DATE, ISO_DATE)) {
             Matcher d = pattern.matcher(p.text());
             while (d.find()) whole.add(new int[] {d.start(), d.end()});
         }
@@ -454,6 +499,37 @@ final class OwnLabelRuleReader {
         return this;
     }
 
+    /** See {@link #beforeColumnGap}. */
+    private boolean cardColumnGap;
+
+    OwnLabelRuleReader withCardColumnGap(boolean on) {
+        cardColumnGap = on;
+        return this;
+    }
+
+    /** A gap between two words of one row wider than this many times the taller word's height is a column gap. */
+    private static final double COLUMN_GAP_HEIGHTS = 4;
+
+    /**
+     * {@code securedoc.detection.card-column-gap.enabled} (default off): the text offset where a run's words cross a column
+     * gap on their row, or -1. OCR joins a row's fields with one space, so an old card's last four in the left column and
+     * a rewards number in the right one read as one 16-digit run, which passes the check one time in ten. Measure over every
+     * recorded page (queue/docs/check1-map/column_gap_measure.py): 49 true cards, each with gaps of at most 1.5 heights;
+     * 6 of the 7 runs holding a must-not, 26 to 27 heights.
+     */
+    private static int beforeColumnGap(Page p, int start, int end) {
+        if (!p.words().boxesKnown()) return -1;
+        List<PageWord> words = p.words().wordsAt(ValuePlace.ofText(start, end));
+        for (int i = 1; i < words.size(); i++) {
+            PageWord a = words.get(i - 1);
+            PageWord b = words.get(i);
+            double height = Math.max(a.height(), b.height());
+            boolean sameRow = Math.abs(a.top() - b.top()) < height;
+            if (sameRow && b.left() - a.right() > height * COLUMN_GAP_HEIGHTS) return Math.max(start, b.start());
+        }
+        return -1;
+    }
+
     /** Check 1, work10c leak (design chat 15 Dec 04:27): see {@link #licences}. */
     private boolean licenceAnyFormat;
 
@@ -548,7 +624,7 @@ final class OwnLabelRuleReader {
     private static List<int[]> printedDates(Page p, LocalDate dob) {
         List<int[]> out = new java.util.ArrayList<>();
         if (dob == null) return out;
-        for (Pattern pattern : List.of(NUMERIC_DATE, ISO_DATE, WORD_DATE)) {
+        for (Pattern pattern : wordDates(NUMERIC_DATE, ISO_DATE)) {
             Matcher d = pattern.matcher(p.text());
             while (d.find()) {
                 if (dob.equals(OwnLabelRule.date(lookAlikeDigits(d.group())))) out.add(new int[] {d.start(), d.end()});
@@ -610,10 +686,21 @@ final class OwnLabelRuleReader {
 
     private void cards(Page p) {
         Matcher m = (dateRole && !cardStopsAtDate ? CARD_RUN_BEFORE_DATE : CARD_RUN).matcher(p.text());
-        while (m.find()) {
+        int from = 0;
+        while (from < p.text().length() && m.find(from)) {
             String raw = m.group();
             int start = m.start();
             int end = m.end();
+            from = end;
+            if (cardColumnGap) {
+                int right = beforeColumnGap(p, start, end);
+                if (right > start) {
+                    // The left column's part is read alone; the right one is looked at again as a run of its own.
+                    from = right;
+                    end = p.text().substring(start, right).stripTrailing().length() + start;
+                    raw = p.text().substring(start, end);
+                }
+            }
             if (cardBorderBar) {
                 // B's Lambda case (15 Dec 00:52): Tesseract read a table's rule line as a lone "|" before a 12-digit contract
                 // number, and the look-alike class made it a 13-digit card. No printed card has a one-character end group, so a
@@ -789,31 +876,10 @@ final class OwnLabelRuleReader {
         }
     }
 
-    private void routing(Page p) {
-        Matcher m = NINE_DIGITS.matcher(p.text());
-        while (m.find()) {
-            String raw = m.group(1);
-            String digits = digitsOf(raw);
-            if (digits.length() != 9 || realDigits(raw) < 7) continue;
-            if (digits.chars().distinct().count() == 1) continue; // "000000000": a blank field, no number
-            ValueShape shape = OwnLabelRule.shapeOf(EntityType.BANK_ROUTING_NUMBER, digits, p.today());
-            if (shape != ValueShape.STRONG && !p.mayBeLabelled(EntityType.BANK_ROUTING_NUMBER)) {
-                continue;
-            }
-            Evidence evidence = p.evidence(EntityType.BANK_ROUTING_NUMBER, shape,
-                    ValuePlace.ofText(m.start(1), m.end(1)), misread(raw));
-            Outcome outcome = OwnLabelRule.decide(EntityType.BANK_ROUTING_NUMBER, evidence);
-            // An account label owns a nine-digit account number that happens to pass the ABA check: it is that account.
-            if (outcome.reason() == ReasonCode.OTHER_LABEL_CLAIMS
-                    && evidence.otherLabel().kind() == EntityType.BANK_ACCOUNT_NUMBER) {
-                continue;
-            }
-            add(p, EntityType.BANK_ROUTING_NUMBER, m.start(1), m.end(1), outcome, DETECTOR_NAME);
-        }
-    }
-
     private void accounts(Page p) {
         if (!p.mayBeLabelled(EntityType.BANK_ACCOUNT_NUMBER)) return;
+        // The accounts with letters are found first, so a plain digit run is set aside only inside one of them.
+        List<int[]> mixed = accountWithLetters ? accountsWithLetters(p.text()) : List.of();
         Matcher m = ACCOUNT.matcher(p.text());
         while (m.find()) {
             String value = m.group(1);
@@ -828,9 +894,75 @@ final class OwnLabelRuleReader {
             }
             ValueShape shape = OwnLabelRule.shapeOf(EntityType.BANK_ACCOUNT_NUMBER, value, p.today());
             if (shape != ValueShape.VALID) continue; // 4-17 digits, or no account number at all
+            // Part of a longer account with letters ("44029" of "44029-AB-17730"): that whole token is the value.
+            if (inside(mixed, start, end)) continue;
             decide(p, EntityType.BANK_ACCOUNT_NUMBER, start, end, shape, false, DETECTOR_NAME);
         }
+        // Only its own account label keeps one, as for a plain one.
+        for (int[] span : mixed) {
+            decide(p, EntityType.BANK_ACCOUNT_NUMBER, span[0], span[1], ValueShape.VALID, false, DETECTOR_NAME);
+        }
+        if (!spacedAccount) return;
+        Matcher spaced = SPACED_ACCOUNT.matcher(p.text());
+        while (spaced.find()) {
+            // Each group alone is skipped above as part of a grouped number; the whole run is the value. A run of
+            // groups that is a date, phone or SSN read with spaces is no account, and only 8-17 digits are.
+            String value = spaced.group(1);
+            String dashed = value.replace(' ', '-');
+            if (DATE_SHAPE.matcher(dashed).matches() || PHONE_SHAPE.matcher(dashed).matches()
+                    || SSN_DASHED.matcher(dashed).matches()
+                    || OptInPatternDetector.isAmount(p.text(), spaced.start(1), spaced.end(1))) {
+                continue;
+            }
+            if (value.replace(" ", "").length() < 8) continue;
+            ValueShape shape = OwnLabelRule.shapeOf(EntityType.BANK_ACCOUNT_NUMBER, value, p.today());
+            if (shape != ValueShape.VALID) continue;
+            decide(p, EntityType.BANK_ACCOUNT_NUMBER, spaced.start(1), spaced.end(1), shape, false, DETECTOR_NAME);
+        }
     }
+
+    /** Whether an account number printed in spaced digit groups is a candidate (default off). */
+    OwnLabelRuleReader withSpacedAccount(boolean on) {
+        this.spacedAccount = on;
+        return this;
+    }
+
+    private boolean spacedAccount;
+
+    /**
+     * Each account-shaped token with letters among at least six digits; a word, a code like "W2" or a form number is
+     * no account.
+     */
+    private static List<int[]> accountsWithLetters(String text) {
+        List<int[]> spans = new ArrayList<>();
+        Matcher m = ACCOUNT_WITH_LETTERS.matcher(text);
+        while (m.find()) {
+            if (withLettersAndDigits(m.group(1))) spans.add(new int[] {m.start(1), m.end(1)});
+        }
+        return spans;
+    }
+
+    private static boolean inside(List<int[]> spans, int start, int end) {
+        for (int[] span : spans) {
+            if (span[0] <= start && end <= span[1]) return true;
+        }
+        return false;
+    }
+
+    /** At least one letter and six digits, 8 to 34 letters and digits in all (an IBAN's length at most). */
+    static boolean withLettersAndDigits(String value) {
+        long digits = value.chars().filter(Character::isDigit).count();
+        long letters = value.chars().filter(Character::isLetter).count();
+        return letters >= 1 && digits >= 6 && digits + letters >= 8 && digits + letters <= 34;
+    }
+
+    /** Whether an account number with letters among its digits is a candidate (default off). */
+    OwnLabelRuleReader withAccountWithLetters(boolean on) {
+        this.accountWithLetters = on;
+        return this;
+    }
+
+    private boolean accountWithLetters;
 
     /**
      * Task 0188 (owner 3 Dec 15:25, replaces 0138): every 9xx value is an ITIN, never an SSN, under an ITIN or SSN label
@@ -843,16 +975,6 @@ final class OwnLabelRuleReader {
             ValueShape shape = OwnLabelRule.shapeOf(EntityType.ITIN, m.group(), p.today());
             if (shape == ValueShape.NONE) continue;
             decide(p, EntityType.ITIN, m.start(), m.end(), shape, false, DETECTOR_NAME);
-        }
-    }
-
-    private void eins(Page p) {
-        if (!p.mayBeLabelled(EntityType.EIN)) return;
-        Matcher m = EIN.matcher(p.text());
-        while (m.find()) {
-            if (!OptInPatternDetector.isValidEinPrefix(Integer.parseInt(m.group(1)))) continue;
-            ValueShape shape = OwnLabelRule.shapeOf(EntityType.EIN, m.group(), p.today());
-            decide(p, EntityType.EIN, m.start(), m.end(), shape, false, DETECTOR_NAME);
         }
     }
 
@@ -944,7 +1066,13 @@ final class OwnLabelRuleReader {
     /** CVV (3-4 digits) and PIN (4-6 digits): only with their own label; no "near a card" guess any more (R100). */
     private void shortCodes(Page p, EntityType kind, int min, int max) {
         if (!p.mayBeLabelled(kind)) return;
-        Matcher m = SHORT_NUMBER.matcher(p.text());
+        shortCodes(p, kind, min, max, SHORT_NUMBER);
+        // With glued labels read apart, a code glued to its label is a candidate too; its own label still decides.
+        if (PageWords.gluedLabelValue()) shortCodes(p, kind, min, max, GLUED_SHORT_NUMBER);
+    }
+
+    private void shortCodes(Page p, EntityType kind, int min, int max, Pattern pattern) {
+        Matcher m = pattern.matcher(p.text());
         while (m.find()) {
             int length = m.group(1).length();
             if (length < min || length > max) continue;
@@ -1089,7 +1217,13 @@ final class OwnLabelRuleReader {
                             "detector", detector, "outcome", String.valueOf(outcome),
                             "decision", outcome.dropped() ? "DROP" : outcome.covers() ? "COVER" : "PERSON"));
         }
-        if (outcome.dropped()) return;
+        if (outcome.dropped()) {
+            // Find's record: a value of the kind seen here and left visible, with why (never the value).
+            com.securedoc.platform.application.find.FindLog.visible(p.number(), kind, null,
+                    com.securedoc.platform.domain.find.FindResult.Source.RULE,
+                    outcome.dropReason() == null ? null : outcome.dropReason().name());
+            return;
+        }
         double confidence = outcome.covers() ? COVER : PERSON;
         String reason = outcome.reason() == null ? null : outcome.reason().name();
         String text = p.text();

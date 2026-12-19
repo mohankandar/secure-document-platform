@@ -403,7 +403,7 @@ class ScannedPages0131Test {
     private static TenantRedactionPolicy policy() {
         return new TenantRedactionPolicy(TenantId.generate(), EnumSet.of(EntityType.SSN, EntityType.DATE_OF_BIRTH,
                 EntityType.CREDIT_CARD_NUMBER, EntityType.CREDIT_SCORE, EntityType.BANK_ACCOUNT_NUMBER,
-                EntityType.BANK_ROUTING_NUMBER, EntityType.DRIVERS_LICENSE_NUMBER), 0.8,
+                EntityType.DRIVERS_LICENSE_NUMBER), 0.8,
                 com.securedoc.platform.domain.business.ReviewMode.UNCERTAIN_ONLY, true, java.time.Instant.now());
     }
 

@@ -128,7 +128,7 @@ class Task0194FinalCheckReadsByOcrTest {
             }
         };
         PageImagePort images = (pdf, page, side) -> new PageImagePort.PageImage(png(), 612, 792);
-        VisionModelPort asking = (image, page) -> VisionPageResult.read(1, MODEL,
+        VisionModelPort asking = (image, page, asked) -> VisionPageResult.read(1, MODEL,
                 List.of(new VisionPageResult.Item(VisionPageResult.Kind.BANK_ACCOUNT, ON_REFERENCE)), false);
         return new FinalPatternCheck(reading, nothing).withVision(routes, images, asking)
                 .run(tenant, document, policy(), () -> InputStream.nullInputStream(), List.of(), List.of(), List.of());

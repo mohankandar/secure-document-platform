@@ -366,19 +366,33 @@ public interface PdfRedactionPort {
 
     /**
      * Result of the redaction operation. Task 0050: {@code signatureRemoved} says the input was digitally signed; the
-     * output is not.
+     * output is not. {@code redactionsApplied} counts the asked covers only (the service holds it to its targets);
+     * {@code copiesCovered} counts the covers the burn added over another copy of a covered value still readable on the
+     * page, so {@link #coversDrawn()} is what the copy carries.
      */
     record RedactionOutput(ReplayableContent redactedPdfContent, int pagesRendered, int redactionsApplied,
-                           boolean signatureRemoved) {
+                           boolean signatureRemoved, int copiesCovered) {
         /** An input without a digital signature. */
         public RedactionOutput(ReplayableContent redactedPdfContent, int pagesRendered, int redactionsApplied) {
             this(redactedPdfContent, pagesRendered, redactionsApplied, false);
+        }
+
+        /** No copy covered. */
+        public RedactionOutput(ReplayableContent redactedPdfContent, int pagesRendered, int redactionsApplied,
+                               boolean signatureRemoved) {
+            this(redactedPdfContent, pagesRendered, redactionsApplied, signatureRemoved, 0);
+        }
+
+        /** Every cover the copy carries: the asked ones and the copies'. */
+        public int coversDrawn() {
+            return redactionsApplied + copiesCovered;
         }
 
         public RedactionOutput {
             if (redactedPdfContent == null || redactedPdfContent.contentLength() <= 0) {
                 throw new IllegalArgumentException("Redacted PDF content must not be empty");
             }
+            if (copiesCovered < 0) throw new IllegalArgumentException("A count of covers is never negative");
         }
     }
 }

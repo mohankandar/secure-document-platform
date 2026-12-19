@@ -39,11 +39,6 @@ public enum RegulationPack {
         return preset().secondCheck();
     }
 
-    /** Task 0065: this pack suggests the document context; it stays off until the entity turns it on itself. */
-    public boolean suggestsDocumentContext() {
-        return preset().suggestsDocumentContext();
-    }
-
     public String displayName() {
         return preset().name();
     }

@@ -207,12 +207,13 @@ class SecondCheckRedactionTest {
     /** Task 0092: the model says nothing about it. */
     @Test
     void aCheckLineStillToBeSeenSendsItsPageToAPerson() {
-        policy = policy(true, true, Set.of(EntityType.SSN, EntityType.BANK_ACCOUNT_NUMBER, EntityType.BANK_ROUTING_NUMBER));
+        // R25-A3: routing is no longer a kind (was on here, and the page named ACCOUNT and ROUTING).
+        policy = policy(true, true, Set.of(EntityType.SSN, EntityType.BANK_ACCOUNT_NUMBER));
         lines = List.of(new com.securedoc.platform.application.port.out.PageImagePort.CheckLine(
                 com.securedoc.platform.domain.finding.FindingLocation.BoundingBox.of(0.2, 0.9, 0.1, 0.02),
                 com.securedoc.platform.domain.finding.FindingLocation.BoundingBox.of(0.4, 0.9, 0.1, 0.02)));
         redact();
-        assertEquals(List.of("ACCOUNT", "ROUTING"), SecondCheck.kindsOf(onlyPageToCheck()));
+        assertEquals(List.of("ACCOUNT"), SecondCheck.kindsOf(onlyPageToCheck()));
         assertEquals(1, onlyPageToCheck().location().pageNumber());
     }
 
@@ -273,7 +274,8 @@ class SecondCheckRedactionTest {
 
     @Test
     void aBoxOnACoverIsNoHitAndOneOnThePaperIs() {
-        policy = policy(true, true, Set.of(EntityType.SSN, EntityType.FACE_PHOTO));
+        // R25-A3: face photo is no longer a kind; the hit on the paper is now an SSN there (was a face photo).
+        policy = policy(true, true, Set.of(EntityType.SSN));
         BoundingBox cover = stored.get(0).location().boundingBox();
         visionAnswer = VisionPageResult.read(1, VISION, List.of(item(VisionPageResult.Kind.SSN, cover),
                 item(VisionPageResult.Kind.SIGNATURE, BoundingBox.of(0.5, 0.5, 0.2, 0.05))), false);
@@ -282,9 +284,9 @@ class SecondCheckRedactionTest {
 
         reset();
         visionAnswer = VisionPageResult.read(1, VISION, List.of(
-                item(VisionPageResult.Kind.FACE_PHOTO, BoundingBox.of(0.5, 0.5, 0.2, 0.2))), false);
+                item(VisionPageResult.Kind.SSN, BoundingBox.of(0.5, 0.5, 0.2, 0.05))), false);
         redact();
-        assertEquals(List.of("FACE"), SecondCheck.kindsOf(onlyPageToCheck()));
+        assertEquals(List.of("SSN"), SecondCheck.kindsOf(onlyPageToCheck()));
     }
 
     @Test
@@ -352,8 +354,7 @@ class SecondCheckRedactionTest {
     @Test
     void everyKindFitsTheColumn() {
         policy = policy(true, true, Set.of(EntityType.SSN, EntityType.DATE_OF_BIRTH, EntityType.CREDIT_CARD_NUMBER,
-                EntityType.CREDIT_SCORE, EntityType.BANK_ACCOUNT_NUMBER, EntityType.BANK_ROUTING_NUMBER,
-                EntityType.DRIVERS_LICENSE_NUMBER, EntityType.FACE_PHOTO));
+                EntityType.CREDIT_SCORE, EntityType.BANK_ACCOUNT_NUMBER, EntityType.DRIVERS_LICENSE_NUMBER));
         List<VisionPageResult.Item> all = new ArrayList<>();
         for (VisionPageResult.Kind kind : VisionPageResult.Kind.values()) {
             if (kind != VisionPageResult.Kind.CREDIT_SCORE) all.add(item(kind, BoundingBox.of(0.5, 0.5, 0.2, 0.2)));
@@ -363,7 +364,8 @@ class SecondCheckRedactionTest {
         String version = onlyPageToCheck().detectorSource().version();
         // Task 0217: the check also asks for CVV (second-check-vision-v3). The column is DetectorSource's width since
         // task 0150 (was 50 when this test was written, task 0083).
-        assertEquals("SSN,DOB,CARD,ACCOUNT,ROUTING,ID,FACE,CVV,UNREAD", version);
+        // R25-A3: ROUTING and FACE are no longer kinds, so the longest column lost them.
+        assertEquals("SSN,DOB,CARD,ACCOUNT,ID,CVV,UNREAD", version);
         assertTrue((version + ",SCORE").length()
                 <= com.securedoc.platform.domain.finding.DetectorSource.MAX_VERSION_LENGTH);
     }
@@ -406,7 +408,7 @@ class SecondCheckRedactionTest {
                         assertTrue(super.checkLines(pdf, page).isEmpty(), "no line on these pages");
                         return lines;
                     }
-                }, (image, page) -> {
+                }, (image, page, asked) -> {
                     pagesSeen.add(page);
                     return visionAnswer;
                 }).withOwnCaseValues((t, d) -> ownValues).withVisionOffForTests(() -> visionOffForTests))

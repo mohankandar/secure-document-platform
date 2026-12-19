@@ -84,7 +84,7 @@ public record BusinessAdminConfigurationResponse(
             double visionOcrThreshold,
             /* Task 0083: a second AI reads the finished file (off by default). */
             boolean secondCheckEnabled,
-            boolean documentContextEnabled,
+            boolean caseInstructionsEnabled,
             /* Task 0119: the final check reads picture pages no person looked at again (on by default). */
             boolean finalCheckRereadEnabled,
             /* Task 0322: the entity has saved this policy at least once (false: it still follows our suggestions). */
@@ -99,8 +99,7 @@ public record BusinessAdminConfigurationResponse(
 
     /** @param suggestedKinds task 0072: kinds that fit the rule; they stay off until turned on by hand */
     public record RegulationPackResponse(String key, String name, String covers, String notCovered,
-                                         List<String> kinds, List<String> suggestedKinds, boolean secondCheck,
-                                         boolean suggestsDocumentContext) {}
+                                         List<String> kinds, List<String> suggestedKinds, boolean secondCheck) {}
 
     public record LifecyclePolicyResponse(
             int originalRetentionHours,

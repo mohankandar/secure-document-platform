@@ -244,7 +244,7 @@ class OperationsLogLinesTest {
         String line = new OperationsLogLines(env, mock(PipelineJobRepository.class)).startupSettingsLine();
         assertTrue(line.startsWith("STARTUP_SETTINGS aiProvider=openai-compatible aiHost=ai.internal:8443 textModel=text-model:9b"
                 + " visionHost=ai.internal:8443 visionModel=set reasoningEffort=none parallelism=2 requestsAtOnce=learned"
-                + " pageBatch=1/14000 readingCleanUp=off workFolder="), line);
+                + " pageBatch=1/14000 readingCleanUp=off pageTurn=on readingTurnedText=on workFolder="), line);
         assertTrue(line.contains(" logFile=") && line.contains(" logLevel="), line);
         assertTrue(line.contains(" nameComparison=false "), "task 0268 part 6: the switch, off unless set: " + line);
         assertTrue(new OperationsLogLines(env.withProperty("securedoc.casefields.name-comparison", "true"),
@@ -258,7 +258,7 @@ class OperationsLogLinesTest {
     @Test
     void theSettingsLineNamesTheTechniqueSwitches() {
         OperationsLogLines unset = new OperationsLogLines(new MockEnvironment(), mock(PipelineJobRepository.class));
-        assertTrue(unset.startupSettingsLine().endsWith(" reading=STANDARD readingServiceEngine=doctr labeller=OFF eitherReader=true turnedText=on"),
+        assertTrue(unset.startupSettingsLine().endsWith(" reading=PYTHON readingServiceEngine=doctr labeller=OFF eitherReader=true turnedText=on"),
                 unset.startupSettingsLine());
         OperationsLogLines set = new OperationsLogLines(new MockEnvironment()
                 .withProperty("securedoc.reading.engine", "python")
@@ -268,6 +268,14 @@ class OperationsLogLinesTest {
                 .withProperty("securedoc.reading.turned-text.enabled", "false"), mock(PipelineJobRepository.class));
         assertTrue(set.startupSettingsLine().endsWith(" reading=PYTHON readingServiceEngine=tesseract-passthrough labeller=SHADOW eitherReader=false turnedText=off"),
                 set.startupSettingsLine());
+    }
+
+    @Test
+    void thePageTurnSwitchIsNamedInBothPositions() {
+        assertTrue(new OperationsLogLines(new MockEnvironment(), mock(PipelineJobRepository.class)).startupSettingsLine()
+                .contains(" pageTurn=on "));
+        assertTrue(new OperationsLogLines(new MockEnvironment().withProperty("securedoc.ocr.tesseract.page-turn", "false"),
+                mock(PipelineJobRepository.class)).startupSettingsLine().contains(" pageTurn=off "));
     }
 
     @Test

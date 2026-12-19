@@ -1,0 +1,24 @@
+{
+  "id": "NA-0063",
+  "title": "An SSN under a label the reading glued into one hyphened word is covered",
+  "from": "hyphen-label-words-report.md (fix since round 18); R26-B1, B, 18 Dec; design chat 06:46",
+  "expect": "COVERED",
+  "reading": "python",
+  "kinds": "SSN,DATE_OF_BIRTH,CREDIT_CARD_NUMBER,CREDIT_SCORE,CVV,PIN,BANK_ACCOUNT_NUMBER,DRIVERS_LICENSE_NUMBER,PASSPORT_NUMBER,NATIONAL_ID_NUMBER",
+  "kind": "SSN",
+  "page": {
+    "pdf": "watched-drops-ts1w/ts1w-39-timeshare-westbrook/738816704497-06-ts-points-contract.pdf",
+    "page": 1,
+    "cover": 0,
+    "box": [
+      0.5748,
+      0.2975,
+      0.0968,
+      0.0127
+    ],
+    "what": "Timeshare points membership agreement, scanned (fax); the key's ssn (expected item 0)",
+    "era": "scanned (fax)",
+    "placed_by": "key",
+    "answers": "20261215-155230"
+  }
+}

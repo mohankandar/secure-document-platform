@@ -13,7 +13,7 @@ import { HelpTip } from './HelpTip';
 import KindsSection from './KindsSection';
 import { KINDS_WORDS } from './kindsRules';
 import { MAX_MINUTES_PER_PAGE, MIN_MINUTES_PER_PAGE, MINUTES_PER_PAGE_ERROR, TIME_SAVED_SETTING_IS_NEW, minutesPerPageError } from '../reports/timeSavedRules';
-import { sensitiveTypeName, SEARCHABLE_PAGES_WORDS, DOCUMENT_CONTEXT_WORDS, FINAL_CHECK_WORDS, SECOND_CHECK_WORDS, VISION_WORDS } from '../words';
+import { sensitiveTypeName, SEARCHABLE_PAGES_WORDS, CASE_INSTRUCTIONS_SETTING_WORDS, FINAL_CHECK_WORDS, SECOND_CHECK_WORDS, VISION_WORDS } from '../words';
 import {
   MODE_WORDS, PRESETS, PREVIEW_WORDS, applyPreset, confirmWords, estimateQuery, estimateRunner, needsConfirm, presetOf, previewHeadline,
   previewTiles, reviewChanged, saveLabel, type ConfirmWords, type EstimateRunner, type PolicyEstimate,
@@ -39,7 +39,6 @@ const estimateKey = (saved: SensitiveDataPolicy, draft: SensitiveDataPolicy) =>
 function SensitiveDataCard({ data, mutate, entityName }: { data: BusinessAdminConfiguration; mutate: (d: BusinessAdminConfiguration) => unknown; entityName: string }) {
   const sdp = data.sensitiveDataPolicy;
   const savedPreset = presetOf(sdp.reviewMode, sdp.autoRedactThreshold);
-  const catalog = data.redactionCatalog;
   const kinds = useSWR('GET /business-admin/kinds', () => checked('GET /business-admin/kinds', apiClient.getKindsList(), isKindsList));
   const radioName = useId();
   const saveButton = useRef<HTMLButtonElement>(null);
@@ -168,8 +167,7 @@ function SensitiveDataCard({ data, mutate, entityName }: { data: BusinessAdminCo
           </div>
           <Toggle label={FINAL_CHECK_WORDS.rereadToggle} hint={FINAL_CHECK_WORDS.rereadHint} checked={d.finalCheckRereadEnabled !== false} onChange={(v) => set({ ...d, finalCheckRereadEnabled: v })} />
           <Toggle label={SECOND_CHECK_WORDS.toggle} hint={SECOND_CHECK_WORDS.toggleHint} checked={d.secondCheckEnabled === true} onChange={(v) => set({ ...d, secondCheckEnabled: v })} />
-          <Toggle label={DOCUMENT_CONTEXT_WORDS.toggle} hint={[DOCUMENT_CONTEXT_WORDS.toggleHint, ...(catalog?.packs ?? []).filter((p) => p.suggestsDocumentContext && (d.enabledPacks ?? []).includes(p.key)).map((p) => DOCUMENT_CONTEXT_WORDS.suggested(p.name))].join(' ')} checked={d.documentContextEnabled === true} onChange={(v) => set({ ...d, documentContextEnabled: v })} />
-          {d.documentContextEnabled === true && !d.enabledEntityTypes.includes('PERSON_NAME') && <p className="cf-ad-warn">{DOCUMENT_CONTEXT_WORDS.needsNames}</p>}
+          <Toggle label={CASE_INSTRUCTIONS_SETTING_WORDS.toggle} hint={CASE_INSTRUCTIONS_SETTING_WORDS.toggleHint} checked={d.caseInstructionsEnabled === true} onChange={(v) => set({ ...d, caseInstructionsEnabled: v })} />
           </div>
         </fieldset>
         );

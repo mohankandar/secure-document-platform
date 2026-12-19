@@ -72,8 +72,9 @@ class PolicyKeptAtUpgradePostgresTest {
         exec("insert into tenant_redaction_catalog (tenant_id, kind_key, enabled, style, updated_at)"
                 + " values ('" + saved + "', 'SSN', true, 'REMOVE_FULLY', now())");
 
-        // The upgrade: the change set runs once on a database that has entities.
-        exec("delete from databasechangelog where id = '" + CHANGE_SET + "'");
+        // The upgrade: the change set runs once on a database that has entities, and so does 127 after it (R25-A3:
+        // the rows of the five kinds that left the list are deleted).
+        exec("delete from databasechangelog where id in ('" + CHANGE_SET + "', '127-01-removed-kinds-rows')");
         assertEquals(0, apply());
         assertEquals("EXECUTED", one("select exectype from databasechangelog where id = '" + CHANGE_SET + "'"));
 
@@ -106,7 +107,8 @@ class PolicyKeptAtUpgradePostgresTest {
             assertEquals(today.vision().enabled(), rs.getBoolean("vision_enabled"));
             assertEquals(today.vision().ocrThreshold(), rs.getDouble("vision_ocr_threshold"), 0.0001);
             assertEquals(today.secondCheck(), rs.getBoolean("second_check_enabled"));
-            assertEquals(today.documentContext(), rs.getBoolean("document_context_enabled"));
+            assertEquals(today.caseInstructions(), rs.getBoolean("case_instructions_enabled"));
+            assertEquals(today.caseInstructions(), rs.getBoolean("document_context_enabled"), "written alike for one release");
             assertEquals(today.finalCheckReread(), rs.getBoolean("final_check_reread_enabled"));
             assertEquals(today.acceptDuplicateDocuments(), rs.getBoolean("accept_duplicate_documents"));
             assertEquals(today.acceptRepeatedDropNames(), rs.getBoolean("accept_repeated_drop_names"));

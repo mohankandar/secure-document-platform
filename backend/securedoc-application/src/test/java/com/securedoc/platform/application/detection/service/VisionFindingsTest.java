@@ -101,8 +101,6 @@ class VisionFindingsTest {
         assertEquals(List.of(EntityType.SSN), found.stream().map(Candidate::type).toList());
         assertTrue(found.get(0).confidence() < defaults.autoRedactThreshold());
         assertTrue(found.get(0).location().boundingBox().width() > 0.1, "a margin around the value");
-        assertEquals(3, VisionFindings.of(result, policy(EntityType.SSN, EntityType.SIGNATURE, EntityType.FACE_PHOTO))
-                .size());
     }
 
     @Test
@@ -202,9 +200,10 @@ class VisionFindingsTest {
     }
 
     @Test
-    void theNewKindsAreOffByDefaultAndAnUnreadPageIsNeverAKindToSwitchOnOrOff() {
+    void picturesAndAnUnreadPageAreNeverAKindToSwitchOnOrOff() {
         assertFalse(TenantRedactionPolicy.defaults(TenantId.generate()).isEnabled(EntityType.SIGNATURE));
-        assertTrue(RedactionCatalog.kinds().containsAll(Set.of(EntityType.SIGNATURE, EntityType.FACE_PHOTO)));
+        assertFalse(RedactionCatalog.kinds().contains(EntityType.SIGNATURE));
+        assertFalse(RedactionCatalog.kinds().contains(EntityType.FACE_PHOTO));
         assertFalse(RedactionCatalog.kinds().contains(EntityType.UNREAD_PAGE));
     }
 

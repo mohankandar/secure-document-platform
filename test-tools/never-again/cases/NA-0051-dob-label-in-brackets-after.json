@@ -1,0 +1,24 @@
+{
+  "id": "NA-0051",
+  "title": "A date of birth whose label follows it in brackets is covered",
+  "from": "0244-report.md (fix since round 18); R26-B1, B, 18 Dec; design chat 06:46",
+  "expect": "COVERED",
+  "reading": "python",
+  "kinds": "SSN,DATE_OF_BIRTH,CREDIT_CARD_NUMBER,CREDIT_SCORE,CVV,PIN,BANK_ACCOUNT_NUMBER,DRIVERS_LICENSE_NUMBER,PASSPORT_NUMBER,NATIONAL_ID_NUMBER",
+  "kind": "DATE_OF_BIRTH",
+  "page": {
+    "pdf": "watched-drops-v6e/v6e-12-bank-szymanski-2-2-2-2-3-4-6-7/581605459020-02-bank-application.pdf",
+    "page": 1,
+    "cover": 1,
+    "box": [
+      0.0859,
+      0.2726,
+      0.0679,
+      0.0143
+    ],
+    "what": "Bank loan application, scanned (clean); the key's date of birth (expected item 1)",
+    "era": "scanned (clean)",
+    "placed_by": "key",
+    "answers": "20261215-141638"
+  }
+}

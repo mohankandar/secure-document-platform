@@ -147,12 +147,12 @@ class FinalCheckEveryPageTest {
     // ------------------------------------------------------------------------------------------------- wiring
 
     private static VisionModelPort valueLeft() {
-        return (image, page) -> VisionPageResult.read(page, MODEL,
+        return (image, page, asked) -> VisionPageResult.read(page, MODEL,
                 List.of(new VisionPageResult.Item(VisionPageResult.Kind.BANK_ACCOUNT, ON_NUMBER)), false);
     }
 
     private static VisionModelPort notRead() {
-        return (image, page) -> VisionPageResult.notRead(page, "LV-AI-005", "ANSWER_NOT_READABLE");
+        return (image, page, asked) -> VisionPageResult.notRead(page, "LV-AI-005", "ANSWER_NOT_READABLE");
     }
 
     /** Detection's page check on page 1, cleared by a person ("page checked"). */

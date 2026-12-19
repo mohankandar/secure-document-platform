@@ -1,0 +1,25 @@
+{
+  "id": "NA-0072",
+  "title": "A licence's document discriminator stays readable when the model's licence label sits on another row",
+  "from": "0235-report.md (2) (fix since round 18); R26-B1, B, 18 Dec; design chat 06:46",
+  "expect": "VISIBLE",
+  "reading": "python",
+  "kinds": "SSN,DATE_OF_BIRTH,CREDIT_CARD_NUMBER,CREDIT_SCORE,CVV,PIN,BANK_ACCOUNT_NUMBER,DRIVERS_LICENSE_NUMBER,PASSPORT_NUMBER,NATIONAL_ID_NUMBER",
+  "kind": "DRIVERS_LICENSE_NUMBER",
+  "page": {
+    "pdf": "watched-drops-v6e/v6e-22-mortgage-fairbrother-2-2-2-2-3-4-6-7/464487783577-01-photo-id.pdf",
+    "page": 1,
+    "cover": 3,
+    "box": [
+      0.4372,
+      0.3986,
+      0.1218,
+      0.0155
+    ],
+    "what": "Driver license copy (image), image (photo copy); the key's document discriminator (must stay item 3)",
+    "era": "image (photo copy)",
+    "placed_by": "key",
+    "answers": "20261215-153929",
+    "must_stay": true
+  }
+}

@@ -174,7 +174,9 @@ class OptInPatternKindsDetectionTest {
 
         Map<EntityType, Long> counts = savedFindings.stream()
                 .collect(Collectors.groupingBy(Finding::entityType, Collectors.counting()));
-        assertEquals(2L, counts.get(EntityType.BANK_ROUTING_NUMBER), "the clean one and the misread one");
+        // R25-A3: routing is no longer a kind; its two lines (clean and misread) stay on the page and give no finding
+        // (was: 2 routing findings, the misread one to a person).
+        assertFalse(counts.containsKey(EntityType.BANK_ROUTING_NUMBER), "routing is no kind");
         for (EntityType kind : NEW_KINDS) {
             assertTrue(counts.getOrDefault(kind, 0L) >= 1, kind + " found");
         }
@@ -185,8 +187,6 @@ class OptInPatternKindsDetectionTest {
             assertEquals(f.placement() == null || f.placement().reason() == null, confirmed,
                     "auto-confirmed exactly when no reason for a person");
         }
-        assertTrue(savedFindings.stream().anyMatch(f -> f.entityType() == EntityType.BANK_ROUTING_NUMBER
-                && f.status() == FindingStatus.DETECTED), "the corrected OCR misread goes to a person");
     }
 
     @Test
@@ -339,28 +339,6 @@ class OptInPatternKindsDetectionTest {
     }
 
     @Test
-    void aNameIsFoundInEveryPlaceAndAlwaysGoesToAPerson() {
-        pageText = NAMES;
-        aiAnswer = List.of(name("Delphine Quarrington"), name("Quarrington"), name("412-55-7531"));
-        Map<EntityType, List<Finding>> found = runWith(EnumSet.of(EntityType.SSN, EntityType.PERSON_NAME));
-        assertEquals(asked(EnumSet.of(EntityType.SSN, EntityType.PERSON_NAME)),
-                aiRequests.get(0).policy().enabledEntityTypes(), "task 0099/0103: and every locked kind");
-        List<Finding> names = found.get(EntityType.PERSON_NAME);
-        assertEquals(3, names.size(), "both full names and the last name alone; not the town, not the number");
-        for (Finding f : names) {
-            assertTrue(f.location().hasBoundingBox());
-            assertEquals(FindingStatus.DETECTED, f.status(), "0.99 is above the threshold, and still a person decides");
-            assertEquals(RedactionStyle.REMOVE_FULLY, f.redactionStyle());
-        }
-        assertTrue(found.get(EntityType.SSN).stream().allMatch(f -> f.status() == FindingStatus.CONFIRMED));
-        for (String text : java.util.stream.Stream.of(savedFindings.stream().map(NoRedactedValueSavedTest::dump),
-                auditRecords.stream().map(NoRedactedValueSavedTest::dump), events.stream().map(NoRedactedValueSavedTest::dump),
-                logs.list.stream().map(l -> l.getFormattedMessage())).flatMap(s -> s).toList()) {
-            assertFalse(text.toLowerCase().contains("quarrington") || text.toLowerCase().contains("delphine"), "a name is kept nowhere");
-        }
-    }
-
-    @Test
     void offMeansOffEvenWhenTheModelAnswersWithNames() {
         pageText = NAMES;
         aiAnswer = List.of(name("Delphine Quarrington"));
@@ -369,16 +347,6 @@ class OptInPatternKindsDetectionTest {
         savedFindings.clear();
         run();
         assertEquals(Set.of(EntityType.SSN), types());
-    }
-
-    @Test
-    void aNameWithoutAWholeWordPlaceIsNotLost() {
-        pageText = NAMES;
-        aiAnswer = List.of(name("Quarringtonv"));
-        List<Finding> names = runWith(EnumSet.of(EntityType.PERSON_NAME)).get(EntityType.PERSON_NAME);
-        assertEquals(1, names.size());
-        assertFalse(names.get(0).location().hasBoundingBox());
-        assertEquals(FindingStatus.DETECTED, names.get(0).status());
     }
 
     private Map<EntityType, List<Finding>> runWith(Set<EntityType> enabled) {

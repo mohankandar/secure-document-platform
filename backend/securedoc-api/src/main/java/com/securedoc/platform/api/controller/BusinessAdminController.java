@@ -119,6 +119,12 @@ public class BusinessAdminController {
             @RequestBody UpdateSensitiveDataPolicyRequest body,
             HttpServletRequest request) {
         if (body == null) throw new ValidationException(LvErrorCode.CFG_001, "Sensitive-data policy request is required");
+        Boolean caseInstructions;
+        try {
+            caseInstructions = body.caseInstructions();
+        } catch (IllegalArgumentException unclear) {
+            throw new ValidationException(LvErrorCode.CFG_001, unclear.getMessage());
+        }
         var principal = contextResolver.resolvePrincipal(request);
         // Task 0317: a key of a data-only kind of the kinds list is saved by key, beside the catalog kinds.
         Set<String> listKinds = new java.util.TreeSet<>();
@@ -151,7 +157,7 @@ public class BusinessAdminController {
                 body.enabledPacks() == null ? null : parsePacks(body.enabledPacks()),
                 body.keepLastFourKinds() == null ? null : parseTypes(body.keepLastFourKinds()),
                 body.visionEnabled(), body.visionOcrThreshold(), body.secondCheckEnabled(),
-                body.documentContextEnabled(), body.finalCheckRereadEnabled());
+                caseInstructions, body.finalCheckRereadEnabled());
         if (body.enabledEntityTypes() != null) {
             service.updateListKinds(principal.tenantId(), principal.actorId(),
                     contextResolver.resolveCorrelationId(request), listKinds);
@@ -237,7 +243,7 @@ public class BusinessAdminController {
                 // Task 0099: the locked items are on for every entity.
                 names(policy.packs()), names(policy.keepLastFour()), true,
                 policy.vision().enabled(), policy.vision().ocrThreshold(), policy.secondCheck(),
-                policy.documentContext(), policy.finalCheckReread(), service.policyReviewed(tenantId));
+                policy.caseInstructions(), policy.finalCheckReread(), service.policyReviewed(tenantId));
         var lifecycle = configuration.lifecyclePolicy();
         var lifecycleResponse = new BusinessAdminConfigurationResponse.LifecyclePolicyResponse(
                 lifecycle.originalRetentionHours(), lifecycle.redactedCacheHours(), lifecycle.neverExportedHoldHours(),
@@ -267,7 +273,7 @@ public class BusinessAdminController {
                                     p.covers(), p.notCovered(),
                                     RedactionCatalog.kinds().stream().filter(p.kinds()::contains).map(Enum::name).toList(),
                                     RedactionCatalog.kinds().stream().filter(p.suggested()::contains).map(Enum::name).toList(),
-                                    p.secondCheck(), p.suggestsDocumentContext()))
+                                    p.secondCheck()))
                             .toList());
 
     private static Set<String> names(Set<? extends Enum<?>> values) {

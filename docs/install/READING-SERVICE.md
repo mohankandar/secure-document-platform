@@ -139,4 +139,4 @@ With the Python reading, LexaVault does **not** read a page the standard way whe
 
 ## Stop or remove it
 
-Set `SECUREDOC_READING_ENGINE=STANDARD` (or remove it) and restart LexaVault, then stop the scheduled task. If the service stops while LexaVault still uses `PYTHON`, every page is read the standard way and logged.
+Set `SECUREDOC_READING_ENGINE=STANDARD` and restart LexaVault, then stop the scheduled task. Removing the setting is not enough: `PYTHON` is the default. If the service stops while LexaVault still uses `PYTHON`, no page is read the standard way instead: the work that reads pages waits (`WAITING_FOR_READING`) and goes on by itself once the service answers.

@@ -16,29 +16,9 @@ import java.util.Set;
  */
 public final class SensitiveContentPromptBuilder {
 
-    /**
-     * Task 0072 (BL7): the recorded version of {@link #buildNames()}; any change of that text is a new one. At most 6
-     * characters: a finding stores it with what was checked, in 50.
-     */
-    public static final String NAMES_VERSION = "name2"; // name2: task 0140 (the page is untrusted data)
-
-    /** Task 0072: names have a request of their own; beside the other kinds the model returned none. */
-    static boolean asksForNames(AnalysisPolicy policy) {
-        return policy.enabledEntityTypes().contains(EntityType.PERSON_NAME);
-    }
-
-    /** The other kinds, whose prompt and answer shape are the same with and without names. */
-    static AnalysisPolicy withoutNames(AnalysisPolicy policy) {
-        return new AnalysisPolicy(policy.enabledEntityTypes().stream().filter(t -> t != EntityType.PERSON_NAME)
-                .collect(java.util.stream.Collectors.toSet()), policy.maskSsnLastFour());
-    }
-
     /** Task 0083 (BL7): the second check's text prompt; any change of the file is a new version. */
     public static final String SECOND_CHECK_VERSION = "second-check-text-v2"; // v2: task 0140
 
-    /** Task 0065 (BL7): a document's people, and what a known name is in a sentence; any change is a new version. */
-    public static final String SUMMARY_VERSION = "document-summary-v2"; // v2: task 0140
-    public static final String KNOWN_NAMES_VERSION = "known-names-v2"; // v2: task 0140
     /** W10 (owner 14 Dec 14:30): the prompt of the ssn-named-kind-quote PoC that passed its bar (14:55), word for word. */
     public static final String NAMED_KIND_VERSION = "named-kind-v1";
 
@@ -72,11 +52,6 @@ public final class SensitiveContentPromptBuilder {
     /** Task 0140: a page cannot close or open the page tags around it; its own look-alikes are shown as [PAGE]. */
     static String pageText(String text) {
         return text == null ? "" : text.replaceAll("(?i)<(/?)\\s*PAGE", "[$1PAGE");
-    }
-
-    public String buildNames() {
-        return """
-                Find every person name. Read the page line by line. %s matchedText is the name exactly as written: a full name, a name in capitals, "Last, First", or a last name standing alone in a sentence. Give every different written form once. Never return companies, banks, courts, agencies, counties, streets, places, programs or roles (Borrower, Plaintiff, Loan Officer); if nobody is named, return no findings. Return JSON only: findings[] with pageNumber, entityType (always PERSON_NAME), matchedText, confidence.""".formatted(UNTRUSTED_PAGE);
     }
 
     public String build(AnalysisPolicy policy) {
@@ -244,20 +219,14 @@ public final class SensitiveContentPromptBuilder {
                 """;
     }
 
-    /** Task 0103: the opt-in kinds and the card codes, one line each. */
+    /** Task 0103: the opt-in kinds and the card codes, one line each (a routing or employer number is no kind). */
     private static List<String> otherKinds(Set<EntityType> kinds) {
         List<String> categories = new ArrayList<>();
-        if (kinds.contains(EntityType.BANK_ROUTING_NUMBER)) {
-            categories.add("BANK_ROUTING_NUMBER: a 9-digit bank routing/ABA/transit number, with or without a label (Routing, RTN, Bnk Rte, Numero de ruta), also on a check's bottom line.");
-        }
         if (kinds.contains(EntityType.BANK_ACCOUNT_NUMBER)) {
             categories.add("BANK_ACCOUNT_NUMBER: a bank account number (Account, Acct., A/C, Checking, Numero de cuenta), also on a check's bottom line; not loan, order, invoice or policy numbers.");
         }
         if (kinds.contains(EntityType.ITIN)) {
             categories.add("ITIN: a 9-digit individual taxpayer identification number starting with 9 (9NN-NN-NNNN).");
-        }
-        if (kinds.contains(EntityType.EIN)) {
-            categories.add("EIN: a 9-digit employer identification number (NN-NNNNNNN; EIN, FEIN, Federal Tax ID, Fed. Employer No.).");
         }
         if (kinds.contains(EntityType.DRIVERS_LICENSE_NUMBER)) {
             categories.add("DRIVERS_LICENSE_NUMBER: a driver's licence number (DL, Drv. Lic., Licencia de conducir); not business, contractor or marriage licences or plates.");

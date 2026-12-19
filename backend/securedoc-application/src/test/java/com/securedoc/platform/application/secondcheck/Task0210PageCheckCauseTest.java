@@ -85,7 +85,7 @@ class Task0210PageCheckCauseTest {
 
     @Test
     void aModelThatThrowsIsNamedNotAsked() {
-        model = (image, page) -> {
+        model = (image, page, kinds) -> {
             asked.add(page);
             throw new IllegalStateException("down");
         };
@@ -121,7 +121,7 @@ class Task0210PageCheckCauseTest {
             }
         };
         PageImagePort images = (pdf, page, side) -> new PageImagePort.PageImage(png(), 200, 200);
-        VisionModelPort asking = model != null ? model : (image, page) -> {
+        VisionModelPort asking = model != null ? model : (image, page, kinds) -> {
             asked.add(page);
             return answer;
         };

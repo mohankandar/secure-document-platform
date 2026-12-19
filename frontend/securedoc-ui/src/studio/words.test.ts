@@ -29,7 +29,7 @@ function catalogKinds(which: 'policy' | 'off' = 'policy'): string[] {
 
 test('every sensitive type the policy can enable has a name in the vocabulary', () => {
   const types = catalogKinds();
-  assert.equal(types.length, 16, `expected the catalog, found ${types.join(', ')}`);
+  assert.equal(types.length, 12, `expected the catalog, found ${types.join(', ')}`);
   for (const type of types) {
     const known = findSensitiveType(type);
     assert.ok(known, `${type} has no name in words.ts`);
@@ -39,7 +39,7 @@ test('every sensitive type the policy can enable has a name in the vocabulary', 
 
 test('task 0043: every opt-in pattern kind has a name, a plural and a one-line "off by default" description', () => {
   const kinds = catalogKinds('off');
-  assert.deepEqual([...kinds].sort(), ['BANK_ACCOUNT_NUMBER', 'BANK_ROUTING_NUMBER', 'CARD_EXPIRY', 'DRIVERS_LICENSE_NUMBER', 'EIN', 'FACE_PHOTO', 'ITIN', 'PASSPORT_NUMBER', 'PERSON_NAME', 'SIGNATURE']);
+  assert.deepEqual([...kinds].sort(), ['BANK_ACCOUNT_NUMBER', 'CARD_EXPIRY', 'DRIVERS_LICENSE_NUMBER', 'ITIN', 'PASSPORT_NUMBER']);
   for (const kind of kinds) {
     const known = findSensitiveType(kind);
     assert.ok(known, `${kind} has no name in words.ts`);
@@ -368,6 +368,13 @@ test('0131: each page-check reason has its own plain sentence; an AI error code 
   assert.equal(pageCheckLabel(undefined), UNREAD_PAGE_WORDS.label);
 });
 
+test('an item the vision model could not place is shown as "Place unknown", in the label, the sentence and the reason', async () => {
+  const { pageCheckLabel, pageCheckWhy, reviewReason } = await import('./words.ts');
+  assert.equal(pageCheckLabel('ITEM_NOT_PLACED'), 'Place unknown: check by hand');
+  assert.match(pageCheckWhy('ITEM_NOT_PLACED'), /its place is unknown/);
+  assert.match(reviewReason({ entityType: 'UNREAD_PAGE', pageCheck: 'ITEM_NOT_PLACED' } as never), /its place is unknown/);
+});
+
 test('ID page wording: every page check the backend sends has its own sentence and label, or is on the named general list', async () => {
   const { pageCheckLabel, pageCheckWhy, reviewReason, UNREAD_PAGE_WORDS } = await import('./words.ts');
   const app = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..', 'backend', 'securedoc-application', 'src', 'main', 'java',
@@ -391,4 +398,7 @@ test('ID page wording: every page check the backend sends has its own sentence a
   assert.equal(reviewReason({ entityType: 'UNREAD_PAGE', pageCheck: 'ID_PAGE_TO_PERSON' }), 'This page looks like an ID card. Please check it.');
   assert.equal(pageCheckLabel('ID_PAGE_TO_PERSON'), 'ID page: check by hand');
   assert.doesNotMatch(pageCheckWhy('ID_PAGE_TO_PERSON'), /could not be read/);
+  assert.ok(codes.includes('SLANTED_TEXT_TO_PERSON'));
+  assert.equal(pageCheckLabel('SLANTED_TEXT_TO_PERSON'), 'Slanted text: check by hand');
+  assert.doesNotMatch(pageCheckWhy('SLANTED_TEXT_TO_PERSON'), /could not be read/);
 });

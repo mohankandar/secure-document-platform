@@ -125,6 +125,16 @@ class RedactionRecordServiceTest {
     }
 
     @Test
+    void theRecordNamesTheDocumentsSearchRecordWhenItHasOne() {
+        java.util.UUID searchRecord = java.util.UUID.randomUUID();
+        String body = RedactionRecordService.build(TENANT, CASE, 1, "LOCAL_FOLDER", DELIVERED,
+                new RedactionRecordService.Delivered(DOC, 3, new Checksum("SHA-256", "ab".repeat(32)), 1234L),
+                findings(), caseRows(), DELIVERED, "2026.12.1", null, 0, searchRecord).body();
+        assertTrue(body.contains("\"kindsListVersion\":\"2026.12.1\",\"searchRecord\":\"" + searchRecord + "\""), body);
+        assertFalse(built().body().contains("searchRecord"), "searched before records were kept: no key");
+    }
+
+    @Test
     void task0322_theRecordNamesTheKindsAndPresetsOnByKeyAndNeverMakesThemUp() {
         String body = RedactionRecordService.build(TENANT, CASE, 1, "LOCAL_FOLDER", DELIVERED,
                 new RedactionRecordService.Delivered(DOC, 3, new Checksum("SHA-256", "ab".repeat(32)), 1234L),
@@ -150,6 +160,41 @@ class RedactionRecordServiceTest {
         fx.service.withSettingsAt((tenant, at) -> { throw new IllegalStateException("audit down"); });
         assertEquals(1, fx.service.writeAtDelivery(TENANT, CASE, 2, "LOCAL_FOLDER", DELIVERED, List.of(d)));
         assertFalse(fx.stored.get(1).body().contains("\"settings\""), fx.stored.get(1).body());
+    }
+
+    @Test
+    void task0362TheDeclaredDocumentTypeIsRecordedOnlyWhenSafe() {
+        RedactionRecordService.Delivered d = new RedactionRecordService.Delivered(DOC, 3,
+                new Checksum("SHA-256", "cd".repeat(32)), 10L);
+        Fixture fx = new Fixture();
+        fx.service.writeAtDelivery(TENANT, CASE, 1, "LOCAL_FOLDER", DELIVERED, List.of(d));
+        assertFalse(fx.stored.get(0).body().contains("documentType"), "unset: no key, as before");
+
+        java.util.Map<Integer, String> declared = new java.util.HashMap<>();
+        int[] cycle = {2};
+        fx.service.withDocumentTypes((t, p) -> java.util.Optional.ofNullable(declared.get(cycle[0])));
+        declared.put(2, "  Loan File 1003 ");
+        declared.put(3, "Mary Smith <ssn 123-45-6789>");
+        declared.put(4, "x".repeat(41));
+        // cycle 5: none declared
+        for (; cycle[0] <= 5; cycle[0]++) {
+            assertEquals(1, fx.service.writeAtDelivery(TENANT, CASE, cycle[0], "LOCAL_FOLDER", DELIVERED, List.of(d)));
+        }
+        assertTrue(fx.stored.get(1).body().contains("\"documentType\":\"Loan File 1003\""), fx.stored.get(1).body());
+        String unsafe = fx.stored.get(2).body();
+        assertTrue(unsafe.contains("\"documentType\":\"UNSAFE\""), unsafe);
+        assertFalse(unsafe.contains("Mary") || unsafe.contains("123-45"), "free text never reaches the record");
+        assertTrue(fx.stored.get(3).body().contains("\"documentType\":\"UNSAFE\""), "over 40 characters");
+        assertFalse(fx.stored.get(4).body().contains("documentType"), "none declared: no key");
+    }
+
+    @Test
+    void task0362AFailedTypeReadStillWritesTheRecordMarkedUnread() {
+        Fixture fx = new Fixture();
+        fx.service.withDocumentTypes((t, p) -> { throw new IllegalStateException("db"); });
+        assertEquals(1, fx.service.writeAtDelivery(TENANT, CASE, 1, "LOCAL_FOLDER", DELIVERED, List.of(
+                new RedactionRecordService.Delivered(DOC, 3, new Checksum("SHA-256", "cd".repeat(32)), 10L))));
+        assertTrue(fx.stored.get(0).body().contains("\"documentType\":\"UNREAD\""), fx.stored.get(0).body());
     }
 
     @Test

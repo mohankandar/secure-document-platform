@@ -70,21 +70,6 @@
         <setColumnRemarks tableName="case_priorities" columnName="changed_at" remarks="When the priority was last set."/>
         <setColumnRemarks tableName="case_priorities" columnName="source_key" remarks="The source the case came from (an integration connection id, or folder:key for a watched folder), used for Bulk sources."/>
 
-        <!-- document_intelligence_bundles -->
-        <setTableRemarks tableName="document_intelligence_bundles" remarks="Catalog of versioned document intelligence bundles (model, prompt, rule and threshold versions), with the frozen baseline as safe fallback."/>
-        <setColumnRemarks tableName="document_intelligence_bundles" columnName="version" remarks="Unique version name of the bundle, referenced by entity policies and processing snapshots."/>
-        <setColumnRemarks tableName="document_intelligence_bundles" columnName="status" remarks="Lifecycle state of the bundle: CANDIDATE, PROMOTED or RETIRED."/>
-        <setColumnRemarks tableName="document_intelligence_bundles" columnName="model_version" remarks="Version of the AI model the bundle uses."/>
-        <setColumnRemarks tableName="document_intelligence_bundles" columnName="prompt_version" remarks="Version of the AI prompts the bundle uses."/>
-        <setColumnRemarks tableName="document_intelligence_bundles" columnName="detector_version" remarks="Version of the sensitive data detectors the bundle uses."/>
-        <setColumnRemarks tableName="document_intelligence_bundles" columnName="ocr_rules_version" remarks="Version of the OCR rules the bundle uses."/>
-        <setColumnRemarks tableName="document_intelligence_bundles" columnName="profile_version" remarks="Version of the document profile content the bundle uses, none for the baseline."/>
-        <setColumnRemarks tableName="document_intelligence_bundles" columnName="validation_rules_version" remarks="Version of the validation rules the bundle uses."/>
-        <setColumnRemarks tableName="document_intelligence_bundles" columnName="thresholds_version" remarks="Version of the confidence thresholds the bundle uses."/>
-        <setColumnRemarks tableName="document_intelligence_bundles" columnName="description" remarks="Short human description of the bundle."/>
-        <setColumnRemarks tableName="document_intelligence_bundles" columnName="created_at" remarks="When the bundle was added to the catalog."/>
-        <setColumnRemarks tableName="document_intelligence_bundles" columnName="promoted_at" remarks="When the bundle was promoted for use, empty while it is a candidate."/>
-
         <!-- document_packages -->
         <setTableRemarks tableName="document_packages" remarks="Cases: one row per document package taken in, grouping its documents through processing, review, export and deletion."/>
         <setColumnRemarks tableName="document_packages" columnName="id" remarks="Unique id of the case, shown as the case ID on the Cases page."/>
@@ -193,22 +178,6 @@
         <setColumnRemarks tableName="package_lifecycles" columnName="final_approval_granted" remarks="Whether a person gave the final delivery approval the entity's policy requires, cleared at each export."/>
         <setColumnRemarks tableName="package_lifecycles" columnName="updated_at" remarks="When the lifecycle row was last changed."/>
         <setColumnRemarks tableName="package_lifecycles" columnName="version" remarks="Optimistic locking counter, increased on every update."/>
-
-        <!-- package_processing_intelligence_snapshots -->
-        <setTableRemarks tableName="package_processing_intelligence_snapshots" remarks="Fixed record of the document intelligence mode and bundle used for each processing cycle of a case, no document content."/>
-        <setColumnRemarks tableName="package_processing_intelligence_snapshots" columnName="id" remarks="Unique id of the snapshot."/>
-        <setColumnRemarks tableName="package_processing_intelligence_snapshots" columnName="tenant_id" remarks="The entity (tenant) the case belongs to."/>
-        <setColumnRemarks tableName="package_processing_intelligence_snapshots" columnName="package_id" remarks="The case (document package) that was processed."/>
-        <setColumnRemarks tableName="package_processing_intelligence_snapshots" columnName="processing_cycle" remarks="Which processing run of the case this is, starting at 1, unique per case."/>
-        <setColumnRemarks tableName="package_processing_intelligence_snapshots" columnName="requested_mode" remarks="Intelligence mode the entity's policy asked for: DISABLED, OBSERVE or ENABLED."/>
-        <setColumnRemarks tableName="package_processing_intelligence_snapshots" columnName="effective_mode" remarks="Intelligence mode actually used: DISABLED, OBSERVE or ENABLED, DISABLED when it fell back to the baseline."/>
-        <setColumnRemarks tableName="package_processing_intelligence_snapshots" columnName="bundle_version" remarks="The intelligence bundle used, the baseline bundle when disabled or on fallback."/>
-        <setColumnRemarks tableName="package_processing_intelligence_snapshots" columnName="policy_configuration_version" remarks="Version of the entity's intelligence policy at the time of processing."/>
-        <setColumnRemarks tableName="package_processing_intelligence_snapshots" columnName="intelligence_execution_allowed" remarks="Whether intelligence modules were allowed to run (mode not DISABLED)."/>
-        <setColumnRemarks tableName="package_processing_intelligence_snapshots" columnName="decision_influence_allowed" remarks="Whether intelligence could influence decisions (mode ENABLED only)."/>
-        <setColumnRemarks tableName="package_processing_intelligence_snapshots" columnName="baseline_discovery_required" remarks="Whether the baseline detection path had to run, always true in this version."/>
-        <setColumnRemarks tableName="package_processing_intelligence_snapshots" columnName="fallback_to_baseline" remarks="Whether processing fell back to the baseline because the requested bundle could not run."/>
-        <setColumnRemarks tableName="package_processing_intelligence_snapshots" columnName="captured_at" remarks="When the snapshot was taken."/>
 
         <!-- package_processing_leases -->
         <setTableRemarks tableName="package_processing_leases" remarks="Which server is processing a case right now, so only one server works on a case at a time."/>
@@ -914,15 +883,6 @@
         <setColumnRemarks tableName="tenant_capabilities" columnName="tenant_id" remarks="The entity."/>
         <setColumnRemarks tableName="tenant_capabilities" columnName="updated_at" remarks="When the row was last changed."/>
 
-        <!-- tenant_document_intelligence_policies -->
-        <setTableRemarks tableName="tenant_document_intelligence_policies" remarks="An entity's setting for optional adaptive document intelligence and which bundle of models and rules it uses."/>
-        <setColumnRemarks tableName="tenant_document_intelligence_policies" columnName="active_bundle_version" remarks="The intelligence bundle version in use for the entity."/>
-        <setColumnRemarks tableName="tenant_document_intelligence_policies" columnName="configuration_version" remarks="Version of the setting, raised at each change."/>
-        <setColumnRemarks tableName="tenant_document_intelligence_policies" columnName="last_known_good_bundle_version" remarks="The last bundle version known to work, used as the rollback target."/>
-        <setColumnRemarks tableName="tenant_document_intelligence_policies" columnName="mode" remarks="DISABLED (baseline only), OBSERVE (runs without affecting decisions) or ENABLED."/>
-        <setColumnRemarks tableName="tenant_document_intelligence_policies" columnName="tenant_id" remarks="The entity, primary key."/>
-        <setColumnRemarks tableName="tenant_document_intelligence_policies" columnName="updated_at" remarks="When the setting was last changed."/>
-
         <!-- tenant_license_assignments -->
         <setTableRemarks tableName="tenant_license_assignments" remarks="Retired: the entity's active licence from LexaVault's own former licensing, no code reads or writes it now."/>
         <setColumnRemarks tableName="tenant_license_assignments" columnName="activated_at" remarks="When the licence was made active."/>
@@ -967,7 +927,8 @@
         <!-- tenant_redaction_policies -->
         <setTableRemarks tableName="tenant_redaction_policies" remarks="An entity's sensitive-data policy: review rules, thresholds and processing switches, one row per entity."/>
         <setColumnRemarks tableName="tenant_redaction_policies" columnName="auto_redact_threshold" remarks="Confidence from which a finding is redacted without manual review, 0 to 1."/>
-        <setColumnRemarks tableName="tenant_redaction_policies" columnName="document_context_enabled" remarks="Whether the names search gets a short summary of the document and the case instructions, off by default."/>
+        <setColumnRemarks tableName="tenant_redaction_policies" columnName="case_instructions_enabled" remarks="Whether New case and the case panel show a box for the case's instructions, kept with the case for the people who work on it; no search reads them. Off by default."/>
+        <setColumnRemarks tableName="tenant_redaction_policies" columnName="document_context_enabled" remarks="The earlier name of case_instructions_enabled, written alike for one release so the release before can be put back; never read. Dropped in the release after."/>
         <setColumnRemarks tableName="tenant_redaction_policies" columnName="locked_items_on" remarks="False only for an entity from before the catalog whose policy was not saved since, locked items are always on now."/>
         <setColumnRemarks tableName="tenant_redaction_policies" columnName="mask_ssn_last_four" remarks="Whether a social security number's last four digits, shown on their own and labelled as an SSN, are found and redacted (true, the default) or left visible and not found (false); a full nine-digit SSN is found either way while SSN is on. The admin screen calls it 'Treat labeled last-four SSNs as sensitive'."/>
         <setColumnRemarks tableName="tenant_redaction_policies" columnName="page_batch_overlap" remarks="Pages each batch shares with the next one, 0 to 20, default 2."/>

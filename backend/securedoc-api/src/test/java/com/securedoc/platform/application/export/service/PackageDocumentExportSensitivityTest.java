@@ -57,7 +57,8 @@ class PackageDocumentExportSensitivityTest {
                 TechnicalDependency.DELIVERY, TechnicalFailureCode.DELIVERY_IO, true, "Document store unavailable"));
 
         PackageDocumentExportService service = new PackageDocumentExportService(documents, packages,
-                mock(CaseFieldService.class), artifacts, storage, delivery, submissions, lifecycle,
+                mock(CaseFieldService.class), artifacts, storage, new com.securedoc.platform.application.lifecycle.hold.HeldSendGate((entity, caseId) -> false).gated(delivery),
+                submissions, lifecycle,
                 mock(AuditService.class));
 
         assertThrows(TechnicalDependencyException.class,
@@ -110,7 +111,8 @@ class PackageDocumentExportSensitivityTest {
         });
 
         PackageDocumentExportService service = new PackageDocumentExportService(documents, packages,
-                mock(CaseFieldService.class), artifacts, mock(StoragePort.class), delivery, submissions, lifecycle, audit);
+                mock(CaseFieldService.class), artifacts, mock(StoragePort.class), new com.securedoc.platform.application.lifecycle.hold.HeldSendGate((entity, caseId) -> false).gated(delivery),
+                submissions, lifecycle, audit);
         service.execute(ExportPackageDocumentsCommand.of(pkg.id(), tenant, CorrelationId.generate()));
 
         ArgumentCaptor<String> detail = ArgumentCaptor.forClass(String.class);

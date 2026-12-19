@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { APPROVAL_CASE, FINDINGS, PAGE_PNG, REDACTING_CASE, REVIEW_CASE } from './harness';
 import { answer, openAt } from './states0089';
 import { reviewCasesOf, reviewItemsFor } from '../e2eReview';
+import { minsAgo } from './testClock';
 
 /**
  * Task 0280: the owner's test of next 930977ea (7 Dec 12:40-12:43) and the Review flow the owner decided at 13:13.
@@ -128,7 +129,6 @@ test('0280 (1): a case opened from its link with nothing waiting says so; it nev
 
 /* ---------- D3 ---------- */
 
-const minsAgo = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
 const inMotion = (n: number) => ({
   ...REDACTING_CASE, packageId: `c9c9c9c9-0000-4000-8000-${String(280000 + n).padStart(12, '0')}`,
   businessIdentifiers: REDACTING_CASE.businessIdentifiers.map((i) => (i.primary ? { ...i, value: `LN-${28000 + n}` } : i)),

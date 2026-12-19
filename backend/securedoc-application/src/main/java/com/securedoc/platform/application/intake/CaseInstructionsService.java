@@ -131,7 +131,7 @@ public final class CaseInstructionsService {
     }
 
     private String required(TenantId tenantId, String sent) {
-        if (!policies.findByTenantId(tenantId).map(TenantRedactionPolicy::documentContext).orElse(false)) {
+        if (!policies.findByTenantId(tenantId).map(TenantRedactionPolicy::caseInstructions).orElse(false)) {
             throw new ValidationException(LvErrorCode.CFG_001, "Case instructions are not switched on for this entity");
         }
         String text = clean(sent);

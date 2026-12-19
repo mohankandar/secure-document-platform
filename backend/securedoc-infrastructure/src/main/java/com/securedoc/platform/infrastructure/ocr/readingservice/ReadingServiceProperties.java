@@ -19,6 +19,12 @@ public class ReadingServiceProperties {
      */
     private boolean cleanUp = false;
     /**
+     * Ask the service to read again, turned, any text printed sideways on the page (a card number up the margin comes
+     * out of an upright reading as loose pieces no rule can see). Internal switch, on by default (M1 batch 3); named in
+     * STARTUP_SETTINGS as readingTurnedText.
+     */
+    private boolean turnedText = true;
+    /**
      * Task C1 (design chat 11 Dec 19:48, R4/R6): the reading engine every proof ran with, as the service's own
      * {@code --engine} names it ({@code doctr} or {@code tesseract-passthrough}). A page answered by another engine is not
      * read, the service counts as down for IT and the outage wait, and a service that already answers with another
@@ -56,5 +62,13 @@ public class ReadingServiceProperties {
 
     public void setCleanUp(boolean cleanUp) {
         this.cleanUp = cleanUp;
+    }
+
+    public boolean isTurnedText() {
+        return turnedText;
+    }
+
+    public void setTurnedText(boolean turnedText) {
+        this.turnedText = turnedText;
     }
 }

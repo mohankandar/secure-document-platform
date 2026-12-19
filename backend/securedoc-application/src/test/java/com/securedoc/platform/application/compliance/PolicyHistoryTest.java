@@ -28,6 +28,18 @@ class PolicyHistoryTest {
     }
 
     @Test
+    void aDetailWrittenBeforeTheCaseInstructionsRenameStillReadsAsCaseInstructions() {
+        String before = "Sensitive-data policy changed: enabledCount=1, threshold=0.80, reviewMode=UNCERTAIN_ONLY, "
+                + "maskSsnLastFour=true, enabledTypes=SSN, preset=BALANCED, documentContext=true, previous=[enabledCount=1, "
+                + "threshold=0.80, reviewMode=UNCERTAIN_ONLY, maskSsnLastFour=true, enabledTypes=SSN, preset=BALANCED]";
+        assertEquals(List.of("Case instructions: No → Yes"),
+                PolicyHistory.changeLines(PolicyHistory.parseSensitive(before)));
+        String after = before.replace("documentContext=true", "caseInstructions=true");
+        assertEquals(List.of("Case instructions: No → Yes"),
+                PolicyHistory.changeLines(PolicyHistory.parseSensitive(after)));
+    }
+
+    @Test
     void reviewModeChange() {
         String detail = "Sensitive-data policy changed: enabledCount=1, threshold=0.85, reviewMode=REVIEW_ALL, "
                 + "maskSsnLastFour=true, enabledTypes=SSN, preset=STRICT, previous=[enabledCount=1, threshold=0.85, "

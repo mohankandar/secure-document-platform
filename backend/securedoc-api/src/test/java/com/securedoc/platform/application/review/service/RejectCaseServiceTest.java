@@ -86,6 +86,30 @@ class RejectCaseServiceTest {
         verify(lifecycle, org.mockito.Mockito.times(15)).recordRejection(eq(pkg.id()), eq(tenant), any());
     }
 
+    /** Task 0357: an export held for final approval (PAUSED) is stopped by the rejection; nothing else is touched. */
+    @Test
+    void aRejectionInApprovalStopsTheExportHeldForIt() {
+        at(PackageStatus.PENDING_FINAL_APPROVAL);
+        com.securedoc.platform.domain.pipeline.PipelineJob held = com.securedoc.platform.domain.pipeline.PipelineJob.ready(
+                tenant, com.securedoc.platform.domain.pipeline.PipelineStage.EXPORT, pkg.id(), null, null, null, 1,
+                java.time.Instant.now());
+        com.securedoc.platform.domain.pipeline.PipelineJob paused = org.mockito.Mockito.spy(held);
+        when(paused.status()).thenReturn(com.securedoc.platform.domain.pipeline.PipelineJobStatus.PAUSED);
+        com.securedoc.platform.domain.pipeline.PipelineJob done = org.mockito.Mockito.spy(
+                com.securedoc.platform.domain.pipeline.PipelineJob.ready(tenant,
+                        com.securedoc.platform.domain.pipeline.PipelineStage.EXPORT, pkg.id(), null, null, null, 1,
+                        java.time.Instant.now()));
+        when(done.status()).thenReturn(com.securedoc.platform.domain.pipeline.PipelineJobStatus.DONE);
+        when(jobs.findByTenantIdAndPackageId(tenant, pkg.id())).thenReturn(List.of(paused, done));
+
+        reject(Step.APPROVAL, "LV-REV-010");
+
+        verify(jobs).changeStatus(tenant, held.id(), com.securedoc.platform.domain.pipeline.PipelineJobStatus.PAUSED,
+                com.securedoc.platform.domain.pipeline.PipelineJobStatus.STOPPED, 0, null, "CASE_REJECTED");
+        java.util.UUID doneId = done.id();
+        verify(jobs, never()).changeStatus(eq(tenant), eq(doneId), any(), any(), anyInt(), any(), any());
+    }
+
     @Test
     void theWrongStepOrStateOrReasonChangesNothing() {
         at(PackageStatus.PENDING_REVIEW);

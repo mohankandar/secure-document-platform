@@ -50,7 +50,7 @@ final class KindLabels {
         String k = key(w);
         String t = w.text().strip();
         return FILLER.contains(k) || FILLER.contains(lettersFor(k, 'i')) || t.startsWith("(") || t.endsWith(")")
-                || t.endsWith("):");
+                || t.endsWith("):") || (OwnLabelRule.lastFourForms() && k.equals("with")); // "SSN ending with 4321"
     }
 
     /** An ID card's field code before its label ("3 DOB", "4d DLN", "4a ISS"). */
@@ -108,6 +108,14 @@ final class KindLabels {
     /** Every phrase, longest first, so the longest label wins ("account holder" before "account"). */
     static final List<Phrase> ALL = all();
 
+    /**
+     * Words that name a kind only as the header of a column of its values ({@code kind.<KEY>.header-words}, every
+     * language): "Score" heads a column of credit scores, but beside a value it is too common a word to label one. They
+     * are kept apart from {@link #ALL}, so no other rule reads them. A key naming no kind of the kinds list refuses the
+     * class (fail closed).
+     */
+    static final Map<EntityType, List<List<String>>> HEADER_ONLY = headerOnly();
+
     private KindLabels() {
     }
 
@@ -123,8 +131,10 @@ final class KindLabels {
         for (String key : LanguagePack.keys()) {
             if (key.startsWith("kind.") && key.endsWith(".words-for")) {
                 String kind = key.substring(5, key.length() - ".words-for".length());
-                if (list.kind(kind).isEmpty()) throw new IllegalStateException("Language pack names kind " + kind
-                        + ", which the kinds list does not hold");
+                if (list.kind(kind).isEmpty() && !list.labelsOfNoKind().contains(kind)) {
+                    throw new IllegalStateException("Language pack names kind " + kind
+                            + ", which the kinds list does not hold");
+                }
             }
         }
         Map<EntityType, List<List<String>>> m = new EnumMap<>(EntityType.class);
@@ -139,6 +149,23 @@ final class KindLabels {
         itinOwn.addAll(ssn);
         m.put(EntityType.ITIN, List.copyOf(itinOwn));
         return m;
+    }
+
+    private static Map<EntityType, List<List<String>>> headerOnly() {
+        for (String key : LanguagePack.keys()) {
+            if (key.startsWith("kind.") && key.endsWith(".header-words")) {
+                String kind = key.substring(5, key.length() - ".header-words".length());
+                if (java.util.Arrays.stream(EntityType.values()).noneMatch(t -> t.name().equals(kind))) {
+                    throw new IllegalStateException("Language pack names kind " + kind + " for header words, which is no kind");
+                }
+            }
+        }
+        Map<EntityType, List<List<String>>> m = new EnumMap<>(EntityType.class);
+        for (EntityType kind : EntityType.values()) {
+            List<List<String>> phrases = LanguagePack.asWritten("kind." + kind.name() + ".header-words");
+            if (!phrases.isEmpty()) m.put(kind, phrases);
+        }
+        return Map.copyOf(m);
     }
 
     /**

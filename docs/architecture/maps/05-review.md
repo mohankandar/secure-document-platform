@@ -186,7 +186,7 @@ Capabilities (`API/security/ProductAuthorizationPolicy.java:15-23`, `:40-44`): M
 - Fixed numbers in code (no setting): queue 100 items (`FRS:125`; the 250-case cut-off is gone since Task 0135), 200 boxes (`FRS:271`), found text 200/40 chars and 20 MB (`ReviewFoundTextReader.java:37-39`), preview 144 DPI, 2 px mask padding (`PdfBoxReviewPageRenderAdapter.java:32-33`), 20,000 person decisions (`JpaAuditQueryPortAdapter.java:46`), 10 audit rows for "fallback started" (`MFS:336`).
 
 ## Database tables used
-- **findings** (`INF/persistence/entity/FindingEntity.java`; changelogs `CL/002-findings-table.xml`, `003-findings-tenant-scope.xml`, `004-findings-bounding-box.xml`, `039-findings-drop-snippet.xml`, `087-finding-placement.xml`; comments `CL/090-schema-comments.xml:135-163`).
+- **findings** (`INF/persistence/entity/FindingEntity.java`; changelogs `CL/002-findings-table.xml`, `003-findings-tenant-scope.xml`, `004-findings-bounding-box.xml`, `039-findings-drop-snippet.xml`, `087-finding-placement.xml`; comments `CL/090-schema-comments.xml:120-148`).
   - Read: `FRS` (queue, decide, pending check), `RPPS`, `ReviewFoundTextReader` (via finding offsets), `MFS`, `ManualFallbackPagePreviewService`, `FindingReviewService`, `ReviewWorkflowService`.
   - Written: status + box + placement on decision (`JpaFindingRepositoryAdapter.java:115-134`); new rows for drawn page-check boxes (`FRS:311`) and manual boxes (`MFS:213`).
   - `version` is the optimistic lock behind Task 0023 (`FindingEntity.java:95-97`, `JpaFindingRepositoryAdapter.java:48-60`).

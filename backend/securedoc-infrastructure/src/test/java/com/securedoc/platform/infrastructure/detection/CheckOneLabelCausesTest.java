@@ -41,6 +41,44 @@ class CheckOneLabelCausesTest {
         OwnLabelRule.aboveCaptionOnly(false);
         rules.cardStrayDot(false);
         rules.strayMark(false);
+        rules.cardColumnGap(false);
+    }
+
+    // --- card-column-gap: a card run never joins two columns' digits ------------------------------------------------
+
+    /** A card-update form: "Old card ending 4111" on the left, a rewards number in the right column, on one OCR row. */
+    private String oldCardBesideRewards() {
+        String text = "Old card Rewards no.\nending 4111 1111 1111 1111 1112";
+        double[] lefts = {0.08, 0.12, 0.55, 0.62, 0.08, 0.14, 0.55, 0.60, 0.65, 0.70};
+        List<TextSpan> spans = new ArrayList<>();
+        int word = 0;
+        for (int i = 0; i < text.length(); i++) {
+            if (text.charAt(i) == ' ' || text.charAt(i) == '\n') continue;
+            int start = i;
+            while (i < text.length() && text.charAt(i) != ' ' && text.charAt(i) != '\n') i++;
+            double top = start < text.indexOf('\n') ? 0.10 : 0.13;
+            spans.add(new TextSpan(start, i, lefts[word++], top, 0.0075 * (i - start) + 0.004, 0.0139, 0.95));
+        }
+        StringBuilder all = new StringBuilder();
+        for (DetectedEntity e : rules.detect(List.of(new PageInput(1, text, spans))).entities()) {
+            if (e.entityType().equals("CREDIT_CARD_NUMBER")) all.append(text, e.startOffset(), e.endOffset());
+        }
+        return all.toString();
+    }
+
+    @Test
+    void anOldCardsLastFourAndTheNextColumnsNumberAreNoCard() {
+        assertEquals("4111 1111 1111 1111", oldCardBesideRewards(), "switch off: the two columns join and pass the check");
+        rules.cardColumnGap(true);
+        assertEquals("", oldCardBesideRewards(), "the rewards number alone fails the check");
+    }
+
+    @Test
+    void aCardWhoseGroupsStandApartAsUsualIsStillOneRun() {
+        rules.cardColumnGap(true);
+        assertEquals("CREDIT_CARD_NUMBER=4111 1111 1111 1111@0.95",
+                found("Credit card number 4111 1111 1111 1111 12/27", "CREDIT_CARD_NUMBER"));
+        assertEquals("CREDIT_CARD_NUMBER=3714 496353 98431@0.95", found("Amex No. 3714 496353 98431", "CREDIT_CARD_NUMBER"));
     }
 
     // --- card-stops-at-date -------------------------------------------------------------------------------------------
@@ -239,11 +277,11 @@ class CheckOneLabelCausesTest {
         assertEquals("", found("Account Number\nRef\n31004215566", "BANK_ACCOUNT_NUMBER"), "the reference right above labels it");
     }
 
-    /** A head naming another sensitive kind frees nothing: a person decides. */
+    /** A head naming another sensitive kind frees nothing: a person decides. A routing number is no kind: never found. */
     @Test
     void aHeadOfAnotherSensitiveKindKeepsTheValueWithAPerson() {
         String text = "Routing Account\n021000021";
-        assertEquals("BANK_ROUTING_NUMBER=021000021@0.7", found(text, "BANK_ROUTING_NUMBER"));
+        assertEquals("", found(text, "BANK_ROUTING_NUMBER"));
         assertEquals("BANK_ACCOUNT_NUMBER=021000021@0.7", found(text, "BANK_ACCOUNT_NUMBER"));
     }
 

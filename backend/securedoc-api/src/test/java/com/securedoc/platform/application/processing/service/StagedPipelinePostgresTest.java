@@ -161,6 +161,7 @@ class StagedPipelinePostgresTest {
     /** Task 0052: one AI request may cover several pages (then Find batches share pages). */
     private boolean severalPagesPerAiRequest = true;
     private final ArtifactRepository artifacts = mock(ArtifactRepository.class);
+    private StagedProcessingService.FindAndRedact findAndRedact;
     /** Task 0052: where a finished case is handed to export; a test may use the real queue instead of the stand-in. */
     private ExportJobScheduler scheduler = exports;
     private final List<String> batchesRun = new CopyOnWriteArrayList<>();
@@ -373,12 +374,17 @@ class StagedPipelinePostgresTest {
         StagedProcessingSettings settings = new StagedProcessingSettings(PipelineMode.STAGED, Duration.ofSeconds(30),
                 3, 1, 1, 1, Duration.ofMillis(200));
         locks = mock(ProcessingLockPort.class);
+        // Find and Redact as the product wires them; their own files in memory (this test's storage is a stand-in
+        // that counts the pipeline's files).
+        findAndRedact = com.securedoc.platform.application.find.MemoryFiles.findAndRedact(detect, redact, findings);
         serviceWith = chosen -> new StagedProcessingService(chosen, jobs, packages, documents, locks,
                 startPackage, startDocument, extract, detect, redact, lifecycle, incidents, recovery, audit,
                 telemetry, inline, transactions, storage,
                 new StagedProcessingService.PageBatching(t -> batchSettings,
                         d -> pages == 0 ? OptionalInt.empty() : OptionalInt.of(pages),
-                        t -> severalPagesPerAiRequest));
+                        t -> severalPagesPerAiRequest)).withFindAndRedact(findAndRedact)
+                .withSearchRecords(com.securedoc.platform.application.find.MemoryFiles.searchRecords(),
+                        t -> com.securedoc.platform.application.find.MemoryFiles.SEARCH_RECORD);
         service = serviceWith.apply(settings);
     }
 
@@ -425,6 +431,44 @@ class StagedPipelinePostgresTest {
         service.gate(pkg.tenantId(), pkg.id(), CorrelationId.generate());
         verify(exports, times(2)).queueCaseExport(eq(pkg.tenantId()), eq(pkg.id()), eq(1), any());
         assertEquals(9, jobsOf(pkg).size());
+        documents.findByPackageIdAndTenantId(pkg.id(), pkg.tenantId()).forEach(d -> assertTrue(
+                findAndRedact.files().kept(pkg.tenantId(), d.id()).isPresent(), "Find kept the document's FindResult"));
+    }
+
+    @Test
+    void eachDocumentsSearchIsRecordedWhenItsResultIsKeptAndTheResultNamesIt() {
+        DocumentPackage pkg = submittedCase(3);
+        java.util.Map<com.securedoc.platform.domain.identity.DocumentId, java.util.UUID> recorded =
+                new java.util.concurrent.ConcurrentHashMap<>();
+        com.securedoc.platform.application.find.SearchRecord made = com.securedoc.platform.application.find.SearchRecord
+                .of(java.util.Map.of("kindsList", "2026.12.1"), java.util.Map.of("policy.kindsOn", "SSN"));
+        StagedProcessingService recording = service.withSearchRecords(
+                new com.securedoc.platform.application.port.out.CaseSearchRecords() {
+                    @Override
+                    public java.util.UUID record(com.securedoc.platform.domain.identity.TenantId tenant,
+                                                 com.securedoc.platform.domain.identity.PackageId caseId,
+                                                 com.securedoc.platform.domain.identity.DocumentId document,
+                                                 com.securedoc.platform.application.find.SearchRecord record) {
+                        assertEquals(made, record);
+                        java.util.UUID id = java.util.UUID.randomUUID();
+                        recorded.put(document, id);
+                        return id;
+                    }
+
+                    @Override
+                    public java.util.Optional<java.util.UUID> latest(com.securedoc.platform.domain.identity.TenantId t,
+                                                                     com.securedoc.platform.domain.identity.DocumentId d) {
+                        return java.util.Optional.ofNullable(recorded.get(d));
+                    }
+                }, tenant -> made);
+        recording.plan(trigger(pkg));
+        runAll(PipelineStage.TEXT);
+        assertEquals(java.util.Map.of(), recorded, "nothing is recorded while the search waits in the queue");
+        runAll(PipelineStage.FIND);
+        assertEquals(3, recorded.size(), "one record per document searched");
+        documents.findByPackageIdAndTenantId(pkg.id(), pkg.tenantId()).forEach(d -> assertEquals(recorded.get(d.id()),
+                findAndRedact.files().kept(pkg.tenantId(), d.id()).orElseThrow().searchRecord(),
+                "the kept result names its search's record"));
     }
 
     @Test

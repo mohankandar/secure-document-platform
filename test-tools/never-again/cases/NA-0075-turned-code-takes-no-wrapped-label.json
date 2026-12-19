@@ -1,0 +1,26 @@
+{
+  "id": "NA-0075",
+  "title": "A sideways authorization code takes no wrapped account label and stays readable",
+  "from": "wrapped-label-upright-only-report.md; burn-turned-words-report.md (fix since round 18); R26-B1, B, 18 Dec; design chat 06:46",
+  "expect": "VISIBLE",
+  "reading": "python",
+  "kinds": "SSN,DATE_OF_BIRTH,CREDIT_CARD_NUMBER,CREDIT_SCORE,CVV,PIN,BANK_ACCOUNT_NUMBER,DRIVERS_LICENSE_NUMBER,PASSPORT_NUMBER,NATIONAL_ID_NUMBER",
+  "kind": "BANK_ACCOUNT_NUMBER",
+  "open": "R26-A3",
+  "page": {
+    "pdf": "watched-drops-ts1w/ts1w-13-timeshare-sorensen/738956048532-04-state-disclosure-nv-signed.pdf",
+    "page": 1,
+    "cover": 3,
+    "box": [
+      0.0395,
+      0.5238,
+      0.0138,
+      0.0381
+    ],
+    "what": "State disclosure (signed), scanned (fax); the key's authorization code (must stay item 3)",
+    "era": "scanned (fax)",
+    "placed_by": "key",
+    "answers": "20261215-155230",
+    "must_stay": true
+  }
+}
