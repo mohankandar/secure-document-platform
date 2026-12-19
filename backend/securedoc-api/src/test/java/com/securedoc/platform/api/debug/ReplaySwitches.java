@@ -66,6 +66,7 @@ final class ReplaySwitches {
         FIND.put("COVER_MARGIN_TRIM", (t, on) -> t.search().withCoverMarginTrim(on));
         FIND.put("MERGE_KEEPS_COVER", (t, on) -> t.search().withMergeKeepsCover(on));
         FIND.put("COLUMN_HEADER_WORDS", (t, on) -> t.search().withColumnHeaderWords(on));
+        FIND.put("BOX_ON_LETTERS_TO_PERSON", (t, on) -> t.search().withBoxOnLettersToPerson(on));
         FIND.put("ACCOUNT_WITH_LETTERS", (t, on) -> t.rules().accountWithLetters(on));
         FIND.put("LAST_FOUR_FORMS", (t, on) -> t.search().withLastFourForms(on));
         FIND.put("LICENCE_WORD_ON_LICENCE", (t, on) -> t.search().withLicenceWordOnLicence(on));

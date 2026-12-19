@@ -93,6 +93,7 @@ public final class VisionFindings {
                 String dropReason = com.securedoc.platform.application.find.FindLog.takeReason(
                         com.securedoc.platform.application.find.FindLog.DROPPED);
                 if (c != null) found.add(c);
+                if (c != null && boxOnLettersToPerson && boxOnLettersOnly(item, page)) notOnPage = true;
                 // Task 0225 (design chat 5 Dec 11:05, 11:40): an item of a kind that is on, whose own characters (a value)
                 // stand nowhere on the page's words, holds its page (one page check, its cause named) unless its box is
                 // trusted: on the value shown another way (boxTrusted). A box on other readable words loses its rule-outs.
@@ -157,6 +158,36 @@ public final class VisionFindings {
         return type != null && decide(type, item.box(), page, item.checkLine(), today,
                 OwnLabelRule.LastFour.detect(policy.maskSsnLastFour()), item) == null
                 && OcrLabelBinding.textIn(page, item.box()).text().chars().noneMatch(Character::isDigit);
+    }
+
+    private static volatile boolean boxOnLettersToPerson =
+            Boolean.parseBoolean(com.securedoc.platform.application.settings.DetectionSettings.BOX_ON_LETTERS_TO_PERSON_DEFAULT);
+
+    /**
+     * Whether an item whose box is on letters only, its digits nowhere on the page, also sends its page to a person
+     * ({@link #boxOnLettersOnly}). Off: the box alone decides, as before.
+     */
+    public static void boxOnLettersToPerson(boolean on) {
+        boxOnLettersToPerson = on;
+    }
+
+    public static boolean boxOnLettersToPerson() {
+        return boxOnLettersToPerson;
+    }
+
+    /**
+     * The model read a value with digits, the page's words hold those digits nowhere, and the words in its box are letters
+     * only (a label, or a cell OCR read as stray letters): the box is not on the value as read, and a person sees the
+     * whole page. Signs in the box ("=") may be the value as OCR read it, so they do not count.
+     */
+    static boolean boxOnLettersOnly(VisionPageResult.Item item, PageText page) {
+        if (page == null || item.box() == null || item.text() == null || item.text().chars().noneMatch(Character::isDigit)
+                || !ownCharactersNowhere(item, page)) {
+            return false;
+        }
+        String inBox = OcrLabelBinding.textIn(page, item.box()).text();
+        return inBox.chars().anyMatch(Character::isLetter)
+                && inBox.chars().allMatch(ch -> Character.isLetter(ch) || Character.isWhitespace(ch) || ".,:()'".indexOf(ch) >= 0);
     }
 
     /** One vision item as a finding (see {@link #of}); null when it is no value. Its box may not be valid (0222). */

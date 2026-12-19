@@ -250,6 +250,10 @@ public final class DetectionSettings {
     public static final String COLUMN_HEADER_WORDS = "securedoc.detection.column-header-words.enabled";
     public static final String COLUMN_HEADER_WORDS_DEFAULT = "true";
     public static final String COLUMN_HEADER_WORDS_VALUE = "${" + COLUMN_HEADER_WORDS + ":" + COLUMN_HEADER_WORDS_DEFAULT + "}";
+    /** A vision box on letters only, its value's digits nowhere on the page, also sends the page to a person. */
+    public static final String BOX_ON_LETTERS_TO_PERSON = "securedoc.detection.box-on-letters-to-person.enabled";
+    public static final String BOX_ON_LETTERS_TO_PERSON_DEFAULT = "false";
+    public static final String BOX_ON_LETTERS_TO_PERSON_VALUE = "${" + BOX_ON_LETTERS_TO_PERSON + ":" + BOX_ON_LETTERS_TO_PERSON_DEFAULT + "}";
     /** The caption over a value labels it when its own label stands one letter off among other words, as in a caption of several languages (default on). */
     public static final String LABEL_INSIDE_CAPTION = "securedoc.detection.label-inside-caption.enabled";
     public static final String LABEL_INSIDE_CAPTION_DEFAULT = "true";

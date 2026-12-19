@@ -114,6 +114,8 @@ public class OperationsLogLines {
                 + " mergeKeepsCover=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.MERGE_KEEPS_COVER, com.securedoc.platform.application.settings.DetectionSettings.MERGE_KEEPS_COVER_DEFAULT))
                 // A header word of a kind over a column labels the values under it (default on).
                 + " columnHeaderWords=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.COLUMN_HEADER_WORDS, com.securedoc.platform.application.settings.DetectionSettings.COLUMN_HEADER_WORDS_DEFAULT))
+                // A vision box on letters only, its value's digits nowhere on the page, also sends the page to a person (default off).
+                + " boxOnLettersToPerson=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.BOX_ON_LETTERS_TO_PERSON, com.securedoc.platform.application.settings.DetectionSettings.BOX_ON_LETTERS_TO_PERSON_DEFAULT))
                 // The caption over a value labels it when its own label stands one letter off among other words, as in a caption of several languages (default on).
                 + " labelInsideCaption=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.LABEL_INSIDE_CAPTION, com.securedoc.platform.application.settings.DetectionSettings.LABEL_INSIDE_CAPTION_DEFAULT))
                 // A label after the value that a slash joins to the label of another thing ("(Account / Contract)") is no proof alone: both labels stand and a person decides (default on).
