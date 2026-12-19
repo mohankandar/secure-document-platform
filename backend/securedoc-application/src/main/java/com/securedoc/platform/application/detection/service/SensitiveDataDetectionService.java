@@ -245,19 +245,19 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return this;
     }
 
-    /** {@code securedoc.detection.score-by-its-bureau.enabled} (default off): see OwnLabelRule#scoreByItsBureau. */
+    /** {@code securedoc.detection.score-by-its-bureau.enabled} (default on since M1 batch 5): see OwnLabelRule#scoreByItsBureau. */
     public SensitiveDataDetectionService withScoreByItsBureau(boolean on) {
         com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.scoreByItsBureau(on);
         return this;
     }
 
-    /** {@code securedoc.detection.letter-pair-misreads.enabled} (default off): see OwnLabelRule#letterPairMisreads. */
+    /** {@code securedoc.detection.letter-pair-misreads.enabled} (default on since M1 batch 5): see OwnLabelRule#letterPairMisreads. */
     public SensitiveDataDetectionService withLetterPairMisreads(boolean on) {
         com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.letterPairMisreads(on);
         return this;
     }
 
-    /** {@code securedoc.detection.box-on-letters-to-person.enabled} (default off): see VisionFindings#boxOnLettersOnly. */
+    /** {@code securedoc.detection.box-on-letters-to-person.enabled} (default on since M1 batch 5): see VisionFindings#boxOnLettersOnly. */
     public SensitiveDataDetectionService withBoxOnLettersToPerson(boolean on) {
         VisionFindings.boxOnLettersToPerson(on);
         return this;
@@ -323,7 +323,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return this;
     }
 
-    /** {@code securedoc.detection.field-number-vouches.enabled}, default off: see {@code OwnLabelRule#fieldNumberVouches}. */
+    /** {@code securedoc.detection.field-number-vouches.enabled}, default on since M1 batch 5: see {@code OwnLabelRule#fieldNumberVouches}. */
     public SensitiveDataDetectionService withFieldNumberVouches(boolean on) {
         com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.fieldNumberVouches(on);
         return this;
@@ -463,7 +463,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
     /**
      * A page read with doubtful confidence ({@link DoubtfulReadings}) gets a page check for a person, reason
      * {@link DoubtfulReadings#REASON}. Wired from {@code securedoc.detection.doubtful-reading-to-person.enabled}
-     * (default off).
+     * (default on since M1 batch 5).
      */
     public SensitiveDataDetectionService withDoubtfulReadingToPerson(boolean on) {
         DoubtfulReadings.on(on);

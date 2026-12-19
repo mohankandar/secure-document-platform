@@ -114,11 +114,11 @@ public class OperationsLogLines {
                 + " mergeKeepsCover=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.MERGE_KEEPS_COVER, com.securedoc.platform.application.settings.DetectionSettings.MERGE_KEEPS_COVER_DEFAULT))
                 // A header word of a kind over a column labels the values under it (default on).
                 + " columnHeaderWords=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.COLUMN_HEADER_WORDS, com.securedoc.platform.application.settings.DetectionSettings.COLUMN_HEADER_WORDS_DEFAULT))
-                // On a page that names credit scores, a score on a bureau's row or the line right under it is that bureau's (default off).
+                // On a page that names credit scores, a score on a bureau's row or the line right under it is that bureau's (default on).
                 + " scoreByItsBureau=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.SCORE_BY_ITS_BUREAU, com.securedoc.platform.application.settings.DetectionSettings.SCORE_BY_ITS_BUREAU_DEFAULT))
-                // A label word read with two narrow letters merged or one split ("CW2" for "CVV2") still labels (default off).
+                // A label word read with two narrow letters merged or one split ("CW2" for "CVV2") still labels (default on).
                 + " letterPairMisreads=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.LETTER_PAIR_MISREADS, com.securedoc.platform.application.settings.DetectionSettings.LETTER_PAIR_MISREADS_DEFAULT))
-                // A vision box on letters only, its value's digits nowhere on the page, also sends the page to a person (default off).
+                // A vision box on letters only, its value's digits nowhere on the page, also sends the page to a person (default on).
                 + " boxOnLettersToPerson=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.BOX_ON_LETTERS_TO_PERSON, com.securedoc.platform.application.settings.DetectionSettings.BOX_ON_LETTERS_TO_PERSON_DEFAULT))
                 // The caption over a value labels it when its own label stands one letter off among other words, as in a caption of several languages (default on).
                 + " labelInsideCaption=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.LABEL_INSIDE_CAPTION, com.securedoc.platform.application.settings.DetectionSettings.LABEL_INSIDE_CAPTION_DEFAULT))
@@ -126,7 +126,7 @@ public class OperationsLogLines {
                 + " slashedLabelAfterValue=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.SLASHED_LABEL_AFTER_VALUE, com.securedoc.platform.application.settings.DetectionSettings.SLASHED_LABEL_AFTER_VALUE_DEFAULT))
                 // A page with text set at a slant goes to a person (default on).
                 + " slantedTextToPerson=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.SLANTED_TEXT_TO_PERSON, com.securedoc.platform.application.settings.DetectionSettings.SLANTED_TEXT_TO_PERSON_DEFAULT))
-                // A page the text reader read with a low mean word confidence goes to a person (default off).
+                // A page the text reader read with a low mean word confidence goes to a person (default on).
                 + " doubtfulReadingToPerson=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.DOUBTFUL_READING_TO_PERSON, com.securedoc.platform.application.settings.DetectionSettings.DOUBTFUL_READING_TO_PERSON_DEFAULT))
                 // Task 0298: every other copy of a found value is covered with it (default off).
                 + " sameValue=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.SAME_VALUE, com.securedoc.platform.application.settings.DetectionSettings.SAME_VALUE_DEFAULT))
@@ -172,7 +172,7 @@ public class OperationsLogLines {
                 + " titleNumber=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.TITLE_NUMBER, com.securedoc.platform.application.settings.DetectionSettings.TITLE_NUMBER_DEFAULT))
                 // On a page titled as a driving licence, a bare "LIC" or "LICENSE" labels the licence number (default off).
                 + " licenceWordOnLicence=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.LICENCE_WORD_ON_LICENCE, com.securedoc.platform.application.settings.DetectionSettings.LICENCE_WORD_ON_LICENCE_DEFAULT))
-                // On a page titled as a driving licence, a field's number vouches for its short label read one letter off (default off).
+                // On a page titled as a driving licence, a field's number vouches for its short label read one letter off (default on).
                 + " fieldNumberVouches=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.FIELD_NUMBER_VOUCHES, com.securedoc.platform.application.settings.DetectionSettings.FIELD_NUMBER_VOUCHES_DEFAULT))
                 // An SSN's last four as running text wraps and words it: "ending with", the four on the next line (default off).
                 + " lastFourForms=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.LAST_FOUR_FORMS, com.securedoc.platform.application.settings.DetectionSettings.LAST_FOUR_FORMS_DEFAULT))

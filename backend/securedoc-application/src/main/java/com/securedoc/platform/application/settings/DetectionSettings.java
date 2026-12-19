@@ -100,7 +100,7 @@ public final class DetectionSettings {
     public static final String LICENCE_WORD_ON_LICENCE_VALUE = "${" + LICENCE_WORD_ON_LICENCE + ":" + LICENCE_WORD_ON_LICENCE_DEFAULT + "}";
     /** On a page titled as a driving licence, a field's number vouches for its short label read one letter off. */
     public static final String FIELD_NUMBER_VOUCHES = "securedoc.detection.field-number-vouches.enabled";
-    public static final String FIELD_NUMBER_VOUCHES_DEFAULT = "false";
+    public static final String FIELD_NUMBER_VOUCHES_DEFAULT = "true";
     public static final String FIELD_NUMBER_VOUCHES_VALUE = "${" + FIELD_NUMBER_VOUCHES + ":" + FIELD_NUMBER_VOUCHES_DEFAULT + "}";
     /** An SSN's last four as running text wraps and words it: "ending with", the four on the next line. */
     public static final String LAST_FOUR_FORMS = "securedoc.detection.last-four-forms.enabled";
@@ -256,15 +256,15 @@ public final class DetectionSettings {
     public static final String COLUMN_HEADER_WORDS_VALUE = "${" + COLUMN_HEADER_WORDS + ":" + COLUMN_HEADER_WORDS_DEFAULT + "}";
     /** On a page that names credit scores, a score on a bureau's row or the line right under it is that bureau's. */
     public static final String SCORE_BY_ITS_BUREAU = "securedoc.detection.score-by-its-bureau.enabled";
-    public static final String SCORE_BY_ITS_BUREAU_DEFAULT = "false";
+    public static final String SCORE_BY_ITS_BUREAU_DEFAULT = "true";
     public static final String SCORE_BY_ITS_BUREAU_VALUE = "${" + SCORE_BY_ITS_BUREAU + ":" + SCORE_BY_ITS_BUREAU_DEFAULT + "}";
     /** A label word read with two narrow letters merged or one split ("CW2" for "CVV2", "Nurnber") still labels. */
     public static final String LETTER_PAIR_MISREADS = "securedoc.detection.letter-pair-misreads.enabled";
-    public static final String LETTER_PAIR_MISREADS_DEFAULT = "false";
+    public static final String LETTER_PAIR_MISREADS_DEFAULT = "true";
     public static final String LETTER_PAIR_MISREADS_VALUE = "${" + LETTER_PAIR_MISREADS + ":" + LETTER_PAIR_MISREADS_DEFAULT + "}";
     /** A vision box on letters only, its value's digits nowhere on the page, also sends the page to a person. */
     public static final String BOX_ON_LETTERS_TO_PERSON = "securedoc.detection.box-on-letters-to-person.enabled";
-    public static final String BOX_ON_LETTERS_TO_PERSON_DEFAULT = "false";
+    public static final String BOX_ON_LETTERS_TO_PERSON_DEFAULT = "true";
     public static final String BOX_ON_LETTERS_TO_PERSON_VALUE = "${" + BOX_ON_LETTERS_TO_PERSON + ":" + BOX_ON_LETTERS_TO_PERSON_DEFAULT + "}";
     /** The caption over a value labels it when its own label stands one letter off among other words, as in a caption of several languages (default on). */
     public static final String LABEL_INSIDE_CAPTION = "securedoc.detection.label-inside-caption.enabled";
@@ -280,7 +280,7 @@ public final class DetectionSettings {
     public static final String SLANTED_TEXT_TO_PERSON_VALUE = "${" + SLANTED_TEXT_TO_PERSON + ":" + SLANTED_TEXT_TO_PERSON_DEFAULT + "}";
     /** A page the text reader read with a low mean word confidence goes to a person, whole page. */
     public static final String DOUBTFUL_READING_TO_PERSON = "securedoc.detection.doubtful-reading-to-person.enabled";
-    public static final String DOUBTFUL_READING_TO_PERSON_DEFAULT = "false";
+    public static final String DOUBTFUL_READING_TO_PERSON_DEFAULT = "true";
     public static final String DOUBTFUL_READING_TO_PERSON_VALUE = "${" + DOUBTFUL_READING_TO_PERSON + ":" + DOUBTFUL_READING_TO_PERSON_DEFAULT + "}";
 
     /** Task 0279: the own-label rule's spaced licence candidates. */

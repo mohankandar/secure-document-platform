@@ -86,11 +86,11 @@ class StartupSettingsLineTest {
         assertTrue(line.contains(" idDateForms=on"), line);
         assertTrue(line.contains(" gluedLabelValue=on"), line);
         assertTrue(line.contains(" titleNumber=on"), line);
-        assertTrue(line.contains(" scoreByItsBureau=off"), line);
-        assertTrue(line.contains(" letterPairMisreads=off"), line);
-        assertTrue(line.contains(" boxOnLettersToPerson=off"), line);
+        assertTrue(line.contains(" scoreByItsBureau=on"), line);
+        assertTrue(line.contains(" letterPairMisreads=on"), line);
+        assertTrue(line.contains(" boxOnLettersToPerson=on"), line);
         assertTrue(line.contains(" licenceWordOnLicence=on"), line);
-        assertTrue(line.contains(" fieldNumberVouches=off"), line);
+        assertTrue(line.contains(" fieldNumberVouches=on"), line);
         assertTrue(line.contains(" lastFourForms=on"), line);
         assertTrue(line.contains(" maskedCardOwnText=off"), line);
         assertTrue(line.contains(" cardDigitsAgree=off"), line);
@@ -116,7 +116,7 @@ class StartupSettingsLineTest {
         assertTrue(line.contains(" labelInsideCaption=on"), line);
         assertTrue(line.contains(" slashedLabelAfterValue=on"), line);
         assertTrue(line.contains(" slantedTextToPerson=on"), line);
-        assertTrue(line.contains(" doubtfulReadingToPerson=off"), line);
+        assertTrue(line.contains(" doubtfulReadingToPerson=on"), line);
         assertTrue(line.contains(" beforeReviewReading=off"), line);
         assertTrue(line.contains(" finalCheckEveryPage=on"), line);
         assertTrue(line.contains(" mrzHoldBox=on"), line);
@@ -156,8 +156,8 @@ class StartupSettingsLineTest {
         }
         String other = new OperationsLogLines(flipped, mock(PipelineJobRepository.class)).startupSettingsLine();
         for (String part : List.of(" sameValue=on", " otherLabelBeatsShape=on", " dateRole=on",
-                " evidenceRecord=on", " contextLayer=on", " contextRegions=DOCLING", " spacedLicence=off", " idPagesToPerson=off", " slantedTextToPerson=off", " labelInsideCaption=off", " slashedLabelAfterValue=off", " mergeKeepsCover=off", " columnHeaderWords=off", " scoreByItsBureau=on", " letterPairMisreads=on", " fieldNumberVouches=on", " boxOnLettersToPerson=on", " cardContextWords=on", " maskedCardOwnText=on", " twoDigitBirthYear=on", " heldCoverWholeValue=off", " washingtonLicence=on", " cardDigitsAgree=on", " cardContextProposals=on", " visionCardBoxTrim=on", " ssnNamedKindQuote=on", " burnTurnedWords=on", " valueAcrossMarks=off", " idDateForms=off", " spacedAccount=off", " monthNameDashDate=off", " scoreModelNumber=off", " gluedLabelValue=off", " titleNumber=off", " licenceWordOnLicence=off", " lastFourForms=off", " accountWithLetters=off",
-                " beforeReviewReading=on", " finalCheckEveryPage=off", " finalCheckOtherDate=off", " idTwoReaders=off", " captionValueNotRead=off", " mrzHoldBox=off", " doubtfulReadingToPerson=on", " turnedLineCopies=on", " coverMarginTrim=on", " zoneRowGuard=on", " turnedText=off", " reading=STANDARD", " mrzZoneRepair=on", " samePageCopies=on",
+                " evidenceRecord=on", " contextLayer=on", " contextRegions=DOCLING", " spacedLicence=off", " idPagesToPerson=off", " slantedTextToPerson=off", " labelInsideCaption=off", " slashedLabelAfterValue=off", " mergeKeepsCover=off", " columnHeaderWords=off", " scoreByItsBureau=off", " letterPairMisreads=off", " fieldNumberVouches=off", " boxOnLettersToPerson=off", " cardContextWords=on", " maskedCardOwnText=on", " twoDigitBirthYear=on", " heldCoverWholeValue=off", " washingtonLicence=on", " cardDigitsAgree=on", " cardContextProposals=on", " visionCardBoxTrim=on", " ssnNamedKindQuote=on", " burnTurnedWords=on", " valueAcrossMarks=off", " idDateForms=off", " spacedAccount=off", " monthNameDashDate=off", " scoreModelNumber=off", " gluedLabelValue=off", " titleNumber=off", " licenceWordOnLicence=off", " lastFourForms=off", " accountWithLetters=off",
+                " beforeReviewReading=on", " finalCheckEveryPage=off", " finalCheckOtherDate=off", " idTwoReaders=off", " captionValueNotRead=off", " mrzHoldBox=off", " doubtfulReadingToPerson=off", " turnedLineCopies=on", " coverMarginTrim=on", " zoneRowGuard=on", " turnedText=off", " reading=STANDARD", " mrzZoneRepair=on", " samePageCopies=on",
                 " turnedCardCovers=on", " visionOtherNames=on", " cardStopsAtDate=on", " cardBorderBar=on", " licenceAnyFormat=on", " finalCoverSpends=on", " cardStrayDot=on", " cardColumnGap=on", " licenceLetterDash=off", " aboveCaptionOnly=off", " strayMark=off", " dateStrayMark=off", " finalCheckVision=off-for-tests")) {
             assertTrue(other.contains(part), part + " in " + other);
         }
