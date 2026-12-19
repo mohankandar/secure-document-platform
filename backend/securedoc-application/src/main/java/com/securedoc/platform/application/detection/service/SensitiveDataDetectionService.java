@@ -245,6 +245,12 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return this;
     }
 
+    /** {@code securedoc.detection.label-inside-caption.enabled} (default off): see OwnLabelRule#labelInsideCaption. */
+    public SensitiveDataDetectionService withLabelInsideCaption(boolean on) {
+        com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.labelInsideCaption(on);
+        return this;
+    }
+
     /** W10 ({@code securedoc.detection.washington-licence.enabled}, default off): see OwnLabelRule#shapeOf. */
     public SensitiveDataDetectionService withWashingtonLicence(boolean on) {
         com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.washingtonLicence(on);

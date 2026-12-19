@@ -217,8 +217,69 @@ public final class OwnLabelRule {
         double skew = page.boxesKnown() ? first.height() * 0.5 : 0;
         List<PageWord> cell = cellOver(page, row, x0 - skew, x1 + skew);
         found = oneLetterOff(cell, targets, exact, true);
+        if (found == null && labelInsideCaption) found = oneLetterOffInside(page, cell, targets, exact);
         if (found != null && skipProse && inRunningText(page, row, foundWords(cell, found))) return null;
         return found != null && !otherKindsLabel(kind, cell) ? found : null;
+    }
+
+    private static volatile boolean labelInsideCaption;
+
+    /**
+     * Whether the caption over a value labels it when the kind's own label stands one letter off among other words of
+     * the caption, not only at its end. Default off.
+     */
+    public static void labelInsideCaption(boolean on) {
+        labelInsideCaption = on;
+    }
+
+    /**
+     * A caption of several languages holds the label in the middle ("Geburtstag/Date off birth/Date de naissance"), so
+     * a reading slip in it is not at the caption's end, where {@link #oneLetterOff} looks. Here the phrase one letter
+     * off may be a part of the caption of its own: whole words between the caption's separators ("/" or "|", a word
+     * of its own or glued between two words, "Geburtstag/Date"), or before the first one. Words inside a sentence
+     * stand between other words, never between separators, so running text labels nothing here. A word that holds the
+     * phrase whole and one letter more is another word ("Discovery" is not "Discover"), not a slip of it. The value's
+     * valid shape and the other checks of {@link #ownLabelOneLetterOff} stand as for the end of the caption.
+     */
+    private static String oneLetterOffInside(PageWords page, List<PageWord> cell, List<List<String>> targets,
+                                             Set<String> exact) {
+        for (int end = cell.size() - 1; end > 0; end--) {
+            if (captionSeparator(cell.get(end - 1)) || !partedBefore(page, cell, end)) continue;
+            List<PageWord> before = cell.subList(0, end);
+            String found = oneLetterOff(before, targets, exact, true);
+            if (found == null || holdsAPhraseWhole(found, targets)) continue;
+            int start = end - 1;
+            while (start > 0 && !joined(before.subList(start, end)).equals(found)) start--;
+            if (start == 0 || partedBefore(page, cell, start)) return found;
+        }
+        return null;
+    }
+
+    /** A caption's separator stands right before word {@code i}: as a word of its own, or glued between the two. */
+    private static boolean partedBefore(PageWords page, List<PageWord> cell, int i) {
+        PageWord prev = cell.get(i - 1);
+        PageWord next = cell.get(i);
+        if (captionSeparator(prev) || captionSeparator(next)) return true;
+        String text = page.text();
+        if (prev.end() > next.start() || next.start() > text.length()) return false;
+        String between = text.substring(prev.end(), next.start());
+        return between.indexOf('/') >= 0 || between.indexOf('|') >= 0;
+    }
+
+    /** A word that only parts a caption's languages or fields: "/" or "|". */
+    private static boolean captionSeparator(PageWord w) {
+        String t = w.text().strip();
+        return t.equals("/") || t.equals("|");
+    }
+
+    /** The words' letters hold one of the phrases whole, with letters more: a longer word, not the phrase misread. */
+    private static boolean holdsAPhraseWhole(String words, List<List<String>> targets) {
+        String got = words.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z]", "");
+        for (List<String> t : targets) {
+            String phrase = String.join("", t).replaceAll("[^a-z]", "");
+            if (got.length() > phrase.length() && got.contains(phrase)) return true;
+        }
+        return false;
     }
 
     private static String letters(List<PageWord> words) {

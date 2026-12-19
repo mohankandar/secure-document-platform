@@ -372,6 +372,8 @@ public class AssistantConfig {
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.COLUMN_HEADER_WORDS_VALUE) boolean columnHeaderWords,
             @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.settings.DetectionSettings.LABEL_INSIDE_CAPTION_VALUE) boolean labelInsideCaption,
+            @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.WASHINGTON_LICENCE_VALUE) boolean washingtonLicence,
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.TWO_DIGIT_BIRTH_YEAR_VALUE) boolean twoDigitBirthYear,
@@ -485,6 +487,8 @@ public class AssistantConfig {
                 .withMergeKeepsCover(mergeKeepsCover)
                 // A header word of a kind over a column labels the values under it (default off).
                 .withColumnHeaderWords(columnHeaderWords)
+                // The caption over a value labels it when its own label stands one letter off among other words, as in a caption of several languages (default off).
+                .withLabelInsideCaption(labelInsideCaption)
                 .withWashingtonLicence(washingtonLicence)
                 .withTwoDigitBirthYear(twoDigitBirthYear)
                 .withHeldCoverWholeValue(heldCoverWholeValue)

@@ -112,6 +112,8 @@ public class OperationsLogLines {
                 + " mergeKeepsCover=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.MERGE_KEEPS_COVER, com.securedoc.platform.application.settings.DetectionSettings.MERGE_KEEPS_COVER_DEFAULT))
                 // A header word of a kind over a column labels the values under it (default off).
                 + " columnHeaderWords=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.COLUMN_HEADER_WORDS, com.securedoc.platform.application.settings.DetectionSettings.COLUMN_HEADER_WORDS_DEFAULT))
+                // The caption over a value labels it when its own label stands one letter off among other words, as in a caption of several languages (default off).
+                + " labelInsideCaption=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.LABEL_INSIDE_CAPTION, com.securedoc.platform.application.settings.DetectionSettings.LABEL_INSIDE_CAPTION_DEFAULT))
                 // Task 0298: every other copy of a found value is covered with it (default off).
                 + " sameValue=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.SAME_VALUE, com.securedoc.platform.application.settings.DetectionSettings.SAME_VALUE_DEFAULT))
                 // Task 0380: a near copy of a proven card on its page is covered with it (default off).
