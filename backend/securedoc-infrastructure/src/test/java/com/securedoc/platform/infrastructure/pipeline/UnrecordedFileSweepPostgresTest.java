@@ -1,16 +1,21 @@
 package com.securedoc.platform.infrastructure.pipeline;
 
 import com.securedoc.platform.application.lifecycle.service.UnrecordedFileSweepService;
+import com.securedoc.platform.application.port.out.ErasurePort;
 import com.securedoc.platform.application.port.out.ProcessingStorageConfigurationRepository;
 import com.securedoc.platform.application.service.AuditService;
+import com.securedoc.platform.domain.artifact.Artifact;
+import com.securedoc.platform.domain.artifact.ArtifactType;
 import com.securedoc.platform.domain.audit.AuditAction;
 import com.securedoc.platform.domain.audit.AuditRecord;
 import com.securedoc.platform.domain.identity.ActorId;
 import com.securedoc.platform.domain.identity.CorrelationId;
+import com.securedoc.platform.domain.identity.DocumentId;
 import com.securedoc.platform.domain.identity.PackageId;
 import com.securedoc.platform.domain.identity.TenantId;
 import com.securedoc.platform.domain.storage.ProcessingStorageProvider;
 import com.securedoc.platform.domain.storage.ProcessingStorageProviderType;
+import com.securedoc.platform.domain.vo.Checksum;
 import com.securedoc.platform.infrastructure.storage.UnrecordedFileSweepAdapter;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -40,6 +45,7 @@ class UnrecordedFileSweepPostgresTest {
     private static final ActorId SYSTEM = ActorId.of(new UUID(0, 0));
     @TempDir Path root;
     private com.documentplatform.eraselog.testkit.InMemoryEraseLogStore logStore;
+    private com.securedoc.platform.infrastructure.erasure.LexaVaultErasures erasures;
 
     @Test
     void removesOnlyWhatNoRecordPointsTo() throws Exception {
@@ -111,6 +117,31 @@ class UnrecordedFileSweepPostgresTest {
         }
     }
 
+    /** The unlocked copy of an upload that failed: found at the upload's own path, erased through the erase log. */
+    @Test
+    void aFileOfAFailedUploadIsErasedThroughTheEraseLog() throws Exception {
+        try (PostgresTestDatabase db = PostgresTestDatabase.migrated("m050unsaved")) {
+            NamedParameterJdbcTemplate jdbc = db.jdbc();
+            TenantId tenant = TenantId.generate();
+            PackageId pkg = PackageId.generate();
+            TestRows.tenant(jdbc, tenant);
+            TestRows.packageRow(jdbc, tenant, pkg);
+            Artifact unlocked = Artifact.create(tenant, DocumentId.generate(), ArtifactType.ORIGINAL,
+                    com.securedoc.platform.domain.vo.MimeType.pdf(), 9, Checksum.sha256("a".repeat(64)));
+            Path stored = file(tenant + "/" + pkg + "/" + unlocked.documentId() + "/ORIGINAL/" + unlocked.id(), 0);
+            Path other = file(tenant + "/" + pkg + "/" + unlocked.documentId() + "/ORIGINAL/" + UUID.randomUUID(), 0);
+            service(jdbc, new ArrayList<>());
+
+            erasures.eraseUnsavedFile(pkg, unlocked, ErasurePort.Reason.rule("upload-not-saved"));
+
+            assertFalse(Files.exists(stored));
+            assertTrue(Files.exists(other), "only that file");
+            assertEquals(1, logStore.size(), "one entry in the erase log");
+            assertEquals(1, jdbc.getJdbcTemplate().queryForObject("select count(*) from audit_records where action ="
+                    + " 'FILES_ERASED'", Integer.class));
+        }
+    }
+
     @Test
     void anImpossibleDelayIsRefused() {
         for (int hours : new int[]{0, 8761}) {
@@ -139,11 +170,11 @@ class UnrecordedFileSweepPostgresTest {
                 new com.documentplatform.eraselog.testkit.InMemoryErasePosition(),
                 com.documentplatform.eraselog.EraseHandlers.of(
                         new com.securedoc.platform.infrastructure.erasure.LexaVaultEraseHandlers().unrecordedFileEraseHandler(files)));
-        return new UnrecordedFileSweepService(new UnrecordedFileSweepAdapter(configuration, jdbc,
-                new com.securedoc.platform.infrastructure.erasure.LexaVaultErasures(eraser, jdbc.getJdbcTemplate(),
-                        new com.securedoc.platform.infrastructure.erasure.CaseFieldErasure(jdbc.getJdbcTemplate()),
-                        com.securedoc.platform.application.port.out.CaseFieldLock.NONE,
-                        new org.springframework.jdbc.datasource.DataSourceTransactionManager(jdbc.getJdbcTemplate().getDataSource()))),
+        erasures = new com.securedoc.platform.infrastructure.erasure.LexaVaultErasures(eraser, jdbc.getJdbcTemplate(),
+                new com.securedoc.platform.infrastructure.erasure.CaseFieldErasure(jdbc.getJdbcTemplate()),
+                com.securedoc.platform.application.port.out.CaseFieldLock.NONE,
+                new org.springframework.jdbc.datasource.DataSourceTransactionManager(jdbc.getJdbcTemplate().getDataSource()));
+        return new UnrecordedFileSweepService(new UnrecordedFileSweepAdapter(configuration, jdbc, erasures),
                 new AuditService(audits::add), 24);
     }
 
