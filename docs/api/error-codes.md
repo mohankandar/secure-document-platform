@@ -747,6 +747,19 @@ The codes are listed by area: INT intake, SCN scanner and Scan Bridge, PRC proce
 1. Open the case the message names. If the file has to be processed again, reprocess that case.
 2. If it is a different document, check that the right file was sent.
 
+### LV-INT-054 Form type can't be read
+
+- **Means:** The PDF is a form made for one PDF viewer (XFA), which LexaVault can't read, so it was not taken in.
+- **Kind:** Refused
+- **Who acts:** Source system, person uploading
+- **HTTP status:** 400
+- **Support tells the customer:** This PDF is a form that only one kind of PDF viewer can show, and its values are on no page LexaVault can read, so it was not taken in.
+
+**What to do:**
+
+1. Open the form in the viewer it was made for and print it to a new PDF, or save it as an ordinary (flattened) PDF.
+2. Send or upload that copy.
+
 ### LV-SCN-001 Scan must be one document
 
 - **Means:** A scan sends exactly one PDF per case.

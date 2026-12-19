@@ -23,6 +23,7 @@ public class PdfBoxIntakeValidationAdapter implements PdfIntakeValidationPort {
     static final String PASSWORD_PROTECTED = "Password-protected file. Send it through the API.";
     static final String NO_PAGES = "PDF must contain at least one page";
     static final String PAGE_TOO_LARGE = "A page is larger than 50 inches (127 cm) on a side";
+    static final String XFA_ONLY = "The PDF is a form only one kind of viewer can show (XFA), which LexaVault can't read";
 
     @Override
     public PdfInfo inspect(InputStream content) {
@@ -39,6 +40,11 @@ public class PdfBoxIntakeValidationAdapter implements PdfIntakeValidationPort {
                     log.info("PDF_INTAKE_REFUSED reasonCode=PDF_PAGE_TOO_LARGE");
                     throw new ValidationException(LvErrorCode.INT_008, PAGE_TOO_LARGE);
                 }
+            }
+            // A form whose values are on no page can't be read: refused here, before it is taken in.
+            if (com.securedoc.platform.infrastructure.pdf.XfaOnlyForm.is(staged.document())) {
+                log.info("PDF_INTAKE_REFUSED reasonCode=PDF_XFA_ONLY");
+                throw new ValidationException(LvErrorCode.INT_054, XFA_ONLY);
             }
             return new PdfInfo(pageCount);
         } catch (IOException | RuntimeException e) {

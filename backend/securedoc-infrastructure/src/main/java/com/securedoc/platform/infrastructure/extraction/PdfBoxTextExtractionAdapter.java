@@ -147,21 +147,7 @@ public class PdfBoxTextExtractionAdapter implements TextExtractionPort {
      * is not shown on a page and never reaches the output.
      */
     static void refuseUnreadableForm(PDDocument document) {
-        var catalog = document.getDocumentCatalog();
-        var form = catalog.getAcroForm(null);
-        if (form == null || form.getXFA() == null) return;
-        boolean shownField = false;
-        for (PDPage page : document.getPages()) {
-            try {
-                shownField |= page.getAnnotations().stream().anyMatch(
-                        org.apache.pdfbox.pdmodel.interactive.annotation.PDAnnotationWidget.class::isInstance);
-            } catch (IOException unreadable) {
-                throw new com.securedoc.platform.infrastructure.pdf.PdfFormUnreadableException();
-            }
-        }
-        boolean madeByTheViewer = catalog.getCOSObject().getBoolean(
-                org.apache.pdfbox.cos.COSName.getPDFName("NeedsRendering"), false);
-        if (madeByTheViewer || !shownField) {
+        if (com.securedoc.platform.infrastructure.pdf.XfaOnlyForm.is(document)) {
             throw new com.securedoc.platform.infrastructure.pdf.PdfFormUnreadableException();
         }
     }

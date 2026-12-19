@@ -34,6 +34,18 @@ class PdfBoxIntakeValidationAdapterTest {
     }
 
     @Test
+    void aFormThatIsOnlyXfaIsRefusedBeforeItIsTakenIn() throws Exception {
+        for (byte[] xfaOnly : new byte[][] {xfaForm(false, false), xfaForm(true, true)}) {
+            ValidationException refused = assertThrows(ValidationException.class,
+                    () -> adapter.inspect(new ByteArrayInputStream(xfaOnly)));
+            assertEquals(LvErrorCode.INT_054, refused.lvCode());
+            assertEquals(PdfBoxIntakeValidationAdapter.XFA_ONLY, refused.getMessage());
+        }
+        assertEquals(1, adapter.inspect(new ByteArrayInputStream(xfaForm(true, false))).pageCount(),
+                "a form with XFA and fields shown on its page is read by its fields");
+    }
+
+    @Test
     void aCorruptFileIsNotAReadablePdf() {
         ValidationException refused = assertThrows(ValidationException.class,
                 () -> adapter.inspect(new ByteArrayInputStream("%PDF-1.4 Jane Doe truncated".getBytes())));
@@ -121,6 +133,31 @@ class PdfBoxIntakeValidationAdapterTest {
             PDPage page = new PDPage(size);
             if (userUnit != 1f) page.setUserUnit(userUnit);
             document.addPage(page);
+            document.save(out);
+            return out.toByteArray();
+        }
+    }
+
+    /** A one-page form with an XFA part; with a field shown on the page, or marked as made by the viewer. */
+    private static byte[] xfaForm(boolean shownField, boolean madeByTheViewer) throws Exception {
+        try (PDDocument document = new PDDocument(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            PDPage page = new PDPage();
+            document.addPage(page);
+            var form = new org.apache.pdfbox.pdmodel.interactive.form.PDAcroForm(document);
+            document.getDocumentCatalog().setAcroForm(form);
+            form.getCOSObject().setString(COSName.XFA, "<xdp/>");
+            if (shownField) {
+                var field = new org.apache.pdfbox.pdmodel.interactive.form.PDTextField(form);
+                field.setPartialName("name");
+                var widget = field.getWidgets().get(0);
+                widget.setRectangle(new PDRectangle(50, 700, 200, 20));
+                widget.setPage(page);
+                page.getAnnotations().add(widget);
+                form.getFields().add(field);
+            }
+            if (madeByTheViewer) {
+                document.getDocumentCatalog().getCOSObject().setBoolean(COSName.getPDFName("NeedsRendering"), true);
+            }
             document.save(out);
             return out.toByteArray();
         }
