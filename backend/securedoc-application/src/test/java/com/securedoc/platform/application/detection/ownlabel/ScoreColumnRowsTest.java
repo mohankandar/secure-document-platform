@@ -109,6 +109,12 @@ class ScoreColumnRowsTest {
     }
 
     @Test
+    void aMarkAtTheEndOfAScoreDoesNotChangeItsForm() {
+        String page = table("Ex~p#r;n", "Equifax", "TransUnion").replace("742", "742,").replace("738", "738.");
+        assertEquals(Outcome.Decision.PERSON, eval(page, "742").decision());
+    }
+
+    @Test
     void aNumberFarDownTheSameColumnIsNotHeld() {
         String page = table("Experian", "Equifax", "TransUnion") + "\n".repeat(10) + pad("Members") + "512";
         assertEquals(Outcome.Decision.DROP, eval(page, "512").decision());

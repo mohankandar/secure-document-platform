@@ -82,6 +82,7 @@ Switch wiring: `DetectionSettings.SCORE_COLUMN_ROWS`, `AssistantConfig`, `Operat
 - (a) folds digits only. OCR read page E's "Exper1an" as "Expertan" (a letter for a letter), so on that page it is (b) that answers.
 - A column whose every row name is unreadable has no covered value, so (b) holds nothing. Such a page has other nets only (for example the doubtful-reading net on a poor scan).
 - A number written like a score, under the score column and within reach, with no label of its own, goes to a person. It is never covered.
+- A mark at the end of a value ("742," or "738.") is trimmed before its form is compared (C's look, could), so a score with a trailing comma or full stop still matches its covered neighbours. Test `aMarkAtTheEndOfAScoreDoesNotChangeItsForm`. Full backend suites after this: domain 257, application 1726, infrastructure 744 (134 skipped), API 1818 (237 skipped), 0 failures.
 - A value read as two words ("7 42") has the form "9 99", which no single-word neighbour matches, so a split score is never held this way (C's look, note 1). This fails toward the behaviour with the switch off.
 
 No other product's name or behaviour in code. The bureau names are language-pack data (`kind.CREDIT_SCORE.row-names`), as before.

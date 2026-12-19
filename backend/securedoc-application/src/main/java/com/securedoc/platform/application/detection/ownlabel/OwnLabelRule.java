@@ -139,9 +139,12 @@ public final class OwnLabelRule {
         return scoreColumnRows;
     }
 
-    /** A word's form: each digit as 9, each letter as a, other characters as they are. */
+    /**
+     * A word's form: each digit as 9, each letter as a, other characters as they are, a comma, semicolon or full stop
+     * at its end aside ("742," is written like "815").
+     */
     private static String formOf(String text) {
-        return text.replaceAll("\\d", "9").replaceAll("\\p{L}", "a");
+        return text.strip().replaceAll("[,;.]+$", "").replaceAll("\\d", "9").replaceAll("\\p{L}", "a");
     }
 
     /**
