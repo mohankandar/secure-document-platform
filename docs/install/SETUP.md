@@ -145,6 +145,24 @@ limit (Integrations) may be lower, never higher. A larger file is refused as LV-
 drop holding one goes to its problem folder, as any refused drop does. Set only this setting: the server does not start
 when `spring.servlet.multipart.max-file-size` says otherwise, or when the value is above 2 GB.
 
+### Antivirus (off by default)
+
+LexaVault can have every file, however it comes in, scanned by the customer's antivirus before it is taken in. It is
+**off by default under every licence**; IT turns it on with:
+
+| Setting | Value |
+|---|---|
+| `securedoc.intake.antivirus.kind` | `off` (default), `clamd` or `icap` |
+| `securedoc.intake.antivirus.host`, `.port` | the antivirus's address (required when on) |
+| `securedoc.intake.antivirus.timeout` | how long one file may take, default `60s` |
+| `securedoc.intake.antivirus.icap-service` | ICAP only: the service name, default `avscan` |
+
+The address must be one the installation may reach (`allow-internal-addresses` for an address inside the network). The
+server does not start with an unknown kind, or with the antivirus on and no host or port. Once it is on, nothing is taken
+in unscanned: a file with a virus is refused (LV-INT-052; the audit names the threat, never the file), and while the
+antivirus does not answer every file waits (LV-SYS-019): the watched folder takes its drops once it answers, and a file
+sent through the API or the upload screen is sent again. The start-up line `STARTUP_SETTINGS` shows `antivirus=<kind>`.
+
 ## After setup
 
 Your entity slots are stored as `NOT_ACTIVATED`. A Business Admin activates, names,
