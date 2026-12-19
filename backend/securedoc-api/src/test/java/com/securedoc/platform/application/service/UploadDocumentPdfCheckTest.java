@@ -169,6 +169,75 @@ class UploadDocumentPdfCheckTest {
         assertFalse(audits.getFirst().detail().contains("riskyContent"), "nothing said when it holds none");
     }
 
+    /**
+     * A watched-folder file is read from disk at each read: one changed in the drop folder after the gate checked it is
+     * checked and scanned again before it is stored, never stored on the gate's word for other bytes.
+     */
+    @Test
+    void aFolderFileChangedAfterItsCheckIsCheckedAndScannedAgainBeforeItIsStored() throws Exception {
+        byte[] checked = onePagePdf();
+        byte[] changed;
+        try (PDDocument document = new PDDocument(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            document.addPage(new PDPage());
+            document.addPage(new PDPage());
+            document.save(out);
+            changed = out.toByteArray();
+        }
+        boolean[] onDisk = {false};
+        UploadContent fromDisk = new UploadContent() {
+            @Override public InputStream openStream() { return new ByteArrayInputStream(onDisk[0] ? changed : checked); }
+            @Override public long contentLength() { return onDisk[0] ? changed.length : checked.length; }
+        };
+        java.util.List<byte[]> scanned = new java.util.ArrayList<>();
+        FileScanPort antivirus = (in, length) -> {
+            try { scanned.add(in.readAllBytes()); } catch (java.io.IOException e) { throw new IllegalStateException(e); }
+            return FileScanPort.Verdict.clean();
+        };
+        var gate = new com.securedoc.platform.application.intake.accept.IntakeAcceptGate(realPdfCheck,
+                com.securedoc.platform.domain.document.FileSizeLimit.DEFAULT, antivirus, null);
+        var who = new com.securedoc.platform.application.intake.accept.IntakeAcceptGate.Audit(tenantId,
+                principal.actorId(), "WatchedFolderDrop", "folder/drop", CorrelationId.generate());
+        UploadContent marked = gate.check(com.securedoc.platform.application.intake.accept.IntakeAcceptGate.Source.FOLDER,
+                "application/pdf", fromDisk, null, com.securedoc.platform.application.intake.accept.IntakeAcceptGate.Limits.NONE,
+                who);
+        UploadDocumentService service = new UploadDocumentService(tenantsFor(), mock(CapabilityEnforcementService.class),
+                mock(IntakeLicence.class), packages, mock(DocumentRepository.class), artifacts, storage,
+                new com.securedoc.platform.infrastructure.checksum.Sha256ChecksumAdapter(), mock(DomainEventPublisher.class),
+                new AuditService(r -> { }), realPdfCheck, erasure).withFileScan(antivirus);
+
+        // Unchanged: taken in on the gate's mark, not scanned again.
+        service.execute(UploadDocumentCommand.of(packageOf(PackageType.FOLDER_INTAKE), "a.pdf", "application/pdf", marked),
+                principal);
+        assertEquals(1, scanned.size(), "the gate's scan only");
+
+        // Changed in the drop folder since: the bytes that are stored are scanned.
+        onDisk[0] = true;
+        service.execute(UploadDocumentCommand.of(packageOf(PackageType.FOLDER_INTAKE), "a.pdf", "application/pdf", marked),
+                principal);
+        assertEquals(2, scanned.size(), "scanned again at the upload");
+        assertArrayEquals(changed, scanned.get(1), "what is stored is what was scanned");
+
+        // Changed into something that is no longer a readable PDF: refused, never stored on the mark.
+        onDisk[0] = false;
+        UploadContent swapped = new UploadContent() {
+            @Override public InputStream openStream() { return new ByteArrayInputStream("not a pdf".getBytes()); }
+            @Override public long contentLength() { return 9; }
+        };
+        UploadContent markedThenSwapped = gate.check(
+                com.securedoc.platform.application.intake.accept.IntakeAcceptGate.Source.FOLDER, "application/pdf",
+                new UploadContent() {
+                    int reads;
+                    @Override public InputStream openStream() {
+                        return reads++ < 2 ? fromDisk.openStream() : swapped.openStream();
+                    }
+                    @Override public long contentLength() { return reads < 2 ? fromDisk.contentLength() : 9; }
+                }, null, com.securedoc.platform.application.intake.accept.IntakeAcceptGate.Limits.NONE, who);
+        ValidationException refused = assertThrows(ValidationException.class, () -> service.execute(
+                UploadDocumentCommand.of(packageOf(PackageType.FOLDER_INTAKE), "a.pdf", "application/pdf",
+                        markedThenSwapped), principal));
+        assertEquals("Uploaded content is not a valid readable PDF", refused.getMessage());
+    }
+
     private TenantContextService tenantsFor() {
         TenantContextService tenants = mock(TenantContextService.class);
         when(tenants.resolveAndValidate(any())).thenReturn(Tenant.create("Tenant", "tenant"));

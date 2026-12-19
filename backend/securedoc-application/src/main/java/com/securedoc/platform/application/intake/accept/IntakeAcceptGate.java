@@ -16,9 +16,15 @@ import com.securedoc.platform.domain.identity.ActorId;
 import com.securedoc.platform.domain.identity.CorrelationId;
 import com.securedoc.platform.domain.identity.TenantId;
 
+import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.io.UncheckedIOException;
+import java.security.DigestInputStream;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
 import java.util.Objects;
 
 /**
@@ -91,11 +97,23 @@ public final class IntakeAcceptGate {
         private final UploadContent content;
         private final UploadContent asReceived;
         private final PdfIntakeValidationPort.PdfInfo pdf;
+        private final String sha256;
 
-        private Checked(UploadContent content, UploadContent asReceived, PdfIntakeValidationPort.PdfInfo pdf) {
+        private Checked(UploadContent content, UploadContent asReceived, PdfIntakeValidationPort.PdfInfo pdf,
+                        String sha256) {
             this.content = content;
             this.asReceived = asReceived;
             this.pdf = pdf;
+            this.sha256 = sha256;
+        }
+
+        /**
+         * The SHA-256 (lower-case hex) of the bytes the PDF check read. A file read from disk again at each read (a
+         * watched-folder file) can change after the gate: its taker compares this with its own checksum of what it
+         * stores, and checks the file again when they differ.
+         */
+        public String sha256() {
+            return sha256;
         }
 
         @Override
@@ -130,6 +148,14 @@ public final class IntakeAcceptGate {
         this.installLimit = Objects.requireNonNull(installLimit);
         this.antivirus = antivirus == null ? FileScanPort.OFF : antivirus;
         this.audit = audit;
+    }
+
+    private static MessageDigest sha256Digest() {
+        try {
+            return MessageDigest.getInstance("SHA-256");
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 is part of every Java runtime", e);
+        }
     }
 
     /** Whether {@code content} passed this list of checks together with {@code asReceived}. */
@@ -177,11 +203,18 @@ public final class IntakeAcceptGate {
         Objects.requireNonNull(who);
         checkDeclared(source, mimeType, content.contentLength(), limits);
         PdfIntakeValidationPort.PdfInfo pdf;
-        try (InputStream in = content.openStream()) {
+        MessageDigest digest = sha256Digest();
+        try (InputStream raw = content.openStream()) {
+            // The bytes the check reads are digested as they go; the check may not close the file under the digest.
+            InputStream in = new DigestInputStream(new FilterInputStream(raw) {
+                @Override public void close() { }
+            }, digest);
             pdf = pdfCheck.inspect(in);
+            in.transferTo(OutputStream.nullOutputStream()); // the rest, if the check stopped early
         } catch (IOException e) {
             throw new UncheckedIOException("Failed to read the file", e);
         }
+        String sha256 = HexFormat.of().formatHex(digest.digest());
         int pages = pdf.pageCount();
         if (pages > CaseLimits.MAX_PAGES_PER_FILE) {
             // The case limit holds even when the source allows more; checked before the source's own.
@@ -195,7 +228,7 @@ public final class IntakeAcceptGate {
             scan(content, who);
             if (asReceived != null) scan(asReceived, who);
         }
-        return new Checked(content, asReceived, pdf);
+        return new Checked(content, asReceived, pdf, sha256);
     }
 
     /**

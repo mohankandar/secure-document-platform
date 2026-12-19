@@ -170,19 +170,7 @@ public final class UploadDocumentService implements UploadDocumentUseCase {
         com.securedoc.platform.application.port.out.PdfIntakeValidationPort.Risky risky = marked
                 ? ((com.securedoc.platform.application.intake.accept.IntakeAcceptGate.Checked) command.content()).risky()
                 : null;
-        if (!marked) {
-            var gate = gate();
-            var who = new com.securedoc.platform.application.intake.accept.IntakeAcceptGate.Audit(principal.tenantId(),
-                    principal.actorId(), "DocumentPackage", command.packageId().toString(), command.correlationId());
-            if (documentPackage.packageType() == com.securedoc.platform.domain.document.PackageType.MANUAL_UPLOAD
-                    || documentPackage.packageType() == com.securedoc.platform.domain.document.PackageType.FOLDER_INTAKE) {
-                risky = gate.check(com.securedoc.platform.application.intake.accept.IntakeAcceptGate.Source.UPLOAD,
-                        command.mimeType(), command.content(), command.asReceived(),
-                        com.securedoc.platform.application.intake.accept.IntakeAcceptGate.Limits.NONE, who).risky();
-            } else {
-                gate.scan(command.content(), command.asReceived(), who);
-            }
-        }
+        if (!marked) risky = checkHere(command, principal, documentPackage);
 
         // 4. Compute checksum from a fresh stream (stream 1) — safely closed
         Checksum checksum;
@@ -190,6 +178,15 @@ public final class UploadDocumentService implements UploadDocumentUseCase {
             checksum = checksumPort.compute(checksumStream);
         } catch (IOException e) {
             throw new UncheckedIOException("Failed to compute checksum", e);
+        }
+        // A marked file whose bytes are no longer those its source checked (a watched-folder file read from disk again,
+        // changed in the drop folder since): checked and scanned again here, as a file without the mark. Fail closed.
+        if (marked && !checksum.value().equalsIgnoreCase(
+                ((com.securedoc.platform.application.intake.accept.IntakeAcceptGate.Checked) command.content()).sha256())) {
+            gate().checkDeclared(com.securedoc.platform.application.intake.accept.IntakeAcceptGate.Source.UPLOAD,
+                    command.mimeType(), command.contentLength(),
+                    com.securedoc.platform.application.intake.accept.IntakeAcceptGate.Limits.NONE);
+            risky = checkHere(command, principal, documentPackage);
         }
 
         // 4a. A file already delivered in another case of this entity is refused, whatever the duplicates setting: that
@@ -300,6 +297,26 @@ public final class UploadDocumentService implements UploadDocumentUseCase {
 
         // 13. Return result
         return UploadDocumentResult.of(document.id(), artifact.id(), document.status());
+    }
+
+    /**
+     * The gate's PDF check, pages and antivirus for a file taken in here without a valid mark; returns what the PDF check
+     * counted it holds, or null when only scanned (a machine's file moved with a held batch: its PDF was checked where it
+     * came in).
+     */
+    private com.securedoc.platform.application.port.out.PdfIntakeValidationPort.Risky checkHere(
+            UploadDocumentCommand command, AuthenticatedPrincipal principal, DocumentPackage documentPackage) {
+        var gate = gate();
+        var who = new com.securedoc.platform.application.intake.accept.IntakeAcceptGate.Audit(principal.tenantId(),
+                principal.actorId(), "DocumentPackage", command.packageId().toString(), command.correlationId());
+        if (documentPackage.packageType() == com.securedoc.platform.domain.document.PackageType.MANUAL_UPLOAD
+                || documentPackage.packageType() == com.securedoc.platform.domain.document.PackageType.FOLDER_INTAKE) {
+            return gate.check(com.securedoc.platform.application.intake.accept.IntakeAcceptGate.Source.UPLOAD,
+                    command.mimeType(), command.content(), command.asReceived(),
+                    com.securedoc.platform.application.intake.accept.IntakeAcceptGate.Limits.NONE, who).risky();
+        }
+        gate.scan(command.content(), command.asReceived(), who);
+        return null;
     }
 
     private DocumentType resolveDocumentType(MimeType mimeType) {
