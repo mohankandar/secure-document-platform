@@ -258,6 +258,13 @@ public final class DetectionSettings {
     public static final String SCORE_BY_ITS_BUREAU = "securedoc.detection.score-by-its-bureau.enabled";
     public static final String SCORE_BY_ITS_BUREAU_DEFAULT = "true";
     public static final String SCORE_BY_ITS_BUREAU_VALUE = "${" + SCORE_BY_ITS_BUREAU + ":" + SCORE_BY_ITS_BUREAU_DEFAULT + "}";
+    /**
+     * A row name misread with a digit for a look-alike letter still names its row, and a score with no label in the same
+     * column as covered scores goes to a person (default off).
+     */
+    public static final String SCORE_COLUMN_ROWS = "securedoc.detection.score-column-rows.enabled";
+    public static final String SCORE_COLUMN_ROWS_DEFAULT = "false";
+    public static final String SCORE_COLUMN_ROWS_VALUE = "${" + SCORE_COLUMN_ROWS + ":" + SCORE_COLUMN_ROWS_DEFAULT + "}";
     /** A label word read with two narrow letters merged or one split ("CW2" for "CVV2", "Nurnber") still labels. */
     public static final String LETTER_PAIR_MISREADS = "securedoc.detection.letter-pair-misreads.enabled";
     public static final String LETTER_PAIR_MISREADS_DEFAULT = "true";

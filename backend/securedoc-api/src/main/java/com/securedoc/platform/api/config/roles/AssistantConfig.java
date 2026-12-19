@@ -374,6 +374,8 @@ public class AssistantConfig {
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.SCORE_BY_ITS_BUREAU_VALUE) boolean scoreByItsBureau,
             @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.settings.DetectionSettings.SCORE_COLUMN_ROWS_VALUE) boolean scoreColumnRows,
+            @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.LETTER_PAIR_MISREADS_VALUE) boolean letterPairMisreads,
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.BOX_ON_LETTERS_TO_PERSON_VALUE) boolean boxOnLettersToPerson,
@@ -512,6 +514,8 @@ public class AssistantConfig {
                 // A header word of a kind over a column labels the values under it (default on).
                 .withColumnHeaderWords(columnHeaderWords)
                 .withScoreByItsBureau(scoreByItsBureau)
+                // A misread row name still names its row; a score with no label in a covered column goes to a person (default off).
+                .withScoreColumnRows(scoreColumnRows)
                 .withLetterPairMisreads(letterPairMisreads)
                 // A vision box on letters only, its value's digits nowhere on the page, also sends the page to a person (default off).
                 .withBoxOnLettersToPerson(boxOnLettersToPerson)
