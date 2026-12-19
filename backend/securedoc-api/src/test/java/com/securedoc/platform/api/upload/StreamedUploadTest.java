@@ -70,6 +70,78 @@ class StreamedUploadTest {
         assertEquals(List.of(), entries(), "closing deletes the copy");
     }
 
+    /**
+     * A file of the installation's default limit (250 MB) goes into the encrypted work file as it arrives: when four
+     * fifths of it have been sent, most of it is already on disk, sealed; it is read back whole.
+     */
+    @Test
+    void aFileOfTheDefaultLimitStreamsIntoTheEncryptedWorkFileAsItArrives() throws Exception {
+        long size = com.securedoc.platform.domain.document.FileSizeLimit.DEFAULT.bytes();
+        byte[] head = ("--" + MultipartBody.BOUNDARY + "\r\nContent-Disposition: form-data; name=\"" + StreamedUpload.FILE
+                + "\"; filename=\"big.pdf\"\r\nContent-Type: application/pdf\r\n\r\n").getBytes(StandardCharsets.US_ASCII);
+        byte[] tail = ("\r\n--" + MultipartBody.BOUNDARY + "--\r\n").getBytes(StandardCharsets.US_ASCII);
+        long total = head.length + size + tail.length;
+        java.security.MessageDigest sent = java.security.MessageDigest.getInstance("SHA-256");
+        long[] onDiskWhenFourFifthsSent = {-1};
+        java.io.InputStream body = new java.io.InputStream() {
+            private long at;
+
+            @Override
+            public int read() {
+                byte[] one = new byte[1];
+                return read(one, 0, 1) < 0 ? -1 : one[0] & 0xff;
+            }
+
+            @Override
+            public int read(byte[] b, int off, int len) {
+                if (at >= total) return -1;
+                int n = (int) Math.min(len, total - at);
+                long start = at;
+                for (int i = 0; i < n; i++, at++) {
+                    if (at < head.length) b[off + i] = head[(int) at];
+                    else if (at < head.length + size) b[off + i] = (byte) ((at - head.length) * 31 >>> 3);
+                    else b[off + i] = tail[(int) (at - head.length - size)];
+                }
+                long dataFrom = Math.max(start, head.length), dataTo = Math.min(at, head.length + size);
+                if (dataTo > dataFrom) sent.update(b, off + (int) (dataFrom - start), (int) (dataTo - dataFrom));
+                long dataSent = Math.min(size, Math.max(0, at - head.length));
+                if (onDiskWhenFourFifthsSent[0] < 0 && dataSent >= size / 5 * 4) {
+                    onDiskWhenFourFifthsSent[0] = entries().stream().mapToLong(p -> {
+                        try { return Files.size(p); } catch (IOException e) { return 0; }
+                    }).sum();
+                }
+                return n;
+            }
+        };
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/") {
+            @Override
+            public jakarta.servlet.ServletInputStream getInputStream() {
+                return new org.springframework.mock.web.DelegatingServletInputStream(body);
+            }
+
+            @Override
+            public long getContentLengthLong() {
+                return total;
+            }
+        };
+        request.setContentType(MultipartBody.contentType());
+        var limit = com.securedoc.platform.domain.document.FileSizeLimit.DEFAULT;
+        try (StreamedUpload upload = read(request, limit.bytes(),
+                com.securedoc.platform.api.config.FileSizeLimitConfig.requestBytes(limit))) {
+            assertEquals(size, upload.content().contentLength());
+            assertTrue(onDiskWhenFourFifthsSent[0] >= size / 2,
+                    "written while it arrives, not held: " + onDiskWhenFourFifthsSent[0] + " bytes on disk");
+            java.security.MessageDigest back = java.security.MessageDigest.getInstance("SHA-256");
+            try (var in = upload.content().openStream()) {
+                byte[] buffer = new byte[1 << 16];
+                for (int r; (r = in.read(buffer)) >= 0; ) back.update(buffer, 0, r);
+            }
+            assertArrayEquals(sent.digest(), back.digest(), "read back whole");
+            assertTrue(entries().stream().allMatch(p -> p.getFileName().toString().endsWith(".sealed")));
+        }
+        assertEquals(List.of(), entries(), "closing deletes the copy");
+    }
+
     @Test
     void closingWipesTheKeptPassword() throws Exception {
         StreamedUpload upload = read(MultipartBody.pdf(),

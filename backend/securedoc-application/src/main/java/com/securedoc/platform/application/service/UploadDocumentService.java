@@ -61,6 +61,13 @@ public final class UploadDocumentService implements UploadDocumentUseCase {
     private final AuditService auditService;
     /** Task 0023 D4: the readable-PDF check machine intake uses. */
     private final PdfIntakeValidationPort pdfValidationPort;
+    private com.securedoc.platform.domain.document.FileSizeLimit fileSizeLimit = com.securedoc.platform.domain.document.FileSizeLimit.DEFAULT;
+
+    /** The installation's file size limit; without it, the default. */
+    public UploadDocumentService withFileSizeLimit(com.securedoc.platform.domain.document.FileSizeLimit limit) {
+        this.fileSizeLimit = java.util.Objects.requireNonNull(limit);
+        return this;
+    }
 
     public UploadDocumentService(TenantContextService tenantContextService,
                                   CapabilityEnforcementService capabilityEnforcement,
@@ -116,6 +123,10 @@ public final class UploadDocumentService implements UploadDocumentUseCase {
         }
         if (command.contentLength() < 1) {
             throw new ValidationException(LvErrorCode.INT_006, "The file is empty");
+        }
+        // The installation's size limit, however the file came in; checked before the file is read.
+        if (fileSizeLimit.refuses(command.contentLength())) {
+            throw new ValidationException(LvErrorCode.INT_004, "The file is larger than " + fileSizeLimit.shown());
         }
 
         // 3a. Task 0038: a case holds up to 50 files, however it is filled. Task 0104: a later batch counts only its own

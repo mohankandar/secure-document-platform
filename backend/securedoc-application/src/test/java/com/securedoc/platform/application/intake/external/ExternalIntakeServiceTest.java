@@ -481,6 +481,28 @@ class ExternalIntakeServiceTest {
         assertFalse(failure.getMessage().contains("spool"));
     }
 
+    @Test
+    void aPushedFileIsHeldToTheLowerOfItsSourcesLimitAndTheInstallations() {
+        LevelHarness h = new LevelHarness(IntegrationProviderType.PUSH_API);
+        ExternalIntakeSnapshot created = h.service.createPushIntake(new PushIntakeCreateInput("SRC-S1", "1",
+                Map.of("contractNumber", "C-1"), Map.of(), List.of(doc("DOC-1", null))), h.principal, CorrelationId.generate());
+        UploadContent overTheSource = new UploadContent() {
+            @Override public InputStream openStream() { throw new AssertionError("never read"); }
+            @Override public long contentLength() { return 10_000_001L; }
+        };
+        ValidationException source = assertThrows(ValidationException.class, () -> h.service.receivePushDocument(
+                PackageId.of(created.packageId()), "DOC-1", "key-1", "a".repeat(64), "application/pdf", overTheSource,
+                h.principal, CorrelationId.generate()));
+        assertEquals(com.securedoc.platform.domain.error.LvErrorCode.INT_004, source.lvCode());
+        assertEquals("PDF size exceeds the configured source limit", source.getMessage(), "the source's own, lower");
+
+        h.service.withFileSizeLimit(new com.securedoc.platform.domain.document.FileSizeLimit(8));
+        ValidationException installation = assertThrows(ValidationException.class, () -> h.receive(created.packageId(), "DOC-1"));
+        assertEquals(com.securedoc.platform.domain.error.LvErrorCode.INT_004, installation.lvCode());
+        assertEquals("The file is larger than 8 bytes", installation.getMessage(), "the installation's, lower");
+        assertTrue(h.uploads.isEmpty());
+    }
+
     /* Task 0023 A4: no value sent and an unknown value give Standard on the scanner and polling paths too. */
 
     @Test

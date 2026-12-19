@@ -149,10 +149,10 @@ test('0023 C4 / 0025: each split routing and delivery code reads as its LV title
 
 /* ---------- Task 0023 D3: the size limit default matches the backend ---------- */
 
-test('0023 D3: with no size saved, a receiving connection reads 50 MB (the backend default and multipart limit)', () => {
-  assert.equal(DEFAULT_MAX_PDF_SIZE_BYTES, 52428800);
+test('with no size saved, a receiving connection reads 250 MB (the installation default)', () => {
+  assert.equal(DEFAULT_MAX_PDF_SIZE_BYTES, 250 * 1048576);
   assert.equal(advancedSummary({ acknowledgementMode: 'SOURCE_PICKUP_ACK', purpose: 'INGESTION_SOURCE' }),
-    'wait 60 s · try again up to 2 times · finish incomplete cases within 24 h · up to 50 files, 50 MB, 500 pages · confirm pickup to the source');
+    'wait 60 s · try again up to 2 times · finish incomplete cases within 24 h · up to 50 files, 250 MB, 500 pages · confirm pickup to the source');
 });
 
 /* ---------- Task 0023: "Check now" on the watched folder says when this server did not check it ---------- */

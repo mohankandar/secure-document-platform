@@ -5,15 +5,14 @@
  */
 
 /**
- * The per-file limit the server enforces on manual upload: `spring.servlet.multipart.max-file-size: 50MB` in
- * `backend/securedoc-api/src/main/resources/application.yml` (Spring reads MB as 1024 × 1024 bytes). A larger file
- * is refused with FILE_TOO_LARGE by `GlobalExceptionHandler`. The screen has no endpoint that reports it, so the
- * value is repeated here; change both together.
+ * The per-file limit the server enforces on every intake: the installation's `securedoc.intake.max-file-size`, by
+ * default 250MB (`FileSizeLimit.DEFAULT` in the backend; MB is 1024 × 1024 bytes). A larger file is refused as
+ * LV-INT-004. The screen has no endpoint that reports it, so the default is repeated here; change both together.
  *
  * Task 0038: the server also enforces the case limits on every way a case is filled (`CaseLimits`): up to 500 pages
  * per file (LV-INT-028) and 50 files per case (LV-INT-029). They are repeated here; change both together.
  */
-export const MAX_UPLOAD_MB = 50;
+export const MAX_UPLOAD_MB = 250;
 export const MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024;
 export const MAX_PAGES_PER_FILE = 500;
 export const MAX_FILES_PER_CASE = 50;

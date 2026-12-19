@@ -7,7 +7,6 @@ import com.securedoc.platform.application.intake.external.PushIntakeCreateInput;
 import com.securedoc.platform.application.port.out.TenantRepository;
 import com.securedoc.platform.domain.identity.CorrelationId;
 import com.securedoc.platform.domain.identity.PackageId;
-import com.securedoc.platform.domain.integration.IntegrationConnection;
 import com.securedoc.platform.domain.tenant.Tenant;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
@@ -31,9 +30,14 @@ public class ScannerIntakeController {
     private final TenantRepository tenants;
     private final com.securedoc.platform.application.intake.external.ScannerAttentionReports attention;
 
+    /** The installation's file size limit: a scan's body is read no further. */
+    private final com.securedoc.platform.domain.document.FileSizeLimit fileSizeLimit;
+
     public ScannerIntakeController(ScannerIntakeTransactionBoundary transactions, RequestContextResolver contextResolver,
                                    TenantRepository tenants,
-                                   com.securedoc.platform.application.intake.external.ScannerAttentionReports attention) {
+                                   com.securedoc.platform.application.intake.external.ScannerAttentionReports attention,
+                                   org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.domain.document.FileSizeLimit> fileSizeLimit) {
+        this.fileSizeLimit = fileSizeLimit.getIfAvailable(() -> com.securedoc.platform.domain.document.FileSizeLimit.DEFAULT);
         this.transactions = transactions;
         this.contextResolver = contextResolver;
         this.tenants = tenants;
@@ -80,7 +84,7 @@ public class ScannerIntakeController {
         AuthenticatedPrincipal principal = contextResolver.resolveIntegrationPrincipal(httpRequest);
         CorrelationId correlationId = contextResolver.resolveCorrelationId(httpRequest);
         try (RequestBodyUploadContent content = RequestBodyUploadContent.from(
-                httpRequest.getInputStream(), httpRequest.getContentLengthLong(), IntegrationConnection.MAX_PDF_SIZE_BYTES)) {
+                httpRequest.getInputStream(), httpRequest.getContentLengthLong(), fileSizeLimit.bytes())) {
             var receipt = transactions.receive(PackageId.of(packageId), externalSourceDocumentId,
                     idempotencyKey, sourceSha256, MediaType.APPLICATION_PDF_VALUE, content, principal, correlationId);
             return ResponseEntity.status(receipt.duplicateAcknowledgement() ? HttpStatus.OK : HttpStatus.CREATED)

@@ -58,7 +58,9 @@ class ClientMistakeResponsesTest {
         mvc = MockMvcBuilders.standaloneSetup(new ExternalIntakeController(intake, context),
                         new ScannerIntakeController(mock(ScannerIntakeTransactionBoundary.class), context,
                                 mock(com.securedoc.platform.application.port.out.TenantRepository.class),
-                                mock(com.securedoc.platform.application.intake.external.ScannerAttentionReports.class)), packages)
+                                mock(com.securedoc.platform.application.intake.external.ScannerAttentionReports.class),
+                                new org.springframework.beans.factory.support.StaticListableBeanFactory()
+                                        .getBeanProvider(com.securedoc.platform.domain.document.FileSizeLimit.class)), packages)
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .setCustomArgumentResolvers(MultipartBody.resolver())
                 .build();

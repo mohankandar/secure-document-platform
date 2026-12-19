@@ -16,8 +16,8 @@ function pdf(pages: number): Uint8Array {
 }
 
 test('the rule line states the limits the server enforces (task 0038: pages per file and files per case)', () => {
-  assert.equal(intakeRulesLine(), 'PDF only · up to 50 MB and 500 pages each · up to 50 files per case');
-  assert.equal(MAX_UPLOAD_BYTES, 50 * 1024 * 1024);
+  assert.equal(intakeRulesLine(), 'PDF only · up to 250 MB and 500 pages each · up to 50 files per case');
+  assert.equal(MAX_UPLOAD_BYTES, 250 * 1024 * 1024);
 });
 
 test('over 500 pages or over 50 files is refused with what to do (task 0038)', () => {
@@ -38,7 +38,7 @@ test('a file the server would refuse is named with what to do', () => {
   assert.equal(fileProblem({ name: 'Big.pdf', type: 'application/pdf', size: MAX_UPLOAD_BYTES + 1 }, PDF_HEAD), 'TOO_LARGE');
   assert.equal(fileProblem({ name: 'Edge.pdf', type: 'application/pdf', size: MAX_UPLOAD_BYTES }, PDF_HEAD), null);
   assert.equal(fileProblemText.NOT_PDF, 'Not a PDF — remove it or convert it first');
-  assert.equal(fileProblemText.TOO_LARGE, 'Over 50 MB — remove it or split it first');
+  assert.equal(fileProblemText.TOO_LARGE, 'Over 250 MB — remove it or split it first');
 });
 
 test('the PDF header may sit within the first 1024 bytes, not later', () => {

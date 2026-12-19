@@ -103,6 +103,14 @@ public final class WatchedFolderIntakeService implements ScanWatchedFolderUseCas
     /** Task 0102: hides a half-made case from the dashboard. Without it a refused drop's case is only cancelled. */
     private PackageDashboardVisibilityPort dashboardVisibility;
 
+    private com.securedoc.platform.domain.document.FileSizeLimit fileSizeLimit = com.securedoc.platform.domain.document.FileSizeLimit.DEFAULT;
+
+    /** The installation's file size limit; a folder file above it is refused before it is read. Without it, the default. */
+    public WatchedFolderIntakeService withFileSizeLimit(com.securedoc.platform.domain.document.FileSizeLimit limit) {
+        this.fileSizeLimit = Objects.requireNonNull(limit);
+        return this;
+    }
+
     /** Task 0102: a drop is all or nothing; every listed file is checked before the case is made. */
     public WatchedFolderIntakeService withFileCheck(PdfIntakeValidationPort fileCheck) {
         this.fileCheck = Objects.requireNonNull(fileCheck);
@@ -543,6 +551,14 @@ public final class WatchedFolderIntakeService implements ScanWatchedFolderUseCas
      * as the upload would throw it, so the refusal keeps the same LV code.
      */
     private void checkEveryFile(WatchedFolderCandidate candidate) {
+        // The installation's size limit first, from the file's size alone: a file above it is never read.
+        for (WatchedFolderDocument document : candidate.documents()) {
+            if (fileSizeLimit.refuses(document.content().contentLength())) {
+                throw new com.securedoc.platform.application.exception.ValidationException(
+                        com.securedoc.platform.domain.error.LvErrorCode.INT_004,
+                        "The file is larger than " + fileSizeLimit.shown());
+            }
+        }
         if (fileCheck == null) return;
         for (WatchedFolderDocument document : candidate.documents()) {
             if (document.content().contentLength() < 1) {
@@ -929,6 +945,7 @@ public final class WatchedFolderIntakeService implements ScanWatchedFolderUseCas
         copy.licence = licence;
         copy.gate = gate;
         copy.fileCheck = fileCheck;
+        copy.fileSizeLimit = fileSizeLimit;
         copy.dashboardVisibility = dashboardVisibility;
         copy.cancelledCases = cancelledCases;
         copy.batches = batches;

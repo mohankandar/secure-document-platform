@@ -54,8 +54,9 @@ spring:
   servlet:
     multipart:
       enabled: false  # R27-C2b: off, so no part is written to a plain file; StreamedUpload reads (these limits apply)
-      max-file-size: 50MB
-      max-request-size: 55MB
+      # The file size limit is the installation's (securedoc.intake.max-file-size, default 250MB, at most 2GB);
+      # this follows it, and the app does not start when the two differ.
+      max-file-size: ${securedoc.intake.max-file-size:250MB}
       # R27-C2b: StreamedUpload keeps the password part (at most 128 bytes) in memory and seals the file part.
 
 # Task 0056: as with Spring Boot 3, the liveness and readiness addresses exist under Kubernetes only.
