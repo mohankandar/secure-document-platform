@@ -281,6 +281,11 @@ export const PAGE_CHECK_WORDS: Record<string, { label: string; why: string }> = 
     label: 'Slanted text: check by hand',
     why: 'This page has text set at a slant, such as a stamp or a number written across it. Look over the whole page and mark anything sensitive.',
   },
+  // A page read with low confidence (stripes, smudges, a faint scan): the rules' silence on it is no proof.
+  READING_DOUBTFUL: {
+    label: 'Poor reading: check by hand',
+    why: 'This page was read too poorly to trust, for example a striped or smudged scan. Look over the whole page and mark anything sensitive.',
+  },
   VISION_OFF: {
     label: 'Not read: check by hand',
     why: 'This page needs the vision model, and the vision model is switched off for your entity. Nothing on it was passed unread: look over the whole page.',
@@ -443,6 +448,7 @@ const PAGE_CHECK_REASONS: Record<string, string> = {
   VISION_OFF: 'This page needs the photo reading, which is off for your entity.',
   ID_PAGE_TO_PERSON: 'This page looks like an ID card. Please check it.',
   SLANTED_TEXT_TO_PERSON: 'This page has text set at a slant. Please check it.',
+  READING_DOUBTFUL: 'This page was read too poorly to trust. Please check it.',
 };
 
 /** A kind's name inside a sentence: "date of birth", but "Social Security Number" and "ITIN" as they are. */

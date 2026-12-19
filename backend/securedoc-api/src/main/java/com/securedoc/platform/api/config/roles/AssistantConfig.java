@@ -384,6 +384,8 @@ public class AssistantConfig {
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.SLANTED_TEXT_TO_PERSON_VALUE) boolean slantedTextToPerson,
             @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.settings.DetectionSettings.DOUBTFUL_READING_TO_PERSON_VALUE) boolean doubtfulReadingToPerson,
+            @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.WASHINGTON_LICENCE_VALUE) boolean washingtonLicence,
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.TWO_DIGIT_BIRTH_YEAR_VALUE) boolean twoDigitBirthYear,
@@ -515,6 +517,7 @@ public class AssistantConfig {
                 .withSlashedLabelAfterValue(slashedLabelAfterValue)
                 // A page with text set at a slant goes to a person (default on).
                 .withSlantedTextToPerson(slantedTextToPerson)
+                .withDoubtfulReadingToPerson(doubtfulReadingToPerson)
                 .withWashingtonLicence(washingtonLicence)
                 .withTwoDigitBirthYear(twoDigitBirthYear)
                 .withHeldCoverWholeValue(heldCoverWholeValue)

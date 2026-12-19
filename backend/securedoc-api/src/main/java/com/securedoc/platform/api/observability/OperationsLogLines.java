@@ -126,6 +126,8 @@ public class OperationsLogLines {
                 + " slashedLabelAfterValue=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.SLASHED_LABEL_AFTER_VALUE, com.securedoc.platform.application.settings.DetectionSettings.SLASHED_LABEL_AFTER_VALUE_DEFAULT))
                 // A page with text set at a slant goes to a person (default on).
                 + " slantedTextToPerson=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.SLANTED_TEXT_TO_PERSON, com.securedoc.platform.application.settings.DetectionSettings.SLANTED_TEXT_TO_PERSON_DEFAULT))
+                // A page the text reader read with a low mean word confidence goes to a person (default off).
+                + " doubtfulReadingToPerson=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.DOUBTFUL_READING_TO_PERSON, com.securedoc.platform.application.settings.DetectionSettings.DOUBTFUL_READING_TO_PERSON_DEFAULT))
                 // Task 0298: every other copy of a found value is covered with it (default off).
                 + " sameValue=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.SAME_VALUE, com.securedoc.platform.application.settings.DetectionSettings.SAME_VALUE_DEFAULT))
                 // Task 0380: a near copy of a proven card on its page is covered with it (default off).

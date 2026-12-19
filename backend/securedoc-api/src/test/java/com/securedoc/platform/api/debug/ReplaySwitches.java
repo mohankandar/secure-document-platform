@@ -87,6 +87,7 @@ final class ReplaySwitches {
         FIND.put("CAPTION_VALUE_NOT_READ", (t, on) -> t.search().withCaptionValueNotRead(on));
         FIND.put("ID_TWO_READERS", (t, on) -> t.search().withIdTwoReaders(on));
         FIND.put("FINAL_CHECK_OTHER_DATE", (t, on) -> t.search().withFinalCheckOtherDate(on));
+        FIND.put("DOUBTFUL_READING_TO_PERSON", (t, on) -> t.search().withDoubtfulReadingToPerson(on));
     }
 
     private ReplaySwitches() {

@@ -22,6 +22,7 @@ public final class ReviewReasonWords {
             Map.entry("BOX_ON_LETTERS", "a value was seen on the page, but the reading placed it on a label or on letters, not on the value"),
             Map.entry("VISION_OFF", "the page needs the picture reading, which is off for this entity"),
             Map.entry("SLANTED_TEXT_TO_PERSON", "the page has text set at a slant, which the rules cannot check"),
+            Map.entry("READING_DOUBTFUL", "the page was read too poorly to trust what the rules found on it"),
             Map.entry("GROUP_INCOMPLETE", "a date of birth without a Social Security Number (an earlier rule)"),
             Map.entry("AI_ANSWER_NOT_USABLE", "the AI's answer for the page could not be used"),
             Map.entry("AI_NOT_CONFIGURED", "no AI was set up to read the page"),
