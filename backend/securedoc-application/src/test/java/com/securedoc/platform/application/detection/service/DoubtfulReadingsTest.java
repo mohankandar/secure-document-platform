@@ -89,6 +89,30 @@ class DoubtfulReadingsTest {
     }
 
     @Test
+    void aPageWithNoWordsReadIsNotADoubtfulReading() {
+        assertFalse(DoubtfulReadings.doubtful(new PageText(1, 612, 792, "  ", List.of(), List.of(), ExtractionSource.OCR,
+                0.10)), "a blank page passes; a page OCR could not read has its own check");
+    }
+
+    @Test
+    void aDoubtfulCheckGivesWayToAnotherPageCheckOnItsPageAndStaysOnItsOwn() {
+        PageBatchFindings.Candidate doubtful4 = check(4, DoubtfulReadings.DETECTOR, DoubtfulReadings.REASON);
+        PageBatchFindings.Candidate vision4 = check(4, "vision-page-check", "TEXT_NOT_READABLE");
+        PageBatchFindings.Candidate doubtful3 = check(3, DoubtfulReadings.DETECTOR, DoubtfulReadings.REASON);
+
+        assertEquals(List.of(vision4, doubtful3), DoubtfulReadings.oneCheckPerPage(List.of(doubtful4, vision4, doubtful3)));
+    }
+
+    private static PageBatchFindings.Candidate check(int page, String detector, String why) {
+        return new PageBatchFindings.Candidate(EntityType.UNREAD_PAGE, FindingLocation.unlocated(page), 0.0,
+                new DetectorSource(detector, why), FindingOrigin.of(DetectionPath.PAGE_CHECK, List.of()),
+                com.securedoc.platform.domain.finding.FindingPlacement.forPerson(
+                        com.securedoc.platform.domain.finding.FindingPlacement.Reader.PAGE_CHECK,
+                        com.securedoc.platform.domain.finding.FindingPlacement.Method.CHECK,
+                        com.securedoc.platform.domain.finding.FindingPlacement.How.PAGE, why));
+    }
+
+    @Test
     void switchedOffNoPageIsGraded() {
         DoubtfulReadings.on(false);
         assertTrue(SensitiveDataDetectionService.doubtfulReadingsForAPerson(document,
