@@ -27,12 +27,16 @@ class ScoreModelNumberTest {
         // M1 batch 5 turned score-by-its-bureau on by default; it labels a score on a bureau's row by itself, so it is
         // held off here and this test sees the model number rule alone (ScoreByItsBureauTest covers that rule).
         OwnLabelRule.scoreByItsBureau(false);
+        // M1 batch 7 turned score-column-rows on by default; it sends a score in a covered score's column to a person,
+        // so it is held off here too (ScoreColumnRowsTest covers that rule).
+        OwnLabelRule.scoreColumnRows(false);
     }
 
     @AfterEach
     void off() {
         OwnLabelRule.scoreModelNumber(Boolean.parseBoolean(com.securedoc.platform.application.settings.DetectionSettings.SCORE_MODEL_NUMBER_DEFAULT));
         OwnLabelRule.scoreByItsBureau(Boolean.parseBoolean(com.securedoc.platform.application.settings.DetectionSettings.SCORE_BY_ITS_BUREAU_DEFAULT));
+        OwnLabelRule.scoreColumnRows(Boolean.parseBoolean(com.securedoc.platform.application.settings.DetectionSettings.SCORE_COLUMN_ROWS_DEFAULT));
     }
 
     private static String report(String... models) {
