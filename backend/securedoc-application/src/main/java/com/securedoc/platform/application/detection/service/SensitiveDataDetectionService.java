@@ -428,6 +428,16 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return this;
     }
 
+    /**
+     * A scanned page with ink on it and no words read ({@link InkWithoutWords}) gets a page check for a person, reason
+     * {@link InkWithoutWords#REASON}. Wired from {@code securedoc.detection.ink-without-words-to-person.enabled}
+     * (default off).
+     */
+    public SensitiveDataDetectionService withInkWithoutWordsToPerson(boolean on) {
+        InkWithoutWords.on(on);
+        return this;
+    }
+
     public SensitiveDataDetectionService withOtherLabelBeatsShape(boolean on) {
         this.otherLabelBeatsShape = on;
         return this;
@@ -803,7 +813,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
             if (DebugTrace.on()) traceVision(route, result, read);
         }
         List<Finding> findings = new ArrayList<>();
-        for (PageBatchFindings.Candidate candidate : DoubtfulReadings.oneCheckPerPage(
+        for (PageBatchFindings.Candidate candidate : PageCheckNets.oneCheckPerPage(
                 VisionFindings.merge(text, others, words))) {
             Finding finding = Finding.create(document.tenantId(), document.id(), candidate.type(), candidate.location(),
                     Confidence.of(candidate.confidence()), candidate.source(), candidate.origin());
@@ -1060,6 +1070,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         if (idPagesToPerson) findings.addAll(idPagesForAPerson(document, pagesByNumber, findings));
         if (SlantedPages.on()) findings.addAll(slantedPagesForAPerson(document, pagesByNumber, findings));
         findings.addAll(doubtfulReadingsForAPerson(document, pagesByNumber, findings));
+        findings.addAll(inkWithoutWordsForAPerson(document, pagesByNumber, findings));
 
         log.info("FINDING_EVIDENCE_SUMMARY document={} semanticRaw={} semanticLocated={} semanticUnlocated={} semanticDroppedByRule={} deterministic={} ocrGuardLocated={} ocrGuardReview={} ocrGuardStrongLabels={} ocrGuardSpatialScoreCandidates={} ocrGuardBlankFields={} merged={} semanticByType={} deterministicByType={} semanticLocatedByPageType={} deterministicByPageType={}",
                 command.documentId(), semanticOutput.findings().size(), semanticResolution.located().size(),
@@ -1942,6 +1953,31 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
     }
 
     /** Task 0139: a page the AI did not read, for a person (the same kind of item as a page the vision model missed). */
+    /**
+     * A page check for each scanned page with ink and no words read ({@link InkWithoutWords}), unless the page already
+     * has one.
+     */
+    static List<Finding> inkWithoutWordsForAPerson(Document document, Map<Integer, PageText> pagesByNumber,
+                                                   List<Finding> findings) {
+        if (!InkWithoutWords.on()) return List.of();
+        Set<Integer> checked = new java.util.HashSet<>();
+        for (Finding f : findings) {
+            if (f.entityType() == EntityType.UNREAD_PAGE) checked.add(f.location().pageNumber());
+        }
+        List<Finding> out = new ArrayList<>();
+        for (Map.Entry<Integer, PageText> page : new java.util.TreeMap<>(pagesByNumber).entrySet()) {
+            if (!InkWithoutWords.held(page.getValue())) continue;
+            if (DebugTrace.on()) {
+                DebugTrace.record(page.getKey(), "inkWithoutWords.held", DebugTrace.data("reason", InkWithoutWords.REASON));
+            }
+            if (checked.add(page.getKey())) {
+                out.add(pageForAPerson(document, page.getKey(), InkWithoutWords.REASON, InkWithoutWords.DETECTOR));
+            }
+        }
+        if (!out.isEmpty()) log.info("INK_WITHOUT_WORDS_TO_PERSON document={} pages={}", document.id(), out.size());
+        return out;
+    }
+
     private static Finding pageForAPerson(Document document, int pageNumber, String why) {
         return pageForAPerson(document, pageNumber, why, "ai-page-check");
     }
