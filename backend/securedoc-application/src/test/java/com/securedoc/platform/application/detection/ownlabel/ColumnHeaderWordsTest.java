@@ -24,15 +24,21 @@ class ColumnHeaderWordsTest {
     private record Cell(double top, double left, String words) {
     }
 
-    /** Each test starts with the switch off and turns it on itself; afterwards it is back at the app's default. */
+    /**
+     * Each test starts with the switch off and turns it on itself; afterwards it is back at the app's default.
+     * Score by its bureau is held off here (M1 batch 5 turned it on by default): these pages are credit reports, and
+     * that rule labels a score on a bureau's row by itself; ScoreByItsBureauTest covers it.
+     */
     @BeforeEach
     void startOff() {
         OwnLabelRule.columnHeaderWords(false);
+        OwnLabelRule.scoreByItsBureau(false);
     }
 
     @AfterEach
     void switchOff() {
         OwnLabelRule.columnHeaderWords(Boolean.parseBoolean(com.securedoc.platform.application.settings.DetectionSettings.COLUMN_HEADER_WORDS_DEFAULT));
+        OwnLabelRule.scoreByItsBureau(Boolean.parseBoolean(com.securedoc.platform.application.settings.DetectionSettings.SCORE_BY_ITS_BUREAU_DEFAULT));
     }
 
     private static PageText page(List<Cell> cells) {

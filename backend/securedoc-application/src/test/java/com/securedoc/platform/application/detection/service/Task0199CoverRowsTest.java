@@ -81,7 +81,11 @@ class Task0199CoverRowsTest {
         List<Candidate> found = VisionFindings.of(VisionPageResult.read(1, VISION,
                 List.of(new Item(Kind.SSN, MODEL, false, "254-35-8206", "a Employee's social security number")), false),
                 policy(), page("88-1340917"), false, TODAY);
-        assertEquals(1, found.size());
+        // M1 batch 5: the box is on label words only and its digits stand nowhere on the page, so with
+        // box-on-letters-to-person on (the default) the page also gets its own page check, BOX_ON_LETTERS.
+        assertEquals(VisionFindings.boxOnLettersToPerson() ? 2 : 1, found.size(), found::toString);
+        assertEquals(VisionFindings.boxOnLettersToPerson(), found.stream().anyMatch(c -> c.type() == EntityType.UNREAD_PAGE
+                && VisionFindings.BOX_ON_LETTERS.equals(c.placement().reason())), found::toString);
         Candidate ssn = found.get(0);
         assertEquals(EntityType.SSN, ssn.type());
         assertEquals("CHARACTERS_UNSURE", ssn.placement().reason(), "OCR read no value in the box: a person, never the model's word alone");

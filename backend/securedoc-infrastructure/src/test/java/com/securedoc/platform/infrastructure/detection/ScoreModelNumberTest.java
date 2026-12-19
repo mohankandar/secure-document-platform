@@ -24,11 +24,15 @@ class ScoreModelNumberTest {
     @BeforeEach
     void startOff() {
         OwnLabelRule.scoreModelNumber(false);
+        // M1 batch 5 turned score-by-its-bureau on by default; it labels a score on a bureau's row by itself, so it is
+        // held off here and this test sees the model number rule alone (ScoreByItsBureauTest covers that rule).
+        OwnLabelRule.scoreByItsBureau(false);
     }
 
     @AfterEach
     void off() {
         OwnLabelRule.scoreModelNumber(Boolean.parseBoolean(com.securedoc.platform.application.settings.DetectionSettings.SCORE_MODEL_NUMBER_DEFAULT));
+        OwnLabelRule.scoreByItsBureau(Boolean.parseBoolean(com.securedoc.platform.application.settings.DetectionSettings.SCORE_BY_ITS_BUREAU_DEFAULT));
     }
 
     private static String report(String... models) {
