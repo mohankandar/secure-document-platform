@@ -372,6 +372,8 @@ public class AssistantConfig {
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.COLUMN_HEADER_WORDS_VALUE) boolean columnHeaderWords,
             @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.settings.DetectionSettings.CONTEXT_ROW_PLACEMENT_VALUE) boolean contextRowPlacement,
+            @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.LABEL_INSIDE_CAPTION_VALUE) boolean labelInsideCaption,
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.SLASHED_LABEL_AFTER_VALUE_VALUE) boolean slashedLabelAfterValue,
@@ -497,6 +499,8 @@ public class AssistantConfig {
                 .withMergeKeepsCover(mergeKeepsCover)
                 // A header word of a kind over a column labels the values under it (default on).
                 .withColumnHeaderWords(columnHeaderWords)
+                // An AI value OCR misread is placed, for a person, on the row its context's neighbour line points to (default off).
+                .withContextRowPlacement(contextRowPlacement)
                 // The caption over a value labels it when its own label stands one letter off among other words, as in a caption of several languages (default on).
                 .withLabelInsideCaption(labelInsideCaption)
                 // A label after the value that a slash joins to the label of another thing ("(Account / Contract)") is no proof alone: both labels stand and a person decides (default on).

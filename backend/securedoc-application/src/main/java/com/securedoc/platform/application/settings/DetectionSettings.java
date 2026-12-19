@@ -250,6 +250,10 @@ public final class DetectionSettings {
     public static final String COLUMN_HEADER_WORDS = "securedoc.detection.column-header-words.enabled";
     public static final String COLUMN_HEADER_WORDS_DEFAULT = "true";
     public static final String COLUMN_HEADER_WORDS_VALUE = "${" + COLUMN_HEADER_WORDS + ":" + COLUMN_HEADER_WORDS_DEFAULT + "}";
+    /** An AI value OCR misread is placed, for a person, on the row its context's neighbour line points to. */
+    public static final String CONTEXT_ROW_PLACEMENT = "securedoc.detection.context-row-placement.enabled";
+    public static final String CONTEXT_ROW_PLACEMENT_DEFAULT = "false";
+    public static final String CONTEXT_ROW_PLACEMENT_VALUE = "${" + CONTEXT_ROW_PLACEMENT + ":" + CONTEXT_ROW_PLACEMENT_DEFAULT + "}";
     /** The caption over a value labels it when its own label stands one letter off among other words, as in a caption of several languages (default on). */
     public static final String LABEL_INSIDE_CAPTION = "securedoc.detection.label-inside-caption.enabled";
     public static final String LABEL_INSIDE_CAPTION_DEFAULT = "true";

@@ -245,6 +245,12 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return this;
     }
 
+    /** {@code securedoc.detection.context-row-placement.enabled} (default off): see ContextRowPlace. */
+    public SensitiveDataDetectionService withContextRowPlacement(boolean on) {
+        ContextRowPlace.on(on);
+        return this;
+    }
+
     /** {@code securedoc.detection.label-inside-caption.enabled} (default on): see OwnLabelRule#labelInsideCaption. */
     public SensitiveDataDetectionService withLabelInsideCaption(boolean on) {
         com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.labelInsideCaption(on);
@@ -1620,6 +1626,16 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                 // Task 0105, step 2b: a value that is not on the page exactly once is placed at every place it
                 // stands, or where it stands as OCR reads it. Only a value found nowhere goes to a person.
                 List<int[]> places = ValuePlaces.of(page.text(), matchedText);
+                // A value OCR misread is placed by its context's neighbour line, for a person only.
+                int[] byContext = places.isEmpty() ? ContextRowPlace.of(page, matchedText, discovery.contextText()) : null;
+                if (byContext != null) {
+                    // Always a person's: without this place the value would go to a person with no place, so no rule
+                    // drops it here (a label of another kind on the line above is the very line that placed it).
+                    located.add(new DetectedEntity(discovery.entityType(), discovery.pageNumber(), byContext[0],
+                            byContext[1], Math.min(effectiveConfidence, AI_ALONE_CONFIDENCE), discovery.analyzerName(),
+                            analyzerVersion, ReasonCode.CHARACTERS_UNSURE.name(), null));
+                    continue;
+                }
                 if (places.isEmpty()) {
                     unlocated.add(new UnlocatedSemanticFinding(
                             type, discovery.pageNumber(), effectiveConfidence,
