@@ -51,14 +51,17 @@ class HeldBoxOntoRowValueTest {
 
     /**
      * The application's rows. OCR read the score's label as two stray letters; {@code scoreRead} is the score as OCR
-     * read it, further right on the label's row. The next row holds the loan amount.
+     * read it, further right on the label's row (null: none). The next row holds the loan amount.
      */
-    private static PageText application(String scoreRead) {
+    private static PageText application(String scoreRead, Object[]... more) {
         StringBuilder text = new StringBuilder();
         List<TextSpan> spans = new ArrayList<>();
-        Object[][] words = {{"Applicant", 0.100, 0.150, 0.9}, {"name", 0.170, 0.150, 0.9},
-                {"C", 0.100, 0.200, 0.4}, {"H", 0.130, 0.200, 0.4}, {scoreRead, SCORE[0], SCORE[1], 0.6},
-                {"Loan", 0.100, 0.240, 0.9}, {"amount", 0.140, 0.240, 0.9}, {"250,000", 0.45, 0.240, 0.9}};
+        List<Object[]> words = new ArrayList<>(List.of(new Object[][]{{"Applicant", 0.100, 0.150, 0.9},
+                {"name", 0.170, 0.150, 0.9}, {"C", 0.100, 0.200, 0.4}, {"H", 0.130, 0.200, 0.4},
+                {scoreRead, SCORE[0], SCORE[1], 0.6}, {"Loan", 0.100, 0.240, 0.9}, {"amount", 0.140, 0.240, 0.9},
+                {"250,000", 0.45, 0.240, 0.9}}));
+        words.addAll(List.of(more));
+        words.removeIf(w -> w[0] == null);
         for (Object[] w : words) {
             if (!text.isEmpty()) text.append(' ');
             int start = text.length();
@@ -120,5 +123,22 @@ class HeldBoxOntoRowValueTest {
         BoundingBox b = c.location().boundingBox();
         assertTrue(b.top() + b.height() < 0.240, "the loan amount's row is not taken");
         assertTrue(b.left() + b.width() < SCORE[0], "nothing of the score's shape on the row");
+    }
+
+    @Test
+    void onAValueInTheFormsOtherColumnIsNotTaken() {
+        VisionFindings.heldBoxOntoRowValue(true);
+        Candidate c = held(application(null, new Object[]{"Fee", 0.40, 0.200, 0.9}, new Object[]{"125", 0.47, 0.200, 0.9}));
+        BoundingBox b = c.location().boundingBox();
+        assertTrue(b.left() + b.width() < 0.40, "the other column's label and value are not taken: " + b);
+    }
+
+    @Test
+    void onAValueAfterTheLabelIsTakenBeforeOneBeforeIt() {
+        VisionFindings.heldBoxOntoRowValue(true);
+        Candidate c = held(application("748", new Object[]{"601", 0.055, 0.200, 0.9}));
+        BoundingBox b = c.location().boundingBox();
+        assertEquals(1.0, scoreInBox(c), 1e-9);
+        assertTrue(b.left() > 0.055 + 0.0075 * 3, "the word before the label is not taken: " + b);
     }
 }

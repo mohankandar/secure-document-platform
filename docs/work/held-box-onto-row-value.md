@@ -9,17 +9,23 @@ fs1n-08's trace (facts only, shapes masked): the page check held the item (ITEM_
 Switch `securedoc.detection.held-box-onto-row-value.enabled` (`DetectionSettings.HELD_BOX_ONTO_ROW_VALUE`), default off. General cause: a held box that covers only letters misses the value it was held for.
 
 In `VisionFindings.fromItem`, when an item is held for a person and its box lies on letters only:
-- take the nearest word on the same row (`PageRows.sameRow`), outside the box, that has a digit and either the kind's shape (`OwnLabelRule.shapeOf`) or the same digit count as the model's text;
+- walk the row (`PageRows.sameRow`) away from the box, the right side first (a form's value follows its label), then the left;
+- words close together still belong to the label; the first word with a digit is the value, taken when it has the kind's shape (`OwnLabelRule.shapeOf`) or the model's digit count;
+- a word of letters after a gap wider than 3 word heights (`FIELD_GAP_HEIGHTS`) is the next field's label and stops the walk, so a two-column form's other value is never reached; nothing beyond 0.4 of the page's width (`ROW_VALUE_REACH`) is taken;
 - widen the held box to cover both.
+
+C's look on `3f22ee2f` (should): the first version took the nearest qualifying word anywhere on the row. C's note proposed a cap of a few box heights; that would also miss the fs1n-08 shape (the score stands about 0.3 of the page from its label), so the walk stops at the next field's label instead.
 
 Nothing else changes: the item is still held, still asks a person; no box is dropped or shrunk. With no such word on the row, the box stays as it was.
 
 ## Tests
-`HeldBoxOntoRowValueTest` (4), on a made-up loan row shaped like the fs1n-08 row: OCR read the score's label as two stray letters, the model reads "742" with the label "Credit score (current)" and its box stands on the two letters, and OCR reads the score further right as "748". The item is held for a person (its characters are not on the page for sure). A first version of the page gave OCR the whole label as words; there the box held a full label and no value, so the item was dropped to a page check and never held, which is not the shape this fixes. The page was changed before the first commit.
+`HeldBoxOntoRowValueTest` (6), on a made-up loan row shaped like the fs1n-08 row: OCR read the score's label as two stray letters, the model reads "742" with the label "Credit score (current)" and its box stands on the two letters, and OCR reads the score further right as "748". The item is held for a person (its characters are not on the page for sure). A first version of the page gave OCR the whole label as words; there the box held a full label and no value, so the item was dropped to a page check and never held, which is not the shape this fixes. The page was changed before the first commit.
 - switch off: the box stays on the label;
 - switch on: the box takes in the score;
 - "7A8" and "1742" are not taken (wrong shape, wrong digit count);
-- "N/A" takes nothing, and the value on the next row is not taken.
+- "N/A" takes nothing, and the value on the next row is not taken;
+- the other column's "Fee" at 0.40 and "125" at 0.47, with no score word on the row: not taken;
+- a 3-digit word before the label and the score after it: the score is taken, the word before is not.
 
 StartupSettingsLineTest counts 72 settings and checks the default. `ReplaySwitches` names the switch for replays.
 

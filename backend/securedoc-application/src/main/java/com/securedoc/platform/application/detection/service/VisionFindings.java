@@ -205,9 +205,19 @@ public final class VisionFindings {
                 && inBox.chars().allMatch(ch -> Character.isLetter(ch) || Character.isWhitespace(ch) || ".,:()'".indexOf(ch) >= 0);
     }
 
+    /** The share of the page's width a held box may reach along its row to its value. */
+    static final double ROW_VALUE_REACH = 0.4;
+
+    /** A gap wider than this many word heights between two words of a row parts one field from the next. */
+    static final double FIELD_GAP_HEIGHTS = 3;
+
     /**
-     * The nearest word on {@code box}'s row, outside it, that holds a digit and reads as a value of {@code type}: of its
-     * shape, or with as many digits as the model read (OCR may misread one: the person decides). Null when none.
+     * The value of {@code box}'s row: walking along the row away from the box, words close together still belong to the
+     * label; the first word with a digit is the value, taken when it reads as a value of {@code type} (of its shape, or
+     * with as many digits as the model read: OCR may misread one, the person decides). A word of letters after a wide
+     * gap is the next field's label, and the walk stops there, so a two-column form's other value is never reached;
+     * nor is anything beyond {@link #ROW_VALUE_REACH}. The right side is walked first, as a form's value follows its
+     * label. Null when none.
      */
     static BoundingBox rowValueOfItsShape(BoundingBox box, PageText page, EntityType type, VisionPageResult.Item item,
                                           LocalDate today) {
@@ -215,26 +225,40 @@ public final class VisionFindings {
         int ownDigits = characters(item.text()).replaceAll("\\D", "").length();
         if (ownDigits == 0) return null;
         double boxRight = box.left() + box.width();
-        OcrLabelBinding.Word best = null;
-        double bestGap = Double.MAX_VALUE;
+        List<OcrLabelBinding.Word> right = new ArrayList<>();
+        List<OcrLabelBinding.Word> left = new ArrayList<>();
         for (OcrLabelBinding.Word w : OcrLabelBinding.words(page)) {
-            if (!w.hasDigit() || (w.left() < boxRight && w.right() > box.left())
-                    || !com.securedoc.platform.application.detection.ownlabel.PageRows.sameRow(box.top(), box.height(),
-                    w.top(), w.height())) {
+            if (!com.securedoc.platform.application.detection.ownlabel.PageRows.sameRow(box.top(), box.height(), w.top(),
+                    w.height())) {
                 continue;
             }
-            String read = characters(w.raw());
-            if (OwnLabelRule.shapeOf(type, read, today) == ValueShape.NONE
-                    && read.replaceAll("\\D", "").length() != ownDigits) {
-                continue;
-            }
-            double gap = w.left() >= boxRight ? w.left() - boxRight : box.left() - w.right();
-            if (gap < bestGap) {
-                bestGap = gap;
-                best = w;
-            }
+            if (w.left() >= boxRight) right.add(w);
+            else if (w.right() <= box.left()) left.add(w);
         }
-        return best == null ? null : BoundingBox.of(best.left(), best.top(), best.width(), best.height());
+        right.sort(java.util.Comparator.comparingDouble(OcrLabelBinding.Word::left));
+        left.sort(java.util.Comparator.comparingDouble(OcrLabelBinding.Word::right).reversed());
+        OcrLabelBinding.Word value = valueAlong(right, boxRight, true, type, ownDigits, today);
+        if (value == null) value = valueAlong(left, box.left(), false, type, ownDigits, today);
+        return value == null ? null : BoundingBox.of(value.left(), value.top(), value.width(), value.height());
+    }
+
+    /** The walk of {@link #rowValueOfItsShape} along one side, {@code words} ordered away from the box's edge {@code from}. */
+    private static OcrLabelBinding.Word valueAlong(List<OcrLabelBinding.Word> words, double from, boolean rightwards,
+                                                   EntityType type, int ownDigits, LocalDate today) {
+        double edge = from;
+        for (OcrLabelBinding.Word w : words) {
+            double gap = rightwards ? w.left() - edge : edge - w.right();
+            if (Math.abs(from - (rightwards ? w.left() : w.right())) > ROW_VALUE_REACH) return null;
+            if (w.hasDigit()) {
+                String read = characters(w.raw());
+                boolean ofItsKind = OwnLabelRule.shapeOf(type, read, today) != ValueShape.NONE
+                        || read.replaceAll("\\D", "").length() == ownDigits;
+                return ofItsKind ? w : null;
+            }
+            if (gap > FIELD_GAP_HEIGHTS * w.height()) return null;
+            edge = rightwards ? w.right() : w.left();
+        }
+        return null;
     }
 
     /** One vision item as a finding (see {@link #of}); null when it is no value. Its box may not be valid (0222). */
