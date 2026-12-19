@@ -2,6 +2,7 @@ package com.securedoc.platform.application.detection.ownlabel;
 
 import com.securedoc.platform.domain.finding.EntityType;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDate;
@@ -55,9 +56,15 @@ class SlashGluedLabelTest {
         assertEquals(List.of("Kendra", "No./Passeport"), texts(List.of(word("Kendra"), word("No./Passeport"))));
     }
 
+    /** Each test starts with the switch off and turns it on itself; afterwards it is back at the app's default. */
+    @BeforeEach
+    void startOff() {
+        OwnLabelRule.idDateForms(false);
+    }
+
     @AfterEach
     void switchOff() {
-        OwnLabelRule.idDateForms(false);
+        OwnLabelRule.idDateForms(Boolean.parseBoolean(com.securedoc.platform.application.settings.DetectionSettings.ID_DATE_FORMS_DEFAULT));
     }
 
     /** The number, in a larger type than its caption, runs on under the caption's second language. */

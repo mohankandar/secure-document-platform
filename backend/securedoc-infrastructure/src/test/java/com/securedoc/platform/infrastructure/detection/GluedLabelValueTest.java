@@ -4,6 +4,7 @@ import com.securedoc.platform.application.detection.ownlabel.PageWords;
 import com.securedoc.platform.application.port.out.SensitiveDataDetectionPort.DetectedEntity;
 import com.securedoc.platform.application.port.out.SensitiveDataDetectionPort.PageInput;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -21,9 +22,15 @@ class GluedLabelValueTest {
     private static final String CARD = "CARD ON FILE\nCardholder Jane Sample\nCard number 4111 1111 1111 1111\nExp 09/29\n%s\n"
             + "Billing address 100 Sample Rd";
 
+    /** Each test starts with the switch off and turns it on itself; afterwards it is back at the app's default. */
+    @BeforeEach
+    void startOff() {
+        PageWords.gluedLabelValue(false);
+    }
+
     @AfterEach
     void off() {
-        PageWords.gluedLabelValue(false);
+        PageWords.gluedLabelValue(Boolean.parseBoolean(com.securedoc.platform.application.settings.DetectionSettings.GLUED_LABEL_VALUE_DEFAULT));
     }
 
     private String found(String kind, String text) {

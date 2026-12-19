@@ -3,6 +3,7 @@ package com.securedoc.platform.application.detection.service;
 import com.securedoc.platform.application.port.out.SensitiveDataDetectionPort.DetectedEntity;
 import com.securedoc.platform.domain.finding.EntityType;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -23,9 +24,15 @@ class MergeKeepsCoverTest {
 
     private static final Set<EntityType> DOB = Set.of(EntityType.DATE_OF_BIRTH);
 
+    /** Each test starts with the switch off and turns it on itself; afterwards it is back at the app's default. */
+    @BeforeEach
+    void startOff() {
+        SensitiveDataDetectionService.mergeKeepsCover(false);
+    }
+
     @AfterEach
     void off() {
-        SensitiveDataDetectionService.mergeKeepsCover(false);
+        SensitiveDataDetectionService.mergeKeepsCover(Boolean.parseBoolean(com.securedoc.platform.application.settings.DetectionSettings.MERGE_KEEPS_COVER_DEFAULT));
     }
 
     private static DetectedEntity rule(String reason) {

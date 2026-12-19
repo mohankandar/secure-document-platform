@@ -2149,7 +2149,8 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
     }
 
     /** A rule's cover is kept where only the AI would send the same place to a person (default off). */
-    private static volatile boolean mergeKeepsCover;
+    private static volatile boolean mergeKeepsCover =
+            Boolean.parseBoolean(com.securedoc.platform.application.settings.DetectionSettings.MERGE_KEEPS_COVER_DEFAULT);
 
     /**
      * Where a rule covers a value and the AI alone holds the same place for a person, the merge keeps the rule's

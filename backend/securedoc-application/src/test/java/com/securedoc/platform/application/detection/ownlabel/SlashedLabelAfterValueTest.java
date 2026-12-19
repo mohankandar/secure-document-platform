@@ -2,6 +2,7 @@ package com.securedoc.platform.application.detection.ownlabel;
 
 import com.securedoc.platform.domain.finding.EntityType;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDate;
@@ -19,9 +20,15 @@ class SlashedLabelAfterValueTest {
     private static final LocalDate TODAY = LocalDate.of(2026, 12, 18);
     private static final String NUMBER = "41721938465012";
 
+    /** Each test starts with the switch off and turns it on itself; afterwards it is back at the app's default. */
+    @BeforeEach
+    void startOff() {
+        OwnLabelRule.slashedLabelAfterValue(false);
+    }
+
     @AfterEach
     void switchOff() {
-        OwnLabelRule.slashedLabelAfterValue(false);
+        OwnLabelRule.slashedLabelAfterValue(Boolean.parseBoolean(com.securedoc.platform.application.settings.DetectionSettings.SLASHED_LABEL_AFTER_VALUE_DEFAULT));
     }
 
     private static Outcome eval(String page) {

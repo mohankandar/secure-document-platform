@@ -1878,7 +1878,8 @@ public final class VisionFindings {
     }
 
     /** {@code securedoc.detection.held-cover-whole-value.enabled}, default off: see {@link #fromItem}. */
-    private static volatile boolean heldCoverWholeValue;
+    private static volatile boolean heldCoverWholeValue =
+            Boolean.parseBoolean(com.securedoc.platform.application.settings.DetectionSettings.HELD_COVER_WHOLE_VALUE_DEFAULT);
 
     /** Switches it (the detection service's wiring at start; tests set and reset it). */
     static void heldCoverWholeValue(boolean on) {

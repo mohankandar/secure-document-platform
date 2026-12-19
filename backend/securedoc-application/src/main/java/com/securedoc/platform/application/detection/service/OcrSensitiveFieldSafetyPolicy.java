@@ -646,7 +646,8 @@ final class OcrSensitiveFieldSafetyPolicy {
 
     private static final Pattern WORD = Pattern.compile("\\S+");
 
-    private static volatile boolean valueAcrossMarks;
+    private static volatile boolean valueAcrossMarks =
+            Boolean.parseBoolean(com.securedoc.platform.application.settings.DetectionSettings.VALUE_ACROSS_MARKS_DEFAULT);
 
     /**
      * Whether a lone mark between two parts of a value is part of the value: a hand-written separator the reader split

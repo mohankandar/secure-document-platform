@@ -5,6 +5,7 @@ import com.securedoc.platform.application.port.out.TextExtractionPort.PageText;
 import com.securedoc.platform.application.port.out.TextExtractionPort.TextSpan;
 import com.securedoc.platform.domain.finding.EntityType;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -23,9 +24,15 @@ class ColumnHeaderWordsTest {
     private record Cell(double top, double left, String words) {
     }
 
+    /** Each test starts with the switch off and turns it on itself; afterwards it is back at the app's default. */
+    @BeforeEach
+    void startOff() {
+        OwnLabelRule.columnHeaderWords(false);
+    }
+
     @AfterEach
     void switchOff() {
-        OwnLabelRule.columnHeaderWords(false);
+        OwnLabelRule.columnHeaderWords(Boolean.parseBoolean(com.securedoc.platform.application.settings.DetectionSettings.COLUMN_HEADER_WORDS_DEFAULT));
     }
 
     private static PageText page(List<Cell> cells) {

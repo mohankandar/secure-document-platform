@@ -4,6 +4,7 @@ import com.securedoc.platform.application.detection.ownlabel.OwnLabelRule;
 import com.securedoc.platform.application.port.out.SensitiveDataDetectionPort.DetectedEntity;
 import com.securedoc.platform.application.port.out.SensitiveDataDetectionPort.PageInput;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -21,9 +22,15 @@ class TitleNumberTest {
 
     private static final String CARD = "STATE OF SAMPLE\nOPERATOR LICENSE\n%s\nDOB 03/14/1962\nJANE SAMPLE\n100 SAMPLE RD";
 
+    /** Each test starts with the switch off and turns it on itself; afterwards it is back at the app's default. */
+    @BeforeEach
+    void startOff() {
+        OwnLabelRule.titleNumber(false);
+    }
+
     @AfterEach
     void off() {
-        OwnLabelRule.titleNumber(false);
+        OwnLabelRule.titleNumber(Boolean.parseBoolean(com.securedoc.platform.application.settings.DetectionSettings.TITLE_NUMBER_DEFAULT));
     }
 
     private String licences(String text) {

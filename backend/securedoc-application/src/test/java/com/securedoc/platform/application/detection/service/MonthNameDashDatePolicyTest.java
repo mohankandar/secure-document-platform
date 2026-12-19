@@ -4,6 +4,7 @@ import com.securedoc.platform.application.detection.ownlabel.OwnLabelRule;
 import com.securedoc.platform.application.port.out.SensitiveDataValidationPort.ValidationOutcome;
 import com.securedoc.platform.domain.finding.EntityType;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDate;
@@ -17,9 +18,15 @@ class MonthNameDashDatePolicyTest {
 
     private final SensitiveCandidatePlausibilityPolicy policy = new SensitiveCandidatePlausibilityPolicy();
 
+    /** Each test starts with the switch off and turns it on itself; afterwards it is back at the app's default. */
+    @BeforeEach
+    void startOff() {
+        OwnLabelRule.monthNameDashDate(false);
+    }
+
     @AfterEach
     void off() {
-        OwnLabelRule.monthNameDashDate(false);
+        OwnLabelRule.monthNameDashDate(Boolean.parseBoolean(com.securedoc.platform.application.settings.DetectionSettings.MONTH_NAME_DASH_DATE_DEFAULT));
     }
 
     private SensitiveCandidatePlausibilityPolicy.Evaluation dob(String value) {
