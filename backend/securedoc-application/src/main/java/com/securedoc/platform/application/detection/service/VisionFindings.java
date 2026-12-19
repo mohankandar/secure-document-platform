@@ -183,8 +183,14 @@ public final class VisionFindings {
         if (decision == null) return null;
         // Task 0198: a covered item covers the whole of its value (v6-16: a box half a row high).
         // A held item's box also takes in the whole value it reaches, so a person's yes covers all of it (a box that
-        // stands mostly on the row above would otherwise cover that row and leave the value half covered).
-        if (decision.reason() == null || heldCoverWholeValue) box = coverWholeValue(box, page, item);
+        // stands mostly on the row above would otherwise cover that row and leave the value half covered). A held box
+        // the page's words already moved onto its value grows over the value's words only: the model's text may also
+        // hold label words ("ending in 5130"), and a yes must not cover those.
+        if (decision.reason() == null) {
+            box = coverWholeValue(box, page, item);
+        } else if (heldCoverWholeValue) {
+            box = onValue == null ? coverWholeValue(box, page, item) : OcrLabelBinding.withValueWords(page, box);
+        }
         FindingPlacement placement = modelBox(box, item.checkLine());
         // Task 0163 (audit bug 3): a kind the entity turned off is never covered as the kind it can't be told from.
         // Task 0188: an ITIN known by its value (9xx) is no stand-in.

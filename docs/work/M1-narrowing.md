@@ -20,9 +20,14 @@ the old test passes as written; item 5 by A's look, facts first. D-025's narrowi
   read as its words only when one part of 4+ letters is a word of a date-of-birth, passport, driving licence or
   national ID label, or of an ID date role (`ID_CAPTION_WORDS`). Before, any label word of the pack counted, so
   "SSN/ITIN" (one SSN label) was taken apart and the SSN under it went to a person instead of being covered.
-- **Item 5 (HELD_COVER_WHOLE_VALUE):** facts posted, a 2-line proposal waits for the design chat
-  (`queue/review/m1-narrowing-item5-candidate.patch`); not in this commit, so `Task0195VisionPlacesTest` c2 still fails
-  here.
+- **Item 5 (HELD_COVER_WHOLE_VALUE, `VisionFindings.fromItem`; left to A's eye):** a held box the page's words already
+  moved onto its value grows over the value's words only (`OcrLabelBinding.withValueWords`), not over the model's whole
+  text. On the test's made-up sentence the model's text is "ending in 5130": the box grew over "ending in" too, so a
+  person's yes would have covered the label words (over-redaction; the digits were inside the box either way). A held
+  box not moved onto its value still grows as before (`coverWholeValue`), which is what the switch is for: a box
+  mostly on the row above. Chosen over "no growth when moved", which could leave a long value half covered when the
+  model's characters sit on only part of it. `Task0195VisionPlacesTest` (the test that failed with the switch on)
+  passes as written; `HeldCoverWholeValueTest` (3) still passes.
 - **Items 2 and 3 (LABEL_INSIDE_CAPTION):** batch 2's code, not in next; narrowed on its own branch.
 
 ## Proof
@@ -31,9 +36,10 @@ the old test passes as written; item 5 by A's look, facts first. D-025's narrowi
   - `LicenceWordOnLicenceTest.aDriversLicenceLabelElsewhereOnThePageIsNoLicenceTitle`;
   - `SlashedCaptionSplitTest` (the multi-language birth caption still splits; "SSN/ITIN" and "and/or" stay whole).
 - The old tests pass as written: `OptInPatternKindsDetectionTest` (12/0), `Task0168LabelSpellingsTest` (9/0).
-- `mvn -o -Pdev-build -pl securedoc-infrastructure -am install`: domain 257, application 1613 with 1 failure (item 5's
-  `Task0195VisionPlacesTest` c2, see above), infrastructure 721, 0 failures.
+- `mvn -o -Pdev-build -pl securedoc-api -am install` (the switches at the defaults `DetectionSettings` pins): domain 257,
+  application 1613, infrastructure 721, api 1814; 0 failures. `Task0195VisionPlacesTest` (item 5) passes as written.
 - `python docs/architecture/maps/check-refs.py .`: 0 broken. Map `01-detection/01-rules.md` updated (both defaults now
-  read "on", as `DetectionSettings` sets them).
+  read "on", as `DetectionSettings` sets them); `04-ocr-vision.md` for item 5 (its default also read "off"; it is on),
+  and its `VisionFindings.java` line numbers past the change moved by 6.
 
 No other product's name or behaviour in code.
