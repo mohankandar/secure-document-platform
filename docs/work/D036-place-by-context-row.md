@@ -46,3 +46,10 @@ The fix: at either end, one stray letter is allowed glued on **or in a digit's p
 - Maps 0 broken.
 
 Replay of that run again (110 pages), switch on with the fix, against off: **2 changes, one page**. `737956747005-04-us-dl` p1: DATE_OF_BIRTH NOT_PLACED whole page → CHARACTERS_UNSURE, box on the date word, held for a person. (`queue/replay-gate/context-row-shape2-on-vs-off-ts1w-160816.md`.)
+
+## The placed value stays not placed as well (C's should, design chat 05:17)
+The held box is a guess on a misread word. So the value **also stays an unlocated finding**, and the page's "value not placed" check stays. If the guess is the wrong word, a person still sees that the value was not placed, and a wrong guess can never hide the real one. The hook no longer skips the unlocated finding after placing. `AiValueMisreadPlacedByContextRowTest` now asserts both findings with the switch on: the held box, and the value with no place.
+
+**What the rule serves:** values of digits and separators (dates, numbers). `shape` keeps letters as they stand, so a misread letter inside an ID ("123HU4567" read "123HV4567") never matches. For such IDs the rule does nothing. Only a stray letter at an end is allowed (glued on, or in a digit's place).
+
+The `besideLine` comment now says what the code does: the nearest row more than half a line height and at most 2.5 line heights away.

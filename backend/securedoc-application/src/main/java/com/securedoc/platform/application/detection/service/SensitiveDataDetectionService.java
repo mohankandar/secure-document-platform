@@ -1630,11 +1630,11 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
                 int[] byContext = places.isEmpty() ? ContextRowPlace.of(page, matchedText, discovery.contextText()) : null;
                 if (byContext != null) {
                     // Always a person's: without this place the value would go to a person with no place, so no rule
-                    // drops it here (a label of another kind on the line above is the very line that placed it).
+                    // drops it here (a label of another kind on the line above is the very line that placed it). The
+                    // place is a guess, so the value also stays not placed below: a wrong guess never hides it.
                     located.add(new DetectedEntity(discovery.entityType(), discovery.pageNumber(), byContext[0],
                             byContext[1], Math.min(effectiveConfidence, AI_ALONE_CONFIDENCE), discovery.analyzerName(),
                             analyzerVersion, ReasonCode.CHARACTERS_UNSURE.name(), null));
-                    continue;
                 }
                 if (places.isEmpty()) {
                     unlocated.add(new UnlocatedSemanticFinding(

@@ -93,10 +93,14 @@ class AiValueMisreadPlacedByContextRowTest {
     }
 
     @Test
-    void theMisreadDateIsHeldForAPersonOnItsWordUnderTheLicenceNumber() {
+    void theMisreadDateIsHeldForAPersonOnItsWordAndStaysAValueNotPlaced() {
         ContextRowPlace.on(true);
-        Finding dob = only(run(rules, EnumSet.of(EntityType.DATE_OF_BIRTH, EntityType.DRIVERS_LICENSE_NUMBER)));
-        assertTrue(dob.location().hasBoundingBox(), "placed: " + dob.location());
+        List<Finding> dobs = run(rules, EnumSet.of(EntityType.DATE_OF_BIRTH, EntityType.DRIVERS_LICENSE_NUMBER)).stream()
+                .filter(f -> f.entityType() == EntityType.DATE_OF_BIRTH).toList();
+        assertEquals(2, dobs.size(), "the held box and the value not placed: " + dobs);
+        assertEquals(1, dobs.stream().filter(f -> !f.location().hasBoundingBox()).count(),
+                "a wrong guess must never hide the value: it stays a value not placed");
+        Finding dob = dobs.stream().filter(f -> f.location().hasBoundingBox()).findFirst().orElseThrow();
         assertEquals("Q12/03/1966", PAGE.substring(dob.location().startOffset(), dob.location().endOffset()));
         assertEquals("CHARACTERS_UNSURE", dob.placement().reason(), "for a person, never covered on its own");
     }

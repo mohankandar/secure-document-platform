@@ -62,7 +62,7 @@ public final class ContextRowPlace {
         double left = line.stream().mapToDouble(TextSpan::left).min().orElse(0);
         double right = line.stream().mapToDouble(s -> s.left() + s.width()).max().orElse(0);
         double centre = (top + bottom) / 2;
-        // The nearest row in that direction, at most a row and a half away.
+        // The nearest row in that direction, more than half a line height and at most 2.5 line heights away.
         TextSpan nearest = null;
         for (TextSpan s : page.spans()) {
             double c = s.top() + s.height() / 2;
