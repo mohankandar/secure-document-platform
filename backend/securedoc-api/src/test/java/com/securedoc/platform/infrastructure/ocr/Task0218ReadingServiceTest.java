@@ -220,7 +220,9 @@ class Task0218ReadingServiceTest {
         String sparseWord = WORDS.replace("\"mode\":\"page\"", "\"mode\":\"sparse\"");
         TesseractOcrAdapter adapter = adapter(serve(q -> answer(200, q.contains("mode=sparse") ? sparseWord : WORDS)));
         OcrPort.OcrPageOutput both = ReadingScope.using(ReadingEngine.PYTHON, () -> adapter.recognizeWithSparseText(page(1)));
-        assertEquals(List.of("mode=page&language=eng&psm=3", "mode=sparse&language=eng&psm=11"), asked);
+        // M1 batch 3: the page reading asks for turned text too (securedoc.reading.python.turned-text, default on);
+        // the sparse reading never does.
+        assertEquals(List.of("mode=page&language=eng&psm=3&turned=on", "mode=sparse&language=eng&psm=11"), asked);
         assertEquals("SSN 123-45-6789\nName", both.text(), "the sparse words stand where the first reading has words");
 
         asked.clear();
