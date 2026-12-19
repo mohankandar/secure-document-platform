@@ -350,13 +350,15 @@ public class HybridPdfTextExtractionAdapter implements TextExtractionPort {
                     .toList();
 
             List<VisualRegion> visualRegions = new ArrayList<>(SolidDarkRectangleDetector.detect(image));
-            visualRegions.addAll(FieldInk.regions(renderer.renderImageWithDPI(pageIndex, PageRouter.INK_DPI,
-                    ImageType.GRAY), output));
+            FieldInk.Check ink = FieldInk.check(renderer.renderImageWithDPI(pageIndex, PageRouter.INK_DPI,
+                    ImageType.GRAY), output);
+            visualRegions.addAll(ink.regions());
             if (com.securedoc.platform.application.detection.service.SlantedPages.on()) {
                 visualRegions.addAll(SlantedText.regions(image, dpi, area -> lettersRead(area, pageNumber)));
             }
             return new Recognized(new PageText(pageNumber, pageWidth, pageHeight,
-                    output.text(), spans, visualRegions, ExtractionSource.OCR, output.confidence(), output.reader()), output,
+                    output.text(), spans, visualRegions, ExtractionSource.OCR, output.confidence(), output.reader(),
+                    ink.unreadLetterShare()), output,
                     !noText && !tooPoor);
         } finally {
             image.flush();

@@ -51,7 +51,8 @@ final class HiddenNativeText {
             lineStart = lineEnd + 1;
         }
         return all == null ? ocr : new PageText(ocr.pageNumber(), ocr.width(), ocr.height(), all.toString(), spans,
-                ocr.visualRegions(), ocr.source(), ocr.sourceConfidence(), ocr.reader());
+                ocr.visualRegions(), ocr.source(), ocr.sourceConfidence(), ocr.reader(),
+                ocr.unreadLetterShare());
     }
 
     /**
@@ -100,7 +101,8 @@ final class HiddenNativeText {
             lineStart = lineEnd + 1;
         }
         return all == null ? ocr : new PageText(ocr.pageNumber(), ocr.width(), ocr.height(), all.toString(), spans,
-                ocr.visualRegions(), ocr.source(), ocr.sourceConfidence(), ocr.reader());
+                ocr.visualRegions(), ocr.source(), ocr.sourceConfidence(), ocr.reader(),
+                ocr.unreadLetterShare());
     }
 
     /** No OCR word stands over the layer word's place (and it has one, and letters or digits to read). */

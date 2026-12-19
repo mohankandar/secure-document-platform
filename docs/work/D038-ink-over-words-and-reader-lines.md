@@ -54,3 +54,58 @@ No other product's name or behaviour in code.
 - `-pl securedoc-infrastructure,securedoc-api test`: build success, API 1816/0 (237 skipped).
 - `VisionDetectionTest`: 10/0 with the new switch on (flipped by sed and back) and 10/0 off. `StartupSettingsLineTest` 2/0. `Task0218ReadingServiceTest` 12/0.
 - Maps 0 broken.
+
+## Second part: the share counts letter ink only
+
+### Why
+The first gate (`d90314e2`, switch on, 781 pages, standard reader) held 58 pages, 38 of them new checks. Skewed scans led the list: 33 were skewed, 23 image scans, plus 1 photo copy and 1 fax. On a skewed scan the table rules are slanted. The ink check removes only straight runs, so slanted rules stayed as unexplained ink, joined with nearby specks into large boxes, and the box-area share went over 0.5 on pages whose words all read.
+
+Design chat, 19 Dec:
+- 09:41: the filter lives inside the stripe net's share only. D-037 and the field-safety check keep exactly what they see today.
+- 10:22: carrier (b), a nullable `PageText.unreadLetterShare`.
+
+### Facts (proof of concept; made-up pages, plus the 58 held pages for shares only)
+A throwaway probe used the app's ink check and Tesseract on the command line.
+
+| Page | box area (first gate) | box area of regions marked as writing | letter ink (now) |
+|---|---|---|---|
+| Made-up clean form, signed form | 0, 0 | 0, 0 | 0, 0 |
+| Made-up striped: light, dense, heavy | 0.79, 1.00, 0.99 | 0.79, 1.00, 0.99 | 0.74, 1.00, 0.93 |
+| Made-up form with rules clear of the words, 0° / 1° / 2° (all 74 words read) | 0 / 0.03 / 0.93 | 0 / 0 / 0.91 | 0 / 0 / 0 |
+| The 58 held pages: count at ≥ 0.5 | 51 | 40 | 0 (max 0.48) |
+
+- A yes/no "writing" mark per region does not separate the pages: a region with two letter-shaped marks counts its whole box.
+- Made-up pages where the reader loses its words (a full grid tilted 1.5° or 3°; underlines that cut the text) score high on every measure. That is right: their words are lost.
+
+### What changed
+- **`PageText.unreadLetterShare`** (nullable, 0 to 1). Null when the ink was not checked; always null on a text-layer page; a NaN is taken as null. The old constructors give null. Every rebuild of a page keeps the value: hidden text layer, form fields, sideways text.
+- **`FieldInk.check`** (was `regions`) returns the regions as before and the share beside them (`FieldInk.Check`).
+  - The share: the ink of the letter-shaped marks in the unexplained regions, against that ink plus the ink inside the read words' boxes.
+  - Both sides are counted with form lines and rules taken out: a scanner streak through a read word is not that word's ink.
+  - The share still counts on a page with over 256 regions, where the field guard's regions are dropped: a heavily streaked page is the one it is for.
+- **`PageRouter.inkWithoutLines`**: the line removal, taken out of `inkRegions` unchanged so that both use it.
+- **`InkOverWords.share`** reads `PageText.unreadLetterShare`. The line stays 0.5. With no share, the page is held only below a 0.90 mean, as before.
+- D-037 (ink without words) and the field-safety check read the same regions as before.
+
+### Known limit
+Letters chopped finer than a letter mark, under 5 px high at the check's 100 dpi (e.g. a white line every 4 px), leave no letter-shaped marks, so this share does not count them; the box-area share did. Such a page normally loses its words, and then the ink-without-words net or NOT_READABLE routing holds it. The gate shows whether any page falls through.
+
+### Tests
+- `FieldInkLetterShareTest` 6:
+  - a fully read page has no unread letter ink;
+  - slanted rules on a read page are not unread letter ink;
+  - letters the reader missed under scanner streaks are;
+  - a page with no letter ink has no share;
+  - the check gives its regions as before and the share beside them;
+  - no check, no share.
+- `InkOverWordsTest` 9:
+  - changed to give the page's share rather than region areas: the line is half the letter ink;
+  - new: a skewed form whose slanted rules leave large unexplained boxes but no unread letters passes.
+- `PageRouterTest` 5, unchanged.
+
+No other product's name or behaviour in code.
+
+### Proof
+- Clean build (`mvn -o -q -Pdev-build -pl securedoc-api -am clean install -DskipTests`), then `mvn -o -Pdev-build -pl securedoc-application,securedoc-infrastructure,securedoc-api test`: application 1666/0, infrastructure 750/0 (134 skipped), API 1816/0 (237 skipped).
+- My own test fault on the first run: a made-up box 2.5 page-widths wide, refused by `VisualRegion`. Fixed in the test's data (area 0.1, half a page wide).
+- Maps: `04-ocr-vision` (FieldInk's check and the letter share) and `03-orchestration` item 16. Refs shifted once from the base; `check-refs.py` 0 broken.

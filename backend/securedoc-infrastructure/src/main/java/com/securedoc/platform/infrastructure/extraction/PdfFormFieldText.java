@@ -74,7 +74,8 @@ final class PdfFormFieldText {
             }
         }
         return all == null ? text : new PageText(text.pageNumber(), text.width(), text.height(), all.toString(), spans,
-                text.visualRegions(), text.source(), text.sourceConfidence(), text.reader());
+                text.visualRegions(), text.source(), text.sourceConfidence(), text.reader(),
+                text.unreadLetterShare());
     }
 
     /** Task 0053, addendum: a note, stamp, callout, button caption or signature says what it draws. */

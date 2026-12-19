@@ -173,7 +173,10 @@ public interface TextExtractionPort {
             double sourceConfidence,
             /* The reader that read the page's words: the standard reader, or the reading service. Null for a page read
                from its text layer. Each reader grades its words on its own scale, so its lines are its own. */
-            com.securedoc.platform.application.reading.ReadingEngine reader
+            com.securedoc.platform.application.reading.ReadingEngine reader,
+            /* How much of the page's letter ink no read word explains, from 0 to 1 (letter-shaped ink only, form lines
+               and rules apart). Null when the page's ink was not checked; always null for a page read from its text layer. */
+            Double unreadLetterShare
     ) {
         public PageText {
             if (pageNumber < 1) {
@@ -203,6 +206,18 @@ public interface TextExtractionPort {
             } else if (reader == null) {
                 reader = com.securedoc.platform.application.reading.ReadingEngine.STANDARD;
             }
+            if (source != ExtractionSource.OCR || unreadLetterShare != null && unreadLetterShare.isNaN()) {
+                unreadLetterShare = null;
+            } else if (unreadLetterShare != null && (unreadLetterShare < 0.0 || unreadLetterShare > 1.0)) {
+                throw new IllegalArgumentException("Unread letter share must be between 0.0 and 1.0");
+            }
+        }
+
+        /** A page whose ink was not checked. */
+        public PageText(int pageNumber, int width, int height, String text, List<TextSpan> spans,
+                        List<VisualRegion> visualRegions, ExtractionSource source, double sourceConfidence,
+                        com.securedoc.platform.application.reading.ReadingEngine reader) {
+            this(pageNumber, width, height, text, spans, visualRegions, source, sourceConfidence, reader, null);
         }
 
         /** A page whose reader is the standard one when read by OCR. */

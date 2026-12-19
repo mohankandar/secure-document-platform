@@ -417,6 +417,32 @@ final class PageRouter {
     }
 
     static List<Ink> inkRegions(BufferedImage gray, List<Word> explaining, List<double[]> pictures) {
+        boolean[][] keep = inkWithoutLines(gray);
+        int w = gray.getWidth(), h = gray.getHeight();
+        for (Word word : explaining) clear(keep, word.left(), word.top(), word.width(), word.height(), 2);
+        for (double[] p : pictures) clear(keep, p[0], p[1], p[2], p[3], 3);
+
+        int cols = (w + CELL - 1) / CELL, rows = (h + CELL - 1) / CELL;
+        int[][] count = new int[rows][cols];
+        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) if (keep[y][x]) count[y / CELL][x / CELL]++;
+        boolean[][] cells = new boolean[rows][cols];
+        for (int y = 0; y < rows; y++) for (int x = 0; x < cols; x++) cells[y][x] = count[y][x] >= 3;
+
+        List<Ink> regions = new ArrayList<>();
+        for (int[] c : components(cells, JOIN_CELLS)) {
+            int inkPixels = 0;
+            for (int y = c[1]; y <= c[3]; y++) for (int x = c[0]; x <= c[2]; x++) if (cells[y][x]) inkPixels += count[y][x];
+            int pxW = (c[2] - c[0] + 1) * CELL, pxH = (c[3] - c[1] + 1) * CELL;
+            if (inkPixels >= REGION_MIN_INK && pxH >= REGION_MIN_HEIGHT && pxW >= REGION_MIN_WIDTH) {
+                double[] box = {(double) c[0] * CELL / w, (double) c[1] * CELL / h, (double) pxW / w, (double) pxH / h};
+                regions.add(shape(keep, cells, c, box));
+            }
+        }
+        return regions;
+    }
+
+    /** The page's ink with long straight lines (form lines, table rules) taken out. */
+    static boolean[][] inkWithoutLines(BufferedImage gray) {
         int w = gray.getWidth(), h = gray.getHeight();
         boolean[][] ink = new boolean[h][w];
         for (int y = 0; y < h; y++) {
@@ -447,26 +473,7 @@ final class PageRouter {
                 }
             }
         }
-        for (Word word : explaining) clear(keep, word.left(), word.top(), word.width(), word.height(), 2);
-        for (double[] p : pictures) clear(keep, p[0], p[1], p[2], p[3], 3);
-
-        int cols = (w + CELL - 1) / CELL, rows = (h + CELL - 1) / CELL;
-        int[][] count = new int[rows][cols];
-        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) if (keep[y][x]) count[y / CELL][x / CELL]++;
-        boolean[][] cells = new boolean[rows][cols];
-        for (int y = 0; y < rows; y++) for (int x = 0; x < cols; x++) cells[y][x] = count[y][x] >= 3;
-
-        List<Ink> regions = new ArrayList<>();
-        for (int[] c : components(cells, JOIN_CELLS)) {
-            int inkPixels = 0;
-            for (int y = c[1]; y <= c[3]; y++) for (int x = c[0]; x <= c[2]; x++) if (cells[y][x]) inkPixels += count[y][x];
-            int pxW = (c[2] - c[0] + 1) * CELL, pxH = (c[3] - c[1] + 1) * CELL;
-            if (inkPixels >= REGION_MIN_INK && pxH >= REGION_MIN_HEIGHT && pxW >= REGION_MIN_WIDTH) {
-                double[] box = {(double) c[0] * CELL / w, (double) c[1] * CELL / h, (double) pxW / w, (double) pxH / h};
-                regions.add(shape(keep, cells, c, box));
-            }
-        }
-        return regions;
+        return keep;
     }
 
     /**
