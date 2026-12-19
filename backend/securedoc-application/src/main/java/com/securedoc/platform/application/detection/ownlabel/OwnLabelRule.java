@@ -631,7 +631,8 @@ public final class OwnLabelRule {
     }
 
     /** Task 0378: set at start, tests set and reset it. */
-    private static volatile boolean idDateForms;
+    private static volatile boolean idDateForms =
+            Boolean.parseBoolean(com.securedoc.platform.application.settings.DetectionSettings.ID_DATE_FORMS_DEFAULT);
 
     /**
      * Whether an identity document's ways of writing a date of birth are read: a label of several languages glued by
@@ -646,7 +647,8 @@ public final class OwnLabelRule {
         return idDateForms;
     }
 
-    private static volatile boolean licenceWordOnLicence;
+    private static volatile boolean licenceWordOnLicence =
+            Boolean.parseBoolean(com.securedoc.platform.application.settings.DetectionSettings.LICENCE_WORD_ON_LICENCE_DEFAULT);
 
     /**
      * Whether, on a page titled as a driving licence, the bare word "LIC", "LICENSE" or "LICENCE" ("LIC#", "LIC NO")
@@ -668,7 +670,8 @@ public final class OwnLabelRule {
                 && LanguagePack.namesDrivingLicence(page.text());
     }
 
-    private static volatile boolean lastFourForms;
+    private static volatile boolean lastFourForms =
+            Boolean.parseBoolean(com.securedoc.platform.application.settings.DetectionSettings.LAST_FOUR_FORMS_DEFAULT);
 
     /**
      * Whether an SSN's last four is read in the ways running text wraps and words it: "ending with 4321", the four on
@@ -957,7 +960,8 @@ public final class OwnLabelRule {
     }
 
     /** {@code securedoc.detection.title-number.enabled}, default off; see {@link #titleNumber(EntityType, PageWords, List)}. */
-    private static volatile boolean titleNumber;
+    private static volatile boolean titleNumber =
+            Boolean.parseBoolean(com.securedoc.platform.application.settings.DetectionSettings.TITLE_NUMBER_DEFAULT);
 
     public static void titleNumber(boolean on) {
         titleNumber = on;
@@ -1223,7 +1227,8 @@ public final class OwnLabelRule {
      * A date written day, month's name, year with "-" or "." between them ("01-SEP-1941", a credit report's way) is a
      * date ({@code securedoc.detection.month-name-dash-date.enabled}, default off; set at start, tests set and reset it).
      */
-    private static volatile boolean monthNameDashDate;
+    private static volatile boolean monthNameDashDate =
+            Boolean.parseBoolean(com.securedoc.platform.application.settings.DetectionSettings.MONTH_NAME_DASH_DATE_DEFAULT);
 
     /** The date, when the value is written day, month's name, year with "-" or "." and the switch is on; else null. */
     public static LocalDate monthNameDashDate(String t) {
@@ -1563,7 +1568,8 @@ public final class OwnLabelRule {
      * A score model's number between a credit score label and the score is part of the label
      * ({@code securedoc.detection.score-model-number.enabled}, default off; set at start, tests set and reset it).
      */
-    private static volatile boolean scoreModelNumber;
+    private static volatile boolean scoreModelNumber =
+            Boolean.parseBoolean(com.securedoc.platform.application.settings.DetectionSettings.SCORE_MODEL_NUMBER_DEFAULT);
 
     public static void scoreModelNumber(boolean on) {
         scoreModelNumber = on;
@@ -1845,7 +1851,8 @@ public final class OwnLabelRule {
      * full label there would. It only ever adds a label of the value's own kind, so it never takes a value away from
      * another rule; the walk up the column, and where it stops, stay {@link #above}'s.
      */
-    private static volatile boolean columnHeaderWords;
+    private static volatile boolean columnHeaderWords =
+            Boolean.parseBoolean(com.securedoc.platform.application.settings.DetectionSettings.COLUMN_HEADER_WORDS_DEFAULT);
 
     /** Switches it (the detection service's wiring at start; tests set and reset it). */
     public static void columnHeaderWords(boolean on) {

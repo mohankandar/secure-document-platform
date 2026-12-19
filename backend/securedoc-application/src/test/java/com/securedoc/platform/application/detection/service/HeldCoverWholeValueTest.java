@@ -13,6 +13,7 @@ import com.securedoc.platform.domain.identity.TenantId;
 import com.securedoc.platform.domain.vision.VisionPageResult;
 import com.securedoc.platform.domain.vision.VisionPageResult.Kind;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
@@ -37,9 +38,15 @@ class HeldCoverWholeValueTest {
     /** The date's word on the page: left, top, width, height. */
     private static final double[] DATE = {0.12, 0.270, 0.075, 0.012};
 
+    /** Each test starts with the switch off and turns it on itself; afterwards it is back at the app's default. */
+    @BeforeEach
+    void startOff() {
+        VisionFindings.heldCoverWholeValue(false);
+    }
+
     @AfterEach
     void off() {
-        VisionFindings.heldCoverWholeValue(false);
+        VisionFindings.heldCoverWholeValue(Boolean.parseBoolean(com.securedoc.platform.application.settings.DetectionSettings.HELD_COVER_WHOLE_VALUE_DEFAULT));
     }
 
     private static PageText memberBlock() {

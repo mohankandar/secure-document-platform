@@ -4,6 +4,7 @@ import com.securedoc.platform.application.detection.ownlabel.OwnLabelRule;
 import com.securedoc.platform.application.port.out.SensitiveDataDetectionPort.DetectedEntity;
 import com.securedoc.platform.application.port.out.SensitiveDataDetectionPort.PageInput;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -22,9 +23,15 @@ class MonthNameDashDateTest {
     private static final String REPORT = "MERGED INFILE CREDIT REPORT\nApplicant SSN\nJane Q. Sample 123-45-6789\n"
             + "Date of birth Address\n%s 100 Sample Rd\nScores";
 
+    /** Each test starts with the switch off and turns it on itself; afterwards it is back at the app's default. */
+    @BeforeEach
+    void startOff() {
+        OwnLabelRule.monthNameDashDate(false);
+    }
+
     @AfterEach
     void off() {
-        OwnLabelRule.monthNameDashDate(false);
+        OwnLabelRule.monthNameDashDate(Boolean.parseBoolean(com.securedoc.platform.application.settings.DetectionSettings.MONTH_NAME_DASH_DATE_DEFAULT));
     }
 
     private String dates(String date) {

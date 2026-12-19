@@ -1,6 +1,7 @@
 package com.securedoc.platform.application.detection.service;
 
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -12,9 +13,15 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  */
 class ValueAcrossMarksTest {
 
+    /** Each test starts with the switch off and turns it on itself; afterwards it is back at the app's default. */
+    @BeforeEach
+    void startOff() {
+        OcrSensitiveFieldSafetyPolicy.valueAcrossMarks(false);
+    }
+
     @AfterEach
     void off() {
-        OcrSensitiveFieldSafetyPolicy.valueAcrossMarks(false);
+        OcrSensitiveFieldSafetyPolicy.valueAcrossMarks(Boolean.parseBoolean(com.securedoc.platform.application.settings.DetectionSettings.VALUE_ACROSS_MARKS_DEFAULT));
     }
 
     private static String value(String raw) {

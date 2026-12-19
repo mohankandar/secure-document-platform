@@ -4,6 +4,7 @@ import com.securedoc.platform.application.detection.ownlabel.OwnLabelRule;
 import com.securedoc.platform.application.port.out.SensitiveDataDetectionPort.DetectedEntity;
 import com.securedoc.platform.application.port.out.SensitiveDataDetectionPort.PageInput;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -18,9 +19,15 @@ class LastFourFormsTest {
 
     private final LocalRuleBasedDetectionAdapter rules = new LocalRuleBasedDetectionAdapter();
 
+    /** Each test starts with the switch off and turns it on itself; afterwards it is back at the app's default. */
+    @BeforeEach
+    void startOff() {
+        OwnLabelRule.lastFourForms(false);
+    }
+
     @AfterEach
     void off() {
-        OwnLabelRule.lastFourForms(false);
+        OwnLabelRule.lastFourForms(Boolean.parseBoolean(com.securedoc.platform.application.settings.DetectionSettings.LAST_FOUR_FORMS_DEFAULT));
     }
 
     private String ssns(String text) {

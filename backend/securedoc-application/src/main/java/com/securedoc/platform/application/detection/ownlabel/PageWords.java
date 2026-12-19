@@ -30,7 +30,8 @@ public final class PageWords {
         this.boxesKnown = boxesKnown;
     }
 
-    private static volatile boolean gluedLabelValue;
+    private static volatile boolean gluedLabelValue =
+            Boolean.parseBoolean(com.securedoc.platform.application.settings.DetectionSettings.GLUED_LABEL_VALUE_DEFAULT);
 
     /**
      * Whether a label glued to its value by a colon or semicolon, with no space ("CVV2:482", "DOB:03/14/1962"), is
