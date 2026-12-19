@@ -2,12 +2,17 @@ package com.securedoc.platform.application.detection.ownlabel;
 
 import com.securedoc.platform.application.port.out.TextExtractionPort.PageText;
 import com.securedoc.platform.application.port.out.TextExtractionPort.TextSpan;
+import com.securedoc.platform.domain.finding.EntityType;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Task 0162: a page's words with their places, the input of {@link OwnLabelRule}. Two builders give one model:
@@ -196,8 +201,9 @@ public final class PageWords {
     /**
      * A label of several languages read with its slashes glued to the words ("NACIMIENTO/DATE OF BIRTH/DATE DE
      * NAISSANCE" read as "NACIMIENTO/DATE", "OF", "BIRTH/DATE"): such a word, letters joined by slashes, is read as its
-     * words, each with its share of the box, when one of them is a word of the pack's labels of four letters or more
-     * ("DATE", "BIRTH"). Other slashed words stay whole, short joining words too ("and/or").
+     * words, each with its share of the box, when one of them is a word of four letters or more of a date of birth's or
+     * an identity document's caption ("DATE", "BIRTH", "PASSPORT", "VALID"). Other slashed words stay whole: short
+     * joining words ("and/or") and another kind's slashed label ("SSN/ITIN" is one label of the SSN).
      */
     static List<PageWord> slashSplit(List<PageWord> words) {
         List<PageWord> out = new ArrayList<>(words.size());
@@ -210,7 +216,7 @@ public final class PageWords {
             List<int[]> parts = new ArrayList<>();
             Matcher part = LETTERS.matcher(t);
             while (part.find()) parts.add(new int[] {part.start(), part.end()});
-            boolean labelWord = parts.stream().anyMatch(p -> p[1] - p[0] >= 4 && PACK_WORDS.contains(
+            boolean labelWord = parts.stream().anyMatch(p -> p[1] - p[0] >= 4 && ID_CAPTION_WORDS.contains(
                     t.substring(p[0], p[1]).toLowerCase(java.util.Locale.ROOT)));
             if (!labelWord) {
                 out.add(w);
@@ -229,6 +235,17 @@ public final class PageWords {
     /** Every word of every label phrase of the language pack, as written (hyphened ones whole). */
     private static final java.util.Set<String> PACK_WORDS = KindLabels.ALL.stream()
             .flatMap(p -> p.words().stream()).collect(java.util.stream.Collectors.toUnmodifiableSet());
+
+    /** The kinds an identity document's captions name: its holder's date of birth and its own number. */
+    private static final Set<EntityType> ID_CAPTION_KINDS = EnumSet.of(EntityType.DATE_OF_BIRTH,
+            EntityType.PASSPORT_NUMBER, EntityType.DRIVERS_LICENSE_NUMBER, EntityType.NATIONAL_ID_NUMBER);
+
+    /** The words of those kinds' labels and of the date roles an identity document prints (issued, valid until). */
+    private static final Set<String> ID_CAPTION_WORDS = Stream.concat(
+                    KindLabels.ALL.stream().filter(p -> p.kinds().stream().anyMatch(ID_CAPTION_KINDS::contains))
+                            .flatMap(p -> p.words().stream()),
+                    LanguagePack.DATE_ROLE.stream().flatMap(List::stream))
+            .collect(Collectors.toUnmodifiableSet());
 
     /** The parts hold one of the pack's label phrases, word for word. */
     private static boolean holdsPhrase(List<String> parts) {

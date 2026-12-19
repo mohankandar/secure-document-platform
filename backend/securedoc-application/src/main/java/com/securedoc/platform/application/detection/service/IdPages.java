@@ -34,7 +34,7 @@ public final class IdPages {
     /** The page check's detector. */
     public static final String DETECTOR = "id-page-check";
 
-    private static final int WORDS_BEFORE_TITLE = 3;
+    private static final int WORDS_BEFORE_TITLE = LanguagePack.TITLE_WORDS_BEFORE;
 
     /** A licence title OCR misread in one word ("DRIBR LICENSE"): one capital word, then LICENSE or LICENCE. */
     private static final Pattern CAPITAL_LICENCE = Pattern.compile("(?<![A-Za-z])[A-Z]{4,8}\\s+LICEN[CS]E(?![A-Za-z])");

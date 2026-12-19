@@ -664,10 +664,14 @@ public final class OwnLabelRule {
 
     private static final Set<String> LICENCE_WORDS = Set.of("lic", "license", "licence");
 
-    /** The word is a bare licence word and the page's title names a driving licence (switch on). */
+    /**
+     * The word is a bare licence word and one of the page's lines is a driving licence's title (switch on). A form's
+     * "Driver's license no." names a driving licence too, but as a field's label, so the page's other licence numbers
+     * (a contractor's, a marriage licence's) stay readable.
+     */
     private static boolean licenceWordHere(PageWords page, PageWord w) {
         return licenceWordOnLicence && LICENCE_WORDS.contains(KindLabels.key(w).replaceAll("[^a-z]", ""))
-                && LanguagePack.namesDrivingLicence(page.text());
+                && LanguagePack.titledDrivingLicence(page.text());
     }
 
     private static volatile boolean lastFourForms =

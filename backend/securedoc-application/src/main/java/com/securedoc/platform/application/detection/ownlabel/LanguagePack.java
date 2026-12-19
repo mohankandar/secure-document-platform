@@ -110,6 +110,21 @@ public final class LanguagePack {
         return contains(words(text), LICENCE_TITLE);
     }
 
+    /** A title stands at a line's start: at most this many words before its phrase ("STATE OF TENNESSEE DRIVER LICENSE"). */
+    public static final int TITLE_WORDS_BEFORE = 3;
+
+    /**
+     * True when one of the page's lines is a title that names a driving licence ("TENNESSEE DRIVER LICENSE"), not a
+     * field's label that names one ("Driver's license no. D123…" on a form: a value or a number word follows it).
+     */
+    public static boolean titledDrivingLicence(String pageText) {
+        if (pageText == null) return false;
+        for (String line : pageText.split("\\R")) {
+            if (namesDrivingLicence(line) && isIdTitle(line, TITLE_WORDS_BEFORE)) return true;
+        }
+        return false;
+    }
+
     /** True when the words, in order, contain a card title's phrase ("CARTEIRA NACIONAL DE HABILITACAO"). */
     public static boolean namesCard(String text) {
         return contains(words(text), CARD_TITLE);

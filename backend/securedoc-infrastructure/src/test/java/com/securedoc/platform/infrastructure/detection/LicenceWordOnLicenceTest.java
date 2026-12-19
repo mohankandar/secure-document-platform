@@ -59,6 +59,22 @@ class LicenceWordOnLicenceTest {
     }
 
     @Test
+    void aDriversLicenceLabelElsewhereOnThePageIsNoLicenceTitle() {
+        // a form that asks for a driver's licence number names one in a field label, not in its title: the other
+        // licence numbers on it (a contractor's, a marriage licence's) stay readable
+        OwnLabelRule.licenceWordOnLicence(true);
+        String form = """
+                Business license number: K7302215
+                Contractor license K7302216
+                Marriage license number 44712290
+                Driver's license no. K7302217
+                End of page""";
+        assertEquals("K7302217", licences(form));
+        assertEquals("D1234567", licences("APPLICANT DETAILS\nDriver License: D1234567 (see copy)\nLicense 44712290"),
+                "its own label finds the driver's licence number; the bare word labels nothing");
+    }
+
+    @Test
     void theNamedLabelsAreFoundAsBeforeEitherWay() {
         assertEquals("123456789", licences("DL# 123456789"));
         OwnLabelRule.licenceWordOnLicence(true);
