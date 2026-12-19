@@ -184,7 +184,7 @@ Inventory row numbers (`#n`) show where each code comes from.
 | LV-DLV-014 | Can't retry this failure | This failure needs a fix first; retrying won't help. | Refused | IT Admin | 400 | 177, 194 |
 | LV-DLV-015 | Resend failed | A person's resend failed, so the case went to the IT error queue. | Export failed | IT Admin | — | — |
 | LV-DLV-016 | Delivery begun with another set-up | Part of this case was sent by an earlier release, or with another connection, address or profile. | Export failed | IT Admin | — | — |
-| LV-DLV-017 | Maybe received: check by hand | A routed document was sent, but no clear answer came back, so it may have arrived. | Export failed | IT Admin | — | — |
+| LV-DLV-017 | Maybe received: check by hand | A document was sent, but no clear answer came back, so it may have arrived. | Export failed | IT Admin | — | — |
 | LV-DLV-018 | Held: deliveries on hold | A split document was not sent because deliveries are on hold (set by your IT Admin or LexaVault Operations). | Waiting | IT Admin | — | 0361 |
 
 ### AUT: sign-in and access (001–029)

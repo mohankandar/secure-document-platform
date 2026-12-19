@@ -45,6 +45,8 @@ final class ArchiveServer implements AutoCloseable {
     volatile int health = 200;
     volatile String healthCode;
     volatile String wrongChecksum;
+    /** The next upload is stored, and then the connection is closed with no answer (an answer lost on the way). */
+    volatile boolean dropNextUploadAnswer;
     int tokens;
     private final HttpServer server;
 
@@ -120,6 +122,11 @@ final class ArchiveServer implements AutoCloseable {
             status = replay ? 200 : 201;
             json = "{\"fileId\":\"file-" + item + "\",\"sha256\":\"" + (wrongChecksum == null ? sha : wrongChecksum)
                     + "\",\"size\":" + body.length + ",\"replay\":" + replay + "}";
+            if (dropNextUploadAnswer) {
+                dropNextUploadAnswer = false;
+                x.close(); // no answer was started: the connection is closed
+                return;
+            }
         } else if (path.endsWith("/finish")) {
             status = 202;
             json = "{\"statusId\":\"st-1\"}";

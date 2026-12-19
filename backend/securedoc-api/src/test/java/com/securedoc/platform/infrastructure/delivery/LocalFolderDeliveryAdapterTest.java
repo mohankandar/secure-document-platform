@@ -78,4 +78,46 @@ class LocalFolderDeliveryAdapterTest {
 
         assertTrue(adapter.deliverBatch(batch).alreadyReceived(), "the same delivery again: already published");
     }
+
+    /** The file is read back before the folder is published: its SHA-256 must be the redacted copy's. */
+    @Test
+    void aWrittenFileThatDoesNotMatchItsChecksumIsNeverPublished(@TempDir Path root) throws Exception {
+        LocalDeliveryProperties properties = new LocalDeliveryProperties();
+        properties.setOutputPath(root.toString());
+        LocalFolderDeliveryAdapter adapter = new LocalFolderDeliveryAdapter(properties);
+        TenantId tenant = TenantId.generate();
+        PackageId packageId = PackageId.generate();
+        byte[] body = "PDF".getBytes(StandardCharsets.UTF_8);
+        String other = sha256("PDX".getBytes(StandardCharsets.UTF_8));
+        DeliveryPort.DeliveryItem item = new DeliveryPort.DeliveryItem(DocumentId.generate(), "doc-1", "a.pdf",
+                () -> new ByteArrayInputStream(body), body.length, "application/pdf", "SHA-256", other);
+
+        var failed = assertThrows(com.securedoc.platform.application.exception.TechnicalDependencyException.class,
+                () -> adapter.deliverBatch(new DeliveryPort.DeliveryBatch(tenant, packageId, 1, "sub-1", null, Map.of(),
+                        Map.of(), List.of(item), null)));
+        assertTrue(failed.retryable());
+        Path tenantDir = root.resolve(tenant.value().toString());
+        assertFalse(Files.exists(tenantDir.resolve(packageId.value().toString()).resolve("cycle-1")), "nothing published");
+        try (var staged = Files.walk(tenantDir)) {
+            assertTrue(staged.noneMatch(Files::isRegularFile), "the staged copy is removed");
+        }
+
+        DeliveryPort.DeliveryItem right = new DeliveryPort.DeliveryItem(item.documentId(), "doc-1", "a.pdf",
+                () -> new ByteArrayInputStream(body), body.length, "application/pdf", "SHA-256",
+                sha256(body).toUpperCase(java.util.Locale.ROOT));
+        adapter.deliverBatch(new DeliveryPort.DeliveryBatch(tenant, packageId, 1, "sub-1", null, Map.of(), Map.of(),
+                List.of(right), null));
+        assertTrue(Files.isDirectory(tenantDir.resolve(packageId.value().toString()).resolve("cycle-1")),
+                "the right bytes are published, whatever the checksum's letter case");
+
+        DeliveryPort.DeliveryItem otherAlgorithm = new DeliveryPort.DeliveryItem(DocumentId.generate(), "doc-2", "b.pdf",
+                () -> new ByteArrayInputStream(body), body.length, "application/pdf", "MD5", "0".repeat(32));
+        assertThrows(com.securedoc.platform.application.exception.TechnicalDependencyException.class,
+                () -> adapter.deliverBatch(new DeliveryPort.DeliveryBatch(tenant, PackageId.generate(), 1, "sub-2", null,
+                        Map.of(), Map.of(), List.of(otherAlgorithm), null)), "a checksum that can't be compared fails");
+    }
+
+    private static String sha256(byte[] bytes) throws Exception {
+        return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(bytes));
+    }
 }

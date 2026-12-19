@@ -40,6 +40,16 @@ Choose the profile, the address, the sign-in the profile takes and the secret re
 
 "Test connection" makes the health check and the sign-in. It never sends a document.
 
+**The delivery key.** Every call of the profile that sends a document must carry the value `deliveryKey` in a header, for
+example `"X-Delivery-Key": "{value.deliveryKey}"`, and the profile lists it under `values`. It is the case and its export
+version, the same on every try of that version, so the destination can tell a repeat from a new delivery. A profile
+without it can't be chosen or used (LV-DLV-006, `DELIVERY_KEY_HEADER_MISSING`); the message names the header to add.
+
+**No answer after a document went out.** When a call that sent a document gets no clear answer (an unclear answer, no
+answer within the read timeout, or the connection lost while waiting), the document may have arrived. LexaVault does not send it again on its own: the export waits for IT with LV-DLV-017. Check the destination, then
+retry from the IT error queue; the case goes again with the same delivery key and ids. A clear "not taken" (busy, down,
+a connection that never opened) is tried again as before.
+
 The connection keeps the profile's name and version. When the file in the folder is another version, nothing is sent
 (LV-DLV-006, `DESTINATION_PROFILE_CHANGED`) until IT opens the connection and saves it again.
 

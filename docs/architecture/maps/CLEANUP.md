@@ -679,7 +679,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: Connection `retryMaxAttempts` for deliveries (always one try in job mode); inline retry loops `deliverBatch` / `withRetry`
 - Label: CONTRACT (map kind: DOES NOTHING). Sources: 06.
-- Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/DestinationDeliveryConfig.java:48-49`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/routing/DerivedDestinationDeliveryAdapter.java:36`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/delivery/ProfileDestinationDeliveryAdapter.java:126-143`. Polling may still read it (unsure).
+- Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/DestinationDeliveryConfig.java:48-49`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/routing/DerivedDestinationDeliveryAdapter.java:36`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/delivery/ProfileDestinationDeliveryAdapter.java:129-146`. Polling may still read it (unsure).
 - Review 2026-11-29: `retryMaxAttempts` is a REST request field and a stored column (`IntegrationConnectionController.java:125`); the inline retry loops are DOES_NOTHING code.
 
 ### CL-063
