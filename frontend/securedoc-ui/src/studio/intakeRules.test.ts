@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  MAX_UPLOAD_BYTES, countPdfPages, fileProblem, fileProblemText, hasPdfHeader, intakeRulesLine, prefillIdentifier, scannerDisplayName,
+  MAX_UPLOAD_BYTES, countPdfPages, fileProblem, fileProblemText, fileProblemWords, hasPdfHeader, intakeRulesLine, sizeLimitText, prefillIdentifier, scannerDisplayName,
   tooManyFilesText, tooManyPages, inCodeOrder, lengthAllows, intakeFieldHint, NEEDED_BEFORE_EXPORT,
 } from './intakeRules.ts';
 
@@ -39,6 +39,17 @@ test('a file the server would refuse is named with what to do', () => {
   assert.equal(fileProblem({ name: 'Edge.pdf', type: 'application/pdf', size: MAX_UPLOAD_BYTES }, PDF_HEAD), null);
   assert.equal(fileProblemText.NOT_PDF, 'Not a PDF — remove it or convert it first');
   assert.equal(fileProblemText.TOO_LARGE, 'Over 250 MB — remove it or split it first');
+});
+
+test('a limit IT raised is the one the screen checks and says', () => {
+  const twoGb = 2 * 1024 * 1024 * 1024;
+  assert.equal(fileProblem({ name: 'Big.pdf', type: 'application/pdf', size: MAX_UPLOAD_BYTES + 1 }, PDF_HEAD, twoGb), null);
+  assert.equal(fileProblem({ name: 'Huge.pdf', type: 'application/pdf', size: twoGb + 1 }, PDF_HEAD, twoGb), 'TOO_LARGE');
+  assert.equal(intakeRulesLine(twoGb), 'PDF only · up to 2 GB and 500 pages each · up to 50 files per case');
+  assert.equal(fileProblemWords('TOO_LARGE', twoGb), 'Over 2 GB — remove it or split it first');
+  assert.equal(fileProblemWords('TOO_LARGE', 500 * 1024 * 1024), 'Over 500 MB — remove it or split it first');
+  assert.equal(fileProblemWords('NOT_PDF', twoGb), fileProblemText.NOT_PDF);
+  assert.equal(sizeLimitText(1536 * 1024 * 1024), '1536 MB');
 });
 
 test('the PDF header may sit within the first 1024 bytes, not later', () => {

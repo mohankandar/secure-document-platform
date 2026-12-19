@@ -588,7 +588,8 @@ class ApiClient {
   }
 
   // Task 0065: document text.
-  async caseInstructionsSetting(): Promise<{ enabled: boolean; maxCharacters: number }> {
+  /** The intake screen's settings: case instructions, and the installation's per-file size limit in bytes. */
+  async caseInstructionsSetting(): Promise<{ enabled: boolean; maxCharacters: number; maxFileBytes?: number }> {
     return this.request('/intake/case-instructions');
   }
 
