@@ -133,7 +133,7 @@ Multipart field:
 
 ### Password-protected PDFs (task 0063)
 
-This upload is the only way to send a password-protected PDF. The watched folder, file polling, the scanner and the New case screen (which has no password field) refuse one with `LV-INT-008` "Password-protected file. Send it through the API."
+This upload is the only way to send a password-protected PDF. The watched folder, file polling, the scanner and the New case screen (which has no password field) refuse one with `LV-INT-051` "Password-protected file. Send it through the API." (a damaged PDF is `LV-INT-008`, so reports count the two apart).
 
 - Send the password in the body part `password`, over HTTPS. In the address (`?password=`) or over plain HTTP it is refused with `LV-INT-037`. Behind a proxy that ends HTTPS, the proxy must send `X-Forwarded-Proto: https`. A call from the same machine may use HTTP.
 - The password is held in memory for the decryption only. It is never stored, logged, audited or repeated in an answer. The audit trail says only "decrypted with a supplied password".

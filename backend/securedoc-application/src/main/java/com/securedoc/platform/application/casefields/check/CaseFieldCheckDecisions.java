@@ -310,15 +310,7 @@ public final class CaseFieldCheckDecisions {
         TenantId tenant = principal.tenantId();
         DocumentPackage other = packages.findByIdAndTenantId(otherId, tenant)
                 .orElseThrow(() -> new ValidationException(LvErrorCode.REV_002, "The other case is not readable"));
-        List<CaseBatchIntake.IncomingFile> files = new ArrayList<>();
-        for (Document document : pkg.documents()) {
-            Artifact original = artifacts.findByDocumentIdAndTenantId(document.id(), tenant).stream()
-                    .filter(a -> a.artifactType() == ArtifactType.ORIGINAL && a.isAvailable()).findFirst()
-                    .orElseThrow(() -> new ValidationException(LvErrorCode.REV_002,
-                            "A document of this case has no stored original to move"));
-            files.add(new CaseBatchIntake.IncomingFile(document.fileName().value(), document.mimeType().value(),
-                    content(original, document.sizeBytes()), null, null));
-        }
+        List<CaseBatchIntake.IncomingFile> files = filesToMove(tenant, pkg);
         CaseBatchIntake.Result joined = batches.join(principal, other, "UPLOAD", files, correlationId,
                 new CaseBatchIntake.Contract(record.value(), keys));
         if (joined.kind() == CaseBatchIntake.Kind.BUSY) {
@@ -360,6 +352,23 @@ public final class CaseFieldCheckDecisions {
                 pkg.id().toString(), correlationId, "Package processing resumed after the case field check");
         dispatcher.dispatch(TriggerPackageProcessingCommand.of(pkg.id(), tenant, principal.actorId(), correlationId));
         return true;
+    }
+
+    /** Each document's stored original, and for a password-protected one the file as received, to go to the other case. */
+    List<CaseBatchIntake.IncomingFile> filesToMove(TenantId tenant, DocumentPackage pkg) {
+        List<CaseBatchIntake.IncomingFile> files = new ArrayList<>();
+        for (Document document : pkg.documents()) {
+            List<Artifact> stored = artifacts.findByDocumentIdAndTenantId(document.id(), tenant);
+            Artifact original = stored.stream()
+                    .filter(a -> a.artifactType() == ArtifactType.ORIGINAL && a.isAvailable()).findFirst()
+                    .orElseThrow(() -> new ValidationException(LvErrorCode.REV_002,
+                            "A document of this case has no stored original to move"));
+            CaseBatchIntake.IncomingFile file = new CaseBatchIntake.IncomingFile(document.fileName().value(),
+                    document.mimeType().value(), content(original, document.sizeBytes()), null, null);
+            files.add(CaseBatchIntake.keptAsReceived(stored)
+                    .map(kept -> file.withAsReceived(content(kept, kept.sizeBytes()))).orElse(file));
+        }
+        return files;
     }
 
     private UploadContent content(Artifact original, long size) {

@@ -8,6 +8,12 @@ public enum ArtifactType {
     /** Original uploaded file. */
     ORIGINAL,
 
+    /**
+     * A password-protected file exactly as the source sent it, kept beside its unlocked copy (the ORIGINAL), stored and
+     * erased like it. Never processed, never sent.
+     */
+    ORIGINAL_AS_RECEIVED,
+
     /** Embedded text extracted from a digital PDF. */
     EXTRACTED_TEXT,
 
@@ -54,5 +60,10 @@ public enum ArtifactType {
     EXTRACTED_DATA,
 
     /** Annotated version (with finding markers). */
-    ANNOTATED
+    ANNOTATED;
+
+    /** The file the case was given (and, for a password-protected one, the file as received): kept when work is redone. */
+    public boolean intakeCopy() {
+        return this == ORIGINAL || this == ORIGINAL_AS_RECEIVED;
+    }
 }

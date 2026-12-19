@@ -3,6 +3,7 @@ package com.securedoc.platform.api.config;
 import com.securedoc.platform.application.audit.RequestActorDisplayName;
 import com.securedoc.platform.application.storage.ProcessingStorageConfigurationService;
 import com.securedoc.platform.application.business.admin.BusinessAdminConfigurationService;
+import com.securedoc.platform.application.port.out.ErasurePort;
 import com.securedoc.platform.application.port.out.ReportingConfigurationRepository;
 import com.securedoc.platform.application.port.out.ProcessingStorageConfigurationRepository;
 import com.securedoc.platform.application.port.out.TenantRedactionPolicyRepository;
@@ -671,11 +672,12 @@ public class ApplicationServiceConfig {
             DomainEventPublisher eventPublisher,
             AuditService auditService,
             PdfIntakeValidationPort pdfIntakeValidationPort,
-            com.securedoc.platform.domain.document.FileSizeLimit fileSizeLimit) {
+            com.securedoc.platform.domain.document.FileSizeLimit fileSizeLimit,
+            ErasurePort erasurePort) {
         return new UploadDocumentService(
                 tenantContextService, capabilityEnforcementService, intakeLicence,
                 packageRepository, documentRepository, artifactRepository,
-                storagePort, checksumPort, eventPublisher, auditService, pdfIntakeValidationPort)
+                storagePort, checksumPort, eventPublisher, auditService, pdfIntakeValidationPort, erasurePort)
                 .withFileSizeLimit(fileSizeLimit);
     }
 

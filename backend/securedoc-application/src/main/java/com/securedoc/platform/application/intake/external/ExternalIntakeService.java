@@ -408,8 +408,8 @@ public final class ExternalIntakeService {
 
     /**
      * Task 0063 (R3): as above, for a password-protected PDF. The push API is the only way in for one. The password is
-     * used once, in memory, and never stored, logged or audited; the encrypted file is not kept: the decrypted PDF is
-     * taken in as any other.
+     * used once, in memory, and never stored, logged or audited. The decrypted PDF is taken in as any other; the file as
+     * received is kept beside it (ORIGINAL_AS_RECEIVED), stored, encrypted and erased with the case like the original.
      */
     public ExternalDocumentReceipt receivePushDocument(PackageId packageId, String externalSourceDocumentId,
                                                         String idempotencyKey, String sourceSha256,
@@ -541,7 +541,7 @@ public final class ExternalIntakeService {
     /** Null when the PDF needs no password. */
     private PdfDecryptionPort.DecryptedPdf decrypt(InputStream encrypted, char[] password) {
         if (pdfDecryptionPort == null) {
-            throw new ValidationException(LvErrorCode.INT_008, "Password-protected files are not taken in here");
+            throw new ValidationException(LvErrorCode.INT_051, "Password-protected files are not taken in here");
         }
         return pdfDecryptionPort.decrypt(encrypted, password).orElse(null);
     }
@@ -573,9 +573,11 @@ public final class ExternalIntakeService {
             throw receivedCopyUnreadable(packageId, e);
         }
 
-        var uploadResult = uploadDocumentUseCase.execute(UploadDocumentCommand.of(packageId,
-                manifestDocument.originalFileName(), "application/pdf", content, correlationId,
-                manifestDocument.sensitivityLevel()), principal);
+        UploadDocumentCommand upload = UploadDocumentCommand.of(packageId, manifestDocument.originalFileName(),
+                "application/pdf", content, correlationId, manifestDocument.sensitivityLevel());
+        // An unlocked copy: the file as the source sent it is kept with it, so what was received can be shown later.
+        var uploadResult = uploadDocumentUseCase.execute(
+                decrypted ? upload.withAsReceived(received) : upload, principal);
         try {
             intake.recordReceived(normalizedExternalId, uploadResult.documentId(), actual.value(), normalizedIdempotency,
                     Instant.now(clock));

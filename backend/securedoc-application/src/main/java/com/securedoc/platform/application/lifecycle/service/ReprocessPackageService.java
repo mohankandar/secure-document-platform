@@ -91,7 +91,7 @@ public final class ReprocessPackageService implements ReprocessPackageUseCase {
         // Remove transient outputs/findings from the prior run. The ORIGINAL is intentionally retained.
         for (Document document : documents) {
             for (Artifact artifact : artifactRepository.findByDocumentIdAndTenantId(document.id(), command.tenantId())) {
-                if (artifact.artifactType() != ArtifactType.ORIGINAL && artifact.status() != ArtifactStatus.DELETED) {
+                if (!artifact.artifactType().intakeCopy() && artifact.status() != ArtifactStatus.DELETED) {
                     lifecycleService.deleteArtifact(artifact,
                             com.securedoc.platform.application.port.out.ErasurePort.Reason.by(command.actorId(), "reprocess"));
                 }

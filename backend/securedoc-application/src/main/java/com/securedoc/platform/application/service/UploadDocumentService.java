@@ -5,6 +5,7 @@ import com.securedoc.platform.domain.error.LvErrorCode;
 import com.securedoc.platform.application.context.AuthenticatedPrincipal;
 import com.securedoc.platform.application.exception.NotFoundException;
 import com.securedoc.platform.application.exception.ValidationException;
+import com.securedoc.platform.application.intake.command.UploadContent;
 import com.securedoc.platform.application.intake.command.UploadDocumentCommand;
 import com.securedoc.platform.application.licensing.IntakeLicence;
 import com.securedoc.platform.application.intake.command.UploadDocumentResult;
@@ -13,6 +14,7 @@ import com.securedoc.platform.application.port.out.ArtifactRepository;
 import com.securedoc.platform.application.port.out.ChecksumPort;
 import com.securedoc.platform.application.port.out.DocumentRepository;
 import com.securedoc.platform.application.port.out.DomainEventPublisher;
+import com.securedoc.platform.application.port.out.ErasurePort;
 import com.securedoc.platform.application.port.out.PackageRepository;
 import com.securedoc.platform.application.port.out.PdfIntakeValidationPort;
 import com.securedoc.platform.domain.document.PackageType;
@@ -61,6 +63,8 @@ public final class UploadDocumentService implements UploadDocumentUseCase {
     private final AuditService auditService;
     /** Task 0023 D4: the readable-PDF check machine intake uses. */
     private final PdfIntakeValidationPort pdfValidationPort;
+    private final ErasurePort erasure;
+
     private com.securedoc.platform.domain.document.FileSizeLimit fileSizeLimit = com.securedoc.platform.domain.document.FileSizeLimit.DEFAULT;
 
     /** The installation's file size limit; without it, the default. */
@@ -79,8 +83,10 @@ public final class UploadDocumentService implements UploadDocumentUseCase {
                                   ChecksumPort checksumPort,
                                   DomainEventPublisher eventPublisher,
                                   AuditService auditService,
-                                  PdfIntakeValidationPort pdfValidationPort) {
+                                  PdfIntakeValidationPort pdfValidationPort,
+                                  ErasurePort erasure) {
         this.pdfValidationPort = Objects.requireNonNull(pdfValidationPort);
+        this.erasure = Objects.requireNonNull(erasure);
         this.tenantContextService = Objects.requireNonNull(tenantContextService);
         this.capabilityEnforcement = Objects.requireNonNull(capabilityEnforcement);
         this.intakeLicence = Objects.requireNonNull(intakeLicence);
@@ -221,6 +227,9 @@ public final class UploadDocumentService implements UploadDocumentUseCase {
 
         // 8. Mark artifact as available with storage reference
         artifact.markAvailable(storageRef);
+        // A password-protected file: the file as the source sent it is kept too, stored like the original.
+        Artifact asReceived = command.asReceived() == null ? null
+                : storeAsReceivedOrErase(principal, command, document, artifact);
 
         // 9. Add document to package
         if (command.isForNextBatch()) documentPackage.addBatchDocument(document);
@@ -230,6 +239,7 @@ public final class UploadDocumentService implements UploadDocumentUseCase {
         packageRepository.save(documentPackage);
         documentRepository.save(document);
         artifactRepository.save(artifact);
+        if (asReceived != null) artifactRepository.save(asReceived);
 
         // 11. Publish domain event
         CorrelationId correlationId = command.correlationId();
@@ -280,6 +290,52 @@ public final class UploadDocumentService implements UploadDocumentUseCase {
             return DocumentType.TEXT;
         }
         return DocumentType.OTHER;
+    }
+
+    /**
+     * Stores the file as received; if that fails, the unlocked copy just stored is erased before the failure goes on,
+     * so no file is left that no artifact row names.
+     */
+    private Artifact storeAsReceivedOrErase(AuthenticatedPrincipal principal, UploadDocumentCommand command,
+                                            Document document, Artifact unlocked) {
+        try {
+            return storeAsReceived(principal, command, document);
+        } catch (RuntimeException failed) {
+            try {
+                // Through the erase log like every file removed, although no record names this copy yet.
+                erasure.eraseUnsavedFile(command.packageId(), unlocked, ErasurePort.Reason.rule("upload-not-saved"));
+            } catch (RuntimeException notErased) {
+                // It stays encrypted in the case's folder and goes with the case's files at the final purge.
+                failed.addSuppressed(notErased);
+            }
+            throw failed;
+        }
+    }
+
+    /**
+     * The file exactly as the source sent it, beside its unlocked copy: same case folder, same encryption, same
+     * erasure.
+     */
+    private Artifact storeAsReceived(AuthenticatedPrincipal principal, UploadDocumentCommand command,
+                                     Document document) {
+        UploadContent received = command.asReceived();
+        Checksum checksum;
+        try (InputStream in = received.openStream()) {
+            checksum = checksumPort.compute(in);
+        } catch (IOException e) {
+            throw new UncheckedIOException("Failed to compute checksum", e);
+        }
+        Artifact kept = Artifact.create(principal.tenantId(), document.id(), ArtifactType.ORIGINAL_AS_RECEIVED,
+                MimeType.of(command.mimeType()), received.contentLength(), checksum);
+        String path = buildStoragePath(principal.tenantId().toString(), command.packageId().toString(),
+                document.id().toString(), ArtifactType.ORIGINAL_AS_RECEIVED.name(), kept.id().toString());
+        try (InputStream in = received.openStream()) {
+            kept.markAvailable(storagePort.storeForPackage(principal.tenantId(), command.packageId(), path, in,
+                    received.contentLength(), command.mimeType()));
+        } catch (IOException e) {
+            throw new UncheckedIOException("Failed to store artifact", e);
+        }
+        return kept;
     }
 
     /**

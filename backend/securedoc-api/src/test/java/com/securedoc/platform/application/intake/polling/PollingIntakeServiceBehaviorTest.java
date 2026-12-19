@@ -70,13 +70,13 @@ class PollingIntakeServiceBehaviorTest {
         when(sourcePort.retrieveDocument(eq(source), eq(pkg), any())).thenAnswer(i -> retrieved("a"));
         when(external.receivePollingDocument(eq(PackageId.of(packageId)), eq("DOC-A"), anyString(), anyString(), eq("application/pdf"), any(), eq(source), any(), any()))
                 .thenThrow(new com.securedoc.platform.application.exception.ValidationException(
-                        com.securedoc.platform.domain.error.LvErrorCode.INT_008, "Password-protected file. Send it through the API."));
+                        com.securedoc.platform.domain.error.LvErrorCode.INT_051, "Password-protected file. Send it through the API."));
 
         PollingRunSnapshot result = service.runNow(tenant, source.id(), ActorId.generate()).orElseThrow();
 
         assertNotEquals(PollingRunStatus.SUCCESS, result.status());
         verify(external).refusePollingIntake(eq(PackageId.of(packageId)), eq(source), any(), any(),
-                eq(com.securedoc.platform.domain.error.LvErrorCode.INT_008));
+                eq(com.securedoc.platform.domain.error.LvErrorCode.INT_051));
         verify(external, never()).receivePollingDocument(any(), eq("DOC-B"), anyString(), anyString(), anyString(), any(), any(), any(), any());
         verify(sourcePort, never()).acknowledgeReceived(any(), any(), anyInt());
 

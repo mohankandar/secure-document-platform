@@ -42,7 +42,7 @@ public enum LvErrorCode {
             "The file isn't a PDF. Only PDFs are taken in.",
             Kind.REFUSED, "Source system, person uploading", 400, false),
     INT_008("LV-INT-008", Area.INT, "PDF can't be opened",
-            "The PDF is damaged, or it is a password-protected file. Password-protected file: send it through the API.",
+            "The PDF is damaged and can't be read.",
             Kind.REFUSED, "Source system, IT Admin", 400, false),
     INT_009("LV-INT-009", Area.INT, "Too many pages",
             "The PDF has more pages than the limit for this source.",
@@ -171,6 +171,9 @@ public enum LvErrorCode {
     INT_050("LV-INT-050", Area.INT, "Work list can't be read",
             "The uploaded work list isn't in the chosen format, is over 1 MiB or 50,000 rows, or the setting names no contract number or entity ID.",
             Kind.REFUSED, "IT Admin", 400, false), // task 0308
+    INT_051("LV-INT-051", Area.INT, "PDF has a password",
+            "The PDF needs a password to open and none was sent. Only the API takes a PDF with its password.",
+            Kind.REFUSED, "Source system, person uploading", 400, false),
     SCN_001("LV-SCN-001", Area.SCN, "Scan must be one document",
             "A scan sends exactly one PDF per case.",
             Kind.REFUSED, "IT Admin", 400, false),

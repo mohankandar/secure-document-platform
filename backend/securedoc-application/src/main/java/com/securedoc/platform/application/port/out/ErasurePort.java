@@ -37,6 +37,12 @@ public interface ErasurePort {
     /** Erases one stored file of a case. An artifact already deleted is left as it is. */
     void eraseArtifact(Artifact artifact, Reason reason);
 
+    /**
+     * Erases a file stored for a document whose upload then failed: no record names it, so it is found by the case, the
+     * document and the file's own id. Refused when a record does name it.
+     */
+    void eraseUnsavedFile(PackageId packageId, Artifact artifact, Reason reason);
+
     /** Erases every stored file of a case except its split copies, which have their own time. */
     void eraseCaseFiles(TenantId tenantId, PackageId packageId, Reason reason);
 

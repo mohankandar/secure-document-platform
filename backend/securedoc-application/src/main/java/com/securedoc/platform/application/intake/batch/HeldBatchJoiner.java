@@ -115,8 +115,11 @@ public class HeldBatchJoiner {
         List<CaseBatchIntake.IncomingFile> files = new ArrayList<>();
         for (Document document : holding.documents()) {
             Artifact original = original(document, tenant);
-            files.add(new CaseBatchIntake.IncomingFile(document.fileName().value(), document.mimeType().value(),
-                    content(original, document.sizeBytes()), sourceDocumentIds.get(document.id()), null));
+            CaseBatchIntake.IncomingFile file = new CaseBatchIntake.IncomingFile(document.fileName().value(),
+                    document.mimeType().value(), content(original, document.sizeBytes()),
+                    sourceDocumentIds.get(document.id()), null);
+            files.add(CaseBatchIntake.keptAsReceived(artifacts.findByDocumentIdAndTenantId(document.id(), tenant))
+                    .map(kept -> file.withAsReceived(content(kept, kept.sizeBytes()))).orElse(file));
         }
         var contract = new CaseBatchIntake.Contract(holding.businessRecordId().map(r -> r.value()).orElse(null),
                 store.contractKeysOf(tenant, holdingId));

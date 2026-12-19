@@ -96,7 +96,7 @@ _Review 2 (29 Nov): not new; it was 03 S10, merged in REGISTER as LV-024._
 - Steps: the purge checks the case is terminal (`PackageLifecycleService.java:461`), then calls `erasure.eraseCaseFiles` for the whole case (`:546`), then `lifecycle.markFinalPurged` and `save` (`:383-384`). It takes no lock on the case and no transaction.
 - A COMPLETED case accepts a next batch (`DocumentPackage.takesNextBatchNow`, 02 S2). `startNextBatch` clears the purge marks and delete times (`domain/.../lifecycle/PackageLifecycle.java:152-163`).
 - If a batch joins between the check and the erase, the new originals are erased. The purge's save then writes back the old lifecycle with `purgedAt` set (the lifecycle adapter copies every field, `INF/persistence/adapter/JpaPackageLifecycleRepositoryAdapter.java:30-40`), and the case is hidden from the dashboard.
-- By contrast, case-field erasure does take a lock "so new cases don't join meanwhile" (`INF/erasure/LexaVaultErasures.java:72-75`).
+- By contrast, case-field erasure does take a lock "so new cases don't join meanwhile" (`INF/erasure/LexaVaultErasures.java:78-81`).
 
 ### X-10 Locks that do nothing (medium, checked)
 
@@ -112,7 +112,7 @@ _Review 2 (29 Nov): narrowed. `DeliveryApprovals` uses a TransactionTemplate (`D
 - Only the finding decision path guards against this (`:46-59`). Map 04 S3 covers packages only.
 
 ### X-12 Duplicate-file and next-batch checks race (medium, checked)
-- `CaseBatchIntake.receivedBefore` and `alreadyRecorded` compare SHA-256 values in memory (`APP/intake/batch/CaseBatchIntake.java:159-164`, `:213-223`). Then `recordFile` inserts (`INF/intake/JdbcCaseBatchStore.java:271-279`).
+- `CaseBatchIntake.receivedBefore` and `alreadyRecorded` compare SHA-256 values in memory (`APP/intake/batch/CaseBatchIntake.java:179-184`, `:213-223`). Then `recordFile` inserts (`INF/intake/JdbcCaseBatchStore.java:271-279`).
 - `idx_case_batch_files_fingerprint` is not unique (`backend/securedoc-infrastructure/src/main/resources/db/changelog/094-case-batches-versions.xml:56-58`).
 - `openBatch` handles "Two batches for one case at once" by taking the next number (`JdbcCaseBatchStore.java:250-267`).
 - With X-10, two arrivals of the same file (watched folder plus push, or two polling nodes) can both pass.

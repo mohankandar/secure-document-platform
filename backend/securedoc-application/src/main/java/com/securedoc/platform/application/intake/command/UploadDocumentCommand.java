@@ -18,8 +18,28 @@ public record UploadDocumentCommand(
         CorrelationId correlationId,
         SensitivityLevel sensitivityLevel,
         /** Task 0104: set for a file of a delivered case's next batch, with the id its batch classification gave it; null otherwise. */
-        com.securedoc.platform.domain.identity.DocumentId nextBatchDocumentId
+        com.securedoc.platform.domain.identity.DocumentId nextBatchDocumentId,
+        /**
+         * The file exactly as the source sent it, when {@code content} is its unlocked copy (a password-protected PDF);
+         * kept as well, stored like the original. Null otherwise.
+         */
+        UploadContent asReceived
 ) {
+
+    public UploadDocumentCommand(PackageId packageId, String fileName, String mimeType, UploadContent content,
+                                 CorrelationId correlationId, SensitivityLevel sensitivityLevel,
+                                 com.securedoc.platform.domain.identity.DocumentId nextBatchDocumentId) {
+        this(packageId, fileName, mimeType, content, correlationId, sensitivityLevel, nextBatchDocumentId, null);
+    }
+
+    /**
+     * The same upload, keeping {@code received} too: the file as the source sent it, of which this is the unlocked
+     * copy.
+     */
+    public UploadDocumentCommand withAsReceived(UploadContent received) {
+        return new UploadDocumentCommand(packageId, fileName, mimeType, content, correlationId, sensitivityLevel,
+                nextBatchDocumentId, Objects.requireNonNull(received, "received"));
+    }
 
     public UploadDocumentCommand {
         Objects.requireNonNull(packageId, "PackageId must not be null");

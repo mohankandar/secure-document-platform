@@ -7,6 +7,7 @@ import com.securedoc.platform.application.intake.command.UploadDocumentCommand;
 import com.securedoc.platform.application.licensing.IntakeLicence;
 import com.securedoc.platform.application.port.out.*;
 import com.securedoc.platform.domain.artifact.ArtifactStorageReference;
+import com.securedoc.platform.domain.artifact.ArtifactType;
 import com.securedoc.platform.domain.document.DocumentPackage;
 import com.securedoc.platform.domain.document.PackageMetadata;
 import com.securedoc.platform.domain.document.PackageType;
@@ -35,6 +36,8 @@ class UploadDocumentPdfCheckTest {
     private final AuthenticatedPrincipal principal = AuthenticatedPrincipal.of(ActorId.generate(), tenantId, "person", Set.of());
     private final PackageRepository packages = mock(PackageRepository.class);
     private final StoragePort storage = mock(StoragePort.class);
+    private final ArtifactRepository artifacts = mock(ArtifactRepository.class);
+    private final ErasurePort erasure = mock(ErasurePort.class);
     private final PdfIntakeValidationPort realPdfCheck = new PdfBoxIntakeValidationAdapter();
 
     private UploadDocumentService service(PdfIntakeValidationPort pdfCheck) {
@@ -48,8 +51,8 @@ class UploadDocumentPdfCheckTest {
             throw new RuntimeException(e);
         }
         return new UploadDocumentService(tenants, mock(CapabilityEnforcementService.class), mock(IntakeLicence.class),
-                packages, mock(DocumentRepository.class), mock(ArtifactRepository.class), storage, checksum,
-                mock(DomainEventPublisher.class), new AuditService(r -> { }), pdfCheck);
+                packages, mock(DocumentRepository.class), artifacts, storage, checksum,
+                mock(DomainEventPublisher.class), new AuditService(r -> { }), pdfCheck, erasure);
     }
 
     private PackageId packageOf(PackageType type) {
@@ -78,6 +81,62 @@ class UploadDocumentPdfCheckTest {
         assertNotNull(service(realPdfCheck).execute(
                 UploadDocumentCommand.of(id, "statement.pdf", "application/pdf", content(onePagePdf())), principal).documentId());
         verify(storage).storeForPackage(any(), any(), anyString(), any(), anyLong(), anyString());
+    }
+
+    @Test
+    void anUnlockedFileIsStoredWithTheFileAsItWasReceived() throws Exception {
+        PackageId id = packageOf(PackageType.API_SUBMISSION);
+        byte[] unlocked = onePagePdf();
+        byte[] received = "locked bytes as sent".getBytes();
+        service(mock(PdfIntakeValidationPort.class)).execute(UploadDocumentCommand.of(id, "statement.pdf",
+                "application/pdf", content(unlocked), CorrelationId.generate(), null).withAsReceived(content(received)),
+                principal);
+
+        var paths = org.mockito.ArgumentCaptor.forClass(String.class);
+        var sizes = org.mockito.ArgumentCaptor.forClass(Long.class);
+        verify(storage, times(2)).storeForPackage(eq(tenantId), eq(id), paths.capture(), any(), sizes.capture(),
+                eq("application/pdf"));
+        assertTrue(paths.getAllValues().get(0).contains("/ORIGINAL/"), paths.getAllValues().get(0));
+        assertTrue(paths.getAllValues().get(1).contains("/ORIGINAL_AS_RECEIVED/"), paths.getAllValues().get(1));
+        assertEquals(java.util.List.of((long) unlocked.length, (long) received.length), sizes.getAllValues());
+
+        var saved = org.mockito.ArgumentCaptor.forClass(com.securedoc.platform.domain.artifact.Artifact.class);
+        verify(artifacts, times(2)).save(saved.capture());
+        assertEquals(java.util.List.of(com.securedoc.platform.domain.artifact.ArtifactType.ORIGINAL,
+                        com.securedoc.platform.domain.artifact.ArtifactType.ORIGINAL_AS_RECEIVED),
+                saved.getAllValues().stream().map(com.securedoc.platform.domain.artifact.Artifact::artifactType).toList());
+        assertTrue(saved.getAllValues().stream().allMatch(com.securedoc.platform.domain.artifact.Artifact::isAvailable));
+        assertEquals(saved.getAllValues().get(0).documentId(), saved.getAllValues().get(1).documentId(),
+                "both belong to the one document");
+    }
+
+    @Test
+    void whenTheFileAsReceivedCannotBeStoredTheUnlockedCopyIsErasedAndNothingIsSaved() throws Exception {
+        PackageId id = packageOf(PackageType.API_SUBMISSION);
+        UploadDocumentService service = service(mock(PdfIntakeValidationPort.class));
+        ArtifactStorageReference unlocked = ArtifactStorageReference.local("t/p/d/ORIGINAL/a");
+        when(storage.storeForPackage(any(), any(), contains("/ORIGINAL/"), any(), anyLong(), anyString()))
+                .thenReturn(unlocked);
+        when(storage.storeForPackage(any(), any(), contains("/ORIGINAL_AS_RECEIVED/"), any(), anyLong(), anyString()))
+                .thenThrow(new IllegalStateException("storage down"));
+        var command = UploadDocumentCommand.of(id, "statement.pdf", "application/pdf", content(onePagePdf()),
+                CorrelationId.generate(), null).withAsReceived(content("locked bytes as sent".getBytes()));
+
+        assertThrows(IllegalStateException.class, () -> service.execute(command, principal));
+        verify(erasure).eraseUnsavedFile(eq(id), argThat(file -> file.artifactType() == ArtifactType.ORIGINAL
+                && unlocked.equals(file.storageReference())), argThat(reason -> "upload-not-saved".equals(reason.rule())));
+        verify(storage, never()).delete(any());
+        verify(artifacts, never()).save(any());
+        verify(packages, never()).save(any());
+    }
+
+    @Test
+    void anOrdinaryFileIsStoredOnce() throws Exception {
+        PackageId id = packageOf(PackageType.API_SUBMISSION);
+        service(mock(PdfIntakeValidationPort.class)).execute(
+                UploadDocumentCommand.of(id, "statement.pdf", "application/pdf", content(onePagePdf())), principal);
+        verify(storage, times(1)).storeForPackage(any(), any(), anyString(), any(), anyLong(), anyString());
+        verify(artifacts, times(1)).save(any());
     }
 
     @Test

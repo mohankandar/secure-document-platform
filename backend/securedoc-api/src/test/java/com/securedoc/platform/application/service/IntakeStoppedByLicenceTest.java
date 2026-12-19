@@ -14,6 +14,7 @@ import com.securedoc.platform.application.licensing.LicenseEnforcementException;
 import com.securedoc.platform.application.lifecycle.command.ReprocessPackageCommand;
 import com.securedoc.platform.application.lifecycle.service.PackageLifecycleService;
 import com.securedoc.platform.application.lifecycle.service.ReprocessPackageService;
+import com.securedoc.platform.application.port.out.ErasurePort;
 import com.securedoc.platform.application.port.out.ArtifactRepository;
 import com.securedoc.platform.application.port.out.ChecksumPort;
 import com.securedoc.platform.application.port.out.DocumentRepository;
@@ -80,7 +81,8 @@ class IntakeStoppedByLicenceTest {
         StoragePort storage = mock(StoragePort.class);
         UploadDocumentService service = new UploadDocumentService(mock(TenantContextService.class),
                 mock(CapabilityEnforcementService.class), stopped, packages, documents, mock(ArtifactRepository.class),
-                storage, mock(ChecksumPort.class), events, mock(AuditService.class), mock(PdfIntakeValidationPort.class));
+                storage, mock(ChecksumPort.class), events, mock(AuditService.class), mock(PdfIntakeValidationPort.class),
+                mock(ErasurePort.class));
         UploadContent content = mock(UploadContent.class);
         when(content.contentLength()).thenReturn(1L);
         assertThrows(LicenseEnforcementException.class, () -> service.execute(UploadDocumentCommand.of(PackageId.generate(),

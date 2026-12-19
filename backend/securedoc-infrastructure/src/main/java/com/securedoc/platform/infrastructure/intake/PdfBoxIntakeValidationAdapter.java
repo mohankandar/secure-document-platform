@@ -48,7 +48,8 @@ public class PdfBoxIntakeValidationAdapter implements PdfIntakeValidationPort {
             boolean encrypted = e instanceof InvalidPasswordException;
             log.info("PDF_INTAKE_REFUSED reasonCode={} exceptionType={}",
                     encrypted ? "PDF_PASSWORD_PROTECTED" : "PDF_UNREADABLE", e.getClass().getSimpleName());
-            throw new ValidationException(LvErrorCode.INT_008, encrypted ? PASSWORD_PROTECTED : NOT_READABLE);
+            throw encrypted ? new ValidationException(LvErrorCode.INT_051, PASSWORD_PROTECTED)
+                    : new ValidationException(LvErrorCode.INT_008, NOT_READABLE);
         }
     }
 }
