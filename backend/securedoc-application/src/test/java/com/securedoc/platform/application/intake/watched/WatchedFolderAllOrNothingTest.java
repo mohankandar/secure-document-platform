@@ -98,7 +98,7 @@ class WatchedFolderAllOrNothingTest {
         assertOneIntakeProblem(h, IntakeRejectionCode.INVALID_FILE, "LV-INT-004");
 
         Harness raised = new Harness(candidate("drop-big-raised", doc("good.pdf", "good")));
-        raised.service.withFileSizeLimit(new com.securedoc.platform.domain.document.FileSizeLimit(4));
+        raised.service.withFileSizeLimit(new com.securedoc.platform.domain.document.FileSizeLimit(3)); // "good" is 4 bytes
         assertEquals(1, raised.service.scan(principal, correlationId).rejected(), "the installation's own value is used");
     }
 
