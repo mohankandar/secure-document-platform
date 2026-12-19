@@ -125,7 +125,8 @@ test('0186: every reason pinpoints the issue from its code and the label words; 
   assert.equal(ssn('LABEL_NOT_RECOGNISED', 'Soc Sec Nmbr'), 'The label “Soc Sec Nmbr” is not one LexaVault knows for a Social Security Number.');
   const codes = ['NO_OWN_LABEL', 'SHAPE_NOT_VALID', 'OTHER_LABEL_CLAIMS', 'TWO_LABELS_CLAIM', 'CHARACTERS_UNSURE', 'STRONG_SHAPE_NO_LABEL',
     'UNREADABLE_AFTER_LABEL', 'KINDS_DISAGREE', 'BOX_WORDS_NOT_KIND', 'KIND_UNSURE', 'LEFT_READABLE', 'SHAPE_NEAR_KIND_WORD',
-    'LABEL_NOT_RECOGNISED', 'LABELS_NOT_RECOGNISED_ON_PAGE', 'NO_PLACE_FOUND', 'LABEL_WITHOUT_VALUE', 'MODEL_BOX_IMPLAUSIBLE'];
+    'LABEL_NOT_RECOGNISED', 'LABELS_NOT_RECOGNISED_ON_PAGE', 'NO_PLACE_FOUND', 'LABEL_WITHOUT_VALUE', 'MODEL_BOX_IMPLAUSIBLE',
+    'TURNED_DIGITS_UNREAD'];
   const sentences = new Set<string>();
   for (const code of codes) {
     for (const label of [null, 'Acct']) {
@@ -134,7 +135,8 @@ test('0186: every reason pinpoints the issue from its code and the label words; 
       sentences.add(text);
     }
   }
-  assert.equal(sentences.size, codes.length * 2 - 5, 'each code says its own thing (5 have no use for a label)');
+  assert.equal(sentences.size, codes.length * 2 - 6, 'each code says its own thing (6 have no use for a label)');
+  assert.equal(ssn('TURNED_DIGITS_UNREAD'), 'Sideways line with a long number not recognised; check it.');
 });
 
 test('0186: an unknown code shows a plain sentence and logs the code once, never a value', () => {

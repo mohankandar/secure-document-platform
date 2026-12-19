@@ -82,6 +82,11 @@ public record FindingPlacement(Reader reader, Method method, How how, String rea
      */
     public static final String KIND_UNSURE = "KIND_UNSURE";
     /**
+     * A sideways line holds a long number that no finder recognised (a damaged digit group hides it from the rules); a
+     * person checks it, the box over the whole line.
+     */
+    public static final String TURNED_DIGITS_UNREAD = "TURNED_DIGITS_UNREAD";
+    /**
      * Task 0165 (E5, D9): the final check found a value its own label and its shape mark as one to cover still readable in
      * the redacted copy. A person decides; the box shows where.
      */
