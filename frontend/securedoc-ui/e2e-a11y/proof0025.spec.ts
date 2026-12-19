@@ -2,6 +2,7 @@ import { test, expect, type Page, type Route } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { capabilitiesFor } from '../e2e-oidc/policyCapabilities';
 import { ENTITY, INCIDENT, STOPPED_CASE, go, mockApi, mockIdentityProvider } from './harness';
+import { minsAgo } from './testClock';
 
 /**
  * Task 0025: the proof pictures for the report (LV error codes on screen), saved to ../../docs/work/compare/0025/
@@ -32,7 +33,6 @@ if (process.env.P0025_PROOF) {
     await page.locator('#cf-main h1').first().waitFor();
   }
 
-  const minsAgo = (m: number) => new Date(Date.now() - m * 60000).toISOString();
   const BUSY = { errorCode: 'DELIVERY_RUNTIME_ERROR', code: 'LV-DLV-002', message: 'Destination busy or down', correlationId: 'c0ffee00-0000-4000-8000-000000000025', timestamp: minsAgo(0) };
 
   test('support-problem: the Support list shows title · code', async ({ page }) => {

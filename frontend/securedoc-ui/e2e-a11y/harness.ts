@@ -5,6 +5,7 @@ import { INLINE_EXPORT, exportApi, exportCases, retentionSettings } from '../e2e
 import { reportTabsAnswer } from '../e2e-oidc/dailyReportFixture';
 import { reviewCasesOf, reviewItemsFor } from '../e2eReview';
 import { KINDS_LIST } from '../e2eKinds';
+import { NOW, minsAgo } from './testClock';
 
 /**
  * UI task U026: one mocked identity provider and one mocked API that answers every Case File screen, so the
@@ -29,7 +30,6 @@ export type Who = keyof typeof ROLES;
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': 'GET,POST,PUT,DELETE,OPTIONS' };
 const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
 const fakeJwt = () => `${encode({ alg: 'none', typ: 'JWT' })}.${encode({ sub: 'a11y-user', exp: Math.floor(Date.now() / 1000) + 3600 })}.signature`;
-const minsAgo = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
 
 export async function mockIdentityProvider(page: Page) {
   await page.route(`${ISSUER}/**`, async (route: Route) => {
@@ -317,7 +317,7 @@ const INCIDENTS = [
 ];
 const INCIDENT_DETAIL = {
   ...INCIDENTS[0], packageStatus: 'FAILED', failureCategory: 'DEPENDENCY_TIMEOUT', safeSummary: 'OCR did not complete within the allowed time.',
-  artifactAvailability: 'RETAINED_UNTIL_POLICY_EXPIRY', technicalAttentionRetainedUntil: new Date(Date.now() + 2 * 864e5).toISOString(), artifactsPurgedAt: null,
+  artifactAvailability: 'RETAINED_UNTIL_POLICY_EXPIRY', technicalAttentionRetainedUntil: new Date(NOW + 2 * 864e5).toISOString(), artifactsPurgedAt: null,
   processingFingerprint: { bundle: '2026.11.1', ocr: 'tesseract-5.4' }, safeMetadata: { page: '14' },
   events: [
     { eventType: 'FAILURE_RECORDED', attemptNumber: 1, scope: 'DOCUMENT', reasonCode: 'OCR_TIMEOUT', retryable: true, correlationId: 'corr-91', occurredAt: minsAgo(200), safeMetadata: {} },
@@ -391,6 +391,8 @@ export async function mockApi(page: Page, who: Who, options: MockOptions = {}) {
   const roles = [...ROLES[who]];
   const capabilities = roles.length ? capabilitiesFor(...roles) : [];
   const entities = options.twoEntities ? [{ ...ENTITY, roles }, { ...OTHER_ENTITY, roles }] : [{ ...ENTITY, roles }];
+  // The page's clock starts at the fixtures' now (testClock.ts), so "today" is the same day for both at any hour.
+  await page.clock.setSystemTime(NOW);
   await page.route('**/api/v1/**', async (route: Route) => {
     const request = route.request();
     const url = new URL(request.url());

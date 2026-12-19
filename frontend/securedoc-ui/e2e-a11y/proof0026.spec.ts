@@ -1,6 +1,7 @@
 import { test, expect, type Page, type Route } from '@playwright/test';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { ISSUER, go, mockApi, mockIdentityProvider } from './harness';
+import { minsAgo } from './testClock';
 
 /**
  * Task 0026: the proof pictures for the report, saved to ../../docs/work/compare/0026/ (not committed). The same
@@ -38,7 +39,6 @@ if (process.env.P0026_PROOF) {
   });
 
   test('health: a failed check shows Down · LV-SYS-006', async ({ page }) => {
-    const minsAgo = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
     // The harness's overview with the database check failed (registered after the harness, so it wins).
     const overview = {
       generatedAt: minsAgo(1),

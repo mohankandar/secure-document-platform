@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { DELIVERED_CASE, REVIEW_CASE } from './harness';
 import { answer, openAt } from './states0089';
+import { minsAgo } from './testClock';
 
 /**
  * Task 0108 (Cases at volume), part 1: the View menu. Sort re-orders the cases inside a group and comes back after the
@@ -8,7 +9,6 @@ import { answer, openAt } from './states0089';
  * offers only what the server says the entity offers.
  */
 const id = (n: number) => `c9c9c9c9-0000-4000-8000-${String(8000 + n).padStart(12, '0')}`;
-const minsAgo = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
 // Three delivered cases: received in the order B, C, A; last changed in the order A, B, C (all today: only today's
 // exported cases are listed, task 0108).
 const delivered = [
