@@ -13,17 +13,19 @@ Switch `securedoc.redaction.final-check-labels-under-covers.enabled` (`Detection
 In `FinalPatternCheck.search`, each finished page with a cover is read with the original's words added back:
 - the original's pages come from `DocumentRedactionService.originalPages` (the reading Find used), the same source the page-before rule already uses; they are read once per run and shared (`readOnce`);
 - a word is added when at least half of it stands under one of the page's covers and it holds letters and no digit (a label);
-- added words come after the page's own text, at their places, so every offset into the finished page is unchanged;
-- a value the rules read on the added words is dropped: labels only, a covered value is never raised from the original.
+- added words come after the page's own text, at their places, so every offset into the finished page is unchanged; they start on a line of their own, and a word on another row starts a new line, so a text rule never reads the page's last word or another row's words as one phrase with a label (C's look, could);
+- a hit wholly on the added words is dropped: labels only, a covered value is never raised from the original. A hit that starts on the finished text is partly readable and is kept (C's look, should: fail closed).
 
 A label under its own value's cover is spent as before (final-cover-spends). No original given, unreadable, or no such word: as before.
 
 ## Tests
-`FinalCheckLabelsUnderCoversTest` (4, api), a made-up page with a tall card cover over the "CVV" caption's line:
+`FinalCheckLabelsUnderCoversTest` (6, api), a made-up page with a tall card cover over the "CVV" caption's line:
 - off: the code is let through, as before;
 - on: the code is held (`CVV`);
 - on: the card number under the cover is not raised from the original;
-- on, no original, an unreadable one, or one without the caption: as before.
+- on, no original, an unreadable one, or one without the caption: as before;
+- a hit that starts on the finished text and runs into the added words is kept; one wholly on them is dropped; another page's hits are untouched;
+- the added words start on a line of their own, one line per row.
 
 StartupSettingsLineTest counts 72 settings and checks the default and the flipped value.
 
@@ -32,6 +34,8 @@ StartupSettingsLineTest counts 72 settings and checks the default and the flippe
 
 ## Proof
 `mvn -o -Pdev-build -pl securedoc-application,securedoc-infrastructure,securedoc-api -am clean test`: domain 257, application 1717, infrastructure 744 (134 skipped), API 1822 (237 skipped), 0 failures, BUILD SUCCESS. `FinalCheckLabelsUnderCoversTest` 4/4, `FinalCheckPageBeforeOriginalTest` 4/4, `StartupSettingsLineTest` 2/2. Map refs: `check-refs.py` 0 broken.
+
+After C's look (a hit across the join kept; added words on their own lines), the same suites: domain 257, application 1717, infrastructure 744 (134 skipped), API 1824 (237 skipped), 0 failures; `FinalCheckLabelsUnderCoversTest` 6/6.
 
 Gate with the switch on: to follow. With the switch on, the replay's check before review is also given the original pages, which the page-before rule reads too; the gate's changes are sorted by which rule made them.
 

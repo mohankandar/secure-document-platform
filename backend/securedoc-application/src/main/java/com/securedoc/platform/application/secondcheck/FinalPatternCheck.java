@@ -941,12 +941,28 @@ public final class FinalPatternCheck {
         return out;
     }
 
-    /** {@code finished} with {@code original}'s label words under {@code covers} added after its text; itself if none. */
+    /**
+     * {@code found} less the hits that lie wholly in the words added back after a finished page's text
+     * ({@code finishedLength}: each such page's own text length). Those words are labels under a cover, so a value read
+     * on them alone is covered; a hit that starts on the finished text is partly readable and is kept (fail closed).
+     */
+    static List<SensitiveDataDetectionPort.DetectedEntity> notOnlyOnAddedLabels(
+            List<SensitiveDataDetectionPort.DetectedEntity> found, Map<Integer, Integer> finishedLength) {
+        return found.stream().filter(e -> !finishedLength.containsKey(e.pageNumber())
+                || e.startOffset() < finishedLength.get(e.pageNumber())).toList();
+    }
+
+    /**
+     * {@code finished} with {@code original}'s label words under {@code covers} added after its text; itself if none.
+     * The added words start on a line of their own, and a word on another row than the one before starts a new line, so
+     * text rules never read the finished page's last word or another row's words as one phrase with a label.
+     */
     static TextExtractionPort.PageText withLabelsUnderCovers(TextExtractionPort.PageText finished,
                                                              TextExtractionPort.PageText original,
                                                              List<RedactionTarget> covers) {
         StringBuilder text = new StringBuilder(finished.text());
         List<TextExtractionPort.TextSpan> spans = new ArrayList<>(finished.spans());
+        TextExtractionPort.TextSpan previous = null;
         for (TextExtractionPort.TextSpan w : original.spans()) {
             if (w.startOffset() < 0 || w.endOffset() > original.text().length() || w.endOffset() <= w.startOffset()) {
                 continue;
@@ -954,7 +970,8 @@ public final class FinalPatternCheck {
             String word = original.text().substring(w.startOffset(), w.endOffset());
             if (word.chars().anyMatch(Character::isDigit) || word.chars().noneMatch(Character::isLetter)) continue;
             if (covers.stream().noneMatch(c -> under(w, c))) continue;
-            text.append(' ');
+            text.append(previous == null || !sameRow(previous, w) ? '\n' : ' ');
+            previous = w;
             int start = text.length();
             text.append(word);
             spans.add(new TextExtractionPort.TextSpan(start, text.length(), w.left(), w.top(), w.width(), w.height(),
@@ -963,6 +980,12 @@ public final class FinalPatternCheck {
         if (text.length() == finished.text().length()) return finished;
         return new TextExtractionPort.PageText(finished.pageNumber(), finished.width(), finished.height(),
                 text.toString(), spans, finished.visualRegions(), finished.source(), finished.sourceConfidence());
+    }
+
+    /** Two words on one row: their middles are less than half a word's height apart. */
+    private static boolean sameRow(TextExtractionPort.TextSpan a, TextExtractionPort.TextSpan b) {
+        double middleA = a.top() + a.height() / 2, middleB = b.top() + b.height() / 2;
+        return Math.abs(middleA - middleB) < Math.min(a.height(), b.height()) / 2;
     }
 
     private static boolean under(TextExtractionPort.TextSpan w, RedactionTarget cover) {
@@ -1076,11 +1099,7 @@ public final class FinalPatternCheck {
         List<SensitiveDataDetectionPort.DetectedEntity> found = inputs.isEmpty() ? List.of()
                 : patterns.detect(inputs).entities();
         if (!found.isEmpty()) found = pageBeforeFromOriginal(found, inputs);
-        if (!labelled.isEmpty() && !found.isEmpty()) {
-            // The words added back are labels only: a value read on them is under a cover, never left readable.
-            found = found.stream().filter(e -> !labelled.containsKey(e.pageNumber())
-                    || e.endOffset() <= finishedLength.get(e.pageNumber())).toList();
-        }
+        if (!labelled.isEmpty() && !found.isEmpty()) found = notOnlyOnAddedLabels(found, finishedLength);
         Set<SensitiveDataDetectionPort.DetectedEntity> business = businessNumbersLetGo && !found.isEmpty()
                 ? com.securedoc.platform.application.detection.service.BusinessLabelHolds.businessNumbers(found, byNumber,
                         java.time.LocalDate.now(java.time.ZoneOffset.UTC))

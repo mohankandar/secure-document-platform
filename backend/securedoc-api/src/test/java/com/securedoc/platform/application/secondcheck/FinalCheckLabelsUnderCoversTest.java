@@ -71,6 +71,29 @@ class FinalCheckLabelsUnderCoversTest {
         assertEquals("[]", kinds(check(true, original(FINISHED))));
     }
 
+    @Test
+    void aHitThatStartsOnTheFinishedTextIsKeptOnlyOneWhollyOnAddedLabelsIsDropped() {
+        int finishedLength = 40;
+        var acrossTheJoin = new com.securedoc.platform.application.port.out.SensitiveDataDetectionPort.DetectedEntity(
+                "PERSON_NAME", 1, 35, 46, 0.9, "rules", "1");
+        var onAddedLabels = new com.securedoc.platform.application.port.out.SensitiveDataDetectionPort.DetectedEntity(
+                "CVV", 1, 41, 44, 0.9, "rules", "1");
+        var onAnotherPage = new com.securedoc.platform.application.port.out.SensitiveDataDetectionPort.DetectedEntity(
+                "CVV", 2, 41, 44, 0.9, "rules", "1");
+        var kept = FinalPatternCheck.notOnlyOnAddedLabels(List.of(acrossTheJoin, onAddedLabels, onAnotherPage),
+                Map.of(1, finishedLength));
+        assertEquals(List.of(acrossTheJoin, onAnotherPage), kept);
+    }
+
+    @Test
+    void addedLabelsStartOnALineOfTheirOwnAndEachRowOnItsOwnLine() {
+        PageText finished = page("Total due\n");
+        PageText original = page("Credit Card\nCVV Code\n");
+        PageText labelled = FinalPatternCheck.withLabelsUnderCovers(finished, original,
+                List.of(new RedactionTarget(1, 0.04, 0.04, 0.6, 0.1)));
+        assertEquals("Total due\n\nCredit Card\nCVV Code", labelled.text());
+    }
+
     private List<Finding> check(boolean on, Function<Set<Integer>, Map<Integer, PageText>> originals) {
         return new FinalPatternCheck(reading(FINISHED), new LocalRuleBasedDetectionAdapter()).withLabelsUnderCovers(on)
                 .run(tenant, document, policy(), InputStream::nullInputStream, List.of(TALL_CARD_COVER), List.of(),
