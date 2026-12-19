@@ -66,11 +66,16 @@ class BoxOnLettersToPersonTest {
         return found.stream().anyMatch(c -> c.type() == EntityType.UNREAD_PAGE);
     }
 
+    private static boolean pageCheckFor(List<Candidate> found, String cause) {
+        return found.stream().anyMatch(c -> c.type() == EntityType.UNREAD_PAGE && cause.equals(c.placement().reason()));
+    }
+
     @Test
     void aBoxOnLettersOnlySendsThePageToAPerson() {
         VisionFindings.boxOnLettersToPerson(true);
         List<Candidate> found = read(page("C", "H"), ON_THE_LABEL);
-        assertTrue(pageCheck(found), "the page goes to a person: " + found);
+        assertTrue(pageCheckFor(found, VisionFindings.BOX_ON_LETTERS), "the page goes to a person, for its own cause: " + found);
+        assertTrue(found.stream().filter(c -> c.type() == EntityType.UNREAD_PAGE).count() == 1, "one page check: " + found);
     }
 
     @Test

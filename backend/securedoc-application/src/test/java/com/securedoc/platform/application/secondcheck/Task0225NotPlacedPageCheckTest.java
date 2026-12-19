@@ -29,6 +29,8 @@ class Task0225NotPlacedPageCheckTest {
     void aNotPlacedPageCheckIsKnownByItsCauseFromDetectionOrTheChecks() {
         assertTrue(NotPlacedPageCheck.is(pageCheck("ITEM_NOT_PLACED")), "detection's");
         assertTrue(NotPlacedPageCheck.is(pageCheck(SecondCheck.ITEMS_NOT_PLACED)), "the final or second check's");
+        assertTrue(NotPlacedPageCheck.is(pageCheck(com.securedoc.platform.application.detection.service.VisionFindings.BOX_ON_LETTERS)),
+                "a box on letters: dismissing it does not finish the page either");
         assertFalse(NotPlacedPageCheck.is(pageCheck("ANSWER_NOT_USABLE")), "another cause finishes the page as before");
         assertFalse(NotPlacedPageCheck.is(pageCheck(null)), "a page check without a cause, as before");
     }

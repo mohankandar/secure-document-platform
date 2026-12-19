@@ -84,6 +84,7 @@ public final class VisionFindings {
         List<Candidate> found = new ArrayList<>();
         boolean boxNotValid = false;
         boolean notOnPage = false;
+        boolean boxOnLetters = false;
         for (VisionPageResult.Item item : result.items()) {
             // Task 0222 (design chat 5 Dec 00:19; v6-16): an item whose box can't be built never stops the document.
             // It is left out, and its page goes to a person (one page check, its cause named).
@@ -93,7 +94,7 @@ public final class VisionFindings {
                 String dropReason = com.securedoc.platform.application.find.FindLog.takeReason(
                         com.securedoc.platform.application.find.FindLog.DROPPED);
                 if (c != null) found.add(c);
-                if (c != null && boxOnLettersToPerson && boxOnLettersOnly(item, page)) notOnPage = true;
+                if (c != null && boxOnLettersToPerson && boxOnLettersOnly(item, page)) boxOnLetters = true;
                 // Task 0225 (design chat 5 Dec 11:05, 11:40): an item of a kind that is on, whose own characters (a value)
                 // stand nowhere on the page's words, holds its page (one page check, its cause named) unless its box is
                 // trusted: on the value shown another way (boxTrusted). A box on other readable words loses its rule-outs.
@@ -120,6 +121,8 @@ public final class VisionFindings {
         if (boxNotValid) found.add(boxNotValid(result.page(), List.of(result.model())));
         if (notOnPage && result.read() && !result.incomplete()) {
             found.add(unread(result.page(), "ITEM_NOT_PLACED", List.of(result.model())));
+        } else if (boxOnLetters && result.read() && !result.incomplete()) {
+            found.add(unread(result.page(), BOX_ON_LETTERS, List.of(result.model())));
         }
         if (!result.read()) {
             found.add(unread(result.page(), result.code() == null ? result.reason() : result.code(), List.of()));
@@ -159,6 +162,12 @@ public final class VisionFindings {
                 OwnLabelRule.LastFour.detect(policy.maskSsnLastFour()), item) == null
                 && OcrLabelBinding.textIn(page, item.box()).text().chars().noneMatch(Character::isDigit);
     }
+
+    /**
+     * The cause of the page check {@link #boxOnLettersOnly} raises: its own, so what it adds is counted apart from an item
+     * placed nowhere. A person who dismisses it has not finished the page, as for an item placed nowhere.
+     */
+    public static final String BOX_ON_LETTERS = "BOX_ON_LETTERS";
 
     private static volatile boolean boxOnLettersToPerson =
             Boolean.parseBoolean(com.securedoc.platform.application.settings.DetectionSettings.BOX_ON_LETTERS_TO_PERSON_DEFAULT);

@@ -32,6 +32,13 @@ A box on signs ("=") stays as before, since signs may be the value as OCR read i
 - securedoc-api: StartupSettingsLineTest, ReplaySwitchesTest, PageReplayTool tests: 23 run, 0 failed, 1 skipped.
 - Maps: `python docs/architecture/maps/check-refs.py .` 0 broken.
 
+## Its own cause (C's should; the design chat said yes to (b) at 03:07 and to the cause at 03:54)
+The page check now carries its own cause, `BOX_ON_LETTERS`, not `ITEM_NOT_PLACED`, so the review split can count what this switch adds. A page gets one page check: `ITEM_NOT_PLACED` when it has that too. The new cause is one of `NotPlacedPageCheck.CAUSES`, so a person who dismisses it has not finished the page, the same as for `ITEM_NOT_PLACED`. Review words: "Value not under its box: check by hand".
+
+- `BoxOnLettersToPersonTest`: the page check has its own cause, and there is one page check. `Task0225NotPlacedPageCheckTest`: the new cause is known as not placed.
+- `mvn -o -Pdev-build -pl securedoc-application test`: 1674/0.
+- Frontend: `npx tsc --noEmit` clean; `test:vocabulary` 370/0; `test:tablet` 110 passed.
+
 ## Waits for
 The design chat's answer to the PERMISSION; then a gate (how many handwritten pages it adds) and a look.
 
