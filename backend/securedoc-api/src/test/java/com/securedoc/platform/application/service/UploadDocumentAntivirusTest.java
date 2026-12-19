@@ -114,6 +114,8 @@ class UploadDocumentAntivirusTest {
     void aThreatNameThatIsNotAPlainNameIsNotWritten() {
         assertEquals("unnamed", FileScanPort.Verdict.infected("Jane Doe's file.pdf: found").threat());
         assertEquals("unnamed", FileScanPort.Verdict.infected(null).threat());
+        assertEquals("unnamed", FileScanPort.Verdict.infected("C:/inbox/claim-form.pdf").threat(), "a path never");
+        assertEquals("HEUR:Trojan.Generic", FileScanPort.Verdict.infected("HEUR:Trojan.Generic").threat());
         assertEquals("Win.Test.Sig_HDB-1", FileScanPort.Verdict.infected(" Win.Test.Sig_HDB-1 ").threat());
         assertNull(FileScanPort.Verdict.clean().threat());
     }
