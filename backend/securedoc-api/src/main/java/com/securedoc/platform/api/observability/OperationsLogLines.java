@@ -133,7 +133,7 @@ public class OperationsLogLines {
                 + " doubtfulReadingToPerson=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.DOUBTFUL_READING_TO_PERSON, com.securedoc.platform.application.settings.DetectionSettings.DOUBTFUL_READING_TO_PERSON_DEFAULT))
                 // A scanned page with ink and no words read goes to a person (default on).
                 + " inkWithoutWordsToPerson=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.INK_WITHOUT_WORDS_TO_PERSON, com.securedoc.platform.application.settings.DetectionSettings.INK_WITHOUT_WORDS_TO_PERSON_DEFAULT))
-                // A sideways line with a long number no finder recognised goes to a person, boxed whole (default off).
+                // A sideways line with a long number no finder recognised goes to a person, boxed whole (default on).
                 + " turnedDigitsToPerson=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.TURNED_DIGITS_TO_PERSON, com.securedoc.platform.application.settings.DetectionSettings.TURNED_DIGITS_TO_PERSON_DEFAULT))
                 // Task 0298: every other copy of a found value is covered with it (default off).
                 + " sameValue=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.SAME_VALUE, com.securedoc.platform.application.settings.DetectionSettings.SAME_VALUE_DEFAULT))

@@ -251,7 +251,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return this;
     }
 
-    /** {@code securedoc.detection.score-column-rows.enabled} (default off): see OwnLabelRule#scoreColumnRows. */
+    /** {@code securedoc.detection.score-column-rows.enabled} (default on): see OwnLabelRule#scoreColumnRows. */
     public SensitiveDataDetectionService withScoreColumnRows(boolean on) {
         com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.scoreColumnRows(on);
         return this;
@@ -494,7 +494,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
 
     /**
      * A sideways line holding a long number no finder recognised ({@link TurnedDigitLines}) goes to a person, boxed
-     * whole. Wired from {@code securedoc.detection.turned-digits-to-person.enabled} (default off).
+     * whole. Wired from {@code securedoc.detection.turned-digits-to-person.enabled} (default on).
      */
     public SensitiveDataDetectionService withTurnedDigitsToPerson(boolean on) {
         TurnedDigitLines.on(on);
