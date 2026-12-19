@@ -11,8 +11,12 @@ R26-C1 (merged in round 26) already meets it. `case_search_records` keeps no ins
 - Map 12-database: the test named under R26-C1's entry.
 - No production code changed. No schema change.
 
+## A's look (04:26)
+- Should: the scan matched case-sensitively; now `ilike`, so an upper- or lower-case copy is found too.
+- Note 1: a guard that fails on a column type the scan can't read. Run locally, it found 8 text-array columns in platform-core's tables (`notif_outbox.body_lines`, `fld_field_definition.options`, and others). The scan now reads array columns as well, and the guard stays for custom types (citext and the like).
+
 ## Proof
-- Local: not run. The CPU was A's (three gates); GitHub CI runs the Postgres tests (lvtest).
-- CI: see the queue post.
+- First commit `89b68461`: CI 50468409869, backend green, the test ran (1/0/0 skipped).
+- After the look, locally on a throwaway PostgreSQL 16 container (removed after): `mvn -o -Pdev-build -pl securedoc-api -am test -Dtest=CaseInstructionsNeverInARowPostgresTest,CaseSearchRecordsPostgresTest,SearchRecordFromSettingsTest`: 1/0, 2/0, 3/0. The guard's first run failed on the 8 array columns, as above, before they were read.
 
 No other product's name or behaviour in code.

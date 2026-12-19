@@ -128,7 +128,7 @@ class CaseInstructionsNeverInARowPostgresTest {
             for (String[] column : textColumns(c)) {
                 for (String form : forms) {
                     try (PreparedStatement q = c.prepareStatement("select count(*) from \"" + column[0] + "\" where \""
-                            + column[1] + "\"::text like ?")) {
+                            + column[1] + "\"::text ilike ?")) {
                         q.setString(1, "%" + form + "%");
                         try (ResultSet rs = q.executeQuery()) {
                             rs.next();
@@ -144,17 +144,28 @@ class CaseInstructionsNeverInARowPostgresTest {
         }
     }
 
-    /** Every text-like column (character types, json, jsonb) of every table of the schema. */
+    /**
+     * Every text-like column (character types, json, jsonb, arrays) of every table of the schema, read case-blind; the schema
+     * may hold no column of a type the scan cannot read.
+     */
     private static List<String[]> textColumns(Connection c) throws SQLException {
         List<String[]> columns = new ArrayList<>();
         try (Statement s = c.createStatement(); ResultSet rs = s.executeQuery("select c.table_name, c.column_name"
                 + " from information_schema.columns c join information_schema.tables t"
                 + " on t.table_schema = c.table_schema and t.table_name = c.table_name"
                 + " where c.table_schema = current_schema() and t.table_type = 'BASE TABLE'"
-                + " and c.data_type in ('text', 'character varying', 'character', 'json', 'jsonb')")) {
+                + " and c.data_type in ('text', 'character varying', 'character', 'json', 'jsonb', 'ARRAY')")) {
             while (rs.next()) columns.add(new String[]{rs.getString(1), rs.getString(2)});
         }
         assertTrue(columns.size() > 100, "the schema's text columns were read: " + columns.size());
+        // A column of a type the scan does not read (citext or another custom type) would hold text unseen.
+        try (Statement s = c.createStatement(); ResultSet rs = s.executeQuery("select c.table_name || '.' || c.column_name"
+                + " from information_schema.columns c where c.table_schema = current_schema()"
+                + " and c.data_type = 'USER-DEFINED'")) {
+            List<String> unread = new ArrayList<>();
+            while (rs.next()) unread.add(rs.getString(1));
+            assertEquals(List.of(), unread, "columns the scan cannot read: add their type to the scan");
+        }
         return columns;
     }
 
