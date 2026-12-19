@@ -63,3 +63,5 @@ Tests:
 - `VisionDetectionTest` 10/0 with the switch on (local flip, reverted) and 10/0 off (`mvn -o -Pdev-build -pl securedoc-api -am test -Dtest=VisionDetectionTest`).
 - `mvn -o -Pdev-build -pl securedoc-application test` 1648/0.
 - Maps 0 broken.
+
+**Known gap, older than this switch (C's note on 656b5b15):** a scanned page where OCR read **nothing** gets its page check only from the vision step. With vision off for the entity, or the page not sent to vision, it gets none. That was so before the doubtful switch as well; rule 1 keeps it so. A net there would be a later item, if the design chat wants one.

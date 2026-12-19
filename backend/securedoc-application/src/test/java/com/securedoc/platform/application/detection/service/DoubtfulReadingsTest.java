@@ -100,7 +100,7 @@ class DoubtfulReadingsTest {
         PageBatchFindings.Candidate vision4 = check(4, "vision-page-check", "TEXT_NOT_READABLE");
         PageBatchFindings.Candidate doubtful3 = check(3, DoubtfulReadings.DETECTOR, DoubtfulReadings.REASON);
 
-        assertEquals(List.of(vision4, doubtful3), DoubtfulReadings.oneCheckPerPage(List.of(doubtful4, vision4, doubtful3)));
+        assertEquals(List.of(vision4, doubtful3), PageCheckNets.oneCheckPerPage(List.of(doubtful4, vision4, doubtful3)));
     }
 
     private static PageBatchFindings.Candidate check(int page, String detector, String why) {

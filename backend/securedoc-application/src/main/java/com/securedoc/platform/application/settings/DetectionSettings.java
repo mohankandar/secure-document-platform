@@ -286,6 +286,10 @@ public final class DetectionSettings {
     public static final String DOUBTFUL_READING_TO_PERSON = "securedoc.detection.doubtful-reading-to-person.enabled";
     public static final String DOUBTFUL_READING_TO_PERSON_DEFAULT = "true";
     public static final String DOUBTFUL_READING_TO_PERSON_VALUE = "${" + DOUBTFUL_READING_TO_PERSON + ":" + DOUBTFUL_READING_TO_PERSON_DEFAULT + "}";
+    /** A scanned page with ink on it where the text reader read no words goes to a person, whole page. */
+    public static final String INK_WITHOUT_WORDS_TO_PERSON = "securedoc.detection.ink-without-words-to-person.enabled";
+    public static final String INK_WITHOUT_WORDS_TO_PERSON_DEFAULT = "false";
+    public static final String INK_WITHOUT_WORDS_TO_PERSON_VALUE = "${" + INK_WITHOUT_WORDS_TO_PERSON + ":" + INK_WITHOUT_WORDS_TO_PERSON_DEFAULT + "}";
 
     /** Task 0279: the own-label rule's spaced licence candidates. */
     public static final String SPACED_LICENCE = "securedoc.detection.own-label.spaced-licence";
