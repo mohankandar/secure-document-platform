@@ -17,7 +17,7 @@ Paths are relative to `/tmp/sdp`. `backend/securedoc-*/src/main/java/com/secured
 ## Main flows (numbered steps per flow: what calls what, in order, file:line)
 
 ### F1. Manual "New case" (person uploads PDFs)
-1. Screen `frontend/securedoc-ui/src/studio/UploadCapture.tsx:114` → `POST /api/v1/packages` → `api/controller/PackageController.java:99-127`. Folder and scanner types are refused here (`:109-113`); MANUAL_UPLOAD and API_SUBMISSION are accepted.
+1. Screen `frontend/securedoc-ui/src/studio/UploadCapture.tsx:106` → `POST /api/v1/packages` → `api/controller/PackageController.java:99-127`. Folder and scanner types are refused here (`:109-113`); MANUAL_UPLOAD and API_SUBMISSION are accepted.
 2. `app/service/CreatePackageService.java:110`: tenant active (`TenantContextService`), capability DOCUMENT_UPLOAD (`:111`), licence (`:112`), intake-fingerprint duplicate check (`:114-118`), instructions check (`:120-124`); the new case takes its source's intake type, LIVE for an upload (task 0307, `:131`).
 3. In one unit (`:125-144`): `CaseFieldService.resolveOrCreate` finds or makes the business record (`:126`); `DocumentPackage.createIntake` (`dom/document/DocumentPackage.java:96-108`, with the source's intake type, task 0307; status CREATED `:50`); save; contract fingerprint kept (`:134-137`); instructions; priority (`CasePriorityService.atIntake`, `app/intake/CasePriorityService.java:57`).
 4. Event, audit PACKAGE_CREATED, BUSINESS_RECORD_CREATED/LINKED (`:150-168`).
@@ -114,9 +114,9 @@ Case panel History → `POST /packages/{id}/documents/{doc}/link-as-version` (FI
 ## Screens, API endpoints and jobs
 | Endpoint / job | Class:line | What it does | Called by | Label |
 |---|---|---|---|---|
-| POST /api/v1/packages | PackageController.java:99 | Create case (MANUAL_UPLOAD, API_SUBMISSION) | UploadCapture.tsx:114 | IN USE |
-| POST /packages/{id}/documents | PackageController.java:129 | Upload one PDF | UploadCapture.tsx:124 | IN USE |
-| POST /packages/{id}/submit | PackageController.java:161 | Submit + dispatch | UploadCapture.tsx:138 | IN USE |
+| POST /api/v1/packages | PackageController.java:99 | Create case (MANUAL_UPLOAD, API_SUBMISSION) | UploadCapture.tsx:106 | IN USE |
+| POST /packages/{id}/documents | PackageController.java:129 | Upload one PDF | UploadCapture.tsx:116 | IN USE |
+| POST /packages/{id}/submit | PackageController.java:161 | Submit + dispatch | UploadCapture.tsx:130 | IN USE |
 | GET /packages/{id} | PackageController.java:233 | Case detail | data.ts:206 | IN USE |
 | GET /packages[?dashboard] | PackageController.java:277 | Cases list | client.ts:721 (dashboard=true only) | IN USE; `dashboard=false` path NOT CALLED by screens (search `git grep -n "/packages?" frontend scripts test-tools`) |
 | GET /packages/{id}/lifecycle | PackageLifecycleController.java:57 | Lifecycle summary | data.ts:214 | IN USE |

@@ -83,7 +83,7 @@ This map collects the 103 main files that no other area map named. They fall in 
 |---|---|---|---|---|
 | `Run-VisionBenchmark.ps1` | `tools/vision-benchmark/Run-VisionBenchmark.ps1:18-63` | build harness, `generate` or `run` | by hand only (search `git grep -n Run-VisionBenchmark` → its own README/script) | IN USE (manual) |
 | `BenchmarkMain generate/run/probe/summarize` | `VB/BenchmarkMain.java:55-77` | see flows | the script; `probe`/`summarize` by hand (README:59-68) | IN USE (manual) |
-| `POST /api/v1/packages` → `CreatePackageResponse` | `API/controller/PackageController.java:99-127` | create case | `UI/src/studio/UploadCapture.tsx:114` | IN USE (map 02) |
+| `POST /api/v1/packages` → `CreatePackageResponse` | `API/controller/PackageController.java:99-127` | create case | `UI/src/studio/UploadCapture.tsx:106` | IN USE (map 02) |
 | `POST /api/v1/packages/{id}/submit` → `SubmitPackageResponse` | `PackageController.java:161-188` | submit case | `UI/src/api/client.ts:867` | IN USE (map 02) |
 | `GET /api/v1/packages/{id}` → `DocumentSummaryResponse`, `BusinessIdentifierResponse` | `PackageController.java:233-275`, `:275-305` | case detail/list | `UI/src/studio/data.ts:202` and others | IN USE (map 04) |
 | `GET /api/v1/me` → `CurrentUserResponse` | `API/controller/CurrentUserController.java:15,32-36` | who am I, roles, capabilities, time zone (Task 0058) | `UI/src/api/client.ts:152,161` | IN USE; test `FreshDatabaseStartPostgresTest` (`timeZone` null/set) |

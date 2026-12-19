@@ -103,6 +103,44 @@ export function countPdfPages(bytes: Uint8Array): number | null {
   return count > 0 ? count : null;
 }
 
+/**
+ * Files up to this size are read whole in the browser to count their pages. A larger file is left to the server
+ * (pages null, shown as "—"): a browser or tablet may not hold a file of the installation's full limit.
+ */
+export const PAGE_COUNT_READ_BYTES = 50 * 1024 * 1024;
+
+/** The parts of a browser file that are read here. */
+export interface ReadableFile {
+  name: string;
+  type: string;
+  size: number;
+  slice(start: number, end: number): { arrayBuffer(): Promise<ArrayBuffer> };
+  arrayBuffer(): Promise<ArrayBuffer>;
+}
+
+/**
+ * Reads the file in the browser only: its first bytes for the PDF header, then, up to `PAGE_COUNT_READ_BYTES`, the
+ * page tree for the count. The size is judged at the limit given. A file that can't be read is not called "Not a
+ * PDF": it is left to the server (problem null, pages null).
+ */
+export async function inspectFile(file: ReadableFile, maxBytes: number = MAX_UPLOAD_BYTES):
+    Promise<{ problem: FileProblem | null; pages: number | null }> {
+  let head: Uint8Array;
+  try {
+    head = new Uint8Array(await file.slice(0, 1024).arrayBuffer());
+  } catch {
+    return { problem: null, pages: null };
+  }
+  const problem = fileProblem(file, head, maxBytes);
+  if (problem || file.size > PAGE_COUNT_READ_BYTES) return { problem, pages: null };
+  try {
+    const pages = countPdfPages(new Uint8Array(await file.arrayBuffer()));
+    return { problem: tooManyPages(pages) ? 'TOO_MANY_PAGES' : null, pages };
+  } catch {
+    return { problem: null, pages: null };
+  }
+}
+
 /** New case pre-fill: `?id=<primary identifier>`. `?for=` is the older spelling and still read. */
 export function prefillIdentifier(params: URLSearchParams): string | null {
   const value = (params.get('id') ?? params.get('for'))?.trim();
