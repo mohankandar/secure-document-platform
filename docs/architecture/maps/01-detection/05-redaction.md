@@ -152,14 +152,9 @@ Label: IN USE (`DRS:512-515`). Tests: `PdfBoxSelectivePermanentRedactionTest.ver
 |---|---|---|
 | `TextExtractionCompletedEvent` | `TextExtractionService.java:381` | nobody |
 | `TextExtractionFailedEvent` | `TextExtractionService.java:422,467` | nobody |
-| `DocumentDetectionCompletedEvent` | `SensitiveDataDetectionService.java:1035` | nobody |
-| `FindingDetectedEvent` (one per finding) | `SensitiveDataDetectionService.java:1039-1042` | nobody |
-| `DocumentDetectionFailedEvent` | `SensitiveDataDetectionService.java:1827` | nobody |
-| `DocumentDetectionCompletedEvent` | `SensitiveDataDetectionService.java:1040` | nobody |
-| `DocumentDetectionFailedEvent` | `SensitiveDataDetectionService.java:1823` | nobody |
-| `DocumentDetectionCompletedEvent` | `SensitiveDataDetectionService.java:1039` | nobody |
-| `DocumentDetectionFailedEvent` | `SensitiveDataDetectionService.java:1822` | nobody |
-| `DocumentDetectionFailedEvent` | `SensitiveDataDetectionService.java:1817` | nobody |
+| `DocumentDetectionCompletedEvent` | `SensitiveDataDetectionService.java:1466` | nobody |
+| `FindingDetectedEvent` (one per finding) | `SensitiveDataDetectionService.java:1471` | nobody |
+| `DocumentDetectionFailedEvent` | `SensitiveDataDetectionService.java:2770` | nobody |
 | `RedactionCompletedEvent` | `DRS:620-623` | nobody |
 | `RedactionFailedEvent` | `DRS:875-878` | nobody |
 The only `DomainEventPublisher` is `OutboxDomainEventPublisher` (`securedoc-infrastructure/.../event/OutboxDomainEventPublisher.java:41,53-68`), which writes a row with status PENDING into `outbox_events` (`OutboxEventEntity.java:12`). Its own comment: "events stay in outbox for future relay" (`:37`). No code reads `outbox_events` (search `git grep -n outbox_events` -> only the entity, the Liquibase changelog and docs; `SpringDataOutboxEventRepository` has no query methods; no `@EventListener` anywhere). The schema comment itself says "no code in LexaVault moves it further yet" (`securedoc-infrastructure/src/main/resources/db/changelog/090-schema-comments.xml:159-164`). Label for all seven: **DOES NOTHING** (written only; useful only as a raw record).
