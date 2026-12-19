@@ -5,7 +5,9 @@ import com.documentplatform.fields.FieldSet;
 import com.documentplatform.fields.FieldSpec;
 import com.documentplatform.fields.FieldType;
 import com.documentplatform.fields.FieldValue;
+import com.documentplatform.integration.IntegrationCode;
 import com.documentplatform.integration.engine.CallEngine;
+import com.documentplatform.integration.result.Outcome;
 import com.documentplatform.notifications.secret.Secret;
 import com.documentplatform.notifications.secret.SecretRef;
 import com.documentplatform.outbound.Installation;
@@ -259,6 +261,40 @@ class ProfileDestinationDeliveryTest {
         assertEquals("INT_INTEGRITY_MISMATCH", e.destinationCode());
         assertEquals(1, archive.of("/v1/deliveries/.*/files").size(), "one try, even where inline tries are allowed");
         assertTrue(acknowledged.isEmpty());
+    }
+
+    /** The connection is lost after the archive stored the upload: it may have arrived, so it is not sent again. */
+    @Test
+    void aLostConnectionAfterTheDocumentWentOutIsNeverSentAgainOnItsOwn() {
+        archive.dropNextUploadAnswer = true;
+        var e = fails(adapter(false), one(), LvErrorCode.DLV_017);
+        assertFalse(e.retryable(), "never sent again on its own");
+        assertEquals("INT_CONNECTION_LOST", e.destinationCode());
+        assertEquals(1, archive.of("/v1/deliveries/.*/files").size(), "one try, even where inline tries are allowed");
+        assertTrue(acknowledged.isEmpty());
+    }
+
+    /** No answer in time or a lost answer to a sending call may have arrived; a connection that never opened sent nothing. */
+    @Test
+    void onlyAnAnswerThatMayHaveBeenLostCountsAsMaybeArrived() {
+        assertTrue(ProfileDestinationDeliveryAdapter.mayHaveArrived(Outcome.UNCLEAR, null));
+        assertTrue(ProfileDestinationDeliveryAdapter.mayHaveArrived(Outcome.CANT_CONNECT, IntegrationCode.INT_TIMEOUT));
+        assertTrue(ProfileDestinationDeliveryAdapter.mayHaveArrived(Outcome.CANT_CONNECT, IntegrationCode.INT_CONNECTION_LOST));
+        for (IntegrationCode never : List.of(IntegrationCode.INT_CANT_CONNECT, IntegrationCode.INT_CONNECT_TIMEOUT,
+                IntegrationCode.INT_PROXY_REFUSED, IntegrationCode.INT_HOST_UNKNOWN)) {
+            assertFalse(ProfileDestinationDeliveryAdapter.mayHaveArrived(Outcome.CANT_CONNECT, never), never.name());
+        }
+    }
+
+    /** A profile with no call that sends a document is refused, and says so. */
+    @Test
+    void aProfileWithNoCallThatSendsADocumentIsRefusedAndSaysSo() throws Exception {
+        Path file = folder.resolve("archive.json");
+        Files.writeString(file, Files.readString(file).replace("\"body\": \"FILE\",", "\"body\": \"NONE\","));
+        var e = fails(adapter(true), one(), LvErrorCode.DLV_006);
+        assertEquals(DestinationProfiles.DOCUMENT_CALL_MISSING, e.destinationCode());
+        assertTrue(e.getMessage().contains("no call that sends a document"), e.getMessage());
+        assertTrue(archive.calls.isEmpty(), "nothing sent");
     }
 
     /** An unclear answer before any document went out is tried again as before. */

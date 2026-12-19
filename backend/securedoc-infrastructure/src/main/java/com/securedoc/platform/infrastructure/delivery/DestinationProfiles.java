@@ -66,6 +66,7 @@ public final class DestinationProfiles implements DestinationProfilePort {
     public static final String DELIVERY_KEY_VALUE = "deliveryKey";
     /** Why a profile is refused when a call that sends a document carries no delivery key. */
     public static final String DELIVERY_KEY_MISSING = "DELIVERY_KEY_HEADER_MISSING";
+    public static final String DOCUMENT_CALL_MISSING = "DOCUMENT_CALL_MISSING";
     private static final String DELIVERY_KEY_TEMPLATE = "{value." + DELIVERY_KEY_VALUE + "}";
     /** A template part that puts a document's content into a JSON body. */
     private static final Pattern DOCUMENT_CONTENT = Pattern.compile("\\{doc\\.(content|data|body|file|bytes|text)}");
@@ -284,6 +285,9 @@ public final class DestinationProfiles implements DestinationProfilePort {
             throw new NotUsable(unsupported, "The destination's profile must send the delivery key: add a header with "
                     + DELIVERY_KEY_TEMPLATE + " to every call that sends a document");
         }
+        if (DOCUMENT_CALL_MISSING.equals(unsupported)) {
+            throw new NotUsable(unsupported, "The destination's profile has no call that sends a document");
+        }
         if (unsupported != null) throw new NotUsable(unsupported, "The destination's profile is of a kind LexaVault does not use");
         return r.profile();
     }
@@ -299,6 +303,7 @@ public final class DestinationProfiles implements DestinationProfilePort {
             inBlock = each;
         }
         if (blocks > 1) return IntegrationCode.INT_PROFILE_STEPS.name();
+        if (p.steps().stream().noneMatch(DestinationProfiles::sendsDocument)) return DOCUMENT_CALL_MISSING;
         return sendsDeliveryKey(p) ? null : DELIVERY_KEY_MISSING;
     }
 

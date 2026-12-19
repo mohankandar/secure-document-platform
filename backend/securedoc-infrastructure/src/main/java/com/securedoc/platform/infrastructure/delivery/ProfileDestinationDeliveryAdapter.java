@@ -57,8 +57,9 @@ import java.util.TreeSet;
  * there. Every call that sends a document carries the delivery key (case and export version), as the profile must say.
  * A call the destination answered clearly as not taken (busy, down, can't connect) is made again with the same ids and
  * key; the destination's "already received" counts as exported (LV-DLV-009). A document sent with no clear answer back
- * is never sent again on its own: LV-DLV-017, IT checks the destination first. Progress that does not belong to this connection, address and profile, and a delivery an older
- * release left half done, are not sent on: LV-DLV-016.
+ * (an unclear answer, no answer within the read timeout, or the connection lost) is never sent again on its own:
+ * LV-DLV-017, IT checks the destination first. Progress that does not belong to this connection, address and profile,
+ * and a delivery an older release left half done, are not sent on: LV-DLV-016.
  *
  * <p>The profile decides what can be said: a sensitivity level it has no place for is never dropped silently
  * (LV-DLV-003). Documents are streamed from their stored copy; nothing is written to disk and no value is logged.
@@ -343,7 +344,7 @@ public final class ProfileDestinationDeliveryAdapter implements DeliveryPort, Do
                         .withLvCode(LvErrorCode.DLV_008).asRateLimited(waitFor(Duration.between(clock.instant(), r.pending().nextCheckAt())));
             }
             // A document went out and no clear answer came back: it may have arrived, so it is never sent again blindly.
-            if (r.outcome() == Outcome.UNCLEAR && sendsDocument(r.stepReached())) {
+            if (mayHaveArrived(r.outcome(), r.code()) && sendsDocument(r.stepReached())) {
                 throw maybeReceived(r);
             }
             throw failed(r, c.destination(), "Delivery to the destination failed at step " + r.stepReached());
@@ -452,6 +453,15 @@ public final class ProfileDestinationDeliveryAdapter implements DeliveryPort, Do
     }
 
     /** The case and its export version: the same on every try of that version, a new one for a new version. */
+    /**
+     * Whether a call that was sent may have reached the destination although no clear answer came back: an unclear
+     * answer, no answer within the read timeout, or the connection lost while the answer was awaited. A connection that
+     * never opened (refused, connect timeout, proxy refused) sent nothing.
+     */
+    static boolean mayHaveArrived(Outcome outcome, IntegrationCode code) {
+        return outcome == Outcome.UNCLEAR || code == IntegrationCode.INT_TIMEOUT || code == IntegrationCode.INT_CONNECTION_LOST;
+    }
+
     static String deliveryKey(DeliveryBatch batch) {
         return batch.sourceSubmissionId() + ":" + batch.exportCycle();
     }
