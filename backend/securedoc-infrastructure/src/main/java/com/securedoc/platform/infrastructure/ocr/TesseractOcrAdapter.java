@@ -74,7 +74,7 @@ public class TesseractOcrAdapter implements OcrPort {
         return reading == null || reading.getUrl().isBlank() ? null : new ReadingServiceClient(reading.getUrl(),
                 java.time.Duration.ofMillis(Math.max(100, reading.getConnectTimeoutMs())),
                 java.time.Duration.ofSeconds(Math.max(1, properties.getTimeoutSeconds())), java.time.Clock.systemUTC(),
-                recheck, reading.isCleanUp()).expectEngine(reading.getEngine()); // task C1
+                recheck, reading.isCleanUp()).withTurnedText(reading.isTurnedText()).expectEngine(reading.getEngine());
     }
 
     TesseractOcrAdapter(TesseractOcrProperties properties, ReadingServiceClient readingService) {
@@ -590,6 +590,19 @@ public class TesseractOcrAdapter implements OcrPort {
                     key -> new Piece()).add(word);
         }
         List<Piece> pieces = new ArrayList<>(byTesseractLine.values());
+        // Text printed sideways, read again turned by the reading service, comes back as one line whose words stand one
+        // above the next. It keeps the order it was read in and stays a line of its own, after the page's upright lines:
+        // sorted left to right or joined to a row, its words would be scattered and no rule would see the value.
+        List<VisualLine> turned = new ArrayList<>();
+        if (readingService != null && readingService.turnedText()) {
+            for (java.util.Iterator<Piece> it = pieces.iterator(); it.hasNext(); ) {
+                Piece piece = it.next();
+                if (piece.stacked()) {
+                    turned.add(new VisualLine(piece));
+                    it.remove();
+                }
+            }
+        }
         for (Piece piece : pieces) piece.sortLeftToRight();
         pieces.sort(Comparator.comparingDouble(Piece::leftCenter).thenComparingInt(Piece::left));
 
@@ -612,6 +625,7 @@ public class TesseractOcrAdapter implements OcrPort {
         }
 
         lines.sort(Comparator.comparingDouble(VisualLine::leftCenter).thenComparingInt(VisualLine::top));
+        lines.addAll(turned);
         return lines;
     }
 
@@ -793,6 +807,22 @@ public class TesseractOcrAdapter implements OcrPort {
                 if (w.height() * 2 >= tallest || w.width() > tallest) body.add(w);
             }
             return body;
+        }
+
+        /**
+         * Whether the words stand one above the next, in the order read: each overlaps the one before across the page
+         * and shares none of its height. Upright words of one line stand side by side, so they never do.
+         */
+        boolean stacked() {
+            if (words.size() < 2) return false;
+            for (int i = 1; i < words.size(); i++) {
+                WordRow before = words.get(i - 1);
+                WordRow word = words.get(i);
+                boolean across = word.left() < before.right() && before.left() < word.right();
+                boolean apart = word.top() >= before.bottom() || word.bottom() <= before.top();
+                if (!across || !apart) return false;
+            }
+            return true;
         }
 
         /** Rise per pixel along the line, from its first and last word; 0 for one word. */

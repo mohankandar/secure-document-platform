@@ -85,6 +85,8 @@ public class OperationsLogLines {
                 // A page scanned sideways or upside down is read turned upright (default on).
                 + " pageTurn=" + (Boolean.parseBoolean(environment.getProperty(
                         "securedoc.ocr.tesseract.page-turn", "true").strip()) ? "on" : "off")
+                + " readingTurnedText=" + (Boolean.parseBoolean(environment.getProperty(
+                        "securedoc.reading.python.turned-text", "false").strip()) ? "on" : "off")
                 + " workFolder=" + path(environment.getProperty("securedoc.work-folder.path", ""))
                 + " nameComparison=" + word(environment.getProperty("securedoc.casefields.name-comparison", ""), "false")
                 + " logFile=" + logFile()
