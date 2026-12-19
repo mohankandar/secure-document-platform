@@ -1585,6 +1585,7 @@ public final class VisionFindings {
                 return new Decision(ReasonCode.SHAPE_NOT_VALID.name(), null);
             }
             if (lookAlikeDigits(type, page, box, item, today, lastFour)) {
+                log.info("LOOK_ALIKE_DIGITS kind={} page={}", type, page.pageNumber());
                 DebugTrace.record(page.pageNumber(), "vision.lookAlikeDigits", DebugTrace.data("kind", type.name()));
                 return new Decision(ReasonCode.CHARACTERS_UNSURE.name(), null);
             }
