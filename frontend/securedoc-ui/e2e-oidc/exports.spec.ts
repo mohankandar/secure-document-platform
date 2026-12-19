@@ -95,10 +95,11 @@ test.describe('Waiting for you (Processor and Supervisor)', () => {
     // Task 0035: a fixed time, so "Refused today" holds at any hour (the fixture's time is relative to now, and
     // between 00:00 and about 00:55 it fell on the day before). The page's clock and the refusal are both fixed.
     const refusedAt = new Date(2026, 10, 20, 14, 5);
-    await page.clock.setFixedTime(new Date(2026, 10, 20, 15, 0));
     const fixed = exportApi(exportCases('c9c9c9c9')).caseExport(pkg.packageId);
     fixed.jobs = fixed.jobs.map((j) => (j.jobId === 'j-7004' ? { ...j, since: refusedAt.toISOString(), firstFailedAt: refusedAt.toISOString() } : j));
     await signInAs(page, 'processor', '/', { exports: true });
+    // After sign-in, which sets the page's clock to the fixtures' now: this test's own fixed time wins.
+    await page.clock.setFixedTime(new Date(2026, 10, 20, 15, 0));
     await answer(page, 'GET', `/packages/${pkg.packageId}/export-jobs`, 200, fixed);
     await answer(page, 'POST', '/export-jobs/resend', 200, [{ jobId: 'j-7004', status: 'DONE', lvCode: null, saved: true }]);
     await go(page, `/case/${pkg.packageId}`);

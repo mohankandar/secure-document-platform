@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { APPROVAL_CASE, DELIVERED_CASE, EXPORT_CASES, REDACTING_CASE, REVIEW_CASE, STOPPED_CASE, type Who } from './harness';
 import { openAt } from './states0089';
+import { minsAgo } from './testClock';
 
 /**
  * Task 0108 (Cases at volume), parts 2 to 7: the six stage boxes, the groups (Needs you open, In progress and Exported
@@ -8,7 +9,6 @@ import { openAt } from './states0089';
  * and 22:00), tags, waiting colours, the new-cases pill, the case card over the list, one focus ring (defect 2), and the
  * iPad sizes. Screenshots go to test-results/0108.
  */
-const minsAgo = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
 const id = (n: number) => `c9c9c9c9-0000-4000-8000-${String(600000 + n).padStart(12, '0')}`;
 const named = (base: typeof REVIEW_CASE, loan: string) => base.businessIdentifiers.map((i) => (i.primary ? { ...i, value: loan } : i));
 const make = (base: typeof REVIEW_CASE, n: number, over: Record<string, unknown> = {}) => ({

@@ -3,6 +3,7 @@ import { APPROVAL_CASE, APPROVAL_READY, DELIVERED_CASE, INCIDENT, REDACTING_CASE
 import { BULK, answer, openAt as openWith, sources as openSources } from './states0089';
 import { dailyReport } from '../e2e-oidc/dailyReportFixture';
 import { reviewCasesOf } from '../e2eReview';
+import { minsAgo } from './testClock';
 
 /**
  * Task 0095: the pictures of the guides (docs/training/assets/). Mocked harness, made-up data only. Nothing that a redaction
@@ -198,7 +199,7 @@ if (process.env.GUIDES0095) {
   });
 
   test('reports', async ({ page }) => {
-    const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+    const ago = minsAgo;
     const made = dailyReport();
     const today = { ...made, generatedAt: ago(0), quiet: [{ ...made.quiet[0], lastReceivedAt: ago(150) }], sources: made.sources.map((x, i) => ({ ...x, lastReceivedAt: ago([150, 2, 900][i]) })) };
     await openAt(page, 'business', '/reports?tab=daily', (p) => answer(p, '/operations/reports/daily?*', today));
@@ -214,7 +215,7 @@ if (process.env.GUIDES0095) {
 
   test('problem', async ({ page }) => {
     // An AI problem: the one kind that can also be finished with Continue manually.
-    const at = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+    const at = minsAgo;
     const step = (eventType: string, minutes: number, more: object = {}) => ({ eventType, correlationId: 'corr-1', occurredAt: at(minutes), safeMetadata: {}, ...more });
     await openAt(page, 'it', `/support/incidents/${INCIDENT}`, (p) => answer(p, `/support/incidents/${INCIDENT}`, {
       incidentId: INCIDENT, tenantId: STOPPED.tenantId, packageId: STOPPED.packageId, documentId: 'doc-1', packageStatus: 'FAILED', primaryIdentifierLabel: 'Loan number', primaryIdentifierValue: 'LN-3003',

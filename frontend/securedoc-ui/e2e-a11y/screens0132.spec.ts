@@ -6,6 +6,7 @@ import { REVIEW_CASE } from './harness';
 import { adminFields, answer, openAt } from './states0089';
 import { scan } from './scan';
 import { reviewCasesOf } from '../e2eReview';
+import { minsAgo } from './testClock';
 
 /**
  * Task 0132: the owner's test defects D1, D2, D4, D5, D6 (queue\DEFECTS-2026-11-29.md), in light and dark (the two
@@ -175,7 +176,6 @@ test('0132 D4: saving another card keeps the unsaved changes of Case fields', as
 
 /* ---------- D5 and D6: the Cases list ---------- */
 
-const minsAgo = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
 const caseRow = (n: number, contract: string, member: string) => ({
   ...REVIEW_CASE, packageId: `c9c9c9c9-0000-4000-8000-${String(9100 + n).padStart(12, '0')}`, packageType: 'WATCHED_FOLDER',
   createdAt: minsAgo(120 + n), updatedAt: minsAgo(10 + n), uploadedAt: minsAgo(115 + n),

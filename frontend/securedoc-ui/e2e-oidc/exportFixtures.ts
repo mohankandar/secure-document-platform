@@ -4,8 +4,7 @@
  * are what an inline-mode server sends: nothing waiting, no groups, every destination working.
  */
 
-const minsAgo = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
-const minsAhead = (m: number) => new Date(Date.now() + m * 60_000).toISOString();
+import { minsAgo, minsAhead } from '../e2e-a11y/testClock';
 
 export const VAULT = 'a0a0a0a0-0000-4000-8000-0000000000d1';
 export const TITLE_CO = 'a0a0a0a0-0000-4000-8000-0000000000d2';
