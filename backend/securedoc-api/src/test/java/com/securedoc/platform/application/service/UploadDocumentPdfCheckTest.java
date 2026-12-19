@@ -91,6 +91,28 @@ class UploadDocumentPdfCheckTest {
     }
 
     @Test
+    void aFileOverTheInstallationsSizeLimitIsRefusedBeforeItIsReadOrStored() {
+        UploadContent big = new UploadContent() {
+            @Override public InputStream openStream() { throw new AssertionError("never read"); }
+            @Override public long contentLength() { return 251L * 1024 * 1024; }
+        };
+        for (PackageType type : new PackageType[] {PackageType.MANUAL_UPLOAD, PackageType.FOLDER_INTAKE}) {
+            PackageId id = packageOf(type);
+            ValidationException refused = assertThrows(ValidationException.class, () -> service(realPdfCheck).execute(
+                    UploadDocumentCommand.of(id, "big.pdf", "application/pdf", big), principal));
+            assertEquals(com.securedoc.platform.domain.error.LvErrorCode.INT_004, refused.lvCode(), type.name());
+            assertEquals("The file is larger than 250 MB", refused.getMessage());
+        }
+        PackageId id = packageOf(PackageType.MANUAL_UPLOAD);
+        ValidationException lower = assertThrows(ValidationException.class, () -> service(realPdfCheck)
+                .withFileSizeLimit(new com.securedoc.platform.domain.document.FileSizeLimit(1024 * 1024))
+                .execute(UploadDocumentCommand.of(id, "big.pdf", "application/pdf", content(new byte[1024 * 1024 + 1])),
+                        principal));
+        assertEquals("The file is larger than 1 MB", lower.getMessage(), "the installation's own value");
+        verify(storage, never()).storeForPackage(any(), any(), anyString(), any(), anyLong(), anyString());
+    }
+
+    @Test
     void anEmptyFileIsSaidToBeEmpty() {
         PackageId id = packageOf(PackageType.MANUAL_UPLOAD);
         ValidationException refused = assertThrows(ValidationException.class, () -> service(realPdfCheck).execute(

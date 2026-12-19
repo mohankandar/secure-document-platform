@@ -85,7 +85,7 @@ The live product path is staged only. `TPPS` no longer calls detection itself (s
 9. **Case gate** (`SPS:860-935`). After every job, if no document is still UPLOADED, EXTRACTING or DETECTING:
    - if any finding is DETECTED (`TPPS:164-168`, `SPS:898-899`), REDACT is first run on every document (a trial run for documents with open items, task 0119, `SPS:947-965`, `740-747`). Then `completeStagedPackageIfReady` moves the case PROCESSING → PENDING_REVIEW (`TPPS:203-213`).
    - otherwise each REDACTING document gets its REDACT job (`SPS:909-930`).
-10. **Review**: the UI uses `/api/v1/review-items/*` (FocusedReviewController / `FocRS`; client calls at `frontend/securedoc-ui/src/api/client.ts:915,930,937`, used in `src/studio/Review.tsx`).
+10. **Review**: the UI uses `/api/v1/review-items/*` (FocusedReviewController / `FocRS`; client calls at `frontend/securedoc-ui/src/api/client.ts:916,930,937`, used in `src/studio/Review.tsx`).
     - Confirm needs a box (`FocRS:210-213`).
     - An UNREAD_PAGE can only be decided by "page checked" (`FocRS:198-201`, `245-283`, via `ReviewPageCheckController:156-177`). Each box drawn becomes a CONFIRMED finding (confidence 1.0). The page item is DISMISSED.
     - When nothing is left DETECTED, the case resumes (`FocRS:289-`). Then `SPS.continueAfterReview` queues REDACT (`SPS:374-393`).
@@ -163,7 +163,7 @@ Status changes (search `git grep -n "markRedacted(\|\.confirm(\|\.override(" -- 
 | `caseInstructions` (was `documentContext`, R26-C6) | `TRP` | `app/intake/CaseInstructionsService.java:134` | case instructions for people (the known-names pass is deleted, R25-A3) | IN USE (other area) |
 | Page batch size/overlap (default 20/2) and several pages per AI request | `PageBatchSettings.java:13` | `SPS:151-166,324,333` | batch jobs; overlap set to 0 with one page per request | IN USE |
 | `ProcessingPolicyDefaults.AUTO_REDACT_THRESHOLD = 0.80` | `backend/securedoc-application/src/main/java/com/securedoc/platform/application/policy/ProcessingPolicyDefaults.java` | nowhere (`git grep -n "ProcessingPolicyDefaults\|AUTO_REDACT_THRESHOLD"` finds only its own file, in main and tests) | none | NOT CALLED / DUPLICATE of `TRP:141` | **Removed in 0143.**
-| `securedoc.worker.enabled` (false) | `backend/securedoc-api/src/main/resources/application.yml:333-334` | `Cfg:1823` | the ProcessingWorker bean exists only when true | DOES NOTHING in practice (see clean-up) |
+| `securedoc.worker.enabled` (false) | `backend/securedoc-api/src/main/resources/application.yml:334-335` | `Cfg:1823` | the ProcessingWorker bean exists only when true | DOES NOTHING in practice (see clean-up) |
 | `secondCheck` | `TRP` | not read in detection (only admin, compliance and history) | n/a here | not in this area |
 
 ### Connections to the observed defects
@@ -185,7 +185,7 @@ Status changes (search `git grep -n "markRedacted(\|\.confirm(\|\.override(" -- 
 
 - **`ProcessingPolicyDefaults`**: NOT CALLED. `git grep -n "ProcessingPolicyDefaults\|AUTO_REDACT_THRESHOLD"` (whole repo) finds only `ProcessingPolicyDefaults.java` itself. DUPLICATE of the 0.80 at `TRP:141` (also `TRP:149`). **Removed in 0143.**
 - **`ProcessingWorkCoordinator` (+ `ProcessingWorker`)**: NOT CALLED in practice.
-  - The worker bean needs `securedoc.worker.enabled=true` (`Cfg:1822-1828`). It is `false` in `application.yml:325-326`, and no other config sets it (`git grep -n "securedoc.worker.enabled"` finds only `Cfg:1823`).
+  - The worker bean needs `securedoc.worker.enabled=true` (`Cfg:1822-1828`). It is `false` in `application.yml:326-327`, and no other config sets it (`git grep -n "securedoc.worker.enabled"` finds only `Cfg:1823`).
   - `pollAndProcess` has no caller (`git grep -n "pollAndProcess"` finds only `ProcessingWorker.java:28,51` and `docs/work/0022-failure-inventory.md:501`, which calls it a "dead path").
   - No tests (search `git grep -l "ProcessingWorkCoordinator\|ProcessingWorker" -- '*Test*.java'`: none).
   - It is also OUT OF DATE: it calls `execute` inline and redacts only on `requiresRedaction` (`PWC:119-138`), which bypasses the staged gate and the task-0119 review stop.
@@ -238,7 +238,7 @@ Main code (read in full unless noted):
 - `backend/securedoc-api/src/main/java/com/securedoc/platform/api/controller/FindingReviewController.java` (113)
 - `backend/securedoc-api/src/main/java/com/securedoc/platform/api/controller/ReviewPageCheckController.java` (83)
 - `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/finding/`: Finding.java (279), FindingLocation.java (93), FindingOrigin.java (69), FindingPlacement.java (108), FindingStatus.java (22), DetectionPath.java (13), DetectorSource.java (33), EvidenceRecord.java (34), AiModel.java (53)
-- Spot reads: `TenantRedactionPolicy.java` (defaults, 139-150), `ReviewMode.java`, `RedactionCatalog.java:71-122`, `PolicyPreset.java:24-33`, `BusinessAdminConfigurationService.java:49-50`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/roles/AssistantConfig.java:174-203,1820-1846`, `application.yml:239-254,318-323`, `DocumentRedactionService.java:600-620`, `frontend/securedoc-ui/src/api/client.ts:909-934,1031-1061`
+- Spot reads: `TenantRedactionPolicy.java` (defaults, 139-150), `ReviewMode.java`, `RedactionCatalog.java:71-122`, `PolicyPreset.java:24-33`, `BusinessAdminConfigurationService.java:49-50`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/roles/AssistantConfig.java:174-203,1820-1846`, `application.yml:240-255,318-323`, `DocumentRedactionService.java:600-620`, `frontend/securedoc-ui/src/api/client.ts:910-935,1031-1061`
 
 Tests (class name and what each asserts, read at that level):
 - `VisionFindingsTest` (220): box merge rules, area-ratio guard, unlocated never merged, vision-only below threshold, unread pages, group incomplete, file round trip

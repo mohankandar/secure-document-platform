@@ -139,6 +139,12 @@ same machine nothing needs setting. Two servers that talk to one database each n
 
 A request body that is not a file is limited to 2 MB (`securedoc.api.max-request-body`, LV-SYS-015).
 
+One file may be at most 250 MB, however it comes in (upload, push, polling, scanner, watched folder). IT may raise this
+for the installation up to 2 GB with `securedoc.intake.max-file-size` (for example `2GB`). A receiving connection's own
+limit (Integrations) may be lower, never higher. A larger file is refused as LV-INT-004 before it is read; a watched-folder
+drop holding one goes to its problem folder, as any refused drop does. Set only this setting: the server does not start
+when `spring.servlet.multipart.max-file-size` says otherwise, or when the value is above 2 GB.
+
 ## After setup
 
 Your entity slots are stored as `NOT_ACTIVATED`. A Business Admin activates, names,

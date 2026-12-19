@@ -45,12 +45,22 @@ public class HttpPollingSourceAdapter implements PollingSourcePort {
                                             "${lexavault.polling.max-answer-bytes:" + DEFAULT_MAX_ANSWER_BYTES + "}")
                                     int maxAnswerBytes,
                                     org.springframework.beans.factory.ObjectProvider<com.documentplatform.outbound.Outbound> outbound,
-                                    org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.infrastructure.certificates.ConnectionCertificates> certificates) {
+                                    org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.infrastructure.certificates.ConnectionCertificates> certificates,
+                                    org.springframework.beans.factory.ObjectProvider<com.securedoc.platform.domain.document.FileSizeLimit> fileSizeLimit) {
         this(HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build(), mapper,
                 null, secrets, maxAnswerBytes);
         com.documentplatform.outbound.Outbound o = outbound.getIfAvailable();
         this.tokens = o == null ? null : new PollingTokens(o, java.time.Clock.systemUTC());
         this.certificates = certificates.getIfAvailable();
+        this.fileSizeLimit = fileSizeLimit.getIfAvailable(() -> com.securedoc.platform.domain.document.FileSizeLimit.DEFAULT);
+    }
+
+    /** The installation's file size limit, over each source's own: a file above it stops being read. */
+    private com.securedoc.platform.domain.document.FileSizeLimit fileSizeLimit = com.securedoc.platform.domain.document.FileSizeLimit.DEFAULT;
+
+    HttpPollingSourceAdapter withFileSizeLimit(com.securedoc.platform.domain.document.FileSizeLimit limit) {
+        this.fileSizeLimit = Objects.requireNonNull(limit);
+        return this;
     }
 
     HttpPollingSourceAdapter(HttpClient client, ObjectMapper mapper, Path stagingRoot, IntegrationSecrets secrets) {
@@ -130,7 +140,7 @@ public class HttpPollingSourceAdapter implements PollingSourcePort {
                 int read;
                 while ((read = in.read(buffer)) >= 0) {
                     total += read;
-                    if (total > connection.maxPdfSizeBytes()) {
+                    if (total > fileSizeLimit.forSource(connection.maxPdfSizeBytes())) {
                         // Task 0102: its own code, so polling tells a file too big (final) from a staging fault.
                         throw technical("RETRIEVAL_TOO_LARGE", "Retrieved PDF exceeds configured size limit", null);
                     }

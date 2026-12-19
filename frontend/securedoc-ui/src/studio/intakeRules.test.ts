@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  MAX_UPLOAD_BYTES, countPdfPages, fileProblem, fileProblemText, hasPdfHeader, intakeRulesLine, prefillIdentifier, scannerDisplayName,
-  tooManyFilesText, tooManyPages, inCodeOrder, lengthAllows, intakeFieldHint, NEEDED_BEFORE_EXPORT,
+  MAX_UPLOAD_BYTES, countPdfPages, fileProblem, fileProblemText, fileProblemWords, hasPdfHeader, intakeRulesLine, sizeLimitText, prefillIdentifier, scannerDisplayName,
+  tooManyFilesText, tooManyPages, inCodeOrder, inspectFile, PAGE_COUNT_READ_BYTES, lengthAllows, intakeFieldHint, NEEDED_BEFORE_EXPORT,
 } from './intakeRules.ts';
 
 const bytes = (text: string) => new Uint8Array(Buffer.from(text, 'latin1'));
@@ -16,8 +16,8 @@ function pdf(pages: number): Uint8Array {
 }
 
 test('the rule line states the limits the server enforces (task 0038: pages per file and files per case)', () => {
-  assert.equal(intakeRulesLine(), 'PDF only · up to 50 MB and 500 pages each · up to 50 files per case');
-  assert.equal(MAX_UPLOAD_BYTES, 50 * 1024 * 1024);
+  assert.equal(intakeRulesLine(), 'PDF only · up to 250 MB and 500 pages each · up to 50 files per case');
+  assert.equal(MAX_UPLOAD_BYTES, 250 * 1024 * 1024);
 });
 
 test('over 500 pages or over 50 files is refused with what to do (task 0038)', () => {
@@ -38,7 +38,18 @@ test('a file the server would refuse is named with what to do', () => {
   assert.equal(fileProblem({ name: 'Big.pdf', type: 'application/pdf', size: MAX_UPLOAD_BYTES + 1 }, PDF_HEAD), 'TOO_LARGE');
   assert.equal(fileProblem({ name: 'Edge.pdf', type: 'application/pdf', size: MAX_UPLOAD_BYTES }, PDF_HEAD), null);
   assert.equal(fileProblemText.NOT_PDF, 'Not a PDF — remove it or convert it first');
-  assert.equal(fileProblemText.TOO_LARGE, 'Over 50 MB — remove it or split it first');
+  assert.equal(fileProblemText.TOO_LARGE, 'Over 250 MB — remove it or split it first');
+});
+
+test('a limit IT raised is the one the screen checks and says', () => {
+  const twoGb = 2 * 1024 * 1024 * 1024;
+  assert.equal(fileProblem({ name: 'Big.pdf', type: 'application/pdf', size: MAX_UPLOAD_BYTES + 1 }, PDF_HEAD, twoGb), null);
+  assert.equal(fileProblem({ name: 'Huge.pdf', type: 'application/pdf', size: twoGb + 1 }, PDF_HEAD, twoGb), 'TOO_LARGE');
+  assert.equal(intakeRulesLine(twoGb), 'PDF only · up to 2 GB and 500 pages each · up to 50 files per case');
+  assert.equal(fileProblemWords('TOO_LARGE', twoGb), 'Over 2 GB — remove it or split it first');
+  assert.equal(fileProblemWords('TOO_LARGE', 500 * 1024 * 1024), 'Over 500 MB — remove it or split it first');
+  assert.equal(fileProblemWords('NOT_PDF', twoGb), fileProblemText.NOT_PDF);
+  assert.equal(sizeLimitText(1536 * 1024 * 1024), '1536 MB');
 });
 
 test('the PDF header may sit within the first 1024 bytes, not later', () => {
@@ -117,4 +128,36 @@ test('0268: a field required at export only is optional at intake and says it is
   assert.equal(intakeFieldHint({ required: true, requiredAtExport: true, exactLength: 8, allowedValues: [] }), '8 characters', 'required at intake: no note');
   assert.equal(intakeFieldHint({ required: false, exactLength: null, allowedValues: [] }), null, 'optional: nothing, as before');
   assert.equal(intakeFieldHint({ required: false, allowedValues: ['A', 'B'] }), 'A / B');
+});
+
+/** A browser file stand-in: its first bytes, its size, and whether reading it whole fails or was asked. */
+function browserFile(head: Uint8Array, size: number, whole: () => Uint8Array = () => { throw new Error('cannot hold it'); }) {
+  const asked = { whole: 0 };
+  const buffer = (b: Uint8Array) => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer;
+  return {
+    asked,
+    file: {
+      name: 'Deed.pdf', type: 'application/pdf', size,
+      slice: () => ({ arrayBuffer: async () => buffer(head) }),
+      arrayBuffer: async () => { asked.whole++; return buffer(whole()); },
+    },
+  };
+}
+
+test('a file the browser cannot read whole is left to the server, never called "Not a PDF"', async () => {
+  const { file } = browserFile(PDF_HEAD, 1000);
+  assert.deepEqual(await inspectFile(file), { problem: null, pages: null });
+  const unreadable = { ...file, slice: () => ({ arrayBuffer: async (): Promise<ArrayBuffer> => { throw new Error('gone'); } }) };
+  assert.deepEqual(await inspectFile(unreadable), { problem: null, pages: null });
+});
+
+test('pages are counted only up to the read size; a larger file is not read whole', async () => {
+  const small = browserFile(PDF_HEAD, 1000, () => pdf(3));
+  assert.deepEqual(await inspectFile(small.file), { problem: null, pages: 3 });
+  const large = browserFile(PDF_HEAD, PAGE_COUNT_READ_BYTES + 1, () => pdf(3));
+  assert.deepEqual(await inspectFile(large.file), { problem: null, pages: null });
+  assert.equal(large.asked.whole, 0);
+  const over = browserFile(PDF_HEAD, MAX_UPLOAD_BYTES + 1, () => pdf(3));
+  assert.deepEqual(await inspectFile(over.file), { problem: 'TOO_LARGE', pages: null });
+  assert.deepEqual(await inspectFile(browserFile(bytes('PK\u0003\u0004'), 1000).file), { problem: 'NOT_PDF', pages: null });
 });

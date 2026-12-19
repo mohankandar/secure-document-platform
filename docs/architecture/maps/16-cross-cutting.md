@@ -47,7 +47,7 @@ Known from review, which said copies are never swept after a crash. New facts:
 - **Partly fixed in 0144:** `ScanSessionService.sweepFolders` deletes work-folder entries no session owns (older than `work-sweep-max-age-hours`, 12) and problem-folder files (older than `problem-retention-days`, 7), at start and every 15 min. ATTENTION_REQUIRED scans are kept: never deleted automatically (owner 30 Nov 13:48).
 
 _Review 2 (29 Nov): the problem folder is written only by `ScannerSimulatorService`; the real scanner path never writes there. The ATTENTION_REQUIRED part stands._
-- Defaults `work-path` and `problem-path` (`BR/resources/application.yml:62-63`). Scans are kept there as plain PDFs until LexaVault accepts them.
+- Defaults `work-path` and `problem-path` (`BR/resources/application.yml:63-64`). Scans are kept there as plain PDFs until LexaVault accepts them.
 - `purgeExpiredTerminalSessions` removes only SUBMITTED and CANCELLED sessions (`BR/java/com/securedoc/platform/scanbridge/service/ScanSessionService.java:464-475`). ATTENTION_REQUIRED scans keep their PDF with no time limit.
 - `moveToProblem` keeps rejected files as `<id>.rejected` plus `.reason.txt` (`ScannerSimulatorService.java:311-316`). Nothing ever deletes the problem folder (searched for `Files.delete` in the bridge).
 - Defaults also: `mode: SIMULATOR` (`:45`, already 02 O4), `tenant-id` = the demo entity (`:40`).
@@ -100,10 +100,10 @@ _Review 2 (29 Nov): not new; it was 03 S10, merged in REGISTER as LV-024._
 
 ### X-10 Locks that do nothing (medium, checked)
 
-_Review 2 (29 Nov): narrowed. `DeliveryApprovals` uses a TransactionTemplate (`DeliveryApprovals.java:120,137`) and staged steps run in REQUIRES_NEW transactions (`ApplicationServiceConfig.java:901-913`). Fix only the paths named above; there are 12 `@Scheduled` methods in 10 classes._
+_Review 2 (29 Nov): narrowed. `DeliveryApprovals` uses a TransactionTemplate (`DeliveryApprovals.java:120,137`) and staged steps run in REQUIRES_NEW transactions (`ApplicationServiceConfig.java:906-918`). Fix only the paths named above; there are 12 `@Scheduled` methods in 10 classes._
 - `JpaPackageRepositoryAdapter.lockForUpdate` returns without locking when there is no read-write transaction (`:65-69`; the comment at `:59-63` admits this for watched folder and polling).
 - Transactions come only from `@Transactional` controllers (38 classes, all API or persistence). The application services are plain beans. None of the 13 `@Scheduled` jobs opens one: retention, empty-case expiry, intake expiry, watched folder, polling, recovery, notices.
-- So every scheduled path reads, checks and writes as separate statements, and the case-row lock that upload relies on (`APP/service/UploadDocumentService.java:102`) protects it only against other request paths.
+- So every scheduled path reads, checks and writes as separate statements, and the case-row lock that upload relies on (`APP/service/UploadDocumentService.java:109`) protects it only against other request paths.
 - Already raised one by one: 02 S11, 04 S6, 05 #6.
 
 ### X-11 `@Version` defeated by reload-then-copy saves (medium, checked)
@@ -136,4 +136,4 @@ _Review 2 (29 Nov): narrowed. `DeliveryApprovals` uses a TransactionTemplate (`D
 `API/processing/InProcessPackageProcessingDispatcher.java:49,202-209`: counts are per node, and an entry is removed only on success on this node (`:164`) or at the stop. An entry stays when the case's retry later succeeds on another node, so it grows slowly in a cluster. Also, the per-node count means a case retried across nodes can need more than `maxDispatchAttempts` failures before it stops.
 
 ## Files read for this review
-Code: the files named above, plus `application.yml`, `application-local.yml`, the logback files, `SecurityConfig.java`, the AI adapters and parser, `FocusedReviewService.java` (cap section), `JpaAuditQueryPortAdapter.java`, `StoredNotices.java`, `JpaOperationsReadAdapter.java` (dashboard), `frontend/securedoc-ui/src/api/client.ts:716-727`, `studio/data.ts:246-261`, and `api/auth.ts` (storage use). Searches: `createTempFile|tmpdir`, `PageRequest.of|LIMIT|setMaxResults`, the cap constants, `@Version|FOR UPDATE`, `@Transactional`, `@Scheduled`, `getHeader|@RequestHeader`, secret fields and logs, `ConcurrentHashMap` fields, `localStorage|sessionStorage`, `CacheControl`.
+Code: the files named above, plus `application.yml`, `application-local.yml`, the logback files, `SecurityConfig.java`, the AI adapters and parser, `FocusedReviewService.java` (cap section), `JpaAuditQueryPortAdapter.java`, `StoredNotices.java`, `JpaOperationsReadAdapter.java` (dashboard), `frontend/securedoc-ui/src/api/client.ts:717-728`, `studio/data.ts:246-261`, and `api/auth.ts` (storage use). Searches: `createTempFile|tmpdir`, `PageRequest.of|LIMIT|setMaxResults`, the cap constants, `@Version|FOR UPDATE`, `@Transactional`, `@Scheduled`, `getHeader|@RequestHeader`, secret fields and logs, `ConcurrentHashMap` fields, `localStorage|sessionStorage`, `CacheControl`.

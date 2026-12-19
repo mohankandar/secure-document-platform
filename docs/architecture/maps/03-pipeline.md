@@ -36,7 +36,7 @@ Paths are relative to `/tmp/sdp`. Short prefixes used below:
 
 ### Flow A: a submitted case starts
 1. Something dispatches the case: manual submit `API/controller/PackageController.java:179`, external intake
-   `APP/intake/external/ExternalIntakeService.java:596`, watched folder `APP/intake/watched/WatchedFolderIntakeService.java:608`,
+   `APP/intake/external/ExternalIntakeService.java:606`, watched folder `APP/intake/watched/WatchedFolderIntakeService.java:641`,
    held batch `APP/intake/batch/HeldBatchJoiner.java:141`, recovery scan `API/processing/PackageProcessingRecoveryScheduler.java:111`.
 2. `InProcessPackageProcessingDispatcher.dispatch` `API/processing/InProcessPackageProcessingDispatcher.java:96`: inside a
    transaction it waits until commit (`:99-118`), then `schedule` (`:123`).
@@ -196,7 +196,7 @@ Paths are relative to `/tmp/sdp`. Short prefixes used below:
 | Endpoint / job | Class:line | What it does | Who calls | Label |
 |---|---|---|---|---|
 | `POST /api/v1/packages/{id}/process` (REVIEW_SUBMIT) | `API/controller/PackageWorkflowController.java:55` | Checks the case is the caller's entity, dispatches it | UI client method `triggerProcessing` `frontend/securedoc-ui/src/api/client.ts` but no screen calls it (search `\.triggerProcessing(` in src: none); docs `docs/local-demo-end-to-end.md:194` | IN USE (API only). The client method `triggerProcessing` was removed in 0143. |
-| `POST /api/v1/packages/{id}/finalize` (PACKAGE_APPROVE_DELIVERY) | `API/controller/PackageWorkflowController.java:81` → `APP/processing/service/PackageFinalizationService.java:54` | PENDING_REVIEW/IN_REVIEW → APPROVED when all documents PROCESSED and findings settled | No screen (client method `client.ts:869` unused); test tools `test-tools/install-proof/install-proof.mjs:538`, `test-tools/owner-run/owner-run.mjs:898` call it for PENDING_FINAL_APPROVAL | OUT OF DATE / SUSPECT (S5) |
+| `POST /api/v1/packages/{id}/finalize` (PACKAGE_APPROVE_DELIVERY) | `API/controller/PackageWorkflowController.java:81` → `APP/processing/service/PackageFinalizationService.java:54` | PENDING_REVIEW/IN_REVIEW → APPROVED when all documents PROCESSED and findings settled | No screen (client method `client.ts:870` unused); test tools `test-tools/install-proof/install-proof.mjs:538`, `test-tools/owner-run/owner-run.mjs:898` call it for PENDING_FINAL_APPROVAL | OUT OF DATE / SUSPECT (S5) |
 | `GET /api/v1/export-jobs/waiting-for-you` | `API/pipeline/ExportJobController.java:43` | Waiting-for-you groups | `studio/data.ts:300` | IN USE |
 | `POST /api/v1/export-jobs/resend` | `:51` | One attempt per job | `studio/CaseDrawer.tsx:327` | IN USE |
 | `POST /api/v1/export-jobs/resend-all` | `:60` | All waiting jobs of a destination | `studio/WaitingForYou.tsx` | IN USE |

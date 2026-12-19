@@ -104,7 +104,7 @@ test('states the rules, lists size and pages, and holds Create case while a file
   const calls: string[] = [];
   await openNewCase(page, '/intake', calls);
   // Task 0038: the server's case limits are stated before any file is picked.
-  await expect(page.getByText('PDF only · up to 50 MB and 500 pages each · up to 50 files per case')).toBeVisible();
+  await expect(page.getByText('PDF only · up to 250 MB and 500 pages each · up to 50 files per case')).toBeVisible();
   // U019: one line "Drop PDFs here or choose files", the rules under it, no separate order note.
   await expect(page.locator('.cf-drop-line')).toHaveText('Drop PDFs here or choose files');
   await expect(page.getByText(/processed in the order/)).toHaveCount(0);

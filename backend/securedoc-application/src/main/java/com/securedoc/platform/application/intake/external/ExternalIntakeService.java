@@ -421,6 +421,14 @@ public final class ExternalIntakeService {
                 password, source, ExternalIntakeChannel.PUSH_API, principal, correlationId);
     }
 
+    private com.securedoc.platform.domain.document.FileSizeLimit fileSizeLimit = com.securedoc.platform.domain.document.FileSizeLimit.DEFAULT;
+
+    /** The installation's file size limit, over every source's own; without it, the default. */
+    public ExternalIntakeService withFileSizeLimit(com.securedoc.platform.domain.document.FileSizeLimit limit) {
+        this.fileSizeLimit = Objects.requireNonNull(limit);
+        return this;
+    }
+
     /** Task 0063: with the decryption of password-protected PDFs; without it they are refused. */
     public ExternalIntakeService withPdfDecryption(PdfDecryptionPort port) {
         this.pdfDecryptionPort = Objects.requireNonNull(port);
@@ -490,8 +498,10 @@ public final class ExternalIntakeService {
         if (content.contentLength() < 1) {
             throw new ValidationException(LvErrorCode.INT_006, "The file is empty");
         }
-        if (content.contentLength() > source.maxPdfSizeBytes()) {
-            throw new ValidationException(LvErrorCode.INT_004, "PDF size exceeds the configured source limit");
+        if (content.contentLength() > fileSizeLimit.forSource(source.maxPdfSizeBytes())) {
+            throw new ValidationException(LvErrorCode.INT_004, source.maxPdfSizeBytes() < fileSizeLimit.bytes()
+                    ? "PDF size exceeds the configured source limit"
+                    : "The file is larger than " + fileSizeLimit.shown());
         }
         if (channel == ExternalIntakeChannel.SCANNER) {
             validateScannerDeclaredSize(packageId, principal.tenantId(), content.contentLength());

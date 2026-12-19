@@ -1,32 +1,23 @@
-import { useRef, useState } from 'react';
-import { useSWRConfig } from 'swr';
+import { useEffect, useRef, useState } from 'react';
+import useSWR, { useSWRConfig } from 'swr';
 import { ArrowDown, ArrowUp, Check, FileUp, RotateCcw } from 'lucide-react';
 import { apiClient } from '../api/client';
 import { errorMessage, formatBytes } from './data';
 import { Notice, Spinner } from './atoms';
 import type { IdentityGate } from './Intake';
 import { useUnsavedWork } from './unsavedWork';
-import { countPdfPages, fileProblem, fileProblemText, intakeRulesLine, MAX_UPLOAD_BYTES, tooManyFilesText, tooManyPages, type FileProblem } from './intakeRules';
+import { fileProblemWords, inspectFile, intakeRulesLine, MAX_UPLOAD_BYTES, tooManyFilesText, type FileProblem } from './intakeRules';
 import { LvText } from './help/LvCodeLink';
 
 type DraftState = 'ready' | 'uploading' | 'done' | 'error';
 /**
  * `problem`: undefined while the file is being read, null when the server would take it.
  * `pages`: undefined while reading, null when the count cannot be read with certainty (shown as "—").
+ * `limit`: the size limit the file was judged at, once read.
  */
-interface Draft { id: number; file: File; state: DraftState; error?: string; problem?: FileProblem | null; pages?: number | null }
-
-/** Reads the file in the browser only: its first bytes for the PDF header, then the page tree for the count. */
-async function inspect(file: File): Promise<{ problem: FileProblem | null; pages: number | null }> {
-  try {
-    const head = new Uint8Array(await file.slice(0, 1024).arrayBuffer());
-    const problem = fileProblem(file, head);
-    if (problem || file.size > MAX_UPLOAD_BYTES) return { problem, pages: null };
-    const pages = countPdfPages(new Uint8Array(await file.arrayBuffer()));
-    return { problem: tooManyPages(pages) ? 'TOO_MANY_PAGES' : null, pages };
-  } catch {
-    return { problem: 'NOT_PDF', pages: null };
-  }
+interface Draft {
+  id: number; file: File; state: DraftState; error?: string; problem?: FileProblem | null; pages?: number | null;
+  limit?: number;
 }
 
 const pagesText = (pages: number | null) => (pages === null ? '— pages' : `${pages} ${pages === 1 ? 'page' : 'pages'}`);
@@ -48,9 +39,18 @@ export default function UploadCapture({ gate, onLock, onCreated }: {
   const [failure, setFailure] = useState<string | null>(null);
   const [phase, setPhase] = useState<'idle' | 'working'>('idle');
   useUnsavedWork(drafts.some((d) => d.state !== 'done'));
+  // The installation's per-file limit (shared with the intake screen's read of the same setting).
+  const { data: setting } = useSWR('case-instructions-setting', () => apiClient.caseInstructionsSetting(),
+    { revalidateOnFocus: false });
+  const maxBytes = setting?.maxFileBytes ?? MAX_UPLOAD_BYTES;
 
   const setState = (id: number, state: DraftState, error?: string) =>
     setDrafts((current) => current.map((d) => (d.id === id ? { ...d, state, error } : d)));
+
+  const judge = (id: number, file: File, limit: number) => {
+    void inspectFile(file, limit).then((result) =>
+      setDrafts((current) => current.map((d) => (d.id === id ? { ...d, ...result, limit } : d))));
+  };
 
   const add = (list: FileList | File[]) => {
     const files = Array.from(list);
@@ -64,10 +64,19 @@ export default function UploadCapture({ gate, onLock, onCreated }: {
     const dupes = files.length - fresh.length;
     setNotice(dupes ? `${dupes} duplicate${dupes === 1 ? '' : 's'} skipped.` : null);
     setDrafts((current) => [...current, ...fresh]);
-    for (const draft of fresh) {
-      void inspect(draft.file).then((result) => setDrafts((current) => current.map((d) => (d.id === draft.id ? { ...d, ...result } : d))));
-    }
+    for (const draft of fresh) judge(draft.id, draft.file, maxBytes);
   };
+
+  // A file judged at another limit (read before the installation's value came) is judged again at this one.
+  useEffect(() => {
+    for (const draft of drafts) {
+      if (draft.state !== 'ready' || draft.limit === undefined || draft.limit === maxBytes) continue;
+      setDrafts((current) => current.map((d) => (d.id === draft.id
+        ? { ...d, problem: undefined, pages: undefined, limit: undefined } : d)));
+      judge(draft.id, draft.file, maxBytes);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- judge is remade each render and reads nothing else
+  }, [drafts, maxBytes]);
 
   const move = (index: number, delta: number) => setDrafts((current) => {
     const next = [...current];
@@ -158,7 +167,7 @@ export default function UploadCapture({ gate, onLock, onCreated }: {
             choose files
           </button>
         </p>
-        <p className="cf-drop-rules">{intakeRulesLine()}</p>
+        <p className="cf-drop-rules">{intakeRulesLine(maxBytes)}</p>
         <input
           ref={inputRef}
           type="file"
@@ -189,7 +198,7 @@ export default function UploadCapture({ gate, onLock, onCreated }: {
                 <span className="cf-ledger-name">
                   <span><span className="cf-ledger-order" aria-hidden="true">{index + 1} · </span>{draft.file.name}</span>
                   {draft.problem
-                    ? <span className="cf-ledger-problem">{fileProblemText[draft.problem]}</span>
+                    ? <span className="cf-ledger-problem">{fileProblemWords(draft.problem, maxBytes)}</span>
                     : draft.state === 'error' && <span className="cf-ledger-problem"><LvText>{draft.error}</LvText></span>}
                 </span>
                 <span className="cf-ledger-size">{formatBytes(draft.file.size)}</span>

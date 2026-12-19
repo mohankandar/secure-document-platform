@@ -368,11 +368,12 @@ public class ApplicationServiceConfig {
             ExternalIntakeMaintenanceService maintenanceService,
             RequestActorDisplayName requestActorDisplayName,
             com.securedoc.platform.application.intake.batch.CaseBatchIntake caseBatchIntake,
-            com.securedoc.platform.application.intake.batch.HeldBatchJoiner heldBatchJoiner) {
+            com.securedoc.platform.application.intake.batch.HeldBatchJoiner heldBatchJoiner,
+            com.securedoc.platform.domain.document.FileSizeLimit fileSizeLimit) {
         return new ExternalIntakeService(integrationConnectionService, externalIntakeRepository, packageRepository,
                 createPackageUseCase, uploadDocumentUseCase, submitPackageUseCase, packageProcessingDispatcher,
                 checksumPort, pdfIntakeValidationPort, auditService, maintenanceService, requestActorDisplayName)
-                .withPdfDecryption(pdfDecryptionPort).withRejections(packageRejectionRepository)
+                .withPdfDecryption(pdfDecryptionPort).withFileSizeLimit(fileSizeLimit).withRejections(packageRejectionRepository)
                 .withCaseFields(caseFields).withRefusals(intakeRefusals).withInstructions(caseInstructionsService)
                 .withBatches(caseBatchIntake, heldBatchJoiner,
                         (tenant, fields) -> caseFields.resolveOrCreate(tenant, fields).businessRecordId().value(),
@@ -588,7 +589,8 @@ public class ApplicationServiceConfig {
             PdfIntakeValidationPort pdfIntakeValidationPort,
             PackageDashboardVisibilityPort packageDashboardVisibilityPort,
             com.securedoc.platform.application.intake.batch.CaseBatchIntake caseBatchIntake,
-            PackageLifecycleService packageLifecycleService) {
+            PackageLifecycleService packageLifecycleService,
+            com.securedoc.platform.domain.document.FileSizeLimit fileSizeLimit) {
         return new WatchedFolderIntakeService(sourcePort, watchedFolderLeasePort, observationRepository, packageRepository,
                 createPackageUseCase, uploadDocumentUseCase, submitPackageUseCase,
                 packageProcessingDispatcher, auditService,
@@ -597,7 +599,8 @@ public class ApplicationServiceConfig {
                 tenant -> watchedFolderSettings.sensitivityLevel(tenant,
                         com.securedoc.platform.application.intake.watched.WatchedFolderSettingsService.INSTALLED_FOLDER)).withLicence(intakeLicence)
                 .withGate(intakeGate).withCaseFields(caseFields)
-                .withFileCheck(pdfIntakeValidationPort).withDashboardVisibility(packageDashboardVisibilityPort)
+                .withFileCheck(pdfIntakeValidationPort).withFileSizeLimit(fileSizeLimit)
+                .withDashboardVisibility(packageDashboardVisibilityPort)
                 .withCancelledCases(packageLifecycleService::recordCancelled)
                 .withBatches(caseBatchIntake,
                         (tenant, fields) -> caseFields.resolveOrCreate(tenant, fields).businessRecordId().value(),
@@ -667,11 +670,13 @@ public class ApplicationServiceConfig {
             ChecksumPort checksumPort,
             DomainEventPublisher eventPublisher,
             AuditService auditService,
-            PdfIntakeValidationPort pdfIntakeValidationPort) {
+            PdfIntakeValidationPort pdfIntakeValidationPort,
+            com.securedoc.platform.domain.document.FileSizeLimit fileSizeLimit) {
         return new UploadDocumentService(
                 tenantContextService, capabilityEnforcementService, intakeLicence,
                 packageRepository, documentRepository, artifactRepository,
-                storagePort, checksumPort, eventPublisher, auditService, pdfIntakeValidationPort);
+                storagePort, checksumPort, eventPublisher, auditService, pdfIntakeValidationPort)
+                .withFileSizeLimit(fileSizeLimit);
     }
 
     @Bean

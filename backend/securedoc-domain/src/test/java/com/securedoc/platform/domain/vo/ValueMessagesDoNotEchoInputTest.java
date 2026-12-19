@@ -22,8 +22,10 @@ class ValueMessagesDoNotEchoInputTest {
     }
 
     @Test
-    void thePushDefaultMaxPdfSizeIsTheMultipartLimit() {
-        // spring.servlet.multipart.max-file-size is 50MB in securedoc-api application.yml.
-        assertEquals(50L * 1024 * 1024, IntegrationConnection.DEFAULT_MAX_PDF_SIZE_BYTES);
+    void thePushDefaultMaxPdfSizeIsTheInstallationDefault() {
+        // A source's own default is the installation's default file size limit: 250 MB.
+        assertEquals(250L * 1024 * 1024, IntegrationConnection.DEFAULT_MAX_PDF_SIZE_BYTES);
+        assertEquals(com.securedoc.platform.domain.document.FileSizeLimit.DEFAULT.bytes(),
+                IntegrationConnection.DEFAULT_MAX_PDF_SIZE_BYTES);
     }
 }

@@ -42,15 +42,19 @@ public class WebMvcConfig implements WebMvcConfigurer {
                 .addPathPatterns(com.securedoc.platform.api.intake.sender.SenderCertificateInterceptor.PATHS);
     }
 
-    /** R27-C2b: the upload limits; servlet multipart is off, so {@link com.securedoc.platform.api.upload.StreamedUploadArgumentResolver} applies them. */
-    @org.springframework.beans.factory.annotation.Value("${spring.servlet.multipart.max-file-size:50MB}")
-    private String maxFileSize = "50MB";
-    @org.springframework.beans.factory.annotation.Value("${spring.servlet.multipart.max-request-size:55MB}")
-    private String maxRequestSize = "55MB";
+    /**
+     * The upload limits; servlet multipart is off, so {@link com.securedoc.platform.api.upload.StreamedUploadArgumentResolver}
+     * applies them. The file limit is the installation's ({@link FileSizeLimitConfig}); the request adds room for the
+     * other parts.
+     */
+    @org.springframework.beans.factory.annotation.Value("${" + FileSizeLimitConfig.SETTING + ":}")
+    private String maxFileSize = "";
 
     @Override
     public void addArgumentResolvers(java.util.List<org.springframework.web.method.support.HandlerMethodArgumentResolver> resolvers) {
-        resolvers.add(new com.securedoc.platform.api.upload.StreamedUploadArgumentResolver(org.springframework.util.unit.DataSize.parse(maxFileSize),
-                org.springframework.util.unit.DataSize.parse(maxRequestSize)));
+        com.securedoc.platform.domain.document.FileSizeLimit limit = FileSizeLimitConfig.parse(maxFileSize);
+        resolvers.add(new com.securedoc.platform.api.upload.StreamedUploadArgumentResolver(
+                org.springframework.util.unit.DataSize.ofBytes(limit.bytes()),
+                org.springframework.util.unit.DataSize.ofBytes(FileSizeLimitConfig.requestBytes(limit))));
     }
 }

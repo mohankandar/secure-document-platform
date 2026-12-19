@@ -277,8 +277,8 @@ export const ACK_NAMES: [IntegrationAcknowledgementMode, string][] = [
 export const authName = (a: string) => AUTH_NAMES.find(([k]) => k === a)?.[1] ?? a;
 export const ackName = (a: string) => ACK_NAMES.find(([k]) => k === a)?.[1] ?? a;
 
-/** Task 0023 D3: the push and polling file size limit when none is saved, the same 50 MB as the backend (and its multipart limit). */
-export const DEFAULT_MAX_PDF_SIZE_BYTES = 52_428_800;
+/** A receiving connection's file size limit when none is saved: the installation's default, 250 MB, as in the backend. */
+export const DEFAULT_MAX_PDF_SIZE_BYTES = 262_144_000;
 
 /** "wait 30 s · try 5 times · finish incomplete cases within 24 h · up to 50 files, 50 MB, 500 pages · confirm pickup to the source" */
 export function advancedSummary(d: { timeoutSeconds?: number; retryMaxAttempts?: number; incompleteWindowHours?: number; maxDocumentsPerIntake?: number; maxPdfSizeBytes?: number; maxPdfPages?: number; acknowledgementMode: IntegrationAcknowledgementMode; purpose: IntegrationPurpose }): string {

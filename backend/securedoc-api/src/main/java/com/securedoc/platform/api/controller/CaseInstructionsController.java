@@ -5,9 +5,11 @@ import com.securedoc.platform.api.security.RequireCapability;
 import com.securedoc.platform.application.intake.CaseInstructionsService;
 import com.securedoc.platform.application.port.out.TenantRedactionPolicyRepository;
 import com.securedoc.platform.domain.business.TenantRedactionPolicy;
+import com.securedoc.platform.domain.document.FileSizeLimit;
 import com.securedoc.platform.domain.identity.PackageId;
 import com.securedoc.platform.api.security.UserCapability;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -26,12 +28,14 @@ public class CaseInstructionsController {
     private final CaseInstructionsService instructions;
     private final TenantRedactionPolicyRepository policies;
     private final RequestContextResolver contextResolver;
+    private final FileSizeLimit fileSizeLimit;
 
     public CaseInstructionsController(CaseInstructionsService instructions, TenantRedactionPolicyRepository policies,
-                                      RequestContextResolver contextResolver) {
+                                      RequestContextResolver contextResolver, ObjectProvider<FileSizeLimit> fileSizeLimit) {
         this.instructions = instructions;
         this.policies = policies;
         this.contextResolver = contextResolver;
+        this.fileSizeLimit = fileSizeLimit.getIfAvailable(() -> FileSizeLimit.DEFAULT);
     }
 
     /** @param enabled the entity's setting; while it is off no instructions are used */
@@ -42,12 +46,16 @@ public class CaseInstructionsController {
         }
     }
 
-    public record Setting(boolean enabled, int maxCharacters) { }
+    /**
+     * The intake screen's settings. {@code maxFileBytes}: the installation's per-file limit, so the screen checks the
+     * same size the server refuses above (LV-INT-004).
+     */
+    public record Setting(boolean enabled, int maxCharacters, long maxFileBytes) { }
 
     @GetMapping("/intake/case-instructions")
     @RequireCapability(UserCapability.DOCUMENT_INTAKE)
     public Setting setting(HttpServletRequest request) {
-        return new Setting(enabled(request), CaseInstructionsService.MAX_CHARACTERS);
+        return new Setting(enabled(request), CaseInstructionsService.MAX_CHARACTERS, fileSizeLimit.bytes());
     }
 
     @GetMapping("/packages/{packageId}/instructions")

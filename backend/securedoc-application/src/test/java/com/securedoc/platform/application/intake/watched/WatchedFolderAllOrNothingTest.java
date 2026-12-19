@@ -83,6 +83,26 @@ class WatchedFolderAllOrNothingTest {
     }
 
     @Test
+    void aFileOverTheInstallationsSizeLimitIsRefusedWithoutBeingRead() {
+        boolean[] read = {false};
+        UploadContent big = new UploadContent() {
+            @Override public InputStream openStream() { read[0] = true; return new ByteArrayInputStream(new byte[0]); }
+            @Override public long contentLength() { return 251L * 1024 * 1024; }
+        };
+        Harness h = new Harness(candidate("drop-big", doc("good.pdf", "good"),
+                new WatchedFolderDocument("big.pdf", "application/pdf", big)));
+
+        assertEquals(1, h.service.scan(principal, correlationId).rejected());
+        assertEquals(0, h.creates, "no case is made");
+        assertFalse(read[0], "the file above the limit is never read");
+        assertOneIntakeProblem(h, IntakeRejectionCode.INVALID_FILE, "LV-INT-004");
+
+        Harness raised = new Harness(candidate("drop-big-raised", doc("good.pdf", "good")));
+        raised.service.withFileSizeLimit(new com.securedoc.platform.domain.document.FileSizeLimit(3)); // "good" is 4 bytes
+        assertEquals(1, raised.service.scan(principal, correlationId).rejected(), "the installation's own value is used");
+    }
+
+    @Test
     void everyGoodFileStillMakesOneCase() {
         Harness h = new Harness(candidate("drop-good", doc("one.pdf", "one"), doc("two.pdf", "two")));
 

@@ -71,9 +71,13 @@ public record IntegrationConnection(
      */
     public static final int MAX_DOCUMENTS_PER_INTAKE = CaseLimits.MAX_FILES_PER_CASE;
     public static final int DEFAULT_MAX_DOCUMENTS_PER_INTAKE = MAX_DOCUMENTS_PER_INTAKE;
-    /** Task 0023 D3: the push API takes files as multipart uploads, capped at 50 MB (spring.servlet.multipart.max-file-size), so the default promises no more. */
-    public static final long DEFAULT_MAX_PDF_SIZE_BYTES = 50L * 1024L * 1024L;
-    public static final long MAX_PDF_SIZE_BYTES = 2L * 1024L * 1024L * 1024L;
+    /**
+     * A source's own file size limit when none is saved: the installation's default. The installation's limit
+     * ({@link com.securedoc.platform.domain.document.FileSizeLimit}) still applies over it, so a source's setting above
+     * it is read as the installation's.
+     */
+    public static final long DEFAULT_MAX_PDF_SIZE_BYTES = CaseLimits.DEFAULT_BYTES_PER_FILE;
+    public static final long MAX_PDF_SIZE_BYTES = CaseLimits.MAX_BYTES_PER_FILE;
     public static final int MAX_PDF_PAGES = CaseLimits.MAX_PAGES_PER_FILE;
     public static final int DEFAULT_MAX_PDF_PAGES = MAX_PDF_PAGES;
     public static final int DEFAULT_POLLING_INTERVAL_MINUTES = 60;

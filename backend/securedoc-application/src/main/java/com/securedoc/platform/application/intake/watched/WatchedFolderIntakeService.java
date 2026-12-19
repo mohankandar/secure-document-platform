@@ -103,6 +103,14 @@ public final class WatchedFolderIntakeService implements ScanWatchedFolderUseCas
     /** Task 0102: hides a half-made case from the dashboard. Without it a refused drop's case is only cancelled. */
     private PackageDashboardVisibilityPort dashboardVisibility;
 
+    private com.securedoc.platform.domain.document.FileSizeLimit fileSizeLimit = com.securedoc.platform.domain.document.FileSizeLimit.DEFAULT;
+
+    /** The installation's file size limit; a folder file above it is refused before it is read. Without it, the default. */
+    public WatchedFolderIntakeService withFileSizeLimit(com.securedoc.platform.domain.document.FileSizeLimit limit) {
+        this.fileSizeLimit = Objects.requireNonNull(limit);
+        return this;
+    }
+
     /** Task 0102: a drop is all or nothing; every listed file is checked before the case is made. */
     public WatchedFolderIntakeService withFileCheck(PdfIntakeValidationPort fileCheck) {
         this.fileCheck = Objects.requireNonNull(fileCheck);
@@ -274,6 +282,16 @@ public final class WatchedFolderIntakeService implements ScanWatchedFolderUseCas
                 reject(principal,candidate,
                         candidate.rejectionCode()==null?IntakeRejectionCode.MALFORMED_TRIGGER:candidate.rejectionCode(),
                         null,correlationId,scanLease,null);
+                continue;
+            }
+
+            // The installation's size limit, from each file's size alone, before anything reads a file (the
+            // fingerprint below hashes every file).
+            com.securedoc.platform.application.exception.ValidationException tooLarge = tooLarge(candidate);
+            if (tooLarge != null) {
+                rejected++;
+                reject(principal, candidate, IntakeFailure.rejectionCodeOf(tooLarge), null, correlationId, scanLease,
+                        IntakeFailure.of(tooLarge));
                 continue;
             }
 
@@ -537,12 +555,27 @@ public final class WatchedFolderIntakeService implements ScanWatchedFolderUseCas
         return current.id();
     }
 
+    /** LV-INT-004 for the first file above the installation's size limit, judged by its size alone; else null. */
+    private com.securedoc.platform.application.exception.ValidationException tooLarge(WatchedFolderCandidate candidate) {
+        for (WatchedFolderDocument document : candidate.documents()) {
+            if (fileSizeLimit.refuses(document.content().contentLength())) {
+                return new com.securedoc.platform.application.exception.ValidationException(
+                        com.securedoc.platform.domain.error.LvErrorCode.INT_004,
+                        "The file is larger than " + fileSizeLimit.shown());
+            }
+        }
+        return null;
+    }
+
     /**
      * Task 0102: the checks the upload makes on a folder file (not empty, a PDF the server can open, no password, at most
      * {@link CaseLimits#MAX_PAGES_PER_FILE} pages), made on every file before the case exists. The first failure is thrown
      * as the upload would throw it, so the refusal keeps the same LV code.
      */
     private void checkEveryFile(WatchedFolderCandidate candidate) {
+        // The size limit again (a drop resumed or joined is checked here too): a file above it is never read.
+        com.securedoc.platform.application.exception.ValidationException tooLarge = tooLarge(candidate);
+        if (tooLarge != null) throw tooLarge;
         if (fileCheck == null) return;
         for (WatchedFolderDocument document : candidate.documents()) {
             if (document.content().contentLength() < 1) {
@@ -929,6 +962,7 @@ public final class WatchedFolderIntakeService implements ScanWatchedFolderUseCas
         copy.licence = licence;
         copy.gate = gate;
         copy.fileCheck = fileCheck;
+        copy.fileSizeLimit = fileSizeLimit;
         copy.dashboardVisibility = dashboardVisibility;
         copy.cancelledCases = cancelledCases;
         copy.batches = batches;

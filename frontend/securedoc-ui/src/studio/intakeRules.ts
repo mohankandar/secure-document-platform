@@ -5,31 +5,43 @@
  */
 
 /**
- * The per-file limit the server enforces on manual upload: `spring.servlet.multipart.max-file-size: 50MB` in
- * `backend/securedoc-api/src/main/resources/application.yml` (Spring reads MB as 1024 × 1024 bytes). A larger file
- * is refused with FILE_TOO_LARGE by `GlobalExceptionHandler`. The screen has no endpoint that reports it, so the
- * value is repeated here; change both together.
+ * The per-file limit the server enforces on every intake: the installation's `securedoc.intake.max-file-size`, by
+ * default 250MB (`FileSizeLimit.DEFAULT` in the backend; MB is 1024 × 1024 bytes), at most 2GB. A larger file is
+ * refused as LV-INT-004. The screen reads the installation's value (`maxFileBytes` of `GET /intake/case-instructions`)
+ * and passes it in; the default here is used only until that answer comes, and must stay the backend's default.
  *
  * Task 0038: the server also enforces the case limits on every way a case is filled (`CaseLimits`): up to 500 pages
  * per file (LV-INT-028) and 50 files per case (LV-INT-029). They are repeated here; change both together.
  */
-export const MAX_UPLOAD_MB = 50;
+export const MAX_UPLOAD_MB = 250;
 export const MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024;
 export const MAX_PAGES_PER_FILE = 500;
 export const MAX_FILES_PER_CASE = 50;
 
+/** A size limit in the person's words: whole GB, else whole MB (1024-based, as the server counts). */
+export function sizeLimitText(bytes: number): string {
+  const mb = 1024 * 1024;
+  const gb = 1024 * mb;
+  if (bytes >= gb && bytes % gb === 0) return `${bytes / gb} GB`;
+  return `${Math.floor(bytes / mb)} MB`;
+}
+
 /** The rule line under the drop area, shown before any file is picked. */
-export const intakeRulesLine = () =>
-  `PDF only · up to ${MAX_UPLOAD_MB} MB and ${MAX_PAGES_PER_FILE} pages each · up to ${MAX_FILES_PER_CASE} files per case`;
+export const intakeRulesLine = (maxBytes: number = MAX_UPLOAD_BYTES) =>
+  `PDF only · up to ${sizeLimitText(maxBytes)} and ${MAX_PAGES_PER_FILE} pages each · up to ${MAX_FILES_PER_CASE} files per case`;
 
 export type FileProblem = 'NOT_PDF' | 'TOO_LARGE' | 'TOO_MANY_PAGES';
 
-/** What to do, in the words the person sees. */
+/** What to do, in the words the person sees, at the default size limit. */
 export const fileProblemText: Record<FileProblem, string> = {
   NOT_PDF: 'Not a PDF — remove it or convert it first',
   TOO_LARGE: `Over ${MAX_UPLOAD_MB} MB — remove it or split it first`,
   TOO_MANY_PAGES: `Over ${MAX_PAGES_PER_FILE} pages — split it into smaller PDFs first`,
 };
+
+/** What to do, in the words the person sees, at the installation's size limit. */
+export const fileProblemWords = (problem: FileProblem, maxBytes: number = MAX_UPLOAD_BYTES) =>
+  problem === 'TOO_LARGE' ? `Over ${sizeLimitText(maxBytes)} — remove it or split it first` : fileProblemText[problem];
 
 /** A page count the server would refuse. An unknown count (null) is left to the server, which counts itself. */
 export const tooManyPages = (pages: number | null) => pages !== null && pages > MAX_PAGES_PER_FILE;
@@ -56,9 +68,10 @@ export function hasPdfHeader(head: Uint8Array): boolean {
 }
 
 /** The first problem the server would refuse the file for, or null. `head` is the file's first bytes. */
-export function fileProblem(file: { name: string; type: string; size: number }, head: Uint8Array): FileProblem | null {
+export function fileProblem(file: { name: string; type: string; size: number }, head: Uint8Array,
+  maxBytes: number = MAX_UPLOAD_BYTES): FileProblem | null {
   if (!looksLikePdf(file.name, file.type) || !hasPdfHeader(head)) return 'NOT_PDF';
-  if (file.size > MAX_UPLOAD_BYTES) return 'TOO_LARGE';
+  if (file.size > maxBytes) return 'TOO_LARGE';
   return null;
 }
 
@@ -88,6 +101,44 @@ export function countPdfPages(bytes: Uint8Array): number | null {
   if (counts.size !== 1) return null;
   const [count] = counts;
   return count > 0 ? count : null;
+}
+
+/**
+ * Files up to this size are read whole in the browser to count their pages. A larger file is left to the server
+ * (pages null, shown as "—"): a browser or tablet may not hold a file of the installation's full limit.
+ */
+export const PAGE_COUNT_READ_BYTES = 50 * 1024 * 1024;
+
+/** The parts of a browser file that are read here. */
+export interface ReadableFile {
+  name: string;
+  type: string;
+  size: number;
+  slice(start: number, end: number): { arrayBuffer(): Promise<ArrayBuffer> };
+  arrayBuffer(): Promise<ArrayBuffer>;
+}
+
+/**
+ * Reads the file in the browser only: its first bytes for the PDF header, then, up to `PAGE_COUNT_READ_BYTES`, the
+ * page tree for the count. The size is judged at the limit given. A file that can't be read is not called "Not a
+ * PDF": it is left to the server (problem null, pages null).
+ */
+export async function inspectFile(file: ReadableFile, maxBytes: number = MAX_UPLOAD_BYTES):
+    Promise<{ problem: FileProblem | null; pages: number | null }> {
+  let head: Uint8Array;
+  try {
+    head = new Uint8Array(await file.slice(0, 1024).arrayBuffer());
+  } catch {
+    return { problem: null, pages: null };
+  }
+  const problem = fileProblem(file, head, maxBytes);
+  if (problem || file.size > PAGE_COUNT_READ_BYTES) return { problem, pages: null };
+  try {
+    const pages = countPdfPages(new Uint8Array(await file.arrayBuffer()));
+    return { problem: tooManyPages(pages) ? 'TOO_MANY_PAGES' : null, pages };
+  } catch {
+    return { problem: null, pages: null };
+  }
 }
 
 /** New case pre-fill: `?id=<primary identifier>`. `?for=` is the older spelling and still read. */
