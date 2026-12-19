@@ -92,7 +92,11 @@ The test "a label is read either way along the line" now gives each word's chara
 
 ### Proof
 - `cd backend; mvn -o -Pdev-build -pl securedoc-application,securedoc-infrastructure,securedoc-api -am clean test`: BUILD SUCCESS. Domain 257/0, application 1739/0, infrastructure 744/0 (134 skipped), API 1818/0 (237 skipped).
-- Maps 0 broken. A re-gate with the switch on follows the commit.
+- Maps 0 broken.
+- **Re-gate on `80ef7d42`** (switch on, standard reader; `turned-digits-80ef7d42-on.json`): 781 pages in 21.9 min, 0 stopped. **6 sideways lines to a person, on 6 pages:** the 5 card lines whose card is not covered (wv-home, az-home, hi-property, mt-home, sc-signed `739991`) and the margin SSN (or-home). The 10 "card [found card] auth" lines are no longer asked. Pictures: `queue/review/d039-gate-554fa165/`.
+
+### Known limit (C's look, could)
+A label stuck to its value in one word ("DL#1234567", "SSN:123456789") folds to one word that matches no phrase. A group of 9 or more is still answered by its length; a shorter licence number stuck to its label is not.
 
 No other product's name or behaviour in code.
 
