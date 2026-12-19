@@ -98,6 +98,10 @@ public final class DetectionSettings {
     public static final String LICENCE_WORD_ON_LICENCE = "securedoc.detection.licence-word-on-licence.enabled";
     public static final String LICENCE_WORD_ON_LICENCE_DEFAULT = "true";
     public static final String LICENCE_WORD_ON_LICENCE_VALUE = "${" + LICENCE_WORD_ON_LICENCE + ":" + LICENCE_WORD_ON_LICENCE_DEFAULT + "}";
+    /** On a page titled as a driving licence, a field's number vouches for its short label read one letter off. */
+    public static final String FIELD_NUMBER_VOUCHES = "securedoc.detection.field-number-vouches.enabled";
+    public static final String FIELD_NUMBER_VOUCHES_DEFAULT = "false";
+    public static final String FIELD_NUMBER_VOUCHES_VALUE = "${" + FIELD_NUMBER_VOUCHES + ":" + FIELD_NUMBER_VOUCHES_DEFAULT + "}";
     /** An SSN's last four as running text wraps and words it: "ending with", the four on the next line. */
     public static final String LAST_FOUR_FORMS = "securedoc.detection.last-four-forms.enabled";
     public static final String LAST_FOUR_FORMS_DEFAULT = "true";

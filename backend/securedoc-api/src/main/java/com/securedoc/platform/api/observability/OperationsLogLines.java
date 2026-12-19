@@ -164,6 +164,8 @@ public class OperationsLogLines {
                 + " titleNumber=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.TITLE_NUMBER, com.securedoc.platform.application.settings.DetectionSettings.TITLE_NUMBER_DEFAULT))
                 // On a page titled as a driving licence, a bare "LIC" or "LICENSE" labels the licence number (default off).
                 + " licenceWordOnLicence=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.LICENCE_WORD_ON_LICENCE, com.securedoc.platform.application.settings.DetectionSettings.LICENCE_WORD_ON_LICENCE_DEFAULT))
+                // On a page titled as a driving licence, a field's number vouches for its short label read one letter off (default off).
+                + " fieldNumberVouches=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.FIELD_NUMBER_VOUCHES, com.securedoc.platform.application.settings.DetectionSettings.FIELD_NUMBER_VOUCHES_DEFAULT))
                 // An SSN's last four as running text wraps and words it: "ending with", the four on the next line (default off).
                 + " lastFourForms=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.LAST_FOUR_FORMS, com.securedoc.platform.application.settings.DetectionSettings.LAST_FOUR_FORMS_DEFAULT))
                 // W10 (ts1w-48): a vision card read as a masked card, its box on no valid card, is dropped (default off).

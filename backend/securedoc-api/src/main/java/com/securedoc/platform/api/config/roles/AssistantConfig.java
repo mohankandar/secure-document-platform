@@ -394,6 +394,8 @@ public class AssistantConfig {
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.LICENCE_WORD_ON_LICENCE_VALUE) boolean licenceWordOnLicence,
             @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.settings.DetectionSettings.FIELD_NUMBER_VOUCHES_VALUE) boolean fieldNumberVouches,
+            @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.LAST_FOUR_FORMS_VALUE) boolean lastFourForms,
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.MASKED_CARD_OWN_TEXT_VALUE) boolean maskedCardOwnText,
@@ -505,6 +507,7 @@ public class AssistantConfig {
                 .withGluedLabelValue(gluedLabelValue)
                 .withTitleNumber(titleNumber)
                 .withLicenceWordOnLicence(licenceWordOnLicence)
+                .withFieldNumberVouches(fieldNumberVouches)
                 .withLastFourForms(lastFourForms)
                 .withDateStrayMark(dateStrayMark)
                 .withMaskedCardOwnText(maskedCardOwnText)

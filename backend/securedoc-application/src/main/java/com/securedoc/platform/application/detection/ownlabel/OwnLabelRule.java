@@ -12,6 +12,7 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -734,6 +735,55 @@ public final class OwnLabelRule {
     private static boolean licenceWordHere(PageWords page, PageWord w) {
         return licenceWordOnLicence && LICENCE_WORDS.contains(KindLabels.key(w).replaceAll("[^a-z]", ""))
                 && LanguagePack.titledDrivingLicence(page.text());
+    }
+
+    private static volatile boolean fieldNumberVouches =
+            Boolean.parseBoolean(com.securedoc.platform.application.settings.DetectionSettings.FIELD_NUMBER_VOUCHES_DEFAULT);
+
+    /**
+     * Whether, on a page titled as a driving licence, a field's own number vouches for its short label read one letter
+     * off ("3 DOD" for "3 DOB"): the card prints the number and the label in tiny type, and OCR misreads a letter of the
+     * label more often than the number. Off: such a label labels nothing, as before.
+     */
+    public static void fieldNumberVouches(boolean on) {
+        fieldNumberVouches = on;
+    }
+
+    public static boolean fieldNumberVouches() {
+        return fieldNumberVouches;
+    }
+
+    /** The field numbers a driving licence prints before the short labels of the kinds found here. */
+    private static final Map<String, EntityType> LICENCE_FIELD_NUMBERS =
+            Map.of("3", EntityType.DATE_OF_BIRTH, "4d", EntityType.DRIVERS_LICENSE_NUMBER);
+
+    /**
+     * The label of word {@code i} vouched for by the field number right before it (switch on): the word has the length
+     * of one of that field's own one-word labels of three letters or more and differs from it in one letter, and the
+     * page is titled as a driving licence. A shorter label one letter off is any short word. Null otherwise.
+     */
+    private static Phrase vouchedLabel(PageWords page, List<PageWord> words, int i) {
+        if (!fieldNumberVouches || i <= 0) return null;
+        EntityType kind = LICENCE_FIELD_NUMBERS.get(KindLabels.key(words.get(i - 1)));
+        if (kind == null) return null;
+        String k = KindLabels.key(words.get(i));
+        for (List<String> label : KindLabels.OWN.getOrDefault(kind, List.of())) {
+            if (label.size() == 1 && label.get(0).length() >= 3 && oneLetterChanged(label.get(0), k)
+                    && LanguagePack.titledDrivingLicence(page.text())) {
+                return new Phrase(List.of(k), Set.of(kind));
+            }
+        }
+        return null;
+    }
+
+    /** True when the two words have the same length and differ in exactly one place. */
+    private static boolean oneLetterChanged(String a, String b) {
+        if (a.length() != b.length()) return false;
+        int diff = 0;
+        for (int j = 0; j < a.length() && diff < 2; j++) {
+            if (a.charAt(j) != b.charAt(j)) diff++;
+        }
+        return diff == 1;
     }
 
     private static volatile boolean lastFourForms =
@@ -1672,6 +1722,7 @@ public final class OwnLabelRule {
                 phrase = new Phrase(List.of(KindLabels.key(left.get(i))), Set.of(EntityType.DRIVERS_LICENSE_NUMBER));
                 span = 1;
             }
+            if (phrase == null && (phrase = vouchedLabel(page, left, i)) != null) span = 1;
             if (phrase != null) {
                 int startIndex = i - span + 1;
                 LabelPlace place = startIndex > 0 && KindLabels.fieldCode(KindLabels.key(left.get(startIndex - 1)))
@@ -2260,6 +2311,7 @@ public final class OwnLabelRule {
             if (match == null && licenceWordHere(page, row.get(i))) {
                 match = new Phrase(List.of(KindLabels.key(row.get(i))), Set.of(EntityType.DRIVERS_LICENSE_NUMBER));
             }
+            if (match == null) match = vouchedLabel(page, row, i);
             if (match == null) {
                 i++;
                 continue;
