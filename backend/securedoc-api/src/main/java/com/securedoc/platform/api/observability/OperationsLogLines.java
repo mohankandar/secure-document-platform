@@ -118,6 +118,8 @@ public class OperationsLogLines {
                 + " labelInsideCaption=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.LABEL_INSIDE_CAPTION, com.securedoc.platform.application.settings.DetectionSettings.LABEL_INSIDE_CAPTION_DEFAULT))
                 // A label after the value that a slash joins to the label of another thing ("(Account / Contract)") is no proof alone: both labels stand and a person decides (default on).
                 + " slashedLabelAfterValue=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.SLASHED_LABEL_AFTER_VALUE, com.securedoc.platform.application.settings.DetectionSettings.SLASHED_LABEL_AFTER_VALUE_DEFAULT))
+                // A page with text set at a slant goes to a person (default off).
+                + " slantedTextToPerson=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.SLANTED_TEXT_TO_PERSON, com.securedoc.platform.application.settings.DetectionSettings.SLANTED_TEXT_TO_PERSON_DEFAULT))
                 // Task 0298: every other copy of a found value is covered with it (default off).
                 + " sameValue=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.SAME_VALUE, com.securedoc.platform.application.settings.DetectionSettings.SAME_VALUE_DEFAULT))
                 // Task 0380: a near copy of a proven card on its page is covered with it (default off).

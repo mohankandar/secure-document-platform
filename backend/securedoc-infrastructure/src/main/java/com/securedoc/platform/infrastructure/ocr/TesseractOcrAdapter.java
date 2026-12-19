@@ -271,6 +271,32 @@ public class TesseractOcrAdapter implements OcrPort {
      */
     static final int SPARSE_TEXT_PSM = 11;
 
+    /** Tesseract's page mode for one uniform block of text. */
+    static final int BLOCK_PSM = 6;
+
+    /**
+     * One Tesseract reading of the image as a single block of text, as it lies (not straightened, not turned, never the
+     * reading service): a check of whether a straight reading reads part of a page, not the page's own reading.
+     */
+    @Override
+    public OcrPageOutput readBlock(OcrPageInput input) {
+        Path tempDir = null;
+        try {
+            tempDir = tempRoot == null
+                    ? WorkFolder.newDirectory("securedoc-ocr-")
+                    : Files.createTempDirectory(tempRoot, "securedoc-ocr-");
+            Path imagePath = tempDir.resolve("block.png");
+            Files.write(imagePath, input.imageBytes());
+            return parseTsv(tesseract(input, imagePath, tempDir.resolve("block"), BLOCK_PSM), List.of(),
+                    input.pixelWidth(), input.pixelHeight(), input.pageNumber());
+        } catch (IOException e) {
+            log.warn("OCR_PROCESS_FAILED reasonCode=OCR_UNAVAILABLE failureType={}", e.getClass().getSimpleName());
+            throw onPage(input, TechnicalFailureCode.OCR_UNAVAILABLE, false, "OCR provider could not be executed", e);
+        } finally {
+            TempFileCleanup.deleteTreeQuietly(tempDir, "OCR");
+        }
+    }
+
     /**
      * One Tesseract reading of the image as given; with {@code sparseToo} a second, sparse-text reading adds the words
      * the first found none at. The second reading only adds: when it fails the page keeps the first reading.

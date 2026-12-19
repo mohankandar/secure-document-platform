@@ -246,6 +246,10 @@ public final class DetectionSettings {
     public static final String SLASHED_LABEL_AFTER_VALUE = "securedoc.detection.slashed-label-after-value.enabled";
     public static final String SLASHED_LABEL_AFTER_VALUE_DEFAULT = "true";
     public static final String SLASHED_LABEL_AFTER_VALUE_VALUE = "${" + SLASHED_LABEL_AFTER_VALUE + ":" + SLASHED_LABEL_AFTER_VALUE_DEFAULT + "}";
+    /** A page with text set at a slant (a stamp, a value written across the page) goes to a person (default off). */
+    public static final String SLANTED_TEXT_TO_PERSON = "securedoc.detection.slanted-text-to-person.enabled";
+    public static final String SLANTED_TEXT_TO_PERSON_DEFAULT = "false";
+    public static final String SLANTED_TEXT_TO_PERSON_VALUE = "${" + SLANTED_TEXT_TO_PERSON + ":" + SLANTED_TEXT_TO_PERSON_DEFAULT + "}";
 
     /** Task 0279: the own-label rule's spaced licence candidates. */
     public static final String SPACED_LICENCE = "securedoc.detection.own-label.spaced-licence";

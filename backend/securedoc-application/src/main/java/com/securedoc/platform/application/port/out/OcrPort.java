@@ -21,6 +21,16 @@ public interface OcrPort {
         return recognize(input);
     }
 
+    /**
+     * One reading of a small image (part of a page) as a single block of text, as it lies: not straightened and not
+     * turned, so text set at a slant is read only as far as a straight reading reads it. A provider without such a
+     * reading throws: its page reading may straighten or turn the image, and so "read" slanted text a straight reading
+     * misses; a reading that fails counts as unread, and the slanted text goes to a person.
+     */
+    default OcrPageOutput readBlock(OcrPageInput input) {
+        throw new UnsupportedOperationException("no block reading as the image lies");
+    }
+
     record OcrPageInput(
             int pageNumber,
             byte[] imageBytes,

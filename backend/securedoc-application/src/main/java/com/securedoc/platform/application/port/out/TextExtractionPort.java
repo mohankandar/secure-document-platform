@@ -103,7 +103,12 @@ public interface TextExtractionPort {
          * E6: the whole page; says the page's ink was checked, so a field with neither a word nor unexplained ink in it
          * is truly blank. Without it nothing is known about the ink, and a blank field stays held (fail closed).
          */
-        INK_CHECKED
+        INK_CHECKED,
+        /**
+         * Text set at a slant: a word box much taller than the page's usual line whose ink runs along a slanted axis (a
+         * stamp, a value written across the page). Made only while slanted text is looked for.
+         */
+        SLANTED_TEXT
     }
 
     /**
