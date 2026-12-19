@@ -152,5 +152,5 @@
     <!-- R26-C7: the three retired Document intelligence tables dropped; after 096 (their remarks), last (see the file). -->
     <include file="db/changelog/131-drop-retired-document-intelligence.xml"/>
     <!-- The index intake uses to find a file already delivered in another case of the entity (LV-INT-053). -->
-    <include file="db/changelog/133-documents-tenant-checksum.xml"/>
+    <include file="db/changelog/134-documents-tenant-checksum.xml"/>
 </databaseChangeLog>

@@ -7,7 +7,7 @@
         An index on an original's entity and SHA-256, so intake finds at once whether the same file was already delivered
         in another case of the same entity (refused with LV-INT-053). No new table or column. Expand only.
     -->
-    <changeSet id="133-01-documents-tenant-checksum" author="lexavault" labels="expand">
+    <changeSet id="134-01-documents-tenant-checksum" author="lexavault" labels="expand">
         <preConditions onFail="MARK_RAN">
             <not><indexExists tableName="documents" indexName="idx_documents_tenant_checksum"/></not>
         </preConditions>
