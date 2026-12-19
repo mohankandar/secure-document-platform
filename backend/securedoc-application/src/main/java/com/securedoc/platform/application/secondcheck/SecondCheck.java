@@ -610,6 +610,15 @@ public final class SecondCheck {
                     nowhere = decision == null && nowhereOn(given, onWords, passportOff)
                             && OcrLabelBinding.textIn(onWords, item.box()).text().chars().noneMatch(Character::isDigit);
                     if (decision == null) break placed;
+                    // A date of birth held for a person, whose date the page's own label gives another meaning (a
+                    // wire or debit date): not a date of birth, not held. Covered or without that label: as before.
+                    if (decision.reason() != null
+                            && VisionFindings.dateUnderAnotherDatesLabel(type, item.box(), onWords, today)) {
+                        if (DebugTrace.on()) {
+                            DebugTrace.record(number, "vision.otherDate", DebugTrace.data("kind", type.name()));
+                        }
+                        break placed;
+                    }
                 }
                 if (onlyTheLoop(looped, item, decision)) break placed;
                 if (BankContext.bankKind(type) && !item.checkLine() && onText != null && !BankContext.present(onText)) break placed;

@@ -180,6 +180,7 @@ public class OperationsLogLines {
                 + " captionValueNotRead=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.CAPTION_VALUE_NOT_READ, com.securedoc.platform.application.settings.DetectionSettings.CAPTION_VALUE_NOT_READ_DEFAULT))
                 // An ID number of an unknown format, read alike by two readers, goes to a person (default off).
                 + " idTwoReaders=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.ID_TWO_READERS, com.securedoc.platform.application.settings.DetectionSettings.ID_TWO_READERS_DEFAULT))
+                + " finalCheckOtherDate=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.FINAL_CHECK_OTHER_DATE, com.securedoc.platform.application.settings.DetectionSettings.FINAL_CHECK_OTHER_DATE_DEFAULT))
                 // W10 (owner 14 Dec 14:30): a held SSN-shaped value the text AI proves to be a business number is let go (default off).
                 + " ssnNamedKindQuote=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.SSN_NAMED_KIND_QUOTE, com.securedoc.platform.application.settings.DetectionSettings.SSN_NAMED_KIND_QUOTE_DEFAULT))
                 // W10 (ts1w-13): a merged card's box as wide as the reader's card words (default off).
