@@ -159,6 +159,12 @@
             <artifactId>spring-boot-starter-webmvc</artifactId>
         </dependency>
 
+        <!-- R27-C2b: uploads streamed part by part into an encrypted work file (servlet multipart is off). -->
+        <dependency>
+            <groupId>org.apache.commons</groupId>
+            <artifactId>commons-fileupload2-jakarta-servlet6</artifactId>
+        </dependency>
+
         <!-- Structured JSON console logging for SaaS/production. -->
         <dependency>
             <groupId>net.logstash.logback</groupId>

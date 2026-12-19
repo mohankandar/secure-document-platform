@@ -2,7 +2,6 @@ package com.securedoc.platform.api.upload;
 
 import com.securedoc.platform.infrastructure.pdf.WorkFolder;
 import org.junit.jupiter.api.Test;
-import org.springframework.mock.web.MockMultipartFile;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -70,17 +69,12 @@ class RequestBodyUploadContentTest {
     @Test
     void anUploadWhoseCopyFailsLeavesNothingBehind() throws Exception {
         Set<Path> before = entries();
-        MockMultipartFile broken = new MockMultipartFile("file", "a.pdf", "application/pdf", new byte[10]) {
+        InputStream broken = new InputStream() {
+            private int sent;
             @Override
-            public InputStream getInputStream() {
-                return new InputStream() {
-                    private int sent;
-                    @Override
-                    public int read() throws IOException {
-                        if (sent++ < 5) return 'x';
-                        throw new IOException("connection reset");
-                    }
-                };
+            public int read() throws IOException {
+                if (sent++ < 5) return 'x';
+                throw new IOException("connection reset");
             }
         };
         assertThrows(java.io.UncheckedIOException.class, () -> MultipartUploadContent.from(broken));
@@ -91,8 +85,7 @@ class RequestBodyUploadContentTest {
     void anUploadCopyIsSealedReadableTwiceAndRemovedOnClose() throws Exception {
         byte[] bytes = "%PDF-1.4 DOB 01/02/1980 %%EOF".getBytes(StandardCharsets.US_ASCII);
         Path copy;
-        try (MultipartUploadContent content = MultipartUploadContent.from(
-                new MockMultipartFile("file", "a.pdf", "application/pdf", bytes))) {
+        try (MultipartUploadContent content = MultipartUploadContent.from(new ByteArrayInputStream(bytes))) {
             copy = content.copyPath();
             assertEquals(WorkFolder.current(), copy.getParent());
             assertFalse(new String(Files.readAllBytes(copy), StandardCharsets.ISO_8859_1).contains("01/02/1980"));

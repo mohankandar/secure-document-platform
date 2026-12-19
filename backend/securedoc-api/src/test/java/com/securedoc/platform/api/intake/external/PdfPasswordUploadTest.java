@@ -11,11 +11,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.config.YamlPropertiesFactoryBean;
 import org.springframework.core.io.ClassPathResource;
-import org.springframework.mock.web.MockMultipartFile;
-import org.springframework.mock.web.MockPart;
+import com.securedoc.platform.api.testsupport.MultipartBody;
+import com.securedoc.platform.api.upload.StreamedUpload;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
-import org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import java.nio.charset.StandardCharsets;
@@ -34,7 +34,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 
 /** Task 0063: where the PDF password may come from, how it is handed on, and that no answer repeats it. */
 class PdfPasswordUploadTest {
@@ -61,12 +60,13 @@ class PdfPasswordUploadTest {
                             com.securedoc.platform.domain.error.LvErrorCode.INT_036, "The password does not open this PDF");
                 });
         mvc = MockMvcBuilders.standaloneSetup(new ExternalIntakeController(intake, context))
-                .setControllerAdvice(new GlobalExceptionHandler()).build();
+                .setControllerAdvice(new GlobalExceptionHandler())
+                .setCustomArgumentResolvers(MultipartBody.resolver()).build();
     }
 
     @Test
     void thePartIsHandedOnOnceAndClearedAndTheAnswerDoesNotRepeatIt() throws Exception {
-        MvcResult result = send(upload("").part(password(PASSWORD)), true, null);
+        MvcResult result = send(upload("", password(PASSWORD)), true, null);
         assertEquals(400, result.getResponse().getStatus());
         assertTrue(result.getResponse().getContentAsString().contains("LV-INT-036"));
         assertFalse(result.getResponse().getContentAsString(StandardCharsets.UTF_8).contains(PASSWORD));
@@ -79,22 +79,26 @@ class PdfPasswordUploadTest {
         for (String query : List.of("?password=" + "Quartz", "?x=1&PASSWORD=Quartz", "?pass%77ord=Quartz")) {
             assertRefused(send(upload(query), true, null));
         }
-        assertRefused(send(upload("").part(password(PASSWORD)), false, null));
-        assertRefused(send(upload("").part(password(PASSWORD)), false, "http"));
+        assertRefused(send(upload("", password(PASSWORD)), false, null));
+        assertRefused(send(upload("", password(PASSWORD)), false, "http"));
         assertTrue(seen.isEmpty());
         verify(intake, never()).receivePushDocument(any(), any(), any(), any(), any(), any(), any(), any());
     }
 
     @Test
     void httpsAtTheProxyCounts() throws Exception {
-        send(upload("").part(password(PASSWORD)), false, "https");
+        send(upload("", password(PASSWORD)), false, "https");
         assertEquals(1, seen.size());
     }
 
     @Test
     void aPasswordNoPdfCanHaveIsRefusedWithoutReadingIt() throws Exception {
-        MvcResult result = send(upload("").part(password("x".repeat(128))), true, null);
+        MvcResult result = send(upload("", password("x".repeat(128))), true, null);
         assertTrue(result.getResponse().getContentAsString().contains("LV-INT-036"));
+        assertTrue(seen.isEmpty());
+        // R27-C2b: a part far longer than any password is not kept at all, and refused the same way.
+        MvcResult longer = send(upload("", password("x".repeat(5000))), true, null);
+        assertTrue(longer.getResponse().getContentAsString().contains("LV-INT-036"));
         assertTrue(seen.isEmpty());
     }
 
@@ -105,26 +109,34 @@ class PdfPasswordUploadTest {
         assertTrue(seen.isEmpty());
     }
 
-    /** Spring's default (0) writes every part, a password too, to a temporary file. */
+    /**
+     * R27-C2b: the servlet's own multipart reading is off, so it writes no part (a password neither) to a file; the
+     * upload keeps the password part in memory only ({@link StreamedUpload#MAX_FIELD_BYTES}). Was: small parts stay in
+     * memory by the servlet's threshold.
+     */
     @Test
-    void smallPartsStayInMemory() {
+    void theServletWritesNoPartAndThePasswordIsKeptInMemoryOnly() {
         YamlPropertiesFactoryBean yaml = new YamlPropertiesFactoryBean();
         yaml.setResources(new ClassPathResource("application.yml"));
-        Object threshold = yaml.getObject().get("spring.servlet.multipart.file-size-threshold");
-        assertNotNull(threshold);
-        assertTrue(org.springframework.util.unit.DataSize.parse(threshold.toString()).toBytes() > PdfPasswordPart.MAX_BYTES);
+        Object enabled = yaml.getObject().get("spring.servlet.multipart.enabled");
+        assertNotNull(enabled);
+        assertEquals("false", enabled.toString());
+        assertTrue(StreamedUpload.MAX_FIELD_BYTES > PdfPasswordPart.MAX_BYTES);
     }
 
-    private static MockPart password(String value) {
-        return new MockPart("password", value.getBytes(StandardCharsets.UTF_8));
+    private static MultipartBody.Part password(String value) {
+        return MultipartBody.field("password", value.getBytes(StandardCharsets.UTF_8));
     }
 
-    private static MockMultipartHttpServletRequestBuilder upload(String query) {
-        return multipart(java.net.URI.create("/api/v1/external-intakes/" + UUID.randomUUID() + "/documents/DOC-1" + query))
-                .file(new MockMultipartFile("file", "x.pdf", "application/pdf", new byte[]{'%', 'P', 'D', 'F'}));
+    private static MockHttpServletRequestBuilder upload(String query, MultipartBody.Part... extra) {
+        MultipartBody.Part[] parts = new MultipartBody.Part[extra.length + 1];
+        parts[0] = MultipartBody.pdf();
+        System.arraycopy(extra, 0, parts, 1, extra.length);
+        return MultipartBody.post(java.net.URI.create("/api/v1/external-intakes/" + UUID.randomUUID() + "/documents/DOC-1"
+                + query), parts);
     }
 
-    private MvcResult send(MockMultipartHttpServletRequestBuilder upload, boolean secure, String forwardedProto) throws Exception {
+    private MvcResult send(MockHttpServletRequestBuilder upload, boolean secure, String forwardedProto) throws Exception {
         upload.header("Idempotency-Key", "k").header("X-Content-SHA256", "a".repeat(64));
         if (forwardedProto != null) upload.header("X-Forwarded-Proto", forwardedProto);
         upload.with(request -> {

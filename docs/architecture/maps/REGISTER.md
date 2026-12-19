@@ -16,8 +16,8 @@ How to read it:
 | critical | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 1 |
 | high | 4 | 1 | 0 | 3 | 1 | 3 | 19 | 31 |
 | medium | 46 | 2 | 0 | 0 | 0 | 3 | 37 | 88 |
-| low | 110 | 7 | 9 | 0 | 1 | 11 | 10 | 148 |
-| **total** | 160 | 10 | 9 | 3 | 2 | 17 | 67 | **268** |
+| low | 109 | 7 | 9 | 0 | 1 | 11 | 11 | 148 |
+| **total** | 159 | 10 | 9 | 3 | 2 | 17 | 68 | **268** |
 
 Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, LV-074) are counted under FIXED.
 
@@ -115,8 +115,8 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-088](#lv-088) | Files of a case waiting in Review or Approval have no delete time | medium | MOOT (owner Q2 19:06) | 07 retention | 07 #1, OWNER Q2 | `PackageLifecycle.java:152-164` |
 | [LV-089](#lv-089) | Polling stages PDFs in a fixed, shared temp folder created with default permissions | low | FIXED (0144) | 02 intake | X-3 | `HttpPollingSourceAdapter.java:46` |
 | [LV-090](#lv-090) | The PDF password is cleared but `new String(password)` makes a copy that cannot be cleared; the controller comment promises more | low | OPEN | 02 intake / 10 | IR-28, X-14 | `PdfBoxDecryptionAdapter.java:39` |
-| [LV-091](#lv-091) | The password check trusts `X-Forwarded-Proto` from any client | low | OPEN | 02 intake | 02 S13 | `PdfPasswordPart.java:74-80` |
-| [LV-092](#lv-092) | Push upload holds a DB transaction and the intake row lock for the whole multipart request | low | OPEN | 02 intake | 02 S14 | `ExternalIntakeController.java:47` |
+| [LV-091](#lv-091) | The password check trusts `X-Forwarded-Proto` from any client | low | OPEN | 02 intake | 02 S13 | `PdfPasswordPart.java:68-74` |
+| [LV-092](#lv-092) | Push upload holds a DB transaction and the intake row lock for the whole multipart request | low | FIXED (R27-C2b) | 02 intake | 02 S14 | `ExternalIntakeController.java:47` |
 | [LV-093](#lv-093) | Polling retries final refusals (invalid content type, too large) with no pause | low | OPEN | 02 intake | 02 S12 | `PollingIntakeService.java:383-392` |
 | [LV-094](#lv-094) | Manifest entries with the same base name in different sub-folders get the same file name and ids | low | OPEN | 02 intake | 02 S9 | `WatchedFolderIntakeService.java:236-238` |
 | [LV-095](#lv-095) | WIA helper output is read only after exit; bridge allows up to 1000 pages while the case limit is 500 | low | OPEN | 02 intake | 02 S16 | `WindowsWiaScannerClient.java:181-190` |
@@ -321,10 +321,10 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: high. Status: FIXED (0144). Area: 15 leftovers / 02 / 03 / 07.
 - Sources: IR-3, X-1.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/pdf/PdfBoxTempFileSupport.java:26-30`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/intake/PdfBoxDecryptionAdapter.java:37-44`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/upload/MultipartUploadContent.java:37-43`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/upload/RequestBodyUploadContent.java:34`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/ocr/TesseractOcrAdapter.java:188-192`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/storage/FileEncryption.java:23-24`, `backend/securedoc-api/src/main/resources/application.yml:53`.
-- Every PDF step, decryption, OCR and upload writes an unencrypted temp copy; normal path deletes on close, a crash leaves it for ever, outside encryption, the erase log and every sweep. Uploads are spooled twice (Tomcat part over 4 KB, then the copy), and `MultipartUploadContent.from` leaks its temp file if the copy fails. The comment "No plain copy is ever written" is wrong. Fix: one configured temp folder inside protected storage, emptied at start and on a timer.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/pdf/PdfBoxTempFileSupport.java:26-30`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/intake/PdfBoxDecryptionAdapter.java:37-44`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/upload/MultipartUploadContent.java:37-41`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/upload/RequestBodyUploadContent.java:34`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/ocr/TesseractOcrAdapter.java:188-192`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/storage/FileEncryption.java:23-24`, `backend/securedoc-api/src/main/resources/application.yml:53`.
+- Every PDF step, decryption, OCR and upload writes an unencrypted temp copy; normal path deletes on close, a crash leaves it for ever, outside encryption, the erase log and every sweep. Uploads are spooled twice (Tomcat part over 4 KB, then the copy; since R27-C2b once, sealed), and `MultipartUploadContent.from` leaks its temp file if the copy fails. The comment "No plain copy is ever written" is wrong. Fix: one configured temp folder inside protected storage, emptied at start and on a timer.
 
-- **Fixed in 0144:** one work folder (`securedoc.work-folder.path`, default `<storage root>/.work`, inside the protected storage area), owner-only (POSIX 700 or a Windows ACL with the owner only), one subfolder per server (`WorkFolder`, `WorkFolderConfig`). Every step writes there: PDF staging and PDFBox scratch files (`PdfBoxTempFileSupport`, `WorkFolder.pdfScratch`), decryption, OCR, the compliance report's scratch, the upload and polling copies, Tomcat's upload parts (multipart location). At start the server empties its own subfolder; every 15 minutes anything older than 12 hours is deleted in every server's subfolder. Upload and polling copies are `SealedWorkFile`s (AES-CTR, key in memory only): after a crash they can't be read. PDFBox and Tesseract still need plain files; those live only while the step runs and are swept. The upload leak on a failed copy is fixed. Tests: `WorkFolderTest`, `RequestBodyUploadContentTest`, `WorkFolderConfigTest`, `ScanBridgeFolderSweepTest`.
+- **Fixed in 0144:** one work folder (`securedoc.work-folder.path`, default `<storage root>/.work`, inside the protected storage area), owner-only (POSIX 700 or a Windows ACL with the owner only), one subfolder per server (`WorkFolder`, `WorkFolderConfig`). Every step writes there: PDF staging and PDFBox scratch files (`PdfBoxTempFileSupport`, `WorkFolder.pdfScratch`), decryption, OCR, the compliance report's scratch, the upload and polling copies, Tomcat's upload parts (multipart location; since R27-C2b the servlet reads no part: `StreamedUpload` seals the file part as it arrives). At start the server empties its own subfolder; every 15 minutes anything older than 12 hours is deleted in every server's subfolder. Upload and polling copies are `SealedWorkFile`s (AES-CTR, key in memory only): after a crash they can't be read. PDFBox and Tesseract still need plain files; those live only while the step runs and are swept. The upload leak on a failed copy is fixed. Tests: `WorkFolderTest`, `RequestBodyUploadContentTest`, `WorkFolderConfigTest`, `ScanBridgeFolderSweepTest`.
 ### LV-003
 
 **Retention purge takes the 100 oldest due cases of all entities, then skips some in memory; 100 skipped or failing cases stop purging everywhere**
@@ -1166,7 +1166,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: low. Status: OPEN. Area: 02 intake / 10.
 - Sources: IR-28, X-14.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/intake/PdfBoxDecryptionAdapter.java:39`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/intake/external/ExternalIntakeController.java:58`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/intake/external/PdfPasswordPart.java:50-55`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/intake/PdfBoxDecryptionAdapter.java:39`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/intake/external/ExternalIntakeController.java:57`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/intake/external/PdfPasswordPart.java:46-49`.
 - PDFBox takes a String. Correct the comment.
 
 ### LV-091
@@ -1175,17 +1175,18 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: low. Status: OPEN. Area: 02 intake.
 - Sources: 02 S13.
-- Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/intake/external/PdfPasswordPart.java:74-80`.
+- Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/intake/external/PdfPasswordPart.java:68-74`.
 - Without a proxy that strips the header, a PDF password can travel over plain HTTP. Low risk (the sender's own password).
 
 ### LV-092
 
 **Push upload holds a DB transaction and the intake row lock for the whole multipart request**
 
-- Severity: low. Status: OPEN. Area: 02 intake.
+- Severity: low. Status: FIXED (R27-C2b). Area: 02 intake.
 - Sources: 02 S14.
 - Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/intake/external/ExternalIntakeController.java:47`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/intake/external/ScannerIntakeTransactionBoundary.java:14-18`.
 - The scanner route deliberately avoids this.
+- **Fixed in R27-C2b:** servlet multipart is off; `StreamedUploadArgumentResolver` reads the body (file part into a sealed copy) while Spring resolves the arguments, before the `@Transactional` method is called, so no connection or row lock is held while the client sends. Test: `StreamedUploadTest`, `PdfPasswordUploadTest`.
 
 ### LV-093
 

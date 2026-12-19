@@ -44,6 +44,11 @@
         <!-- Task 0157: one PDFBox line (pdfbox; pdfbox-io and fontbox come with it) for securedoc-infrastructure and
              securedoc-scan-bridge. 3.0.8 joins a page's content streams past 16 KB (3.0.2 stopped at 16384 bytes, LV-243). -->
         <pdfbox.version>3.0.8</pdfbox.version>
+        <!-- R27-C2b (design chat 18 Dec 07:33): uploads are read part by part straight into an encrypted work file.
+             Apache-2.0. A milestone: no 2.0.0 final exists yet; move to 2.0.0 final when it is released. -->
+        <commons-fileupload2.version>2.0.0-M5</commons-fileupload2.version>
+        <!-- One commons-io for the whole build, the newer of the one FileUpload asks for and the one already shipped. -->
+        <commons-io.version>2.21.0</commons-io.version>
         <maven.compiler.source>${java.version}</maven.compiler.source>
         <maven.compiler.target>${java.version}</maven.compiler.target>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -70,6 +75,21 @@
                 <version>${platform.version}</version>
                 <type>pom</type>
                 <scope>import</scope>
+            </dependency>
+            <dependency>
+                <groupId>org.apache.commons</groupId>
+                <artifactId>commons-fileupload2-jakarta-servlet6</artifactId>
+                <version>${commons-fileupload2.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.apache.commons</groupId>
+                <artifactId>commons-fileupload2-core</artifactId>
+                <version>${commons-fileupload2.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>commons-io</groupId>
+                <artifactId>commons-io</artifactId>
+                <version>${commons-io.version}</version>
             </dependency>
         </dependencies>
     </dependencyManagement>

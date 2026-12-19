@@ -16,7 +16,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
-import org.springframework.mock.web.MockMultipartFile;
+import com.securedoc.platform.api.testsupport.MultipartBody;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -27,7 +27,6 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 /**
@@ -61,6 +60,7 @@ class ClientMistakeResponsesTest {
                                 mock(com.securedoc.platform.application.port.out.TenantRepository.class),
                                 mock(com.securedoc.platform.application.intake.external.ScannerAttentionReports.class)), packages)
                 .setControllerAdvice(new GlobalExceptionHandler())
+                .setCustomArgumentResolvers(MultipartBody.resolver())
                 .build();
     }
 
@@ -74,13 +74,13 @@ class ClientMistakeResponsesTest {
         return tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build().readTree(body).path("message").asString();
     }
 
-    private MockMultipartFile pdf() {
-        return new MockMultipartFile("file", "x.pdf", "application/pdf", new byte[]{'%', 'P', 'D', 'F'});
+    private static MultipartBody.Part pdf() {
+        return MultipartBody.pdf();
     }
 
     @Test
     void aMissingIdempotencyKeyIs400NamingTheHeader() throws Exception {
-        MvcResult result = mvc.perform(multipart(PUSH_UPLOAD).file(pdf()).header("X-Content-SHA256", SHA)).andReturn();
+        MvcResult result = mvc.perform(MultipartBody.post(PUSH_UPLOAD, pdf()).header("X-Content-SHA256", SHA)).andReturn();
         assertEquals(400, result.getResponse().getStatus());
         assertEquals("MISSING_HEADER", errorCode(result));
         assertEquals("Required header or part missing", message(result));
@@ -89,7 +89,7 @@ class ClientMistakeResponsesTest {
 
     @Test
     void aMissingContentShaIs400NamingTheHeaderOnPushAndScanner() throws Exception {
-        MvcResult push = mvc.perform(multipart(PUSH_UPLOAD).file(pdf()).header("Idempotency-Key", "k-1")).andReturn();
+        MvcResult push = mvc.perform(MultipartBody.post(PUSH_UPLOAD, pdf()).header("Idempotency-Key", "k-1")).andReturn();
         assertEquals(400, push.getResponse().getStatus());
         assertEquals("Required header or part missing", message(push));
 
@@ -101,13 +101,13 @@ class ClientMistakeResponsesTest {
 
     @Test
     void aMissingFilePartIs400() throws Exception {
-        MvcResult result = mvc.perform(multipart(PUSH_UPLOAD).header("Idempotency-Key", "k-1")
+        MvcResult result = mvc.perform(MultipartBody.post(PUSH_UPLOAD).header("Idempotency-Key", "k-1")
                 .header("X-Content-SHA256", SHA)).andReturn();
         assertEquals(400, result.getResponse().getStatus());
         assertEquals("MISSING_FILE_PART", errorCode(result));
         assertEquals("Required header or part missing", message(result));
 
-        MvcResult manual = mvc.perform(multipart("/api/v1/packages/" + UUID.randomUUID() + "/documents")).andReturn();
+        MvcResult manual = mvc.perform(MultipartBody.post("/api/v1/packages/" + UUID.randomUUID() + "/documents")).andReturn();
         assertEquals(400, manual.getResponse().getStatus());
         assertEquals("MISSING_FILE_PART", errorCode(manual));
     }
@@ -172,7 +172,7 @@ class ClientMistakeResponsesTest {
 
     @Test
     void task0026DetailNamesTheMissingHeaderNeverAValue() throws Exception {
-        MvcResult result = mvc.perform(multipart(PUSH_UPLOAD).file(pdf()).header("Idempotency-Key", "k-secret-key-value"))
+        MvcResult result = mvc.perform(MultipartBody.post(PUSH_UPLOAD, pdf()).header("Idempotency-Key", "k-secret-key-value"))
                 .andReturn();
         assertEquals(400, result.getResponse().getStatus());
         assertEquals("LV-INT-002", body(result).path("code").asString());
@@ -182,7 +182,7 @@ class ClientMistakeResponsesTest {
 
     @Test
     void task0026DetailNamesTheMissingPartAndTheAcceptedTypes() throws Exception {
-        MvcResult part = mvc.perform(multipart(PUSH_UPLOAD).header("Idempotency-Key", "k-1")
+        MvcResult part = mvc.perform(MultipartBody.post(PUSH_UPLOAD).header("Idempotency-Key", "k-1")
                 .header("X-Content-SHA256", SHA)).andReturn();
         assertEquals("Part file is missing", body(part).path("detail").asString());
 

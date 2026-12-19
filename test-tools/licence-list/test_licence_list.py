@@ -260,6 +260,26 @@ class ReadersTest(unittest.TestCase):
         self.assertEqual(ll.main(["--jar", str(missing / "app.jar"), "--venv", str(missing), "--out", str(missing)]), 2)
         self.assertFalse((missing / "THIRD-PARTY-LICENCES.md").exists(), "no partial list")
 
+    def test_a_pre_release_version_is_listed_with_its_note_and_a_final_one_is_not(self):
+        out = self.dir / "pre"
+        fileupload = ll.Package("maven", "org.apache.commons:commons-fileupload2-jakarta-servlet6", "2.0.0-M5",
+                                ["Apache-2.0"], "https://commons.apache.org/proper/commons-fileupload/")
+        unknown = ll.Package("npm", "some-lib", "3.0.0-beta.2", ["MIT"], "https://example.org")
+        final = ll.Package("maven", "org.apache.pdfbox:pdfbox", "3.0.8", ["Apache-2.0"], "https://pdfbox.apache.org/")
+        ll.write([fileupload, unknown, final, pkg(["MIT"], "npm", "react")], out, {"lock": "x"})
+        md = (out / "THIRD-PARTY-LICENCES.md").read_text(encoding="utf-8")
+        section = md[md.index("## Pre-release versions"):md.index("## Backend")]
+        self.assertIn("commons-fileupload2-jakarta-servlet6` 2.0.0-M5: milestone, move to 2.0.0 final when released",
+                      section)
+        self.assertIn("some-lib` 3.0.0-beta.2: no note: ask why it is shipped", section)
+        self.assertNotIn("pdfbox", section)
+        self.assertNotIn("react", section)
+        self.assertEqual([p.name for p, _ in ll.pre_release([final, pkg(["MIT"])])], [])
+        for version in ("1.0.0-RC1", "2.0.0-M5", "5.0.0-alpha", "1.2-beta-3", "6.0.0.RC2"):
+            self.assertTrue(ll._PRE_RELEASE.search(version), version)
+        for version in ("3.0.8", "2.21.0", "1.4.0", "2.0.5", "4.1.2"):
+            self.assertFalse(ll._PRE_RELEASE.search(version), version)
+
 
 if __name__ == "__main__":
     unittest.main()
