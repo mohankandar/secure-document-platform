@@ -138,9 +138,21 @@ class SlantedTextTest {
         List<SlantedText.Letter> word = new ArrayList<>();
         for (int i = 0; i < 6; i++) {
             boolean tall = i >= 3;
-            word.add(new SlantedText.Letter(i * 8, tall ? 88 : 98, tall ? 20 : 6, 100));
+            word.add(new SlantedText.Letter(i * 8, tall ? 88 : 98, tall ? 20 : 6, 100, tall ? 78 : 95));
         }
         assertNull(SlantedText.chain(word, List.of(0, 1, 2, 3, 4, 5), 18, 0));
+    }
+
+    @Test
+    void aLevelWordEndingInDescendersIsNotSlanted() {
+        // three letters, then three that reach below the base line, all with their tops on one line: the centres fall
+        // about 12 degrees and the feet about 17, the tops not at all
+        List<SlantedText.Letter> word = new ArrayList<>();
+        for (int i = 0; i < 6; i++) {
+            boolean descends = i >= 3;
+            word.add(new SlantedText.Letter(i * 10, descends ? 103 : 95, descends ? 22 : 10, descends ? 112 : 100, 90));
+        }
+        assertNull(SlantedText.chain(word, List.of(0, 1, 2, 3, 4, 5), 168, 0));
     }
 
     @Test
@@ -148,7 +160,7 @@ class SlantedTextTest {
         // six letters of one height on a line rising about 18 degrees
         List<SlantedText.Letter> line = new ArrayList<>();
         for (int i = 0; i < 6; i++) {
-            line.add(new SlantedText.Letter(i * 8, 95 - i * 2.6, 10, 100 - i * 2.6));
+            line.add(new SlantedText.Letter(i * 8, 95 - i * 2.6, 10, 100 - i * 2.6, 90 - i * 2.6));
         }
         assertNotNull(SlantedText.chain(line, List.of(0, 1, 2, 3, 4, 5), 18, 0));
     }
@@ -198,7 +210,7 @@ class SlantedTextTest {
         List<SlantedText.Letter> line = new ArrayList<>();
         for (int i = 0; i < 6; i++) {
             line.add(new SlantedText.Letter(i * 10, 95 - i * 10 * Math.tan(Math.toRadians(11)), 10,
-                    100 - i * 10 * Math.tan(Math.toRadians(9))));
+                    100 - i * 10 * Math.tan(Math.toRadians(9)), 90 - i * 10 * Math.tan(Math.toRadians(11))));
         }
         assertNotNull(SlantedText.chain(line, List.of(0, 1, 2, 3, 4, 5), 12, 0));
     }

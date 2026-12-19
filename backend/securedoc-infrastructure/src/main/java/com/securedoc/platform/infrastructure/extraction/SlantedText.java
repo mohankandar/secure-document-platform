@@ -37,8 +37,9 @@ final class SlantedText {
     /** A chain this many degrees or more from level, and as many from upright, is slanted. */
     static final double MIN_DEGREES = 10.0;
     /**
-     * The line through a chain's letters' feet leans at least this much too. Lower than {@link #MIN_DEGREES}: it is there
-     * to drop a level word whose centres lean, not to test the bar a second time on a line near it.
+     * The lines through a chain's letters' feet and through their tops lean at least this much too. Lower than
+     * {@link #MIN_DEGREES}: they are there to drop a level word whose centres lean, not to test the bar a second time on
+     * a line near it.
      */
     static final double FEET_MIN_DEGREES = 8.0;
     /** The letters stand this close to the chain's line (median, in letter sizes). */
@@ -62,10 +63,10 @@ final class SlantedText {
     }
 
     /**
-     * A letter-sized ink piece: its centre, its size (the larger of height and width, so a turned letter keeps it) and
-     * its foot (its lowest row).
+     * A letter-sized ink piece: its centre, its size (the larger of height and width, so a turned letter keeps it), its
+     * foot (its lowest row) and its top (its highest row).
      */
-    record Letter(double x, double y, double size, double foot) {
+    record Letter(double x, double y, double size, double foot, double top) {
     }
 
     /** A page's letters and their usual height. */
@@ -226,28 +227,30 @@ final class SlantedText {
 
     /**
      * A group of linked letters as a chain: in a row on one line, long enough, and slanted by its own angle measured
-     * from the page's own lines ({@code skew}), through the letters' centres and through their feet.
+     * from the page's own lines ({@code skew}), through the letters' centres, their feet and their tops.
      */
     static Chain chain(List<Letter> letters, List<Integer> group, double centre, double skew) {
         if (group.size() < MIN_CHAIN) return null;
-        double mx = 0, my = 0, mf = 0;
+        double mx = 0, my = 0, mf = 0, mt = 0;
         double[] sizes = new double[group.size()];
         for (int i = 0; i < group.size(); i++) {
             Letter l = letters.get(group.get(i));
             mx += l.x();
             my += l.y();
             mf += l.foot();
+            mt += l.top();
             sizes[i] = l.size();
         }
         mx /= group.size();
         my /= group.size();
         mf /= group.size();
+        mt /= group.size();
         double size = median(sizes);
         double th = Math.toRadians(centre);
         double ux = Math.cos(th), uy = -Math.sin(th); // along the bin's angle, on the image (y down)
         double[] across = new double[group.size()];
         double minAlong = Double.MAX_VALUE, maxAlong = -Double.MAX_VALUE;
-        double cxx = 0, cyy = 0, cxy = 0, fyy = 0, fxy = 0;
+        double cxx = 0, cyy = 0, cxy = 0, fyy = 0, fxy = 0, tyy = 0, txy = 0;
         double minX = Double.MAX_VALUE, minY = Double.MAX_VALUE, maxX = -Double.MAX_VALUE, maxY = -Double.MAX_VALUE;
         for (int i = 0; i < group.size(); i++) {
             Letter l = letters.get(group.get(i));
@@ -262,6 +265,9 @@ final class SlantedText {
             double df = l.foot() - mf;
             fyy += df * df;
             fxy -= dx * df;
+            double dt = l.top() - mt;
+            tyy += dt * dt;
+            txy -= dx * dt;
             minX = Math.min(minX, l.x());
             minY = Math.min(minY, l.y());
             maxX = Math.max(maxX, l.x());
@@ -271,9 +277,11 @@ final class SlantedText {
         if (maxAlong - minAlong < (MIN_CHAIN - 1) * 0.6 * size) return null;
         double degrees = fromPageLines(cxx, cyy, cxy, skew);
         if (!slanted(degrees, MIN_DEGREES)) return null;
-        // Tall and short letters put their centres at different heights, so a few letters of one level word can lean
-        // through their centres; their feet stand on one base line. A slanted line leans through both.
+        // Tall, short and descending letters put their centres at different heights, so a few letters of one level word
+        // can lean through their centres, and through their feet (descenders at one end) or their tops (tall letters at
+        // one end); a level word stays level through one of the two. A slanted line leans through all three.
         if (!slanted(fromPageLines(cxx, fyy, fxy, skew), FEET_MIN_DEGREES)) return null;
+        if (!slanted(fromPageLines(cxx, tyy, txy, skew), FEET_MIN_DEGREES)) return null;
         return new Chain(group.size(), size, degrees, minX, minY, maxX, maxY,
                 mx, my, 0.5 * Math.atan2(2 * cxy, cxx - cyy));
     }
@@ -391,7 +399,7 @@ final class SlantedText {
             int[] p = pieces.get(i);
             int ph = p[3] - p[1] + 1, pw = p[2] - p[0] + 1;
             if (ph < 0.5 * usual || ph > 4.0 * usual || pw > 1.6 * ph || p[4] < 0.05 * ph * ph) continue;
-            letters.add(new Letter(centres.get(i)[0], centres.get(i)[1], Math.max(ph, pw), p[3]));
+            letters.add(new Letter(centres.get(i)[0], centres.get(i)[1], Math.max(ph, pw), p[3], p[1]));
         }
         return new Letters(letters, usual);
     }
