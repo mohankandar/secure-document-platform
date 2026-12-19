@@ -374,6 +374,8 @@ public class AssistantConfig {
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.SCORE_BY_ITS_BUREAU_VALUE) boolean scoreByItsBureau,
             @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.settings.DetectionSettings.LETTER_PAIR_MISREADS_VALUE) boolean letterPairMisreads,
+            @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.LABEL_INSIDE_CAPTION_VALUE) boolean labelInsideCaption,
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.SLASHED_LABEL_AFTER_VALUE_VALUE) boolean slashedLabelAfterValue,
@@ -500,6 +502,7 @@ public class AssistantConfig {
                 // A header word of a kind over a column labels the values under it (default on).
                 .withColumnHeaderWords(columnHeaderWords)
                 .withScoreByItsBureau(scoreByItsBureau)
+                .withLetterPairMisreads(letterPairMisreads)
                 // The caption over a value labels it when its own label stands one letter off among other words, as in a caption of several languages (default on).
                 .withLabelInsideCaption(labelInsideCaption)
                 // A label after the value that a slash joins to the label of another thing ("(Account / Contract)") is no proof alone: both labels stand and a person decides (default on).

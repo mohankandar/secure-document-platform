@@ -389,6 +389,7 @@ public final class PageWords {
                 if (key.chars().anyMatch(Character::isLetter)) {
                     k.add(KindLabels.lettersFor(key, 'i'));
                     k.add(KindLabels.lettersFor(key, 'l'));
+                    if (KindLabels.letterPairs) k.add(KindLabels.pairsFor(key));
                 }
             }
             keys = k;

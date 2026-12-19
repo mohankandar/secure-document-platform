@@ -251,6 +251,12 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return this;
     }
 
+    /** {@code securedoc.detection.letter-pair-misreads.enabled} (default off): see OwnLabelRule#letterPairMisreads. */
+    public SensitiveDataDetectionService withLetterPairMisreads(boolean on) {
+        com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.letterPairMisreads(on);
+        return this;
+    }
+
     /** {@code securedoc.detection.label-inside-caption.enabled} (default on): see OwnLabelRule#labelInsideCaption. */
     public SensitiveDataDetectionService withLabelInsideCaption(boolean on) {
         com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.labelInsideCaption(on);

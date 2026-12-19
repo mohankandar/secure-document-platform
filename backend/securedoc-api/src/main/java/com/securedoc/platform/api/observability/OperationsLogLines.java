@@ -116,6 +116,8 @@ public class OperationsLogLines {
                 + " columnHeaderWords=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.COLUMN_HEADER_WORDS, com.securedoc.platform.application.settings.DetectionSettings.COLUMN_HEADER_WORDS_DEFAULT))
                 // On a page that names credit scores, a score on a bureau's row or the line right under it is that bureau's (default off).
                 + " scoreByItsBureau=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.SCORE_BY_ITS_BUREAU, com.securedoc.platform.application.settings.DetectionSettings.SCORE_BY_ITS_BUREAU_DEFAULT))
+                // A label word read with two narrow letters merged or one split ("CW2" for "CVV2") still labels (default off).
+                + " letterPairMisreads=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.LETTER_PAIR_MISREADS, com.securedoc.platform.application.settings.DetectionSettings.LETTER_PAIR_MISREADS_DEFAULT))
                 // The caption over a value labels it when its own label stands one letter off among other words, as in a caption of several languages (default on).
                 + " labelInsideCaption=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.LABEL_INSIDE_CAPTION, com.securedoc.platform.application.settings.DetectionSettings.LABEL_INSIDE_CAPTION_DEFAULT))
                 // A label after the value that a slash joins to the label of another thing ("(Account / Contract)") is no proof alone: both labels stand and a person decides (default on).
