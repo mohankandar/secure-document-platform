@@ -14,7 +14,8 @@ import java.util.Set;
 public final class NotPlacedPageCheck {
 
     /** The causes, as a page check's placement names them. */
-    public static final Set<String> CAUSES = Set.of("ITEM_NOT_PLACED", SecondCheck.ITEMS_NOT_PLACED);
+    public static final Set<String> CAUSES = Set.of("ITEM_NOT_PLACED", SecondCheck.ITEMS_NOT_PLACED,
+            com.securedoc.platform.application.detection.service.VisionFindings.BOX_ON_LETTERS);
 
     private NotPlacedPageCheck() {
     }

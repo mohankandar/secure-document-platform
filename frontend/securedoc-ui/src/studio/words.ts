@@ -261,6 +261,11 @@ export const PAGE_CHECK_WORDS: Record<string, { label: string; why: string }> = 
     label: 'Place unknown: check by hand',
     why: 'The vision model saw something sensitive on this page, but its place is unknown. Look over the whole page and mark it.',
   },
+  // The vision model's box stands on a label or on stray letters, not on the value it read: the cover may miss it.
+  BOX_ON_LETTERS: {
+    label: 'Value not under its box: check by hand',
+    why: 'The vision model saw a value on this page, but its box sits on a label or on letters, not on the value. Look over the whole page and mark it.',
+  },
   // Task 0190: the vision model's answer stopped before the end of the page; what it gave is listed.
   READ_IN_PART: {
     label: 'Read in part: check by hand',
@@ -433,6 +438,7 @@ const PAGE_CHECK_REASONS: Record<string, string> = {
   GROUP_INCOMPLETE: 'A date of birth was found but no Social Security Number: check the page for one.',
   TEXT_NOT_READABLE: 'The text on this page could not be read; the photo reading alone is not enough.',
   ITEM_NOT_PLACED: 'The photo reading saw something sensitive here; its place is unknown.',
+  BOX_ON_LETTERS: 'The photo reading saw a value here, but its box is on a label, not on the value. Please check it.',
   READ_IN_PART: 'The photo reading stopped part-way through this page; look over all of it.',
   VISION_OFF: 'This page needs the photo reading, which is off for your entity.',
   ID_PAGE_TO_PERSON: 'This page looks like an ID card. Please check it.',

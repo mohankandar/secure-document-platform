@@ -257,6 +257,12 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return this;
     }
 
+    /** {@code securedoc.detection.box-on-letters-to-person.enabled} (default off): see VisionFindings#boxOnLettersOnly. */
+    public SensitiveDataDetectionService withBoxOnLettersToPerson(boolean on) {
+        VisionFindings.boxOnLettersToPerson(on);
+        return this;
+    }
+
     /** {@code securedoc.detection.label-inside-caption.enabled} (default on): see OwnLabelRule#labelInsideCaption. */
     public SensitiveDataDetectionService withLabelInsideCaption(boolean on) {
         com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.labelInsideCaption(on);
