@@ -231,6 +231,15 @@ const SETS = {
     format: 'v6', heldBack: true,
     kindsOn: ['BANK_ROUTING_NUMBER', 'BANK_ACCOUNT_NUMBER', 'DRIVERS_LICENSE_NUMBER', 'PASSPORT_NUMBER', 'EIN', 'CREDIT_SCORE',
       'NATIONAL_ID_NUMBER'] },
+  // M1's fourth fresh sealed held-back set (queue/review/m1-fresh4/SEALED.md), as ts3n and fs3n: run once, held back,
+  // the key read in place, no trap list.
+  ts4n: { folder: 'watched-drops-ts4n', prefix: /^$/, expected: 'watched-drops-ts4n/_index.json',
+    format: 'v6', heldBack: true,
+    kindsOn: ['BANK_ROUTING_NUMBER', 'BANK_ACCOUNT_NUMBER', 'DRIVERS_LICENSE_NUMBER', 'PASSPORT_NUMBER', 'CREDIT_SCORE'] },
+  fs4n: { folder: 'watched-drops-fs4n', prefix: /^$/, expected: 'watched-drops-fs4n/_index.json',
+    format: 'v6', heldBack: true,
+    kindsOn: ['BANK_ROUTING_NUMBER', 'BANK_ACCOUNT_NUMBER', 'DRIVERS_LICENSE_NUMBER', 'PASSPORT_NUMBER', 'EIN', 'CREDIT_SCORE',
+      'NATIONAL_ID_NUMBER'] },
   // Task 0331 (owner 11 Dec 16:35, design chat 20:22): the final held-back proof set grows to about 1,000 contracts, two
   // thirds timeshare (ts2h, 667 cases) and one third financial (fs2h, 333), built by test-tools\heldback\build-hb1k.sh with
   // their own seeds. Held back as ts1h and fs1h. Trap prefixes end with '-' (ts2h-02- is not ts2h-020-...).
