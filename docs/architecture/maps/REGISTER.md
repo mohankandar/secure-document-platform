@@ -140,7 +140,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-113](#lv-113) | Removing a manual box does not check the document is still REDACTING (adding does) | low | OPEN | 05 review | 05 #10 | `ManualFallbackService.java:231-233` |
 | [LV-114](#lv-114) | Preview of an item whose case left review answers 409 INVALID_STATE instead of REV_002 | low | OPEN | 05 review | 05 #13 | `ReviewPagePreviewService.java:92` |
 | [LV-115](#lv-115) | Reviewer reasons (`reason`, task `comment`) are sanitised and then dropped | low | OPEN | 05 review | 05 #14 | `api/client.ts:911` |
-| [LV-116](#lv-116) | Draft test of a document store throws LV-CFG-003 instead of answering "address not allowed"; saving an enabled store with an unresolved name is refused | low | OPEN | 06 export | 06 S7 | `DestinationProfiles.java:156-160` |
+| [LV-116](#lv-116) | Draft test of a document store throws LV-CFG-003 instead of answering "address not allowed"; saving an enabled store with an unresolved name is refused | low | OPEN | 06 export | 06 S7 | `DestinationProfiles.java:157-161` |
 | [LV-117](#lv-117) | Enabling a connection does not re-check its address | low | OPEN | 06 export | 06 S8 | `IntegrationConnectionService.java:205-223` |
 | [LV-118](#lv-118) | Local folder refuses names containing `..` (NEEDS_IT) and does not clean Windows-illegal characters | low | OPEN | 06 export | 06 S9 | `LocalFolderDeliveryAdapter.java:308-310` |
 | [LV-119](#lv-119) | PUT export retention resets the master period when the field is omitted | low | OPEN | 06 export | 06 S11 | `ExportRetentionService.java:131-137` |
@@ -245,7 +245,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-218](#lv-218) | Compliance section 4 counts only CSV audit exports, not JSON | low | UNVERIFIED | 11 operations | 11 #17 | `ComplianceReportService.java:397-399` |
 | [LV-219](#lv-219) | Diagnostic bundle button needs TENANT_AUTH_MANAGE while the comment says "for the IT Admin" | low | MOOT (0271) | 13b frontend-admin | 13b S14 | `SupportStatus.tsx:63` |
 | [LV-220](#lv-220) | `tools/vision-benchmark` probably no longer builds (Spring Boot 3 / Jackson 2 BOMs) and is not built in CI | low | UNVERIFIED | 14 / 15 | 14 #9, 15 #4 | `tools/vision-benchmark/pom.xml:27-44` |
-| [LV-221](#lv-221) | The OAuth token address of a destination is never passed to the outbound address rule | low | UNVERIFIED | 06 export | 06 S3 (part) | `DestinationProfiles.java:207` |
+| [LV-221](#lv-221) | The OAuth token address of a destination is never passed to the outbound address rule | low | UNVERIFIED | 06 export | 06 S3 (part) | `DestinationProfiles.java:208` |
 | [LV-222](#lv-222) | Confirmed case move is untested and its erasure may not roll back with the transaction | low | MOOT after LV-081 (live until built) | 08 casefields-admin | 08 S5 | `CaseFieldCheckDecisions.java:297-335` |
 | [LV-223](#lv-223) | Case-field record written before a drop or push is accepted (join path) | low | MOOT (owner Q3 19:17) | 02 intake | 02 S5 | `WatchedFolderIntakeService.java:366` |
 | [LV-224](#lv-224) | Version recognition on a source id skips every other rule, so a rescan never becomes a possible version | low | MOOT (owner Q3 19:17) | 02 intake | 02 S6 | `DocumentVersionRecognition.java:111-115` |
@@ -1397,7 +1397,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: low. Status: OPEN. Area: 06 export.
 - Sources: 06 S7.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/delivery/DestinationProfiles.java:156-160`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/delivery/DestinationProfiles.java:207-210`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/integration/IntegrationConnectionService.java:116`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/integration/IntegrationConnectionService.java:197`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/delivery/DestinationProfiles.java:157-161`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/delivery/DestinationProfiles.java:208-211`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/integration/IntegrationConnectionService.java:116`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/integration/IntegrationConnectionService.java:197`.
 
 ### LV-117
 
@@ -2319,7 +2319,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: low. Status: UNVERIFIED. Area: 06 export.
 - Sources: 06 S3 (part).
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/delivery/DestinationProfiles.java:207`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/delivery/DestinationProfiles.java:208`.
 - The platform `Outbound` guard may cover it; the library is not in the repo.
 
 ### LV-222

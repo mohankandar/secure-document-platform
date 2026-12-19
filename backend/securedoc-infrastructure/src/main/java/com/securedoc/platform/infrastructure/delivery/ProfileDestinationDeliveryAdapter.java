@@ -452,7 +452,6 @@ public final class ProfileDestinationDeliveryAdapter implements DeliveryPort, Do
         };
     }
 
-    /** The case and its export version: the same on every try of that version, a new one for a new version. */
     /**
      * Whether a call that was sent may have reached the destination although no clear answer came back: an unclear
      * answer, no answer within the read timeout, or the connection lost while the answer was awaited. A connection that
@@ -462,6 +461,7 @@ public final class ProfileDestinationDeliveryAdapter implements DeliveryPort, Do
         return outcome == Outcome.UNCLEAR || code == IntegrationCode.INT_TIMEOUT || code == IntegrationCode.INT_CONNECTION_LOST;
     }
 
+    /** The case and its export version: the same on every try of that version, a new one for a new version. */
     static String deliveryKey(DeliveryBatch batch) {
         return batch.sourceSubmissionId() + ":" + batch.exportCycle();
     }

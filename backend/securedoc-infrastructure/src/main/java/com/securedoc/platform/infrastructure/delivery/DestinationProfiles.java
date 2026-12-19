@@ -66,6 +66,7 @@ public final class DestinationProfiles implements DestinationProfilePort {
     public static final String DELIVERY_KEY_VALUE = "deliveryKey";
     /** Why a profile is refused when a call that sends a document carries no delivery key. */
     public static final String DELIVERY_KEY_MISSING = "DELIVERY_KEY_HEADER_MISSING";
+    /** Why a profile is refused when it has no call that sends a document. */
     public static final String DOCUMENT_CALL_MISSING = "DOCUMENT_CALL_MISSING";
     private static final String DELIVERY_KEY_TEMPLATE = "{value." + DELIVERY_KEY_VALUE + "}";
     /** A template part that puts a document's content into a JSON body. */
