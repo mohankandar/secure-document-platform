@@ -48,11 +48,15 @@ final class FieldInk {
     }
 
     static LetterInk letterInk(BufferedImage gray, List<PageRouter.Word> explaining, List<PageRouter.Ink> inks) {
+        return letterInk(PageRouter.inkWithoutLines(gray), explaining, inks);
+    }
+
+    /** @param ink the page's ink with lines taken out ({@link PageRouter#inkWithoutLines}); not changed */
+    static LetterInk letterInk(boolean[][] ink, List<PageRouter.Word> explaining, List<PageRouter.Ink> inks) {
         long unread = 0;
-        for (PageRouter.Ink ink : inks) unread += ink.letterPixels();
+        for (PageRouter.Ink region : inks) unread += region.letterPixels();
         long read = 0;
-        boolean[][] ink = PageRouter.inkWithoutLines(gray);
-        int w = gray.getWidth(), h = gray.getHeight();
+        int h = ink.length, w = h == 0 ? 0 : ink[0].length;
         boolean[][] counted = new boolean[h][w];
         for (PageRouter.Word word : explaining) {
             int x0 = Math.max(0, (int) Math.floor(word.left() * w)), y0 = Math.max(0, (int) Math.floor(word.top() * h));
@@ -97,8 +101,10 @@ final class FieldInk {
                         span.left(), span.top(), span.width(), span.height(), span.confidence());
                 if (PageRouter.explains(word)) explaining.add(word);
             }
-            List<PageRouter.Ink> inks = PageRouter.inkRegions(gray, explaining, List.of());
-            LetterInk letterInk = letterInk(gray, explaining, inks);
+            // One line removal (a full-page pass) serves both the regions and the letter share.
+            boolean[][] lineFree = PageRouter.inkWithoutLines(gray);
+            List<PageRouter.Ink> inks = PageRouter.inkRegions(lineFree, explaining, List.of());
+            LetterInk letterInk = letterInk(lineFree, explaining, inks);
             double share = letterInk.unreadShare();
             // The letter share still counts on a page with many regions: a heavily streaked page is the one it is for.
             Double letters = Double.isNaN(share) ? null : share;

@@ -87,7 +87,12 @@ A throwaway probe used the app's ink check and Tesseract on the command line.
 - **`InkOverWords.share`** reads `PageText.unreadLetterShare`. The line stays 0.5. With no share, the page is held only below a 0.90 mean, as before.
 - D-037 (ink without words) and the field-safety check read the same regions as before.
 
-### Known limit
+### Known limits
+**The two sides are measured differently (C's look), and the difference leans toward not holding a page:**
+- The unread side counts only the letter pixels of regions big enough to be one (`REGION_MIN_INK`, height and width), so small unread letter clusters are not counted.
+- The read side counts every ink pixel, lines taken out, inside the read word boxes, so a streak passing through a read word counts as read.
+- The gate pages show whether it matters. On the letter-share gate, no striped page fell under the cut because of it.
+
 Letters chopped finer than a letter mark, under 5 px high at the check's 100 dpi (e.g. a white line every 4 px), leave no letter-shaped marks, so this share does not count them; the box-area share did. Such a page normally loses its words, and then the ink-without-words net or NOT_READABLE routing holds it. The gate shows whether any page falls through.
 
 ### Tests
@@ -129,5 +134,28 @@ Thin grey type at the ink check's 100 dpi barely reaches the ink level, so the s
 - `FieldInkLetterShareTest` +1 (7): a faint page with too little letter ink to weigh has no share, whatever a few specks say.
 - Run in the reactor (`mvn -o -Pdev-build -pl securedoc-infrastructure -am test -Dtest='FieldInk*,PageRouterTest'`): 12/0.
 - Full proof in this worktree (reactor, no install, while the python pair ran in the other tree): `mvn -o -Pdev-build -pl securedoc-application,securedoc-infrastructure,securedoc-api -am clean test`: application 1666/0, infrastructure 751/0 (134 skipped), API 1816/0 (237 skipped). Maps 0 broken; the map's older FieldInk ref on the adapter's step list is corrected on the way (it named `regions` at the wrong lines).
+
+No other product's name or behaviour in code.
+
+## Fourth part: one line removal per page
+C's look: the line removal (a full pass over the page at the ink check's 100 dpi) ran twice on every OCR page, once for the regions and once for the letter share.
+
+### What changed
+- `FieldInk.check` now takes the line-free ink once and passes it to both: `PageRouter.inkRegions(lineFree, …)` and `FieldInk.letterInk(lineFree, …)`.
+- `inkRegions` clears the read words from its own copy, so the shared array is left as it was.
+- The old signatures stay (one line each) for the routing check and the tests.
+- No behaviour changes: the same regions and the same share.
+
+### Tests
+- `FieldInkLetterShareTest` +1 (8): one line removal serves the regions and the share alike. The shared ink is unchanged after the regions are taken, and the count and share equal the two separate passes.
+- `PageRouterTest` 5/0.
+
+### Proof
+- `cd backend; mvn -o -Pdev-build -pl securedoc-application,securedoc-infrastructure,securedoc-api -am clean test` (reactor, no install): BUILD SUCCESS.
+  - domain 257/0;
+  - application 1666/0;
+  - infrastructure 752/0 (134 skipped);
+  - API 1816/0 (237 skipped).
+- Maps 0 broken.
 
 No other product's name or behaviour in code.

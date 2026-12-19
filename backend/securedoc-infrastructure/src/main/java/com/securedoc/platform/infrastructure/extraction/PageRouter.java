@@ -417,8 +417,17 @@ final class PageRouter {
     }
 
     static List<Ink> inkRegions(BufferedImage gray, List<Word> explaining, List<double[]> pictures) {
-        boolean[][] keep = inkWithoutLines(gray);
-        int w = gray.getWidth(), h = gray.getHeight();
+        return inkRegions(inkWithoutLines(gray), explaining, pictures);
+    }
+
+    /**
+     * The regions of {@code lineFree} (the page's ink with lines taken out, {@link #inkWithoutLines}) that no word or
+     * picture explains. {@code lineFree} is left as it was, so one line removal serves every count on the page.
+     */
+    static List<Ink> inkRegions(boolean[][] lineFree, List<Word> explaining, List<double[]> pictures) {
+        int h = lineFree.length, w = h == 0 ? 0 : lineFree[0].length;
+        boolean[][] keep = new boolean[h][];
+        for (int y = 0; y < h; y++) keep[y] = lineFree[y].clone();
         for (Word word : explaining) clear(keep, word.left(), word.top(), word.width(), word.height(), 2);
         for (double[] p : pictures) clear(keep, p[0], p[1], p[2], p[3], 3);
 

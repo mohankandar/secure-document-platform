@@ -59,6 +59,22 @@ class FieldInkLetterShareTest {
     }
 
     @Test
+    void oneLineRemovalServesTheRegionsAndTheShareAlike() {
+        Page page = new Page();
+        page.line("Applicant Jordan Example", 100, 200, true);
+        page.line("Card 4111 2222 3333 4444", 100, 300, false);
+        boolean[][] lineFree = PageRouter.inkWithoutLines(page.image);
+        boolean[][] before = new boolean[lineFree.length][];
+        for (int y = 0; y < lineFree.length; y++) before[y] = lineFree[y].clone();
+
+        List<PageRouter.Ink> shared = PageRouter.inkRegions(lineFree, page.read, List.of());
+
+        assertTrue(java.util.Arrays.deepEquals(before, lineFree), "the regions leave the shared ink as it was");
+        assertEquals(page.inks().size(), shared.size());
+        assertEquals(page.share(), FieldInk.letterInk(lineFree, page.read, shared).unreadShare(), 1e-12);
+    }
+
+    @Test
     void aPageWithNoLetterInkHasNoShare() {
         assertTrue(Double.isNaN(new Page().share()));
     }
