@@ -408,6 +408,8 @@ public class AssistantConfig {
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.CAPTION_VALUE_NOT_READ_VALUE) boolean captionValueNotRead,
             @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.settings.DetectionSettings.ID_TWO_READERS_VALUE) boolean idTwoReaders,
+            @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.SSN_NAMED_KIND_QUOTE_VALUE) boolean ssnNamedKindQuote,
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.VISION_CARD_BOX_TRIM_VALUE) boolean visionCardBoxTrim,
@@ -515,6 +517,7 @@ public class AssistantConfig {
                 .withMonthNameDashDate(monthNameDashDate)
                 .withScoreModelNumber(scoreModelNumber)
                 .withCaptionValueNotRead(captionValueNotRead)
+                .withIdTwoReaders(idTwoReaders)
                 .withSsnNamedKindQuote(ssnNamedKindQuote)
                 .withVisionCardBoxTrim(visionCardBoxTrim)
                 .withAboveCaptionOnly(aboveCaptionOnly)

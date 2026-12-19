@@ -130,6 +130,10 @@ public final class DetectionSettings {
     public static final String CAPTION_VALUE_NOT_READ = "securedoc.detection.caption-value-not-read.enabled";
     public static final String CAPTION_VALUE_NOT_READ_DEFAULT = "false";
     public static final String CAPTION_VALUE_NOT_READ_VALUE = "${" + CAPTION_VALUE_NOT_READ + ":" + CAPTION_VALUE_NOT_READ_DEFAULT + "}";
+    /** An ID number of a format the shape rules don't know, read alike by two readers, goes to a person, never dropped. */
+    public static final String ID_TWO_READERS = "securedoc.detection.id-two-readers.enabled";
+    public static final String ID_TWO_READERS_DEFAULT = "false";
+    public static final String ID_TWO_READERS_VALUE = "${" + ID_TWO_READERS + ":" + ID_TWO_READERS_DEFAULT + "}";
 
     /** W10 (owner 14 Dec 14:30): a held SSN-shaped value is let go only on the text AI's checked quote naming a business number. */
     public static final String SSN_NAMED_KIND_QUOTE = "securedoc.detection.ssn-named-kind-quote.enabled";
