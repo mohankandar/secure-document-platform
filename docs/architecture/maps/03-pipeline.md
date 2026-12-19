@@ -36,7 +36,7 @@ Paths are relative to `/tmp/sdp`. Short prefixes used below:
 
 ### Flow A: a submitted case starts
 1. Something dispatches the case: manual submit `API/controller/PackageController.java:179`, external intake
-   `APP/intake/external/ExternalIntakeService.java:618`, watched folder `APP/intake/watched/WatchedFolderIntakeService.java:657`,
+   `APP/intake/external/ExternalIntakeService.java:618`, watched folder `APP/intake/watched/WatchedFolderIntakeService.java:704`,
    held batch `APP/intake/batch/HeldBatchJoiner.java:144`, recovery scan `API/processing/PackageProcessingRecoveryScheduler.java:111`.
 2. `InProcessPackageProcessingDispatcher.dispatch` `API/processing/InProcessPackageProcessingDispatcher.java:96`: inside a
    transaction it waits until commit (`:99-118`), then `schedule` (`:123`).

@@ -238,6 +238,68 @@ class UploadDocumentPdfCheckTest {
         assertEquals("Uploaded content is not a valid readable PDF", refused.getMessage());
     }
 
+    /**
+     * With work copies (as installed), a watched-folder file is read from the folder once, at the gate: a change on disk
+     * after that is never stored, and what is stored is exactly what was checked and scanned.
+     */
+    @Test
+    void aFolderFileChangedOnDiskAfterIntakeIsStoredExactlyAsScanned() throws Exception {
+        byte[] checked = onePagePdf();
+        byte[][] onDisk = {checked};
+        UploadContent fromDisk = new UploadContent() {
+            @Override public InputStream openStream() { return new ByteArrayInputStream(onDisk[0]); }
+            @Override public long contentLength() { return onDisk[0].length; }
+        };
+        java.util.List<byte[]> scanned = new java.util.ArrayList<>();
+        FileScanPort antivirus = (in, length) -> {
+            try { scanned.add(in.readAllBytes()); } catch (java.io.IOException e) { throw new IllegalStateException(e); }
+            return FileScanPort.Verdict.clean();
+        };
+        int[] open = {0};
+        WorkCopyPort copies = in -> {
+            byte[] bytes = in.readAllBytes();
+            open[0]++;
+            return new WorkCopyPort.WorkCopy() {
+                @Override public InputStream openStream() { return new ByteArrayInputStream(bytes); }
+                @Override public long contentLength() { return bytes.length; }
+                @Override public void close() { open[0]--; }
+            };
+        };
+        var gate = new com.securedoc.platform.application.intake.accept.IntakeAcceptGate(realPdfCheck,
+                com.securedoc.platform.domain.document.FileSizeLimit.DEFAULT, antivirus, null).withWorkCopies(copies);
+        var who = new com.securedoc.platform.application.intake.accept.IntakeAcceptGate.Audit(tenantId,
+                principal.actorId(), "WatchedFolderDrop", "folder/drop", CorrelationId.generate());
+        var marked = gate.check(com.securedoc.platform.application.intake.accept.IntakeAcceptGate.Source.FOLDER,
+                "application/pdf", fromDisk, null, com.securedoc.platform.application.intake.accept.IntakeAcceptGate.Limits.NONE,
+                who);
+        java.util.List<byte[]> stored = new java.util.ArrayList<>();
+        when(storage.storeForPackage(any(), any(), anyString(), any(), anyLong(), anyString())).thenAnswer(call -> {
+            stored.add(((InputStream) call.getArgument(3)).readAllBytes());
+            return ArtifactStorageReference.local("ref-" + stored.size());
+        });
+        UploadDocumentService service = new UploadDocumentService(tenantsFor(), mock(CapabilityEnforcementService.class),
+                mock(IntakeLicence.class), packages, mock(DocumentRepository.class), artifacts, storage,
+                new com.securedoc.platform.infrastructure.checksum.Sha256ChecksumAdapter(), mock(DomainEventPublisher.class),
+                new AuditService(r -> { }), realPdfCheck, erasure).withFileScan(antivirus).withWorkCopies(copies);
+
+        onDisk[0] = "changed in the drop folder after intake".getBytes();
+        service.execute(UploadDocumentCommand.of(packageOf(PackageType.FOLDER_INTAKE), "a.pdf", "application/pdf", marked),
+                principal);
+        assertEquals(1, scanned.size(), "scanned once, at the gate");
+        assertArrayEquals(scanned.get(0), stored.get(0), "stored exactly as scanned");
+        assertArrayEquals(checked, stored.get(0));
+        marked.close();
+        assertEquals(0, open[0]);
+
+        // A drop resumed after a restart reaches the upload unchecked: read once into a copy here, stored from it, deleted.
+        onDisk[0] = checked;
+        service.execute(UploadDocumentCommand.of(packageOf(PackageType.FOLDER_INTAKE), "a.pdf", "application/pdf", fromDisk),
+                principal);
+        assertEquals(2, scanned.size());
+        assertArrayEquals(scanned.get(1), stored.get(1));
+        assertEquals(0, open[0], "the upload deletes the copy it made");
+    }
+
     private TenantContextService tenantsFor() {
         TenantContextService tenants = mock(TenantContextService.class);
         when(tenants.resolveAndValidate(any())).thenReturn(Tenant.create("Tenant", "tenant"));

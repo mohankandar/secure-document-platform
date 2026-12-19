@@ -10,6 +10,7 @@ import com.securedoc.platform.application.intake.command.UploadContent;
 import com.securedoc.platform.application.port.out.AuditPort;
 import com.securedoc.platform.application.port.out.FileScanPort;
 import com.securedoc.platform.application.port.out.PdfIntakeValidationPort;
+import com.securedoc.platform.application.port.out.WorkCopyPort;
 import com.securedoc.platform.application.service.AuditService;
 import com.securedoc.platform.domain.audit.AuditAction;
 import com.securedoc.platform.domain.audit.AuditRecord;
@@ -175,5 +176,59 @@ class IntakeAcceptGateTest {
     void theScanStepAloneScansBothCopiesAndNeverReadsThePdf() {
         gate(1, antivirus(FileScanPort.Verdict.clean())).scan(file(10), file(12), who);
         assertEquals(List.of("scan", "scan"), steps);
+    }
+
+    /** An in-memory work copy, counting what is still open. */
+    private final List<String> openCopies = new ArrayList<>();
+
+    private WorkCopyPort workCopies() {
+        return in -> {
+            byte[] bytes = in.readAllBytes();
+            String name = "copy-" + openCopies.size();
+            openCopies.add(name);
+            return new WorkCopyPort.WorkCopy() {
+                @Override public InputStream openStream() { return new ByteArrayInputStream(bytes); }
+                @Override public long contentLength() { return bytes.length; }
+                @Override public void close() { openCopies.remove(name); }
+            };
+        };
+    }
+
+    @Test
+    void aFolderFileIsReadFromItsFolderOnceAndEverythingAfterReadsItsCopy() throws Exception {
+        byte[][] onDisk = {"first bytes".getBytes()};
+        int[] diskReads = {0};
+        UploadContent folderFile = new UploadContent() {
+            @Override public InputStream openStream() { diskReads[0]++; return new ByteArrayInputStream(onDisk[0]); }
+            @Override public long contentLength() { return onDisk[0].length; }
+        };
+        IntakeAcceptGate.Checked checked = gate(1, antivirus(FileScanPort.Verdict.clean())).withWorkCopies(workCopies())
+                .check(Source.FOLDER, PDF, folderFile, null, Limits.NONE, who);
+        assertEquals(1, diskReads[0], "copied once; the PDF check and the scan read the copy");
+        assertEquals(List.of("pdf", "scan"), steps);
+        assertEquals(java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
+                .digest("first bytes".getBytes())), checked.sha256());
+
+        onDisk[0] = "changed on disk".getBytes();
+        try (InputStream in = checked.openStream()) {
+            assertArrayEquals("first bytes".getBytes(), in.readAllBytes(), "what was checked, whatever the folder holds now");
+        }
+        assertEquals(1, diskReads[0]);
+        assertEquals(1, openCopies.size());
+        checked.close();
+        assertTrue(openCopies.isEmpty(), "closing the mark deletes its copy");
+    }
+
+    @Test
+    void aRefusedFolderFilesCopyIsDeletedAndOtherSourcesAreNotCopied() {
+        assertEquals(LvErrorCode.INT_028, refusal(() -> gate(CaseLimits.MAX_PAGES_PER_FILE + 1, FileScanPort.OFF)
+                .withWorkCopies(workCopies()).check(Source.FOLDER, PDF, file(10), null, Limits.NONE, who)));
+        assertTrue(openCopies.isEmpty());
+
+        UploadContent upload = file(10);
+        IntakeAcceptGate.Checked checked = gate(1, FileScanPort.OFF).withWorkCopies(workCopies())
+                .check(Source.UPLOAD, PDF, upload, null, Limits.NONE, who);
+        assertTrue(openCopies.isEmpty(), "an upload already comes as the server's own copy");
+        checked.close();
     }
 }

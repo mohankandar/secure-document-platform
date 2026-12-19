@@ -70,6 +70,14 @@ public final class UploadDocumentService implements UploadDocumentUseCase {
     }
 
     /** The installation's antivirus; without it, files are not scanned. */
+    private com.securedoc.platform.application.port.out.WorkCopyPort workCopies;
+
+    /** Work copies for a watched-folder file taken in here unchecked (a drop resumed after a restart). */
+    public UploadDocumentService withWorkCopies(com.securedoc.platform.application.port.out.WorkCopyPort workCopies) {
+        this.workCopies = workCopies;
+        return this;
+    }
+
     public UploadDocumentService withFileScan(FileScanPort scan) {
         this.fileScan = Objects.requireNonNull(scan);
         return this;
@@ -110,11 +118,23 @@ public final class UploadDocumentService implements UploadDocumentUseCase {
     /** The one list of file checks every source uses (type, size, the PDF check, the antivirus). */
     private com.securedoc.platform.application.intake.accept.IntakeAcceptGate gate() {
         return new com.securedoc.platform.application.intake.accept.IntakeAcceptGate(pdfValidationPort, fileSizeLimit,
-                fileScan, auditService);
+                fileScan, auditService).withWorkCopies(workCopies);
     }
 
     @Override
     public UploadDocumentResult execute(UploadDocumentCommand command, AuthenticatedPrincipal principal) {
+        // A work copy the gate makes here is deleted once the file is stored or refused.
+        java.util.List<com.securedoc.platform.application.intake.accept.IntakeAcceptGate.Checked> checkedHere =
+                new java.util.ArrayList<>(2);
+        try {
+            return take(command, principal, checkedHere);
+        } finally {
+            checkedHere.forEach(com.securedoc.platform.application.intake.accept.IntakeAcceptGate.Checked::close);
+        }
+    }
+
+    private UploadDocumentResult take(UploadDocumentCommand command, AuthenticatedPrincipal principal,
+                                      java.util.List<com.securedoc.platform.application.intake.accept.IntakeAcceptGate.Checked> checkedHere) {
         Objects.requireNonNull(command, "Command must not be null");
         Objects.requireNonNull(principal, "Principal must not be null");
 
@@ -167,27 +187,32 @@ public final class UploadDocumentService implements UploadDocumentUseCase {
         // as before. A marked file was checked and scanned where its source took it in, and is not read for it again.
         // What the PDF check counted the file holds that can act on its own; null when the PDF was not read here or where
         // the file came in (a machine's file moved with a held batch).
+        // The file as it is checksummed and stored: a watched-folder file checked here is read from its work copy.
+        UploadContent content = command.content();
         com.securedoc.platform.application.port.out.PdfIntakeValidationPort.Risky risky = marked
-                ? ((com.securedoc.platform.application.intake.accept.IntakeAcceptGate.Checked) command.content()).risky()
+                ? ((com.securedoc.platform.application.intake.accept.IntakeAcceptGate.Checked) content).risky()
                 : null;
-        if (!marked) risky = checkHere(command, principal, documentPackage);
+        if (!marked) {
+            var here = checkHere(command, principal, documentPackage, checkedHere);
+            risky = here == null ? null : here.risky();
+            if (here != null) content = here;
+        }
 
         // 4. Compute checksum from a fresh stream (stream 1) — safely closed
-        Checksum checksum;
-        try (InputStream checksumStream = command.content().openStream()) {
-            checksum = checksumPort.compute(checksumStream);
-        } catch (IOException e) {
-            throw new UncheckedIOException("Failed to compute checksum", e);
-        }
-        // A marked file whose bytes are no longer those its source checked (a watched-folder file read from disk again,
-        // changed in the drop folder since): checked and scanned again here, as a file without the mark. Fail closed.
-        // A checksum of another algorithm never matches: the file is checked again.
+        Checksum checksum = checksumOf(content);
+        // A marked file whose bytes are no longer those its source checked (a file the source gave without a work copy,
+        // changed since): checked and scanned again here, as a file without the mark, and stored from what was checked.
+        // Fail closed. A checksum of another algorithm never matches: the file is checked again.
         if (marked && !checksum.matches(Checksum.sha256(
-                ((com.securedoc.platform.application.intake.accept.IntakeAcceptGate.Checked) command.content()).sha256()))) {
-            gate().checkDeclared(com.securedoc.platform.application.intake.accept.IntakeAcceptGate.Source.UPLOAD,
-                    command.mimeType(), command.contentLength(),
+                ((com.securedoc.platform.application.intake.accept.IntakeAcceptGate.Checked) content).sha256()))) {
+            gate().checkDeclared(sourceOf(documentPackage), command.mimeType(), command.contentLength(),
                     com.securedoc.platform.application.intake.accept.IntakeAcceptGate.Limits.NONE);
-            risky = checkHere(command, principal, documentPackage);
+            var here = checkHere(command, principal, documentPackage, checkedHere);
+            risky = here == null ? null : here.risky();
+            if (here != null) {
+                content = here;
+                checksum = checksumOf(content);
+            }
         }
 
         // 4a. A file already delivered in another case of this entity is refused, whatever the duplicates setting: that
@@ -211,13 +236,13 @@ public final class UploadDocumentService implements UploadDocumentUseCase {
         }
         Document document = command.isForNextBatch()
                 ? Document.createWithId(command.nextBatchDocumentId(), principal.tenantId(), command.packageId(), fileName,
-                        mimeType, command.contentLength(), checksum, documentType, command.sensitivityLevel())
+                        mimeType, content.contentLength(), checksum, documentType, command.sensitivityLevel())
                 : Document.create(
                 principal.tenantId(),
                 command.packageId(),
                 fileName,
                 mimeType,
-                command.contentLength(),
+                content.contentLength(),
                 checksum,
                 documentType,
                 command.sensitivityLevel()
@@ -229,7 +254,7 @@ public final class UploadDocumentService implements UploadDocumentUseCase {
                 document.id(),
                 ArtifactType.ORIGINAL,
                 mimeType,
-                command.contentLength(),
+                content.contentLength(),
                 checksum
         );
 
@@ -242,13 +267,13 @@ public final class UploadDocumentService implements UploadDocumentUseCase {
                 artifact.id().toString()
         );
         ArtifactStorageReference storageRef;
-        try (InputStream storageStream = command.content().openStream()) {
+        try (InputStream storageStream = content.openStream()) {
             storageRef = storagePort.storeForPackage(
                     principal.tenantId(),
                     command.packageId(),
                     storagePath,
                     storageStream,
-                    command.contentLength(),
+                    content.contentLength(),
                     command.mimeType()
             );
         } catch (IOException e) {
@@ -290,7 +315,7 @@ public final class UploadDocumentService implements UploadDocumentUseCase {
                 "Document",
                 document.id().toString(), document.packageId(),
                 correlationId,
-                "Document uploaded: mimeType=" + command.mimeType() + ", sizeBytes=" + command.contentLength()
+                "Document uploaded: mimeType=" + command.mimeType() + ", sizeBytes=" + content.contentLength()
                         + ", sensitivityLevel=" + document.sensitivityLevel().name()
                         // Counts by kind only, when the file holds any: the delivered copy loses them.
                         + (risky != null && risky.any() ? ", riskyContent=" + risky.detail() : "")
@@ -301,23 +326,42 @@ public final class UploadDocumentService implements UploadDocumentUseCase {
     }
 
     /**
-     * The gate's PDF check, pages and antivirus for a file taken in here without a valid mark; returns what the PDF check
-     * counted it holds, or null when only scanned (a machine's file moved with a held batch: its PDF was checked where it
-     * came in).
+     * The gate's PDF check, pages and antivirus for a file taken in here without a valid mark; returns the file as
+     * checked (a watched-folder file: read from its work copy, kept in {@code checkedHere} to be deleted), or null when
+     * only scanned (a machine's file moved with a held batch: its PDF was checked where it came in).
      */
-    private com.securedoc.platform.application.port.out.PdfIntakeValidationPort.Risky checkHere(
-            UploadDocumentCommand command, AuthenticatedPrincipal principal, DocumentPackage documentPackage) {
+    private com.securedoc.platform.application.intake.accept.IntakeAcceptGate.Checked checkHere(
+            UploadDocumentCommand command, AuthenticatedPrincipal principal, DocumentPackage documentPackage,
+            java.util.List<com.securedoc.platform.application.intake.accept.IntakeAcceptGate.Checked> checkedHere) {
         var gate = gate();
         var who = new com.securedoc.platform.application.intake.accept.IntakeAcceptGate.Audit(principal.tenantId(),
                 principal.actorId(), "DocumentPackage", command.packageId().toString(), command.correlationId());
         if (documentPackage.packageType() == com.securedoc.platform.domain.document.PackageType.MANUAL_UPLOAD
                 || documentPackage.packageType() == com.securedoc.platform.domain.document.PackageType.FOLDER_INTAKE) {
-            return gate.check(com.securedoc.platform.application.intake.accept.IntakeAcceptGate.Source.UPLOAD,
-                    command.mimeType(), command.content(), command.asReceived(),
-                    com.securedoc.platform.application.intake.accept.IntakeAcceptGate.Limits.NONE, who).risky();
+            var checked = gate.check(sourceOf(documentPackage), command.mimeType(), command.content(),
+                    command.asReceived(), com.securedoc.platform.application.intake.accept.IntakeAcceptGate.Limits.NONE,
+                    who);
+            checkedHere.add(checked);
+            return checked;
         }
         gate.scan(command.content(), command.asReceived(), who);
         return null;
+    }
+
+    /** A watched-folder case's file is a folder file (read once, into a work copy); any other an upload. */
+    private static com.securedoc.platform.application.intake.accept.IntakeAcceptGate.Source sourceOf(
+            DocumentPackage documentPackage) {
+        return documentPackage.packageType() == com.securedoc.platform.domain.document.PackageType.FOLDER_INTAKE
+                ? com.securedoc.platform.application.intake.accept.IntakeAcceptGate.Source.FOLDER
+                : com.securedoc.platform.application.intake.accept.IntakeAcceptGate.Source.UPLOAD;
+    }
+
+    private Checksum checksumOf(UploadContent content) {
+        try (InputStream checksumStream = content.openStream()) {
+            return checksumPort.compute(checksumStream);
+        } catch (IOException e) {
+            throw new UncheckedIOException("Failed to compute checksum", e);
+        }
     }
 
     private DocumentType resolveDocumentType(MimeType mimeType) {

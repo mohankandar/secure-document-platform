@@ -7,6 +7,7 @@ import com.securedoc.platform.application.exception.ValidationException;
 import com.securedoc.platform.application.intake.command.UploadContent;
 import com.securedoc.platform.application.port.out.FileScanPort;
 import com.securedoc.platform.application.port.out.PdfIntakeValidationPort;
+import com.securedoc.platform.application.port.out.WorkCopyPort;
 import com.securedoc.platform.application.service.AuditService;
 import com.securedoc.platform.domain.audit.AuditAction;
 import com.securedoc.platform.domain.document.CaseLimits;
@@ -93,24 +94,25 @@ public final class IntakeAcceptGate {
      * A file that passed the gate: reads as the content it wraps. {@code asReceived} is the file as received that was
      * checked with it (null when none), so a mark never stands for a different pair.
      */
-    public static final class Checked implements UploadContent {
+    public static final class Checked implements UploadContent, AutoCloseable {
         private final UploadContent content;
         private final UploadContent asReceived;
         private final PdfIntakeValidationPort.PdfInfo pdf;
         private final String sha256;
+        private final WorkCopyPort.WorkCopy workCopy;
 
         private Checked(UploadContent content, UploadContent asReceived, PdfIntakeValidationPort.PdfInfo pdf,
-                        String sha256) {
+                        String sha256, WorkCopyPort.WorkCopy workCopy) {
             this.content = content;
             this.asReceived = asReceived;
             this.pdf = pdf;
             this.sha256 = sha256;
+            this.workCopy = workCopy;
         }
 
         /**
-         * The SHA-256 (lower-case hex) of the bytes the PDF check read. A file read from disk again at each read (a
-         * watched-folder file) can change after the gate: its taker compares this with its own checksum of what it
-         * stores, and checks the file again when they differ.
+         * The SHA-256 (lower-case hex) of the bytes that were checked. Its taker compares this with its own checksum of
+         * what it stores, and checks the file again when they differ (a file without a work copy that changed since).
          */
         public String sha256() {
             return sha256;
@@ -124,6 +126,15 @@ public final class IntakeAcceptGate {
         @Override
         public long contentLength() {
             return content.contentLength();
+        }
+
+        /**
+         * Deletes the work copy this file is read from, if the gate made one (a watched-folder file); else nothing. Its
+         * taker closes it once the file is stored (or refused).
+         */
+        @Override
+        public void close() {
+            if (workCopy != null) workCopy.close();
         }
 
         /** The pages the PDF check counted. */
@@ -141,6 +152,16 @@ public final class IntakeAcceptGate {
     private final FileSizeLimit installLimit;
     private final FileScanPort antivirus;
     private final AuditService audit;
+    private WorkCopyPort workCopies;
+
+    /**
+     * Work copies for watched-folder files: such a file is read from its folder once, into the copy, and every check and
+     * its taker read the copy only. Null: the file is read where it is (tests without a work folder).
+     */
+    public IntakeAcceptGate withWorkCopies(WorkCopyPort workCopies) {
+        this.workCopies = workCopies;
+        return this;
+    }
 
     public IntakeAcceptGate(PdfIntakeValidationPort pdfCheck, FileSizeLimit installLimit, FileScanPort antivirus,
                             AuditService audit) {
@@ -195,13 +216,34 @@ public final class IntakeAcceptGate {
      *
      * @param content    what is checked, stored and processed
      * @param asReceived the file as the source sent it, when {@code content} is its unlocked copy; else null
-     * @return {@code content}, marked
+     * @return {@code content}, marked; a watched-folder file read from its work copy (close it once taken in)
      */
     public Checked check(Source source, String mimeType, UploadContent content, UploadContent asReceived, Limits limits,
                          Audit who) {
         Objects.requireNonNull(content);
         Objects.requireNonNull(who);
         checkDeclared(source, mimeType, content.contentLength(), limits);
+        if (source != Source.FOLDER || workCopies == null) return checkAsIs(content, asReceived, limits, who, null);
+        // A watched-folder file is read from its folder once: into the work copy, digested as it is copied.
+        MessageDigest digest = sha256Digest();
+        WorkCopyPort.WorkCopy copy;
+        try (InputStream in = new DigestInputStream(content.openStream(), digest)) {
+            copy = workCopies.copy(in);
+        } catch (IOException e) {
+            throw new UncheckedIOException("Failed to read the file", e);
+        }
+        try {
+            checkDeclared(source, mimeType, copy.contentLength(), limits); // what was read, should it have grown
+            return checkAsIs(copy, asReceived, limits, who, new Copied(copy, HexFormat.of().formatHex(digest.digest())));
+        } catch (RuntimeException e) {
+            copy.close();
+            throw e;
+        }
+    }
+
+    private record Copied(WorkCopyPort.WorkCopy copy, String sha256) { }
+
+    private Checked checkAsIs(UploadContent content, UploadContent asReceived, Limits limits, Audit who, Copied copied) {
         PdfIntakeValidationPort.PdfInfo pdf;
         MessageDigest digest = sha256Digest();
         try (InputStream raw = content.openStream()) {
@@ -214,7 +256,7 @@ public final class IntakeAcceptGate {
         } catch (IOException e) {
             throw new UncheckedIOException("Failed to read the file", e);
         }
-        String sha256 = HexFormat.of().formatHex(digest.digest());
+        String sha256 = copied != null ? copied.sha256() : HexFormat.of().formatHex(digest.digest());
         int pages = pdf.pageCount();
         if (pages > CaseLimits.MAX_PAGES_PER_FILE) {
             // The case limit holds even when the source allows more; checked before the source's own.
@@ -228,7 +270,7 @@ public final class IntakeAcceptGate {
             scan(content, who);
             if (asReceived != null) scan(asReceived, who);
         }
-        return new Checked(content, asReceived, pdf, sha256);
+        return new Checked(content, asReceived, pdf, sha256, copied == null ? null : copied.copy());
     }
 
     /**

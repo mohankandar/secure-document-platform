@@ -594,7 +594,8 @@ public class ApplicationServiceConfig {
             com.securedoc.platform.application.intake.batch.CaseBatchIntake caseBatchIntake,
             PackageLifecycleService packageLifecycleService,
             com.securedoc.platform.domain.document.FileSizeLimit fileSizeLimit,
-            com.securedoc.platform.application.port.out.FileScanPort fileScanPort) {
+            com.securedoc.platform.application.port.out.FileScanPort fileScanPort,
+            com.securedoc.platform.application.port.out.WorkCopyPort workCopyPort) {
         return new WatchedFolderIntakeService(sourcePort, watchedFolderLeasePort, observationRepository, packageRepository,
                 createPackageUseCase, uploadDocumentUseCase, submitPackageUseCase,
                 packageProcessingDispatcher, auditService,
@@ -604,6 +605,7 @@ public class ApplicationServiceConfig {
                         com.securedoc.platform.application.intake.watched.WatchedFolderSettingsService.INSTALLED_FOLDER)).withLicence(intakeLicence)
                 .withGate(intakeGate).withCaseFields(caseFields)
                 .withFileCheck(pdfIntakeValidationPort).withFileSizeLimit(fileSizeLimit).withFileScan(fileScanPort)
+                .withWorkCopies(workCopyPort)
                 .withDashboardVisibility(packageDashboardVisibilityPort)
                 .withCancelledCases(packageLifecycleService::recordCancelled)
                 .withBatches(caseBatchIntake,
@@ -678,12 +680,14 @@ public class ApplicationServiceConfig {
             com.securedoc.platform.domain.document.FileSizeLimit fileSizeLimit,
             ErasurePort erasurePort,
             com.securedoc.platform.application.port.out.FileScanPort fileScanPort,
-            com.securedoc.platform.application.port.out.DeliveredOriginals deliveredOriginals) {
+            com.securedoc.platform.application.port.out.DeliveredOriginals deliveredOriginals,
+            com.securedoc.platform.application.port.out.WorkCopyPort workCopyPort) {
         return new UploadDocumentService(
                 tenantContextService, capabilityEnforcementService, intakeLicence,
                 packageRepository, documentRepository, artifactRepository,
                 storagePort, checksumPort, eventPublisher, auditService, pdfIntakeValidationPort, erasurePort)
-                .withFileSizeLimit(fileSizeLimit).withFileScan(fileScanPort).withDeliveredOriginals(deliveredOriginals);
+                .withFileSizeLimit(fileSizeLimit).withFileScan(fileScanPort).withDeliveredOriginals(deliveredOriginals)
+                .withWorkCopies(workCopyPort);
     }
 
     @Bean

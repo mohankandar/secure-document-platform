@@ -106,6 +106,8 @@ class WatchedFolderBatchTest {
         assertEquals(1, h.source.released, "given back to the incoming folder for a later scan");
         assertNull(h.source.disposition, "not archived, not moved to problems");
         assertNull(h.observations.latest, "nothing recorded while it waits");
+        assertEquals(1, h.copiesMade, "read from the folder once, into its work copy");
+        assertEquals(0, h.openCopies, "the copy of a drop that waits is deleted");
 
         h.antivirusSilent = false;
         h.source.released = 0;
@@ -115,6 +117,7 @@ class WatchedFolderBatchTest {
         assertEquals(0, later.rejected());
         assertEquals(1, h.scans, "scanned once, by the intake gate before the drop joins its case");
         assertEquals(List.of("second.pdf"), h.markedUploads, "the upload gets the gate's mark, so it does not scan again");
+        assertEquals(0, h.openCopies, "the copies are deleted once the drop is taken in");
     }
 
     /**
@@ -416,6 +419,8 @@ class WatchedFolderBatchTest {
         boolean storageSettling;
         boolean antivirusSilent;
         int scans;
+        int copiesMade;
+        int openCopies;
         final List<String> markedUploads = new ArrayList<>();
 
         /** The case was delivered long ago; retention deleted its files and its case-field values since. */
@@ -544,6 +549,17 @@ class WatchedFolderBatchTest {
                         scans++;
                         return antivirusSilent ? com.securedoc.platform.application.port.out.FileScanPort.Verdict.notScanned()
                                 : com.securedoc.platform.application.port.out.FileScanPort.Verdict.clean();
+                    })
+                    // Work copies as installed: a drop's files are read from the folder once.
+                    .withWorkCopies(in -> {
+                        byte[] bytes = in.readAllBytes();
+                        copiesMade++;
+                        openCopies++;
+                        return new com.securedoc.platform.application.port.out.WorkCopyPort.WorkCopy() {
+                            @Override public java.io.InputStream openStream() { return new java.io.ByteArrayInputStream(bytes); }
+                            @Override public long contentLength() { return bytes.length; }
+                            @Override public void close() { openCopies--; }
+                        };
                     })
                     .withBatches(batches, (t, fields) -> erased ? arrivalRecord : record,
                             (t, fields) -> List.of("K-current", "K-old"));

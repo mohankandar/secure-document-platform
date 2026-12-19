@@ -114,6 +114,14 @@ public final class WatchedFolderIntakeService implements ScanWatchedFolderUseCas
     private com.securedoc.platform.application.port.out.FileScanPort fileScan =
             com.securedoc.platform.application.port.out.FileScanPort.OFF;
 
+    private com.securedoc.platform.application.port.out.WorkCopyPort workCopies;
+
+    /** Work copies: each file of a drop is read from the folder once, and checked, scanned and stored from its copy. */
+    public WatchedFolderIntakeService withWorkCopies(com.securedoc.platform.application.port.out.WorkCopyPort copies) {
+        this.workCopies = copies;
+        return this;
+    }
+
     /** The installation's antivirus, run by the intake gate on every file of a drop before its case is made. */
     public WatchedFolderIntakeService withFileScan(com.securedoc.platform.application.port.out.FileScanPort scan) {
         this.fileScan = Objects.requireNonNull(scan);
@@ -451,6 +459,16 @@ public final class WatchedFolderIntakeService implements ScanWatchedFolderUseCas
         // Every listed file must be one the case can take, or no case is made (all or nothing). The files come back marked,
         // so their upload does not check or scan them again.
         WatchedFolderCandidate checked = checkEveryFile(principal, candidate, correlationId);
+        try {
+            return createAndTake(principal, candidate, checked, fingerprint, correlationId, scanLease);
+        } finally {
+            closeWorkCopies(checked);
+        }
+    }
+
+    private PackageId createAndTake(AuthenticatedPrincipal principal, WatchedFolderCandidate candidate,
+                                    WatchedFolderCandidate checked, String fingerprint, CorrelationId correlationId,
+                                    WatchedFolderScanLease scanLease) {
         requireCurrentLease(scanLease);
         PackageId createdPackageId;
         try {
@@ -501,12 +519,23 @@ public final class WatchedFolderIntakeService implements ScanWatchedFolderUseCas
             }
             drop = checkEveryFile(principal, candidate, correlationId);
         }
+        try {
+            return joinChecked(principal, candidate, drop, open.get(), correlationId, scanLease, contract);
+        } finally {
+            if (drop != candidate) closeWorkCopies(drop);
+        }
+    }
+
+    private Optional<PackageId> joinChecked(AuthenticatedPrincipal principal, WatchedFolderCandidate candidate,
+                                            WatchedFolderCandidate drop, DocumentPackage open,
+                                            CorrelationId correlationId, WatchedFolderScanLease scanLease,
+                                            com.securedoc.platform.application.intake.batch.CaseBatchIntake.Contract contract) {
         requireCurrentLease(scanLease);
         var files = drop.documents().stream()
                 .map(d -> new com.securedoc.platform.application.intake.batch.CaseBatchIntake.IncomingFile(
                         d.fileName(), d.mimeType(), d.content(), d.sourceDocumentId(), d.replaces()))
                 .toList();
-        var result = batches.join(principal, open.get(), "WATCHED_FOLDER", files, correlationId, contract);
+        var result = batches.join(principal, open, "WATCHED_FOLDER", files, correlationId, contract);
         if (result.kind() == com.securedoc.platform.application.intake.batch.CaseBatchIntake.Kind.BUSY) {
             throw new CaseBusyException();
         }
@@ -597,19 +626,37 @@ public final class WatchedFolderIntakeService implements ScanWatchedFolderUseCas
         if (tooLarge != null) throw tooLarge;
         if (fileCheck == null) return candidate;
         var gate = new com.securedoc.platform.application.intake.accept.IntakeAcceptGate(fileCheck, fileSizeLimit, fileScan,
-                auditService);
+                auditService).withWorkCopies(workCopies);
         // A virus found is recorded against the drop: there is no case yet. The drop's reference, never a file's name.
         var who = new com.securedoc.platform.application.intake.accept.IntakeAcceptGate.Audit(principal.tenantId(),
                 principal.actorId(), "WatchedFolderDrop", dropReference(candidate), correlationId);
         List<WatchedFolderDocument> marked = new java.util.ArrayList<>(candidate.documents().size());
-        for (WatchedFolderDocument document : candidate.documents()) {
-            var checked = gate.check(com.securedoc.platform.application.intake.accept.IntakeAcceptGate.Source.FOLDER,
-                    document.mimeType(), document.content(), null,
-                    com.securedoc.platform.application.intake.accept.IntakeAcceptGate.Limits.NONE, who);
-            marked.add(new WatchedFolderDocument(document.fileName(), document.mimeType(), checked,
-                    document.sourceDocumentId(), document.replaces()));
+        try {
+            for (WatchedFolderDocument document : candidate.documents()) {
+                var checked = gate.check(com.securedoc.platform.application.intake.accept.IntakeAcceptGate.Source.FOLDER,
+                        document.mimeType(), document.content(), null,
+                        com.securedoc.platform.application.intake.accept.IntakeAcceptGate.Limits.NONE, who);
+                marked.add(new WatchedFolderDocument(document.fileName(), document.mimeType(), checked,
+                        document.sourceDocumentId(), document.replaces()));
+            }
+        } catch (RuntimeException e) {
+            closeWorkCopies(marked); // the files checked before the one refused
+            throw e;
         }
         return candidate.withDocuments(marked);
+    }
+
+    /** Deletes the work copies of a drop's checked files, once the drop is taken in or refused. */
+    private static void closeWorkCopies(WatchedFolderCandidate drop) {
+        closeWorkCopies(drop.documents());
+    }
+
+    private static void closeWorkCopies(List<WatchedFolderDocument> documents) {
+        for (WatchedFolderDocument document : documents) {
+            if (document.content() instanceof com.securedoc.platform.application.intake.accept.IntakeAcceptGate.Checked c) {
+                c.close();
+            }
+        }
     }
 
     /**
@@ -979,6 +1026,7 @@ public final class WatchedFolderIntakeService implements ScanWatchedFolderUseCas
         copy.gate = gate;
         copy.fileCheck = fileCheck;
         copy.fileScan = fileScan;
+        copy.workCopies = workCopies;
         copy.fileSizeLimit = fileSizeLimit;
         copy.dashboardVisibility = dashboardVisibility;
         copy.cancelledCases = cancelledCases;
