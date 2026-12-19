@@ -50,6 +50,22 @@ final class OcrSensitiveFieldSafetyPolicy {
                     + "[ \\t]*([:#-](?:[ \\t]*[:#-])*)[ \\t]*(.*?)[ \\t]*$");
 
 
+    /** A field's label alone on its line, with no delimiter: a caption over its value ("Date of Birth" over a box). */
+    private static final Pattern CAPTION_LINE = Pattern.compile(
+            "(?im)^[ \\t]*(social[ \\t]+security(?:[ \\t]+number)?|ssn|date[ \\t]+of[ \\t]+birth|dob|"
+                    + "credit[ \\t]+card(?:[ \\t]+number)?|card[ \\t]+number|credit[ \\t]+score)[ \\t]*$");
+
+    /**
+     * A caption whose value no reader read goes to a person ({@code securedoc.detection.caption-value-not-read.enabled},
+     * default off; set at start, tests set and reset it).
+     */
+    private static volatile boolean captionValueNotRead =
+            Boolean.parseBoolean(com.securedoc.platform.application.settings.DetectionSettings.CAPTION_VALUE_NOT_READ_DEFAULT);
+
+    static void captionValueNotRead(boolean on) {
+        captionValueNotRead = on;
+    }
+
     private static final Pattern EXACT_CREDIT_SCORE = Pattern.compile("^(\\d{3})$");
     private static final Pattern MASKED_CARD = Pattern.compile(
             "(?i)^(?=.*[x*])(?:[x*0-9][ -]?){4,25}$");
@@ -169,6 +185,24 @@ final class OcrSensitiveFieldSafetyPolicy {
                 // Any explicit non-empty sensitive field that is not safely resolved must pause.
                 reviewSignals.add(new ReviewSignal(type, page.pageNumber(), REVIEW_SIGNAL_CONFIDENCE, valueStart, valueEnd,
                         matcher.start(1), matcher.end(1)));
+            }
+
+            // A caption (the label alone on its line) with no word read beside it or under it: the value is there but no
+            // reader read it (fax noise over it). A person checks the place under the caption; ink is not asked, as the
+            // ink check takes line noise for form rules.
+            if (captionValueNotRead) {
+                Matcher caption = CAPTION_LINE.matcher(page.text());
+                while (caption.find()) {
+                    EntityType type = fieldType(caption.group(1));
+                    if (type == null || !enabledTypes.contains(type)
+                            || hasTypeOnPage(existingEntities, located, type, page.pageNumber())) {
+                        continue;
+                    }
+                    FindingLocation.BoundingBox under = valueNotRead(page, caption.start(1), caption.end(1));
+                    if (under == null) continue;
+                    reviewSignals.add(new ReviewSignal(type, page.pageNumber(), REVIEW_SIGNAL_CONFIDENCE, -1, -1,
+                            caption.start(1), caption.end(1), under));
+                }
             }
 
             // Second, resolve a credit-score field from OCR geometry. This intentionally does not
@@ -714,6 +748,39 @@ final class OcrSensitiveFieldSafetyPolicy {
         ReviewSignal(EntityType entityType, int pageNumber, double confidence) {
             this(entityType, pageNumber, confidence, -1, -1, -1, -1);
         }
+    }
+
+    /** How many of the caption's line heights under it the value's place reaches. */
+    static final double CAPTION_VALUE_LINES = 2.0;
+    /** The value's place is at least this wide, as a share of the page. */
+    static final double CAPTION_VALUE_MIN_WIDTH = 0.25;
+
+    /**
+     * The place under a caption where its value stands, when no OCR word stands there or right of the caption on its
+     * row; null when a word does (the value was read, or the caption heads something else), or the caption has no place.
+     */
+    static FindingLocation.BoundingBox valueNotRead(PageText page, int labelStart, int labelEnd) {
+        var placed = FindingLocationMapper.resolveBoundingBox(page, labelStart, labelEnd);
+        if (placed.isEmpty()) return null;
+        FindingLocation.BoundingBox label = placed.get();
+        double lineHeight = label.height();
+        double top = label.top() + label.height();
+        double height = Math.min(1 - top, lineHeight * CAPTION_VALUE_LINES * FindingPlacements.FIELD_HEIGHT_FACTOR);
+        double width = Math.min(0.98 - label.left(), Math.max(label.width(), CAPTION_VALUE_MIN_WIDTH));
+        if (height <= 0 || width <= 0) return null;
+        FindingLocation.BoundingBox under = FindingLocation.BoundingBox.of(label.left(), top, width, height);
+        double rowCenter = label.top() + label.height() / 2;
+        double labelRight = label.left() + label.width();
+        for (TextSpan span : page.spans()) {
+            if (span.startOffset() < labelEnd && labelStart < span.endOffset()) continue;
+            double cx = span.left() + span.width() / 2, cy = span.top() + span.height() / 2;
+            boolean besideOnRow = Math.abs(cy - rowCenter) <= lineHeight && span.left() >= labelRight
+                    && span.left() - labelRight <= FindingPlacements.FIELD_WIDTH;
+            boolean inPlace = cx >= under.left() && cx <= under.left() + under.width() && cy >= under.top()
+                    && cy <= under.top() + under.height();
+            if (besideOnRow || inPlace) return null;
+        }
+        return under;
     }
 
     /** E6: what is in a blank label's field area. */

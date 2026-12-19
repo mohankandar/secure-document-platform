@@ -81,6 +81,9 @@ final class ReplaySwitches {
         FIND.put("LABEL_INSIDE_CAPTION", (t, on) -> t.search().withLabelInsideCaption(on));
         FIND.put("SLASHED_LABEL_AFTER_VALUE", (t, on) -> t.search().withSlashedLabelAfterValue(on));
         FIND.put("SLANTED_TEXT_TO_PERSON", (t, on) -> t.search().withSlantedTextToPerson(on));
+        FIND.put("CAPTION_VALUE_NOT_READ", (t, on) -> t.search().withCaptionValueNotRead(on));
+        FIND.put("ID_TWO_READERS", (t, on) -> t.search().withIdTwoReaders(on));
+        FIND.put("FINAL_CHECK_OTHER_DATE", (t, on) -> t.search().withFinalCheckOtherDate(on));
     }
 
     private ReplaySwitches() {
