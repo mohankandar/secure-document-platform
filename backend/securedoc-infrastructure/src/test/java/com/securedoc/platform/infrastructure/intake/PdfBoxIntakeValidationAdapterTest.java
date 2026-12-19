@@ -1,6 +1,7 @@
 package com.securedoc.platform.infrastructure.intake;
 
 import com.securedoc.platform.application.exception.ValidationException;
+import com.securedoc.platform.domain.error.LvErrorCode;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.cos.COSArray;
 import org.apache.pdfbox.cos.COSDictionary;

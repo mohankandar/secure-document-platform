@@ -53,7 +53,7 @@ class WatchedFolderAllOrNothingTest {
         assertEquals(0, h.creates, "no case is made");
         assertEquals(0, h.uploads, "no file is stored");
         assertNull(h.repository.current);
-        assertOneIntakeProblem(h, IntakeRejectionCode.INVALID_FILE, "LV-INT-008");
+        assertOneIntakeProblem(h, IntakeRejectionCode.INVALID_FILE, "LV-INT-051");
     }
 
     @Test
