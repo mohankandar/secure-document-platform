@@ -310,6 +310,15 @@ public final class DetectionSettings {
     public static final String FINAL_CHECK_EVERY_PAGE_DEFAULT = "true";
     public static final String FINAL_CHECK_EVERY_PAGE_VALUE =
             "${" + FINAL_CHECK_EVERY_PAGE + ":" + FINAL_CHECK_EVERY_PAGE_DEFAULT + "}";
+    /**
+     * The final check reads each covered page with the original's label words under its covers added back, so a cover
+     * that runs over the next row's caption does not leave the value below it unlabelled (general cause: a cover hiding
+     * a label from the check that reads the finished page).
+     */
+    public static final String FINAL_CHECK_LABELS_UNDER_COVERS = "securedoc.redaction.final-check-labels-under-covers.enabled";
+    public static final String FINAL_CHECK_LABELS_UNDER_COVERS_DEFAULT = "false";
+    public static final String FINAL_CHECK_LABELS_UNDER_COVERS_VALUE =
+            "${" + FINAL_CHECK_LABELS_UNDER_COVERS + ":" + FINAL_CHECK_LABELS_UNDER_COVERS_DEFAULT + "}";
 
     /** The final check holds a machine-readable zone's readable date of birth at the row's box, not as a page check. */
     public static final String MRZ_HOLD_BOX = "securedoc.redaction.mrz-hold-box.enabled";

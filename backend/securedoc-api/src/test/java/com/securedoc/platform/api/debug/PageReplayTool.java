@@ -398,8 +398,14 @@ class PageReplayTool {
             boolean mrzHoldBox = env("REPLAY_MRZ_HOLD_BOX", Boolean.parseBoolean(
                     com.securedoc.platform.application.settings.DetectionSettings.MRZ_HOLD_BOX_DEFAULT) ? "on" : "off")
                     .equalsIgnoreCase("on");
+            // REPLAY_FINAL_CHECK_LABELS_UNDER_COVERS (on|off, the app's default when unset): label words under a cover still
+            // name the value below them. On, the check before review is given the original's pages, as the app gives
+            // them (keeping goes through the app's service, which always does); off, as before.
+            boolean labelsUnderCovers = env("REPLAY_FINAL_CHECK_LABELS_UNDER_COVERS", Boolean.parseBoolean(
+                    com.securedoc.platform.application.settings.DetectionSettings.FINAL_CHECK_LABELS_UNDER_COVERS_DEFAULT)
+                    ? "on" : "off").equalsIgnoreCase("on");
             FinalPatternCheck check = new FinalPatternCheck(onlyThesePages, rules).withEveryPage(finalCheckEveryPage)
-                    .withMrzHoldBox(mrzHoldBox);
+                    .withMrzHoldBox(mrzHoldBox).withLabelsUnderCovers(labelsUnderCovers);
             // The final check reads the finished page with its own prompt, as the app does (second-check vision), and in
             // recorded mode gets its own recorded answer back (finalCheck.vision.decided), never detection's (A, 11:34).
             VisionModelPort checkVision = !vision ? null : ai.equals("recorded") ? finalCheckVision
@@ -415,7 +421,12 @@ class PageReplayTool {
             ReadingEngine platformReading = python ? ReadingEngine.PYTHON : ReadingEngine.STANDARD;
             if (with0228) check = check.withPlatformReading(platformReading);
             if (finalCheckVision != null) finalCheckVision.moment(FinalPatternCheck.Moment.BEFORE_REVIEW);
-            FinalPatternCheck.Result result = check.run(tenantId, document.id(), policy, () -> new ByteArrayInputStream(
+            FinalPatternCheck.Result result = labelsUnderCovers
+                    ? check.run(tenantId, document.id(), policy, () -> new ByteArrayInputStream(finished), targets,
+                            List.of(), List.of(), pagesAPersonWillSee(waiting), waiting,
+                            FinalPatternCheck.Moment.BEFORE_REVIEW, null, null,
+                            asked -> originalPages(onlyThesePages, pdf, asked))
+                    : check.run(tenantId, document.id(), policy, () -> new ByteArrayInputStream(
                     finished), targets, List.of(), List.of(), pagesAPersonWillSee(waiting), waiting,
                     FinalPatternCheck.Moment.BEFORE_REVIEW,
                     null);
@@ -480,6 +491,17 @@ class PageReplayTool {
      * page counts as finished by a person, so every page is read again (the safe side). In recorded mode the check gets
      * the earlier bundle's final-check answers back, as at BEFORE_REVIEW. {@code REPLAY_KEEPING=off} skips it.
      */
+    /** The original's pages asked for, read as Find read them. */
+    private static Map<Integer, TextExtractionPort.PageText> originalPages(TextExtractionPort reading, byte[] pdf,
+                                                                          Set<Integer> asked) {
+        Map<Integer, TextExtractionPort.PageText> out = new HashMap<>();
+        for (TextExtractionPort.PageText page : reading.extractReadable(new ByteArrayInputStream(pdf), "application/pdf",
+                asked).pages()) {
+            out.put(page.pageNumber(), page);
+        }
+        return out;
+    }
+
     private void keeping(FinalPatternCheck check, TextExtractionPort reading, TesseractOcrAdapter tesseract, Path bundle,
                          ReadingEngine findReading, RecordedCheckVision recordedVision) throws Exception {
         ActorId person = ActorId.of(UUID.randomUUID());
