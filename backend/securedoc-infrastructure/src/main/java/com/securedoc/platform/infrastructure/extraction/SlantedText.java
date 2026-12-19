@@ -36,6 +36,11 @@ final class SlantedText {
     static final double ANGLE_TOLERANCE = 6.0;
     /** A chain this many degrees or more from level, and as many from upright, is slanted. */
     static final double MIN_DEGREES = 10.0;
+    /**
+     * The line through a chain's letters' feet leans at least this much too. Lower than {@link #MIN_DEGREES}: it is there
+     * to drop a level word whose centres lean, not to test the bar a second time on a line near it.
+     */
+    static final double FEET_MIN_DEGREES = 8.0;
     /** The letters stand this close to the chain's line (median, in letter sizes). */
     static final double LINE_RESIDUAL = 0.35;
     /** The share of a chain's letters the straight reading must read as confident words for the chain to count as read. */
@@ -48,8 +53,12 @@ final class SlantedText {
         int lettersRead(BufferedImage area);
     }
 
-    /** A chain of letters: its letter count, its letters' usual size, its angle from level and its extent in pixels. */
-    record Chain(int letters, double size, double degrees, double minX, double minY, double maxX, double maxY) {
+    /**
+     * A chain of letters: its letter count, its letters' usual size, its angle from the page's lines, its extent in
+     * pixels, and its line on the image (a point on it and its angle in radians from the image's level, up positive).
+     */
+    record Chain(int letters, double size, double degrees, double minX, double minY, double maxX, double maxY,
+                 double lineX, double lineY, double lineRadians) {
     }
 
     /**
@@ -82,8 +91,12 @@ final class SlantedText {
         return regions;
     }
 
-    /** Whether the straight reading reads enough of the chain's area as words; a failed reading reads nothing. */
-    private static boolean read(BufferedImage grey, Chain chain, StraightReading reading) {
+    /**
+     * Whether the straight reading reads enough of the chain as words; a failed reading reads nothing. Only the chain's
+     * own band (one letter size each side of its line) is shown to the reading, the rest of its area white: level body
+     * text the slanted line crosses or runs beside must never count as reading it.
+     */
+    static boolean read(BufferedImage grey, Chain chain, StraightReading reading) {
         double pad = 2.0 * chain.size();
         int x0 = (int) Math.max(0, chain.minX() - pad), y0 = (int) Math.max(0, chain.minY() - pad);
         int x1 = (int) Math.min(grey.getWidth(), chain.maxX() + pad);
@@ -91,11 +104,27 @@ final class SlantedText {
         if (x1 <= x0 || y1 <= y0) return false;
         int letters;
         try {
-            letters = reading.lettersRead(grey.getSubimage(x0, y0, x1 - x0, y1 - y0));
+            letters = reading.lettersRead(band(grey, chain, x0, y0, x1, y1));
         } catch (RuntimeException failed) {
             return false;
         }
         return Math.min(1.0, letters / (double) chain.letters()) >= READ_SHARE;
+    }
+
+    /** A copy of the area {@code x0..x1, y0..y1} with every pixel farther than one letter size from the chain's line white. */
+    private static BufferedImage band(BufferedImage grey, Chain chain, int x0, int y0, int x1, int y1) {
+        BufferedImage out = new BufferedImage(x1 - x0, y1 - y0, BufferedImage.TYPE_BYTE_GRAY);
+        var from = grey.getRaster();
+        var to = out.getRaster();
+        // the line's normal on the image (y down): distance = |dx sin a + dy cos a|
+        double nx = Math.sin(chain.lineRadians()), ny = Math.cos(chain.lineRadians());
+        for (int y = y0; y < y1; y++) {
+            for (int x = x0; x < x1; x++) {
+                double off = Math.abs((x - chain.lineX()) * nx + (y - chain.lineY()) * ny);
+                to.setSample(x - x0, y - y0, 0, off <= chain.size() ? from.getSample(x, y, 0) : 255);
+            }
+        }
+        return out;
     }
 
     /** The page in grey at {@code scale}. */
@@ -241,11 +270,12 @@ final class SlantedText {
         if (median(across) > LINE_RESIDUAL * size) return null;
         if (maxAlong - minAlong < (MIN_CHAIN - 1) * 0.6 * size) return null;
         double degrees = fromPageLines(cxx, cyy, cxy, skew);
-        if (!slanted(degrees)) return null;
+        if (!slanted(degrees, MIN_DEGREES)) return null;
         // Tall and short letters put their centres at different heights, so a few letters of one level word can lean
         // through their centres; their feet stand on one base line. A slanted line leans through both.
-        if (!slanted(fromPageLines(cxx, fyy, fxy, skew))) return null;
-        return new Chain(group.size(), size, degrees, minX, minY, maxX, maxY);
+        if (!slanted(fromPageLines(cxx, fyy, fxy, skew), FEET_MIN_DEGREES)) return null;
+        return new Chain(group.size(), size, degrees, minX, minY, maxX, maxY,
+                mx, my, 0.5 * Math.atan2(2 * cxy, cxx - cyy));
     }
 
     /** The angle of a set of points' main line (from their spreads), in degrees from the page's own lines. */
@@ -254,8 +284,8 @@ final class SlantedText {
         return Math.abs(((theta + 90) % 180 + 180) % 180 - 90);
     }
 
-    private static boolean slanted(double degrees) {
-        return degrees >= MIN_DEGREES && degrees <= 90 - MIN_DEGREES;
+    private static boolean slanted(double degrees, double bar) {
+        return degrees >= bar && degrees <= 90 - bar;
     }
 
     private static int root(int[] parent, int a) {

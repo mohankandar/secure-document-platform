@@ -152,4 +152,54 @@ class SlantedTextTest {
         }
         assertNotNull(SlantedText.chain(line, List.of(0, 1, 2, 3, 4, 5), 18, 0));
     }
+
+    @Test
+    void aSlantedLineTheReadingMissesBesideLevelTextItReadsIsSlanted() {
+        // the slanted line in black, and level body text in grey in its area's corner, well off the line; the reading
+        // reads every grey (level) word it is shown in full, and nothing of the slanted line
+        BufferedImage image = new BufferedImage(1275, 1650, BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = image.createGraphics();
+        g.setColor(Color.WHITE);
+        g.fillRect(0, 0, 1275, 1650);
+        g.setColor(new Color(100, 100, 100));
+        g.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 18));
+        g.drawString("Payment schedule", 425, 1035);
+        g.drawString("for the holder", 425, 1060);
+        g.setColor(Color.BLACK);
+        Font font = new Font(Font.SANS_SERIF, Font.BOLD, 34);
+        TextLayout layout = new TextLayout("4402 9177 3015 8821", font, g.getFontRenderContext());
+        Rectangle2D b = layout.getBounds();
+        g.translate(640, 1150);
+        g.rotate(-Math.toRadians(30));
+        layout.draw(g, (float) (-b.getWidth() / 2), (float) (b.getHeight() / 2));
+        g.dispose();
+        SlantedText.StraightReading readsLevelText = area -> {
+            for (int y = 0; y < area.getHeight(); y++) {
+                for (int x = 0; x < area.getWidth(); x++) {
+                    if (area.getRaster().getSample(x, y, 0) == 100) return 1000;
+                }
+            }
+            return 0;
+        };
+        BufferedImage grey = SlantedText.grey(image, 1.0);
+        List<SlantedText.Chain> chains = SlantedText.chains(grey);
+        assertEquals(1, chains.size());
+        // the level text lies inside the chain's area, where a whole-area reading would read it
+        SlantedText.Chain chain = chains.get(0);
+        double pad = 2.0 * chain.size();
+        assertEquals(1000, readsLevelText.lettersRead(grey.getSubimage((int) (chain.minX() - pad), (int) (chain.minY() - pad),
+                (int) (chain.maxX() - chain.minX() + 2 * pad), (int) (chain.maxY() - chain.minY() + 2 * pad))));
+        assertEquals(1, SlantedText.regions(image, 150, readsLevelText).size());
+    }
+
+    @Test
+    void aLineWhoseFeetLeanALittleLessThanItsCentresIsSlanted() {
+        // centres rising 11 degrees, feet 9: a line near the bar is not dropped by its feet
+        List<SlantedText.Letter> line = new ArrayList<>();
+        for (int i = 0; i < 6; i++) {
+            line.add(new SlantedText.Letter(i * 10, 95 - i * 10 * Math.tan(Math.toRadians(11)), 10,
+                    100 - i * 10 * Math.tan(Math.toRadians(9))));
+        }
+        assertNotNull(SlantedText.chain(line, List.of(0, 1, 2, 3, 4, 5), 12, 0));
+    }
 }
