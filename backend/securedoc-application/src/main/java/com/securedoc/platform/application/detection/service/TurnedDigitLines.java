@@ -133,24 +133,27 @@ public final class TurnedDigitLines {
             // Each character's class along the line: an untaken digit, a joining mark, or anything that ends a group.
             StringBuilder marks = new StringBuilder();
             List<String> lineWords = new ArrayList<>();
+            List<String> wordMarks = new ArrayList<>();
             int digits = 0;
             for (TextSpan s : inColumn) {
                 boolean[] taken = taken(page, s, tall.contains(s), found);
                 String text = page.text().substring(s.startOffset(), s.endOffset());
+                StringBuilder own = new StringBuilder(text.length());
                 for (int i = 0; i < text.length(); i++) {
                     char ch = text.charAt(i);
-                    if (Character.isDigit(ch) && !taken[i]) {
-                        marks.append('d');
-                        digits++;
+                    if (Character.isDigit(ch)) {
+                        own.append(taken[i] ? TAKEN : DIGIT);
+                        if (!taken[i]) digits++;
                     } else {
-                        marks.append(JOINING.indexOf(ch) >= 0 ? ' ' : '|');
+                        own.append(JOINING.indexOf(ch) >= 0 ? ' ' : '|');
                     }
                 }
-                marks.append(' ');
+                marks.append(own.toString().replace(TAKEN, '|')).append(' ');
                 lineWords.add(text);
+                wordMarks.add(own.toString());
             }
             Line line = new Line(left, top, right - left, bottom - top, digits, longestGroup(marks),
-                    labelsIn(lineWords, on));
+                    labelsIn(lineWords, wordMarks, on));
             if (line.answered()) lines.add(line);
         }
         return lines;
@@ -158,6 +161,10 @@ public final class TurnedDigitLines {
 
     /** Marks that join a value's digits into one group: "123-45-6789", "4111 1111", "01/02/1990", "12.345.678". */
     private static final String JOINING = " -/.";
+
+    /** A character's class along the line: a digit no found value takes, and one a found value takes. */
+    private static final char DIGIT = 'd';
+    private static final char TAKEN = 't';
 
     private static int longestGroup(CharSequence marks) {
         int best = 0, run = 0;
@@ -169,23 +176,66 @@ public final class TurnedDigitLines {
         return best;
     }
 
-    /** The kinds in {@code on} whose label phrase the line's words hold, read either way along the line. */
-    static Set<EntityType> labelsIn(List<String> lineWords, Set<EntityType> on) {
+    /**
+     * The kinds in {@code on} whose label phrase the line's words hold, read either way along the line, and that reach a
+     * group of at least {@link #MIN_LABELLED_GROUP} untaken digits: the first digits next to the phrase on either side,
+     * past any words of letters only ("SSN on file 123-45-6789"). A found value's digit there ends the label's reach: the
+     * label names that value ("card 4111 … auth 601652" holds no card number left to answer). {@code marks} gives each
+     * word's characters: {@link #DIGIT}, {@link #TAKEN}, a joining mark as a space, anything else as '|'.
+     */
+    static Set<EntityType> labelsIn(List<String> lineWords, List<String> marks, Set<EntityType> on) {
         if (on.isEmpty()) return Set.of();
-        List<String> forward = lineWords.stream().map(TurnedDigitLines::folded).filter(w -> !w.isEmpty()).toList();
-        List<String> backward = new ArrayList<>(forward);
-        java.util.Collections.reverse(backward);
+        List<String> folded = new ArrayList<>();
+        List<String> foldedMarks = new ArrayList<>();
+        for (int i = 0; i < lineWords.size(); i++) {
+            String w = folded(lineWords.get(i));
+            if (w.isEmpty() && marks.get(i).indexOf(DIGIT) < 0 && marks.get(i).indexOf(TAKEN) < 0) continue;
+            folded.add(w);
+            foldedMarks.add(marks.get(i));
+        }
         Set<EntityType> found = java.util.EnumSet.noneOf(EntityType.class);
         for (EntityType kind : on) {
             for (List<String> phrase : LanguagePack.kindLabels(kind.name())) {
                 List<String> words = phrase.stream().map(TurnedDigitLines::folded).filter(w -> !w.isEmpty()).toList();
-                if (!words.isEmpty() && (holds(forward, words) || holds(backward, words))) {
+                List<String> reversed = new ArrayList<>(words);
+                java.util.Collections.reverse(reversed);
+                if (!words.isEmpty() && (reaches(folded, foldedMarks, words) || reaches(folded, foldedMarks, reversed))) {
                     found.add(kind);
                     break;
                 }
             }
         }
         return Set.copyOf(found);
+    }
+
+    /** Whether {@code phrase} stands in {@code line} with an untaken group of the labelled size next to it. */
+    private static boolean reaches(List<String> line, List<String> marks, List<String> phrase) {
+        for (int i = 0; i + phrase.size() <= line.size(); i++) {
+            if (!line.subList(i, i + phrase.size()).equals(phrase)) continue;
+            StringBuilder after = new StringBuilder();
+            for (int k = i + phrase.size(); k < line.size(); k++) after.append(marks.get(k)).append(' ');
+            StringBuilder before = new StringBuilder();
+            for (int k = i - 1; k >= 0; k--) before.append(new StringBuilder(marks.get(k)).reverse()).append(' ');
+            if (firstGroup(after) >= MIN_LABELLED_GROUP || firstGroup(before) >= MIN_LABELLED_GROUP) return true;
+        }
+        return false;
+    }
+
+    /** The length of the first digit group along {@code marks}, past letters; 0 when a found value's digit comes first. */
+    private static int firstGroup(CharSequence marks) {
+        int run = 0;
+        for (int i = 0; i < marks.length(); i++) {
+            char m = marks.charAt(i);
+            if (run == 0) {
+                if (m == TAKEN) return 0;
+                if (m == DIGIT) run = 1;
+            } else if (m == DIGIT) {
+                run++;
+            } else if (m != ' ') {
+                return run;
+            }
+        }
+        return run;
     }
 
     /** A word as labels are compared: lower case, letters and digits only ("D.O.B." is "dob", "SSN:" is "ssn"). */
@@ -195,13 +245,6 @@ public final class TurnedDigitLines {
             if (Character.isLetterOrDigit(ch)) b.append(ch);
         }
         return b.toString();
-    }
-
-    private static boolean holds(List<String> line, List<String> phrase) {
-        for (int i = 0; i + phrase.size() <= line.size(); i++) {
-            if (line.subList(i, i + phrase.size()).equals(phrase)) return true;
-        }
-        return false;
     }
 
     private static List<TextSpan> words(PageText page) {

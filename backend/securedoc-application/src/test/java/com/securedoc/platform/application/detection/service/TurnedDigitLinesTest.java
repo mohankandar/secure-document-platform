@@ -215,7 +215,40 @@ class TurnedDigitLinesTest {
     @Test
     void aLabelIsReadEitherWayAlongTheLine() {
         assertEquals(Set.of(EntityType.SSN), TurnedDigitLines.labelsIn(
-                List.of("6789", "123-4S-", "Number", "Security", "Social"), Set.of(EntityType.SSN)));
+                List.of("6789", "123-4S-", "Number", "Security", "Social"),
+                List.of("dddd", "ddd d| ", "||||||", "||||||||", "||||||"), Set.of(EntityType.SSN)));
+    }
+
+    @Test
+    void aLabelWhoseOwnValueIsFoundDoesNotNameTheShortCodeAfterIt() {
+        Page form = form().turned("Dep. card 4942 6734 3488 1139 auth 601652", 0.04);
+        int at = form.at("4942");
+        assertTrue(TurnedDigitLines.unaccounted(form.page(), List.of(FindingLocation.textOnly(1, at, at + 19)),
+                ALL_ON).isEmpty(), "the card is found; the auth code after it has no label of its own");
+    }
+
+    @Test
+    void anSsnBesideItsLabelIsAnsweredReadEitherWay() {
+        for (String line : List.of("ID chk - SSN 123-4S-6789 ok / JM", "JM / ok 6789 123-4S- SSN - chk ID")) {
+            List<TurnedDigitLines.Line> lines = TurnedDigitLines.unaccounted(form().turned(line, 0.04).page(),
+                    List.of(), Set.of(EntityType.SSN));
+            assertEquals(1, lines.size(), line);
+            assertEquals(Set.of(EntityType.SSN), lines.get(0).labels(), line);
+        }
+    }
+
+    @Test
+    void wordsOfLettersBetweenALabelAndItsValueDoNotEndTheLabel() {
+        List<TurnedDigitLines.Line> lines = TurnedDigitLines.unaccounted(
+                form().turned("SSN on file 123-4S-6789", 0.04).page(), List.of(), Set.of(EntityType.SSN));
+        assertEquals(1, lines.size());
+    }
+
+    @Test
+    void aLabelAfterItsValueNamesIt() {
+        List<TurnedDigitLines.Line> lines = TurnedDigitLines.unaccounted(
+                form().turned("Checked 123-4S-6789 SSN", 0.04).page(), List.of(), Set.of(EntityType.SSN));
+        assertEquals(1, lines.size());
     }
 
     @Test

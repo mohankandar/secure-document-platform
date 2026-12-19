@@ -74,6 +74,26 @@ The design chat chose (a), the net, at 11:44, with the item I proposed.
 - Map refs were shifted once from the base. The abbreviated `SDDS:N` refs were shifted with the same line mapping (139).
 - The gate with the switch on (standard reader) follows the commit: lines answered per page, and a picture of each answered page.
 
+## Third part: a label reaches only the value next to it
+The wider-net gate (`554fa165`, 781 pages, 0 stopped) sent 16 sideways lines to a person, 11 more than the first net. Judged by eye from the pictures in `queue/review/d039-gate-554fa165/`:
+- **1 real new catch:** a margin note "ID chk - SSN [SSN] ok / JM" whose SSN no finder had covered (10-digit group, SSN label).
+- **10 needless asks:** "Dep. card [card] auth [6 digits]". The card number was already covered. The label "card" was taken as naming the 6-digit auth code, the only untaken digits left. No value on these lines was readable.
+
+### Rule (design chat 14:42, C agreed 14:10)
+A label phrase counts only when the first digit run next to it, on either side along the line (read either way), past words of letters only, is untaken and has 4 or more digits. A digit a found value takes ends the label's reach: the label names that value. `TurnedDigitLines.labelsIn` now takes each word's character classes (untaken digit, taken digit, joining mark, other).
+
+### Tests (`TurnedDigitLinesTest`, +4, 22 in all)
+- a card label whose card is found does not name the auth code after it;
+- an SSN beside its label is answered, the line read either way;
+- words of letters between a label and its value ("SSN on file …") do not end the label;
+- a label after its value names it.
+
+The test "a label is read either way along the line" now gives each word's character classes as well; what it checks is unchanged.
+
+### Proof
+- `cd backend; mvn -o -Pdev-build -pl securedoc-application,securedoc-infrastructure,securedoc-api -am clean test`: BUILD SUCCESS. Domain 257/0, application 1739/0, infrastructure 744/0 (134 skipped), API 1818/0 (237 skipped).
+- Maps 0 broken. A re-gate with the switch on follows the commit.
+
 No other product's name or behaviour in code.
 
 ## Second part: values under twelve digits
