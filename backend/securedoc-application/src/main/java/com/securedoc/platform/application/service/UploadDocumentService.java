@@ -72,6 +72,13 @@ public final class UploadDocumentService implements UploadDocumentUseCase {
     private com.securedoc.platform.domain.document.FileSizeLimit fileSizeLimit = com.securedoc.platform.domain.document.FileSizeLimit.DEFAULT;
 
     private FileScanPort fileScan = FileScanPort.OFF;
+    private com.securedoc.platform.application.port.out.DeliveredOriginals deliveredOriginals;
+
+    /** Refuses a file already delivered in another case of the entity; without it, not checked. */
+    public UploadDocumentService withDeliveredOriginals(com.securedoc.platform.application.port.out.DeliveredOriginals port) {
+        this.deliveredOriginals = Objects.requireNonNull(port);
+        return this;
+    }
 
     /** The installation's antivirus; without it, files are not scanned. */
     public UploadDocumentService withFileScan(FileScanPort scan) {
@@ -210,6 +217,17 @@ public final class UploadDocumentService implements UploadDocumentUseCase {
             checksum = checksumPort.compute(checksumStream);
         } catch (IOException e) {
             throw new UncheckedIOException("Failed to compute checksum", e);
+        }
+
+        // 4a. A file already delivered in another case of this entity is refused, whatever the duplicates setting: that
+        // case is reprocessed instead. The case being filled is left to its own duplicate rule (a next batch).
+        if (deliveredOriginals != null) {
+            java.util.Optional<com.securedoc.platform.domain.identity.PackageId> delivered =
+                    deliveredOriginals.deliveredCaseHolding(principal.tenantId(), checksum, command.packageId());
+            if (delivered.isPresent()) {
+                throw new ValidationException(LvErrorCode.INT_053,
+                        "This file was already delivered in case " + delivered.get().value());
+            }
         }
 
         // 5. Create Document entity (generates DocumentId) — includes tenantId

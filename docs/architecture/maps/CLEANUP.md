@@ -337,7 +337,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: Settings `export-jobs.retry-delay-ms`, `pause-after-failures` and `ExportJobSettings.retryDelay/pauseAfterFailures`
 - Label: CONTRACT (map kind: DOES NOTHING). Sources: 03 #10, 06, 09.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobSettings.java:23-30`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:928-944`; own comment says unused. A setting is a config contract: remove from docs and defaults together.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobSettings.java:23-30`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:929-945`; own comment says unused. A setting is a config contract: remove from docs and defaults together.
 - Review 2026-11-29: config keys in `application.yml:282-284` (env `SECUREDOC_EXPORT_JOBS_RETRY_DELAY_MS` etc.) that do nothing; an install may set them. Retire with docs and defaults.
 
 ### CL-016
@@ -571,7 +571,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: `DocumentType` WORD/SPREADSHEET/TEXT/EMAIL/IMAGE/OTHER (upload accepts PDF only)
 - Label: STORED_VALUE (map kind: DOES NOTHING). Sources: 04 C11.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/service/UploadDocumentService.java:56`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/service/UploadDocumentService.java:302-324`. Stored enum: check data.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/service/UploadDocumentService.java:56`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/service/UploadDocumentService.java:320-342`. Stored enum: check data.
 - Review 2026-11-29: values of the stored column `documents.document_type` (remark `090-schema-comments.xml:107`). Needs a data check.
 
 ### CL-048
@@ -901,7 +901,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: Legacy worker: `ProcessingWorker`, `ProcessingWorkCoordinator`, `ProcessingWorkerConfig`, `WorkerModule`, settings `securedoc.worker.*` (whole `securedoc-worker` module); runs extract/detect/redact inline, bypassing jobs, review and export
 - Label: CONFIG_DEPENDENT (map kind: NOT CALLED (default config)). Sources: 03 #2, 09, 01 orchestration, 01 redaction.
-- Evidence: Bean only when `securedoc.worker.enabled=true` (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:1633-1640`), false in `backend/securedoc-api/src/main/resources/application.yml:334-335`; `git grep -n pollAndProcess` -> `backend/securedoc-worker/src/main/java/com/securedoc/platform/worker/processing/ProcessingWorker.java:28`, `:51` and `docs/work/0022-failure-inventory.md:501` only; no tests. `securedoc-api` depends on it (`backend/securedoc-api/pom.xml:55`). Reachable only with the setting; owner decision 0121 says staged pipeline only.
+- Evidence: Bean only when `securedoc.worker.enabled=true` (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:1634-1641`), false in `backend/securedoc-api/src/main/resources/application.yml:334-335`; `git grep -n pollAndProcess` -> `backend/securedoc-worker/src/main/java/com/securedoc/platform/worker/processing/ProcessingWorker.java:28`, `:51` and `docs/work/0022-failure-inventory.md:501` only; no tests. `securedoc-api` depends on it (`backend/securedoc-api/pom.xml:55`). Reachable only with the setting; owner decision 0121 says staged pipeline only.
 
 ### CL-095
 
@@ -951,7 +951,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: Batch, holding-case and version code (tasks 0104/0124): `CaseBatchIntake`, `CaseBatchService`, `HeldBatchJoiner`, `CaseVersionLinks`, `CaseBatchStore`/`JdbcCaseBatchStore`, `CaseBatchHistoryController`, `DocumentVersionRecognition`, `DocumentPackage.isOpenForBatches/takesNextBatchNow`, `case_batches`/`case_batch_files`/`case_batch_holds` (changelog 094), screen `batchRules.ts` ("Link as new version")
 - Label: SUPERSEDED (map kind: IN USE today). Sources: owner Q3 19:17; 02, 04, 13a S9, CODE-003.
-- Evidence: Every scan/upload becomes its own case, so joining, holding and versioning go. Entry points: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/batch/CaseBatchIntake.java:169-172`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/batch/HeldBatchJoiner.java:107`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/document/DocumentPackage.java:211-221`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/document/version/DocumentVersionRecognition.java:29`, `frontend/securedoc-ui/src/studio/batchRules.ts:69-86`, `backend/securedoc-infrastructure/src/main/resources/db/changelog/094-case-batches-versions.xml:56-58`. Search `git grep -n "openCaseFor\|takesNextBatchNow\|isOpenForBatches" -- 'backend/*/src/main/*'` also hits `backend/securedoc-application/src/main/java/com/securedoc/platform/application/casefields/check/CaseFieldCheckDecisions.java:275-277` (contract move) and `backend/securedoc-application/src/main/java/com/securedoc/platform/application/service/UploadDocumentService.java:213`, which must be reworked, not just deleted. Build independent cases and the fingerprint rule first.
+- Evidence: Every scan/upload becomes its own case, so joining, holding and versioning go. Entry points: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/batch/CaseBatchIntake.java:169-172`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/batch/HeldBatchJoiner.java:107`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/document/DocumentPackage.java:211-221`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/document/version/DocumentVersionRecognition.java:29`, `frontend/securedoc-ui/src/studio/batchRules.ts:69-86`, `backend/securedoc-infrastructure/src/main/resources/db/changelog/094-case-batches-versions.xml:56-58`. Search `git grep -n "openCaseFor\|takesNextBatchNow\|isOpenForBatches" -- 'backend/*/src/main/*'` also hits `backend/securedoc-application/src/main/java/com/securedoc/platform/application/casefields/check/CaseFieldCheckDecisions.java:275-277` (contract move) and `backend/securedoc-application/src/main/java/com/securedoc/platform/application/service/UploadDocumentService.java:231`, which must be reworked, not just deleted. Build independent cases and the fingerprint rule first.
 
 ### CL-103
 
@@ -1108,7 +1108,7 @@ removed: see LV-206
 - Candidate: `pollingTaskExecutor` javadoc "post-review continuation"
 - Label: OUT_OF_DATE (map kind: OUT OF DATE). Sources: 02 O8, 09.
 - **Status 2026-11-30:** Fixed in 0143: the javadoc describes the polling intake executor.
-- Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:1023-1026`.
+- Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:1024-1027`.
 
 ### CL-128
 
@@ -1171,7 +1171,7 @@ removed: see LV-206
 - Candidate: LV-DLV-009 and LV-DLV-015 marked reserved but given by `ExportJobService`
 - Label: OUT_OF_DATE (map kind: OUT OF DATE). Sources: 11.
 - **Status 2026-11-30:** Fixed in 0143: both codes are no longer reserved (registry flag, `docs/work/lv-error-codes.md`, `docs/api/error-codes.md`, the generated frontend file). Test `LvErrorCodeRegistryTest.reservedCodesAreTheTwoLeftOfTheThreeTheDesignNames` became `noCodeIsReserved`.
-- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/error/LvErrorCode.java:366-368`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/error/LvErrorCode.java:384-386`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:788`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:857-860`; also `docs/work/lv-error-codes.md`.
+- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/error/LvErrorCode.java:369-371`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/error/LvErrorCode.java:387-389`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:788`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobService.java:857-860`; also `docs/work/lv-error-codes.md`.
 
 ### CL-137
 

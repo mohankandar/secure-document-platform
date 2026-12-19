@@ -76,6 +76,7 @@ Inventory row numbers (`#n`) show where each code comes from.
 | LV-INT-050 | Work list can't be read | The uploaded work list isn't in the chosen format, is over 1 MiB or 50,000 rows, or the setting names no contract number or entity ID. | Refused | IT Admin | 400 | task 0308 |
 | LV-INT-051 | PDF has a password | The PDF needs a password to open and none was sent. Only the API takes a PDF with its password. | Refused | Source system, person uploading | 400 | password-protected told apart from damaged |
 | LV-INT-052 | Virus found in the file | The antivirus found a virus in the file, so it was not taken in and nothing of it was stored. | Refused | Source system, person uploading, IT Admin | 400 | antivirus at intake |
+| LV-INT-053 | File already delivered | The same file was already delivered in another case of this entity, so it was not taken in. To process it again, reprocess that case. | Refused | Source system, person uploading | 409 | already-delivered file refused at intake |
 
 ### SCN: scanner and Scan Bridge (001–029)
 

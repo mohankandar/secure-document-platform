@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.27.xsd">
+
+    <!--
+        An index on an original's entity and SHA-256, so intake finds at once whether the same file was already delivered
+        in another case of the same entity (refused with LV-INT-053). No new table or column. Expand only.
+    -->
+    <changeSet id="132-01-documents-tenant-checksum" author="lexavault" labels="expand">
+        <preConditions onFail="MARK_RAN">
+            <not><indexExists tableName="documents" indexName="idx_documents_tenant_checksum"/></not>
+        </preConditions>
+        <createIndex tableName="documents" indexName="idx_documents_tenant_checksum">
+            <column name="tenant_id"/>
+            <column name="checksum_value"/>
+        </createIndex>
+        <rollback>
+            <dropIndex tableName="documents" indexName="idx_documents_tenant_checksum"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

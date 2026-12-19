@@ -734,6 +734,19 @@ The codes are listed by area: INT intake, SCN scanner and Scan Bridge, PRC proce
 1. Do not open the file. Get a clean copy from where it came from, then send or upload that copy.
 2. IT Admin: the audit log line "Refused a file: the antivirus found a virus" names what the antivirus found (never the file).
 
+### LV-INT-053 File already delivered
+
+- **Means:** The same file was already delivered in another case of this entity, so it was not taken in. To process it again, reprocess that case.
+- **Kind:** Refused
+- **Who acts:** Source system, person uploading
+- **HTTP status:** 409
+- **Support tells the customer:** This exact file was already processed and delivered in an earlier case, so it was not taken in again. The message names that case.
+
+**What to do:**
+
+1. Open the case the message names. If the file has to be processed again, reprocess that case.
+2. If it is a different document, check that the right file was sent.
+
 ### LV-SCN-001 Scan must be one document
 
 - **Means:** A scan sends exactly one PDF per case.

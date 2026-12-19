@@ -118,13 +118,13 @@ class LvErrorCodeRegistryTest {
         assertEquals(LvErrorCode.AUT_002, LvErrorCode.fromCode(" LV-AUT-002 ").orElseThrow());
         assertTrue(LvErrorCode.fromCode("LV-AUT-999").isEmpty());
         assertTrue(LvErrorCode.fromCode(null).isEmpty());
-        assertEquals(52, LvErrorCode.inArea(LvErrorCode.Area.INT).size()); // LV-INT-052 last added
+        assertEquals(53, LvErrorCode.inArea(LvErrorCode.Area.INT).size()); // LV-INT-053 last added
     }
 
     @Test
     void areaCountsMatchTheDesignTables() {
         Map<LvErrorCode.Area, Integer> expected = new LinkedHashMap<>();
-        expected.put(LvErrorCode.Area.INT, 52); // LV-INT-052 last added
+        expected.put(LvErrorCode.Area.INT, 53); // LV-INT-053 last added
         expected.put(LvErrorCode.Area.SCN, 22); // task 0061: + LV-SCN-022
         expected.put(LvErrorCode.Area.PRC, 12); // task 0053: + LV-PRC-010; task 0112: + LV-PRC-011; task 0297: + LV-PRC-012
         expected.put(LvErrorCode.Area.AI, 8);
@@ -137,6 +137,6 @@ class LvErrorCodeRegistryTest {
         expected.put(LvErrorCode.Area.SYS, 19); // LV-SYS-019 last added
         expected.forEach((area, count) -> assertEquals(count, LvErrorCode.inArea(area).size(), area.name()));
         // Task 0026: 129 codes after 0025, plus the 8 added on 2026-11-21; task 0038 adds LV-INT-028 and 029.
-        assertEquals(185, LvErrorCode.values().length); // LV-INT-052 and LV-SYS-019 last added
+        assertEquals(186, LvErrorCode.values().length); // LV-INT-053 last added
     }
 }

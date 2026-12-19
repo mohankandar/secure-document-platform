@@ -901,6 +901,7 @@ The documents (PDF files) of each case, with their processing state.
 - Indexes:
   - `idx_documents_lineage`: `btree (package_id, lineage_id, version_number)`
   - `idx_documents_package_id`: `btree (package_id)`
+  - `idx_documents_tenant_checksum`: `btree (tenant_id, checksum_value)`
   - `idx_documents_tenant_id`: `btree (tenant_id)`
 - Referenced by: `artifacts`, `before_review_page_readings`, `case_field_check_documents`, `delivery_submission_documents`, `derived_deliveries`, `document_export_records`, `document_page_routes`, `external_intake_documents`, `findings`, `label_spelling_documents`, `vault_entries`
 
