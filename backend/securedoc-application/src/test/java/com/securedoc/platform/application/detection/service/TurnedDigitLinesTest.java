@@ -245,6 +245,14 @@ class TurnedDigitLinesTest {
     }
 
     @Test
+    void aLabelStuckToItsValueNamesIt() {
+        for (String line : List.of("Checked SSN:123-4S-6789", "Verified DL#1234567 MT")) {
+            assertEquals(1, TurnedDigitLines.unaccounted(form().turned(line, 0.04).page(), List.of(),
+                    Set.of(EntityType.SSN, EntityType.DRIVERS_LICENSE_NUMBER)).size(), line);
+        }
+    }
+
+    @Test
     void aLabelAfterItsValueNamesIt() {
         List<TurnedDigitLines.Line> lines = TurnedDigitLines.unaccounted(
                 form().turned("Checked 123-4S-6789 SSN", 0.04).page(), List.of(), Set.of(EntityType.SSN));

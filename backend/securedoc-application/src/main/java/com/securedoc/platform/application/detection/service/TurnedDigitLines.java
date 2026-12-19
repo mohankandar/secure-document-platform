@@ -188,10 +188,21 @@ public final class TurnedDigitLines {
         List<String> folded = new ArrayList<>();
         List<String> foldedMarks = new ArrayList<>();
         for (int i = 0; i < lineWords.size(); i++) {
-            String w = folded(lineWords.get(i));
-            if (w.isEmpty() && marks.get(i).indexOf(DIGIT) < 0 && marks.get(i).indexOf(TAKEN) < 0) continue;
+            String word = lineWords.get(i);
+            String mark = marks.get(i);
+            // A label stuck to its value ("SSN:123456789", "DL#1234567") is read as the label, then the value.
+            int digit = firstDigit(word);
+            if (digit > 0 && !folded(word.substring(0, digit)).isEmpty()
+                    && folded(word.substring(0, digit)).chars().noneMatch(Character::isDigit)) {
+                folded.add(folded(word.substring(0, digit)));
+                foldedMarks.add(mark.substring(0, digit));
+                word = word.substring(digit);
+                mark = mark.substring(digit);
+            }
+            String w = folded(word);
+            if (w.isEmpty() && mark.indexOf(DIGIT) < 0 && mark.indexOf(TAKEN) < 0) continue;
             folded.add(w);
-            foldedMarks.add(marks.get(i));
+            foldedMarks.add(mark);
         }
         Set<EntityType> found = java.util.EnumSet.noneOf(EntityType.class);
         for (EntityType kind : on) {
@@ -206,6 +217,13 @@ public final class TurnedDigitLines {
             }
         }
         return Set.copyOf(found);
+    }
+
+    private static int firstDigit(String word) {
+        for (int i = 0; i < word.length(); i++) {
+            if (Character.isDigit(word.charAt(i))) return i;
+        }
+        return -1;
     }
 
     /** Whether {@code phrase} stands in {@code line} with an untaken group of the labelled size next to it. */
