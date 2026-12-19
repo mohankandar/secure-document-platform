@@ -238,6 +238,10 @@ public final class DetectionSettings {
     public static final String COLUMN_HEADER_WORDS = "securedoc.detection.column-header-words.enabled";
     public static final String COLUMN_HEADER_WORDS_DEFAULT = "true";
     public static final String COLUMN_HEADER_WORDS_VALUE = "${" + COLUMN_HEADER_WORDS + ":" + COLUMN_HEADER_WORDS_DEFAULT + "}";
+    /** A two-line table header pairs with two-line rows line by line: a value on a row's first line takes the header's first line. */
+    public static final String STACKED_COLUMN_HEADER = "securedoc.detection.stacked-column-header.enabled";
+    public static final String STACKED_COLUMN_HEADER_DEFAULT = "false";
+    public static final String STACKED_COLUMN_HEADER_VALUE = "${" + STACKED_COLUMN_HEADER + ":" + STACKED_COLUMN_HEADER_DEFAULT + "}";
     /** The caption over a value labels it when its own label stands one letter off among other words, as in a caption of several languages (default on). */
     public static final String LABEL_INSIDE_CAPTION = "securedoc.detection.label-inside-caption.enabled";
     public static final String LABEL_INSIDE_CAPTION_DEFAULT = "true";

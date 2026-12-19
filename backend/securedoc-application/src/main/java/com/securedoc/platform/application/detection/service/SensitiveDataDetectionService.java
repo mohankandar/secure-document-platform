@@ -245,6 +245,12 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return this;
     }
 
+    /** {@code securedoc.detection.stacked-column-header.enabled} (default off): see OwnLabelRule#stackedColumnHeader. */
+    public SensitiveDataDetectionService withStackedColumnHeader(boolean on) {
+        com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.stackedColumnHeader(on);
+        return this;
+    }
+
     /** {@code securedoc.detection.label-inside-caption.enabled} (default on): see OwnLabelRule#labelInsideCaption. */
     public SensitiveDataDetectionService withLabelInsideCaption(boolean on) {
         com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.labelInsideCaption(on);

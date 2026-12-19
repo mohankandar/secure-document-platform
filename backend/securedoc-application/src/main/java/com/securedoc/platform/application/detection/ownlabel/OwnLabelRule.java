@@ -1919,6 +1919,7 @@ public final class OwnLabelRule {
         Set<PageWord> seen = new HashSet<>();
         int rowIndex = 0;
         int emptyCells = 0;
+        int valueCells = 0;
         boolean crossedLabelledRow = false;
         for (PageWord anchor : aboveWords) {
             if (seen.contains(anchor)) continue;
@@ -1934,6 +1935,11 @@ public final class OwnLabelRule {
             // Task 0189 (real-21): past a value with its own label on its row ("DL V661-160-28-721-3" on an ID card), the
             // words further up are no header of a column of values: a label of something else there ("DRIVER LICENSE",
             // the card's title) claims nothing. A label of the value's own kind still counts, so no own label is lost.
+            if (stackedColumnHeader && !labels.isEmpty() && labels.stream().noneMatch(m -> m.kinds().contains(kind))
+                    && valueCells % 2 == 0) {
+                List<Match> upper = upperHeaderLine(kind, page, aboveWords, seen, row, rowIndex, first, x0 - skew, x1 + skew);
+                if (!upper.isEmpty()) return new Found(upper, false);
+            }
             if (crossedLabelledRow) labels = labels.stream().filter(m -> m.kinds().contains(kind)).toList();
             if (!labels.isEmpty()) return new Found(labels, false);
             List<PageWord> cell = cellOver(page, row, x0 - skew, x1 + skew);
@@ -1944,12 +1950,52 @@ public final class OwnLabelRule {
                 continue;
             }
             emptyCells = 0;
+            valueCells++;
             boolean values = cell.stream().allMatch(w -> w.hasDigit() || KindLabels.filler(w));
             if (!values) return new Found(List.of(), false);
             if (labelledOnItsRow(row, cell.get(0))) crossedLabelledRow = true;
             rowIndex++;
         }
         return new Found(List.of(), false);
+    }
+
+    private static volatile boolean stackedColumnHeader =
+            Boolean.parseBoolean(com.securedoc.platform.application.settings.DetectionSettings.STACKED_COLUMN_HEADER_DEFAULT);
+
+    /**
+     * Whether a table whose header and rows hold two lines each pairs them line by line: a value on a row's first line
+     * takes the header's first line as its label ("Score" over "Phone"; a score on the row's first line, its phone on the
+     * second). Off: the header line right above the column claims every value under it, as before.
+     */
+    public static void stackedColumnHeader(boolean on) {
+        stackedColumnHeader = on;
+    }
+
+    public static boolean stackedColumnHeader() {
+        return stackedColumnHeader;
+    }
+
+    /**
+     * The labels of the value's own kind on the header line right above {@code lower}, when the two lines are one
+     * two-line table header: the upper line sits right over the lower one (within two line heights) and both hold a word
+     * left of the value's column, as a header row does. The caller counts the column's values crossed and asks only
+     * when that count is even, so the value stands on its row's first line. Empty otherwise.
+     */
+    private static List<Match> upperHeaderLine(EntityType kind, PageWords page, List<PageWord> aboveWords,
+                                               Set<PageWord> seen, List<PageWord> lower, int rowIndex, PageWord value,
+                                               double x0, double x1) {
+        PageWord lowerFirst = lower.get(0);
+        PageWord next = aboveWords.stream().filter(w -> !seen.contains(w) && !PageRows.sameRow(w, lowerFirst))
+                .findFirst().orElse(null);
+        if (next == null || lowerFirst.centre() - next.centre() > 2 * lowerFirst.height()) return List.of();
+        List<PageWord> upper = aboveWords.stream().filter(w -> !seen.contains(w) && PageRows.sameRow(w, next))
+                .sorted(Comparator.comparingDouble(PageWord::left)).toList();
+        if (upper.stream().noneMatch(w -> w.right() < x0) || lower.stream().noneMatch(w -> w.right() < x0)) {
+            return List.of();
+        }
+        List<Match> labels = choose(page, hitsIn(page, upper, LabelPlace.COLUMN_HEADER), value, x0, x1);
+        if (columnHeaderWords) labels = withHeaderWord(kind, page, upper, rowIndex + 1, labels, x0, x1);
+        return labels.stream().filter(m -> m.kinds().contains(kind)).toList();
     }
 
     /**
