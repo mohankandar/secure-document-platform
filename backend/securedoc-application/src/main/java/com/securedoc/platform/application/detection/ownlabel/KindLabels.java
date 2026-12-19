@@ -114,7 +114,13 @@ final class KindLabels {
      * are kept apart from {@link #ALL}, so no other rule reads them. A key naming no kind of the kinds list refuses the
      * class (fail closed).
      */
-    static final Map<EntityType, List<List<String>>> HEADER_ONLY = headerOnly();
+    static final Map<EntityType, List<List<String>>> HEADER_ONLY = byKind(".header-words");
+
+    /**
+     * Words naming whose value a row holds ({@code kind.<KEY>.row-names}): a credit bureau's name for its score. A key
+     * naming no kind refuses the class (fail closed).
+     */
+    static final Map<EntityType, List<List<String>>> ROW_NAMES = byKind(".row-names");
 
     private KindLabels() {
     }
@@ -151,18 +157,19 @@ final class KindLabels {
         return m;
     }
 
-    private static Map<EntityType, List<List<String>>> headerOnly() {
+    /** Each kind's phrases under {@code kind.<KEY><suffix>}, every language's; a key naming no kind refuses the class. */
+    private static Map<EntityType, List<List<String>>> byKind(String suffix) {
         for (String key : LanguagePack.keys()) {
-            if (key.startsWith("kind.") && key.endsWith(".header-words")) {
-                String kind = key.substring(5, key.length() - ".header-words".length());
+            if (key.startsWith("kind.") && key.endsWith(suffix)) {
+                String kind = key.substring(5, key.length() - suffix.length());
                 if (java.util.Arrays.stream(EntityType.values()).noneMatch(t -> t.name().equals(kind))) {
-                    throw new IllegalStateException("Language pack names kind " + kind + " for header words, which is no kind");
+                    throw new IllegalStateException("Language pack names kind " + kind + " for " + suffix + ", which is no kind");
                 }
             }
         }
         Map<EntityType, List<List<String>>> m = new EnumMap<>(EntityType.class);
         for (EntityType kind : EntityType.values()) {
-            List<List<String>> phrases = LanguagePack.asWritten("kind." + kind.name() + ".header-words");
+            List<List<String>> phrases = LanguagePack.asWritten("kind." + kind.name() + suffix);
             if (!phrases.isEmpty()) m.put(kind, phrases);
         }
         return Map.copyOf(m);

@@ -1457,7 +1457,84 @@ public final class OwnLabelRule {
                 other = null;
             }
         }
+        if (own == null && scoreByItsBureau) {
+            Match row = rowName(kind, page, value);
+            if (row != null) {
+                own = label(row.words(), row.place(), kind);
+                // A header over the column names the column, not the row: the row's own name decides.
+                if (otherMatch != null && otherMatch.place() != LabelPlace.SAME_ROW_BEFORE) other = null;
+            }
+        }
         return new Evidence(own, shape, other, charactersUnsure);
+    }
+
+    private static volatile boolean scoreByItsBureau =
+            Boolean.parseBoolean(com.securedoc.platform.application.settings.DetectionSettings.SCORE_BY_ITS_BUREAU_DEFAULT);
+
+    /**
+     * Whether a value with no label of its own takes the name of its row ({@link KindLabels#ROW_NAMES}: a credit bureau
+     * for its score) on a page that names its kind. Off: such a value has no label, as before.
+     */
+    public static void scoreByItsBureau(boolean on) {
+        scoreByItsBureau = on;
+    }
+
+    public static boolean scoreByItsBureau() {
+        return scoreByItsBureau;
+    }
+
+    /**
+     * The row name that labels the value: a word naming whose value a row holds ("Bureau", "Equifax") on the value's own
+     * row, or on the line right under it (within two line heights) when that line holds no value of the kind itself: a
+     * list gives each bureau a line and its score the next. Only on a page that names the kind (one of its labels or
+     * header words, "Scores" included). Null otherwise.
+     */
+    private static Match rowName(EntityType kind, PageWords page, List<PageWord> value) {
+        List<List<String>> names = KindLabels.ROW_NAMES.getOrDefault(kind, List.of());
+        if (names.isEmpty() || !namesKind(kind, page)) return null;
+        PageWord first = value.get(0);
+        Set<PageWord> inValue = new HashSet<>(value);
+        PageWord own = rowNameIn(names, page.words().stream()
+                .filter(w -> !inValue.contains(w) && PageRows.sameRow(w, first)).toList());
+        if (own != null) return new Match(List.of(own), LabelPlace.SAME_ROW_BEFORE, java.util.EnumSet.of(kind));
+        PageWord nearest = page.words().stream().filter(w -> w.centre() < first.top() && !PageRows.sameRow(w, first))
+                .max(Comparator.comparingDouble(PageWord::centre)).orElse(null);
+        if (nearest == null || first.centre() - nearest.centre() > 2 * first.height()) return null;
+        List<PageWord> above = page.words().stream().filter(w -> PageRows.sameRow(w, nearest)).toList();
+        java.time.LocalDate today = java.time.LocalDate.now(java.time.ZoneOffset.UTC);
+        if (above.stream().anyMatch(w -> shapeOf(kind, w.text().replaceAll("[^0-9A-Za-z-]", ""), today)
+                != ValueShape.NONE)) {
+            return null;
+        }
+        PageWord name = rowNameIn(names, above);
+        return name == null ? null : new Match(List.of(name), LabelPlace.LINE_ABOVE, java.util.EnumSet.of(kind));
+    }
+
+    /** The first word of {@code row} that is one of the one-word row names, punctuation aside; null when none. */
+    private static PageWord rowNameIn(List<List<String>> names, List<PageWord> row) {
+        for (PageWord w : row) {
+            String letters = KindLabels.key(w).replaceAll("[^a-z]", "");
+            for (List<String> name : names) {
+                if (name.size() == 1 && name.get(0).equals(letters)) return w;
+            }
+        }
+        return null;
+    }
+
+    /** True when the page holds one of the kind's own labels, or one of its header words (or that word's plural). */
+    private static boolean namesKind(EntityType kind, PageWords page) {
+        List<PageWord> words = page.words();
+        for (int i = 0; i < words.size(); i++) {
+            Phrase phrase = phraseEndingAt(words, i);
+            if (phrase != null && phrase.kinds().contains(kind)) return true;
+            String letters = KindLabels.key(words.get(i)).replaceAll("[^a-z]", "");
+            for (List<String> header : KindLabels.HEADER_ONLY.getOrDefault(kind, List.of())) {
+                if (header.size() == 1 && (letters.equals(header.get(0)) || letters.equals(header.get(0) + "s"))) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
 
