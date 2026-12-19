@@ -222,7 +222,8 @@ public final class OwnLabelRule {
         return found != null && !otherKindsLabel(kind, cell) ? found : null;
     }
 
-    private static volatile boolean labelInsideCaption;
+    private static volatile boolean labelInsideCaption =
+            Boolean.parseBoolean(com.securedoc.platform.application.settings.DetectionSettings.LABEL_INSIDE_CAPTION_DEFAULT);
 
     /**
      * Whether the caption over a value labels it when the kind's own label stands one letter off among other words of
@@ -1773,11 +1774,12 @@ public final class OwnLabelRule {
         return new Found(List.of(new Match(right.subList(j, end + 1), place, phrase.kinds())), false);
     }
 
-    private static volatile boolean slashedLabelAfterValue;
+    private static volatile boolean slashedLabelAfterValue =
+            Boolean.parseBoolean(com.securedoc.platform.application.settings.DetectionSettings.SLASHED_LABEL_AFTER_VALUE_DEFAULT);
 
     /**
      * Whether a label after the value that a slash joins to a second label ("(Account / Contract)") brings both labels
-     * to the evidence. Default off.
+     * to the evidence. Default on.
      */
     public static void slashedLabelAfterValue(boolean on) {
         slashedLabelAfterValue = on;

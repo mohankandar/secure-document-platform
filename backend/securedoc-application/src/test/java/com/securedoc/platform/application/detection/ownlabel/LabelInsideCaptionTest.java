@@ -5,6 +5,7 @@ import com.securedoc.platform.application.port.out.TextExtractionPort.PageText;
 import com.securedoc.platform.application.port.out.TextExtractionPort.TextSpan;
 import com.securedoc.platform.domain.finding.EntityType;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDate;
@@ -23,9 +24,15 @@ class LabelInsideCaptionTest {
 
     private static final LocalDate TODAY = LocalDate.of(2026, 12, 18);
 
+    /** Each test starts with the switch off and turns it on itself; afterwards it is back at the app's default. */
+    @BeforeEach
+    void startOff() {
+        OwnLabelRule.labelInsideCaption(false);
+    }
+
     @AfterEach
     void switchOff() {
-        OwnLabelRule.labelInsideCaption(false);
+        OwnLabelRule.labelInsideCaption(Boolean.parseBoolean(com.securedoc.platform.application.settings.DetectionSettings.LABEL_INSIDE_CAPTION_DEFAULT));
     }
 
     private static Outcome eval(String page, EntityType kind, String value) {
