@@ -263,7 +263,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return this;
     }
 
-    /** {@code securedoc.detection.context-row-placement.enabled} (default off): see ContextRowPlace. */
+    /** {@code securedoc.detection.context-row-placement.enabled} (default on since M1 batch 6): see ContextRowPlace. */
     public SensitiveDataDetectionService withContextRowPlacement(boolean on) {
         ContextRowPlace.on(on);
         return this;
@@ -479,7 +479,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
     /**
      * A scanned page with ink on it and no words read ({@link InkWithoutWords}) gets a page check for a person, reason
      * {@link InkWithoutWords#REASON}. Wired from {@code securedoc.detection.ink-without-words-to-person.enabled}
-     * (default off).
+     * (default on since M1 batch 6).
      */
     public SensitiveDataDetectionService withInkWithoutWordsToPerson(boolean on) {
         InkWithoutWords.on(on);

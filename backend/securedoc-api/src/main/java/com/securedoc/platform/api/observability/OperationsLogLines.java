@@ -120,7 +120,7 @@ public class OperationsLogLines {
                 + " letterPairMisreads=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.LETTER_PAIR_MISREADS, com.securedoc.platform.application.settings.DetectionSettings.LETTER_PAIR_MISREADS_DEFAULT))
                 // A vision box on letters only, its value's digits nowhere on the page, also sends the page to a person (default on).
                 + " boxOnLettersToPerson=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.BOX_ON_LETTERS_TO_PERSON, com.securedoc.platform.application.settings.DetectionSettings.BOX_ON_LETTERS_TO_PERSON_DEFAULT))
-                // An AI value OCR misread is placed, for a person, on the row its context's neighbour line points to (default off).
+                // An AI value OCR misread is placed, for a person, on the row its context's neighbour line points to (default on).
                 + " contextRowPlacement=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.CONTEXT_ROW_PLACEMENT, com.securedoc.platform.application.settings.DetectionSettings.CONTEXT_ROW_PLACEMENT_DEFAULT))
                 // The caption over a value labels it when its own label stands one letter off among other words, as in a caption of several languages (default on).
                 + " labelInsideCaption=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.LABEL_INSIDE_CAPTION, com.securedoc.platform.application.settings.DetectionSettings.LABEL_INSIDE_CAPTION_DEFAULT))
@@ -130,7 +130,7 @@ public class OperationsLogLines {
                 + " slantedTextToPerson=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.SLANTED_TEXT_TO_PERSON, com.securedoc.platform.application.settings.DetectionSettings.SLANTED_TEXT_TO_PERSON_DEFAULT))
                 // A page the text reader read with a low mean word confidence goes to a person (default on).
                 + " doubtfulReadingToPerson=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.DOUBTFUL_READING_TO_PERSON, com.securedoc.platform.application.settings.DetectionSettings.DOUBTFUL_READING_TO_PERSON_DEFAULT))
-                // A scanned page with ink and no words read goes to a person (default off).
+                // A scanned page with ink and no words read goes to a person (default on).
                 + " inkWithoutWordsToPerson=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.INK_WITHOUT_WORDS_TO_PERSON, com.securedoc.platform.application.settings.DetectionSettings.INK_WITHOUT_WORDS_TO_PERSON_DEFAULT))
                 // Task 0298: every other copy of a found value is covered with it (default off).
                 + " sameValue=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.SAME_VALUE, com.securedoc.platform.application.settings.DetectionSettings.SAME_VALUE_DEFAULT))
