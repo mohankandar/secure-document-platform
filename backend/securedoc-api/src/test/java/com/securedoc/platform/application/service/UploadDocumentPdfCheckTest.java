@@ -140,6 +140,48 @@ class UploadDocumentPdfCheckTest {
     }
 
     @Test
+    void aFileWithAScriptIsTakenInAndTheIntakeAuditCountsItByKindOnly() throws Exception {
+        java.util.List<com.securedoc.platform.domain.audit.AuditRecord> audits = new java.util.ArrayList<>();
+        UploadDocumentService service = new UploadDocumentService(tenantsFor(), mock(CapabilityEnforcementService.class),
+                mock(IntakeLicence.class), packages, mock(DocumentRepository.class), artifacts, storage,
+                in -> Checksum.sha256("a".repeat(64)), mock(DomainEventPublisher.class), new AuditService(audits::add),
+                realPdfCheck, erasure);
+        byte[] scripted;
+        try (PDDocument document = new PDDocument()) {
+            document.addPage(new PDPage());
+            document.getDocumentCatalog().setOpenAction(
+                    new org.apache.pdfbox.pdmodel.interactive.action.PDActionJavaScript("app.alert('made up');"));
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            document.save(out);
+            scripted = out.toByteArray();
+        }
+        service.execute(UploadDocumentCommand.of(packageOf(PackageType.MANUAL_UPLOAD), "Jane Doe form.pdf",
+                "application/pdf", content(scripted)), principal);
+        var uploaded = audits.stream().filter(r -> r.action() == com.securedoc.platform.domain.audit.AuditAction.DOCUMENT_UPLOADED)
+                .findFirst().orElseThrow();
+        assertTrue(uploaded.detail().endsWith(", riskyContent=javascript:1;actions:1;embeddedFiles:0;xfa:false"),
+                uploaded.detail());
+        assertFalse(uploaded.detail().contains("app.alert") || uploaded.detail().contains("Jane"), "counts only");
+
+        audits.clear();
+        service.execute(UploadDocumentCommand.of(packageOf(PackageType.MANUAL_UPLOAD), "statement.pdf",
+                "application/pdf", content(onePagePdf())), principal);
+        assertFalse(audits.getFirst().detail().contains("riskyContent"), "nothing said when it holds none");
+    }
+
+    private TenantContextService tenantsFor() {
+        TenantContextService tenants = mock(TenantContextService.class);
+        when(tenants.resolveAndValidate(any())).thenReturn(Tenant.create("Tenant", "tenant"));
+        try {
+            when(storage.storeForPackage(any(), any(), anyString(), any(), anyLong(), anyString()))
+                    .thenReturn(ArtifactStorageReference.local("t/p/d/ORIGINAL/a"));
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
+        return tenants;
+    }
+
+    @Test
     void machineIntakeFilesAreNotParsedASecondTime() {
         PdfIntakeValidationPort pdfCheck = mock(PdfIntakeValidationPort.class);
         for (PackageType type : new PackageType[] {PackageType.API_SUBMISSION, PackageType.SCANNER_INTAKE}) {

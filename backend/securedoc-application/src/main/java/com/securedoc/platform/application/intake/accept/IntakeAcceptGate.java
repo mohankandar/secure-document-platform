@@ -31,6 +31,8 @@ import java.util.Objects;
  *       {@link CaseLimits#MAX_PAGES_PER_FILE}, then the source's own page limit,</li>
  *   <li>the installation's antivirus, when one is set, on the file and on the file as received (fail closed).</li>
  * </ol>
+ * The PDF check also counts what the file holds that can act on its own (JavaScript, automatic actions, embedded files,
+ * XFA): never a refusal, it goes with the mark into the intake audit.
  * Each source calls it where it checks files today: the watched folder before it makes a case (all or nothing), machine
  * intake before it records the receipt, and the upload for a file that comes with no mark (the browser). A file that
  * passes comes back {@link Checked}: the same content, marked, so the upload does not check or scan it again. Only this
@@ -88,12 +90,12 @@ public final class IntakeAcceptGate {
     public static final class Checked implements UploadContent {
         private final UploadContent content;
         private final UploadContent asReceived;
-        private final int pageCount;
+        private final PdfIntakeValidationPort.PdfInfo pdf;
 
-        private Checked(UploadContent content, UploadContent asReceived, int pageCount) {
+        private Checked(UploadContent content, UploadContent asReceived, PdfIntakeValidationPort.PdfInfo pdf) {
             this.content = content;
             this.asReceived = asReceived;
-            this.pageCount = pageCount;
+            this.pdf = pdf;
         }
 
         @Override
@@ -108,7 +110,12 @@ public final class IntakeAcceptGate {
 
         /** The pages the PDF check counted. */
         public int pageCount() {
-            return pageCount;
+            return pdf.pageCount();
+        }
+
+        /** What the PDF check found it holds that can act on its own, by kind (for the intake audit). */
+        public PdfIntakeValidationPort.Risky risky() {
+            return pdf.risky();
         }
     }
 
@@ -169,12 +176,13 @@ public final class IntakeAcceptGate {
         Objects.requireNonNull(content);
         Objects.requireNonNull(who);
         checkDeclared(source, mimeType, content.contentLength(), limits);
-        int pages;
+        PdfIntakeValidationPort.PdfInfo pdf;
         try (InputStream in = content.openStream()) {
-            pages = pdfCheck.inspect(in).pageCount();
+            pdf = pdfCheck.inspect(in);
         } catch (IOException e) {
             throw new UncheckedIOException("Failed to read the file", e);
         }
+        int pages = pdf.pageCount();
         if (pages > CaseLimits.MAX_PAGES_PER_FILE) {
             // The case limit holds even when the source allows more; checked before the source's own.
             throw new ValidationException(LvErrorCode.INT_028,
@@ -187,7 +195,7 @@ public final class IntakeAcceptGate {
             scan(content, who);
             if (asReceived != null) scan(asReceived, who);
         }
-        return new Checked(content, asReceived, pages);
+        return new Checked(content, asReceived, pdf);
     }
 
     /**

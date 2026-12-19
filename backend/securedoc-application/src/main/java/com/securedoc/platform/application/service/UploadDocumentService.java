@@ -165,15 +165,20 @@ public final class UploadDocumentService implements UploadDocumentUseCase {
         // no source passed through it: the browser's upload, a watched-folder file of a drop resumed after a restart. A
         // machine's file without the mark (moved with a held batch) passed the PDF check where it came in: scanned only,
         // as before. A marked file was checked and scanned where its source took it in, and is not read for it again.
+        // What the PDF check counted the file holds that can act on its own; null when the PDF was not read here or where
+        // the file came in (a machine's file moved with a held batch).
+        com.securedoc.platform.application.port.out.PdfIntakeValidationPort.Risky risky = marked
+                ? ((com.securedoc.platform.application.intake.accept.IntakeAcceptGate.Checked) command.content()).risky()
+                : null;
         if (!marked) {
             var gate = gate();
             var who = new com.securedoc.platform.application.intake.accept.IntakeAcceptGate.Audit(principal.tenantId(),
                     principal.actorId(), "DocumentPackage", command.packageId().toString(), command.correlationId());
             if (documentPackage.packageType() == com.securedoc.platform.domain.document.PackageType.MANUAL_UPLOAD
                     || documentPackage.packageType() == com.securedoc.platform.domain.document.PackageType.FOLDER_INTAKE) {
-                gate.check(com.securedoc.platform.application.intake.accept.IntakeAcceptGate.Source.UPLOAD,
+                risky = gate.check(com.securedoc.platform.application.intake.accept.IntakeAcceptGate.Source.UPLOAD,
                         command.mimeType(), command.content(), command.asReceived(),
-                        com.securedoc.platform.application.intake.accept.IntakeAcceptGate.Limits.NONE, who);
+                        com.securedoc.platform.application.intake.accept.IntakeAcceptGate.Limits.NONE, who).risky();
             } else {
                 gate.scan(command.content(), command.asReceived(), who);
             }
@@ -289,6 +294,8 @@ public final class UploadDocumentService implements UploadDocumentUseCase {
                 correlationId,
                 "Document uploaded: mimeType=" + command.mimeType() + ", sizeBytes=" + command.contentLength()
                         + ", sensitivityLevel=" + document.sensitivityLevel().name()
+                        // Counts by kind only, when the file holds any: the delivered copy loses them.
+                        + (risky != null && risky.any() ? ", riskyContent=" + risky.detail() : "")
         );
 
         // 13. Return result

@@ -46,7 +46,8 @@ public class PdfBoxIntakeValidationAdapter implements PdfIntakeValidationPort {
                 log.info("PDF_INTAKE_REFUSED reasonCode=PDF_XFA_ONLY");
                 throw new ValidationException(LvErrorCode.INT_054, XFA_ONLY);
             }
-            return new PdfInfo(pageCount);
+            // What it holds that can act on its own, counted by kind for the intake audit; the delivered copy loses it.
+            return new PdfInfo(pageCount, com.securedoc.platform.infrastructure.pdf.RiskyContent.in(staged.document()));
         } catch (IOException | RuntimeException e) {
             if (e instanceof ValidationException validationException) throw validationException;
             // Task 0023 #62: the PDFBox cause is no longer swallowed: its type and a code are logged (never its
