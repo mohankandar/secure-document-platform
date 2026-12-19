@@ -194,9 +194,47 @@ public final class VisionFindings {
                 || !ownCharactersNowhere(item, page)) {
             return false;
         }
-        String inBox = OcrLabelBinding.textIn(page, item.box()).text();
+        return lettersOnly(item.box(), page);
+    }
+
+    /** The page's words inside {@code box} are letters only (a label), punctuation and spaces aside. */
+    private static boolean lettersOnly(BoundingBox box, PageText page) {
+        if (page == null || box == null) return false;
+        String inBox = OcrLabelBinding.textIn(page, box).text();
         return inBox.chars().anyMatch(Character::isLetter)
                 && inBox.chars().allMatch(ch -> Character.isLetter(ch) || Character.isWhitespace(ch) || ".,:()'".indexOf(ch) >= 0);
+    }
+
+    /**
+     * The nearest word on {@code box}'s row, outside it, that holds a digit and reads as a value of {@code type}: of its
+     * shape, or with as many digits as the model read (OCR may misread one: the person decides). Null when none.
+     */
+    static BoundingBox rowValueOfItsShape(BoundingBox box, PageText page, EntityType type, VisionPageResult.Item item,
+                                          LocalDate today) {
+        if (page == null || box == null || type == null || item == null || item.text() == null) return null;
+        int ownDigits = characters(item.text()).replaceAll("\\D", "").length();
+        if (ownDigits == 0) return null;
+        double boxRight = box.left() + box.width();
+        OcrLabelBinding.Word best = null;
+        double bestGap = Double.MAX_VALUE;
+        for (OcrLabelBinding.Word w : OcrLabelBinding.words(page)) {
+            if (!w.hasDigit() || (w.left() < boxRight && w.right() > box.left())
+                    || !com.securedoc.platform.application.detection.ownlabel.PageRows.sameRow(box.top(), box.height(),
+                    w.top(), w.height())) {
+                continue;
+            }
+            String read = characters(w.raw());
+            if (OwnLabelRule.shapeOf(type, read, today) == ValueShape.NONE
+                    && read.replaceAll("\\D", "").length() != ownDigits) {
+                continue;
+            }
+            double gap = w.left() >= boxRight ? w.left() - boxRight : box.left() - w.right();
+            if (gap < bestGap) {
+                bestGap = gap;
+                best = w;
+            }
+        }
+        return best == null ? null : BoundingBox.of(best.left(), best.top(), best.width(), best.height());
     }
 
     /** One vision item as a finding (see {@link #of}); null when it is no value. Its box may not be valid (0222). */
@@ -230,6 +268,12 @@ public final class VisionFindings {
             box = coverWholeValue(box, page, item);
         } else if (heldCoverWholeValue) {
             box = onValue == null ? coverWholeValue(box, page, item) : OcrLabelBinding.withValueWords(page, box);
+        }
+        // A held box on its label's letters only is the box a person sees: it also takes in the row's value of the
+        // item's kind, so a yes covers the value and not the label alone.
+        if (decision.reason() != null && heldBoxOntoRowValue && lettersOnly(box, page)) {
+            BoundingBox value = rowValueOfItsShape(box, page, type, item, today);
+            if (value != null) box = union(box, value);
         }
         FindingPlacement placement = modelBox(box, item.checkLine());
         // Task 0163 (audit bug 3): a kind the entity turned off is never covered as the kind it can't be told from.
@@ -2005,6 +2049,15 @@ public final class VisionFindings {
     /** Switches it (the detection service's wiring at start; tests set and reset it). */
     static void heldCoverWholeValue(boolean on) {
         heldCoverWholeValue = on;
+    }
+
+    /** {@code securedoc.detection.held-box-onto-row-value.enabled}, default off: see {@link #fromItem}. */
+    private static volatile boolean heldBoxOntoRowValue =
+            Boolean.parseBoolean(com.securedoc.platform.application.settings.DetectionSettings.HELD_BOX_ONTO_ROW_VALUE_DEFAULT);
+
+    /** Switches it (the detection service's wiring at start; tests set and reset it). */
+    static void heldBoxOntoRowValue(boolean on) {
+        heldBoxOntoRowValue = on;
     }
 
     /** W10 (ts1w-13's AZ card deposit date): {@code securedoc.detection.vision-card-box-trim.enabled}, default off. */

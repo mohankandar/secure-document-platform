@@ -396,6 +396,8 @@ public class AssistantConfig {
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.HELD_COVER_WHOLE_VALUE_VALUE) boolean heldCoverWholeValue,
             @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.settings.DetectionSettings.HELD_BOX_ONTO_ROW_VALUE_VALUE) boolean heldBoxOntoRowValue,
+            @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.VALUE_ACROSS_MARKS_VALUE) boolean valueAcrossMarks,
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.ID_DATE_FORMS_VALUE) boolean idDateForms,
@@ -529,6 +531,8 @@ public class AssistantConfig {
                 .withWashingtonLicence(washingtonLicence)
                 .withTwoDigitBirthYear(twoDigitBirthYear)
                 .withHeldCoverWholeValue(heldCoverWholeValue)
+                // A held vision box on its label's letters only also takes in the row's value of its kind (default off).
+                .withHeldBoxOntoRowValue(heldBoxOntoRowValue)
                 .withValueAcrossMarks(valueAcrossMarks)
                 .withIdDateForms(idDateForms)
                 .withGluedLabelValue(gluedLabelValue)
