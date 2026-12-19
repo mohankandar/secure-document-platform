@@ -290,7 +290,9 @@ class ProfileDestinationDeliveryTest {
     @Test
     void aProfileWithNoCallThatSendsADocumentIsRefusedAndSaysSo() throws Exception {
         Path file = folder.resolve("archive.json");
-        Files.writeString(file, Files.readString(file).replace("\"body\": \"FILE\",", "\"body\": \"NONE\","));
+        Files.writeString(file, Files.readString(file).replace("\"body\": \"FILE\",", "\"body\": \"NONE\",")
+                // an integrity check needs a file body, so it goes too
+                .replaceAll(",\\s*\"integrity\": \\{[^}]*}", ""));
         var e = fails(adapter(true), one(), LvErrorCode.DLV_006);
         assertEquals(DestinationProfiles.DOCUMENT_CALL_MISSING, e.destinationCode());
         assertTrue(e.getMessage().contains("no call that sends a document"), e.getMessage());
