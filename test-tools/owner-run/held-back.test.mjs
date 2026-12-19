@@ -29,5 +29,5 @@ test('the real set list holds every held-back part back and no working part', as
   const { readFile } = await import('node:fs/promises');
   const src = await readFile(new URL('./owner-run.mjs', import.meta.url), 'utf8');
   const held = [...src.matchAll(/^  (\w+): \{[^}]*?heldBack: true/gms)].map((m) => m[1]);
-  assert.deepEqual(held.sort(), ['fs1h', 'fs1n', 'fs2h', 'ts1h', 'ts1n', 'ts2h']);
+  assert.deepEqual(held.sort(), ['fs1h', 'fs1n', 'fs2h', 'fs2n', 'ts1h', 'ts1n', 'ts2h', 'ts2n']);
 });
