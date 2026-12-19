@@ -272,12 +272,13 @@ class UploadDocumentPdfCheckTest {
         var marked = gate.check(com.securedoc.platform.application.intake.accept.IntakeAcceptGate.Source.FOLDER,
                 "application/pdf", fromDisk, null, com.securedoc.platform.application.intake.accept.IntakeAcceptGate.Limits.NONE,
                 who);
+        TenantContextService tenants = tenantsFor(); // before the storage answer below: it stubs the storage too
         java.util.List<byte[]> stored = new java.util.ArrayList<>();
         when(storage.storeForPackage(any(), any(), anyString(), any(), anyLong(), anyString())).thenAnswer(call -> {
             stored.add(((InputStream) call.getArgument(3)).readAllBytes());
             return ArtifactStorageReference.local("ref-" + stored.size());
         });
-        UploadDocumentService service = new UploadDocumentService(tenantsFor(), mock(CapabilityEnforcementService.class),
+        UploadDocumentService service = new UploadDocumentService(tenants, mock(CapabilityEnforcementService.class),
                 mock(IntakeLicence.class), packages, mock(DocumentRepository.class), artifacts, storage,
                 new com.securedoc.platform.infrastructure.checksum.Sha256ChecksumAdapter(), mock(DomainEventPublisher.class),
                 new AuditService(r -> { }), realPdfCheck, erasure).withFileScan(antivirus).withWorkCopies(copies);
