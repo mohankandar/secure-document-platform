@@ -111,6 +111,15 @@ public final class WatchedFolderIntakeService implements ScanWatchedFolderUseCas
         return this;
     }
 
+    private com.securedoc.platform.application.port.out.FileScanPort fileScan =
+            com.securedoc.platform.application.port.out.FileScanPort.OFF;
+
+    /** The installation's antivirus, run by the intake gate on every file of a drop before its case is made. */
+    public WatchedFolderIntakeService withFileScan(com.securedoc.platform.application.port.out.FileScanPort scan) {
+        this.fileScan = Objects.requireNonNull(scan);
+        return this;
+    }
+
     /** Task 0102: a drop is all or nothing; every listed file is checked before the case is made. */
     public WatchedFolderIntakeService withFileCheck(PdfIntakeValidationPort fileCheck) {
         this.fileCheck = Objects.requireNonNull(fileCheck);
@@ -439,8 +448,9 @@ public final class WatchedFolderIntakeService implements ScanWatchedFolderUseCas
                     com.securedoc.platform.domain.error.LvErrorCode.INT_029, "The folder drop has more than "
                     + CaseLimits.MAX_FILES_PER_CASE + " files");
         }
-        // Task 0102: every listed file must be one the case can take, or no case is made.
-        checkEveryFile(candidate);
+        // Every listed file must be one the case can take, or no case is made (all or nothing). The files come back marked,
+        // so their upload does not check or scan them again.
+        WatchedFolderCandidate checked = checkEveryFile(principal, candidate, correlationId);
         requireCurrentLease(scanLease);
         PackageId createdPackageId;
         try {
@@ -459,14 +469,14 @@ public final class WatchedFolderIntakeService implements ScanWatchedFolderUseCas
             Optional<DocumentPackage> winner = packageRepository.findByTenantIdAndIntakeFingerprint(
                     principal.tenantId(), fingerprint);
             if (winner.isPresent()) {
-                return resumeExisting(principal, candidate, winner.get(), correlationId, scanLease);
+                return resumeExisting(principal, checked, winner.get(), correlationId, scanLease);
             }
             throw createFailure;
         }
 
         DocumentPackage created = packageRepository.findByIdAndTenantId(createdPackageId, principal.tenantId())
                 .orElseThrow(() -> new IllegalStateException("Created watched-folder package is not readable"));
-        return resumeExisting(principal, candidate, created, correlationId, scanLease);
+        return resumeExisting(principal, checked, created, correlationId, scanLease);
     }
 
     /**
@@ -482,16 +492,17 @@ public final class WatchedFolderIntakeService implements ScanWatchedFolderUseCas
                 contractKeys.apply(principal.tenantId(), candidate.businessIdentifiers()));
         Optional<DocumentPackage> open = batches.openCase(principal.tenantId(), contract, prioritySource(folderKey));
         if (open.isEmpty()) return Optional.empty();
+        WatchedFolderCandidate drop = candidate;
         if (!com.securedoc.platform.application.intake.batch.CaseBatchIntake.busy(open.get())) {
             if (candidate.documents().size() > CaseLimits.MAX_FILES_PER_CASE) {
                 throw new com.securedoc.platform.application.exception.ValidationException(
                         com.securedoc.platform.domain.error.LvErrorCode.INT_029, "The folder drop has more than "
                         + CaseLimits.MAX_FILES_PER_CASE + " files");
             }
-            checkEveryFile(candidate);
+            drop = checkEveryFile(principal, candidate, correlationId);
         }
         requireCurrentLease(scanLease);
-        var files = candidate.documents().stream()
+        var files = drop.documents().stream()
                 .map(d -> new com.securedoc.platform.application.intake.batch.CaseBatchIntake.IncomingFile(
                         d.fileName(), d.mimeType(), d.content(), d.sourceDocumentId(), d.replaces()))
                 .toList();
@@ -573,32 +584,32 @@ public final class WatchedFolderIntakeService implements ScanWatchedFolderUseCas
     }
 
     /**
-     * Task 0102: the checks the upload makes on a folder file (not empty, a PDF the server can open, no password, at most
-     * {@link CaseLimits#MAX_PAGES_PER_FILE} pages), made on every file before the case exists. The first failure is thrown
-     * as the upload would throw it, so the refusal keeps the same LV code.
+     * Every file of the drop passes the intake gate (a PDF, not empty, within the size limit, a PDF the server
+     * can open with no password, at most {@link CaseLimits#MAX_PAGES_PER_FILE} pages, then the installation's antivirus)
+     * before the case exists. The first failure is thrown as the upload would throw it, so the refusal keeps the same LV
+     * code; the antivirus not answering makes the drop wait. Returns the drop with its files marked, so their upload does
+     * not check or scan them again.
      */
-    private void checkEveryFile(WatchedFolderCandidate candidate) {
-        // The size limit again (a drop resumed or joined is checked here too): a file above it is never read.
+    private WatchedFolderCandidate checkEveryFile(AuthenticatedPrincipal principal, WatchedFolderCandidate candidate,
+                                                  CorrelationId correlationId) {
+        // The size limit first (a drop resumed or joined is checked here too): a file above it is never read.
         com.securedoc.platform.application.exception.ValidationException tooLarge = tooLarge(candidate);
         if (tooLarge != null) throw tooLarge;
-        if (fileCheck == null) return;
+        if (fileCheck == null) return candidate;
+        var gate = new com.securedoc.platform.application.intake.accept.IntakeAcceptGate(fileCheck, fileSizeLimit, fileScan,
+                auditService);
+        // A virus found is recorded against the drop: there is no case yet. The drop's reference, never a file's name.
+        var who = new com.securedoc.platform.application.intake.accept.IntakeAcceptGate.Audit(principal.tenantId(),
+                principal.actorId(), "WatchedFolderDrop", dropReference(candidate), correlationId);
+        List<WatchedFolderDocument> marked = new java.util.ArrayList<>(candidate.documents().size());
         for (WatchedFolderDocument document : candidate.documents()) {
-            if (document.content().contentLength() < 1) {
-                throw new com.securedoc.platform.application.exception.ValidationException(
-                        com.securedoc.platform.domain.error.LvErrorCode.INT_006, "The file is empty");
-            }
-            int pages;
-            try (InputStream in = document.content().openStream()) {
-                pages = fileCheck.inspect(in).pageCount();
-            } catch (java.io.IOException e) {
-                throw new java.io.UncheckedIOException("Failed to read a watched-folder file", e);
-            }
-            if (pages > CaseLimits.MAX_PAGES_PER_FILE) {
-                throw new com.securedoc.platform.application.exception.ValidationException(
-                        com.securedoc.platform.domain.error.LvErrorCode.INT_028,
-                        "The PDF has more than " + CaseLimits.MAX_PAGES_PER_FILE + " pages");
-            }
+            var checked = gate.check(com.securedoc.platform.application.intake.accept.IntakeAcceptGate.Source.FOLDER,
+                    document.mimeType(), document.content(), null,
+                    com.securedoc.platform.application.intake.accept.IntakeAcceptGate.Limits.NONE, who);
+            marked.add(new WatchedFolderDocument(document.fileName(), document.mimeType(), checked,
+                    document.sourceDocumentId(), document.replaces()));
         }
+        return candidate.withDocuments(marked);
     }
 
     /**
@@ -967,6 +978,7 @@ public final class WatchedFolderIntakeService implements ScanWatchedFolderUseCas
         copy.licence = licence;
         copy.gate = gate;
         copy.fileCheck = fileCheck;
+        copy.fileScan = fileScan;
         copy.fileSizeLimit = fileSizeLimit;
         copy.dashboardVisibility = dashboardVisibility;
         copy.cancelledCases = cancelledCases;

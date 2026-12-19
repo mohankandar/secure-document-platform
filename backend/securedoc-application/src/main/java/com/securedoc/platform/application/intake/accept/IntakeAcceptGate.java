@@ -1,0 +1,228 @@
+package com.securedoc.platform.application.intake.accept;
+
+import com.securedoc.platform.application.exception.TechnicalDependency;
+import com.securedoc.platform.application.exception.TechnicalDependencyException;
+import com.securedoc.platform.application.exception.TechnicalFailureCode;
+import com.securedoc.platform.application.exception.ValidationException;
+import com.securedoc.platform.application.intake.command.UploadContent;
+import com.securedoc.platform.application.port.out.FileScanPort;
+import com.securedoc.platform.application.port.out.PdfIntakeValidationPort;
+import com.securedoc.platform.application.service.AuditService;
+import com.securedoc.platform.domain.audit.AuditAction;
+import com.securedoc.platform.domain.document.CaseLimits;
+import com.securedoc.platform.domain.document.FileSizeLimit;
+import com.securedoc.platform.domain.error.LvErrorCode;
+import com.securedoc.platform.domain.identity.ActorId;
+import com.securedoc.platform.domain.identity.CorrelationId;
+import com.securedoc.platform.domain.identity.TenantId;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
+import java.util.Objects;
+
+/**
+ * The one list of checks a file passes before LexaVault takes it in, whatever source it came from, in this order:
+ * <ol>
+ *   <li>its type (a PDF only; each source keeps its own words for the refusal),</li>
+ *   <li>not empty,</li>
+ *   <li>its size: the source's limit when it has one, else the installation's,</li>
+ *   <li>a PDF the server can open, with no password it cannot open (the PDF check), and its pages: at most
+ *       {@link CaseLimits#MAX_PAGES_PER_FILE}, then the source's own page limit,</li>
+ *   <li>the installation's antivirus, when one is set, on the file and on the file as received (fail closed).</li>
+ * </ol>
+ * Each source calls it where it checks files today: the watched folder before it makes a case (all or nothing), machine
+ * intake before it records the receipt, and the upload for a file that comes with no mark (the browser). A file that
+ * passes comes back {@link Checked}: the same content, marked, so the upload does not check or scan it again. Only this
+ * class can make the mark. The case's own limits (files per case, the licence, space) are not the file's, and stay
+ * where they are.
+ */
+public final class IntakeAcceptGate {
+
+    /** Who sent the file, for the type refusal's words; the code is the same. */
+    public enum Source {
+        UPLOAD("Only PDF files can be uploaded (application/pdf)"),
+        MACHINE("Machine intake supports application/pdf only"),
+        FOLDER("Only PDF files can be uploaded (application/pdf)");
+
+        private final String typeRefusal;
+
+        Source(String typeRefusal) {
+            this.typeRefusal = typeRefusal;
+        }
+    }
+
+    /**
+     * The source's own limits, 0 when it has none.
+     *
+     * @param maxBytes the source's size limit (bytes); the installation's applies when this is 0 or larger
+     * @param maxPages the source's page limit; only {@link CaseLimits#MAX_PAGES_PER_FILE} applies when this is 0
+     */
+    public record Limits(long maxBytes, int maxPages) {
+        public static final Limits NONE = new Limits(0, 0);
+
+        public Limits {
+            if (maxBytes < 0 || maxPages < 0) throw new IllegalArgumentException("A limit is never below 0");
+        }
+    }
+
+    /**
+     * Where a virus found is recorded: the entity, the actor, and what the file was for (a case, or a folder drop not yet a
+     * case). Never the file's name.
+     */
+    public record Audit(TenantId tenantId, ActorId actorId, String resourceType, String resourceId,
+                        CorrelationId correlationId) {
+        public Audit {
+            Objects.requireNonNull(tenantId);
+            Objects.requireNonNull(actorId);
+            Objects.requireNonNull(resourceType);
+            Objects.requireNonNull(resourceId);
+            Objects.requireNonNull(correlationId);
+        }
+    }
+
+    /**
+     * A file that passed the gate: reads as the content it wraps. {@code asReceived} is the file as received that was
+     * checked with it (null when none), so a mark never stands for a different pair.
+     */
+    public static final class Checked implements UploadContent {
+        private final UploadContent content;
+        private final UploadContent asReceived;
+        private final int pageCount;
+
+        private Checked(UploadContent content, UploadContent asReceived, int pageCount) {
+            this.content = content;
+            this.asReceived = asReceived;
+            this.pageCount = pageCount;
+        }
+
+        @Override
+        public InputStream openStream() {
+            return content.openStream();
+        }
+
+        @Override
+        public long contentLength() {
+            return content.contentLength();
+        }
+
+        /** The pages the PDF check counted. */
+        public int pageCount() {
+            return pageCount;
+        }
+    }
+
+    private final PdfIntakeValidationPort pdfCheck;
+    private final FileSizeLimit installLimit;
+    private final FileScanPort antivirus;
+    private final AuditService audit;
+
+    public IntakeAcceptGate(PdfIntakeValidationPort pdfCheck, FileSizeLimit installLimit, FileScanPort antivirus,
+                            AuditService audit) {
+        this.pdfCheck = Objects.requireNonNull(pdfCheck);
+        this.installLimit = Objects.requireNonNull(installLimit);
+        this.antivirus = antivirus == null ? FileScanPort.OFF : antivirus;
+        this.audit = audit;
+    }
+
+    /** Whether {@code content} passed this list of checks together with {@code asReceived}. */
+    public static boolean marked(UploadContent content, UploadContent asReceived) {
+        return content instanceof Checked checked && checked.asReceived == asReceived;
+    }
+
+    /**
+     * Steps 1 to 3, which read nothing of the file: a source that has the file's declared type and length before it
+     * reads it (machine intake, before its checksum) refuses early with the same codes and words.
+     */
+    public void checkDeclared(Source source, String mimeType, long length, Limits limits) {
+        Objects.requireNonNull(source);
+        Objects.requireNonNull(limits);
+        // The upload takes the type exactly as sent, as it always has; a machine may send it in any case or spacing.
+        boolean pdf = mimeType != null && (source == Source.MACHINE
+                ? "application/pdf".equalsIgnoreCase(mimeType.strip()) : "application/pdf".equals(mimeType));
+        if (!pdf) {
+            // The type sent is never repeated.
+            throw new ValidationException(LvErrorCode.INT_007, source.typeRefusal);
+        }
+        if (length < 1) {
+            throw new ValidationException(LvErrorCode.INT_006, "The file is empty");
+        }
+        long limit = limits.maxBytes() > 0 ? installLimit.forSource(limits.maxBytes()) : installLimit.bytes();
+        if (length > limit) {
+            throw new ValidationException(LvErrorCode.INT_004,
+                    limits.maxBytes() > 0 && limits.maxBytes() < installLimit.bytes()
+                            ? "PDF size exceeds the configured source limit"
+                            : "The file is larger than " + installLimit.shown());
+        }
+    }
+
+    /**
+     * Every step, in order; the first that fails is thrown (a refusal: {@link ValidationException}; the antivirus not
+     * answering: a retryable {@link TechnicalDependencyException}, so the file waits and is never let through).
+     *
+     * @param content    what is checked, stored and processed
+     * @param asReceived the file as the source sent it, when {@code content} is its unlocked copy; else null
+     * @return {@code content}, marked
+     */
+    public Checked check(Source source, String mimeType, UploadContent content, UploadContent asReceived, Limits limits,
+                         Audit who) {
+        Objects.requireNonNull(content);
+        Objects.requireNonNull(who);
+        checkDeclared(source, mimeType, content.contentLength(), limits);
+        int pages;
+        try (InputStream in = content.openStream()) {
+            pages = pdfCheck.inspect(in).pageCount();
+        } catch (IOException e) {
+            throw new UncheckedIOException("Failed to read the file", e);
+        }
+        if (pages > CaseLimits.MAX_PAGES_PER_FILE) {
+            // The case limit holds even when the source allows more; checked before the source's own.
+            throw new ValidationException(LvErrorCode.INT_028,
+                    "The PDF has more than " + CaseLimits.MAX_PAGES_PER_FILE + " pages");
+        }
+        if (limits.maxPages() > 0 && pages > limits.maxPages()) {
+            throw new ValidationException(LvErrorCode.INT_009, "PDF page count exceeds the configured source limit");
+        }
+        if (antivirus.on()) {
+            scan(content, who);
+            if (asReceived != null) scan(asReceived, who);
+        }
+        return new Checked(content, asReceived, pages);
+    }
+
+    /**
+     * Step 5 alone, for a file the PDF check already passed where it came in and that is now taken in again without its
+     * mark (a machine's file moved with a held batch to another case): scanned once more, the PDF not read again.
+     */
+    public void scan(UploadContent content, UploadContent asReceived, Audit who) {
+        Objects.requireNonNull(content);
+        Objects.requireNonNull(who);
+        if (!antivirus.on()) return;
+        scan(content, who);
+        if (asReceived != null) scan(asReceived, who);
+    }
+
+    private void scan(UploadContent content, Audit who) {
+        FileScanPort.Verdict verdict;
+        try (InputStream stream = content.openStream()) {
+            verdict = antivirus.scan(stream, content.contentLength());
+        } catch (IOException e) {
+            throw new UncheckedIOException("Failed to read the file", e);
+        }
+        switch (verdict.outcome()) {
+            case CLEAN -> { }
+            case INFECTED -> {
+                // Kept even though the intake then rolls back. The threat's name only: never the file's name.
+                if (audit != null) {
+                    audit.recordDeniedIndependently(who.tenantId(), who.actorId(), AuditAction.DOCUMENT_VIRUS_FOUND,
+                            who.resourceType(), who.resourceId(), who.correlationId(),
+                            "code=" + LvErrorCode.INT_052.code() + " threat=" + verdict.threat());
+                }
+                throw new ValidationException(LvErrorCode.INT_052, "The antivirus found a virus in the file");
+            }
+            case NOT_SCANNED -> throw new TechnicalDependencyException(TechnicalDependency.ANTIVIRUS,
+                    TechnicalFailureCode.ANTIVIRUS_UNAVAILABLE, true,
+                    "The antivirus did not answer; the file was not taken in and can be sent again", null);
+        }
+    }
+}

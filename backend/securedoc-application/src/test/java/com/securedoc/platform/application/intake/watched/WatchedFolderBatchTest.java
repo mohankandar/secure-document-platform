@@ -109,9 +109,12 @@ class WatchedFolderBatchTest {
 
         h.antivirusSilent = false;
         h.source.released = 0;
+        h.scans = 0;
         ScanWatchedFolderResult later = h.service.scan(principal, CorrelationId.generate());
         assertEquals(1, later.accepted(), "the next scan takes it once the antivirus answers");
         assertEquals(0, later.rejected());
+        assertEquals(1, h.scans, "scanned once, by the intake gate before the drop joins its case");
+        assertEquals(List.of("second.pdf"), h.markedUploads, "the upload gets the gate's mark, so it does not scan again");
     }
 
     /**
@@ -412,6 +415,8 @@ class WatchedFolderBatchTest {
         /** Task 0125: the storage asks to try again in a few seconds (a server stopped a moment ago). */
         boolean storageSettling;
         boolean antivirusSilent;
+        int scans;
+        final List<String> markedUploads = new ArrayList<>();
 
         /** The case was delivered long ago; retention deleted its files and its case-field values since. */
         Harness filesAndValuesDeleted() {
@@ -482,11 +487,9 @@ class WatchedFolderBatchTest {
                 @Override public List<PackageLifecycle> findDueFinalPurge(Instant now, int limit) { return List.of(); }
             };
             UploadDocumentUseCase upload = (command, p) -> {
-                if (antivirusSilent) {
-                    throw new com.securedoc.platform.application.exception.TechnicalDependencyException(
-                            com.securedoc.platform.application.exception.TechnicalDependency.ANTIVIRUS,
-                            com.securedoc.platform.application.exception.TechnicalFailureCode.ANTIVIRUS_UNAVAILABLE, true,
-                            "The antivirus did not answer; the file was not taken in and can be sent again", null);
+                if (com.securedoc.platform.application.intake.accept.IntakeAcceptGate.marked(command.content(),
+                        command.asReceived())) {
+                    markedUploads.add(command.fileName());
                 }
                 if (storageSettling) {
                     throw new com.securedoc.platform.application.exception.TechnicalDependencyException(
@@ -536,6 +539,12 @@ class WatchedFolderBatchTest {
             service = new WatchedFolderIntakeService(source, new LeaseStub(), observations, packages, create, upload, submit,
                     command -> dispatched++, new AuditService(audits::add), Duration.ofMinutes(15), Duration.ofSeconds(10))
                     .withFileCheck(in -> new PdfIntakeValidationPort.PdfInfo(1))
+                    // The installation's antivirus, run by the intake gate; silent when the test says so.
+                    .withFileScan((in, length) -> {
+                        scans++;
+                        return antivirusSilent ? com.securedoc.platform.application.port.out.FileScanPort.Verdict.notScanned()
+                                : com.securedoc.platform.application.port.out.FileScanPort.Verdict.clean();
+                    })
                     .withBatches(batches, (t, fields) -> erased ? arrivalRecord : record,
                             (t, fields) -> List.of("K-current", "K-old"));
             if (acceptDuplicates != null) service.withDuplicateSetting(t -> acceptDuplicates);

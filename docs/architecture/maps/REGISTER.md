@@ -118,7 +118,7 @@ Counted from the summary rows. The five PARTLY FIXED entries (LV-028, LV-065, LV
 | [LV-091](#lv-091) | The password check trusts `X-Forwarded-Proto` from any client | low | OPEN | 02 intake | 02 S13 | `PdfPasswordPart.java:68-74` |
 | [LV-092](#lv-092) | Push upload holds a DB transaction and the intake row lock for the whole multipart request | low | FIXED (R27-C2b) | 02 intake | 02 S14 | `ExternalIntakeController.java:47` |
 | [LV-093](#lv-093) | Polling retries final refusals (invalid content type, too large) with no pause | low | OPEN | 02 intake | 02 S12 | `PollingIntakeService.java:383-392` |
-| [LV-094](#lv-094) | Manifest entries with the same base name in different sub-folders get the same file name and ids | low | OPEN | 02 intake | 02 S9 | `WatchedFolderIntakeService.java:244-246` |
+| [LV-094](#lv-094) | Manifest entries with the same base name in different sub-folders get the same file name and ids | low | OPEN | 02 intake | 02 S9 | `WatchedFolderIntakeService.java:253-255` |
 | [LV-095](#lv-095) | WIA helper output is read only after exit; bridge allows up to 1000 pages while the case limit is 500 | low | OPEN | 02 intake | 02 S16 | `WindowsWiaScannerClient.java:181-190` |
 | [LV-096](#lv-096) | Intake cleanup and held-batch join retry the same first N rows; permanent failures block the rest | low | OPEN | 02 intake | X-8 | `SpringDataExternalIntakeRepository.java:23` |
 | [LV-097](#lv-097) | Stage jobs that hit LV-PRC-008 show in the export IT queue with destination "none" and can be retried from it | low | OPEN | 03 pipeline | 03 S1 | `ExportJobService.java:285-287` |
@@ -132,7 +132,7 @@ Counted from the summary rows. The five PARTLY FIXED entries (LV-028, LV-065, LV
 | [LV-105](#lv-105) | Cancelled cases can stay on the Cases list (contract-check move and intake expiry cancel without hiding) | low | OPEN | 04 cases | 04 S4 | `SpringDataDocumentPackageRepository.java:43` |
 | [LV-106](#lv-106) | Single approval has no four-eyes check (bulk approval has) | low | OPEN | 04 cases | 04 S5 | `FinalDeliveryApprovalService.java:37-55` |
 | [LV-107](#lv-107) | Approve is not one transaction: a crash between grant and status change makes the case skip approval on resume | low | OPEN | 04 cases | 04 S6 | `PackageLifecycleController.java:80-89` |
-| [LV-108](#lv-108) | Ordinary upload stores the original before checking the case status; a refused upload leaves a stored file | low | OPEN | 04 cases | 04 S8 | `UploadDocumentService.java:268-286` |
+| [LV-108](#lv-108) | Ordinary upload stores the original before checking the case status; a refused upload leaves a stored file | low | OPEN | 04 cases | 04 S8 | `UploadDocumentService.java:236-254` |
 | [LV-109](#lv-109) | Find matches any non-sensitive value by substring, ignoring each field's searchable flag and search mode | low | OPEN | 04 cases | 04 S10 | `Desk.tsx:165` |
 | [LV-110](#lv-110) | Priority can be changed on closed cases | low | OPEN | 04 cases | 04 S11 | `CasePriorityService.java:66-76` |
 | [LV-111](#lv-111) | Held reason is guessed from today's threshold instead of the stored reason | low | OPEN | 05 review | 05 #4 | `FocusedReviewService.java:347-360` |
@@ -247,7 +247,7 @@ Counted from the summary rows. The five PARTLY FIXED entries (LV-028, LV-065, LV
 | [LV-220](#lv-220) | `tools/vision-benchmark` probably no longer builds (Spring Boot 3 / Jackson 2 BOMs) and is not built in CI | low | UNVERIFIED | 14 / 15 | 14 #9, 15 #4 | `tools/vision-benchmark/pom.xml:27-44` |
 | [LV-221](#lv-221) | The OAuth token address of a destination is never passed to the outbound address rule | low | UNVERIFIED | 06 export | 06 S3 (part) | `DestinationProfiles.java:208` |
 | [LV-222](#lv-222) | Confirmed case move is untested and its erasure may not roll back with the transaction | low | MOOT after LV-081 (live until built) | 08 casefields-admin | 08 S5 | `CaseFieldCheckDecisions.java:297-330` |
-| [LV-223](#lv-223) | Case-field record written before a drop or push is accepted (join path) | low | MOOT (owner Q3 19:17) | 02 intake | 02 S5 | `WatchedFolderIntakeService.java:389` |
+| [LV-223](#lv-223) | Case-field record written before a drop or push is accepted (join path) | low | MOOT (owner Q3 19:17) | 02 intake | 02 S5 | `WatchedFolderIntakeService.java:398` |
 | [LV-224](#lv-224) | Version recognition on a source id skips every other rule, so a rescan never becomes a possible version | low | MOOT (owner Q3 19:17) | 02 intake | 02 S6 | `DocumentVersionRecognition.java:111-115` |
 | [LV-225](#lv-225) | Reject can throw a server error when the batch's export cycles are used up | low | MOOT (owner Q3 19:17) | 04 cases | 04 S7 | `RejectCaseService.java:66` |
 | [LV-226](#lv-226) | Upload result says "Case opened" even when it may join an open case | low | MOOT (owner Q3 19:17) | 13a frontend-cases | 13a S10 | `Intake.tsx:257` |
@@ -378,7 +378,7 @@ Counted from the summary rows. The five PARTLY FIXED entries (LV-028, LV-065, LV
 
 - Severity: high. Status: FIXED (0273, by default). Area: 02 intake.
 - Sources: 02 S3, IR-9, CODE-006.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/intake/LocalWatchedFolderSourceAdapter.java:74-106`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/platform/PlatformAdminProperties.java:15`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/watched/WatchedFolderIntakeService.java:266-270`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/intake/LocalWatchedFolderSourceAdapter.java:74-106`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/platform/PlatformAdminProperties.java:15`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/watched/WatchedFolderIntakeService.java:275-279`.
 - `recoverStaleClaims` returns 0 when the fencing token is 0, which is what single-node mode (the default) uses; `discover()` never looks in `_processing`. After a crash or a licence stop mid-drop the PDFs stay there, unseen and outside retention. Fix: allow stale-claim recovery in single-node mode by claim-file age; crash test.
 - **Fixed by default in 0273:** watched-folder coordination is on by default (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/platform/PlatformAdminProperties.java:16`, `backend/securedoc-api/src/main/resources/application.yml:360`), with a node id that is never empty (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/NodeIdentityDefaults.java:47-56`), so every scan has a fencing token above 0 and a later lease generation recovers a stranded claim. Still as before when coordination is turned off (one server only); the single-node fix by claim age stays open for that case.
 
@@ -511,7 +511,7 @@ Counted from the summary rows. The five PARTLY FIXED entries (LV-028, LV-065, LV
 
 - Severity: high. Status: MOOT (owner Q3 19:17 (every scan/upload is its own case; no joining, holding or versions)). Area: 02 intake.
 - Sources: 02 S2, OWNER Q7.
-- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/document/DocumentPackage.java:212-222`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/batch/HeldBatchJoiner.java:127-130`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/watched/WatchedFolderIntakeService.java:247-258`.
+- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/document/DocumentPackage.java:212-222`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/batch/HeldBatchJoiner.java:127-130`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/watched/WatchedFolderIntakeService.java:256-267`.
 - No contract blocking exists once cases are independent; goes with the holding-case removal.
 
 ### LV-022
@@ -577,7 +577,7 @@ Counted from the summary rows. The five PARTLY FIXED entries (LV-028, LV-065, LV
 
 - Severity: medium. Status: PARTLY FIXED (R26-C4: one installation size limit for every source, checked before a file is read; the repeated reads remain). Area: 02 intake.
 - Sources: 02 S7, CODE-013.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/intake/LocalWatchedFolderSourceAdapter.java:229-240`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/watched/WatchedFolderIntakeService.java:476-495`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/intake/LocalWatchedFolderSourceAdapter.java:229-240`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/watched/WatchedFolderIntakeService.java:486-506`.
 - Neither the adapter, the service nor `UploadDocumentService` checks bytes; manual and push are capped at 50 MB only by multipart. Fix: one size limit for every intake source.
 
 ### LV-029
@@ -623,7 +623,7 @@ Counted from the summary rows. The five PARTLY FIXED entries (LV-028, LV-065, LV
 
 - Severity: medium. Status: OPEN. Area: 04 cases.
 - Sources: 04 S2, IR-13.
-- Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/controller/PackageController.java:108-113`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/service/UploadDocumentService.java:186-199`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/EmptyCaseExpiryService.java:100`.
+- Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/controller/PackageController.java:108-113`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/service/UploadDocumentService.java:160-179`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/EmptyCaseExpiryService.java:100`.
 - Only FOLDER and SCANNER are refused. An unknown value makes `PackageType.valueOf` throw. Fix: a person may create MANUAL_UPLOAD only; apply the page check to every type not already checked.
 
 ### LV-034
@@ -789,7 +789,7 @@ Counted from the summary rows. The five PARTLY FIXED entries (LV-028, LV-065, LV
 
 - Severity: medium. Status: OPEN. Area: 04 / 02 / 07 (scheduled jobs).
 - Sources: X-10, 02 S11.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/adapter/JpaPackageRepositoryAdapter.java:59-70`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/service/UploadDocumentService.java:150`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/adapter/JpaExternalIntakeRepositoryAdapter.java:31-34`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/adapter/JpaPackageRepositoryAdapter.java:59-70`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/service/UploadDocumentService.java:123`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/adapter/JpaExternalIntakeRepositoryAdapter.java:31-34`.
 - Retention, empty-case expiry, intake expiry, watched folder, polling, recovery and notices read, check and write as separate statements. Polling is safe only because one run per source runs at a time. Fix: open a unit of work in scheduled paths that need the lock.
 
 ### LV-052
@@ -1079,7 +1079,7 @@ Counted from the summary rows. The five PARTLY FIXED entries (LV-028, LV-065, LV
 
 - Severity: high. Status: TO BUILD (owner Q3 19:17 (every scan/upload is its own case; no joining, holding or versions)). Area: 02 intake / 04 cases.
 - Sources: CODE-003, DOC-002, IR-27, 13a S9, 02 O5.
-- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/document/DocumentPackage.java:208-222`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/batch/CaseBatchIntake.java:169-172`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/batch/HeldBatchJoiner.java:107`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/document/version/DocumentVersionRecognition.java:29`, `frontend/securedoc-ui/src/studio/batchRules.ts:69-86`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/external/ExternalIntakeService.java:325-327`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/external/ExternalIntakeService.java:481-485`.
+- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/document/DocumentPackage.java:208-222`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/batch/CaseBatchIntake.java:169-172`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/batch/HeldBatchJoiner.java:107`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/document/version/DocumentVersionRecognition.java:29`, `frontend/securedoc-ui/src/studio/batchRules.ts:69-86`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/external/ExternalIntakeService.java:325-327`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/external/ExternalIntakeService.java:502-506`.
 - Build independent cases first (each arrival makes a new case, any number per contract), then remove the 0104/0124 code with the owner's OK (CLEANUP lists it as SUPERSEDED). Write the resulting answer under owner Q7, Q9 and Q10. Do not repair the old state machine.
 - Review 2 (29 Nov): high, because it carries the live behaviour of LV-021 (contracts blocked, held files with no expiry), which keeps happening until this is built.
 
@@ -1203,7 +1203,7 @@ Counted from the summary rows. The five PARTLY FIXED entries (LV-028, LV-065, LV
 
 - Severity: low. Status: OPEN. Area: 02 intake.
 - Sources: 02 S9.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/watched/WatchedFolderIntakeService.java:244-246`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/watched/WatchedFolderIntakeService.java:391`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/watched/WatchedFolderIntakeService.java:434-438`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/watched/WatchedFolderIntakeService.java:253-255`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/watched/WatchedFolderIntakeService.java:400`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/watched/WatchedFolderIntakeService.java:443-447`.
 - Minor.
 
 ### LV-095
@@ -1329,7 +1329,7 @@ Counted from the summary rows. The five PARTLY FIXED entries (LV-028, LV-065, LV
 
 - Severity: low. Status: OPEN. Area: 04 cases.
 - Sources: 04 S8.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/service/UploadDocumentService.java:268-286`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/document/DocumentPackage.java:125-128`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/service/UploadDocumentService.java:236-254`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/document/DocumentPackage.java:125-128`.
 - Unsure the unrecorded-file sweep removes originals.
 
 ### LV-109
@@ -2340,7 +2340,7 @@ Counted from the summary rows. The five PARTLY FIXED entries (LV-028, LV-065, LV
 
 - Severity: low. Status: MOOT (owner Q3 19:17 (every scan/upload is its own case; no joining, holding or versions)). Area: 02 intake.
 - Sources: 02 S5.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/watched/WatchedFolderIntakeService.java:389`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/external/ExternalIntakeService.java:813-814`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/watched/WatchedFolderIntakeService.java:398`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/external/ExternalIntakeService.java:825-826`.
 - The join path goes; re-check where independent cases resolve the record.
 
 ### LV-224

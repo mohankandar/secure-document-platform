@@ -38,6 +38,12 @@ public record WatchedFolderCandidate(
                 priority, null, null);
     }
 
+    /** The same drop with these files (the intake gate's marked copies of its own). */
+    public WatchedFolderCandidate withDocuments(List<WatchedFolderDocument> files) {
+        return new WatchedFolderCandidate(sourceReference, triggerPresent, manifestValid, rejectionCode,
+                businessIdentifiers, metadata, files, priority, level, triggerMappingVersion);
+    }
+
     /** Task 0293: the same, read with the given mapping version. */
     public WatchedFolderCandidate withTriggerMappingVersion(Integer version) {
         return new WatchedFolderCandidate(sourceReference, triggerPresent, manifestValid, rejectionCode,

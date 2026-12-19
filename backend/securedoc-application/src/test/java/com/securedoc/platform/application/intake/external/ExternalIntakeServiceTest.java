@@ -530,6 +530,55 @@ class ExternalIntakeServiceTest {
         assertNull(h.uploads.get(1).asReceived(), "a file without a password is stored once");
     }
 
+    /** A machine's file passes the one intake gate once, the antivirus with it, and reaches the upload marked. */
+    @Test
+    void aPushedFileGoesThroughTheIntakeGateOnceAndReachesTheUploadMarked() throws Exception {
+        LevelHarness h = new LevelHarness(IntegrationProviderType.PUSH_API);
+        List<byte[]> scanned = new ArrayList<>();
+        h.service.withFileScan((in, length) -> {
+            try { scanned.add(in.readAllBytes()); } catch (java.io.IOException e) { throw new IllegalStateException(e); }
+            return com.securedoc.platform.application.port.out.FileScanPort.Verdict.clean();
+        });
+        byte[] unlocked = "%PDF-1.4\nunlocked\n%%EOF\n".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+        h.service.withPdfDecryption((in, password) -> java.util.Optional.of(new PdfDecryptionPort.DecryptedPdf() {
+            @Override public InputStream openStream() { return new java.io.ByteArrayInputStream(unlocked); }
+            @Override public long contentLength() { return unlocked.length; }
+            @Override public void close() { }
+        }));
+        ExternalIntakeSnapshot created = h.service.createPushIntake(new PushIntakeCreateInput("SRC-G1", "1",
+                Map.of("contractNumber", "C-1"), Map.of(), List.of(doc("DOC-1", null), doc("DOC-2", null))),
+                h.principal, CorrelationId.generate());
+
+        h.receive(created.packageId(), "DOC-1");
+        assertEquals(1, scanned.size(), "scanned once, where the source takes it in");
+        UploadDocumentCommand plain = h.uploads.get(0);
+        assertTrue(com.securedoc.platform.application.intake.accept.IntakeAcceptGate.marked(plain.content(),
+                plain.asReceived()), "the upload gets the gate's mark, so it does not check or scan it again");
+
+        byte[] sent = "%PDF-1.4\nlocked\n%%EOF\n".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+        h.service.receivePushDocument(PackageId.of(created.packageId()), "DOC-2", "key-2", "a".repeat(64),
+                "application/pdf", bytes(sent), "pw".toCharArray(), h.principal, CorrelationId.generate());
+        assertEquals(3, scanned.size(), "the unlocked copy and the file as sent");
+        assertArrayEquals(unlocked, scanned.get(1));
+        assertArrayEquals(sent, scanned.get(2));
+        UploadDocumentCommand locked = h.uploads.get(1);
+        assertTrue(com.securedoc.platform.application.intake.accept.IntakeAcceptGate.marked(locked.content(),
+                locked.asReceived()), "marked for the pair it was checked with");
+    }
+
+    @Test
+    void anInfectedPushedFileIsRefusedBeforeItsReceiptIsRecorded() {
+        LevelHarness h = new LevelHarness(IntegrationProviderType.PUSH_API);
+        h.service.withFileScan((in, length) -> com.securedoc.platform.application.port.out.FileScanPort.Verdict.infected("Test.Sig-1"));
+        ExternalIntakeSnapshot created = h.service.createPushIntake(new PushIntakeCreateInput("SRC-G2", "1",
+                Map.of("contractNumber", "C-1"), Map.of(), List.of(doc("DOC-1", null))), h.principal, CorrelationId.generate());
+        ValidationException refused = assertThrows(ValidationException.class, () -> h.receive(created.packageId(), "DOC-1"));
+        assertEquals(com.securedoc.platform.domain.error.LvErrorCode.INT_052, refused.lvCode());
+        assertTrue(h.uploads.isEmpty(), "never taken in");
+        assertTrue(h.audits.stream().anyMatch(r -> r.action() == com.securedoc.platform.domain.audit.AuditAction.DOCUMENT_VIRUS_FOUND
+                && "DocumentPackage".equals(r.resourceType())), "kept against the case it was sent for");
+    }
+
     /* Task 0023 A4: no value sent and an unknown value give Standard on the scanner and polling paths too. */
 
     @Test

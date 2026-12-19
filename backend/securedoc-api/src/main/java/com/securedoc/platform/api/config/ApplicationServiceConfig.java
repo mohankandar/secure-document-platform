@@ -370,11 +370,13 @@ public class ApplicationServiceConfig {
             RequestActorDisplayName requestActorDisplayName,
             com.securedoc.platform.application.intake.batch.CaseBatchIntake caseBatchIntake,
             com.securedoc.platform.application.intake.batch.HeldBatchJoiner heldBatchJoiner,
-            com.securedoc.platform.domain.document.FileSizeLimit fileSizeLimit) {
+            com.securedoc.platform.domain.document.FileSizeLimit fileSizeLimit,
+            com.securedoc.platform.application.port.out.FileScanPort fileScanPort) {
         return new ExternalIntakeService(integrationConnectionService, externalIntakeRepository, packageRepository,
                 createPackageUseCase, uploadDocumentUseCase, submitPackageUseCase, packageProcessingDispatcher,
                 checksumPort, pdfIntakeValidationPort, auditService, maintenanceService, requestActorDisplayName)
-                .withPdfDecryption(pdfDecryptionPort).withFileSizeLimit(fileSizeLimit).withRejections(packageRejectionRepository)
+                .withPdfDecryption(pdfDecryptionPort).withFileSizeLimit(fileSizeLimit).withFileScan(fileScanPort)
+                .withRejections(packageRejectionRepository)
                 .withCaseFields(caseFields).withRefusals(intakeRefusals).withInstructions(caseInstructionsService)
                 .withBatches(caseBatchIntake, heldBatchJoiner,
                         (tenant, fields) -> caseFields.resolveOrCreate(tenant, fields).businessRecordId().value(),
@@ -591,7 +593,8 @@ public class ApplicationServiceConfig {
             PackageDashboardVisibilityPort packageDashboardVisibilityPort,
             com.securedoc.platform.application.intake.batch.CaseBatchIntake caseBatchIntake,
             PackageLifecycleService packageLifecycleService,
-            com.securedoc.platform.domain.document.FileSizeLimit fileSizeLimit) {
+            com.securedoc.platform.domain.document.FileSizeLimit fileSizeLimit,
+            com.securedoc.platform.application.port.out.FileScanPort fileScanPort) {
         return new WatchedFolderIntakeService(sourcePort, watchedFolderLeasePort, observationRepository, packageRepository,
                 createPackageUseCase, uploadDocumentUseCase, submitPackageUseCase,
                 packageProcessingDispatcher, auditService,
@@ -600,7 +603,7 @@ public class ApplicationServiceConfig {
                 tenant -> watchedFolderSettings.sensitivityLevel(tenant,
                         com.securedoc.platform.application.intake.watched.WatchedFolderSettingsService.INSTALLED_FOLDER)).withLicence(intakeLicence)
                 .withGate(intakeGate).withCaseFields(caseFields)
-                .withFileCheck(pdfIntakeValidationPort).withFileSizeLimit(fileSizeLimit)
+                .withFileCheck(pdfIntakeValidationPort).withFileSizeLimit(fileSizeLimit).withFileScan(fileScanPort)
                 .withDashboardVisibility(packageDashboardVisibilityPort)
                 .withCancelledCases(packageLifecycleService::recordCancelled)
                 .withBatches(caseBatchIntake,

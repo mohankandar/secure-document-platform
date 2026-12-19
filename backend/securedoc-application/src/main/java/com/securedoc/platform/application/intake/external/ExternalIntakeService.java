@@ -429,6 +429,27 @@ public final class ExternalIntakeService {
         return this;
     }
 
+    private com.securedoc.platform.application.port.out.FileScanPort fileScan =
+            com.securedoc.platform.application.port.out.FileScanPort.OFF;
+
+    /** The installation's antivirus, run by the intake gate on every file a machine sends; without it, none. */
+    public ExternalIntakeService withFileScan(com.securedoc.platform.application.port.out.FileScanPort scan) {
+        this.fileScan = Objects.requireNonNull(scan);
+        return this;
+    }
+
+    /** The one list of file checks every source uses (type, size, the PDF check, the antivirus). */
+    private com.securedoc.platform.application.intake.accept.IntakeAcceptGate gate() {
+        return new com.securedoc.platform.application.intake.accept.IntakeAcceptGate(pdfValidationPort, fileSizeLimit,
+                fileScan, auditService);
+    }
+
+    private static com.securedoc.platform.application.intake.accept.IntakeAcceptGate.Limits limits(
+            IntegrationConnection source) {
+        return new com.securedoc.platform.application.intake.accept.IntakeAcceptGate.Limits(source.maxPdfSizeBytes(),
+                source.maxPdfPages());
+    }
+
     /** Task 0063: with the decryption of password-protected PDFs; without it they are refused. */
     public ExternalIntakeService withPdfDecryption(PdfDecryptionPort port) {
         this.pdfDecryptionPort = Objects.requireNonNull(port);
@@ -495,19 +516,12 @@ public final class ExternalIntakeService {
         } catch (IllegalStateException e) {
             throw new IntakeConflictException("INVALID_INTAKE_STATE", e.getMessage());
         }
-        if (content.contentLength() < 1) {
-            throw new ValidationException(LvErrorCode.INT_006, "The file is empty");
-        }
-        if (content.contentLength() > fileSizeLimit.forSource(source.maxPdfSizeBytes())) {
-            throw new ValidationException(LvErrorCode.INT_004, source.maxPdfSizeBytes() < fileSizeLimit.bytes()
-                    ? "PDF size exceeds the configured source limit"
-                    : "The file is larger than " + fileSizeLimit.shown());
-        }
+        // The intake gate's first steps (type, not empty, size: the source's limit, else the installation's), before the
+        // file is read for its checksum. The rest of the gate runs in takeIn, on the copy that is taken in.
+        gate().checkDeclared(com.securedoc.platform.application.intake.accept.IntakeAcceptGate.Source.MACHINE,
+                normalizeRequired(mimeType, "mimeType"), content.contentLength(), limits(source));
         if (channel == ExternalIntakeChannel.SCANNER) {
             validateScannerDeclaredSize(packageId, principal.tenantId(), content.contentLength());
-        }
-        if (!"application/pdf".equalsIgnoreCase(normalizeRequired(mimeType, "mimeType"))) {
-            throw new ValidationException(LvErrorCode.INT_007, "Machine intake supports application/pdf only");
         }
         if (manifestDocument.declaredSha256() != null
                 && !manifestDocument.declaredSha256().equalsIgnoreCase(normalizedSourceSha)) {
@@ -557,24 +571,22 @@ public final class ExternalIntakeService {
                                            CorrelationId correlationId) {
         PackageId packageId = intake.packageId();
         String normalizedExternalId = manifestDocument.externalSourceDocumentId();
-        final int pageCount;
-        try (InputStream pdfStream = content.openStream()) {
-            pageCount = pdfValidationPort.inspect(pdfStream).pageCount();
-            if (pageCount > CaseLimits.MAX_PAGES_PER_FILE) {
-                // Task 0038: the case limit holds even when the source allows more. Task 0039: checked first, so a
-                // source stored earlier above the limit (now read as the limit) still gets this code, not LV-INT-009.
-                throw new ValidationException(LvErrorCode.INT_028, "The PDF has more than "
-                        + CaseLimits.MAX_PAGES_PER_FILE + " pages");
-            }
-            if (pageCount > source.maxPdfPages()) {
-                throw new ValidationException(LvErrorCode.INT_009, "PDF page count exceeds the configured source limit");
-            }
-        } catch (IOException | java.io.UncheckedIOException e) {
+        // The intake gate (the case's page limit first, then the source's; then the installation's antivirus, on
+        // the unlocked copy and the file as received), before the receipt is recorded. The marked copy goes to the
+        // upload, which does not check or scan it again.
+        final com.securedoc.platform.application.intake.accept.IntakeAcceptGate.Checked checked;
+        try {
+            checked = gate().check(com.securedoc.platform.application.intake.accept.IntakeAcceptGate.Source.MACHINE,
+                    "application/pdf", content, decrypted ? received : null, limits(source),
+                    new com.securedoc.platform.application.intake.accept.IntakeAcceptGate.Audit(principal.tenantId(),
+                            principal.actorId(), "DocumentPackage", packageId.toString(), correlationId));
+        } catch (java.io.UncheckedIOException e) {
             throw receivedCopyUnreadable(packageId, e);
         }
+        final int pageCount = checked.pageCount();
 
         UploadDocumentCommand upload = UploadDocumentCommand.of(packageId, manifestDocument.originalFileName(),
-                "application/pdf", content, correlationId, manifestDocument.sensitivityLevel());
+                "application/pdf", checked, correlationId, manifestDocument.sensitivityLevel());
         // An unlocked copy: the file as the source sent it is kept with it, so what was received can be shown later.
         var uploadResult = uploadDocumentUseCase.execute(
                 decrypted ? upload.withAsReceived(received) : upload, principal);
