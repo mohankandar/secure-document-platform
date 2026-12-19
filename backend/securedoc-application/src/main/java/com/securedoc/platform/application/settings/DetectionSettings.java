@@ -250,6 +250,10 @@ public final class DetectionSettings {
     public static final String SLANTED_TEXT_TO_PERSON = "securedoc.detection.slanted-text-to-person.enabled";
     public static final String SLANTED_TEXT_TO_PERSON_DEFAULT = "true";
     public static final String SLANTED_TEXT_TO_PERSON_VALUE = "${" + SLANTED_TEXT_TO_PERSON + ":" + SLANTED_TEXT_TO_PERSON_DEFAULT + "}";
+    /** A page the text reader read with a low mean word confidence goes to a person, whole page. */
+    public static final String DOUBTFUL_READING_TO_PERSON = "securedoc.detection.doubtful-reading-to-person.enabled";
+    public static final String DOUBTFUL_READING_TO_PERSON_DEFAULT = "false";
+    public static final String DOUBTFUL_READING_TO_PERSON_VALUE = "${" + DOUBTFUL_READING_TO_PERSON + ":" + DOUBTFUL_READING_TO_PERSON_DEFAULT + "}";
 
     /** Task 0279: the own-label rule's spaced licence candidates. */
     public static final String SPACED_LICENCE = "securedoc.detection.own-label.spaced-licence";

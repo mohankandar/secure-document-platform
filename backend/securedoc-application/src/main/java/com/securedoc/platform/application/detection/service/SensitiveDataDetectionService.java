@@ -418,6 +418,16 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return this;
     }
 
+    /**
+     * A page read with doubtful confidence ({@link DoubtfulReadings}) gets a page check for a person, reason
+     * {@link DoubtfulReadings#REASON}. Wired from {@code securedoc.detection.doubtful-reading-to-person.enabled}
+     * (default off).
+     */
+    public SensitiveDataDetectionService withDoubtfulReadingToPerson(boolean on) {
+        DoubtfulReadings.on(on);
+        return this;
+    }
+
     public SensitiveDataDetectionService withOtherLabelBeatsShape(boolean on) {
         this.otherLabelBeatsShape = on;
         return this;
@@ -1048,6 +1058,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
 
         if (idPagesToPerson) findings.addAll(idPagesForAPerson(document, pagesByNumber, findings));
         if (SlantedPages.on()) findings.addAll(slantedPagesForAPerson(document, pagesByNumber, findings));
+        findings.addAll(doubtfulReadingsForAPerson(document, pagesByNumber, findings));
 
         log.info("FINDING_EVIDENCE_SUMMARY document={} semanticRaw={} semanticLocated={} semanticUnlocated={} semanticDroppedByRule={} deterministic={} ocrGuardLocated={} ocrGuardReview={} ocrGuardStrongLabels={} ocrGuardSpatialScoreCandidates={} ocrGuardBlankFields={} merged={} semanticByType={} deterministicByType={} semanticLocatedByPageType={} deterministicByPageType={}",
                 command.documentId(), semanticOutput.findings().size(), semanticResolution.located().size(),
@@ -1901,6 +1912,31 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
             }
         }
         if (!out.isEmpty()) log.info("SLANTED_PAGES_TO_PERSON document={} pages={}", document.id(), out.size());
+        return out;
+    }
+
+    /**
+     * A page check for each page read with doubtful confidence ({@link DoubtfulReadings}), unless the page already has
+     * one; none while the switch is off. Logs the count only.
+     */
+    static List<Finding> doubtfulReadingsForAPerson(Document document, Map<Integer, PageText> pagesByNumber,
+                                                    List<Finding> findings) {
+        if (!DoubtfulReadings.on()) return List.of();
+        Set<Integer> checked = new java.util.HashSet<>();
+        for (Finding f : findings) {
+            if (f.entityType() == EntityType.UNREAD_PAGE) checked.add(f.location().pageNumber());
+        }
+        List<Finding> out = new ArrayList<>();
+        for (Map.Entry<Integer, PageText> page : new java.util.TreeMap<>(pagesByNumber).entrySet()) {
+            if (!DoubtfulReadings.doubtful(page.getValue())) continue;
+            if (DebugTrace.on()) {
+                DebugTrace.record(page.getKey(), "doubtfulReading.held", DebugTrace.data("reason", DoubtfulReadings.REASON));
+            }
+            if (checked.add(page.getKey())) {
+                out.add(pageForAPerson(document, page.getKey(), DoubtfulReadings.REASON, DoubtfulReadings.DETECTOR));
+            }
+        }
+        if (!out.isEmpty()) log.info("DOUBTFUL_READINGS_TO_PERSON document={} pages={}", document.id(), out.size());
         return out;
     }
 

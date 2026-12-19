@@ -1,0 +1,41 @@
+package com.securedoc.platform.application.detection.service;
+
+import com.securedoc.platform.application.port.out.TextExtractionPort.ExtractionSource;
+import com.securedoc.platform.application.port.out.TextExtractionPort.PageText;
+
+/**
+ * A page the text reader read with a low mean word confidence goes to a person, whole page. Stripes, smudges and faint
+ * scans garble the words, so the rules may find nothing on a page that holds a value: their silence there is no proof.
+ * A person sees the page instead. It never covers anything. Only pages read by OCR are graded; a text layer is not.
+ */
+public final class DoubtfulReadings {
+
+    public static final String REASON = "READING_DOUBTFUL";
+    public static final String DETECTOR = "reading-doubt-check";
+
+    /**
+     * Below this mean word confidence a page's reading is doubtful. A clean scan reads at 0.95 and above; on a striped
+     * scan a card number is already read wrong at about 0.85, and nothing is read whole below 0.6.
+     */
+    static final double DOUBTFUL_BELOW = 0.90;
+
+    private static volatile boolean on =
+            Boolean.parseBoolean(com.securedoc.platform.application.settings.DetectionSettings.DOUBTFUL_READING_TO_PERSON_DEFAULT);
+
+    private DoubtfulReadings() {
+    }
+
+    /** Whether a page read with doubtful confidence goes to a person. */
+    public static boolean on() {
+        return on;
+    }
+
+    static void on(boolean value) {
+        on = value;
+    }
+
+    /** The page was read by OCR with a mean word confidence below {@link #DOUBTFUL_BELOW}. */
+    static boolean doubtful(PageText page) {
+        return page != null && page.source() == ExtractionSource.OCR && page.sourceConfidence() < DOUBTFUL_BELOW;
+    }
+}
