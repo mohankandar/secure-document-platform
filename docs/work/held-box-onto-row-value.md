@@ -30,9 +30,13 @@ Nothing else changes: the item is still held, still asks a person; no box is dro
 StartupSettingsLineTest counts 72 settings and checks the default. `ReplaySwitches` names the switch for replays.
 
 ## Proof
-`mvn -o -Pdev-build -pl securedoc-application,securedoc-infrastructure,securedoc-api -am clean test`: domain 257, application 1721, infrastructure 744 (134 skipped), API 1818 (237 skipped), 0 failures, BUILD SUCCESS. `BoxOnLettersToPersonTest` (4) unchanged and passing. Map refs: `check-refs.py` 0 broken.
+`mvn -o -Pdev-build -pl securedoc-application,securedoc-infrastructure,securedoc-api -am clean test` on the row walk: domain 257, application 1723, infrastructure 744 (134 skipped), API 1818 (237 skipped), 0 failures, BUILD SUCCESS. `BoxOnLettersToPersonTest` (4) unchanged and passing. Map refs: `check-refs.py` 0 broken.
 
-Not gated yet: the switch is off by default, so the gate at its default would not change. A gate with the switch on is the next step if the design chat wants one.
+Gate with the switch on, first version (`3f22ee2f`, standard reader, `held-box-3f22ee2f-on.json`): 781 pages, 0 stopped, no change against next `5198659a`. The row walk's gate with the switch on runs next.
+
+## Known limits
+- The walk stops at the next field's label only when OCR read that label as a word of letters. If OCR dropped it, the other column's value within 0.4 of the page's width can be taken when it has the model's digit count. The item is still held for a person, so nothing is let through; the box only covers more.
+- A label that holds a number ("Score (300-850)", "SSN (last 4)") stops the walk at that number, so the box stays where the model put it. Still held for a person, so this is safe; the move is lost on such labels only (C's could, left for later).
 
 ## Map
 `04-ocr-vision.md`, entry after held-cover-whole-value.
