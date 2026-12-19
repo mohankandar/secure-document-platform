@@ -59,7 +59,8 @@ final class OcrSensitiveFieldSafetyPolicy {
      * A caption whose value no reader read goes to a person ({@code securedoc.detection.caption-value-not-read.enabled},
      * default off; set at start, tests set and reset it).
      */
-    private static volatile boolean captionValueNotRead;
+    private static volatile boolean captionValueNotRead =
+            Boolean.parseBoolean(com.securedoc.platform.application.settings.DetectionSettings.CAPTION_VALUE_NOT_READ_DEFAULT);
 
     static void captionValueNotRead(boolean on) {
         captionValueNotRead = on;

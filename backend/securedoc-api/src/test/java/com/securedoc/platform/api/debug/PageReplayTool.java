@@ -394,7 +394,12 @@ class PageReplayTool {
             // Before keeping, the app's check reads every page again, the pages a person looked at too (on by default);
             // REPLAY_FINAL_CHECK_EVERY_PAGE=off as the app with the switch off.
             finalCheckEveryPage = !env("REPLAY_FINAL_CHECK_EVERY_PAGE", "on").equalsIgnoreCase("off");
-            FinalPatternCheck check = new FinalPatternCheck(onlyThesePages, rules).withEveryPage(finalCheckEveryPage);
+            // REPLAY_MRZ_HOLD_BOX (on|off, the app's default when unset): a readable zone birth date is held at its row.
+            boolean mrzHoldBox = env("REPLAY_MRZ_HOLD_BOX", Boolean.parseBoolean(
+                    com.securedoc.platform.application.settings.DetectionSettings.MRZ_HOLD_BOX_DEFAULT) ? "on" : "off")
+                    .equalsIgnoreCase("on");
+            FinalPatternCheck check = new FinalPatternCheck(onlyThesePages, rules).withEveryPage(finalCheckEveryPage)
+                    .withMrzHoldBox(mrzHoldBox);
             // The final check reads the finished page with its own prompt, as the app does (second-check vision), and in
             // recorded mode gets its own recorded answer back (finalCheck.vision.decided), never detection's (A, 11:34).
             VisionModelPort checkVision = !vision ? null : ai.equals("recorded") ? finalCheckVision
@@ -519,7 +524,9 @@ class PageReplayTool {
             "securedoc.test.final-check-vision.enabled",
             // REPLAY_MRZ_CHECK (on unless off): the rules and the redaction service's zone lines, both settings.
             "securedoc.detection.mrz-check.enabled",
-            "securedoc.detection.mrz-check.ocr-tolerant.enabled");
+            "securedoc.detection.mrz-check.ocr-tolerant.enabled",
+            // REPLAY_MRZ_HOLD_BOX (the app's default unless set): the check's hold of a zone birth date at its row.
+            "securedoc.redaction.mrz-hold-box.enabled");
 
     /** As many keeping rounds as a run's stand-in reviewer gives one case. */
     static final int STAND_IN_ROUNDS = 6;

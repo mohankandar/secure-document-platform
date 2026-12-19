@@ -341,19 +341,19 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return this;
     }
 
-    /** {@code securedoc.detection.caption-value-not-read.enabled}, default off: see OcrSensitiveFieldSafetyPolicy. */
+    /** {@code securedoc.detection.caption-value-not-read.enabled}, default on: see OcrSensitiveFieldSafetyPolicy. */
     public SensitiveDataDetectionService withCaptionValueNotRead(boolean on) {
         OcrSensitiveFieldSafetyPolicy.captionValueNotRead(on);
         return this;
     }
 
-    /** {@code securedoc.detection.id-two-readers.enabled}, default off: see {@link IdTwoReaders}. */
+    /** {@code securedoc.detection.id-two-readers.enabled}, default on: see {@link IdTwoReaders}. */
     public SensitiveDataDetectionService withIdTwoReaders(boolean on) {
         IdTwoReaders.on(on);
         return this;
     }
 
-    /** {@code securedoc.detection.final-check-other-date.enabled}, default off: {@link VisionFindings#dateUnderAnotherDatesLabel}. */
+    /** {@code securedoc.detection.final-check-other-date.enabled}, default on: {@link VisionFindings#dateUnderAnotherDatesLabel}. */
     public SensitiveDataDetectionService withFinalCheckOtherDate(boolean on) {
         VisionFindings.finalCheckOtherDate(on);
         return this;

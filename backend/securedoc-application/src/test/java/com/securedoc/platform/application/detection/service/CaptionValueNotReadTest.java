@@ -6,6 +6,7 @@ import com.securedoc.platform.application.port.out.TextExtractionPort.PageText;
 import com.securedoc.platform.application.port.out.TextExtractionPort.TextSpan;
 import com.securedoc.platform.domain.finding.EntityType;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -50,9 +51,15 @@ class CaptionValueNotReadTest {
                 new W("Date", 0.09, 0.19), new W("of", 0.14, 0.19), new W("Birth", 0.16, 0.19)));
     }
 
-    @AfterEach
-    void off() {
+    /** Each test starts with the switch off and turns it on itself; afterwards it is back at the app's default. */
+    @BeforeEach
+    void startOff() {
         OcrSensitiveFieldSafetyPolicy.captionValueNotRead(false);
+    }
+
+    @AfterEach
+    void backToDefault() {
+        OcrSensitiveFieldSafetyPolicy.captionValueNotRead(Boolean.parseBoolean(com.securedoc.platform.application.settings.DetectionSettings.CAPTION_VALUE_NOT_READ_DEFAULT));
     }
 
     private OcrSensitiveFieldSafetyPolicy.Evaluation evaluate(PageText page, List<DetectedEntity> existing) {

@@ -572,7 +572,8 @@ public final class VisionFindings {
     }
 
     /** {@code securedoc.detection.final-check-other-date.enabled}, default off: {@link #dateUnderAnotherDatesLabel}. */
-    private static volatile boolean finalCheckOtherDate;
+    private static volatile boolean finalCheckOtherDate =
+            Boolean.parseBoolean(com.securedoc.platform.application.settings.DetectionSettings.FINAL_CHECK_OTHER_DATE_DEFAULT);
 
     /** Switches it (the detection service's wiring at start; tests set and reset it). */
     public static void finalCheckOtherDate(boolean on) {

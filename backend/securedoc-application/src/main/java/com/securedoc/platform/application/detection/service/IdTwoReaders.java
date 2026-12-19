@@ -34,7 +34,7 @@ final class IdTwoReaders {
     private static final List<Pattern> FIELD_CODES = List.of(Pattern.compile("^\\d"), Pattern.compile("^\\d\\d"),
             Pattern.compile("^\\d[A-Z]"), Pattern.compile("^\\d\\d[A-Z]"));
 
-    private static volatile boolean on;
+    private static volatile boolean on = Boolean.parseBoolean(com.securedoc.platform.application.settings.DetectionSettings.ID_TWO_READERS_DEFAULT);
 
     private IdTwoReaders() { }
 

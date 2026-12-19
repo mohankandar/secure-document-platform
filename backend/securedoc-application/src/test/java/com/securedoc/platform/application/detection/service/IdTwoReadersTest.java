@@ -9,6 +9,7 @@ import com.securedoc.platform.domain.finding.FindingLocation.BoundingBox;
 import com.securedoc.platform.domain.vision.VisionPageResult;
 import com.securedoc.platform.domain.vision.VisionPageResult.Kind;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDate;
@@ -68,9 +69,15 @@ class IdTwoReadersTest {
                 com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.LastFour.OFF, read(modelRead));
     }
 
-    @AfterEach
-    void off() {
+    /** Each test starts with the switch off and turns it on itself; afterwards it is back at the app's default. */
+    @BeforeEach
+    void startOff() {
         IdTwoReaders.on(false);
+    }
+
+    @AfterEach
+    void backToDefault() {
+        IdTwoReaders.on(Boolean.parseBoolean(com.securedoc.platform.application.settings.DetectionSettings.ID_TWO_READERS_DEFAULT));
     }
 
     @Test

@@ -52,9 +52,10 @@ class FinalCheckOtherDateHeldTest {
         VisionFindings.finalCheckOtherDate(true);
     }
 
+    /** Afterwards the switch is back at the app's default. */
     @AfterEach
-    void off() {
-        VisionFindings.finalCheckOtherDate(false);
+    void backToDefault() {
+        VisionFindings.finalCheckOtherDate(Boolean.parseBoolean(com.securedoc.platform.application.settings.DetectionSettings.FINAL_CHECK_OTHER_DATE_DEFAULT));
     }
 
     @Test

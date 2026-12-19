@@ -128,15 +128,15 @@ public final class DetectionSettings {
     public static final String SCORE_MODEL_NUMBER_VALUE = "${" + SCORE_MODEL_NUMBER + ":" + SCORE_MODEL_NUMBER_DEFAULT + "}";
     /** A field's caption (its label alone on its line) with no value read beside or under it goes to a person. */
     public static final String CAPTION_VALUE_NOT_READ = "securedoc.detection.caption-value-not-read.enabled";
-    public static final String CAPTION_VALUE_NOT_READ_DEFAULT = "false";
+    public static final String CAPTION_VALUE_NOT_READ_DEFAULT = "true";
     public static final String CAPTION_VALUE_NOT_READ_VALUE = "${" + CAPTION_VALUE_NOT_READ + ":" + CAPTION_VALUE_NOT_READ_DEFAULT + "}";
     /** An ID number of a format the shape rules don't know, read alike by two readers, goes to a person, never dropped. */
     public static final String ID_TWO_READERS = "securedoc.detection.id-two-readers.enabled";
-    public static final String ID_TWO_READERS_DEFAULT = "false";
+    public static final String ID_TWO_READERS_DEFAULT = "true";
     public static final String ID_TWO_READERS_VALUE = "${" + ID_TWO_READERS + ":" + ID_TWO_READERS_DEFAULT + "}";
     /** The final check lets go a picture date of birth that its page's own label gives another meaning (a wire or debit date). */
     public static final String FINAL_CHECK_OTHER_DATE = "securedoc.detection.final-check-other-date.enabled";
-    public static final String FINAL_CHECK_OTHER_DATE_DEFAULT = "false";
+    public static final String FINAL_CHECK_OTHER_DATE_DEFAULT = "true";
     public static final String FINAL_CHECK_OTHER_DATE_VALUE = "${" + FINAL_CHECK_OTHER_DATE + ":" + FINAL_CHECK_OTHER_DATE_DEFAULT + "}";
 
     /** W10 (owner 14 Dec 14:30): a held SSN-shaped value is let go only on the text AI's checked quote naming a business number. */
@@ -285,7 +285,7 @@ public final class DetectionSettings {
 
     /** The final check holds a machine-readable zone's readable date of birth at the row's box, not as a page check. */
     public static final String MRZ_HOLD_BOX = "securedoc.redaction.mrz-hold-box.enabled";
-    public static final String MRZ_HOLD_BOX_DEFAULT = "false";
+    public static final String MRZ_HOLD_BOX_DEFAULT = "true";
     public static final String MRZ_HOLD_BOX_VALUE = "${" + MRZ_HOLD_BOX + ":" + MRZ_HOLD_BOX_DEFAULT + "}";
 
     /** Task 0328: a turned copy of a covered value is covered too. */

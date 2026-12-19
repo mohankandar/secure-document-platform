@@ -176,9 +176,9 @@ public class OperationsLogLines {
                 + " monthNameDashDate=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.MONTH_NAME_DASH_DATE, com.securedoc.platform.application.settings.DetectionSettings.MONTH_NAME_DASH_DATE_DEFAULT))
                 // A score model's number after a credit score label is part of the label (default off).
                 + " scoreModelNumber=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.SCORE_MODEL_NUMBER, com.securedoc.platform.application.settings.DetectionSettings.SCORE_MODEL_NUMBER_DEFAULT))
-                // A field's caption with no value read beside or under it goes to a person (default off).
+                // A field's caption with no value read beside or under it goes to a person (default on).
                 + " captionValueNotRead=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.CAPTION_VALUE_NOT_READ, com.securedoc.platform.application.settings.DetectionSettings.CAPTION_VALUE_NOT_READ_DEFAULT))
-                // An ID number of an unknown format, read alike by two readers, goes to a person (default off).
+                // An ID number of an unknown format, read alike by two readers, goes to a person (default on).
                 + " idTwoReaders=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.ID_TWO_READERS, com.securedoc.platform.application.settings.DetectionSettings.ID_TWO_READERS_DEFAULT))
                 + " finalCheckOtherDate=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.FINAL_CHECK_OTHER_DATE, com.securedoc.platform.application.settings.DetectionSettings.FINAL_CHECK_OTHER_DATE_DEFAULT))
                 // W10 (owner 14 Dec 14:30): a held SSN-shaped value the text AI proves to be a business number is let go (default off).
@@ -209,7 +209,7 @@ public class OperationsLogLines {
                 + " turnedLineCopies=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.TURNED_LINE_COPIES, com.securedoc.platform.application.settings.DetectionSettings.TURNED_LINE_COPIES_DEFAULT))
                 // Owner guardrail 14 Dec 15:52: after review every picture page is read again before keeping (default off).
                 + " finalCheckEveryPage=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.FINAL_CHECK_EVERY_PAGE, com.securedoc.platform.application.settings.DetectionSettings.FINAL_CHECK_EVERY_PAGE_DEFAULT))
-                // The final check holds a readable MRZ date of birth at the row's box (default off).
+                // The final check holds a readable MRZ date of birth at the row's box (default on).
                 + " mrzHoldBox=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.MRZ_HOLD_BOX, com.securedoc.platform.application.settings.DetectionSettings.MRZ_HOLD_BOX_DEFAULT))
                 // Task 0390: the zone's number field counts as covered only where a cover holds it (default off).
                 + " zoneRowGuard=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.ZONE_ROW_GUARD, com.securedoc.platform.application.settings.DetectionSettings.ZONE_ROW_GUARD_DEFAULT))
