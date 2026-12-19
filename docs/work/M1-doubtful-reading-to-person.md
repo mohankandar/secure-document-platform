@@ -52,3 +52,14 @@ The traced pages lean to flagged ones, so the share over the whole working corpu
 - `python docs/architecture/maps/check-refs.py .`: 0 broken.
 
 No other product's name or behaviour in code.
+
+## Batch 5 fix (B's VisionDetectionTest finding, 19 Dec 04:49)
+With the switch on, `VisionDetectionTest` failed 3 tests. A page OCR could not read got two page checks: READING_DOUBTFUL, then the vision step's own. A blank page got READING_DOUBTFUL. Two general rules fix this:
+- **A page with no words read is not a doubtful reading.** A blank page passes. A page OCR could not read keeps the vision step's check.
+- **One page check per page:** after the vision step's findings are merged in, a READING_DOUBTFUL check gives way to any other page check on its page.
+
+Tests:
+- `DoubtfulReadingsTest` 7/0 (+2: a page with no words; gives way on its page and stays on its own).
+- `VisionDetectionTest` 10/0 with the switch on (local flip, reverted) and 10/0 off (`mvn -o -Pdev-build -pl securedoc-api -am test -Dtest=VisionDetectionTest`).
+- `mvn -o -Pdev-build -pl securedoc-application test` 1648/0.
+- Maps 0 broken.
