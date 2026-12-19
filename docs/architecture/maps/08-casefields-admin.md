@@ -60,7 +60,7 @@ Paths are relative to the repository root. `app/` = `backend/securedoc-applicati
 
 ### F6. Case fields at intake (border, for orientation)
 - New case / API: `app/service/CreatePackageService.java:126,135` → `CaseFieldService.resolveOrCreate` `app/casefields/CaseFieldService.java:101-123` (shared advisory lock `using`; required/primary present; unknown or repeated keys refused; `values.claim` finds the record with the same Primary value or makes one; a differing value → `IDENTIFIER_CONFLICT` naming the fields, task 0113 `:208-216`) and `contractKeys` `:439-477` (task 0104 keyed fingerprint of primary+required fields).
-- External intake and watched folder: `api/config/ApplicationServiceConfig.java:333-340,491-498` pass `resolveOrCreate` and `contractKeys` to batch joining; `forDigest` `:440-463` used by `app/intake/external/ExternalIntakeService.java:782` and `app/intake/watched/WatchedFolderIntakeService.java:752`.
+- External intake and watched folder: `api/config/ApplicationServiceConfig.java:333-340,491-498` pass `resolveOrCreate` and `contractKeys` to batch joining; `forDigest` `:440-463` used by `app/intake/external/ExternalIntakeService.java:782` and `app/intake/watched/WatchedFolderIntakeService.java:769`.
 - JSON field values are read by `infra/casefields/CaseFieldJson.java:21-50` (text, address object, or list; at most 51 read).
 - New case screen reads definitions: `GET /api/v1/intake/identifier-definitions` → `api/controller/IntakeConfigurationController.java:24-32` → `CaseFieldService.definitions` `CaseFieldService.java:77-88` (refused when not set up or not exactly one Primary).
 

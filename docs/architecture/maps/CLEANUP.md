@@ -1403,7 +1403,7 @@ removed: see LV-206
 
 - Candidate: Hashing helpers `hasPdfMagic` / `sha256(Path)` copied in scanner classes; SHA-256-of-stream in three more
 - Label: UNKNOWN (map kind: DUPLICATE (in use)). Sources: 02 D6.
-- Evidence: `backend/securedoc-scan-bridge/src/main/java/com/securedoc/platform/scanbridge/service/ScannerSimulatorService.java:349-383`, `backend/securedoc-scan-bridge/src/main/java/com/securedoc/platform/scanbridge/service/PhysicalScannerAcquisitionAdapter.java:187-221`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/watched/WatchedFolderIntakeService.java:604-616`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/intake/polling/HttpPollingSourceAdapter.java:101-118`. Relevant to the new fingerprint rule (one helper).
+- Evidence: `backend/securedoc-scan-bridge/src/main/java/com/securedoc/platform/scanbridge/service/ScannerSimulatorService.java:349-383`, `backend/securedoc-scan-bridge/src/main/java/com/securedoc/platform/scanbridge/service/PhysicalScannerAcquisitionAdapter.java:187-221`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/watched/WatchedFolderIntakeService.java:621-633`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/intake/polling/HttpPollingSourceAdapter.java:101-118`. Relevant to the new fingerprint rule (one helper).
 
 ### CL-173
 

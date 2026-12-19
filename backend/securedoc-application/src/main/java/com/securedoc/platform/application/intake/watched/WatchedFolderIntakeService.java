@@ -285,6 +285,16 @@ public final class WatchedFolderIntakeService implements ScanWatchedFolderUseCas
                 continue;
             }
 
+            // The installation's size limit, from each file's size alone, before anything reads a file (the
+            // fingerprint below hashes every file).
+            com.securedoc.platform.application.exception.ValidationException tooLarge = tooLarge(candidate);
+            if (tooLarge != null) {
+                rejected++;
+                reject(principal, candidate, IntakeFailure.rejectionCodeOf(tooLarge), null, correlationId, scanLease,
+                        IntakeFailure.of(tooLarge));
+                continue;
+            }
+
             String fingerprint;
             try {
                 fingerprint = fingerprint(principal, candidate);
@@ -550,15 +560,22 @@ public final class WatchedFolderIntakeService implements ScanWatchedFolderUseCas
      * {@link CaseLimits#MAX_PAGES_PER_FILE} pages), made on every file before the case exists. The first failure is thrown
      * as the upload would throw it, so the refusal keeps the same LV code.
      */
-    private void checkEveryFile(WatchedFolderCandidate candidate) {
-        // The installation's size limit first, from the file's size alone: a file above it is never read.
+    /** LV-INT-004 for the first file above the installation's size limit, judged by its size alone; else null. */
+    private com.securedoc.platform.application.exception.ValidationException tooLarge(WatchedFolderCandidate candidate) {
         for (WatchedFolderDocument document : candidate.documents()) {
             if (fileSizeLimit.refuses(document.content().contentLength())) {
-                throw new com.securedoc.platform.application.exception.ValidationException(
+                return new com.securedoc.platform.application.exception.ValidationException(
                         com.securedoc.platform.domain.error.LvErrorCode.INT_004,
                         "The file is larger than " + fileSizeLimit.shown());
             }
         }
+        return null;
+    }
+
+    private void checkEveryFile(WatchedFolderCandidate candidate) {
+        // The size limit again (a drop resumed or joined is checked here too): a file above it is never read.
+        com.securedoc.platform.application.exception.ValidationException tooLarge = tooLarge(candidate);
+        if (tooLarge != null) throw tooLarge;
         if (fileCheck == null) return;
         for (WatchedFolderDocument document : candidate.documents()) {
             if (document.content().contentLength() < 1) {

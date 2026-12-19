@@ -440,8 +440,8 @@ test('Add a connection: three steps, plain labels, Advanced closed, and what is 
   await expect.poll(() => calls.find((c) => c.method === 'POST' && c.path === '/api/v1/integrations')?.body).toMatchObject({
     name: 'Servicing outbox 2', purpose: 'INGESTION_SOURCE', direction: 'OUTBOUND', providerType: 'HTTP_API', authenticationType: 'API_KEY',
     endpoint: 'https://servicing.northwind.example/api/outbox', pollingScheduleType: 'INTERVAL', pollingIntervalMinutes: 15, acknowledgementMode: 'SOURCE_PICKUP_ACK', enabled: true,
-    // Task 0023 D3: a new connection's size limit is the backend's 50 MB, not 250 MB.
-    maxPdfSizeBytes: 52428800,
+    // A new connection's size limit is the backend's default, 250 MB (the installation's default per-file limit).
+    maxPdfSizeBytes: 262144000,
   });
 });
 
