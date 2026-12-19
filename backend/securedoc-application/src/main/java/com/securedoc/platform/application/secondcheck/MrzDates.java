@@ -2,6 +2,8 @@ package com.securedoc.platform.application.secondcheck;
 
 import java.time.DateTimeException;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -50,6 +52,38 @@ final class MrzDates {
             }
         }
         return false;
+    }
+
+    /**
+     * Where {@link #readable} finds the row: the text offsets [start, end) of the line, or of the run of zone-like lines
+     * joined, whose row holds the date; null when none does.
+     */
+    static int[] place(String text) {
+        if (text == null || text.indexOf('<') < 0) return null;
+        List<int[]> runLines = new ArrayList<>();
+        List<String> runRows = new ArrayList<>();
+        int offset = 0;
+        for (String line : text.split("\\R", -1)) {
+            int start = text.indexOf(line, offset);
+            int end = start + line.length();
+            offset = end;
+            String row = line.replaceAll("\\s+", "").toUpperCase(Locale.ROOT);
+            if (holdsDate(row)) return new int[] {start, end};
+            if (!row.isEmpty() && ZONE_LIKE.matcher(row).matches()) {
+                runLines.add(new int[] {start, end});
+                runRows.add(row);
+                // The fewest lines at the run's end that still hold the date: a word above the zone is not the row.
+                for (int first = runRows.size() - 1; first >= 0; first--) {
+                    String joined = String.join("", runRows.subList(first, runRows.size()));
+                    if (joined.length() > RUN_KEPT) break;
+                    if (holdsDate(joined)) return new int[] {runLines.get(first)[0], end};
+                }
+            } else {
+                runLines.clear();
+                runRows.clear();
+            }
+        }
+        return null;
     }
 
     private static boolean holdsDate(String row) {

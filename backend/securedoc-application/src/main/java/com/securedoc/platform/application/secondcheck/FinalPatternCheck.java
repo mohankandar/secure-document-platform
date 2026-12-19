@@ -685,15 +685,10 @@ public final class FinalPatternCheck {
                                    List<TextExtractionPort.PageText> readAgain, int[] unreadable) {
         List<Held> out = new ArrayList<>();
         for (TextExtractionPort.PageText page : stored) {
-            if (MrzDates.readable(page.text())) {
-                out.add(new Held(page.pageNumber(), null, "DOB", null, MRZ_DATE_READABLE, null, Reader.RULES, false));
-            }
+            if (MrzDates.readable(page.text())) out.add(mrzDateHeld(page, Reader.RULES));
         }
         for (TextExtractionPort.PageText page : readAgain) {
-            if (MrzDates.readable(page.text())) {
-                out.add(new Held(page.pageNumber(), null, "DOB", null, MRZ_DATE_READABLE, null, Reader.OCR_RULES,
-                        false));
-            }
+            if (MrzDates.readable(page.text())) out.add(mrzDateHeld(page, Reader.OCR_RULES));
         }
         if (!barcodeCheck) return out;
         Set<EntityType> on = policy == null ? Set.of() : policy.enabledEntityTypes();
@@ -799,6 +794,31 @@ public final class FinalPatternCheck {
      * Task 0165: one value still readable. {@code type} null: a page the vision model could not read. {@code box} null:
      * no place known. {@code reason}: why a person decides (the rule's code, or {@code LEFT_READABLE}). No value text.
      */
+    /**
+     * A machine-readable zone's readable date of birth, held. With {@link #mrzHoldBox} and the row's words placed on the
+     * page, it is held as a date of birth at the row's box, so a person's yes covers the row; otherwise, or with no box,
+     * as a page to check.
+     */
+    private Held mrzDateHeld(TextExtractionPort.PageText page, Reader reader) {
+        int[] at = mrzHoldBox ? MrzDates.place(page.text()) : null;
+        Optional<BoundingBox> box = at == null ? Optional.empty()
+                : FindingLocationMapper.resolveBoundingBox(page, at[0], at[1], "final-check");
+        if (box.isPresent()) {
+            DebugTrace.record(page.pageNumber(), "finalCheck.mrzHoldBox", DebugTrace.data("reader", reader.name()));
+            return new Held(page.pageNumber(), EntityType.DATE_OF_BIRTH, "DOB", box.get(), MRZ_DATE_READABLE, null,
+                    reader, false);
+        }
+        return new Held(page.pageNumber(), null, "DOB", null, MRZ_DATE_READABLE, null, reader, false);
+    }
+
+    /** A readable MRZ date of birth is held at its row's box ({@code securedoc.redaction.mrz-hold-box.enabled}). */
+    private boolean mrzHoldBox;
+
+    public FinalPatternCheck withMrzHoldBox(boolean on) {
+        this.mrzHoldBox = on;
+        return this;
+    }
+
     private record Held(int page, EntityType type, String code, BoundingBox box, String reason, String labelWords,
                         Reader reader, boolean wide) {
         /** Task 0180: the reader as logged; the wide net's holds log {@value #WIDE_READER}, so its cost is counted apart. */
