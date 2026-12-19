@@ -71,6 +71,7 @@ final class ReplaySwitches {
         FIND.put("ACCOUNT_WITH_LETTERS", (t, on) -> t.rules().accountWithLetters(on));
         FIND.put("LAST_FOUR_FORMS", (t, on) -> t.search().withLastFourForms(on));
         FIND.put("LICENCE_WORD_ON_LICENCE", (t, on) -> t.search().withLicenceWordOnLicence(on));
+        FIND.put("FIELD_NUMBER_VOUCHES", (t, on) -> t.search().withFieldNumberVouches(on));
         FIND.put("TITLE_NUMBER", (t, on) -> t.search().withTitleNumber(on));
         FIND.put("GLUED_LABEL_VALUE", (t, on) -> t.search().withGluedLabelValue(on));
         FIND.put("SCORE_MODEL_NUMBER", (t, on) -> t.search().withScoreModelNumber(on));

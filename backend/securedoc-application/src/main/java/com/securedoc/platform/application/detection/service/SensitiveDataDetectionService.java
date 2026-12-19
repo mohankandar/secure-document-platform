@@ -317,6 +317,12 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return this;
     }
 
+    /** {@code securedoc.detection.field-number-vouches.enabled}, default off: see {@code OwnLabelRule#fieldNumberVouches}. */
+    public SensitiveDataDetectionService withFieldNumberVouches(boolean on) {
+        com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.fieldNumberVouches(on);
+        return this;
+    }
+
     /** {@code securedoc.detection.last-four-forms.enabled}, default off: see {@code OwnLabelRule#lastFourForms}. */
     public SensitiveDataDetectionService withLastFourForms(boolean on) {
         com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.lastFourForms(on);
