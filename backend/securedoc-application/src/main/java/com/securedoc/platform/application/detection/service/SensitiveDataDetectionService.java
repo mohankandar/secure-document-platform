@@ -245,6 +245,12 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return this;
     }
 
+    /** {@code securedoc.detection.score-by-its-bureau.enabled} (default off): see OwnLabelRule#scoreByItsBureau. */
+    public SensitiveDataDetectionService withScoreByItsBureau(boolean on) {
+        com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.scoreByItsBureau(on);
+        return this;
+    }
+
     /** {@code securedoc.detection.label-inside-caption.enabled} (default on): see OwnLabelRule#labelInsideCaption. */
     public SensitiveDataDetectionService withLabelInsideCaption(boolean on) {
         com.securedoc.platform.application.detection.ownlabel.OwnLabelRule.labelInsideCaption(on);
