@@ -98,6 +98,17 @@ class ScoreColumnRowsTest {
     }
 
     @Test
+    void aScoreShapedPartOfALongerWordUnderACoveredScoreIsNotHeld() {
+        String page = String.join("\n", "For Lender Use Only", "Credit Score (FICO 8)    Bureau", "815                      TransUnion",
+                "You are authorizing us to obtain a consumer report under the Fair Credit Reporting Act.",
+                "You have the right to request the name and address of any agency that furnished a report",
+                "and to obtain a free copy within 60 days of the request, under the Act, Section",
+                "604(a)(3)(A) permits a creditor to obtain a consumer report.");
+        assertEquals(Outcome.Decision.COVER, eval(page, "815").decision());
+        assertEquals(Outcome.Decision.DROP, eval(page, "604").decision(), "a section number, not a score");
+    }
+
+    @Test
     void aNumberFarDownTheSameColumnIsNotHeld() {
         String page = table("Experian", "Equifax", "TransUnion") + "\n".repeat(10) + pad("Members") + "512";
         assertEquals(Outcome.Decision.DROP, eval(page, "512").decision());

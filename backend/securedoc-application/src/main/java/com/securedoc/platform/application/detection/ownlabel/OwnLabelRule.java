@@ -171,9 +171,11 @@ public final class OwnLabelRule {
         ValueShape shape = shapeOf(kind, text, today);
         if (shape != ValueShape.VALID && shape != ValueShape.STRONG) return outcome;
         PageWord first = value.get(0);
-        String form = formOf(text.strip());
+        // The words the value stands in, as written: "604" inside "604(a)(3)(A)" is a section number, not a score.
+        String form = formOf(joined(value));
         double left = value.stream().mapToDouble(PageWord::left).min().orElseThrow();
         double right = value.stream().mapToDouble(PageWord::right).max().orElseThrow();
+        // Set back to false, not to an earlier value: this method returns above whenever the guard is already set.
         IN_COLUMN_CHECK.set(true);
         try {
             for (PageWord w : page.words()) {

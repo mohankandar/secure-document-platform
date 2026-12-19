@@ -64,11 +64,24 @@ Switch wiring: `DetectionSettings.SCORE_COLUMN_ROWS`, `AssistantConfig`, `Operat
   - **E and G: the unnamed row's score goes to a person (`NO_OWN_LABEL`)**; the other two are covered.
   - F: unchanged (whole page to a person).
 - Earlier runs on this branch with the reach at 4 word heights left E and G dropped. On the read pages the next score is 4.4 heights away.
-- Suites (`mvn -o -Pdev-build -pl securedoc-application,securedoc-infrastructure,securedoc-api -am clean test`): domain 257/0, application 1724/0, infrastructure 744/0 (134 skipped), API 1818/0 (237 skipped). No frontend change.
+- Suites (`mvn -o -Pdev-build -pl securedoc-application,securedoc-infrastructure,securedoc-api -am clean test`), with the whole-word fix: domain 257/0, application 1725/0, infrastructure 744/0 (134 skipped), API 1818/0 (237 skipped). No frontend change.
+
+## Gate and second part
+**Gate on `ff4a9ad7`** (switch on, standard reader; `score-column-ff4a9ad7-on.json`): 781 pages in 22.0 min, 0 stopped. Against next `5198659a`: one change, a needless ask.
+- ts1w-05 `734822312032-01` credit application page 2: "604" inside "Section 604(a)(3)(A)" in the body text, under a covered "815" score in a table above, went to a person.
+- Cause: the rule compared the form of the value's own characters ("604") with the covered score ("815"). The word it stands in, "604(a)(3)(A)", is not written like a score.
+
+**Fix:** the form compared is that of the words the value stands in. New test (8 in `ScoreColumnRowsTest`): a score-shaped part of a longer word ("604(a)(3)(A)") under a covered score is not held. It fails with the old form (PERSON) and passes with the fix.
+- Test data, stated: my first version of this test put "604(a)(3)(A)" two lines under the "Credit Score" caption, where the caption-above rule covers it. That tested nothing of the column rule. Three lines of body text now stand between them, as on the gate page. C's look, note 2: a comment on why the guard is set back to false.
+
+**Live-AI run of the made-up pages on next** (switch off, the models of rerun 2):
+- E and G leave the unnamed row's score readable with the AI on too. The AI proposes nothing for it, and vision isn't run on a page OCR reads well, so the rules path is the only one.
+- D and F (stripes): the doubtful-reading net holds the page, and vision covers all three scores, held for a person.
 
 ## Known limits
 - (a) folds digits only. OCR read page E's "Exper1an" as "Expertan" (a letter for a letter), so on that page it is (b) that answers.
 - A column whose every row name is unreadable has no covered value, so (b) holds nothing. Such a page has other nets only (for example the doubtful-reading net on a poor scan).
 - A number written like a score, under the score column and within reach, with no label of its own, goes to a person. It is never covered.
+- A value read as two words ("7 42") has the form "9 99", which no single-word neighbour matches, so a split score is never held this way (C's look, note 1). This fails toward the behaviour with the switch off.
 
 No other product's name or behaviour in code. The bureau names are language-pack data (`kind.CREDIT_SCORE.row-names`), as before.
