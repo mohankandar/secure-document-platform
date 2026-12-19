@@ -15,7 +15,7 @@ import java.util.UUID;
 
 /**
  * An original of the entity with the same SHA-256 in a delivered case ({@code package_lifecycles.last_exported_at} set),
- * by the index {@code idx_documents_tenant_checksum} (changelog 132). Checksums are written as lower-case hex.
+ * by the index {@code idx_documents_tenant_checksum} (changelog 133). Checksums are written as lower-case hex.
  */
 @Repository
 public class JdbcDeliveredOriginals implements DeliveredOriginals {
