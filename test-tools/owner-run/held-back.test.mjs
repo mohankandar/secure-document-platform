@@ -25,7 +25,7 @@ test('the flag without a held-back set is refused (a typo would otherwise pass u
   assert.match(heldBackRefusal(['ts1w'], SETS, true), /no held-back set was named/);
 });
 
-test('the real set list holds every held-back part back (ts1h, fs1h; ts2h, fs2h from 0331; ts1n, fs1n, R26-B7) and no working part (task 0321)', async () => {
+test('the real set list holds every held-back part back and no working part', async () => {
   const { readFile } = await import('node:fs/promises');
   const src = await readFile(new URL('./owner-run.mjs', import.meta.url), 'utf8');
   const held = [...src.matchAll(/^  (\w+): \{[^}]*?heldBack: true/gms)].map((m) => m[1]);

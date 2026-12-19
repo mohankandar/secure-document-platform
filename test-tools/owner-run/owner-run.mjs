@@ -202,7 +202,7 @@ const SETS = {
     format: 'v6', heldBack: true,
     kindsOn: ['BANK_ROUTING_NUMBER', 'BANK_ACCOUNT_NUMBER', 'DRIVERS_LICENSE_NUMBER', 'PASSPORT_NUMBER', 'EIN', 'CREDIT_SCORE',
       'NATIONAL_ID_NUMBER'] },
-  // R26-B7 (owner 18 Dec 14:22, design chat 21:23): M1's fresh sealed held-back set, 10 timeshare (ts1n) and 10 financial
+  // M1's fresh sealed held-back set, 10 timeshare (ts1n) and 10 financial
   // (fs1n), same generators and mix as ts1h and fs1h, their own seeds (queue/review/m1-fresh/SEALED.md). Held back as ts1h
   // and fs1h; run once, at the M1 rerun. The answer key stays where the generator wrote it (_index.json in the set's
   // folder), never copied. No trap list: naming trap cases would mean opening the key.
