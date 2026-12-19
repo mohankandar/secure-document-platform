@@ -231,4 +231,21 @@ class IntakeAcceptGateTest {
         assertTrue(openCopies.isEmpty(), "an upload already comes as the server's own copy");
         checked.close();
     }
+
+    @Test
+    void aFolderFileThatGrewAfterItsSizeWasCheckedIsNeverCopiedPastTheLimit() {
+        java.io.ByteArrayOutputStream copied = new java.io.ByteArrayOutputStream();
+        WorkCopyPort recording = in -> {
+            in.transferTo(copied); // as the sealed copy writes: what it is handed, chunk by chunk
+            throw new AssertionError("the copy never ends for a file past the limit");
+        };
+        UploadContent grew = new UploadContent() {
+            @Override public InputStream openStream() { return new ByteArrayInputStream(new byte[50_000]); }
+            @Override public long contentLength() { return 10; } // its size when it was checked
+        };
+        assertEquals(LvErrorCode.INT_004, refusal(() -> gate(1, FileScanPort.OFF).withWorkCopies(recording)
+                .check(Source.FOLDER, PDF, grew, null, Limits.NONE, who)));
+        assertTrue(copied.size() <= 1000, "copied " + copied.size() + " bytes; the limit is 1000");
+        assertEquals(List.of(), steps, "never read as a PDF");
+    }
 }

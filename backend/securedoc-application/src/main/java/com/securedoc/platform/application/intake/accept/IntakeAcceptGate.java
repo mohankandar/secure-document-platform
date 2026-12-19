@@ -201,13 +201,51 @@ public final class IntakeAcceptGate {
         if (length < 1) {
             throw new ValidationException(LvErrorCode.INT_006, "The file is empty");
         }
-        long limit = limits.maxBytes() > 0 ? installLimit.forSource(limits.maxBytes()) : installLimit.bytes();
-        if (length > limit) {
-            throw new ValidationException(LvErrorCode.INT_004,
-                    limits.maxBytes() > 0 && limits.maxBytes() < installLimit.bytes()
-                            ? "PDF size exceeds the configured source limit"
-                            : "The file is larger than " + installLimit.shown());
-        }
+        if (length > limitOf(limits)) throw tooLarge(limits);
+    }
+
+    private long limitOf(Limits limits) {
+        return limits.maxBytes() > 0 ? installLimit.forSource(limits.maxBytes()) : installLimit.bytes();
+    }
+
+    private ValidationException tooLarge(Limits limits) {
+        return new ValidationException(LvErrorCode.INT_004,
+                limits.maxBytes() > 0 && limits.maxBytes() < installLimit.bytes()
+                        ? "PDF size exceeds the configured source limit"
+                        : "The file is larger than " + installLimit.shown());
+    }
+
+    /**
+     * {@code in}, refused (LV-INT-004) on the read that would pass the size limit, before those bytes are handed on: a
+     * file that grew since its size was checked is never copied past the limit.
+     */
+    private InputStream atMost(InputStream in, Limits limits) {
+        long limit = limitOf(limits);
+        return new FilterInputStream(in) {
+            private long read;
+
+            private int counted(int n) {
+                if (n > 0) {
+                    read += n;
+                    if (read > limit) throw tooLarge(limits);
+                }
+                return n;
+            }
+
+            @Override public int read() throws IOException {
+                int b = super.read();
+                if (b >= 0) counted(1);
+                return b;
+            }
+
+            @Override public int read(byte[] b, int off, int len) throws IOException {
+                return counted(super.read(b, off, len));
+            }
+
+            @Override public long skip(long n) {
+                return 0; // every byte is counted as read
+            }
+        };
     }
 
     /**
@@ -224,10 +262,11 @@ public final class IntakeAcceptGate {
         Objects.requireNonNull(who);
         checkDeclared(source, mimeType, content.contentLength(), limits);
         if (source != Source.FOLDER || workCopies == null) return checkAsIs(content, asReceived, limits, who, null);
-        // A watched-folder file is read from its folder once: into the work copy, digested as it is copied.
+        // A watched-folder file is read from its folder once: into the work copy, digested as it is copied, and never past
+        // the size limit, should it have grown since its size was checked.
         MessageDigest digest = sha256Digest();
         WorkCopyPort.WorkCopy copy;
-        try (InputStream in = new DigestInputStream(content.openStream(), digest)) {
+        try (InputStream in = new DigestInputStream(atMost(content.openStream(), limits), digest)) {
             copy = workCopies.copy(in);
         } catch (IOException e) {
             throw new UncheckedIOException("Failed to read the file", e);
