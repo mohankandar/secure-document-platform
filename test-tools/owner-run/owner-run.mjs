@@ -202,6 +202,17 @@ const SETS = {
     format: 'v6', heldBack: true,
     kindsOn: ['BANK_ROUTING_NUMBER', 'BANK_ACCOUNT_NUMBER', 'DRIVERS_LICENSE_NUMBER', 'PASSPORT_NUMBER', 'EIN', 'CREDIT_SCORE',
       'NATIONAL_ID_NUMBER'] },
+  // M1's fresh sealed held-back set, 10 timeshare (ts1n) and 10 financial
+  // (fs1n), same generators and mix as ts1h and fs1h, their own seeds (queue/review/m1-fresh/SEALED.md). Held back as ts1h
+  // and fs1h; run once, at the M1 rerun. The answer key stays where the generator wrote it (_index.json in the set's
+  // folder), never copied. No trap list: naming trap cases would mean opening the key.
+  ts1n: { folder: 'watched-drops-ts1n', prefix: /^$/, expected: 'watched-drops-ts1n/_index.json',
+    format: 'v6', heldBack: true,
+    kindsOn: ['BANK_ROUTING_NUMBER', 'BANK_ACCOUNT_NUMBER', 'DRIVERS_LICENSE_NUMBER', 'PASSPORT_NUMBER', 'CREDIT_SCORE'] },
+  fs1n: { folder: 'watched-drops-fs1n', prefix: /^$/, expected: 'watched-drops-fs1n/_index.json',
+    format: 'v6', heldBack: true,
+    kindsOn: ['BANK_ROUTING_NUMBER', 'BANK_ACCOUNT_NUMBER', 'DRIVERS_LICENSE_NUMBER', 'PASSPORT_NUMBER', 'EIN', 'CREDIT_SCORE',
+      'NATIONAL_ID_NUMBER'] },
   // Task 0331 (owner 11 Dec 16:35, design chat 20:22): the final held-back proof set grows to about 1,000 contracts, two
   // thirds timeshare (ts2h, 667 cases) and one third financial (fs2h, 333), built by test-tools\heldback\build-hb1k.sh with
   // their own seeds. Held back as ts1h and fs1h. Trap prefixes end with '-' (ts2h-02- is not ts2h-020-...).
