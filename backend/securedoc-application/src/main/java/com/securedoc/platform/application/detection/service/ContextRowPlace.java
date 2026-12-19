@@ -10,7 +10,7 @@ import java.util.List;
  * An AI value that OCR misread stands nowhere in the page's text, so it cannot be placed by its characters. The AI's
  * context still names the line next to it ("4d OLN 123HU4567" above "3 DOB 07/08/1951"). When that neighbour line stands
  * on the page word for word, the value is on the row next to it, in the same direction: on the one word there of the
- * value's shape (the same separators and digit count, one stray letter glued at either end allowed). The characters
+ * value's shape (the same separators and digit count; at either end one stray letter, glued on or read in a digit's place, is allowed). The characters
  * disagree, so the place is only a proposal for a person, never a cover on its own. No such word, or more than one:
  * nothing is placed.
  */
@@ -110,7 +110,15 @@ public final class ContextRowPlace {
         boolean strayFirst = Character.isLetter(word.charAt(0)) && shape(word.substring(1)).equals(shape);
         boolean strayLast = Character.isLetter(word.charAt(word.length() - 1))
                 && shape(word.substring(0, word.length() - 1)).equals(shape);
-        return strayFirst || strayLast;
+        return strayFirst || strayLast || inDigitsPlace(word, shape, 0) || inDigitsPlace(word, shape, word.length() - 1);
+    }
+
+    /** OCR reads an end digit as a letter (0 as Q or O, 1 as I): the letter stands where the shape has a digit. */
+    private static boolean inDigitsPlace(String word, String shape, int at) {
+        if (word.length() != shape.length() || shape.charAt(at) != '#' || !Character.isLetter(word.charAt(at))) {
+            return false;
+        }
+        return shape(word.substring(0, at) + '0' + word.substring(at + 1)).equals(shape);
     }
 
     /** Digits as '#', everything else as it stands. */

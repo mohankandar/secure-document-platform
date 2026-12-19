@@ -35,3 +35,14 @@ The DD number on that page is no kind we cover (a document discriminator), so it
 No held-back or sealed page became a case or a test.
 
 No other product's name or behaviour in code.
+
+## The real page: a letter in a digit's place
+The replay of the ts1w run (20261215-160816), switch off against on, showed no change at 3e7d1b03. The cause was not the geometry. The neighbour line "4d OLN <licence>" stands on the page word for word, and the date row's centre is 0.027 below the line's, inside the window (0.011, 0.054]. OCR read the date's **first digit as a letter** (masked `Q#/##/####`: same length as the value, the letter in a digit's place). The rule allowed only a stray letter glued on as an extra character.
+
+The fix: at either end, one stray letter is allowed glued on **or in a digit's place**. A letter inside the word, or two stray letters, still places nothing.
+- `ContextRowPlaceTest` 9/0 (+2).
+- `mvn -o -Pdev-build -pl securedoc-application test` 1679/0.
+- api `AiValueMisreadPlacedByContextRowTest`, `StartupSettingsLineTest` 4/0.
+- Maps 0 broken.
+
+Replay of that run again (110 pages), switch on with the fix, against off: **2 changes, one page**. `737956747005-04-us-dl` p1: DATE_OF_BIRTH NOT_PLACED whole page → CHARACTERS_UNSURE, box on the date word, held for a person. (`queue/replay-gate/context-row-shape2-on-vs-off-ts1w-160816.md`.)

@@ -51,6 +51,21 @@ class ContextRowPlaceTest {
     }
 
     @Test
+    void aMisreadDateWhoseFirstDigitWasReadAsALetterIsPlaced() {
+        PageText page = page("DRIVER LICENSE", "4d OLN 123HU4567", "pon Q2/03/1966", "9 CLASS C");
+        int[] at = ContextRowPlace.of(page, DOB, CONTEXT);
+        assertNotNull(at);
+        assertEquals("Q2/03/1966", page.text().substring(at[0], at[1]));
+    }
+
+    @Test
+    void aLetterInADigitsPlaceInsideTheWordOrNextToAGluedOnePlacesNothing() {
+        assertNull(ContextRowPlace.of(page("4d OLN 123HU4567", "pon 12/O3/1966"), DOB, CONTEXT));
+        assertNull(ContextRowPlace.of(page("4d OLN 123HU4567", "pon QQ2/03/1966"), DOB, CONTEXT));
+        assertNull(ContextRowPlace.of(page("4d OLN 123HU4567", "pon Q2/03/196x"), DOB, CONTEXT));
+    }
+
+    @Test
     void switchedOffNothingIsPlaced() {
         ContextRowPlace.on(false);
         assertNull(ContextRowPlace.of(page("4d OLN 123HU4567", "pon Q12/03/1966"), DOB, CONTEXT));
