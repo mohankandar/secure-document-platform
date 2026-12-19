@@ -2,7 +2,6 @@ package com.securedoc.platform.api.upload;
 
 import com.securedoc.platform.application.intake.command.UploadContent;
 import com.securedoc.platform.infrastructure.pdf.SealedWorkFile;
-import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -12,7 +11,8 @@ import java.util.Objects;
 
 /**
  * API-layer implementation of UploadContent backed by a working copy, so openStream() can be called multiple times.
- * This is the production upload path (New case upload and the push API).
+ * This is the production upload path (New case upload and the push API). R27-C2b: the copy is made from the upload's
+ * file part as it is read from the request ({@link StreamedUpload}); nothing of it was written anywhere before.
  *
  * <p>Task 0144 (REGISTER LV-002): the copy is a {@link SealedWorkFile} in the work folder, encrypted with a key held in
  * memory only, and it is removed on close; a copy that fails leaves nothing behind.
@@ -28,17 +28,15 @@ public final class MultipartUploadContent implements UploadContent, AutoCloseabl
     }
 
     /**
-     * Creates an UploadContent from a MultipartFile by copying it to a sealed working copy.
+     * Copies {@code in} to a sealed working copy; its length is the number of bytes read. {@code in} is not closed.
      */
-    public static MultipartUploadContent from(MultipartFile file) {
-        Objects.requireNonNull(file, "MultipartFile must not be null");
+    public static MultipartUploadContent from(InputStream in) {
+        Objects.requireNonNull(in, "the upload's content must not be null");
         SealedWorkFile copy = null;
         try {
             copy = SealedWorkFile.create("securedoc-upload-");
-            try (InputStream in = file.getInputStream()) {
-                copy.write(in);
-            }
-            return new MultipartUploadContent(copy, file.getSize());
+            long length = copy.write(in);
+            return new MultipartUploadContent(copy, length);
         } catch (IOException | RuntimeException e) {
             if (copy != null) copy.close();
             if (e instanceof RuntimeException runtime) throw runtime;

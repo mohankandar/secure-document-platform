@@ -18,6 +18,9 @@ Run on the release build (from the repository root):
 - `--downloads`: what the customer downloads at install time and LexaVault does not ship (default
   `install/windows-service/downloads.json`, task 0278: procrun); one `download` row each; an entry without name, maker,
   licence, version or source refuses.
+- Pre-release versions (R27-C2b): a milestone, alpha, beta or release-candidate version is listed again under
+  "Pre-release versions" with its note from `PRE_RELEASE_NOTES` (FileUpload 2.0.0-M5: "milestone, move to 2.0.0 final
+  when released"); one without a note says "no note: ask why it is shipped". Not a flag: the design chat allowed it.
 - `--m2`: the local Maven repository (default `~/.m2/repository`), for libraries whose jar carries no pom.
 - Exit 0: the list is written (flags are for a person, not a failure). Exit 2: a source is missing or unreadable,
   nothing is written.
