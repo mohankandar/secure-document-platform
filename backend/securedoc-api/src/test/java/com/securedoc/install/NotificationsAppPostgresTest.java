@@ -210,6 +210,14 @@ class NotificationsAppPostgresTest {
         return found;
     }
 
+    /**
+     * The token with its first character changed. A base64 string's first character always carries six bits of the
+     * token; its last one may carry bits a decoder ignores, so changing the end can leave the same token by chance.
+     */
+    private static String changed(String token) {
+        return (token.charAt(0) == 'A' ? 'B' : 'A') + token.substring(1);
+    }
+
     private static String token(String link) {
         assertNotNull(link);
         assertTrue(link.startsWith("https://lexavault.example/approvals/link/"), link);
@@ -341,7 +349,7 @@ class NotificationsAppPostgresTest {
         assertEquals(403, call(A, ANN, "BUSINESS_ADMIN", "POST", "/api/v1/approvals/link/decide", "{\"token\":\"" + token + "\"}").statusCode());
         assertTrue(link(b, EVE, "DOCUMENT_SUPERVISOR", "decide", token, null).contains("LINK_INVALID"));
         assertTrue(link(b, ANN, "DOCUMENT_SUPERVISOR", "decide", token, null).contains("LINK_INVALID"));
-        assertTrue(link(A, ANN, "DOCUMENT_SUPERVISOR", "decide", token.substring(0, token.length() - 2) + "AA", null).contains("LINK_INVALID"));
+        assertTrue(link(A, ANN, "DOCUMENT_SUPERVISOR", "decide", changed(token), null).contains("LINK_INVALID"));
         jdbc.update("update tenants set status = 'SUSPENDED' where id = ?", A);
         assertEquals(403, call(A, ANN, "DOCUMENT_SUPERVISOR", "POST", "/api/v1/approvals/link/decide", "{\"token\":\"" + token + "\"}").statusCode());
         jdbc.update("update tenants set status = 'ACTIVE' where id = ?", A);
