@@ -56,6 +56,7 @@ public final class AuditSentences {
             entry("UNDELIVERED_CASE_STOPPED", "Stopped a case not delivered within 7 days of its failure"),
             entry("SUPPORT_INCIDENT_ACTION_RECORDED", "Recorded a support action"),
             entry("DOCUMENT_UPLOADED", "Added a document"),
+            entry("DOCUMENT_VIRUS_FOUND", "Refused a file: the antivirus found a virus"),
             entry("DOCUMENT_EXTRACTION_STARTED", "Started reading a document"),
             entry("DOCUMENT_EXTRACTION_COMPLETED", "Read a document"),
             entry("DOCUMENT_DETECTION_COMPLETED", "Checked a document for sensitive data"),

@@ -98,7 +98,7 @@ Token taken from path into sessionStorage (`approvalLinkStore.ts`), address repl
 - **Stale tenant answers dropped** — `client.ts:105-117,140-142`; revision `tenantContext.ts:6-7,26-31`. IN USE. Test: `entitySwitch.spec.ts` ("a request still in flight during the switch is discarded").
 - **Unsaved work asks before a switch or leaving a screen** — `pendingWork.ts`, `unsavedWork.ts`, `EntitySwitch.tsx:89`, `LeaveGuard.tsx` (F6a, task 0132). IN USE. Test: `entitySwitch.spec.ts`; `e2e-a11y/screens0132.spec.ts` "0132 D4" (Stay, Save and leave, Discard, a failed save, another card's save keeps the draft). The role-switch path has no browser test (that menu exists only in local mode).
 - **Local test-role picker only in LOCAL mode** — `AccountMenu.tsx:145`. IN USE. Test: `entitySwitch.spec.ts` ("no test-role picker outside local security mode"); `src/security/uiAuthorization.test.ts` (role list = backend roles).
-- **Role names list `ROLE_OPTIONS`** — `UI/src/security/uiAuthorization.ts:3-10`; used by AccountMenu (`:95,141`) and `auditRules.ts:390`. IN USE. DUPLICATE of `ROLE_WORDS` (`notificationRules.ts:62-64`, different words: "IT Administrator" vs "IT Admin").
+- **Role names list `ROLE_OPTIONS`** — `UI/src/security/uiAuthorization.ts:3-10`; used by AccountMenu (`:95,141`) and `auditRules.ts:391`. IN USE. DUPLICATE of `ROLE_WORDS` (`notificationRules.ts:62-64`, different words: "IT Administrator" vs "IT Admin").
 - **`canAccessSurface` / `hasCapability`** — `uiAuthorization.ts:12-28`. NOT CALLED in main code (search `git grep -w canAccessSurface`: only `uiAuthorization.test.ts`, `docs/work/ui/U018-report.md`). The real gates are `CAP`/`ADMIN_CAPS` in `UI/src/studio/data.ts:75-97` (border 13a). Test `uiAuthorization.test.ts` proves the role→surface table against the Java policy copy, but on a function screens don't use.
 
 **Shell**
@@ -189,7 +189,7 @@ Token taken from path into sessionStorage (`approvalLinkStore.ts`), address repl
 - **Usage data (read-only)** — `TelemetrySection.tsx`. U010. IN USE. Test: `platformRules.test.ts`, `adminPlatform.spec.ts`.
 
 **Admin — Audit trail (`AuditArea.tsx`, `auditRules.ts`)**
-- **Rows as sentences; type chips → server categories; periods; person filter by recorded name (0019 A2); case search only by case id (records hold no loan number)** — `auditRules.ts:28-67,77-108,143-332`. U011, task 0016. IN USE. Test: `auditRules.test.ts` (19), `e2e-oidc/adminAudit.spec.ts` (5).
+- **Rows as sentences; type chips → server categories; periods; person filter by recorded name (0019 A2); case search only by case id (records hold no loan number)** — `auditRules.ts:28-67,77-108,143-333`. U011, task 0016. IN USE. Test: `auditRules.test.ts` (19), `e2e-oidc/adminAudit.spec.ts` (5).
 - **Export CSV/JSON (up to 5,000)** — `AuditArea.tsx:135-153`; `GET /audit-records/export`. IN USE. Test: `adminAudit.spec.ts`.
 - **Sign-in access changes (grant history, read-only)** — `AuditArea.tsx:300-335`; `GET /audit-records/grant-history`. Task 0041. IN USE. Test: `adminAudit.spec.ts`.
 - **Compliance report** — `UI/src/studio/compliance/ComplianceReport.tsx`, `complianceRules.ts`: summary edition on Reports (COMPLIANCE_REPORT_SUMMARY), full on Audit (COMPLIANCE_REPORT_FULL); periods copy server `CompliancePeriod.java`; record count for full edition (`GET /audit-records/count`, 0019 A1); safe file name from Content-Disposition. U022. IN USE. Test: `complianceRules.test.ts` (14), `e2e-oidc/complianceReport.spec.ts` (9).

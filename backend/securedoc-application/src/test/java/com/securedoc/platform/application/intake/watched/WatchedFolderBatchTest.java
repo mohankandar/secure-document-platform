@@ -92,6 +92,28 @@ class WatchedFolderBatchTest {
         assertEquals(0, later.rejected());
     }
 
+    /** While the antivirus does not answer, a drop waits untouched: never taken in unscanned, never refused for it. */
+    @Test
+    void aDropTheAntivirusDidNotAnswerForWaitsUntouchedAndIsNotRefused() {
+        Harness h = new Harness(PackageStatus.COMPLETED, candidate("drop-2", doc("second.pdf", "second")));
+        h.antivirusSilent = true;
+
+        ScanWatchedFolderResult result = h.service.scan(principal, CorrelationId.generate());
+
+        assertEquals(0, result.rejected(), "never refused");
+        assertEquals(0, result.accepted(), "never taken in unscanned");
+        assertEquals(1, result.waitingForTrigger());
+        assertEquals(1, h.source.released, "given back to the incoming folder for a later scan");
+        assertNull(h.source.disposition, "not archived, not moved to problems");
+        assertNull(h.observations.latest, "nothing recorded while it waits");
+
+        h.antivirusSilent = false;
+        h.source.released = 0;
+        ScanWatchedFolderResult later = h.service.scan(principal, CorrelationId.generate());
+        assertEquals(1, later.accepted(), "the next scan takes it once the antivirus answers");
+        assertEquals(0, later.rejected());
+    }
+
     /**
      * Owner 2026-11-28 09:45/09:55 (replaces "accepted with nothing processed"): a drop whose files were all received
      * before is refused on the existing "already received" path: LV-INT-017, a DUPLICATE record, the duplicates count,
@@ -389,6 +411,7 @@ class WatchedFolderBatchTest {
         int shown;
         /** Task 0125: the storage asks to try again in a few seconds (a server stopped a moment ago). */
         boolean storageSettling;
+        boolean antivirusSilent;
 
         /** The case was delivered long ago; retention deleted its files and its case-field values since. */
         Harness filesAndValuesDeleted() {
@@ -459,6 +482,12 @@ class WatchedFolderBatchTest {
                 @Override public List<PackageLifecycle> findDueFinalPurge(Instant now, int limit) { return List.of(); }
             };
             UploadDocumentUseCase upload = (command, p) -> {
+                if (antivirusSilent) {
+                    throw new com.securedoc.platform.application.exception.TechnicalDependencyException(
+                            com.securedoc.platform.application.exception.TechnicalDependency.ANTIVIRUS,
+                            com.securedoc.platform.application.exception.TechnicalFailureCode.ANTIVIRUS_UNAVAILABLE, true,
+                            "The antivirus did not answer; the file was not taken in and can be sent again", null);
+                }
                 if (storageSettling) {
                     throw new com.securedoc.platform.application.exception.TechnicalDependencyException(
                             com.securedoc.platform.application.exception.TechnicalDependency.STORAGE,

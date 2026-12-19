@@ -15,6 +15,10 @@ import com.securedoc.platform.application.port.out.ChecksumPort;
 import com.securedoc.platform.application.port.out.DocumentRepository;
 import com.securedoc.platform.application.port.out.DomainEventPublisher;
 import com.securedoc.platform.application.port.out.ErasurePort;
+import com.securedoc.platform.application.port.out.FileScanPort;
+import com.securedoc.platform.application.exception.TechnicalDependency;
+import com.securedoc.platform.application.exception.TechnicalDependencyException;
+import com.securedoc.platform.application.exception.TechnicalFailureCode;
 import com.securedoc.platform.application.port.out.PackageRepository;
 import com.securedoc.platform.application.port.out.PdfIntakeValidationPort;
 import com.securedoc.platform.domain.document.PackageType;
@@ -67,6 +71,14 @@ public final class UploadDocumentService implements UploadDocumentUseCase {
 
     private com.securedoc.platform.domain.document.FileSizeLimit fileSizeLimit = com.securedoc.platform.domain.document.FileSizeLimit.DEFAULT;
 
+    private FileScanPort fileScan = FileScanPort.OFF;
+
+    /** The installation's antivirus; without it, files are not scanned. */
+    public UploadDocumentService withFileScan(FileScanPort scan) {
+        this.fileScan = Objects.requireNonNull(scan);
+        return this;
+    }
+
     /** The installation's file size limit; without it, the default. */
     public UploadDocumentService withFileSizeLimit(com.securedoc.platform.domain.document.FileSizeLimit limit) {
         this.fileSizeLimit = java.util.Objects.requireNonNull(limit);
@@ -97,6 +109,28 @@ public final class UploadDocumentService implements UploadDocumentUseCase {
         this.checksumPort = Objects.requireNonNull(checksumPort);
         this.eventPublisher = Objects.requireNonNull(eventPublisher);
         this.auditService = Objects.requireNonNull(auditService);
+    }
+
+    private void scan(UploadContent content, AuthenticatedPrincipal principal, UploadDocumentCommand command) {
+        FileScanPort.Verdict verdict;
+        try (InputStream stream = content.openStream()) {
+            verdict = fileScan.scan(stream, content.contentLength());
+        } catch (IOException e) {
+            throw new UncheckedIOException("Failed to read uploaded content", e);
+        }
+        switch (verdict.outcome()) {
+            case CLEAN -> { }
+            case INFECTED -> {
+                // Kept even though the upload then rolls back. The threat's name only: never the file's name.
+                auditService.recordDeniedIndependently(principal.tenantId(), principal.actorId(),
+                        AuditAction.DOCUMENT_VIRUS_FOUND, "DocumentPackage", command.packageId().toString(),
+                        command.correlationId(), "code=" + LvErrorCode.INT_052.code() + " threat=" + verdict.threat());
+                throw new ValidationException(LvErrorCode.INT_052, "The antivirus found a virus in the file");
+            }
+            case NOT_SCANNED -> throw new TechnicalDependencyException(TechnicalDependency.ANTIVIRUS,
+                    TechnicalFailureCode.ANTIVIRUS_UNAVAILABLE, true,
+                    "The antivirus did not answer; the file was not taken in and can be sent again", null);
+        }
     }
 
     @Override
@@ -161,6 +195,13 @@ public final class UploadDocumentService implements UploadDocumentUseCase {
                 throw new ValidationException(LvErrorCode.INT_028,
                         "The PDF has more than " + CaseLimits.MAX_PAGES_PER_FILE + " pages");
             }
+        }
+
+        // 3c. The installation's antivirus, when one is set, for every source: an infected file is refused, and a file
+        // it did not answer for is not taken in and waits (fail closed). Before anything of the file is stored.
+        if (fileScan.on()) {
+            scan(command.content(), principal, command);
+            if (command.asReceived() != null) scan(command.asReceived(), principal, command);
         }
 
         // 4. Compute checksum from a fresh stream (stream 1) — safely closed

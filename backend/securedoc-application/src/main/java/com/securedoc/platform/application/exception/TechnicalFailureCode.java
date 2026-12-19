@@ -71,6 +71,8 @@ public enum TechnicalFailureCode {
      * fix. LV-SYS-017.
      */
     DATABASE_WRITE_REFUSED,
+    /** The antivirus didn't answer or couldn't scan a file: the file is not taken in and waits. Retryable. LV-SYS-019. */
+    ANTIVIRUS_UNAVAILABLE,
     UNKNOWN_TECHNICAL_FAILURE;
 
     /** The stable LexaVault code shown to IT Admin, where one is assigned (task 0021). */

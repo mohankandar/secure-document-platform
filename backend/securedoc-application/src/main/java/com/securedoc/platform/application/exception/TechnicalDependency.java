@@ -16,5 +16,7 @@ public enum TechnicalDependency {
     PROCESSING,
     /** Task 0150: LexaVault's own database (a write it refused: DATABASE_WRITE_REFUSED). */
     DATABASE,
+    /** The installation's antivirus, asked about every file before it is taken in. */
+    ANTIVIRUS,
     UNKNOWN
 }

@@ -721,6 +721,19 @@ The codes are listed by area: INT intake, SCN scanner and Scan Bridge, PRC proce
 
 ## SCN: scanner and Scan Bridge
 
+### LV-INT-052 Virus found in the file
+
+- **Means:** The antivirus found a virus in the file, so it was not taken in and nothing of it was stored.
+- **Kind:** Refused
+- **Who acts:** Source system, person uploading, IT Admin
+- **HTTP status:** 400
+- **Support tells the customer:** Our antivirus found a virus in this file, so it was refused and nothing of it was kept. Please check the file where it came from, and send a clean copy.
+
+**What to do:**
+
+1. Do not open the file. Get a clean copy from where it came from, then send or upload that copy.
+2. IT Admin: the audit log line "Refused a file: the antivirus found a virus" names what the antivirus found (never the file).
+
 ### LV-SCN-001 Scan must be one document
 
 - **Means:** A scan sends exactly one PDF per case.
@@ -2547,3 +2560,17 @@ The codes are listed by area: INT intake, SCN scanner and Scan Bridge, PRC proce
 2. If a server shows fewer live workers than set, restart that server. Its waiting cases go on by themselves.
 3. If no server runs that stage, start one, or set the stage's workers above 0 (Admin › Health, capacity).
 4. Report the log line to LexaVault support. Nothing is lost: the work waits until a worker takes it.
+
+### LV-SYS-019 Antivirus not answering
+
+- **Means:** The antivirus didn't answer or couldn't scan the file, so the file was not taken in. It waits to be sent again; nothing is taken in unscanned.
+- **Kind:** Waiting
+- **Who acts:** IT Admin
+- **HTTP status:** 503
+- **Support tells the customer:** The file couldn't be checked for viruses just now, so it was not taken in yet. IT has been told; send it again in a while, or wait: a watched folder takes it by itself once the antivirus answers.
+
+**What to do:**
+
+1. Check that the antivirus named in securedoc.intake.antivirus (clamd or ICAP) is running and that LexaVault can reach its address.
+2. Look for the ANTIVIRUS_SCAN_FAILED line in the log: it names the antivirus kind and why the scan failed.
+3. Once the antivirus answers, files from a watched folder are taken in by themselves; a file sent through the API or the upload screen has to be sent again.

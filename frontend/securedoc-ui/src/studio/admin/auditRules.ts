@@ -169,6 +169,7 @@ const SENTENCES: Record<string, string> = {
   UNDELIVERED_CASE_STOPPED: 'Stopped a case not delivered within 7 days of its failure',
   SUPPORT_INCIDENT_ACTION_RECORDED: 'Recorded a support action',
   DOCUMENT_UPLOADED: 'Added a document',
+  DOCUMENT_VIRUS_FOUND: 'Refused a file: the antivirus found a virus',
   DOCUMENT_EXTRACTION_STARTED: 'Started reading a document',
   DOCUMENT_EXTRACTION_COMPLETED: 'Read a document',
   DOCUMENT_DETECTION_COMPLETED: 'Checked a document for sensitive data',

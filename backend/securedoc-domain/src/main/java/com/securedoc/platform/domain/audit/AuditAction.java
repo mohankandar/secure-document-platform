@@ -75,6 +75,8 @@ public enum AuditAction {
 
     // Document operations
     DOCUMENT_UPLOADED,
+    /** The installation's antivirus found a virus in a file; the file was refused. The detail names the threat, never the file. */
+    DOCUMENT_VIRUS_FOUND,
     DOCUMENT_EXTRACTION_STARTED,
     DOCUMENT_EXTRACTION_COMPLETED,
     DOCUMENT_DETECTION_COMPLETED,

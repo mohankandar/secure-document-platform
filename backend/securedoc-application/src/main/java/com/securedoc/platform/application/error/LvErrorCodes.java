@@ -291,6 +291,7 @@ public final class LvErrorCodes {
                 // Task 0343a: the test mark stamped last added more than the mark.
                 case REDACTION_TEST_MARK_NOT_VERIFIED -> RED_006;
                 case DATABASE_WRITE_REFUSED -> SYS_017;
+                case ANTIVIRUS_UNAVAILABLE -> SYS_019;
                 case UNKNOWN_TECHNICAL_FAILURE -> SYS_001;
             });
         }

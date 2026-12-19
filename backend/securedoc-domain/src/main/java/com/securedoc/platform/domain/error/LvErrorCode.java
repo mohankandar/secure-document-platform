@@ -174,6 +174,9 @@ public enum LvErrorCode {
     INT_051("LV-INT-051", Area.INT, "PDF has a password",
             "The PDF needs a password to open and none was sent. Only the API takes a PDF with its password.",
             Kind.REFUSED, "Source system, person uploading", 400, false),
+    INT_052("LV-INT-052", Area.INT, "Virus found in the file",
+            "The antivirus found a virus in the file, so it was not taken in and nothing of it was stored.",
+            Kind.REFUSED, "Source system, person uploading, IT Admin", 400, false),
     SCN_001("LV-SCN-001", Area.SCN, "Scan must be one document",
             "A scan sends exactly one PDF per case.",
             Kind.REFUSED, "IT Admin", 400, false),
@@ -573,7 +576,10 @@ public enum LvErrorCode {
     /** Task 0345: a stage's work waits and no server takes it (dead workers, or no server runs the stage). */
     SYS_018("LV-SYS-018", Area.SYS, "Work waiting, nobody taking it",
             "A processing stage has had work waiting for some minutes and no server is working on it. Cases wait at that stage. The log and Support › Status name the stage.",
-            Kind.SYSTEM, "IT Admin", null, false);
+            Kind.SYSTEM, "IT Admin", null, false),
+    SYS_019("LV-SYS-019", Area.SYS, "Antivirus not answering",
+            "The antivirus didn't answer or couldn't scan the file, so the file was not taken in. It waits to be sent again; nothing is taken in unscanned.",
+            Kind.WAITING, "IT Admin", 503, false);
 
     /** The area a code belongs to, in the order the customer guide lists them. */
     public enum Area { INT, SCN, PRC, AI, RED, REV, DLV, AUT, LIC, CFG, SYS }

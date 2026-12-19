@@ -97,6 +97,8 @@ public class OperationsLogLines {
                         "securedoc.platform-admin.watched-folder-coordination-enabled", "true"))
                 + " runOnce=" + onOff(environment.getProperty("securedoc.cluster.run-once", "true"))
                 + " watchedFolderPerEntity=" + onOff(environment.getProperty("securedoc.intake.watched-folder.per-entity", "false")) // 0274
+                // The antivirus every file is scanned with: off, clamd or icap (never its address).
+                + " antivirus=" + com.securedoc.platform.api.config.AntivirusConfig.kind(environment)
                 // Task 0275: how this server stops (graceful waits for requests in progress, up to the timeout).
                 + " stop=" + word(environment.getProperty("server.shutdown", ""), "graceful")
                 + "/" + word(environment.getProperty("spring.lifecycle.timeout-per-shutdown-phase", ""), "30s")

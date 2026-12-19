@@ -364,11 +364,16 @@ public final class WatchedFolderIntakeService implements ScanWatchedFolderUseCas
             } catch (RuntimeException e) {
                 if (!leaseStillCurrent(scanLease)) continue;
                 if (e instanceof com.securedoc.platform.application.exception.TechnicalDependencyException settling
-                        && settling.failureCode() == com.securedoc.platform.application.exception.TechnicalFailureCode.STORAGE_NODES_SETTLING) {
+                        && (settling.failureCode() == com.securedoc.platform.application.exception.TechnicalFailureCode.STORAGE_NODES_SETTLING
+                        || settling.failureCode() == com.securedoc.platform.application.exception.TechnicalFailureCode.ANTIVIRUS_UNAVAILABLE)) {
                     // Task 0125: a server stopped a moment ago and still counts: the drop goes back, untouched, and a
                     // later scan takes it (its half-made case is resumed by its fingerprint). Not a refusal.
+                    // The same when the antivirus did not answer: never taken in unscanned, never refused for it.
                     waiting++;
-                    log.info("WATCHED_FOLDER_DROP_WAITS_FOR_STORAGE drop={} code=LV-SYS-016", dropReference(candidate));
+                    boolean antivirus = settling.failureCode()
+                            == com.securedoc.platform.application.exception.TechnicalFailureCode.ANTIVIRUS_UNAVAILABLE;
+                    log.info(antivirus ? "WATCHED_FOLDER_DROP_WAITS_FOR_ANTIVIRUS drop={} code=LV-SYS-019"
+                            : "WATCHED_FOLDER_DROP_WAITS_FOR_STORAGE drop={} code=LV-SYS-016", dropReference(candidate));
                     try {
                         sourcePort.release(candidate.sourceReference(), scanLease);
                     } catch (RuntimeException releaseFailure) {

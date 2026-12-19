@@ -673,12 +673,13 @@ public class ApplicationServiceConfig {
             AuditService auditService,
             PdfIntakeValidationPort pdfIntakeValidationPort,
             com.securedoc.platform.domain.document.FileSizeLimit fileSizeLimit,
-            ErasurePort erasurePort) {
+            ErasurePort erasurePort,
+            com.securedoc.platform.application.port.out.FileScanPort fileScanPort) {
         return new UploadDocumentService(
                 tenantContextService, capabilityEnforcementService, intakeLicence,
                 packageRepository, documentRepository, artifactRepository,
                 storagePort, checksumPort, eventPublisher, auditService, pdfIntakeValidationPort, erasurePort)
-                .withFileSizeLimit(fileSizeLimit);
+                .withFileSizeLimit(fileSizeLimit).withFileScan(fileScanPort);
     }
 
     @Bean
