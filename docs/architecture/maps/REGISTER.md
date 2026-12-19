@@ -132,7 +132,7 @@ Counted from the summary rows. The five PARTLY FIXED entries (LV-028, LV-065, LV
 | [LV-105](#lv-105) | Cancelled cases can stay on the Cases list (contract-check move and intake expiry cancel without hiding) | low | OPEN | 04 cases | 04 S4 | `SpringDataDocumentPackageRepository.java:43` |
 | [LV-106](#lv-106) | Single approval has no four-eyes check (bulk approval has) | low | OPEN | 04 cases | 04 S5 | `FinalDeliveryApprovalService.java:37-55` |
 | [LV-107](#lv-107) | Approve is not one transaction: a crash between grant and status change makes the case skip approval on resume | low | OPEN | 04 cases | 04 S6 | `PackageLifecycleController.java:80-89` |
-| [LV-108](#lv-108) | Ordinary upload stores the original before checking the case status; a refused upload leaves a stored file | low | OPEN | 04 cases | 04 S8 | `UploadDocumentService.java:238-256` |
+| [LV-108](#lv-108) | Ordinary upload stores the original before checking the case status; a refused upload leaves a stored file | low | OPEN | 04 cases | 04 S8 | `UploadDocumentService.java:239-257` |
 | [LV-109](#lv-109) | Find matches any non-sensitive value by substring, ignoring each field's searchable flag and search mode | low | OPEN | 04 cases | 04 S10 | `Desk.tsx:165` |
 | [LV-110](#lv-110) | Priority can be changed on closed cases | low | OPEN | 04 cases | 04 S11 | `CasePriorityService.java:66-76` |
 | [LV-111](#lv-111) | Held reason is guessed from today's threshold instead of the stored reason | low | OPEN | 05 review | 05 #4 | `FocusedReviewService.java:347-360` |
@@ -1329,7 +1329,7 @@ Counted from the summary rows. The five PARTLY FIXED entries (LV-028, LV-065, LV
 
 - Severity: low. Status: OPEN. Area: 04 cases.
 - Sources: 04 S8.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/service/UploadDocumentService.java:238-256`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/document/DocumentPackage.java:125-128`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/service/UploadDocumentService.java:239-257`, `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/document/DocumentPackage.java:125-128`.
 - Unsure the unrecorded-file sweep removes originals.
 
 ### LV-109
@@ -3412,6 +3412,15 @@ Every suspect id from the maps and every review id is either in an entry above o
 - Cause and fix: the zone check (0291, OCR-tolerant 0302) confirms a zone only when every check digit passes. OCR read the number's check digit 0 as the letter O (ts1w-08), or dropped one filler of the run before line 2's last check digit (ts1w-21/36/46), so no zone was found. The number's copy then stayed inside a zone word, and the check of the redacted copy stopped the case. The repair reads a letter at a check digit's place as the digit it looks like, puts dropped fillers back before a line's last check digit, and pads a TD2/TD3 first line's dropped end fillers. Every check digit must still pass. One setting is read at startup into `MrzZone.repair`, so detection and both checks read a zone alike. With the zone confirmed, a printed date of birth the rules dropped (an unknown caption) is covered when it is exactly the zone's checked date, read day first or month first, with "/", ".", "-" or a space. The stop had hidden two such dates: ts1w-21's "dd mm yyyy", and a control card's "dd/mm/yyyy" with the day 12 or less, which was read month first.
 - Not fixed: ts1w-58 (a digit of the number misread: no zone, still a stop) and fs1w-10 (the zone's fillers read as capital letters: no rule can confirm it; NA-0049).
 - Proof: report 0398 (`Task0398ZoneRepairTest` 7, 3 red on the old code; `Task0398ZoneRepairDetectionTest` 3, 2 red without the printed-date link; page replays of the 5 cases and 14 control pages).
+
+### LV-339
+
+**A watched-folder file read three times at the upload: its checksum (step 4) and the stored copy are separate reads of the file on disk, with database work between them**
+
+- Severity: low (a file changed in the drop folder in that window would be stored under a checksum not its own, and unscanned; the drop folder is IT's own, and a file is taken only once it has settled). Status: OPEN, follow-up. Area: 02 intake.
+- Sources: A's look on R28-C2 part 1 (19 Dec 17:03, note 1). Older than R28-C2: the scan was a separate read before it too.
+- Cause: `UploadDocumentService.java:175-181` computes the checksum from one read; `UploadDocumentService.java:245-256` stores from another (`PathUploadContent` opens the file again each time). The gate's mark (R28-C2) covers the change between the source's check and step 4 only.
+- Fix (proposed): store from one read and digest while storing, then refuse and erase the stored copy when that digest differs from the checksum checked; or copy the file to the case's own temporary storage once and read only that copy.
 
 ### LV-338
 

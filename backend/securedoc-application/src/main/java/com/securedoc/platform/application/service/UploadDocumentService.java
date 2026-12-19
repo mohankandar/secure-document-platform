@@ -181,8 +181,9 @@ public final class UploadDocumentService implements UploadDocumentUseCase {
         }
         // A marked file whose bytes are no longer those its source checked (a watched-folder file read from disk again,
         // changed in the drop folder since): checked and scanned again here, as a file without the mark. Fail closed.
-        if (marked && !checksum.value().equalsIgnoreCase(
-                ((com.securedoc.platform.application.intake.accept.IntakeAcceptGate.Checked) command.content()).sha256())) {
+        // A checksum of another algorithm never matches: the file is checked again.
+        if (marked && !checksum.matches(Checksum.sha256(
+                ((com.securedoc.platform.application.intake.accept.IntakeAcceptGate.Checked) command.content()).sha256()))) {
             gate().checkDeclared(com.securedoc.platform.application.intake.accept.IntakeAcceptGate.Source.UPLOAD,
                     command.mimeType(), command.contentLength(),
                     com.securedoc.platform.application.intake.accept.IntakeAcceptGate.Limits.NONE);
