@@ -214,7 +214,9 @@ class ProtectionRulesTest {
         // Task 0309: ClientCertificateScheduler.clientCertificates (17th) switches certificates and records expiry, so gated.
         // Task 0345: StageWorkCheck.look (18th) only reads job counts; it is gated, as the design says the check is not
         // made while the gate is shut (no work is taken then, so none is "not taken").
-        assertEquals(18, found.size(), "a new scheduled task is gated by default; decide here if it must run always: " + found);
+        // StoredFilesCheck.compare (19th) erases again a file whose record says erased, so it is gated: while the gate is
+        // shut nothing may change stored files.
+        assertEquals(19, found.size(), "a new scheduled task is gated by default; decide here if it must run always: " + found);
 
         AtomicInteger ran = new AtomicInteger();
         AtomicBoolean open = new AtomicBoolean();
