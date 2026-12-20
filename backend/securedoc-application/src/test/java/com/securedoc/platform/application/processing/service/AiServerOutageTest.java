@@ -50,7 +50,7 @@ class AiServerOutageTest {
     }
 
     /**
-     * P1-B scale must 2: an expired or refused AI key (401 or 403, AI_REJECTED; a vision page LV-AI-004) used to fail
+     * An expired or refused AI key (401 or 403, AI_REJECTED; a vision page LV-AI-004) used to fail
      * every case in flight one by one. It is now asked about as an outage is: the servers' own check sends the same key
      * to the list of models, so a refused key finds them down and the work waits with one alert; when the check passes
      * (the refusal was this document's request, a 400), the failure stays the document's, as before.

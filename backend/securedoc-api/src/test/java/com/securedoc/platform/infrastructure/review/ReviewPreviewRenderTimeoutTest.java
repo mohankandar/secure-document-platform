@@ -12,7 +12,7 @@ import java.util.concurrent.TimeUnit;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * P1-B scale must 1: PDFBox has no timeout, so a page that makes the renderer loop held the reviewer's request for
+ * PDFBox has no timeout, so a page that makes the renderer loop held the reviewer's request for
  * ever. The preview is now given up after the render timeout: LV-PRC-006, retryable (503), and the request is free.
  */
 class ReviewPreviewRenderTimeoutTest {

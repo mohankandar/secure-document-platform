@@ -23,7 +23,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 /**
- * P1-B scale must 1: a step stuck in a live thread (a page render that never ends) used to keep its claim renewed for
+ * A step stuck in a live thread (a page render that never ends) used to keep its claim renewed for
  * ever, so its case never finished and never reached IT. Past the maximum run time the claim is no longer renewed (it
  * runs out; the sweep counts an attempt and, at the last one, sends the job to IT with LV-PRC-008) and the worker is
  * interrupted, with one line for IT.

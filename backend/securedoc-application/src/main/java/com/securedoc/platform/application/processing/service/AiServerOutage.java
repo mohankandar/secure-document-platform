@@ -35,7 +35,7 @@ public final class AiServerOutage {
     /** The job's detail while it waits for the AI servers. */
     public static final String WAITING_FOR_AI_SERVER = "WAITING_FOR_AI_SERVER";
     /**
-     * P1-B scale must 2: a refused request (AI_REJECTED; a vision page's LV-AI-004) is asked about too. The servers' own
+     * A refused request (AI_REJECTED; a vision page's LV-AI-004) is asked about too. The servers' own
      * check sends the same key to the list of models, so an expired or refused key finds them down and the work waits
      * (one alert, nothing failed case by case); a refusal of one document's request finds them working and stays the
      * document's failure.

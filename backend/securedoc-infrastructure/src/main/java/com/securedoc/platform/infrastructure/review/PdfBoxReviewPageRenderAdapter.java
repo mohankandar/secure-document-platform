@@ -45,7 +45,7 @@ public class PdfBoxReviewPageRenderAdapter implements ReviewPageRenderPort {
     private static final int RENDER_THREADS = 4;
 
     /**
-     * P1-B scale must 1: PDFBox has no timeout, and a page built to make the renderer loop would hold the reviewer's
+     * PDFBox has no timeout, and a page built to make the renderer loop would hold the reviewer's
      * request for ever. The page is rendered on its own thread and given up after this long: the screen gets LV-PRC-006
      * ("Page couldn't be prepared", retry) and IT gets a log line.
      */

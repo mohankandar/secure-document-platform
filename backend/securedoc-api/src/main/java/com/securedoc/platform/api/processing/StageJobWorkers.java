@@ -55,7 +55,7 @@ public class StageJobWorkers {
     }
 
     /**
-     * P1-B scale must 1: the longest one step may run. Past it the claim is no longer renewed and the worker is
+     * The longest one step may run. Past it the claim is no longer renewed and the worker is
      * interrupted, so a step stuck in a live thread (a page render that never ends) gives its job up: the claim runs
      * out, the sweep counts an attempt, and at the last attempt the job goes to IT with LV-PRC-008 and stops its case.
      */
