@@ -344,6 +344,39 @@ class JdbcExportFollowupsPostgresTest {
         assertThrows(RuntimeException.class, () -> retention.setMaster(tenant, 169, admin), "1 to 168 hours");
     }
 
+    /**
+     * The purge skips a split copy while its case has an open document-store job for splits (SPLIT_STORE_EXPORT). The
+     * query asks the same, so it never hands over copies the purge would skip: with a batch limit those would fill
+     * the batch and hold back copies that are due.
+     */
+    @Test
+    void anOpenStoreJobOfTheCaseKeepsTheSplitCopyOutOfTheDueList() {
+        IntegrationConnectionId split = IntegrationConnectionId.generate();
+        TestRows.splitConnection(jdbc, tenant, split);
+        retention.setSplit(tenant, split, 1, ActorId.generate());
+        PackageId pkg = newCase();
+        UUID delivery = UUID.randomUUID();
+        insertSplitCopy(pkg, UUID.randomUUID(), UUID.randomUUID(), delivery, split, Instant.now().minus(Duration.ofHours(2)));
+        assertEquals(1, dueFor(tenant), "2 h after receipt with a 1 h period");
+
+        PipelineJob otherCase = PipelineJob.ready(tenant, PipelineStage.SPLIT_STORE_EXPORT, newCase(), null, split, null, 1,
+                Instant.now());
+        jobs.enqueue(otherCase);
+        assertEquals(1, dueFor(tenant), "another case's store job does not hold this copy");
+
+        PipelineJob store = PipelineJob.ready(tenant, PipelineStage.SPLIT_STORE_EXPORT, pkg, null, split, null, 1,
+                Instant.now());
+        jobs.enqueue(store);
+        assertEquals(0, dueFor(tenant), "the case's store job is still open, as the purge itself checks");
+
+        jobs.changeStatus(tenant, store.id(), PipelineJobStatus.READY, PipelineJobStatus.DONE, 1, null, null);
+        assertEquals(1, dueFor(tenant), "the store job is done");
+    }
+
+    private long dueFor(TenantId tenantId) {
+        return retention.findDueSplitCopies(Instant.now(), 100).stream().filter(c -> c.tenantId().equals(tenantId)).count();
+    }
+
     private void insertSplitCopy(PackageId pkg, UUID document, UUID artifact, UUID delivery,
                                  IntegrationConnectionId split, Instant deliveredAt) {
         jdbc.update("""
