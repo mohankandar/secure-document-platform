@@ -26,3 +26,10 @@ Nothing asked for TLS to PostgreSQL. With the database on another machine, file 
 - `python docs/architecture/maps/check-refs.py .`: 0 broken.
 
 No other product's name or behaviour in code.
+
+## Look fixes (C, 08:21: one should, one note)
+
+- **should:** the address's own `sslfactory` or `sslhostnameverifier` could replace the server check while `sslmode=verify-full` stays. Both are now refused, in the address (also for localhost) and in `spring.datasource.hikari.data-source-properties.*`. New test `verifiedTlsCannotBeUndoneByAnotherWayToCheckTheServer`.
+- **note:** INSTALL.md says a hosts-file name that points to this machine is not loopback and needs verified TLS.
+- Proof: `mvn -o -Pdev-build -pl securedoc-api -am test -Dtest='DatabaseTlsCheckTest,SchemaStepTest'`, 16/16 green. The new test was written with the fix and has no run against the old code. The CI run of this commit runs every suite.
+- Map 09: DatabaseTlsCheckTest (9), ref `DatabaseTlsCheck.java:21-124`. check-refs 0 broken.
