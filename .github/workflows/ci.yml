@@ -110,7 +110,10 @@ jobs:
         working-directory: backend
         env:
           PLATFORM_CORE_READ_TOKEN: ${{ secrets.PLATFORM_CORE_READ_TOKEN }}
-        run: mvn -B verify
+        # Scratch diagnosis only (never merged): which remote requests Maven makes before the first module.
+        run: |
+          mvn -v
+          mvn -B validate -Dorg.slf4j.simpleLogger.log.org.eclipse.aether=debug 2>&1 | grep -iE "prefix|filter|http|platform-bom|remote repositor|Repositories" | cut -c1-400 | head -400
       # Task 0118: every migration on a fresh database, then every table and column must have a comment and the
       # committed docs/data must match the live schema (DataDictionaryPostgresTest in the verify above checks the same).
       - name: Data dictionary is complete and up to date
