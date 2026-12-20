@@ -62,7 +62,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-035](#lv-035) | Unsaved Admin edits are wiped by re-renders and by saving another card, with no warning on leaving (owner defect D4) | medium | FIXED (0132; sheets still close without asking, browser Back does not ask) | 13b frontend-admin / 08 | 08 S1, 13b S1, IR-15 | `shared.tsx:62-66` |
 | [LV-036](#lv-036) | Reports trend chart calls a hook after an early return and crashes when the trend goes from empty to filled | medium | OPEN | 13b frontend-admin | 13b S3, IR-16 | `Reports.tsx:340` |
 | [LV-037](#lv-037) | Support > Status shows every entity's recent failures to any entity's IT admin; the diagnostic bundle is installation-wide | medium | FIXED (0271) | 11 operations | 11 #6, IR-12 | `SupportStatusController.java:59` |
-| [LV-038](#lv-038) | Outbound address check and connect resolve the name separately (DNS rebinding) on the app-side HTTP clients | medium | OPEN | 06 export / 10 security | 06 S3 (part), 10 #2, CODE-010 | `DerivedDestinationDeliveryAdapter.java:119-127` |
+| [LV-038](#lv-038) | Outbound address check and connect resolve the name separately (DNS rebinding) on the app-side HTTP clients | medium | OPEN | 06 export / 10 security | 06 S3 (part), 10 #2, CODE-010 | `DerivedDestinationDeliveryAdapter.java:137-145` |
 | [LV-039](#lv-039) | "Accepted, check later" from a destination is treated as rate-limited: a worker is taken away and "asked to slow down" is audited each time | medium | OPEN | 06 export | 06 S5 | `ProfileDestinationDeliveryAdapter.java:328-334` |
 | [LV-040](#lv-040) | Direct split sends (`/derived-deliveries/{id}/send`, `/technical-retry`) bypass the export job and can race a SPLIT_EXPORT job | medium | OPEN | 06 export | 06 S6, CODE-012 | `DerivedDeliveryController.java:25-30` |
 | [LV-041](#lv-041) | Turning off the purge scheduler or a closed work gate silently suspends all deletion; no "deletions overdue" alert | medium | OPEN | 07 retention | 07 #3 | `RetentionPurgeScheduler.java:25` |
@@ -145,7 +145,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-118](#lv-118) | Local folder refuses names containing `..` (NEEDS_IT) and does not clean Windows-illegal characters | low | OPEN | 06 export | 06 S9 | `LocalFolderDeliveryAdapter.java:294-296` |
 | [LV-119](#lv-119) | PUT export retention resets the master period when the field is omitted | low | OPEN | 06 export | 06 S11 | `ExportRetentionService.java:131-137` |
 | [LV-120](#lv-120) | Routing-rule validation with no destination id calls the repository with null | low | OPEN | 06 export | 06 S12 | `RoutingRuleService.java:48` |
-| [LV-121](#lv-121) | File-share root is any server path IT types, created if missing | low | OPEN | 06 export | 06 S13 | `DerivedDestinationDeliveryAdapter.java:84` |
+| [LV-121](#lv-121) | File-share root is any server path IT types, created if missing | low | OPEN | 06 export | 06 S13 | `DerivedDestinationDeliveryAdapter.java:102` |
 | [LV-122](#lv-122) | Changing a keep period does not move existing delete times, and the admin hint does not say so | low | OPEN | 07 retention | 07 #4 | `PackageLifecycle.java:91-92` |
 | [LV-123](#lv-123) | Reprocess, technical retry and interrupted processing erase split copies inside their own retention | low | OPEN | 07 retention | 07 #9 | `ReprocessPackageService.java:93-97` |
 | [LV-124](#lv-124) | Erasure deletes `stored_files` by key only, ignoring the storage provider part of the key | low | OPEN | 07 / 12 | 07 #10, 12 (erase by key) | `StoredFileErasure.java:122` |
@@ -671,7 +671,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: medium. Status: OPEN. Area: 06 export / 10 security.
 - Sources: 06 S3 (part), 10 #2, CODE-010.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/routing/DerivedDestinationDeliveryAdapter.java:119-127`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/integration/OutboundAddressGuard.java:15`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/identity/OutboundRulesConfig.java:25`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/routing/DerivedDestinationDeliveryAdapter.java:137-145`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/integration/OutboundAddressGuard.java:15`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/identity/OutboundRulesConfig.java:25`.
 - `OutboundAddressRule` resolves, then the JDK `HttpClient` resolves again on connect. The platform `Outbound` pins connections; the split adapter's own client does not. Fix: pin the checked address at connect time.
 
 - **Known risk, accepted for now (owner 14:23, task 0145):** since 0145 the rule runs right before every request on all three connect paths (polling, destination profiles, split delivery) and always refuses metadata and link-local answers, which narrows the window. The gap stays: the JDK `HttpClient` resolves the name again when it connects, so a name whose address changes between the check and the connection (DNS rebinding) can still reach an internal address. **Fix that would close it:** connect through a client that takes our own resolver and connects only to the address the rule checked (for example Apache HttpClient 5 with a `DnsResolver` that returns the checked address), on the three paths. The owner chose no HTTP library change now.
@@ -1440,7 +1440,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: low. Status: OPEN. Area: 06 export.
 - Sources: 06 S13.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/routing/DerivedDestinationDeliveryAdapter.java:84`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/routing/DerivedDestinationDeliveryAdapter.java:124`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/routing/DerivedDestinationDeliveryAdapter.java:102`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/routing/DerivedDestinationDeliveryAdapter.java:142`.
 - IT-only; note for hosted installations.
 
 ### LV-122
