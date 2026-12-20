@@ -220,11 +220,17 @@ jobs:
       TRIVY_VERSION: 0.76.2
       TRIVY_SHA256: bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf
       SEMGREP_IMAGE: semgrep/semgrep@sha256:6e1b04340e60e910fbb4ddbf3c857ab0918f064417ad5ac530014ccb3cf8c8f1
+    # P1-B security scans: bash with pipefail, so a scanner that fails inside a pipe fails its step.
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: The scan gates fail when a scanner fails (scripts/ci/scan-gates.test.sh)
+        run: bash scripts/ci/scan-gates.test.sh
       - name: Secret scan (gitleaks, the whole history)
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/gitleaks.tgz" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
@@ -243,10 +249,15 @@ jobs:
           [ "$found" = 0 ] && [ "$code" = 0 ]
       - name: Code scan (Semgrep, Java, TypeScript, React and secrets rules)
         run: |
+          # P1-B: the exit code and Semgrep's own errors are checked (scripts/ci/scan-gates.sh); a scan that did not
+          # finish fails instead of counting as nothing found.
+          set +e
           docker run --rm -v "$PWD:/src" -w /src "$SEMGREP_IMAGE" semgrep scan --config p/java --config p/typescript \
-            --config p/react --config p/secrets --metrics=off --quiet --json -o /src/.semgrep-results.json > /dev/null 2>&1 || true
-          total=$(jq '.results | length' .semgrep-results.json)
-          errors=$(jq '[.results[] | select(.extra.severity == "ERROR")] | length' .semgrep-results.json)
+            --config p/react --config p/secrets --metrics=off --quiet --json -o /src/.semgrep-results.json > /dev/null 2>&1
+          code=$?
+          set -e
+          counts=$(bash scripts/ci/scan-gates.sh semgrep .semgrep-results.json "$code")
+          total=${counts% *}; errors=${counts#* }
           rm -f .semgrep-results.json
           echo "code scan: ${total} result(s), ${errors} at ERROR"
           echo "| Code scan (Semgrep) | ${total} |" >> "$GITHUB_STEP_SUMMARY"
@@ -303,14 +314,12 @@ jobs:
           undated=$(grep -vE '^[[:space:]]*(#|$)' .trivyignore | grep -vcE 'exp:[0-9]{4}-[0-9]{2}-[0-9]{2}' || true)
           if [ "$undated" != 0 ]; then echo "::error::.trivyignore: ${undated} accepted line(s) without an exp: date"; exit 1; fi
           cd frontend/securedoc-ui
-          gate='(now | strftime("%Y-%m-%d")) as $today
-            | ($acc | split("\n") | map(select(startswith("#") | not)
-                | select(((first(scan("exp:([0-9]{4}-[0-9]{2}-[0-9]{2})")) // [null])[0]) as $d | $d != null and $d >= $today))
-              | join(" ") | [scan("GHSA-[0-9a-z]{4}-[0-9a-z]{4}-[0-9a-z]{4}")]) as $ok
-            | [.vulnerabilities[]?.via[]? | objects | select(.severity == "high" or .severity == "critical") | .url
-               | select(. as $u | any($ok[]; . as $g | $u | endswith($g)) | not)] | unique | length'
-          prod=$(npm audit --omit=dev --json 2>/dev/null | jq --rawfile acc ../../.trivyignore "$gate")
-          dev=$(npm audit --json 2>/dev/null | jq --rawfile acc ../../.trivyignore "$gate")
+          # P1-B: npm audit exits 1 when it finds something, so its exit code is not the gate; scan-gates.sh checks that
+          # the answer is an audit report (a registry error no longer counts 0) and counts what is not accepted.
+          npm audit --omit=dev --json > "$RUNNER_TEMP/audit-prod.json" 2> /dev/null || true
+          npm audit --json > "$RUNNER_TEMP/audit-dev.json" 2> /dev/null || true
+          prod=$(bash ../../scripts/ci/scan-gates.sh npm-audit "$RUNNER_TEMP/audit-prod.json" ../../.trivyignore)
+          dev=$(bash ../../scripts/ci/scan-gates.sh npm-audit "$RUNNER_TEMP/audit-dev.json" ../../.trivyignore)
           echo "npm audit: ${prod} High or Critical in the screens' dependencies, ${dev} with the development tools"
           echo "| npm audit, High or Critical (screens / with development tools) | ${prod} / ${dev} |" >> "$GITHUB_STEP_SUMMARY"
           [ "$high" = 0 ] && [ "$prod" = 0 ]
