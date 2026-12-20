@@ -46,7 +46,7 @@ _Built from commit 336cdc2 by a line-by-line read. Update this file in the same 
    (`api/identity/EntitySlotService.java:177`) → exit 0/2/1 via `System.exit` (`FirstEntityCommand.java:40`).
    While this option is present the work gate takes no work (`api/protection/EraseLogWorkGate.java:32-34`).
 5. App start: `SecureDocumentPlatformApplication.main` (`api/SecureDocumentPlatformApplication.java:18-25`; its
-   `application()` `:27-34`) adds `StartupFailureLogger` and `DeliveryTypeCheck`. Task 0278: as a Windows service (procrun,
+   `application()` `:27-36`) adds `StartupFailureLogger`, `DeliveryTypeCheck` and `DatabaseTimeLimitsCheck` (map 12). Task 0278: as a Windows service (procrun,
    jvm mode) `--lexavault.service=start` starts the app and waits (`api/WindowsService.java`, `start` and
    `runUntilStopped`), `--lexavault.service=stop` only signals it (a latch in the system properties, shared across the
    launcher's class loaders); without either argument nothing changes. An app that ends by itself ends the wait, even when it is already mid-close (closed, its ContextClosedEvent sent, still "active"): `runUntilStopped` checks `isClosed()` and doesn't close it again (fix 0275 close race; test `WindowsServiceTest.aContextAlreadyClosingByItselfEndsTheWaitAtOnce`). Scripts: `install/windows-service/`; Liquibase/Flyway are off (`application.yml:20-21`, `:46-47`);

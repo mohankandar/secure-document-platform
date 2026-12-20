@@ -196,8 +196,29 @@ class FreshDatabaseStartPostgresTest {
             licensingInTheRunningApp(app, port);
             supportStatusInTheRunningApp(app, port);
             entitiesInTheRunningApp(port);
+            databaseLimitsInTheRunningApp(app);
         }
         assertEquals(tablesBefore, rowCounts(), "startup inserted nothing into the identity, entity or set-up tables");
+    }
+
+    /**
+     * Every connection the app takes carries the database time limits, so no query or open transaction holds one for
+     * ever.
+     */
+    private static void databaseLimitsInTheRunningApp(ConfigurableApplicationContext app) throws SQLException {
+        try (java.sql.Connection connection = app.getBean(javax.sql.DataSource.class).getConnection();
+             java.sql.Statement statement = connection.createStatement()) {
+            assertEquals("2min", show(statement, "statement_timeout"));
+            assertEquals("10min", show(statement, "idle_in_transaction_session_timeout"));
+            assertEquals(150_000, connection.getNetworkTimeout(), "the connection waits longer than the server");
+        }
+    }
+
+    private static String show(java.sql.Statement statement, String setting) throws SQLException {
+        try (java.sql.ResultSet row = statement.executeQuery("show " + setting)) {
+            row.next();
+            return row.getString(1);
+        }
     }
 
     /** Task 0057: the licence keys of a development or a production build, whatever profile the tests run with. */
