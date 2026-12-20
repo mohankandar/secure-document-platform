@@ -215,7 +215,7 @@ Nothing goes out for a delivery hold being set or lifted (audit only), or for a 
 
 | Interface | Mark | Code place or gap | Tests |
 |---|---|---|---|
-| Auditor export (CSV / JSON, up to 5,000 rows) | built | `api/controller/AuditController.java:115-157` | CsvFormulaCellTest |
+| Auditor export (CSV / JSON) | partly | `api/controller/AuditController.java:115-157`; stops at 5,000 rows with no mark in the file (P1-B audit, must 5) | CsvFormulaCellTest |
 | Redaction records, compliance report (PDF) | built | `api/controller/RedactionRecordController.java`, `ComplianceReportController.java` | — |
 | SIEM: syslog, Splunk, Elastic, webhook | **missing** | JSON log files only, which a log shipper can read | JsonLoggingConfigurationContractTest |
 
@@ -224,8 +224,8 @@ Nothing goes out for a delivery hold being set or lifted (audit only), or for a 
 | Interface | Mark | Code place or gap | Tests |
 |---|---|---|---|
 | Several servers | built | Cluster kit and rolling patch (`install/cluster/`); run-once jobs by advisory lock; claim tokens on every stage | `scripts/testing/Test-LexaVault-RollingPatch.ps1` (dry run and refusals); no real two-server run |
-| Throughput | **missing** | Worker counts per stage within the connection pool (`application.yml:31-34`); nothing measured | none |
-| Many entities, many users | built, not measured | Entities as tenants; one folder per entity off by default | none at volume |
+| Throughput | **missing** | Worker counts per stage within the connection pool (`application.yml:31-34`); nothing measured. A hung step keeps its job for ever; no statement timeout (P1-B scale, musts 1 and 3) | none |
+| Many entities, many users | built, not measured | Entities as tenants; one folder per entity off by default. Each open Cases page reloads every case every 4 s with queries per case (P1-B scale, must 4) | none at volume |
 | Queues under load | built, not measured | Pipeline jobs with claims, fencing and at most 3 attempts | none at volume |
 
 ## Resilience
