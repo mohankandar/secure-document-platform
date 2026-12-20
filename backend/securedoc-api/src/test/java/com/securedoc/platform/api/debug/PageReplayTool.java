@@ -548,7 +548,9 @@ class PageReplayTool {
             "securedoc.detection.mrz-check.enabled",
             "securedoc.detection.mrz-check.ocr-tolerant.enabled",
             // REPLAY_MRZ_HOLD_BOX (the app's default unless set): the check's hold of a zone birth date at its row.
-            "securedoc.redaction.mrz-hold-box.enabled");
+            "securedoc.redaction.mrz-hold-box.enabled",
+            // REPLAY_FINAL_CHECK_LABELS_UNDER_COVERS (the app's default unless set): label words under a cover still name the value.
+            "securedoc.redaction.final-check-labels-under-covers.enabled");
 
     /** As many keeping rounds as a run's stand-in reviewer gives one case. */
     static final int STAND_IN_ROUNDS = 6;
