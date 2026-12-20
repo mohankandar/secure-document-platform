@@ -83,6 +83,7 @@ final class ReplaySwitches {
         FIND.put("VALUE_ACROSS_MARKS", (t, on) -> t.search().withValueAcrossMarks(on));
         FIND.put("HELD_COVER_WHOLE_VALUE", (t, on) -> t.search().withHeldCoverWholeValue(on));
         FIND.put("HELD_BOX_ONTO_ROW_VALUE", (t, on) -> t.search().withHeldBoxOntoRowValue(on));
+        FIND.put("LOOK_ALIKE_DIGITS_TO_PERSON", (t, on) -> t.search().withLookAlikeDigitsToPerson(on));
         FIND.put("SPACED_ACCOUNT", (t, on) -> t.rules().spacedAccount(on));
         FIND.put("LABEL_INSIDE_CAPTION", (t, on) -> t.search().withLabelInsideCaption(on));
         FIND.put("SLASHED_LABEL_AFTER_VALUE", (t, on) -> t.search().withSlashedLabelAfterValue(on));

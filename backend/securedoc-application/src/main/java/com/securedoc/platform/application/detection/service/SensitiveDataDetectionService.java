@@ -311,6 +311,12 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return this;
     }
 
+    /** {@code securedoc.detection.look-alike-digits-to-person.enabled} (default off): see VisionFindings#lookAlikeDigitsToPerson. */
+    public SensitiveDataDetectionService withLookAlikeDigitsToPerson(boolean on) {
+        VisionFindings.lookAlikeDigitsToPerson(on);
+        return this;
+    }
+
     /** {@code securedoc.detection.value-across-marks.enabled}, default off: see {@code OcrSensitiveFieldSafetyPolicy#valueLength}. */
     public SensitiveDataDetectionService withValueAcrossMarks(boolean on) {
         OcrSensitiveFieldSafetyPolicy.valueAcrossMarks(on);

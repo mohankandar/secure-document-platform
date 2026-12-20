@@ -170,6 +170,7 @@ public class OperationsLogLines {
               // A vision item held for a person covers the whole value its box reaches (default off).
                 + " heldCoverWholeValue=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.HELD_COVER_WHOLE_VALUE, com.securedoc.platform.application.settings.DetectionSettings.HELD_COVER_WHOLE_VALUE_DEFAULT))
                 + " heldBoxOntoRowValue=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.HELD_BOX_ONTO_ROW_VALUE, com.securedoc.platform.application.settings.DetectionSettings.HELD_BOX_ONTO_ROW_VALUE_DEFAULT))
+                + " lookAlikeDigitsToPerson=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.LOOK_ALIKE_DIGITS_TO_PERSON, com.securedoc.platform.application.settings.DetectionSettings.LOOK_ALIKE_DIGITS_TO_PERSON_DEFAULT))
                 // A lone mark between two parts of a labelled value is part of the value (default off).
                 + " valueAcrossMarks=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.VALUE_ACROSS_MARKS, com.securedoc.platform.application.settings.DetectionSettings.VALUE_ACROSS_MARKS_DEFAULT))
                 // An identity document's ways of writing a date of birth: slash-glued labels, "DD MM YYYY" (default off).
