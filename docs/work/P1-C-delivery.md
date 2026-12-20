@@ -51,7 +51,9 @@ rules (`api/identity/OutboundRulesConfig.java:22-29`); the sweep did not check t
    come back when the send ends, and the next case goes to the old place. *Two at once, wrong setting; does not fail
    closed.* Fix: save only the health columns (one `UPDATE … SET health_status, last_* WHERE id = ?`), and add a
    version to the connection so any other stale save is refused. The split path saves the connection the same way
-   (`app/.../routing/service/DerivedDeliveryService.java:154,165,169,176`): same fix.
+   (`app/.../routing/service/DerivedDeliveryService.java:154,165,169,176`): same fix. A's look (20 Dec 03:16) found the same stale save on intake: a polling run saves the source it read at
+   its start (`app/intake/polling/PollingIntakeService.java:167,174,246,251,265` through
+   `IntegrationConnectionService.java:256-266`). The fix belongs in the repository's save, so it closes every path.
 2. **A non-Latin-1 file name or marker sends nothing to an HTTP split destination, and the split can then never be
    sent.** The split's file name keeps the original name as it came (`app/routing/service/DerivedRoutingService.java:252`,
    only the destination label is cleaned). It goes into `X-Original-File-Name`, and the marker into `X-Routing-Marker`,
