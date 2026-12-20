@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# P1-B security scans, musts 1 and 2 (docs/work/P1-B-security-scans.md): the CI scan gates fail when the scanner fails.
+# The CI scan gates fail when the scanner fails.
 # A scan that did not run, or ran with errors, never counts as "nothing found".
 #
 #   scan-gates.sh semgrep <results.json> <semgrep exit code>

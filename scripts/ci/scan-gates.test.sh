@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests for scan-gates.sh (P1-B security scans, musts 1 and 2). Runs in CI before the scans; locally: bash scripts/ci/scan-gates.test.sh
+# Tests for scan-gates.sh. Runs in CI before the scans; locally: bash scripts/ci/scan-gates.test.sh
 set -uo pipefail
 
 gate="$(cd "$(dirname "$0")" && pwd)/scan-gates.sh"
