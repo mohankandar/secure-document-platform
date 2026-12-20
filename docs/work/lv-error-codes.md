@@ -251,7 +251,7 @@ Inventory row numbers (`#n`) show where each code comes from.
 | LV-SYS-009 | Unknown request | The address or method isn't one LexaVault offers. | Refused | Source system | 404 / 405 | 0025 (unknown endpoint, wrong method) |
 | LV-SYS-010 | Key service not available | LexaVault can't reach its key service, so it can't open or store documents. | System | IT Admin | 503 | 0060 |
 | LV-SYS-011 | Key service refused | The key service refused LexaVault, or the customer's keys are missing or switched off. | System | IT Admin | 503 | 0060 |
-| LV-SYS-012 | Stored file not opened | A stored file has no record of how it is protected, or it was changed, so it was not opened. | System | IT Admin | 502 | 0060 |
+| LV-SYS-012 | Stored file not opened | A stored file has no record of how it is protected, it was changed, or it is missing, so it was not opened. | System | IT Admin | 502 | 0060 |
 | LV-SYS-013 | Waiting for the erase replay | The database was restored from a backup: no work is taken until the erase replay has run. | System | IT Admin | 503 | 0060 |
 | LV-SYS-014 | Erase log not available | LexaVault can't use its erase log, so nothing is erased and no work is taken. | System | IT Admin | 503 | 0060 |
 | LV-SYS-015 | Request too large | The request's data (not a file) is larger than LexaVault takes, so it was not read. | Refused | Source system, IT Admin | 413 | 0055 |

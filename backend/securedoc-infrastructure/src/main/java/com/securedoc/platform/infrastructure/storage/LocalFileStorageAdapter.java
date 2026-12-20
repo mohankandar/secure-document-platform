@@ -13,6 +13,7 @@ import com.securedoc.platform.domain.storage.ProcessingStorageAssignment;
 import com.securedoc.platform.domain.storage.ProcessingStorageProvider;
 import com.securedoc.platform.domain.storage.ProcessingStorageProviderStatus;
 import com.securedoc.platform.domain.storage.ProcessingStorageProviderType;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
@@ -23,6 +24,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.ToLongFunction;
 
 /**
  * Managed filesystem implementation of {@link StoragePort}.
@@ -44,14 +46,30 @@ public class LocalFileStorageAdapter implements StoragePort {
     /** Task 0060: every file goes through it, both ways. */
     private final FileEncryption encryption;
     private final StoredFileRecords records;
+    /** The free bytes of the folder a path is in. */
+    private final ToLongFunction<Path> usableSpace;
 
+    /**
+     * Below this many free bytes the storage is not usable: a write would fail part way, so the outage that a failed
+     * write starts lasts until IT makes room, instead of ending at once and starting again on the next write.
+     */
+    static final long MINIMUM_FREE_BYTES = 256L * 1024 * 1024;
+
+    @Autowired
     public LocalFileStorageAdapter(LocalStorageProperties legacyProperties,
                                    ProcessingStorageConfigurationRepository configuration,
                                    FileEncryption encryption, StoredFileRecords records) {
+        this(legacyProperties, configuration, encryption, records, LocalFileStorageAdapter::usableBytes);
+    }
+
+    LocalFileStorageAdapter(LocalStorageProperties legacyProperties,
+                            ProcessingStorageConfigurationRepository configuration, FileEncryption encryption,
+                            StoredFileRecords records, ToLongFunction<Path> usableSpace) {
         this.encryption = Objects.requireNonNull(encryption);
         this.records = Objects.requireNonNull(records);
         this.legacyProperties = Objects.requireNonNull(legacyProperties);
         this.configuration = Objects.requireNonNull(configuration);
+        this.usableSpace = Objects.requireNonNull(usableSpace);
     }
 
     @Override
@@ -94,6 +112,11 @@ public class LocalFileStorageAdapter implements StoragePort {
         guardWithinRoot(resolved.root(), targetFile);
         StoredFileRecords.StoredFile record = records.find(reference.storageProvider(), reference.key())
                 .orElseThrow(() -> FileEncryption.refused("Stored file has no record of its protection"));
+        // A file gone while its storage is there is lost, not out of reach: waiting would never bring it back. A share
+        // that dropped leaves its mount point empty: no entity folder, so that stays an outage the work waits for.
+        if (Files.notExists(targetFile) && topFolderIsThere(resolved.root(), targetFile)) {
+            throw FileEncryption.refused("Stored file is missing");
+        }
         try {
             return record.encrypted() ? encryption.read(record.envelope(), targetFile) : Files.newInputStream(targetFile);
         } catch (IOException e) {
@@ -169,14 +192,18 @@ public class LocalFileStorageAdapter implements StoragePort {
         return new ResolvedReference(root(provider));
     }
 
-    /** Task 0142: the same checks a write makes before it writes (topology, folder there and writable); nothing written. */
+    /**
+     * The same checks a write makes before it writes (topology, folder there and writable), and room to write a file;
+     * nothing is written.
+     */
     @Override
     public boolean ready(TenantId tenantId) {
         try {
             ProcessingStorageProvider provider = effectiveProvider(tenantId);
             ensureProviderSafeForCurrentTopology(provider);
-            ensureConfiguredRootExists(provider, root(provider));
-            return true;
+            Path root = root(provider);
+            ensureConfiguredRootExists(provider, root);
+            return usableSpace.applyAsLong(root) >= MINIMUM_FREE_BYTES;
         } catch (RuntimeException notUsable) {
             return false;
         }
@@ -195,6 +222,14 @@ public class LocalFileStorageAdapter implements StoragePort {
             throw storageFailure(false,
                     "LOCAL_FILESYSTEM processing storage is not permitted while multiple application nodes are active; configure SHARED_FILESYSTEM",
                     null);
+        }
+    }
+
+    private static long usableBytes(Path folder) {
+        try {
+            return Files.getFileStore(folder).getUsableSpace();
+        } catch (IOException notKnown) {
+            return 0;
         }
     }
 
@@ -233,4 +268,13 @@ public class LocalFileStorageAdapter implements StoragePort {
     }
 
     private record ResolvedReference(Path root) {}
+
+    /**
+     * True when the file's first folder under the storage folder (its entity's, or the split copies') is there. Only
+     * a storage that is there has it; a folder that can't be read counts as not there.
+     */
+    private static boolean topFolderIsThere(Path root, Path file) {
+        Path relative = root.relativize(file);
+        return relative.getNameCount() > 1 && Files.isDirectory(root.resolve(relative.getName(0)));
+    }
 }

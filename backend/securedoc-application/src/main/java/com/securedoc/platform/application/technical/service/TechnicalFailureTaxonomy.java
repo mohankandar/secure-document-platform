@@ -63,7 +63,7 @@ final class TechnicalFailureTaxonomy {
             case "STORAGE_NODES_SETTLING" -> "A LexaVault server started or stopped a moment ago; documents are taken again within half a minute (LV-SYS-016).";
             case "KEY_SERVICE_UNAVAILABLE" -> "The key service could not be reached, so the stored document could not be opened or saved (LV-SYS-010).";
             case "KEY_SERVICE_REFUSED" -> "The key service refused LexaVault, or the customer's keys are missing or switched off (LV-SYS-011).";
-            case "STORED_FILE_REFUSED" -> "A stored file was not opened: it has no record of how it is protected, or it was changed (LV-SYS-012).";
+            case "STORED_FILE_REFUSED" -> "A stored file was not opened: it has no record of how it is protected, it was changed, or it is missing (LV-SYS-012).";
             case "ERASE_REPLAY_REQUIRED" -> "The database was restored from a backup; no work is taken until the erase replay has run (LV-SYS-013).";
             case "ERASE_LOG_UNAVAILABLE" -> "The erase log could not be used, so nothing was erased (LV-SYS-014).";
             case "DATABASE_WRITE_REFUSED" -> "The database refused to save part of the work (LV-SYS-017). This is a LexaVault fault, not an outage; the log line with this reference names the error type and the database's SQLSTATE. It is not retried automatically, because it would fail the same way. IT can retry the case from Support after the fix.";

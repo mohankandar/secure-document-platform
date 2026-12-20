@@ -15,6 +15,10 @@ SECUREDOC_NODE_ID=api-1   # optional: api-2, api-3. Left out, the name is the ho
 ```
 
 All three use the same database, the same `SECUREDOC_STORAGE_LOCAL_ROOT_PATH`, the same AI server and reading service.
+A share is mounted as the storage folder itself, never one share per entity folder inside it: a share that drops then
+leaves an empty folder, and LexaVault waits for it to come back (LV-SYS-002); a document's file missing while its entity's
+folder is there is treated as lost (LV-SYS-012).
+
 `SECUREDOC_WORK_FOLDER` may be the same folder: each server works in its own subfolder, named after its node id.
 
 What the servers share without any further setting (task 0273):

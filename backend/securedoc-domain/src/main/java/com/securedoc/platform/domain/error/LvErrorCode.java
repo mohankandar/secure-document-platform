@@ -549,7 +549,7 @@ public enum LvErrorCode {
             "The key service refused LexaVault, or the customer's keys are missing or switched off.",
             Kind.SYSTEM, "IT Admin", 503, false),
     SYS_012("LV-SYS-012", Area.SYS, "Stored file not opened",
-            "A stored file has no record of how it is protected, or it was changed, so it was not opened.",
+            "A stored file has no record of how it is protected, it was changed, or it is missing, so it was not opened.",
             Kind.SYSTEM, "IT Admin", 502, false),
     SYS_013("LV-SYS-013", Area.SYS, "Waiting for the erase replay",
             "The database was restored from a backup: no work is taken until the erase replay has run.",

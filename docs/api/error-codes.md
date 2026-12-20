@@ -2444,7 +2444,7 @@ The codes are listed by area: INT intake, SCN scanner and Scan Bridge, PRC proce
 
 ### LV-SYS-012 Stored file not opened
 
-- **Means:** A stored file has no record of how it is protected, or it was changed, so it was not opened.
+- **Means:** A stored file has no record of how it is protected, it was changed, or it is missing, so it was not opened.
 - **Kind:** System
 - **Who acts:** IT Admin
 - **HTTP status:** 502
