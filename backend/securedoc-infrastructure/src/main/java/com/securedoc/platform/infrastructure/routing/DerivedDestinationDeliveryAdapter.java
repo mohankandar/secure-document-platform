@@ -58,7 +58,7 @@ public class DerivedDestinationDeliveryAdapter implements DerivedDestinationDeli
         return answer(c,resp,started);});}
 
     /**
-     * P1-C delivery must 2: the request is built in full before anything is sent. A value the HTTP client refuses as a
+     * The request is built in full before anything is sent. A value the HTTP client refuses as a
      * header is a clear "not sent" (no retry: it would be refused the same way), never an unexpected error that leaves
      * the split "maybe received" for IT. File names, markers and labels go through {@link #headerValue}.
      */
@@ -248,7 +248,7 @@ public class DerivedDestinationDeliveryAdapter implements DerivedDestinationDeli
     private TechnicalDependencyException invalid(String msg,Throwable cause){return failure(false,TechnicalFailureCode.DELIVERY_DESTINATION_INVALID,msg,cause);}private TechnicalDependencyException failure(boolean retryable,TechnicalFailureCode code,String msg,Throwable cause){return new TechnicalDependencyException(TechnicalDependency.DELIVERY,code,retryable,msg,cause);}
     private String sanitize(String s){String x=s==null?"document.pdf":s.replaceAll("[^A-Za-z0-9._-]+","_");return x.isBlank()?"document.pdf":x;}private String safeHeader(String s){return headerValue(s);}
     /**
-     * P1-C delivery must 2: a header value that is printable ASCII goes as it is; any other (a file name in Cyrillic,
+     * A header value that is printable ASCII goes as it is; any other (a file name in Cyrillic,
      * Greek or CJK, an accented letter, a line break) goes as an RFC 8187 extended value, {@code UTF-8''} and the
      * percent-encoded UTF-8 bytes. The HTTP client refuses characters above U+00FF, and Latin-1 bytes are read
      * differently by different servers, so one rule for all of them.

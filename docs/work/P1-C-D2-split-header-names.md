@@ -27,6 +27,7 @@ All from `backend/`, offline, on a throwaway copy of the branch:
 - Before the fix (adapter temporarily given the old behaviour: CR/LF replaced only, a refused header thrown as before): `mvn -o -q -Pdev-build -pl securedoc-infrastructure,securedoc-api -am clean test -Dtest=DerivedDestinationDeliveryAdapterTest -Dsurefire.failIfNoSpecifiedTests=false`: 12 run, 2 failures, 1 error, all three the new tests (`invalid header value` on the Cyrillic name; the refused value thrown as `IllegalArgumentException`; the `UTF-8''` prefix not encoded). The probe was then removed (checked: no probe line left).
 - After: the same command, 12/12.
 - Suites: `mvn -o -Pdev-build -pl securedoc-infrastructure,securedoc-api -am clean test`: BUILD SUCCESS (6 min 7 s); domain 257, application 1763, infrastructure 744 (134 skipped), api 1827 (237 skipped), 0 failures. The skips are PostgreSQL tests without a test database and classes that need a local tool or an opt-in setting.
+- After A's look on D1: the finding id was removed from the code comments here too. `DerivedDestinationDeliveryAdapterTest` was run again and passes.
 - `python docs/architecture/maps/check-refs.py .`: 0 broken.
 
 No other product's name or behaviour in code.

@@ -233,7 +233,7 @@ class DerivedDestinationDeliveryAdapterTest {
         verify(client, times(3)).send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class));
     }
 
-    /** P1-C delivery must 2: names and markers in any script are sent; printable ASCII is unchanged. */
+    /** Names and markers in any script are sent; printable ASCII is unchanged. */
     @Test
     void aFileNameOrMarkerInAnyScriptIsSentAsAnExtendedValue() throws Exception {
         HttpClient client = mock(HttpClient.class);
@@ -272,7 +272,7 @@ class DerivedDestinationDeliveryAdapterTest {
         assertEquals("UTF-8''a%09b", DerivedDestinationDeliveryAdapter.headerValue("a\tb"));
     }
 
-    /** P1-C delivery must 2: a request that can't be built is a clear "not sent" with no retry, and nothing goes out. */
+    /** A request that can't be built is a clear "not sent" with no retry, and nothing goes out. */
     @Test
     void aRequestThatCannotBeBuiltIsNotSentAndNotRetried() throws Exception {
         HttpClient client = mock(HttpClient.class);
