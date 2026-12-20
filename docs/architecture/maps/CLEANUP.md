@@ -536,7 +536,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 - Candidate: Artifact types OCR_TEXT, THUMBNAIL, EXTRACTED_DATA, ANNOTATED (never created)
 - Label: STORED_VALUE (map kind: DOES NOTHING). Sources: 07.
 - Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/artifact/ArtifactType.java:27-42`; `git grep -n "ArtifactType\.<name>"` in main: none. Stored enum: check data.
-- Review 2026-11-29: values of the stored column `artifacts.artifact_type` (remark `090-schema-comments.xml:26`), still mapped in `EraseRecord.java:47-48`. Needs a data check and an erase-map change.
+- Review 2026-11-29: values of the stored column `artifacts.artifact_type` (remark `090-schema-comments.xml:26`), still mapped in `EraseRecord.java:51-52`. Needs a data check and an erase-map change.
 
 ### CL-043
 

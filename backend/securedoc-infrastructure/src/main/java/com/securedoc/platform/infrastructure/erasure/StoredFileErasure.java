@@ -137,6 +137,57 @@ public class StoredFileErasure {
         return any ? EraseHandler.Applied.ERASED : EraseHandler.Applied.ALREADY_GONE;
     }
 
+    /** True when the case's instructions record points to this instructions file. */
+    boolean instructionsRecorded(EraseRequest request) {
+        EraseRecord.InstructionsFileId file = EraseRecord.InstructionsFileId.of(request);
+        return read(c -> {
+            try (PreparedStatement select = c.prepareStatement("select 1 from case_instructions where package_id = ?"
+                    + " and tenant_id = ? and file_id = ?")) {
+                select.setObject(1, file.packageId());
+                select.setObject(2, request.entity());
+                select.setObject(3, file.fileId());
+                try (ResultSet rs = select.executeQuery()) {
+                    return rs.next();
+                }
+            }
+        });
+    }
+
+    /** An instructions file no record points to: deleted in every storage folder, with its protection record. */
+    EraseHandler.Applied eraseInstructionsFile(EraseEntry entry, EraseHandler.Context context) {
+        EraseRecord.InstructionsFileId file = EraseRecord.InstructionsFileId.of(entry.request());
+        return inTransaction(context, c -> {
+            boolean any = false;
+            try (PreparedStatement drop = c.prepareStatement("delete from stored_files where storage_key = ?")) {
+                for (Path root : roots()) {
+                    Path place = instructionsPlace(root, entry.request().entity(), file);
+                    any |= Files.deleteIfExists(place);
+                    drop.setString(1, root.relativize(place).toString().replace('\\', '/'));
+                    drop.executeUpdate();
+                }
+            }
+            audit(c, entry, "CaseInstructions", file.fileId().toString(), file.packageId());
+            return any ? EraseHandler.Applied.ERASED : EraseHandler.Applied.ALREADY_GONE;
+        });
+    }
+
+    EraseHandler.Verified verifyInstructionsFile(EraseEntry entry) {
+        EraseRecord.InstructionsFileId file = EraseRecord.InstructionsFileId.of(entry.request());
+        return guarded(() -> {
+            for (Path root : roots()) {
+                if (Files.exists(instructionsPlace(root, entry.request().entity(), file), LinkOption.NOFOLLOW_LINKS)) {
+                    return EraseHandler.Verified.READABLE;
+                }
+            }
+            return instructionsRecorded(entry.request()) ? EraseHandler.Verified.READABLE : EraseHandler.Verified.GONE;
+        });
+    }
+
+    private static Path instructionsPlace(Path root, UUID entity, EraseRecord.InstructionsFileId file) {
+        return root.resolve(entity.toString()).resolve(file.packageId().toString()).resolve("CASE_INSTRUCTIONS")
+                .resolve(file.fileId().toString());
+    }
+
     /** Task 0065: the case's instructions, also when newer files keep the case's folder from being emptied. */
     private void eraseInstructions(Connection c, EraseRequest request) throws SQLException, IOException {
         try (PreparedStatement select = c.prepareStatement("select file_id, storage_provider, storage_key from case_instructions"

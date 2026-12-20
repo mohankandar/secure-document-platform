@@ -11,9 +11,9 @@ import java.time.Instant;
 import java.util.Objects;
 
 /**
- * Task 0049, step 5: a server that dies after a step stored its file and before its record was saved leaves a file (a
- * text read or a redacted copy) with no record. This sweep, part of the lifecycle maintenance, removes such files after
- * a safe delay, in both pipelines. At most once an hour per server, because it lists the storage folders. An entity
+ * A server that dies after a file was stored and before its record was saved leaves a file with no record: any kind
+ * under a document, originals included, also of an upload whose transaction never committed. This sweep, part of the
+ * lifecycle maintenance, removes such files after a safe delay, in both pipelines. At most once an hour per server, because it lists the storage folders. An entity
  * with files removed gets one audit record per run, with counts only.
  */
 public class UnrecordedFileSweepService {
@@ -46,7 +46,8 @@ public class UnrecordedFileSweepService {
             total += removed.total();
             audit.recordSuccess(entry.getKey(), actorId, AuditAction.UNRECORDED_FILES_CLEANED, "Tenant",
                     entry.getKey().toString(), correlationId, "Files without a record removed: text="
-                            + removed.textFiles() + ", redacted=" + removed.redactedFiles());
+                            + removed.textFiles() + ", redacted=" + removed.redactedFiles()
+                            + (removed.originals() > 0 ? ", originals=" + removed.originals() : ""));
         }
         return total;
     }

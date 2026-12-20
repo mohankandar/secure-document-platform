@@ -9,13 +9,15 @@ import java.util.UUID;
 
 /**
  * Task 0060: LexaVault's erase log entries: the product, the kinds and what the record id holds. Ids only.
- * A case is its id; a file is {@code <case>/<document>/<file>}; a folder delivery is {@code <case>/<case run>/<delivery>}.
+ * A case is its id; a file is {@code <case>/<document>/<file>}; a case's instructions file is {@code <case>/<file>}; a
+ * folder delivery is {@code <case>/<case run>/<delivery>}.
  */
 public final class EraseRecord {
     public static final String PRODUCT = "LEXAVAULT";
     public static final String CASE = "case";
     public static final String FILE = "file";
     public static final String FOLDER_DELIVERY = "folder-delivery";
+    public static final String INSTRUCTIONS = "instructions";
 
     /** Every stored file of a case except its split copies. */
     public static final String CASE_FILES = "case-files";
@@ -29,6 +31,8 @@ public final class EraseRecord {
     public static final String WORKING_FILE = "working-file";
     /** A file no record points to. */
     public static final String UNRECORDED_FILE = "unrecorded-file";
+    /** A case instructions file the case's instructions record does not point to (free text: personal data). */
+    public static final String UNRECORDED_INSTRUCTIONS = "unrecorded-instructions";
 
     /** Task 0097: the redacted copies a killed server left of a delivery to a folder. */
     public static final String DELIVERY_LEFTOVER = "delivery-leftover";
@@ -71,6 +75,20 @@ public final class EraseRecord {
         String[] parts = request.recordId().split("/", -1);
         if (!FOLDER_DELIVERY.equals(request.recordType()) || parts.length != 3 || !parts[1].matches("[1-9][0-9]{0,8}")) throw unknown();
         return new StagingFolder(id(parts[0]), Integer.parseInt(parts[1]), id(parts[2]));
+    }
+
+    /** {@code <case>/<file>}: a case's instructions file, taken apart. */
+    record InstructionsFileId(UUID packageId, UUID fileId) {
+        static InstructionsFileId of(EraseRequest request) {
+            String[] parts = request.recordId().split("/", -1);
+            if (!INSTRUCTIONS.equals(request.recordType()) || parts.length != 2) throw unknown();
+            return new InstructionsFileId(id(parts[0]), id(parts[1]));
+        }
+
+        @Override
+        public String toString() {
+            return packageId + "/" + fileId;
+        }
     }
 
     static UUID caseId(EraseRequest request) {

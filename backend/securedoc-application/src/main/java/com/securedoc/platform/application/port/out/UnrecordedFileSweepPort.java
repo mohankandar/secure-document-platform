@@ -9,9 +9,14 @@ import java.util.Map;
 public interface UnrecordedFileSweepPort {
 
     /** Files removed for one entity. Numbers only. */
-    record Removed(int textFiles, int redactedFiles) {
+    record Removed(int textFiles, int redactedFiles, int originals) {
         public int total() {
-            return textFiles + redactedFiles;
+            return textFiles + redactedFiles + originals;
+        }
+
+        public Removed plus(Removed other) {
+            return new Removed(textFiles + other.textFiles, redactedFiles + other.redactedFiles,
+                    originals + other.originals);
         }
     }
 

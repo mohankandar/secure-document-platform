@@ -69,6 +69,34 @@ public class LexaVaultEraseHandlers {
         };
     }
 
+    @Bean
+    public EraseHandler unrecordedInstructionsEraseHandler(StoredFileErasure files) {
+        return new EraseHandler() {
+            @Override
+            public String kind() {
+                return EraseRecord.UNRECORDED_INSTRUCTIONS;
+            }
+
+            /** Only while the case's instructions record does not point to it (a record made meanwhile keeps it). */
+            @Override
+            public void check(EraseRequest request) {
+                if (files.instructionsRecorded(request)) {
+                    throw new EraseHandlerException("LV_ERASE_FILE_RECORDED", "a record points to the file");
+                }
+            }
+
+            @Override
+            public Applied apply(EraseEntry entry, Context context) {
+                return files.eraseInstructionsFile(entry, context);
+            }
+
+            @Override
+            public Verified verify(EraseEntry entry) {
+                return files.verifyInstructionsFile(entry);
+            }
+        };
+    }
+
     /** Task 0097. */
     @Bean
     public EraseHandler deliveryLeftoverEraseHandler(DeliveryLeftoverErasure leftovers) {
