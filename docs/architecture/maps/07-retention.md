@@ -129,7 +129,7 @@ LexaVault keeps a customer's files (originals, redacted copies, split copies, wo
 | Readiness per tenant | `api/storage/ProcessingStorageNodeReadiness.java:30-42` | this server may process for tenant | `api/config/ApplicationServiceConfig.java:1067` | IN USE |
 | `POST /api/v1/vault/entries` | `api/controller/VaultEntryController.java:40-67` | register vault entry | nothing in UI; LOCAL only | delete candidate |
 | `/api/v1/artifact-access-requests` (POST, GET, GET/{id}, /approve, /deny) | `api/controller/ArtifactAccessRequestController.java` | legacy access requests | nothing in UI; LOCAL only | delete candidate |
-| Job: stored files compared with their records (P1-A S10) | `api/monitoring/StoredFilesCheck.java:75` → `inf/storage/StoredFilesAudit.java:56-144` | per storage folder in batches of 500 by key: a record whose file is not there is counted (missing; LV-SYS-012 on Support, IT notice: map 11); a file whose artifact record is DELETED and that is there again (a storage restored apart from the database) is erased at once through the erase log (kind `unrecorded-file`, `eraseAgain`, `:84`); a folder missing or empty is not reachable and its records are not compared (an outage, not lost files). Counts only | 2 min after start, then daily per server, never two at once | IN USE |
+| Job: stored files compared with their records (P1-A S10) | `api/monitoring/StoredFilesCheck.java:75` → `inf/storage/StoredFilesAudit.java:65-180` | per storage folder in batches of 500 by key: a record whose file is not there is looked at again at the end of the run and counted only if its record is still there and its file still is not (an erase in flight is not missing; LV-SYS-012 on Support, IT notice: map 11); a file whose artifact record is DELETED and that is there again (a storage restored apart from the database) is erased at once through the erase log (kind `unrecorded-file`, `eraseAgain`, `:84`); a folder missing or empty is not reachable and its records are not compared (an outage, not lost files). Counts only | 2 min after start, then daily per server, never two at once | IN USE |
 | Command-line: `--erase-replay`, `--erase-log-seal` | `EraseLogWorkGate.java:32-34`; scripts `scripts/Invoke-LexaVault-EraseReplay.{ps1,sh}` | replay/seal; such a process takes no work | IT | IN USE (border: install) |
 | IT e-mail `stuck.cases` (task 0141, 0154; `stuck.problem` retired in 0154; replace `retention.undelivered-a-day`, `retention.undelivered-deletion-soon`, `export.cases-need-it`) | `LexaVaultEvents.java:55-71,143-146`; `StoredNotices.java:94,127-176` | Flow F | OperationalNotices | IN USE |
 
@@ -228,7 +228,7 @@ LexaVault keeps a customer's files (originals, redacted copies, split copies, wo
 - `EraseReplayDrillPostgresTest` — full restore + replay drill (`eraseCaseFiles` re-applied).
 - `StoredFilesPostgresTest` — stored encrypted, only its record opens it; record follows file and transaction; legacy files get a record once.
 - `FileEncryptionTest` — round-trip all sizes, nothing plain on disk; tamper/cut/swap refused; other customer refused; key service down retryable, no file left; older key version opens; dev mode plain and never opens encrypted; failing source leaves no file; late failure is a read failure.
-- `StoredFilesAuditPostgresTest` (infrastructure, PostgreSQL) — missing files counted, a file whose record says erased is erased again through the erase log; an empty storage folder is not reachable, not missing files.
+- `StoredFilesAuditPostgresTest` (infrastructure, PostgreSQL) — missing files counted, a file whose record says erased is erased again through the erase log; an empty storage folder is not reachable, not missing files; a file being erased during the run is not counted.
 - `UnrecordedFileSweepPostgresTest` — removes only unrecorded old files; bad delay refused.
 - `DeliveryLeftoverPostgresTest`, `DeliveryLeftoverDrillPostgresTest` — only old idle own leftovers removed; links; erase log down → nothing erased; half-done finished by replay; missing location.
 - `FinishedJobCleanupServiceTest`, `JdbcFinishedJobCleanupPostgresTest`, `FinishedJobCleanupStartupTest` — batches, keep rules, audit counts, index use.
@@ -279,7 +279,7 @@ Read fully:
 - `dom/vault/RetentionPolicy.java` 46, `dom/vault/AccessRequestStatus.java` 22
 - `dom/vo/Checksum.java` 43
 - `inf/erasure/LexaVaultErasures.java` 124, `LexaVaultEraseHandlers.java` 127, `EraseRecord.java` 94, `StoredFileErasure.java` 423, `CaseFieldErasure.java` 108, `DeliveryLeftoverErasure.java` 75
-- `inf/storage/LocalFileStorageAdapter.java` 223, `FileEncryption.java` 127, `DecryptingInputStream.java` 137, `StoredFileRecords.java` 73, `LocalStorageProperties.java` 17, `UnrecordedFileSweepAdapter.java` 190, `StoredFilesAudit.java` 144, `ProcessingStorageFilesystemProbe.java` 56
+- `inf/storage/LocalFileStorageAdapter.java` 223, `FileEncryption.java` 127, `DecryptingInputStream.java` 137, `StoredFileRecords.java` 73, `LocalStorageProperties.java` 17, `UnrecordedFileSweepAdapter.java` 190, `StoredFilesAudit.java` 180, `ProcessingStorageFilesystemProbe.java` 56
 - `inf/checksum/Sha256ChecksumAdapter.java` 41
 - `inf/pipeline/JdbcExportRetentionRepository.java` 132, `JdbcFinishedJobCleanupRepository.java` 178 (`JdbcUndeliveredExports` was removed in 0141)
 - `inf/delivery/DeliveryLeftoverAdapter.java` 150

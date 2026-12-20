@@ -33,6 +33,14 @@ The proposal said "and on Support's 'check now'". Support has "Check now" only f
 
 The comparison erases again a file whose record says erased, so it is behind the work gate like every other job that changes data: while the gate is shut (a restore, a key-service stop) it does not run. `ProtectionRulesTest.everyScheduledTaskIsGatedButTheSignsOfLife` counts the scheduled tasks; its count went from 18 to 19 with that reason in the test.
 
+## Look fix: a file being erased is not counted as missing
+
+An erase deletes the file and then its record in one transaction; a comparison reading between the two saw the record without its file and reported a lost file for a day. A key found without its file is now looked at again at the end of the run, and counted only if its record is still there and its file still is not (up to 10,000 kept for that second look per run; any beyond are counted at once, since a storage that lost that many is not a race).
+
+- New `aFileBeingErasedDuringTheRunIsNotCountedAsMissing` (the record goes between the pass and the second look). Against the old code: expected 1 missing, was 2. With the fix: StoredFilesAuditPostgresTest 3/3 (throwaway PostgreSQL).
+- Infrastructure suite: domain 257, application 1763, infrastructure 747 (137 skipped), 0 failures.
+- Not taken under the stop: a "checked again within a day" line on the notice (new screen wording), and a lighter daily walk of erased records (fine at today's sizes).
+
 ## Proof
 
 - `StoredFilesAuditPostgresTest` on a throwaway container (`postgres:16-alpine`, port 55433, CI-only test credentials, stopped after): 2 tests, 0 failures. New code, so there is no run against old code.

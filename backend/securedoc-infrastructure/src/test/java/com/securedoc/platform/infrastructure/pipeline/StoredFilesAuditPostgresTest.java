@@ -87,6 +87,47 @@ class StoredFilesAuditPostgresTest {
         }
     }
 
+    /**
+     * An erase deletes the file and then its record in one transaction. A run that finds the record without its file
+     * looks again at the end; by then the record is gone too, so nothing is missing.
+     */
+    @Test
+    void aFileBeingErasedDuringTheRunIsNotCountedAsMissing() throws Exception {
+        try (PostgresTestDatabase db = PostgresTestDatabase.migrated("storedfileserasing")) {
+            NamedParameterJdbcTemplate plain = db.jdbc();
+            TenantId tenant = TenantId.generate();
+            TestRows.tenant(plain, tenant);
+            ProcessingStorageProvider provider = ProcessingStorageProvider.create("test",
+                    ProcessingStorageProviderType.LOCAL_FILESYSTEM, root.toString(), UUID.randomUUID(), Instant.now());
+            String folder = tenant + "/" + UUID.randomUUID() + "/" + UUID.randomUUID() + "/";
+            String kept = folder + "ORIGINAL/" + UUID.randomUUID();
+            write(kept);
+            stored(plain, provider, tenant, kept);
+            String beingErased = folder + "REDACTED/" + UUID.randomUUID(); // its file already deleted, record not yet
+            stored(plain, provider, tenant, beingErased);
+            String lost = folder + "REDACTED/" + UUID.randomUUID(); // record kept, file lost
+            stored(plain, provider, tenant, lost);
+
+            NamedParameterJdbcTemplate eraseCommitsBeforeTheSecondLook =
+                    new NamedParameterJdbcTemplate(plain.getJdbcTemplate()) {
+                        @Override
+                        public <T> List<T> queryForList(String sql, org.springframework.jdbc.core.namedparam.SqlParameterSource params,
+                                                        Class<T> type) {
+                            if (sql.contains("storage_key in (:keys)")) {
+                                plain.update("DELETE FROM stored_files WHERE storage_key = :k",
+                                        new MapSqlParameterSource("k", beingErased));
+                            }
+                            return super.queryForList(sql, params, type);
+                        }
+                    };
+
+            StoredFilesAudit.Result result = audit(eraseCommitsBeforeTheSecondLook, provider).run();
+
+            assertEquals(3, result.checked());
+            assertEquals(1, result.missing(), "only the file whose record is still there");
+        }
+    }
+
     private void write(String key) throws Exception {
         Path file = root.resolve(key);
         Files.createDirectories(file.getParent());
