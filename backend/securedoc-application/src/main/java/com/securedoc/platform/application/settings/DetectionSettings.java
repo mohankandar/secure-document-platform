@@ -339,7 +339,7 @@ public final class DetectionSettings {
      * a label from the check that reads the finished page).
      */
     public static final String FINAL_CHECK_LABELS_UNDER_COVERS = "securedoc.redaction.final-check-labels-under-covers.enabled";
-    public static final String FINAL_CHECK_LABELS_UNDER_COVERS_DEFAULT = "false";
+    public static final String FINAL_CHECK_LABELS_UNDER_COVERS_DEFAULT = "true";
     public static final String FINAL_CHECK_LABELS_UNDER_COVERS_VALUE =
             "${" + FINAL_CHECK_LABELS_UNDER_COVERS + ":" + FINAL_CHECK_LABELS_UNDER_COVERS_DEFAULT + "}";
 

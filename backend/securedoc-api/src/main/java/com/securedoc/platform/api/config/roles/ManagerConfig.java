@@ -85,7 +85,7 @@ public class ManagerConfig {
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.FINAL_CHECK_EVERY_PAGE_VALUE)
             boolean finalCheckEveryPage,
-            // Label words under a cover still name the value below them in the final check (default off).
+            // Label words under a cover still name the value below them in the final check (default on).
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.FINAL_CHECK_LABELS_UNDER_COVERS_VALUE)
             boolean finalCheckLabelsUnderCovers,
