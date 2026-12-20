@@ -549,7 +549,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: `PackageStatus.VAULTED` / `DocumentPackage.vault()` (never set; still tested in several places)
 - Label: STORED_VALUE (map kind: NOT CALLED). Sources: 04 C2, 07.
-- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/document/DocumentPackage.java:332-338`; `git grep -n -F ".vault()" -- 'backend/*/src/main/java/*'` -> none. Checks at `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:492`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/vault/service/VaultService.java:82`. Stored status value: check data.
+- Evidence: `backend/securedoc-domain/src/main/java/com/securedoc/platform/domain/document/DocumentPackage.java:332-338`; `git grep -n -F ".vault()" -- 'backend/*/src/main/java/*'` -> none. Checks at `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/PackageLifecycleService.java:513`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/vault/service/VaultService.java:82`. Stored status value: check data.
 - Review 2026-11-29: `document_packages.status` is a stored string; VAULTED is read in main (its check in `PackageLifecycleService.stopUndeliveredAtKeepLimit` was removed in 0141; `app/port/out/PackageLifecycleRepository.java:18` (`PURGE_STATUSES`, task 0137), `VaultService.java:82`) and named in the reporting remark `090-schema-comments.xml:861`. Needs a data check.
 
 ### CL-045
@@ -895,7 +895,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: Review leftovers: `ListReviewItemsQuery.execute(TenantId, int)` default; `ReviewQueueResult` 2-arg and `ReviewItemSummary` 11-arg constructors
 - Label: TEST_ONLY (map kind: NOT CALLED (main)). Sources: 05.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/port/in/ListReviewItemsQuery.java:12-14` (controller uses the 3-arg form, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/controller/FocusedReviewController.java:71`); constructors unsure (not searched in tests exhaustively).
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/port/in/ListReviewItemsQuery.java:12-14` (controller uses the 3-arg form, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/controller/FocusedReviewController.java:78`); constructors unsure (not searched in tests exhaustively).
 
 ### CL-094
 
