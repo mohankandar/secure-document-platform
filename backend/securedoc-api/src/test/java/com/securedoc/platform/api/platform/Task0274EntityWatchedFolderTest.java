@@ -252,6 +252,7 @@ class Task0274EntityWatchedFolderTest {
             @Override public Optional<IntegrationConnection> findEnabledScannerSourceByTenantIdAndClientPrincipal(TenantId t, String c) { return Optional.empty(); }
             @Override public boolean existsByTenantIdAndNameIgnoreCase(TenantId t, String n, IntegrationConnectionId e) { return false; }
             @Override public boolean existsByTenantIdAndClientPrincipal(TenantId t, String c, IntegrationConnectionId e) { return false; }
+            @Override public boolean saveHealth(IntegrationConnection connection) { save(connection); return true; }
             @Override public void save(IntegrationConnection connection) {
                 stored.removeIf(c -> c.id().equals(connection.id()));
                 stored.add(connection);

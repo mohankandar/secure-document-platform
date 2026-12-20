@@ -28,7 +28,7 @@ public interface SpringDataIntegrationConnectionRepository extends JpaRepository
     boolean existsByTenantIdAndClientPrincipalAndIdNot(UUID tenantId, String clientPrincipal, UUID id);
 
     /**
-     * P1-C delivery must 1: a send, a polling run or a connection test writes its outcome only, and only while the
+     * A send, a polling run or a connection test writes its outcome only, and only while the
      * connection is still at the configuration version it used. No setting column and not {@code updated_at} (which
      * says when the settings last changed).
      */

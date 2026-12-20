@@ -187,7 +187,7 @@ class IntegrationConnectionServiceTest {
                 IntegrationAcknowledgementMode.SOURCE_PICKUP_ACK, false, null, allowedHosts);
     }
 
-    /** P1-C delivery must 1: an outcome recorded on the copy a send read never undoes IT's change made meanwhile. */
+    /** An outcome recorded on the copy a send read never undoes IT's change made meanwhile. */
     @Test
     void anOutcomeRecordedAfterITChangedTheConnectionDoesNotWriteItsSettingsBack() {
         IntegrationConnection readBySend = service.create(tenantA, actor, correlation,

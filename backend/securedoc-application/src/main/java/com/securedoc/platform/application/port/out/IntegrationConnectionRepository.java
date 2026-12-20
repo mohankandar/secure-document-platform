@@ -28,9 +28,5 @@ public interface IntegrationConnectionRepository {
      * @return false when the connection changed meanwhile (or is not found): the outcome was about a configuration
      *         that is gone, so it is dropped
      */
-    default boolean saveHealth(IntegrationConnection connection) {
-        // Test fakes only: they keep whole objects and have no concurrent IT change. The JPA adapter overrides this.
-        save(connection);
-        return true;
-    }
+    boolean saveHealth(IntegrationConnection connection);
 }
