@@ -130,7 +130,7 @@ How to read: "W" = classes that insert/update/delete; "R" = classes that select.
 
 ## Features and rules
 
-- **No schema change at start** — an installed app never runs Liquibase; the schema step does it with the owner account. `backend/securedoc-api/src/main/resources/application.yml:17-22`, Flyway too (`:44-47`). Task 0114, 0037. IN USE. Test: `SchemaAtStartTest` (start without a profile runs no Liquibase), `SchemaStepPostgresTest` (fresh run, rerun, runtime user's rights).
+- **No schema change at start** — an installed app never runs Liquibase; the schema step does it with the owner account. `backend/securedoc-api/src/main/resources/application.yml:17-22`, Flyway too (`:47-50`). Task 0114, 0037. IN USE. Test: `SchemaAtStartTest` (start without a profile runs no Liquibase), `SchemaStepPostgresTest` (fresh run, rerun, runtime user's rights).
 - **Master list order is not number order** — 086, 087, 088, 093, 092, 094, 095, 097, 098, 100, 101, 102 run after 013; 089 before 044; 080 before 071; 072 after 084; 067 after 085; 090 then 096 last. `CL/db.changelog-master.xml:22-37,66-69,82-95`. Reason given in comments: roll-back tests count change sets from the end (`:22`, `CL/087` L13, `CL/089` L11, `CL/097` L15). Tasks 0102, 0104, 0107, 0115, 0117, 0118. IN USE. Test: `PostgresTestDatabase` runs the master into every test database.
 - **0139: changelog 098** (`098-no-model-name.xml`, new) — one change set: where `document_intelligence_bundles` exists, `model_version` becomes 'none'; no new table or column; empty rollback. Included after 097 in the master list (`CL/db.changelog-master.xml:35`), not at the end, so the roll-back tests that count change sets from the end need no new count. Task 0139 (owner Q1, Q18).
 - **0141: changelog 099 and 100** (`099-destination-keep-at-most-7-days.xml`, after 044 and before 045; `100-undelivered-kept-until-it-acts.xml`, after 098; 100 was first written as 098, renumbered when 098 was taken). See "Per-destination keep hours" and "Undelivered cases kept until IT acts" below.
@@ -194,7 +194,7 @@ This area has no screens or endpoints of its own. Entry points:
 ## Settings and switches
 
 - `spring.liquibase.enabled=false`, `change-log=classpath:db/changelog/db.changelog-master.xml` — `application.yml:20-22`; turned on only in `application-local.yml:15` and `application-local-demo.yml:17`. IN USE.
-- `spring.flyway.enabled=false` — `application.yml:46-47`. IN USE.
+- `spring.flyway.enabled=false` — `application.yml:49-50`. IN USE.
 - `spring.jpa.hibernate.ddl-auto: validate` (local profiles only) — `application-local.yml:8-10`: Hibernate checks entities against the migrated schema. IN USE (local/tests).
 - `spring.datasource.hikari.maximum-pool-size=${SECUREDOC_DB_CONNECTIONS:40}`, `minimum-idle: 10` — `application.yml:25-28`. Task 0067. IN USE.
 - `LEXAVAULT_SCHEMA_DB_URL/_USER/_PASSWORD` — read by `DataDictionary.run` through `InstallDb.fromEnvironment(SchemaStep.ENV_PREFIX…)` (`DataDictionary.java:99`). IN USE.

@@ -32,6 +32,9 @@ spring:
     hikari:
       maximum-pool-size: ${SECUREDOC_DB_CONNECTIONS:40}
       minimum-idle: 10
+      data-source-properties:
+        # A refused write's message never carries the server's detail (a key's value, a failing row): it is logged.
+        logServerErrorDetail: false
   # Task 0056: Spring Boot 4 uses Jackson 3, whose defaults differ. These keep the JSON byte for byte as with Spring Boot 3
   # (property order, dates, enums, unknown and null values, characters outside the basic plane) and its text size limit.
   jackson:
@@ -406,6 +409,8 @@ logging:
     org.springframework: ${SECUREDOC_LOG_LEVEL_SPRING:WARN}
     # Task 0056: Hibernate 7 logs the database address at each start; LexaVault did not log it before.
     org.hibernate.orm.connections.pooling: WARN
+    # The driver's own error line is the server's message; LexaVault's failure line carries the SQLSTATE, table and constraint.
+    org.hibernate.orm.jdbc.error: "OFF"
 ---
 spring:
   config:

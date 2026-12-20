@@ -31,7 +31,7 @@ A processing failure that becomes a Support incident writes one failure line wit
 code=LV-SYS-017 ref=R-… cause="The database refused to save part of the work. This is a LexaVault fault, not an outage. IT has the details. (type=JpaSystemException sqlState=22001 correlation=<uuid>)"
 ```
 
-The database driver writes its own error line (logger `org.hibernate.orm.jdbc.error`) before the failure is recorded. It carries the same `correlation=<uuid>`, so search for the correlation id to see both. SQLSTATE class 22 or 23 (a value too long, a refused rule) is LV-SYS-017, a LexaVault fault. A lost connection (class 08) and other database failures are LV-SYS-003 "Database not available".
+For a database failure the failure line names the SQLSTATE, the table and the constraint the write broke (`type=… sqlState=23505 table=documents constraint=… correlation=<uuid>`). It never holds a value. The database driver's own error line (logger `org.hibernate.orm.jdbc.error`) is off, and the app's connection asks the driver to leave the server's detail out (`logServerErrorDetail=false`), because that detail is a key's value or the whole failing row. The database server's own log can still hold it: see the install guide, "The database server's log". SQLSTATE class 22 or 23 (a value too long, a refused rule) is LV-SYS-017, a LexaVault fault. A lost connection (class 08) and other database failures are LV-SYS-003 "Database not available".
 
 ## Example safe trace
 

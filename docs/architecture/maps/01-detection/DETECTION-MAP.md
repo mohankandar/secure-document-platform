@@ -75,7 +75,7 @@ Short names used below: `SDDS` = `SensitiveDataDetectionService`, `SPS` = `Stage
 | Second check (off by default, owner 0083) | `DRS`, `ManagerConfig.java:83` | Extra AI re-read of the output |
 | `min-native-characters` | `HybridPdfTextExtractionAdapter:264` | **Not** followed by `PageRouter` (uses its own 32) |
 | `lockedItemsOn` | — | Does nothing (see delete list). AI `api-key`: **0139:** used by the one connector when set |
-| `lexavault.debug.trace` (off), `lexavault.debug.trace-other-cases` (off), `lexavault.debug.trace-dir` (`.run/debug`) | `DebugTraceSetup.java:51`, `application.yml:346` | **0181:** the development debug trace (section 8). Local profile only: on with any other profile, the start is refused (LV-CFG-001) |
+| `lexavault.debug.trace` (off), `lexavault.debug.trace-other-cases` (off), `lexavault.debug.trace-dir` (`.run/debug`) | `DebugTraceSetup.java:51`, `application.yml:349` | **0181:** the development debug trace (section 8). Local profile only: on with any other profile, the start is refused (LV-CFG-001) |
 
 **Where the wiring is (task C3, 12 Dec).** The detection wiring is in one Spring configuration per role, under `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/roles/`. It was moved from `ApplicationServiceConfig` unchanged: same beans, same settings.
 - `ReadersConfig.java`: text extraction, the reading engine, the reading service's busy wait and outage.

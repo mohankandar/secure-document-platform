@@ -65,7 +65,7 @@ Paths are relative to `/tmp/sdp`. Short prefixes used below:
    limit, fair order), then `FIRST_WITHOUT_DESTINATION_SQL` `:155-165` (`FOR UPDATE SKIP LOCKED`), then `TAKE_SQL` `:180-189`
    (status RUNNING, `claim_token + 1`, `claim_until = now + lease`).
 4. `runWithRenewal` `API/processing/StageJobWorkers.java:143` renews the claim every third of the lease (`RENEW_SQL` `INF/pipeline/JdbcPipelineJobRepository.java:205`).
-5. `StagedProcessingService.run` `APP/.../StagedProcessingService.java:506`: **0150:** the whole run carries the job's correlation id (and entity, case) in the log context (`StructuredLogContext.open`, `:511-515`), so the database driver's own error line has the same `correlation=` as the failure line. Then `runInContext` `:518`:
+5. `StagedProcessingService.run` `APP/.../StagedProcessingService.java:506`: **0150:** the whole run carries the job's correlation id (and entity, case) in the log context (`StructuredLogContext.open`, `:511-515`), so every line of the run carries the same `correlation=` (the database driver's own error line is off since P1-C S1, see map 11). Then `runInContext` `:518`:
    - FIND page batch: `prepareFind` outside a transaction `:511` (detection map).
    - VISION: `readVisionPage` outside a transaction `:512` (detection map). An outage-kind failure that the AI check confirms → `waitForAiServers` `:514`.
    - One new transaction with `StagedStepScope.tracking` `:516` → `runStep` `:611`.

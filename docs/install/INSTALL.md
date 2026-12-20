@@ -31,6 +31,13 @@ grant connect on database lexavault to lexavault_app;
 
 Keep both passwords in your secret store. LexaVault never prints them.
 
+### The database server's log
+
+When PostgreSQL refuses a write, its own log can show the key's value or the whole failing row (a file name, a
+document number). LexaVault's own log never does. On the database server, either keep
+`log_error_verbosity = terse` (no detail lines) or treat the server's log as holding customer data: same access rules,
+same retention as the documents.
+
 ## 2. The schema step, with the owner account
 
 ```

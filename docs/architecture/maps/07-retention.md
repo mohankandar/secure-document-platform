@@ -140,15 +140,15 @@ LexaVault keeps a customer's files (originals, redacted copies, split copies, wo
 | `neverExportedHoldHours` (was "Keep stopped cases") | `tenant_lifecycle_policies.never_exported_hold_hours` | nothing for a decision since 0141; the API keeps the stored value (`BusinessAdminController.java:154-159`), the response still sends it and its limits (`:210-214`) | none | DOES NOTHING (CLEANUP.md) |
 | `finalApprovalRequired` | `tenant_lifecycle_policies.final_approval_required` | `PackageLifecycleService.requiresFinalApproval` `:193-197` | supervisor approval before delivery (border: approval area) | IN USE |
 | master / split export retention hours | `export_retention_periods` | `ExportRetentionService.java:162-170`, `DUE_SPLIT_COPIES_SQL` | Task 0028 | IN USE |
-| `securedoc.lifecycle.purge-scheduler-enabled` (default true) | `application.yml:237` | `RetentionPurgeScheduler.java:25` | false = nothing is ever deleted automatically | IN USE (see Suspect) |
-| `securedoc.lifecycle.purge-interval-ms` (900000) | `application.yml:238` | `RetentionPurgeScheduler.java:43` | sweep interval | IN USE |
-| `securedoc.lifecycle.unrecorded-files-keep-hours` (24, 1-8760) | `application.yml:240` | `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/roles/ManagerConfig.java:128`, `UnrecordedFileSweepService.java:29-36` | sweep delay | IN USE |
-| `securedoc.processing.export-jobs.keep-finished-days` (90) / `cleanup-batch-size` (1000) | `application.yml:306` | `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/roles/ManagerConfig.java:117-121` | finished-job clean-up | IN USE |
+| `securedoc.lifecycle.purge-scheduler-enabled` (default true) | `application.yml:240` | `RetentionPurgeScheduler.java:25` | false = nothing is ever deleted automatically | IN USE (see Suspect) |
+| `securedoc.lifecycle.purge-interval-ms` (900000) | `application.yml:241` | `RetentionPurgeScheduler.java:43` | sweep interval | IN USE |
+| `securedoc.lifecycle.unrecorded-files-keep-hours` (24, 1-8760) | `application.yml:243` | `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/roles/ManagerConfig.java:128`, `UnrecordedFileSweepService.java:29-36` | sweep delay | IN USE |
+| `securedoc.processing.export-jobs.keep-finished-days` (90) / `cleanup-batch-size` (1000) | `application.yml:309` | `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/roles/ManagerConfig.java:117-121` | finished-job clean-up | IN USE |
 | `securedoc.storage.local.root-path` (`./securedoc-storage`) | `inf/storage/LocalStorageProperties.java:5-8` | legacy `local` references `LocalFileStorageAdapter.java:157-160`, `StoredFileErasure.java:349-351`, LOCAL bootstrap | pre-028 files + local dev root | IN USE (legacy) |
 | `securedoc.storage.file-protection` | decided in `LocalProtectionDefaults.java:36` (setting it has no effect, `:19`) | `FileProtectionConfig.java:49-51` | plain vs encrypted | IN USE (internal) |
 | `platform.erase-log.enabled` / `.keyed` / `.location` / `.backup-retention-days` (35) | platform-core | `EraseLogRulesConfig.java:17-25`, `LocalProtectionDefaults.java:38-41`, `ApplicationServiceConfig.java:608` | erase log rules | IN USE |
 | `securedoc.storage.managed.validation-interval-ms` (5000) | — | `ProcessingStorageNodeMonitor.java:35` | probe interval | IN USE |
-| `securedoc.delivery.type=local` | `application.yml:220-227` | `DeliveryLeftoverAdapter.java:39`, `DeliveryLeftoverErasure.java:30` | leftover clean-up on/off | IN USE |
+| `securedoc.delivery.type=local` | `application.yml:223-230` | `DeliveryLeftoverAdapter.java:39`, `DeliveryLeftoverErasure.java:30` | leftover clean-up on/off | IN USE |
 | `vault_entries.legal_hold`, `retention_min_days`, `retention_max_days`, `sealed` | `vault_entries` | written by `inf/persistence/mapper/VaultEntryMapper.java:52-57`; never read for a decision (search `git grep -n "legalHold\|isIndefinite\|maximumRetentionOpt\|\.seal()"`: only the mapper and the platform erase-log seal) | none | DOES NOTHING |
 
 ## Database tables used
