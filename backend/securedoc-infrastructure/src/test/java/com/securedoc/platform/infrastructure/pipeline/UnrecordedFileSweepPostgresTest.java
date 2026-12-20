@@ -3,6 +3,7 @@ package com.securedoc.platform.infrastructure.pipeline;
 import com.securedoc.platform.application.lifecycle.service.UnrecordedFileSweepService;
 import com.securedoc.platform.application.port.out.ProcessingStorageConfigurationRepository;
 import com.securedoc.platform.application.service.AuditService;
+import com.securedoc.platform.domain.artifact.ArtifactType;
 import com.securedoc.platform.domain.audit.AuditAction;
 import com.securedoc.platform.domain.audit.AuditRecord;
 import com.securedoc.platform.domain.identity.ActorId;
@@ -77,10 +78,19 @@ class UnrecordedFileSweepPostgresTest {
             UUID keyOnly = UUID.randomUUID();
             kept.add(file(folder + "REDACTED/" + keyOnly, 1000));
             record(jdbc, tenant, document, UUID.randomUUID(), "AVAILABLE", folder + "REDACTED/" + keyOnly);
-            kept.add(file(folder + "ORIGINAL/" + UUID.randomUUID(), 1000)); // originals are never looked at
+            removed.add(file(folder + "ORIGINAL/" + UUID.randomUUID(), 25)); // an original no record points to
+            UUID original = UUID.randomUUID();
+            kept.add(file(folder + "ORIGINAL/" + original, 1000));
+            record(jdbc, tenant, document, original, "AVAILABLE", folder + "ORIGINAL/" + original);
             kept.add(file(folder + "REDACTED/notes.txt", 1000)); // not LexaVault's name
-            // A document that is not in this database (another installation's), another entity, another case.
-            kept.add(file(tenant + "/" + pkg + "/" + UUID.randomUUID() + "/REDACTED/" + UUID.randomUUID(), 1000));
+            // An upload whose transaction never committed: its case is here, in this entity, its document is not.
+            removed.add(file(tenant + "/" + pkg + "/" + UUID.randomUUID() + "/ORIGINAL/" + UUID.randomUUID(), 25));
+            // A case that is not in this database (another installation's), another entity, another case.
+            kept.add(file(tenant + "/" + UUID.randomUUID() + "/" + UUID.randomUUID() + "/ORIGINAL/" + UUID.randomUUID(),
+                    1000));
+            kept.add(file(TenantId.generate() + "/" + pkg + "/" + UUID.randomUUID() + "/ORIGINAL/" + UUID.randomUUID(),
+                    1000));
+            kept.add(file(folder + "NOT_A_KIND/" + UUID.randomUUID(), 1000)); // not LexaVault's folder
             kept.add(file(TenantId.generate() + "/" + pkg + "/" + document + "/REDACTED/" + UUID.randomUUID(), 1000));
             kept.add(file("derived/" + UUID.randomUUID() + "/cycle-1/" + document + "/" + UUID.randomUUID() + ".pdf", 1000));
             kept.add(file("other/place/" + UUID.randomUUID(), 1000));
@@ -93,9 +103,9 @@ class UnrecordedFileSweepPostgresTest {
             kept.forEach(p -> assertTrue(Files.exists(p), p.toString()));
             assertEquals(1, audits.size());
             assertEquals(AuditAction.UNRECORDED_FILES_CLEANED, audits.get(0).action());
-            assertEquals("Files without a record removed: text=4, redacted=2", audits.get(0).detail());
-            assertEquals(6, logStore.size(), "each in the erase log");
-            assertEquals(6, jdbc.getJdbcTemplate().queryForObject("select count(*) from audit_records where action ="
+            assertEquals("Files without a record removed: text=4, redacted=2, originals=2", audits.get(0).detail());
+            assertEquals(8, logStore.size(), "each in the erase log");
+            assertEquals(8, jdbc.getJdbcTemplate().queryForObject("select count(*) from audit_records where action ="
                     + " 'FILES_ERASED'", Integer.class));
             logStore.down(true);
             Path kept2 = file(folder + "REDACTED/" + UUID.randomUUID(), 1000);
@@ -108,6 +118,36 @@ class UnrecordedFileSweepPostgresTest {
             assertEquals(0, service.run(now.plusSeconds(900), SYSTEM, CorrelationId.generate()), "at most once an hour");
             assertEquals(1, service.run(now.plus(Duration.ofHours(3)), SYSTEM, CorrelationId.generate()));
             assertFalse(Files.exists(later));
+        }
+    }
+
+    @Test
+    void everyKindOfFileUnderADocumentIsSwept() throws Exception {
+        try (PostgresTestDatabase db = PostgresTestDatabase.migrated("m050sweepkinds")) {
+            NamedParameterJdbcTemplate jdbc = db.jdbc();
+            TenantId tenant = TenantId.generate();
+            PackageId pkg = PackageId.generate();
+            UUID document = UUID.randomUUID();
+            TestRows.tenant(jdbc, tenant);
+            TestRows.packageRow(jdbc, tenant, pkg);
+            jdbc.update("""
+                    INSERT INTO documents (id, tenant_id, package_id, file_name, mime_type, size_bytes,
+                        checksum_algorithm, checksum_value, document_type, status, created_at, updated_at)
+                    VALUES (:d, :t, :p, 'a.pdf', 'application/pdf', 1, 'SHA-256', 'x', 'PDF', 'UPLOADED', now(), now())""",
+                    new MapSqlParameterSource("d", document).addValue("t", tenant.value()).addValue("p", pkg.value()));
+            String folder = tenant + "/" + pkg + "/" + document + "/";
+            List<Path> removed = new ArrayList<>();
+            for (ArtifactType kind : ArtifactType.values()) {
+                if (kind == ArtifactType.ORIGINAL || kind == ArtifactType.REDACTED) continue;
+                removed.add(file(folder + kind.name() + "/" + UUID.randomUUID(), 25));
+            }
+
+            List<AuditRecord> audits = new ArrayList<>();
+            assertEquals(removed.size(), service(jdbc, audits).run(Instant.now(), SYSTEM, CorrelationId.generate()));
+            removed.forEach(p -> assertFalse(Files.exists(p), p.toString()));
+            // DERIVED_REDACTED is a redacted copy too; every other kind is counted as text.
+            assertEquals("Files without a record removed: text=" + (removed.size() - 1) + ", redacted=1",
+                    audits.get(0).detail());
         }
     }
 

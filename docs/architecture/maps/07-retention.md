@@ -51,7 +51,7 @@ LexaVault keeps a customer's files (originals, redacted copies, split copies, wo
    e. Case-field values no case needs: `erasure.eraseUnusedCaseFields` `PackageLifecycleService.java:314-320` (Task 0061).
    f. Reconcile Cases-list visibility for cases purged before visibility followed retention `:387-412`.
 4. Finished jobs: `FinishedJobCleanupService.run` `app/pipeline/FinishedJobCleanupService.java:48-74` → `JdbcFinishedJobCleanupRepository` `inf/pipeline/JdbcFinishedJobCleanupRepository.java:31-178` (DONE/STOPPED older than 90 days, only after the case's final purge, no stored redacted/split copy, no open job; audit `PIPELINE_JOBS_CLEANED`). Task 0034.
-5. Unrecorded files: `UnrecordedFileSweepService.run` at most once an hour, files older than 24 h `app/lifecycle/service/UnrecordedFileSweepService.java:39-52` → `UnrecordedFileSweepAdapter.removeUnrecorded` `inf/storage/UnrecordedFileSweepAdapter.java:81-157` (text and REDACTED kinds and `derived/…` split copies; never originals; each through the erase log). Task 0049.
+5. Unrecorded files: `UnrecordedFileSweepService.run` at most once an hour, files older than 24 h `app/lifecycle/service/UnrecordedFileSweepService.java:39-53` → `UnrecordedFileSweepAdapter.removeUnrecorded` `inf/storage/UnrecordedFileSweepAdapter.java:87-166` (every artifact kind under a document, originals included, `:52-55`, and `derived/…` split copies; a document folder with no document row is swept when its case is this database's, in that entity: an upload that never committed, `:168-176`; each through the erase log; the audit line counts originals only when there are some). Task 0049.
 6. Delivery leftovers (folder delivery only): `DeliveryLeftoverService.run` `app/lifecycle/service/DeliveryLeftoverService.java:38-48` → `inf/delivery/DeliveryLeftoverAdapter.java:63-101` → `LexaVaultErasures.eraseDeliveryLeftover`. Task 0097.
 
 ### Flow D: One erasure through the erase log (Task 0060)
@@ -103,7 +103,7 @@ LexaVault keeps a customer's files (originals, redacted copies, split copies, wo
 - **Artifact checksum (SHA-256 of content)** — `Sha256ChecksumAdapter` `inf/checksum/Sha256ChecksumAdapter.java:24-40`; stored on `artifacts.checksum_*`; was checked on read in `DocumentContext` (deleted in R25-A3 with the names pass; no other read check found). IN USE. Test: no dedicated test found.
 - **One storage provider pinned per case cycle** — `LocalFileStorageAdapter.java:72-88`, pins table `processing_storage_cycle_pins`. IN USE. Test: ProcessingStorageConfigurationServiceTest; LocalFileStorageAdapterTopologyTest.
 - **LOCAL_FILESYSTEM only with one server** — `LocalFileStorageAdapter.java:185-199`, `app/storage/ProcessingStorageConfigurationService.java:154-169`. Task 0125. IN USE. Test: LocalFileStorageAdapterTopologyTest (3 tests).
-- **Unrecorded file sweep** — see Flow C5. Task 0049. IN USE. Test: UnrecordedFileSweepPostgresTest.removesOnlyWhatNoRecordPointsTo, anImpossibleDelayIsRefused.
+- **Unrecorded file sweep** — see Flow C5. Task 0049. IN USE. Test: UnrecordedFileSweepPostgresTest.removesOnlyWhatNoRecordPointsTo, everyKindOfFileUnderADocumentIsSwept, anImpossibleDelayIsRefused.
 - **Finished-job clean-up (90 days)** — Flow C4. Task 0034. IN USE. Test: FinishedJobCleanupServiceTest, JdbcFinishedJobCleanupPostgresTest, FinishedJobCleanupStartupTest.
 - **Delivery leftover clean-up** — Flow C6. Task 0097. IN USE (only when `securedoc.delivery.type=local`, `inf/delivery/DeliveryLeftoverAdapter.java:39`). Test: DeliveryLeftoverPostgresTest, DeliveryLeftoverDrillPostgresTest.
 - **Case-field values erased when unused** — `inf/erasure/CaseFieldErasure.java:19-108` (+ platform-core handler, wired `api/config/CaseFieldConfig.java:73-84`). Task 0061/0104. IN USE. Test: no dedicated test found in this area (used as fixture in DeliveryLeftoverPostgresTest/UnrecordedFileSweepPostgresTest).
@@ -203,7 +203,7 @@ LexaVault keeps a customer's files (originals, redacted copies, split copies, wo
 5. **IT e-mails repeat beyond "day 1 and 24 h before".** The task 0115 events `UNDELIVERED_A_DAY` (once a day) and `UNDELIVERED_DELETION_SOON` (every 12 h) were per-entity counts and sent a Recovered message when they ended. FIXED (0141): both removed in 0141 (now in `LexaVaultEvents.RETIRED`, `api/notifications/LexaVaultEvents.java:66-68`); replaced by one alert per problem and one daily summary with no Recovered message (Flow F). [FIXED: owner Q12]
 6. **"Day 1" was derived, not stored.** `A_DAY_SQL` computed the failure time as `hold_until − keep_hours` in `JdbcUndeliveredExports` (removed in 0141), so the day-1 mail could come late or early. [MOOT: owner Q2, Q12 — no hold and no per-case day-1 mail any more; removed in 0141]
 7. **Stopped case marked FAILED while an export attempt still runs.** `stopUndeliveredAtKeepLimit` (removed in 0141) skipped RUNNING jobs but failed the case in the same step. [MOOT: owner Q2 — the keep-limit stop is removed in 0141]
-8. **Not every deletion goes through the erase log**, although `ErasurePort` says it is "the only way stored files are erased" (`app/port/out/ErasurePort.java:11`). `StoragePort.delete` is used directly for replaced case instructions (`CaseInstructionsService.java:160`) and for files of unsaved steps and discarded page batches (`StagedProcessingService.java:877`, `PageBatchFiles.java:117-124`; the summary file of the deleted `DocumentContext` until R25-A3). After a restore these could come back; the unrecorded-file sweep would remove text/redacted kinds after 24 h, but it does not look at `CASE_INSTRUCTIONS` folders (`UnrecordedFileSweepAdapter.java:46-48,100`) nor at the legacy `local` root (`:84`). Minor leak risk.
+8. **Not every deletion goes through the erase log**, although `ErasurePort` says it is "the only way stored files are erased" (`app/port/out/ErasurePort.java:11`). `StoragePort.delete` is used directly for replaced case instructions (`CaseInstructionsService.java:160`) and for files of unsaved steps and discarded page batches (`StagedProcessingService.java:877`, `PageBatchFiles.java:117-124`; the summary file of the deleted `DocumentContext` until R25-A3). After a restore these could come back; the unrecorded-file sweep would remove text/redacted kinds after 24 h, but it does not look at `CASE_INSTRUCTIONS` folders (`UnrecordedFileSweepAdapter.java:52-55,107`: no document under them) nor at the legacy `local` root (`:84`). Minor leak risk.
 9. **Reprocess / technical retry / interrupted processing erase split copies inside their own retention.** They erase every non-ORIGINAL artifact (`ReprocessPackageService.java:93-97`, `RetryTechnicalFailureService.java:135-139`, `TriggerPackageProcessingService.java:131-136`), including DERIVED_REDACTED copies that Task 0028 keeps for their destination. Probably harmless (re-export makes new ones) but contradicts `ExportCopyRetention` doc `:29-31`. Unsure.
 10. **Erasure deletes `stored_files` by key only** (`StoredFileErasure.java:122,149`), ignoring `storage_provider` (PK is provider+key, `chg/065-stored-files.xml:25`). Keys carry tenant/case/document/uuid so a clash is near impossible; harmless today.
 11. **Files are deleted on disk before the database update commits** (`StoredFileErasure.java:106-132`). If the commit fails, files are gone but records stay AVAILABLE until the log's verify/replay finishes the entry. Designed for (log replays), noted for readers.
@@ -260,7 +260,7 @@ Read fully:
 - `app/lifecycle/service/PackageLifecycleService.java` 593 (re-read for task 0141)
 - `app/lifecycle/service/ExportRetentionService.java` 230
 - `app/lifecycle/service/ExportCopyRetention.java` 59
-- `app/lifecycle/service/UnrecordedFileSweepService.java` 53
+- `app/lifecycle/service/UnrecordedFileSweepService.java` 54
 - `app/lifecycle/service/DeliveryLeftoverService.java` 49
 - `app/lifecycle/command/PurgeDueRetentionCommand.java` 14
 - `app/lifecycle/command/ExtendTechnicalHoldCommand.java` 15
@@ -268,7 +268,7 @@ Read fully:
 - `app/lifecycle/result/PackageLifecycleSummary.java` 27
 - `app/pipeline/FinishedJobCleanupService.java` 75
 - `app/port/in/PurgeDueRetentionUseCase.java` 7, `app/port/in/GetPackageLifecycleQuery.java` 9, `app/port/in/ExtendTechnicalHoldUseCase.java` 8
-- `app/port/out/ErasurePort.java` 48, `ExportRetentionRepository.java` 40, `SplitCopyRetentionPort.java` 28, `PackageLifecycleRepository.java` 27, `TenantLifecyclePolicyRepository.java` 11, `FinishedJobCleanupPort.java` 38, `DeliveryLeftoverPort.java` 18, `UnrecordedFileSweepPort.java` 23, `StoragePort.java` 58, `ChecksumPort.java` 17, `ArtifactRepository.java` 21, `WorkGate.java` 25
+- `app/port/out/ErasurePort.java` 48, `ExportRetentionRepository.java` 40, `SplitCopyRetentionPort.java` 28, `PackageLifecycleRepository.java` 27, `TenantLifecyclePolicyRepository.java` 11, `FinishedJobCleanupPort.java` 38, `DeliveryLeftoverPort.java` 18, `UnrecordedFileSweepPort.java` 28, `StoragePort.java` 58, `ChecksumPort.java` 17, `ArtifactRepository.java` 21, `WorkGate.java` 25
 - `app/storage/ProcessingStorageConfigurationService.java` 185, `ProcessingStorageOverview.java` 17, `ProcessingStorageTenantSummary.java` 11
 - `app/vault/service/VaultService.java` 249, `app/vault/service/ArtifactAccessService.java` 159
 - `dom/lifecycle/PackageLifecycle.java` 212, `dom/lifecycle/TenantLifecyclePolicy.java` 73 (re-read for task 0141)
@@ -277,7 +277,7 @@ Read fully:
 - `dom/vault/RetentionPolicy.java` 46, `dom/vault/AccessRequestStatus.java` 22
 - `dom/vo/Checksum.java` 43
 - `inf/erasure/LexaVaultErasures.java` 124, `LexaVaultEraseHandlers.java` 127, `EraseRecord.java` 94, `StoredFileErasure.java` 423, `CaseFieldErasure.java` 108, `DeliveryLeftoverErasure.java` 75
-- `inf/storage/LocalFileStorageAdapter.java` 223, `FileEncryption.java` 127, `DecryptingInputStream.java` 137, `StoredFileRecords.java` 73, `LocalStorageProperties.java` 17, `UnrecordedFileSweepAdapter.java` 190, `ProcessingStorageFilesystemProbe.java` 56
+- `inf/storage/LocalFileStorageAdapter.java` 223, `FileEncryption.java` 127, `DecryptingInputStream.java` 137, `StoredFileRecords.java` 73, `LocalStorageProperties.java` 17, `UnrecordedFileSweepAdapter.java` 216, `ProcessingStorageFilesystemProbe.java` 56
 - `inf/checksum/Sha256ChecksumAdapter.java` 41
 - `inf/pipeline/JdbcExportRetentionRepository.java` 132, `JdbcFinishedJobCleanupRepository.java` 178 (`JdbcUndeliveredExports` was removed in 0141)
 - `inf/delivery/DeliveryLeftoverAdapter.java` 150
