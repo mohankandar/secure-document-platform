@@ -95,7 +95,8 @@ Every database connection has time limits: a statement 120 s, a transaction left
 `SECUREDOC_DB_SOCKET_TIMEOUT_SECONDS`). The database address may not set `options` or `socketTimeout` (the start
 refuses it). A connection pooler in transaction mode (PgBouncer) refuses the limits the app sends: add `options` to
 its `ignore_startup_parameters`, and set `statement_timeout` and `idle_in_transaction_session_timeout` on the
-`lexavault_app` role instead.
+`lexavault_app` role instead. Do not set `spring.datasource.hikari.connection-init-sql` to change these limits
+(for example `SET statement_timeout=0`): it runs on every new connection and would undo them.
 
 **The log file (task 0152).** With the two logging settings above, LexaVault writes its log, one JSON line per event, to
 `$SECUREDOC_LOG_DIR/securedoc-platform.json` as well as to the console. The file is rotated daily and at 50 MB; 7 days are
