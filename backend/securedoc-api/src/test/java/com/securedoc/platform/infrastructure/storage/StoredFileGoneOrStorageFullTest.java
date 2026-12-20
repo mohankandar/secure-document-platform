@@ -74,6 +74,38 @@ class StoredFileGoneOrStorageFullTest {
     }
 
     @Test
+    void aShareThatDroppedLeavesAnEmptyMountPointAndTheWorkWaits() throws Exception {
+        LocalFileStorageAdapter adapter = adapter(Long.MAX_VALUE);
+        ArtifactStorageReference reference = adapter.store(tenantId, "tenant/package/document/ORIGINAL/artifact",
+                new ByteArrayInputStream("pdf".getBytes()), 3, "application/pdf");
+        Path moved = Files.move(tempDir.resolve("tenant"), tempDir.resolveSibling(tempDir.getFileName() + "-share"));
+        try {
+            TechnicalDependencyException error = assertThrows(TechnicalDependencyException.class,
+                    () -> adapter.retrieve(reference));
+
+            assertTrue(error.retryable(), "the share's files come back with the share");
+        } finally {
+            Files.move(moved, tempDir.resolve("tenant"));
+        }
+    }
+
+    @Test
+    void aFileWhoseFoldersAreGoneWhileItsEntityFolderIsThereIsLost() throws Exception {
+        LocalFileStorageAdapter adapter = adapter(Long.MAX_VALUE);
+        ArtifactStorageReference reference = adapter.store(tenantId, "tenant/package/document/ORIGINAL/artifact",
+                new ByteArrayInputStream("pdf".getBytes()), 3, "application/pdf");
+        try (var tree = Files.walk(tempDir.resolve("tenant/package"))) {
+            for (Path path : tree.sorted(java.util.Comparator.reverseOrder()).toList()) Files.delete(path);
+        }
+
+        TechnicalDependencyException error = assertThrows(TechnicalDependencyException.class,
+                () -> adapter.retrieve(reference));
+
+        assertFalse(error.retryable());
+        assertEquals(TechnicalFailureCode.STORED_FILE_REFUSED, error.failureCode());
+    }
+
+    @Test
     void storageWithNoRoomToWriteIsNotReadyUntilThereIsRoom() {
         assertFalse(adapter(LocalFileStorageAdapter.MINIMUM_FREE_BYTES - 1).ready(tenantId));
         assertTrue(adapter(LocalFileStorageAdapter.MINIMUM_FREE_BYTES).ready(tenantId));

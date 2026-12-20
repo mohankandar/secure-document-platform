@@ -110,8 +110,9 @@ public class LocalFileStorageAdapter implements StoragePort {
         guardWithinRoot(resolved.root(), targetFile);
         StoredFileRecords.StoredFile record = records.find(reference.storageProvider(), reference.key())
                 .orElseThrow(() -> FileEncryption.refused("Stored file has no record of its protection"));
-        // A file gone from a storage folder that is there is lost, not out of reach: waiting would never bring it back.
-        if (!Files.exists(targetFile) && Files.isDirectory(resolved.root())) {
+        // A file gone while its storage is there is lost, not out of reach: waiting would never bring it back. A share
+        // that dropped leaves its mount point empty: no entity folder, so that stays an outage the work waits for.
+        if (Files.notExists(targetFile) && topFolderIsThere(resolved.root(), targetFile)) {
             throw FileEncryption.refused("Stored file is missing");
         }
         try {
@@ -265,4 +266,13 @@ public class LocalFileStorageAdapter implements StoragePort {
     }
 
     private record ResolvedReference(Path root) {}
+
+    /**
+     * True when the file's first folder under the storage folder (its entity's, or the split copies') is there. Only
+     * a storage that is there has it; a folder that can't be read counts as not there.
+     */
+    private static boolean topFolderIsThere(Path root, Path file) {
+        Path relative = root.relativize(file);
+        return relative.getNameCount() > 1 && Files.isDirectory(root.resolve(relative.getName(0)));
+    }
 }

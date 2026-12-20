@@ -8,7 +8,7 @@ Reading a stored file that was gone from a storage folder that is there failed a
 
 ## What changed
 
-- `LocalFileStorageAdapter.retrieve`: a file missing from a folder that is there is refused as `STORED_FILE_REFUSED` (not retryable, LV-SYS-012), so the document takes the normal failure path. A storage folder that is gone is still a retryable outage the work waits for (a folder that comes back brings its files back).
+- `LocalFileStorageAdapter.retrieve`: a file that is not there (`Files.notExists`: an unreadable answer is not "not there") while its first folder under the storage folder (its entity's, or the split copies') is there is refused as `STORED_FILE_REFUSED` (not retryable, LV-SYS-012), so the document takes the normal failure path. A storage folder that is gone, or empty because a share dropped and left its mount point, is still a retryable outage the work waits for (C's look, 07:50: the first version refused in that case).
 - `LocalFileStorageAdapter.ready`: also needs at least `MINIMUM_FREE_BYTES` (256 MiB) free in the storage folder.
 - LV-SYS-012's description (code, `docs/work/lv-error-codes.md`, `docs/api/error-codes.md`, the generated frontend list) and the IT taxonomy text now also say "or it is missing". IT's steps were already right (restore the file from a backup of the same database, or ask the source again).
 - Maps: `03-pipeline.md` (storage outage), `07-retention.md` (retrieve flow, file integrity); adapter line refs shifted once from the base.
@@ -22,6 +22,7 @@ The 256 MiB floor is a constant, not a setting. It covers one large document's w
 - Before the fix (a copy of the new tests against the old adapter, less the free-space test, which needs the new constructor; the copy was deleted after): `aStoredFileThatIsGoneIsRefusedNotWaitedFor` failed, "nothing brings a lost file back ==> expected: <false> but was: <true>"; the folder-gone test passed, as it should (that behaviour stays).
 - Frontend code list written again: `mvn -o -Pdev-build -pl securedoc-application -am test -Dtest=LvErrorCodeFrontendFileTest -Dlv.codes.write=true` (only the LV-SYS-012 description changed).
 - After the fix: `mvn -o -Pdev-build -pl securedoc-application,securedoc-infrastructure,securedoc-api -am clean test`: BUILD SUCCESS; domain 257, application 1763, infrastructure 744 (134 skipped), api 1827 (237 skipped), 0 failures. The skips are PostgreSQL tests (they need the test database) and classes that need a local tool or an opt-in setting.
+- After C's look (must: an empty mount point; should: `Files.notExists`), 2 more tests (`aShareThatDroppedLeavesAnEmptyMountPointAndTheWorkWaits`, `aFileWhoseFoldersAreGoneWhileItsEntityFolderIsThereIsLost`): `mvn -o -Pdev-build -pl securedoc-api -am test`: BUILD SUCCESS; domain 257, application 1763, infrastructure 744 (134 skipped), api 1829 (237 skipped), 0 failures. The share test was written after the change, not run against the first version.
 - `python docs/architecture/maps/check-refs.py .`: 0 broken.
 
 No other product's name or behaviour in code.
