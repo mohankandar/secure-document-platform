@@ -3,6 +3,8 @@ package com.securedoc.platform.infrastructure.redaction;
 import com.securedoc.platform.application.port.out.TurnedLinesPort;
 import com.securedoc.platform.infrastructure.ocr.TesseractOcrProperties;
 import com.securedoc.platform.infrastructure.pdf.PdfBoxTempFileSupport;
+import com.securedoc.platform.infrastructure.pdf.TempFileCleanup;
+import com.securedoc.platform.infrastructure.pdf.WorkFolder;
 import org.apache.pdfbox.rendering.PDFRenderer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -54,7 +56,7 @@ public class TesseractTurnedLines implements TurnedLinesPort {
         if (pdf == null || pages == null || pages.isEmpty()) return out;
         Path dir = null;
         try (PdfBoxTempFileSupport.StagedPdf staged = PdfBoxTempFileSupport.stage(pdf, "lexavault-turned-lines-")) {
-            dir = Files.createTempDirectory("lexavault-turned-lines-");
+            dir = WorkFolder.newDirectory("lexavault-turned-lines-");
             PDFRenderer renderer = new PDFRenderer(staged.document());
             renderer.setAnnotationsFilter(PdfOutputCleaner::drawnIntoThePage);
             int count = staged.document().getNumberOfPages();
@@ -84,7 +86,7 @@ public class TesseractTurnedLines implements TurnedLinesPort {
         if (document == null || page < 1 || page > document.getNumberOfPages()) return List.of();
         Path dir = null;
         try {
-            dir = Files.createTempDirectory("lexavault-turned-lines-");
+            dir = WorkFolder.newDirectory("lexavault-turned-lines-");
             PDFRenderer renderer = new PDFRenderer(document);
             renderer.setAnnotationsFilter(PdfOutputCleaner::drawnIntoThePage);
             return read(renderer, page, dir);
@@ -178,13 +180,8 @@ public class TesseractTurnedLines implements TurnedLinesPort {
         return out;
     }
 
+    /** The page image and the OCR output are page content: a folder that can't be deleted is logged for IT to remove. */
     private static void deleteQuietly(Path dir) {
-        if (dir == null) return;
-        try (var files = Files.list(dir)) {
-            for (Path f : files.toList()) Files.deleteIfExists(f);
-            Files.deleteIfExists(dir);
-        } catch (Exception ignored) {
-            // A temporary folder left behind holds no value: the image and the TSV are deleted after each page.
-        }
+        TempFileCleanup.deleteTreeQuietly(dir, "turned-lines");
     }
 }
