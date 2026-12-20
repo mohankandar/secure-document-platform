@@ -98,6 +98,33 @@ class DatabaseTlsCheckTest {
     }
 
     @Test
+    void theServerIsNeverNamedInThePoolsDriverProperties() {
+        // With no host in the address the driver takes PGHOST from the properties the pool passes beside it.
+        String prefix = "spring.datasource.hikari.data-source-properties.";
+        for (String property : new String[] {"PGHOST", "pghost", "host", "PGPORT", "port", "service", "servicefile",
+                "PGSERVICEFILE", "PgHost"}) {
+            for (String url : new String[] {"jdbc:postgresql:db", "jdbc:postgresql://localhost/db",
+                    "jdbc:postgresql://dbhost/db?sslmode=verify-full"}) {
+                MockEnvironment environment = new MockEnvironment()
+                        .withProperty("spring.datasource.url", url)
+                        .withProperty(prefix + property, "192.0.2.10");
+                IllegalStateException refused = assertThrows(IllegalStateException.class,
+                        () -> DatabaseTlsCheck.check(environment), property + " " + url);
+                assertFalse(refused.getMessage().contains("192.0.2.10"), refused.getMessage());
+            }
+        }
+        for (String property : new String[] {"SSLFACTORY", "SslHostnameVerifier"}) {
+            MockEnvironment environment = new MockEnvironment()
+                    .withProperty("spring.datasource.url", "jdbc:postgresql://dbhost/lexavault?sslmode=verify-full")
+                    .withProperty(prefix + property, "x");
+            assertThrows(IllegalStateException.class, () -> DatabaseTlsCheck.check(environment), property);
+        }
+        assertDoesNotThrow(() -> DatabaseTlsCheck.check(new MockEnvironment()
+                .withProperty("spring.datasource.url", "jdbc:postgresql:db")
+                .withProperty(prefix + "logServerErrorDetail", "false")));
+    }
+
+    @Test
     void anAddressThatCannotBeReadIsRefused() {
         assertFalse(DatabaseTlsCheck.problem("jdbc:postgresql://").isEmpty());
         assertFalse(DatabaseTlsCheck.problem("jdbc:p6spy:postgresql://dbhost/lexavault").isEmpty());

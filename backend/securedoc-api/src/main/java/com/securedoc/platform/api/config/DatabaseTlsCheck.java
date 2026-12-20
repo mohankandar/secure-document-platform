@@ -2,9 +2,12 @@ package com.securedoc.platform.api.config;
 
 import org.springframework.context.ApplicationContextInitializer;
 import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.boot.context.properties.bind.Bindable;
+import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.core.env.Environment;
 
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -17,7 +20,8 @@ import java.util.regex.Pattern;
  * the driver parameters that replace its own check of the server ({@code sslfactory}, {@code sslhostnameverifier})
  * are refused wherever they are given. So are the address parameters that name the server ({@code host}, {@code port},
  * {@code service}, {@code servicefile} and their {@code PG} forms): the driver takes them over the address's own host,
- * so "localhost" in front could reach another machine. The server is named in the address itself only.
+ * so "localhost" in front could reach another machine; they are refused as the pool's driver properties too, where the
+ * driver takes them when the address names no host. The server is named in the address itself only.
  * The install commands apply the same rule to their own database address.
  */
 public final class DatabaseTlsCheck implements ApplicationContextInitializer<ConfigurableApplicationContext> {
@@ -42,13 +46,24 @@ public final class DatabaseTlsCheck implements ApplicationContextInitializer<Con
         problem(url.trim()).ifPresent(problem -> {
             throw new IllegalStateException(PROPERTY + ": " + problem);
         });
-        for (String parameter : OWN_SERVER_CHECKS) {
-            if (environment.containsProperty("spring.datasource.hikari.data-source-properties." + parameter)) {
-                throw new IllegalStateException("spring.datasource.hikari.data-source-properties." + parameter
-                        + ": " + OWN_CHECK_REFUSED);
+        // The driver reads these names case-ignored, and a name can be spelled any way here: every key is read.
+        Map<String, String> properties = Binder.get(environment)
+                .bind(POOL_PROPERTIES, Bindable.mapOf(String.class, String.class)).orElse(Map.of());
+        for (String key : properties.keySet()) {
+            String name = key.trim().toLowerCase(Locale.ROOT);
+            if (OWN_SERVER_CHECKS.contains(name)) {
+                throw new IllegalStateException(POOL_PROPERTIES + "." + key + ": " + OWN_CHECK_REFUSED);
+            }
+            // With no host in the address the driver takes the server from these.
+            if (SERVER_PARAMETERS.contains(name)) {
+                throw new IllegalStateException(POOL_PROPERTIES + "." + key + ": " + SERVER_PARAMETER_REFUSED);
             }
         }
     }
+
+    private static final String POOL_PROPERTIES = "spring.datasource.hikari.data-source-properties";
+    private static final String SERVER_PARAMETER_REFUSED = "the database's server is named in the address only:"
+            + " remove this and give jdbc:postgresql://server:port/database, then start again.";
 
     private static final String OWN_CHECK_REFUSED = "the database driver checks the server's certificate and name"
             + " itself; remove this parameter and start again.";
