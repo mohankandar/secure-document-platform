@@ -699,6 +699,108 @@ class PackageLifecycleDashboardRetentionTest {
         }
     }
 
+    /**
+     * The files of a case are erased and its purge saved before the purge is audited. When that
+     * audit row then cannot be written (full disk, a broken connection), the trail used to get a PACKAGE_PURGED FAILURE
+     * row for a purge that did happen, and the case was counted as not purged. Now the purge stands as done, no failure
+     * row claims otherwise, and the missing row is logged (AUDIT_NOT_WRITTEN) for IT.
+     */
+    @Test
+    void aPurgeThatHappenedIsNeverRecordedAsFailedWhenItsAuditCannotBeWritten() {
+        TenantId tenantId = TenantId.generate();
+        ActorId actorId = ActorId.generate();
+        DocumentPackage pkg = DocumentPackage.create(tenantId, PackageType.MANUAL_UPLOAD, actorId, PackageMetadata.empty());
+        Document document = Document.create(tenantId, pkg.id(), FileName.of("retention.pdf"), MimeType.pdf(), 128,
+                Checksum.sha256("document"), DocumentType.PDF);
+        pkg.addDocument(document);
+        pkg.submit();
+        pkg.startProcessing();
+        document.startExtraction();
+        document.completeExtraction(List.of(Page.withText(1, 612, 792, "synthetic")));
+        document.startRedaction();
+        document.completeProcessing();
+        pkg.completeSuccessfully();
+        MutableLifecycleRepository lifecycles = new MutableLifecycleRepository();
+        MutableArtifactRepository artifacts = new MutableArtifactRepository();
+        Artifact original = availableArtifact(tenantId, document.id(), ArtifactType.ORIGINAL, "original.pdf");
+        artifacts.values.add(original);
+        CapturingStorage storage = new CapturingStorage();
+        AuditThatFailsOn audit = new AuditThatFailsOn(com.securedoc.platform.domain.audit.AuditAction.PACKAGE_PURGED);
+        PackageLifecycleService service = new PackageLifecycleService(
+                new FixedPolicyRepository(tenantId, 48), lifecycles, new CapturingExportRepository(),
+                new MutablePackageRepository(pkg), new CapturingVisibility(), new MutableDocumentRepository(document),
+                artifacts, new com.securedoc.platform.application.port.out.DirectErasure(artifacts, storage),
+                new AuditService(audit));
+        service.recordSuccessfulExport(pkg.id(), tenantId, 1, "LOCAL_FOLDER",
+                List.of(new PackageExportRecord.ExportedDocument(document.id(), "retention.pdf", 128,
+                        Checksum.sha256("exported"), "local/retention.pdf")), CorrelationId.generate());
+        PackageLifecycle lifecycle = lifecycles.lifecycle.orElseThrow();
+
+        var result = service.execute(new PurgeDueRetentionCommand(lifecycle.originalDeleteAt().orElseThrow(), 100, actorId,
+                CorrelationId.generate()));
+
+        assertEquals(ArtifactStatus.DELETED, original.status(), "the files are gone");
+        assertTrue(lifecycle.purgedAt().isPresent(), "and the purge is saved");
+        assertEquals(1, result.packagesFullyPurged(), "so the case counts as purged");
+        assertTrue(audit.records.stream().noneMatch(r -> r.outcome() == com.securedoc.platform.domain.audit.AuditOutcome.FAILURE),
+                "no row says the purge failed");
+        assertTrue(audit.records.stream().anyMatch(r -> r.action() == com.securedoc.platform.domain.audit.AuditAction.ORIGINAL_ARTIFACT_PURGED),
+                "the rows that could be written are kept");
+    }
+
+    /** As above, for the redacted copies' purge (REDACTED_ARTIFACT_PURGED). */
+    @Test
+    void aRedactedCopyPurgeThatHappenedIsNeverRecordedAsFailedWhenItsAuditCannotBeWritten() {
+        TenantId tenantId = TenantId.generate();
+        ActorId actorId = ActorId.generate();
+        DocumentPackage pkg = DocumentPackage.create(tenantId, PackageType.MANUAL_UPLOAD, actorId, PackageMetadata.empty());
+        Document document = Document.create(tenantId, pkg.id(), FileName.of("retention.pdf"), MimeType.pdf(), 128,
+                Checksum.sha256("document"), DocumentType.PDF);
+        pkg.addDocument(document);
+        pkg.submit();
+        pkg.startProcessing();
+        document.startExtraction();
+        document.completeExtraction(List.of(Page.withText(1, 612, 792, "synthetic")));
+        document.startRedaction();
+        document.completeProcessing();
+        pkg.completeSuccessfully();
+        MutableLifecycleRepository lifecycles = new MutableLifecycleRepository();
+        MutableArtifactRepository artifacts = new MutableArtifactRepository();
+        Artifact redacted = availableArtifact(tenantId, document.id(), ArtifactType.REDACTED, "redacted.pdf");
+        artifacts.values.add(redacted);
+        AuditThatFailsOn audit = new AuditThatFailsOn(com.securedoc.platform.domain.audit.AuditAction.REDACTED_ARTIFACT_PURGED);
+        PackageLifecycleService service = new PackageLifecycleService(
+                new FixedPolicyRepository(tenantId, 48), lifecycles, new CapturingExportRepository(),
+                new MutablePackageRepository(pkg), new CapturingVisibility(), new MutableDocumentRepository(document),
+                artifacts, new com.securedoc.platform.application.port.out.DirectErasure(artifacts, new CapturingStorage()),
+                new AuditService(audit));
+        service.recordSuccessfulExport(pkg.id(), tenantId, 1, "LOCAL_FOLDER",
+                List.of(new PackageExportRecord.ExportedDocument(document.id(), "retention.pdf", 128,
+                        Checksum.sha256("exported"), "local/retention.pdf")), CorrelationId.generate());
+        PackageLifecycle lifecycle = lifecycles.lifecycle.orElseThrow();
+
+        var result = service.execute(new PurgeDueRetentionCommand(lifecycle.redactedDeleteAt().orElseThrow(), 100,
+                actorId, CorrelationId.generate()));
+
+        assertEquals(ArtifactStatus.DELETED, redacted.status());
+        assertEquals(1, result.redactedCachesPurged());
+        assertTrue(audit.records.stream().noneMatch(r -> r.outcome() == com.securedoc.platform.domain.audit.AuditOutcome.FAILURE),
+                "no row says the purge failed");
+    }
+
+    /** Keeps every row except a SUCCESS row of the one action, whose write fails as a full disk would. */
+    private static final class AuditThatFailsOn implements AuditPort {
+        private final com.securedoc.platform.domain.audit.AuditAction failing;
+        private final List<AuditRecord> records = new ArrayList<>();
+        AuditThatFailsOn(com.securedoc.platform.domain.audit.AuditAction failing) { this.failing = failing; }
+        @Override public void record(AuditRecord auditRecord) {
+            if (auditRecord.action() == failing && auditRecord.outcome() == com.securedoc.platform.domain.audit.AuditOutcome.SUCCESS) {
+                throw new IllegalStateException("could not write the audit row");
+            }
+            records.add(auditRecord);
+        }
+    }
+
     private static final class CapturingAudit implements AuditPort {
         private final List<AuditRecord> records = new ArrayList<>();
         @Override public void record(AuditRecord auditRecord) { records.add(auditRecord); }

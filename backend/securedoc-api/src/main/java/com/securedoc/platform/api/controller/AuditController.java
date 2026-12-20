@@ -140,8 +140,16 @@ public class AuditController {
         }
         AuthenticatedPrincipal principal = contextResolver.resolvePrincipal(httpRequest);
         AuditRecordFilter filter = buildFilter(principal, category, action, outcome, resourceType, resourceId,
-                actorId, correlationId, from, to, EXPORT_MAX_LIMIT, includeRoutineActivity);
+                actorId, correlationId, from, to, EXPORT_MAX_LIMIT + 1, includeRoutineActivity);
         List<AuditRecordSummary> records = listAuditRecordsQuery.execute(filter);
+        if (records.size() > EXPORT_MAX_LIMIT) {
+            // An export never stops at the cap without saying so. The auditor would receive
+            // part of a period (the newest rows) believing it whole; refuse, and say how to get it all.
+            throw new ValidationException(LvErrorCode.CFG_001, "The audit export holds at most "
+                    + String.format(Locale.ROOT, "%,d", EXPORT_MAX_LIMIT)
+                    + " records and this selection has more. Choose a shorter period (from and to) or a narrower filter,"
+                    + " and export it in parts.");
+        }
 
         String safeDetail = "Audit exported: format=" + normalizedFormat.toUpperCase(Locale.ROOT)
                 + ", category=" + safe(category) + ", action=" + safe(action) + ", outcome=" + safe(outcome)

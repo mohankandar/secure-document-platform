@@ -29,7 +29,8 @@ public record AuditRecordFilter(
         Set<String> outcomes
 ) {
     private static final int DEFAULT_LIMIT = 50;
-    private static final int MAX_LIMIT = 5000;
+    /** The audit export's 5,000 rows plus one, so the export can see that a period holds more. */
+    private static final int MAX_LIMIT = 5001;
 
     public AuditRecordFilter {
         Objects.requireNonNull(tenantId, "TenantId must not be null");

@@ -2860,31 +2860,34 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
     private void handleFailure(DetectSensitiveDataCommand command, CorrelationId correlationId, Throwable failure) {
         String safeReason = TechnicalFailureClassifier.safeAuditDetail(
                 failure, FailureReasonSanitizer.sensitiveDataDetectionFailed());
-        try {
-            documentRepository.findByIdAndTenantId(command.documentId(), command.tenantId())
-                    .ifPresent(doc -> {
-                        doc.fail();
-                        documentRepository.save(doc);
-                    });
-        } catch (Exception ignored) {
-            // best effort
-        }
+        bestEffort("DOCUMENT_MARKED_FAILED", command, () ->
+                documentRepository.findByIdAndTenantId(command.documentId(), command.tenantId())
+                        .ifPresent(doc -> {
+                            doc.fail();
+                            documentRepository.save(doc);
+                        }));
+        bestEffort("DETECTION_FAILED_EVENT", command, () ->
+                eventPublisher.publish(DocumentDetectionFailedEvent.of(
+                        command.documentId(), command.packageId(), command.tenantId(),
+                        safeReason, correlationId)));
+        bestEffort("AUDIT_NOT_WRITTEN", command, () ->
+                auditService.recordFailure(
+                        command.tenantId(), SYSTEM_ACTOR,
+                        AuditAction.DOCUMENT_PROCESSING_FAILED,
+                        "Document", command.documentId().toString(), command.packageId(), correlationId, safeReason));
+    }
 
+    /**
+     * The steps after a detection failure stay best effort (the failure itself is already
+     * being handled), but a step that fails is never silent: IT sees which step, for which document, and the kind of
+     * failure (its class only; a message can hold page text).
+     */
+    static void bestEffort(String step, DetectSensitiveDataCommand command, Runnable work) {
         try {
-            eventPublisher.publish(DocumentDetectionFailedEvent.of(
-                    command.documentId(), command.packageId(), command.tenantId(),
-                    safeReason, correlationId));
-        } catch (Exception ignored) {
-            // best effort
-        }
-
-        try {
-            auditService.recordFailure(
-                    command.tenantId(), SYSTEM_ACTOR,
-                    AuditAction.DOCUMENT_PROCESSING_FAILED,
-                    "Document", command.documentId().toString(), command.packageId(), correlationId, safeReason);
-        } catch (Exception ignored) {
-            // best effort
+            work.run();
+        } catch (Exception failed) {
+            log.error("DETECTION_FAILURE_STEP_FAILED step={} document={} package={} tenant={} type={}", step,
+                    command.documentId(), command.packageId(), command.tenantId(), failed.getClass().getSimpleName());
         }
     }
 }

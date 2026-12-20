@@ -389,24 +389,42 @@ public final class PackageLifecycleService implements GetPackageLifecycleQuery,
                     exportRetention.splitCopiesToKeep(lifecycle.tenantId(), lifecycle.packageId(), command.now()));
             lifecycle.markRedactedPurged(command.now());
             lifecycleRepository.save(lifecycle);
-            auditService.recordSuccess(lifecycle.tenantId(), command.actorId(), AuditAction.REDACTED_ARTIFACT_PURGED,
-                    "DocumentPackage", lifecycle.packageId().toString(), command.correlationId(),
-                    "Temporary internal redacted artifacts purged");
-            return true;
         } catch (Exception e) {
             auditService.recordFailure(lifecycle.tenantId(), command.actorId(), AuditAction.REDACTED_ARTIFACT_PURGED,
                     "DocumentPackage", lifecycle.packageId().toString(), command.correlationId(),
                     TechnicalFailureClassifier.safeAuditDetail(e, "Redacted artifact purge failed"));
             return false;
         }
+        // The copies are erased and the purge saved; from here no row may say it failed.
+        auditPurgeDone(lifecycle, command, AuditAction.REDACTED_ARTIFACT_PURGED, "Temporary internal redacted artifacts purged");
+        return true;
+    }
+
+    /**
+     * The success row of a purge that has happened (files erased, purge saved; the erase log
+     * holds each erasure, LV-SYS-014). When the row cannot be written it is never turned into a FAILURE row for a purge
+     * that did happen: the miss is logged for IT (AUDIT_NOT_WRITTEN) and the purge stands.
+     */
+    private void auditPurgeDone(PackageLifecycle lifecycle, PurgeDueRetentionCommand command, AuditAction action,
+                                String detail) {
+        try {
+            auditService.recordSuccess(lifecycle.tenantId(), command.actorId(), action, "DocumentPackage",
+                    lifecycle.packageId().toString(), command.correlationId(), detail);
+        } catch (RuntimeException notWritten) {
+            org.slf4j.LoggerFactory.getLogger(PackageLifecycleService.class).error(
+                    "AUDIT_NOT_WRITTEN action={} package={} tenant={} purge=DONE type={}", action,
+                    lifecycle.packageId(), lifecycle.tenantId(), notWritten.getClass().getSimpleName());
+        }
     }
 
     /** Task 0137: the final purge of one case (was the body of the loop). True when purged; false when it failed (its failure audited). */
     private boolean purgeCaseFiles(PackageLifecycle lifecycle, PurgeDueRetentionCommand command) {
+        DocumentPackage retainedPackage;
+        boolean technicalAttention;
         try {
-            DocumentPackage retainedPackage = packageRepository
+            retainedPackage = packageRepository
                     .findByIdAndTenantId(lifecycle.packageId(), lifecycle.tenantId()).orElse(null);
-            boolean technicalAttention = retainedPackage != null
+            technicalAttention = retainedPackage != null
                     && retainedPackage.status() == PackageStatus.FAILED
                     && !lifecycle.currentBatchDelivered();
             purgeAllInternalArtifacts(lifecycle,
@@ -414,6 +432,14 @@ public final class PackageLifecycleService implements GetPackageLifecycleQuery,
             hidePackageFromDashboardAfterFinalRetention(lifecycle, command.actorId(), command.now());
             lifecycle.markFinalPurged(command.now());
             lifecycleRepository.save(lifecycle);
+        } catch (Exception e) {
+            auditService.recordFailure(lifecycle.tenantId(), command.actorId(), AuditAction.PACKAGE_PURGED,
+                    "DocumentPackage", lifecycle.packageId().toString(), command.correlationId(),
+                    TechnicalFailureClassifier.safeAuditDetail(e, "Package artifact purge failed"));
+            return false;
+        }
+        // The files are erased and the purge saved; what follows never makes it a failure.
+        try {
             try {
                 productTelemetryService.retentionPurged(lifecycle.tenantId(), lifecycle.packageId(),
                         technicalAttention ? "TECHNICAL_ATTENTION" : "EXPORTED_PACKAGE",
@@ -427,24 +453,19 @@ public final class PackageLifecycleService implements GetPackageLifecycleQuery,
             if (technicalAttention) {
                 processingIncidentService.markTechnicalAttentionAutoClosed(
                         lifecycle.packageId(), lifecycle.tenantId(), command.correlationId());
-                auditService.recordSuccess(lifecycle.tenantId(), command.actorId(),
-                        AuditAction.TECHNICAL_ATTENTION_AUTO_CLOSED,
-                        "DocumentPackage", lifecycle.packageId().toString(), command.correlationId(),
+                auditPurgeDone(lifecycle, command, AuditAction.TECHNICAL_ATTENTION_AUTO_CLOSED,
                         "Technical Attention expired after configured retention; durable history retained");
             }
-            auditService.recordSuccess(lifecycle.tenantId(), command.actorId(), AuditAction.ORIGINAL_ARTIFACT_PURGED,
-                    "DocumentPackage", lifecycle.packageId().toString(), command.correlationId(),
-                    "Original and remaining internal working artifacts purged");
-            auditService.recordSuccess(lifecycle.tenantId(), command.actorId(), AuditAction.PACKAGE_PURGED,
-                    "DocumentPackage", lifecycle.packageId().toString(), command.correlationId(),
-                    "Internal artifact lifecycle completed; customer delivery remains at destination");
-            return true;
-        } catch (Exception e) {
-            auditService.recordFailure(lifecycle.tenantId(), command.actorId(), AuditAction.PACKAGE_PURGED,
-                    "DocumentPackage", lifecycle.packageId().toString(), command.correlationId(),
-                    TechnicalFailureClassifier.safeAuditDetail(e, "Package artifact purge failed"));
-            return false;
+        } catch (RuntimeException followUp) {
+            org.slf4j.LoggerFactory.getLogger(PackageLifecycleService.class).error(
+                    "RETENTION_FOLLOW_UP_FAILED package={} tenant={} purge=DONE type={}", lifecycle.packageId(),
+                    lifecycle.tenantId(), followUp.getClass().getSimpleName());
         }
+        auditPurgeDone(lifecycle, command, AuditAction.ORIGINAL_ARTIFACT_PURGED,
+                "Original and remaining internal working artifacts purged");
+        auditPurgeDone(lifecycle, command, AuditAction.PACKAGE_PURGED,
+                "Internal artifact lifecycle completed; customer delivery remains at destination");
+        return true;
     }
 
     /** Task 0137: one page of due rows after the cursor (null: from the first). */

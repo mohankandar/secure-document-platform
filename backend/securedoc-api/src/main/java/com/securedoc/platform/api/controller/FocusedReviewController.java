@@ -4,6 +4,7 @@ import com.securedoc.platform.api.context.RequestContextResolver;
 import com.securedoc.platform.api.security.RequireCapability;
 import com.securedoc.platform.api.security.UserCapability;
 import com.securedoc.platform.application.context.AuthenticatedPrincipal;
+import com.securedoc.platform.application.exception.ReviewAlreadyDecidedException;
 import com.securedoc.platform.application.port.in.GetReviewPagePreviewQuery;
 import com.securedoc.platform.application.port.in.ListReviewItemsQuery;
 import com.securedoc.platform.application.port.in.ResolveReviewItemUseCase;
@@ -18,6 +19,7 @@ import com.securedoc.platform.domain.identity.CorrelationId;
 import com.securedoc.platform.domain.identity.FindingId;
 import com.securedoc.platform.domain.identity.PackageId;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -28,6 +30,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.List;
 import java.util.Map;
@@ -47,15 +51,18 @@ public class FocusedReviewController {
     private final ResolveReviewItemUseCase resolveReviewItemUseCase;
     private final GetReviewPagePreviewQuery getReviewPagePreviewQuery;
     private final RequestContextResolver contextResolver;
+    private final TransactionTemplate tx;
 
     public FocusedReviewController(ListReviewItemsQuery listReviewItemsQuery,
                                    ResolveReviewItemUseCase resolveReviewItemUseCase,
                                    GetReviewPagePreviewQuery getReviewPagePreviewQuery,
-                                   RequestContextResolver contextResolver) {
+                                   RequestContextResolver contextResolver,
+                                   PlatformTransactionManager transactions) {
         this.listReviewItemsQuery = listReviewItemsQuery;
         this.resolveReviewItemUseCase = resolveReviewItemUseCase;
         this.getReviewPagePreviewQuery = getReviewPagePreviewQuery;
         this.contextResolver = contextResolver;
+        this.tx = new TransactionTemplate(transactions);
     }
 
     @GetMapping
@@ -133,7 +140,16 @@ public class FocusedReviewController {
                 box == null ? null : box.width(),
                 box == null ? null : box.height(),
                 correlationId, checkedNoValue);
-        ResolveReviewItemResult result = resolveReviewItemUseCase.execute(command);
+        // The decision and its audit row are one transaction, so a decision is never kept
+        // without the row that names who made it (a failed audit insert rolls the decision back). The case's
+        // continuation is dispatched after the commit (InProcessPackageProcessingDispatcher).
+        ResolveReviewItemResult result;
+        try {
+            result = tx.execute(status -> resolveReviewItemUseCase.execute(command));
+        } catch (OptimisticLockingFailureException someoneElse) {
+            // Two people at once, met when the transaction commits: one decision stands (task 0023, as the page check).
+            throw new ReviewAlreadyDecidedException();
+        }
 
         return ResponseEntity.ok(Map.of(
                 "findingId", result.findingId().toString(),
