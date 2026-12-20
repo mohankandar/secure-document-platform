@@ -51,7 +51,9 @@ read only where this repo calls them.
    - once A's connection is disabled (or A is suspended), A's sender is admitted into B and its documents land in B.
 
    *Malicious input, wrong setting.* Fix: make the client name unique across the installation for PUSH_API and SCANNER
-   (check on save, a database key without the entity), and audit the binding in both entities' logs.
+   (check on save, a database key without the entity), and audit the binding in both entities' logs. A's look (20 Dec 03:26): the refusal must never
+   name or hint at the other entity, and the database key across entities is a schema change, so it needs the owner's
+   yes first.
 
 ## Shoulds
 
@@ -88,7 +90,8 @@ read only where this repo calls them.
   address but does not revoke the refresh token (`frontend/securedoc-ui/src/api/auth.ts:260-279`). Fix: require short
   access tokens (5 minutes or less) in the install guide; revoke the refresh token on sign-out.
 - **Tokens sit in `sessionStorage` and the screens have no Content-Security-Policy** (`auth.ts:3-9,225-237`; only the
-  API's answers carry one). Map 10's suspect 10 still stands. Fix: a CSP on the screens' site (nginx).
+  API's answers carry one). Map 10's suspect 10 still stands. A's look: `install/cluster/nginx-lexavault.conf` has no
+  `add_header` at all, so the screens get no security headers. Fix: in the kit's nginx files (B's install area).
 
 ## Notes
 
