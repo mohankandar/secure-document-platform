@@ -13,6 +13,7 @@ import com.securedoc.platform.domain.storage.ProcessingStorageAssignment;
 import com.securedoc.platform.domain.storage.ProcessingStorageProvider;
 import com.securedoc.platform.domain.storage.ProcessingStorageProviderStatus;
 import com.securedoc.platform.domain.storage.ProcessingStorageProviderType;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
@@ -54,6 +55,7 @@ public class LocalFileStorageAdapter implements StoragePort {
      */
     static final long MINIMUM_FREE_BYTES = 256L * 1024 * 1024;
 
+    @Autowired
     public LocalFileStorageAdapter(LocalStorageProperties legacyProperties,
                                    ProcessingStorageConfigurationRepository configuration,
                                    FileEncryption encryption, StoredFileRecords records) {
