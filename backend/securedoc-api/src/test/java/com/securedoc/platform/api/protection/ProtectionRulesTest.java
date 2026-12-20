@@ -152,6 +152,8 @@ class ProtectionRulesTest {
         assertTrue(gate.mayTakeWork(), "sealed by the app");
         assertEquals(CheckState.WORKING, new EraseLogCheck(guard).check().state());
         assertFalse(new EraseLogWorkGate(guard, eraseLog, new DefaultApplicationArguments("--erase-replay")).mayTakeWork());
+        assertFalse(new EraseLogWorkGate(guard, eraseLog, new DefaultApplicationArguments("--rewrap-keys"))
+                .mayTakeWork(), "a process started only to rewrap takes no work");
 
         var before = position.snapshot();
         new Eraser(eraseLog, position, EraseHandlers.of(handler()), guard).erase(request());

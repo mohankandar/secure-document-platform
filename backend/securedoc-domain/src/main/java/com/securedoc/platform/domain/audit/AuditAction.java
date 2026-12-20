@@ -284,6 +284,9 @@ public enum AuditAction {
     /** Task 0097: what a killed server left of a delivery to a folder was removed (counts only). */
     DELIVERY_LEFTOVERS_CLEANED,
 
+    /** The keys kept under the customer's wrapping key were wrapped again with its newest version (counts only). */
+    KEYS_REWRAPPED,
+
     /** Task 0060: stored files were erased, written to the erase log first. Ids, kind, rule and entry number only. */
     /** Task 0061: the case field values of a business record erased, through the erase log. */
     CASE_FIELDS_ERASED,

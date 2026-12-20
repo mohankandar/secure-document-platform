@@ -55,8 +55,29 @@ the plain mode. The local OIDC start (`Start-LexaVault-OIDC.ps1`) always needs a
 
 ## Rotation
 
-Rotate the wrapping key any time (platform-core's guide); older files still open. LexaVault does not rewrap stored files
-(they leave with their retention), so keep older key versions usable for at least as long as documents are kept.
+Rotate the wrapping key any time (platform-core's guide); everything still opens. Afterwards, wrap LexaVault's keys again
+with the newest version, then raise the key service's minimum:
+
+1. Rotate the wrapping key in the key service (platform-core's guide).
+2. On one server, with the service's own settings, run `java -jar lexavault.jar --rewrap-keys`. The servers may keep
+   running. The command takes no work. It wraps again, with the newest version:
+   - every stored file's data key;
+   - every case-field record's data key (the sensitive values are sealed under it and are not touched).
+
+   It writes one audit record per entity (counts only), prints `OLDEST_KEY_VERSION_IN_USE=` and
+   `NEWEST_KEY_VERSION=`, and ends. The files and values themselves are not read or changed.
+   - Exit 0 `DONE`: every key is on the newest version.
+   - Exit 1 `STOPPED` (the key service could not be reached or refused): make it reachable and run the command again.
+     It takes only what is still old.
+   - Exit 1 `NOT_ALL_REWRAPPED`: some keys' versions are already switched off, or their records are not valid. Those
+     can't be opened either. Look at them before going on.
+   - Exit 2 `REFUSED`: no key service is set up.
+3. **Raise the key service's minimum version only up to `OLDEST_KEY_VERSION_IN_USE`.** Anything higher makes the keys
+   still on an older version unreadable.
+
+The keyed fingerprints (case-field search, findings' value fingerprints, the erase log's chain) use the separate
+fingerprint key. They are one-way and are not rewrapped, so keep the fingerprint key's older versions usable as long as
+cases that were fingerprinted with them are kept.
 
 ## Customer exit
 
