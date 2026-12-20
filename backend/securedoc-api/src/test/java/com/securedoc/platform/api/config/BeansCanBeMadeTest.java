@@ -14,9 +14,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Every LexaVault component can be made by Spring: one constructor, or one marked {@code @Autowired}, or one without
- * parameters. A second constructor added for a test without the mark stops the whole app at start, and only a test that
- * starts the whole app would see it.
+ * Every LexaVault component can be made by Spring: it has one constructor, or exactly one marked {@code @Autowired}. A
+ * second constructor added for a test without the mark stops the whole app at start, and only a test that starts the
+ * whole app would see it. Spring would also fall back to a constructor without parameters on its own, silently skipping
+ * the one the app needs, so with more than one constructor the mark is always asked for.
  */
 class BeansCanBeMadeTest {
 
@@ -31,8 +32,7 @@ class BeansCanBeMadeTest {
             Constructor<?>[] constructors = type.getDeclaredConstructors();
             if (constructors.length == 1) continue;
             long marked = Arrays.stream(constructors).filter(c -> c.isAnnotationPresent(Autowired.class)).count();
-            boolean noParameters = Arrays.stream(constructors).anyMatch(c -> c.getParameterCount() == 0);
-            if (marked != 1 && !(marked == 0 && noParameters)) unclear.add(type.getName());
+            if (marked != 1) unclear.add(type.getName());
         }
         assertTrue(components > 100, "the scan found the components: " + components);
         assertEquals(List.of(), unclear, "constructors Spring can't choose between; mark the one the app uses @Autowired");

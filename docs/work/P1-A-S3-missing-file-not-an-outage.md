@@ -31,9 +31,10 @@ No other product's name or behaviour in code.
 
 - **What broke:** `LocalFileStorageAdapter` got a second constructor (the free-space seam) without `@Autowired`. Spring could not choose a constructor ("No default constructor found"), so every test that starts the whole app failed in CI, and web-scan too. The module suites passed, so neither the tests nor the look saw it.
 - **Fix:** `@Autowired` on the public constructor.
-- **General cause (§4c):** new guard `BeansCanBeMadeTest` (api). Every `com.securedoc` component needs one constructor, or one marked `@Autowired`, or one without parameters (map 16, X-17).
+- **General cause (§4c):** new guard `BeansCanBeMadeTest` (api). Every `com.securedoc` component needs one constructor, or exactly one marked `@Autowired` (map 16, X-17).
 - **Proof**, on a throwaway PostgreSQL 16 (removed):
   - The guard **without the fix** fails and names exactly `LocalFileStorageAdapter`. With the fix it passes.
   - FreshDatabaseStart 6/6, NotificationsApp 18/18, EraseReplayDrill, EntitySeparationApp and DeliveryLeftoverDrill 1/1 each (these failed in CI). StoredFileGoneOrStorageFullTest 5/5.
   - `mvn -o -Pdev-build -pl securedoc-api -am clean test`: green.
   - CaseFieldsAppPostgresTest fails on this machine ("Credit score can't be a case field while Credit score is redacted"). The same failure happens here on `next` for C too, while CI passes it, so it comes from this machine, not from this change. CI runs it.
+- **Stricter guard (C's re-look note):** a component with more than one constructor now needs exactly one marked `@Autowired`. A constructor without parameters no longer passes, because Spring would take it silently and skip the one the app needs. `BeansCanBeMadeTest` 1/1: no component of the app has such a pair today.
