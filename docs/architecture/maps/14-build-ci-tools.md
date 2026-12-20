@@ -8,7 +8,7 @@ Read depth (honest note): CI workflows, every `pom.xml`, root scripts, `scripts/
 
 This area is the machinery around the product, not the product itself.
 - **Build**: one Maven build of the Java backend (11 modules) plus the screens (Node/Vite). A switch (`-Pdev-build`) decides whether the jars trust the demo licence (development) or only production keys (customer build).
-- **CI (GitHub Actions)**: on every pull request into the integration branch or `main`, six jobs run: backend tests (with a real throwaway PostgreSQL), screen tests in four parallel legs, the build script itself, the product-name guard, security scans (secrets, code, dependencies) and a web/API attack scan (ZAP). One summary job, `ci-passed`, is the only required check.
+- **CI (GitHub Actions)**: a fast run on fix branches (about 15 minutes: backend without PostgreSQL, two screen legs, quick security checks, the name guard) and a full run on `next`, `main`, `merge/*` and every pull request, where six jobs run: backend tests (with a real throwaway PostgreSQL), screen tests in four parallel legs, the build script itself, the product-name guard, security scans (secrets, code, dependencies) and a web/API attack scan (ZAP). One summary job, `ci-passed`, is the only required check.
 - **Install proof**: a second workflow builds the customer package and installs it, step by step from the install guide, on clean Linux and Windows machines, including an upgrade from the previous build.
 - **Scripts**: start/stop LexaVault on the owner's Windows laptop, bring a local database up with the real install steps, thin wrappers for each install command (schema step, setup, first entity, identity migration, erase replay, destroy customer keys), the data dictionary generator, the package maker, and old performance-run scripts.
 - **Test tools**: one-command end-to-end checks the owner or a session runs by hand (owner scorecard round, every intake path, install proof, restore rehearsal, two servers, no-redacted-value, load run, measurement scripts). Each starts its own throwaway database container and never touches the owner's containers.
@@ -27,7 +27,7 @@ This area is the machinery around the product, not the product itself.
 7. Setup jar must exist (`:126-128`).
 8. Licence-key check in both jars: production build must hold no development key; dev build must hold it (`:129-151`, Task 0054).
 9. Screens: `npm ci` only if `node_modules` missing (`:155-164`), `npx tsc --noEmit`, `npm run test:ui-framework`, `npm run build` (`:166-176`).
-- Bash twin `Build-LexaVault-All.sh` does the same (`:81-147`); it is what CI's `build-script` job runs (`.github/workflows/ci.yml:177-180`).
+- Bash twin `Build-LexaVault-All.sh` does the same (`:81-147`); it is what CI's `build-script` job runs (`.github/workflows/ci.yml:216-219`).
 
 ### Flow 2: Local start on the owner's laptop (`Start-LexaVault-Local.ps1`, `start-local.cmd`)
 1. Reads options/env: scanner mode; **0139:** the AI link, text model and vision model from `-AiModel`, `SECUREDOC_AI_*` or `lexavault-ai.properties` at the repository root (not committed; README "AI settings"). No model is built in: with no text model named the start stops, unless `-AiOff` (`Start-LexaVault-Local.ps1:44-59`; vision model `:68-69`, Task 0111). AI requests at once (`scripts/LexaVault-OllamaParallel.ps1:4-11`, Task 0049), parallelism, page batch size 2 (`Start-LexaVault-Local.ps1:74`), max characters 14000, logging config, `-AiOff` → provider `heuristic`, else `openai-compatible` (`Start-LexaVault-Local.ps1:103`).
@@ -46,16 +46,19 @@ This area is the machinery around the product, not the product itself.
 - Stop: `Stop-LexaVault-Local.ps1` kills bridge, frontend, backend process trees from `.run/*.pid` (`:33-36`); `-IncludeInfrastructure` stops Postgres/Ollama only if this script started them (`:38-52`).
 - Owner's real entry point is `C:\dev\lexavault\Update-And-Start.ps1`, **outside the repository** (stop, `git pull` of the integration branch, `Build-LexaVault-All.ps1 -SkipTests`, start, open browser; uses `scripts/lib/LexaVault-JavaLanguageServer.ps1`). Evidence: `docs/work/0106-task.md:20`, `docs/work/0120-report.md:9`, `test-tools/owner-run/README.md:104-110`.
 
-### Flow 3: CI on a pull request (`.github/workflows/ci.yml`)
-1. Triggers: PR to `feature/lexavault-r1b-tenant-identity` or `main`; push to `main`; manual (`:4-13`, Tasks 0123, 0126). `next` gets no run (`:12`).
-2. Jobs (all on ubuntu-24.04, actions pinned by SHA):
-   - `backend` (`:23-86`): PostgreSQL 16 service; Tesseract; writes `~/.m2/settings.xml` naming `${env.PLATFORM_CORE_READ_TOKEN}` (`:50-67`); `mvn -B verify` (production build, no `-Pdev-build`) (`:68-72`); then data dictionary check: fresh DB, `SchemaStep apply`, `DataDictionary check docs/data` (`:73-86`, Task 0118).
-   - `frontend` matrix of 4 legs (`:91-140`, Task 0126): {build + auth, vocabulary, ui-framework, oidc-signin}, tablet (WebKit), a11y shard 1/2, a11y shard 2/2. Together = `npm run test:standalone` (`frontend/securedoc-ui/package.json:16`).
-   - `build-script` (`:144-180`, Task 0097): `bash Build-LexaVault-All.sh --skip-tests`.
-   - `product-names` (`:182-188`): `scripts/ci/check-product-names.sh`.
-   - `security-scans` (`:214-328`, Task 0051; bash with pipefail and a first step that tests the scan gates, `scripts/ci/scan-gates.test.sh`, P1-B): gitleaks over full history (SHA-256 checked download), Semgrep image by digest, `mvn -Pdev-build install -DskipTests`, Trivy on 3 jars + lock file, `npm audit`. Counts only. Accepted advisories: `.trivyignore` (Trivy skips its IDs). The `npm audit` gate counts High/Critical per GHSA ID and leaves out the GHSA IDs listed in `.trivyignore` (`ci.yml:311-325`, `scripts/ci/scan-gates.sh:30-42`, round 7c). **0185:** every accepted line carries `exp:YYYY-MM-DD` (90 days by default); after the date neither Trivy nor the npm audit gate accepts it, and a line without a date fails the job (`undated`). None accepted today: react-router 7.18.7 closed the react-router 6.30.6 advisories (`SECURITY-DEPS.md`).
-   - `web-scan` (`:284-346`, Task 0051): builds jars, `ApiDescriptionForScanTest` writes OpenAPI, `node test-tools/web-scan/web-scan.mjs`. Time limit 60 min (was 45 until 14 Dec: the scan takes 42-45 min).
-   - `ci-passed` (`:348-356`): `if: always()`, passes only if all six succeeded.
+### Flow 3: CI (`.github/workflows/ci.yml`)
+1. Triggers: PR to `feature/lexavault-r1b-tenant-identity` or `main`; push to `main`; manual on any branch (`:4-13`, Tasks 0123, 0126). A merge into `next` starts no run (`:12`); a run on `next` is started by hand.
+2. `scope` (`:39-61`): the **full run** on `next`, `main` and `merge/*`, and on every pull request or push; the **fast run** on any other branch started by hand (fix branches, about 15 minutes). Its outputs: `full` and the frontend legs (`frontend`, JSON). Nothing reaches `next` without a full run (owner rule, `docs/install/ci.md`).
+3. Jobs (all on ubuntu-24.04, actions pinned by SHA, each stops at 30 minutes or less):
+   - `backend` (`:62-136`): PostgreSQL 16 service; Tesseract; writes `~/.m2/settings.xml` naming `${env.PLATFORM_CORE_READ_TOKEN}` (`:95-112`); `mvn -B verify` (production build, no `-Pdev-build`) (`:113-117`). `LEXAVAULT_TEST_PG_URL` is set only in the full run (`:79`), so the PostgreSQL tests run only there (every one is `@EnabledIfEnvironmentVariable(matches = "jdbc:postgresql:.*")`; empty matches none). Full run only: the data dictionary check, fresh DB, `SchemaStep apply`, `DataDictionary check docs/data` (`:120-132`, Task 0118).
+   - `frontend` (`:142-175`, Task 0126): the legs from `scope` (`:54-57`). Fast: {build + auth, vocabulary, ui-framework, oidc-signin}, tablet (WebKit). Full adds a11y shard 1/2 and 2/2. The full run's legs together = `npm run test:standalone` (`frontend/securedoc-ui/package.json:16`). Playwright's browsers are cached by the lock file's hash.
+   - `build-script` (`:179-223`, Task 0097, full run only): `bash Build-LexaVault-All.sh --skip-tests`.
+   - `product-names` (`:225-231`): `scripts/ci/check-product-names.sh`.
+   - `security-scans` (`:236-361`, Task 0051; bash with pipefail and a first step that tests the scan gates, `scripts/ci/scan-gates.test.sh`, P1-B): gitleaks over full history (SHA-256 checked download), Semgrep image by digest, `npm audit` (`ci.yml:341-357`); full run only: `mvn -B -Pdev-build install -DskipTests` (`ci.yml:317-322`, not quiet, so the log shows what Maven downloads) and Trivy on 3 jars + lock file (`ci.yml:323-340`). Counts only. Accepted advisories: `.trivyignore` (Trivy skips its IDs). The `npm audit` gate counts High/Critical per GHSA ID and leaves out the GHSA IDs listed in `.trivyignore` (`ci.yml:343-357`, `scripts/ci/scan-gates.sh:30-42`, round 7c). **0185:** every accepted line carries `exp:YYYY-MM-DD` (90 days by default); after the date neither Trivy nor the npm audit gate accepts it, and a line without a date fails the job (`undated`). None accepted today: react-router 7.18.7 closed the react-router 6.30.6 advisories (`SECURITY-DEPS.md`).
+   - `web-scan` (`:367-450`, Task 0051, full run only): three parts side by side, `baseline`, `api-1of2`, `api-2of2` (`WEB_SCAN_PART`, `:393`); each builds the jars, `ApiDescriptionForScanTest` writes OpenAPI, the split test runs first (`ci.yml:440-441`, `scan-parts.test.mjs`), the ZAP image is pulled in its own step (`ci.yml:443-444`, so its time shows), then `node test-tools/web-scan/web-scan.mjs`. An api part scans every second path of the description, in name order (`test-tools/web-scan/scan-parts.mjs`, tested by `scan-parts.test.mjs`); ZAP's limit is 15 minutes a part (`WEB_SCAN_MAX_MINUTES`, `ci.yml:395`). One job did both scans in 42-58 minutes before.
+   - `ci-passed` (`:456-479`): named `ci-passed` (the required check) only in the full run, `ci-passed-fast` in the fast run or with no answer from `scope` (`:457`), so a commit with a fast run only never shows the required check green; `if: always()`; every job must succeed, except that in the fast run `build-script` and `web-scan` may be skipped. A skipped job in the full run, or no answer from `scope`, fails it.
+4. **Maven filters** (`ci.yml:27-32`): `MAVEN_ARGS` turns the resolver's prefix filter off and a groupId filter on, with its file in `.github/maven-filters/groupId-github-platform-core.txt` (platform-core's two groups). Maven 3.10's prefix filter had fetched Central's prefix file and checked a denied platform-core path against Central, both through the 429 retries (7 minutes before the first module, 20 Dec). A new platform-core group must be added to the file.
+5. **Maven cache and branches:** `.github/actions/maven-cache` restores the newest cache for these poms, else the newest of any poms; GitHub lets a run restore only caches saved on its own branch or on the default branch (`main`). A branch's first run therefore starts from `main`'s newest cache and downloads what the poms changed since; the batch run 50651941539 spent 11 minutes in the security-scans jar build that way (20 Dec).
 
 ### Flow 4: Install proof (`.github/workflows/install-proof.yml`, Task 0114)
 
@@ -78,7 +81,7 @@ This area is the machinery around the product, not the product itself.
 
 ### Flow 6: Data dictionary (Task 0118)
 1. `scripts/Update-LexaVault-DataDictionary.ps1` (or `.sh`): throwaway `postgres:16-alpine` container with random password (`.ps1:29-37`), wait for a real query (`:41-47`), schema step (`:50-54`), `com.securedoc.install.DataDictionary write|check docs/data` (`:55-58`), container removed (`:60-63`).
-2. CI checks the same twice: `DataDictionaryPostgresTest` inside `mvn verify`, plus the separate CI step (`ci.yml:73-86`).
+2. CI checks the same twice: `DataDictionaryPostgresTest` inside `mvn verify`, plus the separate CI step (`ci.yml:120-132`).
 
 ### Flow 7: Customer package (`scripts/package/make-package.sh`, Task 0114)
 1. Needs the 3 jars and `frontend/securedoc-ui/dist/index.html` (`:16-19`); refuses built screens that hold a `config.json`
@@ -105,13 +108,13 @@ This area is the machinery around the product, not the product itself.
 - **DB password never on a command line** — passed in child env only (`scripts/lib/LexaVaultTools.ps1:7-8, 61-87`). IN USE.
 - **Scanner Bridge loopback only** — refuses non-loopback bind (`Start-LexaVault-ScannerBridge.ps1:61-74, 139-142`); bearer token passed only in process env, never in the command line (`:240-253`). IN USE.
 - **Product-name guard** — fails CI if another product's name (regex in `scripts/ci/product-names.txt`) is in tracked code; excludes `docs/`, `CLAUDE.md`, changelog 017/046 and their test; allowed words `sdv-postgres|sdv-vault|017-sdv-delivery.xml` (`scripts/ci/check-product-names.sh:20-28`); fails closed on an empty file list (`:31-34`). Task 0042/0045; PUBLIC REPOSITORY RULE. IN USE (CI `product-names`). Also read by frontend `exportRules.test.ts` (`docs/install/ci.md:33`).
-- **Security scans, counts only** — public repository: no finding names printed, nothing uploaded (`ci.yml:213-328`). Task 0051. IN USE.
+- **Security scans, counts only** — public repository: no finding names printed, nothing uploaded (`ci.yml:236-361`). Task 0051. IN USE.
 - **Scan gates fail closed** — a Semgrep run that stops (exit code not 0/1) or reports an error-level error, and an npm audit answer that is not an audit report, fail the job instead of counting as nothing found (`scripts/ci/scan-gates.sh`, tested by `scripts/ci/scan-gates.test.sh`, first step of `security-scans`). P1-B security scans musts 1-2. IN USE.
-- **Web scan fails on High** — `test-tools/web-scan/web-scan.mjs:96, 107`. Task 0051. IN USE (CI `web-scan`).
-- **Data dictionary must be complete** — every table/column comment, committed `docs/data` equals live schema (`ci.yml:73-86`). Task 0118. IN USE. Test: `DataDictionaryPostgresTest` (every table/column commented and committed file up to date; rerun changes nothing; an uncommented column fails and names `Update-LexaVault-DataDictionary`).
-- **One required check `ci-passed`** — `ci.yml:404-412`. Task 0042. IN USE.
-- **Frontend legs = test:standalone** — `ci.yml:88-140`. Task 0126. IN USE.
-- **No push run on the integration branch / on `next`** — `ci.yml:5-13`. Tasks 0123, 0126. IN USE.
+- **Web scan fails on High** — `test-tools/web-scan/web-scan.mjs:110, 121`. Task 0051. IN USE (CI `web-scan`).
+- **Data dictionary must be complete** — every table/column comment, committed `docs/data` equals live schema (`ci.yml:120-132`). Task 0118. IN USE. Test: `DataDictionaryPostgresTest` (every table/column commented and committed file up to date; rerun changes nothing; an uncommented column fails and names `Update-LexaVault-DataDictionary`).
+- **One required check `ci-passed`** — `ci.yml:456-479`. Task 0042. IN USE.
+- **Frontend legs = test:standalone** — `ci.yml:39-61, 142-175`. Task 0126. IN USE.
+- **No push run on the integration branch / on `next`** — `ci.yml:4-13`. Tasks 0123, 0126. IN USE.
 - **Install proof opens one issue on failure** — `install-proof.yml:439-474`. Task 0114. IN USE (scheduled/tag/manual).
 - **Error-code PDF required by the build** — `Build-LexaVault-All.ps1:100-104`. Task 0082. IN USE.
 - **Root/scripts copies of two test scripts must be identical** — `frontend/securedoc-ui/src/security/uiFrameworkContract.test.ts:39-45, 73-79`. DUPLICATE by design, enforced by test (see clean-up).
@@ -196,7 +199,8 @@ Test tools (`test-tools/**`), all started by hand, each with its own throwaway c
 | `intake-paths/intake-paths.mjs` (+ `.cmd`) | 0077 | every intake path (upload, watched folder with/without manifest, polling, bridge simulator, API with/without password), refusals and LV codes, no value/password stored | `lexavault-0077-pg` 55477, 18077 | IN USE (owner) |
 | `install-proof/install-proof.mjs` | 0114, 0282 | Flow 4 | runner's own Postgres, 18114 etc.; production: `LEXAVAULT_PROOF_LICENCE`, keytool | IN USE (CI install-proof) |
 | `install-proof/test-mark.mjs` | 0282 | Flow 4 | the NonProduction flag in a PDF (compressed object streams inflated); `test-mark.test.mjs` 4 | IN USE (install-proof) |
-| `web-scan/web-scan.mjs` | 0051 | ZAP baseline + API scan | CI service DB, 18051 | IN USE (CI) |
+| `web-scan/web-scan.mjs` | 0051 | ZAP baseline + API scan; `WEB_SCAN_PART` picks one part (`scan-parts.mjs`: baseline, or the API scan over one share of the paths) | CI service DB, 18051 | IN USE (CI, three parts) |
+| `web-scan/scan-parts.mjs` (+ `scan-parts.test.mjs`) | B, CI speed | which scans a part runs; an api part's share of the description's paths (every n-th in name order; an unknown part or a description with no paths is refused) | `web-scan.mjs` | IN USE (CI) |
 | `first-entity/first-entity.mjs` | 0075 | fresh install with sign-in, first entity, scan via bridge sign-in | `lexavault-0075-start-pg/-kc/-vault` | IN USE (manual) |
 | `restore-rehearsal/restore-rehearsal.mjs` | 0093 | backup, loss, restore of DB+storage+keys, erase replay, refusals | `lexavault-0093-*` | IN USE (manual) |
 | `two-servers/Invoke-TwoServerCheck.ps1`, `MakeCasePdf.java` | 0048 | two servers on one DB, kill mid-case, fenced late saves change 0 rows | `lexavault-0048-2s-pg` 55449 | IN USE (manual) |
@@ -238,11 +242,11 @@ Test tools (`test-tools/**`), all started by hand, each with its own throwaway c
 |---|---|---|---|---|
 | Maven profile `dev-build` / property `licence.build` | `backend/pom.xml:34,83-88` | `securedoc-api/pom.xml:211`, `securedoc-setup/pom.xml:53` | which licence keys the jars trust | IN USE |
 | `platform.version` | `backend/pom.xml:30` | BOM import `:67-73` | platform-core 1.3.0 | IN USE |
-| `PLATFORM_CORE_READ_TOKEN` (repo secret) | GitHub | `ci.yml:52-72` etc., `install-proof.yml:55-79` etc. | read platform-core packages | IN USE |
+| `PLATFORM_CORE_READ_TOKEN` (repo secret) | GitHub | `ci.yml:95-112` etc., `install-proof.yml:55-79` etc. | read platform-core packages | IN USE |
 | `GITHUB_PACKAGES_TOKEN` (user env) | owner machine | `~/.m2/settings.xml` (`docs/install/BUILD.md:23-36`) | local builds | IN USE |
-| `LEXAVAULT_TEST_PG_URL/_USER/_PASSWORD` | CI env `ci.yml:38-40` | backend PostgreSQL tests | turns PostgreSQL tests on | IN USE |
-| `LEXAVAULT_API_DESCRIPTION_OUT/_SERVER` | `ci.yml:389-390` | `ApiDescriptionForScanTest:35,74` | writes OpenAPI for ZAP | IN USE |
-| `ZAP_IMAGE`, `ZAP_NETWORK`, `ZAP_TARGET`, `LEXAVAULT_SCAN_DB_*` | `ci.yml:349-352` | `web-scan.mjs:20-23, 83-85` | web scan | IN USE |
+| `LEXAVAULT_TEST_PG_URL/_USER/_PASSWORD` | CI env `ci.yml:77-81` | backend PostgreSQL tests | turns PostgreSQL tests on | IN USE |
+| `LEXAVAULT_API_DESCRIPTION_OUT/_SERVER` | `ci.yml:432-433` | `ApiDescriptionForScanTest:35,74` | writes OpenAPI for ZAP | IN USE |
+| `ZAP_IMAGE`, `ZAP_NETWORK`, `ZAP_TARGET`, `LEXAVAULT_SCAN_DB_*` | `ci.yml:389-392` | `web-scan.mjs:33-36, 96-98` | web scan | IN USE |
 | `inputs.build` (both/development/production) | `install-proof.yml:16-22` | `:41, 94, 171, 252` | the build kinds proven (task 0282) | IN USE |
 | `LEXAVAULT_LOCAL_DB_URL/_USER/_PASSWORD` | env | `Initialize-LexaVault-LocalDatabase.ps1:27-49`, `.sh:73-83` | local DB; default password = compose file value | IN USE |
 | `LEXAVAULT_SCHEMA_DB_*`, `LEXAVAULT_DEMO_DB_*`, `PLATFORM_SETUP_DB_*`, `LEXAVAULT_MIGRATE_DB_*` | env | install commands via wrappers | DB settings per command | IN USE |
@@ -260,7 +264,7 @@ This area owns no tables. Scripts and tools touch the database only through the 
 - `docker/compose/postgres.yml` defines the owner's dev database `securedoc` (container `securedoc-postgres`, volume `securedoc-pgdata`), which `CLAUDE.md:54-58` says holds real development data.
 - `test-tools/lexavault-acceptance/helpers/Expire-PackageLease.ps1:43` updates `package_processing_leases`; `Remove-TestPackage.ps1:56-69+` deletes from `artifacts`, `findings`, `document_export_records`, `external_intake_documents`, `delivery_submission_documents`, `derived_deliveries`, `vault_entries`, `review_tasks`, `package_lifecycles`, `package_export_records`, `external_intakes`, `delivery_submissions` (and more) — only in a throwaway container named with `-Container` or `SECUREDOC_DB_CONTAINER`; no default, protected containers refused (`Invoke-TestDbQuery.ps1:51-52`, task 0136). NOT CALLED today.
 - `test-tools/compliance-report` and `policy-estimate` move rows back in time / seed rows by SQL on their own throwaway DB (their READMEs).
-- `DataDictionary check` reads every table and column comment (`ci.yml:83`).
+- `DataDictionary check` reads every table and column comment (`ci.yml:129`).
 
 ## Borders
 
@@ -285,7 +289,7 @@ Each needs the owner's yes (CLAUDE.md "Ask before deleting files").
 9. **`test-tools/lexavault-acceptance/`** except `Invoke-TestApi.ps1` and `Send-TestDocument.ps1`: runner removed by 0117 (`README.md:3`), helpers delete rows, only in a named throwaway container since 0136 (see suspects). README body describes the removed runner. NOT CALLED.
 10. **Duplicate root/testing copies** `Test-LexaVault-OidcSessionContinuity.ps1` and `Test-LexaVault-UiFramework.ps1`: kept identical by `uiFrameworkContract.test.ts:39-45, 73-79`. DUPLICATE by design; removing one copy needs that test changed. The OIDC one is broken (suspects).
 11. **`scripts/testing/Create-DerivedRoutingFixture.py`, `DerivedRoutingMockDestination.py`**: named only in a Kiro verification doc. NOT CALLED.
-12. **Five copies of the `settings.xml` step** in the workflows (`ci.yml:50-67, 159-176, 235-252, 320-337`; `install-proof.yml:55-72, 125-141`). DUPLICATE; a composite action would make one.
+12. **Five copies of the `settings.xml` step** in the workflows (`ci.yml:95-112, 198-215, 297-316, 410-427`; `install-proof.yml:55-72, 125-141`). DUPLICATE; a composite action would make one.
 13. **`.gitleaksignore:6-7`** names `test-tools/phase1-shared-issuer/Phase1-Common.ps1` (folder removed, task 0058): still needed while the history scan covers that commit; not a delete candidate, just history. A comment saying so was added in 0143.
 14. **Out-of-date docs** (code wins): **Fixed in 0143** (CLEANUP CL-148 lists what stayed).
     - `README.md` (root): Enterprise Identity 0.2.0 (`:30`), platform-core 1.1.0 (`:13`), 76 changeSets through 034 (`:14`), `.kiro/` and `aidlc-docs/` "retained" (`:70`; neither is tracked: `git ls-files | grep -c "^\.kiro\|aidlc"` = 0), UI framework frozen (`:10, 23, 36`; removed by 0117).
@@ -309,13 +313,13 @@ Each needs the owner's yes (CLAUDE.md "Ask before deleting files").
 3. **`Test-LexaVault-OidcSessionContinuity.ps1` is broken.** It writes its spec into `frontend/securedoc-ui/e2e/` and throws if that folder is missing (`scripts/testing/...:52-60`); there is no `e2e/` folder any more (`git ls-files frontend/securedoc-ui | grep "/e2e/"` = nothing; only `e2e-a11y`, `e2e-export`, `e2e-oidc`, `e2e-tablet`). OIDC session continuity is a frozen area (`CLAUDE.md:39`) whose acceptance script cannot run. SUSPECT.
 4. **Packaged customer bundle carries development material.** `make-package.sh:29` copies all of `install/` (demo licence, `development-trusted-keys.json`, demo sign-in) and `make-package.sh:30` all `docs/install/*.md` including `ci.md` and `BUILD.md` (internal CI/build notes naming the owner's GitHub account and containers). A production jar refuses the demo licence (Task 0054), so the risk is confusion, not access. Unsure whether the install proof's secret scan flags these (`install-proof.mjs:222`, not read line by line). SUSPECT (low). [TO BUILD: owner Q4 — demo names such as `demo-okta` leave the repo; only local testing brings them in]
 5. **CI does four full backend builds per run** (`backend` verify, `build-script`, `security-scans`, `web-scan`), each with its own dependency download; the frontend `npm ci` runs five times. Not a defect; cost/time.
-6. **Data dictionary checked twice in CI** (`DataDictionaryPostgresTest` in `mvn verify` and `ci.yml:73-86`). Documented as deliberate (`ci.yml:74`). DUPLICATE.
+6. **Data dictionary checked twice in CI** (`DataDictionaryPostgresTest` in `mvn verify` and `ci.yml:120-132`). Documented as deliberate (`ci.yml:119`). DUPLICATE.
 7. **Export E2E, install-proof-style checks and every test tool except web-scan/install-proof are not in CI** (`docs/install/ci.md:22-23`). A regression in watched-folder intake, retention purge or export retries is caught only when someone runs them by hand. Gap.
 8. **Most node test tools need Windows PowerShell** (`intake-paths.mjs:710`, `owner-run.mjs:283`, `owner-files.mjs:175`, `load-run.mjs:120`, `restore-rehearsal.mjs:160` call `LexaVaultTools.ps1`), so they cannot run in the Linux CI as is. Gap.
 9. **`tools/vision-benchmark` probably no longer builds.** Its pom imports Spring Boot 3.3.2 and Jackson 2.18.9 BOMs (`tools/vision-benchmark/pom.xml:28-43`) and has no platform-core repository/BOM, while the product modules it depends on are Spring Boot 4.2 / Jackson 3 / platform-core 1.3.0. **0139:** no default models any more (`Run-VisionBenchmark.ps1:24-25` are empty; `--box-scale` added, `:31-32`). Not built in CI. Unsure (not compiled; read-only rule).
 10. **`Update-LexaVault-DataDictionary.sh:25-29`** waits 60 s for the container and then carries on even if it never became ready (the PowerShell twin throws, `.ps1:47`); the following schema step then fails with a less clear message. Minor.
 11. **`Initialize-LexaVault-LocalDatabase.sh`** has no development-build check (unlike `LexaVaultTools.ps1:127-131`); it relies on setup refusing a production jar. Minor. **Moot: the script was deleted in 0234.**
-12. **`ci.yml:62` and others hard-code the username** `mohankandar` in `settings.xml`. It is the owner's public account name, not a secret. Note only.
+12. **`ci.yml:107` and others hard-code the username** `mohankandar` in `settings.xml`. It is the owner's public account name, not a secret. Note only.
 13. **ROUND-PROCESS names queue files that are not in the repository** (`QUEUE.md`, `QUEUE-B.md`, `TO-TEST.md`, `docs/process/ROUND-PROCESS.md:11, 22`), so a new session reading only the repo cannot follow it. Gap.
 
 ## Tests

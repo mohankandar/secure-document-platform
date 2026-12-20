@@ -8,12 +8,25 @@
  * Prints counts by risk only (the repository is public: no alert names, addresses or details leave the runner, and the
  * reports stay in the out folder, which is never uploaded). Fails on any High alert. ZAP runs from its image, named by
  * digest in ZAP_IMAGE, with --network host (Linux).
+ *
+ * WEB_SCAN_PART picks the part (scan-parts.mjs): not set, both scans over the whole description; "baseline"; or
+ * "api-<k>of<n>", the API scan over one share of the paths. WEB_SCAN_MAX_MINUTES is ZAP's limit for the whole scan
+ * (20 when not set).
  */
 import { spawn, spawnSync } from 'node:child_process';
-import { appendFileSync, chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { apiPart, scansFor } from './scan-parts.mjs';
 
 const [jars, demo, description, out] = process.argv.slice(2).map((p) => resolve(p ?? ''));
+let scans;
+try {
+  scans = scansFor(process.env.WEB_SCAN_PART);
+} catch (e) {
+  console.error(e.message); process.exit(2);
+}
+const maxMinutes = process.env.WEB_SCAN_MAX_MINUTES ?? '20';
+if (!/^[1-9][0-9]?$/.test(maxMinutes)) { console.error('WEB_SCAN_MAX_MINUTES must be a whole number of minutes, 1 to 99'); process.exit(2); }
 for (const f of [join(jars, 'lexavault.jar'), join(jars, 'lexavault-setup.jar'), join(demo, 'licence-demo.json'), description]) {
   if (!existsSync(f)) { console.error(`missing: ${f}`); process.exit(2); }
 }
@@ -72,24 +85,25 @@ try {
   }
   if (!up) throw new Error('the app did not answer within 180 s');
 
-  copyFileSync(description, join(out, 'zap', 'openapi.json'));
+  if (scans.api) writeFileSync(join(out, 'zap', 'openapi.json'), JSON.stringify(apiPart(JSON.parse(readFileSync(description, 'utf8')), scans.api)));
   // The demo entity's identity headers on every request ZAP makes (LOCAL mode).
   const headers = [['X-Tenant-Id', ENTITY], ['X-Actor-Id', ACTOR], ['X-Actor-Roles', ROLES]].flatMap(([name, value], i) => [
     `-config replacer.full_list(${i}).description=h${i}`, `-config replacer.full_list(${i}).enabled=true`,
     `-config replacer.full_list(${i}).matchtype=REQ_HEADER`, `-config replacer.full_list(${i}).matchstr=${name}`,
     `-config replacer.full_list(${i}).regex=false`, `-config replacer.full_list(${i}).replacement=${value}`]).join(' ')
-    // A time limit, so the scan ends in CI: 20 minutes in all, 3 for each rule.
-    + ' -config scanner.maxScanDurationInMins=20 -config scanner.maxRuleDurationInMins=3';
+    // A time limit, so the scan ends in CI: WEB_SCAN_MAX_MINUTES in all (20 when not set), 3 for each rule.
+    + ` -config scanner.maxScanDurationInMins=${maxMinutes} -config scanner.maxRuleDurationInMins=3`;
   const zap = (script, args) => spawnSync('docker', ['run', '--rm', '--network', process.env.ZAP_NETWORK ?? 'host',
     '-v', `${join(out, 'zap')}:/zap/wrk:rw`, image, script, ...args, '-z', headers], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
   const target = process.env.ZAP_TARGET ?? base;
+  const apiName = scans.api && scans.api.of > 1 ? `api ${scans.api.index} of ${scans.api.of}` : 'api';
   const runs = [
-    ['baseline', zap('zap-baseline.py', ['-t', `${target}/api/v1/packages`, '-J', 'baseline.json', '-I'])],
-    ['api', zap('zap-api-scan.py', ['-t', '/zap/wrk/openapi.json', '-f', 'openapi', '-O', target, '-J', 'api.json', '-I'])],
-  ];
+    ...(scans.baseline ? [['baseline', 'baseline', () => zap('zap-baseline.py', ['-t', `${target}/api/v1/packages`, '-J', 'baseline.json', '-I'])]] : []),
+    ...(scans.api ? [['api', apiName, () => zap('zap-api-scan.py', ['-t', '/zap/wrk/openapi.json', '-f', 'openapi', '-O', target, '-J', 'api.json', '-I'])]] : []),
+  ].map(([file, name, run]) => [file, name, run()]);
   const lines = ['| Scan | High | Medium | Low | Info |', '|---|---|---|---|---|'];
-  for (const [name, run] of runs) {
-    const report = join(out, 'zap', `${name}.json`);
+  for (const [file, name, run] of runs) {
+    const report = join(out, 'zap', `${file}.json`);
     if (!existsSync(report)) { failed = true; lines.push(`| ${name} | no report (exit ${run.status}) | | | |`); continue; }
     const alerts = JSON.parse(readFileSync(report, 'utf8')).site?.flatMap((s) => s.alerts ?? []) ?? [];
     const count = (code) => alerts.filter((a) => String(a.riskcode) === code).length;
