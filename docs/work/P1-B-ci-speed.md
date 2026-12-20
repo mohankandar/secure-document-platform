@@ -33,10 +33,10 @@ The design chat said yes on 20 Dec at 13:37: "CI-speed PROPOSAL: yes, option (a)
      - Run 50641114886 on `p1/B-audit-written-with-action` built the same jars in 31 s: it restored the cache an
        earlier run on its own branch had saved.
      - The step now runs without `-q`, so the next time shows what is downloaded.
-     - **The fix is not in this branch.** It needs a fresh cache on `main`: a run on `main`, or `next` as the default
-       branch. That is the owner's call, asked in the queue. Until then, every branch's first run starts from
-       `main`'s 14 Dec cache. That includes a fix branch's fast run, whose backend job then takes longer than
-       15 minutes.
+     - **Left as it is (design chat 14:07, option (d)).** A fresh cache on `main` would need `main` brought up to
+       `next`, or `next` as the default branch (a run on `main` builds `main`'s own older poms, so it would not
+       help). The design chat chose neither: a branch's first run already meets the 15-minute target (below), and
+       its later runs reuse the branch's own cache.
 3. **The web scan in three parts (part 4).**
    - The jobs run side by side: `web-scan (baseline)`, `web-scan (api-1of2)` and `web-scan (api-2of2)`.
    - `test-tools/web-scan/scan-parts.mjs` decides what each part does:
@@ -67,10 +67,14 @@ The design chat said yes on 20 Dec at 13:37: "CI-speed PROPOSAL: yes, option (a)
 | `python docs/architecture/maps/check-refs.py .` | 7676 references, 0 broken |
 | `bash scripts/ci/check-product-names.sh` | clean (3031 files) |
 
+The fast run on this branch, its first run (50665876437 on `f3c591d8`): green in 10 min 21 s. Jobs: scope 2 s,
+product-names 6 s, security-scans 1.3 min, tablet 5.7 min, backend without the PostgreSQL tests 6.7 min, the
+auth/vocabulary/ui-framework/oidc-signin leg 10.1 min (now the longest); `ci-passed` green with `build-script` and
+`web-scan` skipped.
+
 Still to show, in this order:
-1. The fast run on this branch ends within 15 minutes.
-2. A full run on a `merge/*` commit with this change shows the three web-scan parts, the a11y legs, `build-script`,
+1. A full run on a `merge/*` commit with this change shows the three web-scan parts, the a11y legs, `build-script`,
    Trivy and the PostgreSQL tests all green.
-3. Then into next.
+2. Then into next.
 
 No other product's name or behaviour in code.
