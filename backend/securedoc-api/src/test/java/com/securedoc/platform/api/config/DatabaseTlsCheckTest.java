@@ -76,6 +76,28 @@ class DatabaseTlsCheckTest {
     }
 
     @Test
+    void theServerIsNamedOnlyInTheAddressItselfNeverInItsParameters() {
+        // The driver takes these over the address's own host: "localhost" would then reach another machine.
+        for (String url : new String[] {
+                "jdbc:postgresql://localhost/db?PGHOST=db.remote.example",
+                "jdbc:postgresql://localhost/db?host=db.remote.example",
+                "jdbc:postgresql:///db?host=db.remote.example",
+                "jdbc:postgresql:db?PGHOST=db.remote.example&PGPORT=6000"}) {
+            assertFalse(DatabaseTlsCheck.problem(url).isEmpty(), url);
+        }
+        for (String parameter : new String[] {"host", "PGHOST", "port", "PGPORT", "service", "servicefile",
+                "PGSERVICEFILE", "Host", "pgHost", " host "}) {
+            for (String url : new String[] {"jdbc:postgresql://localhost/db?" + parameter + "=x",
+                    "jdbc:postgresql://dbhost/db?sslmode=verify-full&" + parameter + "=x",
+                    "jdbc:postgresql://localhost/db?" + parameter}) {
+                String problem = DatabaseTlsCheck.problem(url).orElse(null);
+                assertTrue(problem != null && problem.contains("jdbc:postgresql://server:port/database"), url);
+            }
+        }
+        assertTrue(DatabaseTlsCheck.problem("jdbc:postgresql://localhost:5432/db?ApplicationName=lexavault").isEmpty());
+    }
+
+    @Test
     void anAddressThatCannotBeReadIsRefused() {
         assertFalse(DatabaseTlsCheck.problem("jdbc:postgresql://").isEmpty());
         assertFalse(DatabaseTlsCheck.problem("jdbc:p6spy:postgresql://dbhost/lexavault").isEmpty());

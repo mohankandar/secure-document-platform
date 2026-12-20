@@ -15,7 +15,9 @@ import java.util.regex.Pattern;
  * read or redirected on the way. A database on this machine (a loopback address) never leaves it and needs no TLS.
  * The start stops here, before any bean is made, with one plain sentence; there is no setting that allows less, and
  * the driver parameters that replace its own check of the server ({@code sslfactory}, {@code sslhostnameverifier})
- * are refused wherever they are given.
+ * are refused wherever they are given. So are the address parameters that name the server ({@code host}, {@code port},
+ * {@code service}, {@code servicefile} and their {@code PG} forms): the driver takes them over the address's own host,
+ * so "localhost" in front could reach another machine. The server is named in the address itself only.
  * The install commands apply the same rule to their own database address.
  */
 public final class DatabaseTlsCheck implements ApplicationContextInitializer<ConfigurableApplicationContext> {
@@ -23,6 +25,9 @@ public final class DatabaseTlsCheck implements ApplicationContextInitializer<Con
     private static final String PREFIX = "jdbc:postgresql:";
     /** Driver parameters that replace its own check of the server's certificate or name (one trusts any). */
     private static final Set<String> OWN_SERVER_CHECKS = Set.of("sslfactory", "sslhostnameverifier");
+    /** Address parameters the driver takes over the address's own host and port (case ignored). */
+    private static final Set<String> SERVER_PARAMETERS =
+            Set.of("host", "pghost", "port", "pgport", "service", "servicefile", "pgservicefile");
     private static final Pattern IPV4_LOOPBACK = Pattern.compile("127(\\.(25[0-5]|2[0-4]\\d|1?\\d?\\d)){3}");
 
     @Override
@@ -61,6 +66,10 @@ public final class DatabaseTlsCheck implements ApplicationContextInitializer<Con
         String target = query < 0 ? rest : rest.substring(0, query);
         String parameters = query < 0 ? "" : rest.substring(query + 1);
         if (replacesTheServerCheck(parameters)) return Optional.of(OWN_CHECK_REFUSED);
+        if (namesTheServer(parameters)) {
+            return Optional.of("the database address names its server in a parameter (host, port, service): name it"
+                    + " in the address itself, jdbc:postgresql://server:port/database, and start again.");
+        }
         if (verifiesTheServer(parameters)) return Optional.empty();
         if (onThisMachineOnly(target)) return Optional.empty();
         return Optional.of("a database on another machine is reached only over TLS that checks the server: add"
@@ -73,6 +82,15 @@ public final class DatabaseTlsCheck implements ApplicationContextInitializer<Con
             int eq = pair.indexOf('=');
             String name = (eq < 0 ? pair : pair.substring(0, eq)).trim().toLowerCase(Locale.ROOT);
             if (OWN_SERVER_CHECKS.contains(name)) return true;
+        }
+        return false;
+    }
+
+    private static boolean namesTheServer(String parameters) {
+        for (String pair : parameters.split("&")) {
+            int eq = pair.indexOf('=');
+            String name = (eq < 0 ? pair : pair.substring(0, eq)).trim().toLowerCase(Locale.ROOT);
+            if (SERVER_PARAMETERS.contains(name)) return true;
         }
         return false;
     }
