@@ -18,6 +18,15 @@ Nothing reaches `next` without a full run: a batch's `merge/*` branch has its fu
 
 **Caches.** Maven (`.github/actions/maven-cache`), npm (setup-node) and Playwright's browsers (by the lock file's hash) are cached. GitHub lets a run restore only caches saved on its own branch or on the default branch (`main`). A branch's first run therefore starts from `main`'s newest Maven cache and downloads what the poms changed since then: on 20 Dec the batch's first run spent 11 minutes in the security-scans jar build that way, where a later run on a branch with its own cache took half a minute. The ZAP image is pulled in its own step, so its time shows in the log.
 
+**Maven asks no repository for what it cannot have** (`MAVEN_ARGS` at the top of `ci.yml`). The runners' Maven (3.10)
+turns on a "prefix filter" by default: it fetches Maven Central's `.meta/prefixes.txt` and checks the first path it
+denies (platform-core's BOM, which only GitHub Packages has) with a request to Central. When Central answers 429, each
+of these requests goes through the retries (about 3.5 minutes each): on 20 Dec a backend job waited 7 minutes before its
+first module. So the prefix filter is off (`aether.remoteRepositoryFilter.prefixes=false`, as on Maven 3.9), and a
+groupId filter lets the platform-core repository serve only platform-core's groups
+(`.github/maven-filters/groupId-github-platform-core.txt`: `com.documentplatform.platform`,
+`com.documentplatform.identity`). A new platform-core group must be added there.
+
 ## Jobs
 
 | Job | What runs | Same thing on your machine |

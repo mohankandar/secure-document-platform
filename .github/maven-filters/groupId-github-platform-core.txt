@@ -1,0 +1,2 @@
+com.documentplatform.platform
+com.documentplatform.identity

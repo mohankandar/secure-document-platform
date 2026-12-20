@@ -87,10 +87,33 @@ A looked at 14:30 (`a6c5018e..b4601aaf`) and C at 15:30 (`origin/next...5715047f
   is flaky: it checks that the item's text holds no `0193`, and the text's random UUIDs hold those digits now and
   then (fast run 50675494740 met it). Fixed on its own branch.
 
+## Maven Central's 429s (design chat 16:07: yes, CI config only)
+
+The fast run on `ba58ce62` (50676704626) took 18.5 minutes, 15:35:25-15:53:55 ET. Its backend's `mvn verify` waited
+7 minutes between "Scanning for projects" and the first module, with nothing downloaded.
+- **What happened:** Maven Central answered 429 to two requests, `.meta/prefixes.txt` and a HEAD for platform-core's
+  `platform-bom-1.3.0.pom`. Each went through the 6 retries.
+- **Diagnostic run:** 50680804895, on the scratch branch `scratch/B-maven-diag`, which is never merged.
+  - The runners' Maven is **3.10.2**. Its resolver 2 prefix filter, on by default, fetches Central's prefix file.
+  - After denying a path, the filter "verifies" the denial with a request. The log reads: "Verification of denied
+    path com/documentplatform/platform/platform-bom/1.3.0/... against central ... failed (404)", from
+    `PrefixesRemoteRepositoryFilterSource.remoteRepositoryServesPath` (resolver setting
+    `aether.remoteRepositoryFilter.prefixes.verifyDenied`, default on).
+  - Locally, Maven 3.9.16 makes none of these requests.
+- **Fix:** CI settings only, no dependency change.
+  - `-Daether.remoteRepositoryFilter.prefixes=false`: no prefix file fetched and no denial verified, as on Maven
+    3.9.
+  - A groupId filter lets the platform-core repository serve only `com.documentplatform.platform` and
+    `com.documentplatform.identity`. The filter file is `.github/maven-filters/groupId-github-platform-core.txt`.
+  - Locally: a first try with `com.documentplatform` broke the BOM import, because the filter matches exact groups.
+    With the two exact groups, `mvn -B validate` and a full build without tests
+    (`mvn -B -q -Pdev-build -DskipTests install` with the same flags) succeed (exit 0).
+
 Still to show, in this order:
-1. A fast run on the fix commit reports only `ci-passed-fast`.
-2. A full run on a `merge/*` commit with this change reports `ci-passed` and shows the three web-scan parts, the a11y legs, `build-script`,
+1. A fast run with the filters: its backend builds the first module right after "Scanning for projects".
+2. A fast run on the fix commit reports only `ci-passed-fast` (done: 50676704626).
+3. A full run on a `merge/*` commit with this change reports `ci-passed` and shows the three web-scan parts, the a11y legs, `build-script`,
    Trivy and the PostgreSQL tests all green.
-3. Then into next.
+4. Then into next.
 
 No other product's name or behaviour in code.

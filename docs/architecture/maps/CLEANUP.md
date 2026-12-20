@@ -1445,7 +1445,7 @@ removed: see LV-206
 
 - Candidate: Five copies of the `settings.xml` step in workflows; CI runs four backend builds and five `npm ci`
 - Label: UNKNOWN (map kind: DUPLICATE (in use)). Sources: 14 #12, 14 #5.
-- Evidence: `.github/workflows/ci.yml:91-108`, `.github/workflows/install-proof.yml:55-72`. A composite action would make one.
+- Evidence: `.github/workflows/ci.yml:95-112`, `.github/workflows/install-proof.yml:55-72`. A composite action would make one.
 
 ### CL-180
 
@@ -1457,7 +1457,7 @@ removed: see LV-206
 
 - Candidate: Data dictionary checked twice in CI
 - Label: UNKNOWN (map kind: DUPLICATE (by design)). Sources: 14 #6.
-- Evidence: `.github/workflows/ci.yml:116-128` (deliberate per `.github/workflows/ci.yml:115`).
+- Evidence: `.github/workflows/ci.yml:120-132` (deliberate per `.github/workflows/ci.yml:119`).
 
 ### CL-182
 

@@ -25,7 +25,11 @@ concurrency:
 # The runners carry Maven 3.10 (resolver 2), which reads aether.transport.http.*; Maven 3.9 reads aether.connector.http.*.
 # Both are set, so either version retries (run 49208582017 showed the default 4 attempts with only the 3.9 keys).
 env:
-  MAVEN_ARGS: -Daether.connector.http.retryHandler.count=6 -Daether.connector.http.retryHandler.interval=10000 -Daether.transport.http.retryHandler.count=6 -Daether.transport.http.retryHandler.interval=10000
+  # Retries for Maven Central's 429 answers. Then two filters, so Maven asks no repository for what it cannot have
+  # (docs/install/ci.md): the prefix filter is off (Maven 3.10 fetched Central's prefix file and checked a denied
+  # platform-core path against Central, each through the 429 retries: 7 minutes before the first module), and the
+  # platform-core repository serves only platform-core's groups (.github/maven-filters).
+  MAVEN_ARGS: -Daether.connector.http.retryHandler.count=6 -Daether.connector.http.retryHandler.interval=10000 -Daether.transport.http.retryHandler.count=6 -Daether.transport.http.retryHandler.interval=10000 -Daether.remoteRepositoryFilter.prefixes=false -Daether.remoteRepositoryFilter.groupId=true -Daether.remoteRepositoryFilter.groupId.basedir=${{ github.workspace }}/.github/maven-filters
 
 jobs:
   # Which run this is (docs/install/ci.md). The fast run, on any other branch: build, unit tests, the standalone screen
