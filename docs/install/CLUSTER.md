@@ -110,7 +110,8 @@ refuses it, and the upgrade stops every server (`INSTALL.md` step 8).
 
 **Rolling back.** Before the contract step, `-RollBack -Apply` puts each server's `<jar>.previous` back the same way,
 one server at a time (the jar it replaces is kept as `<jar>.rolled-back`). After the contract step it is refused: the
-release before would not start on that database (`check-app`: `starts=no`).
+release before would not start on that database (`check-app`: `starts=no`). It is also refused when the servers'
+`<jar>.previous` are not the same file: `check-app` checks one release, and the servers would run different ones.
 
 The script prints every step and never a setting's value. It never registers or removes a service and never changes
 the database; nginx's file is copied to `<file>.before-rolling-patch` before the first change.

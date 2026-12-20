@@ -79,6 +79,16 @@ foreach ($s in $servers) {
     }
 }
 
+# A roll back runs one release on every server and check-app checks that one: each server's <jar>.previous must be the
+# same file (a server patched in an earlier run and another not would hold different ones).
+if ($RollBack) {
+    $kept = @($servers | Where-Object { $_.jar -and (Test-Path -LiteralPath ($_.jar + '.previous') -PathType Leaf) } |
+        ForEach-Object { Get-FileSha256 ($_.jar + '.previous') } | Select-Object -Unique)
+    if ($kept.Count -gt 1) {
+        Refuse "the servers' <jar>.previous are not the same release ($($kept.Count) different files): a roll back would run different releases"
+    }
+}
+
 # The schema: would the jar to run start on this database? (check-app; reads the database, changes nothing)
 $runJar = if ($RollBack) { if ($servers.Count -gt 0 -and $servers[0].jar) { $servers[0].jar + '.previous' } } else { $NewJar }
 if (-not $Java) { $Java = if ($env:JAVA_HOME) { Join-Path $env:JAVA_HOME 'bin\java.exe' } else { 'java' } }

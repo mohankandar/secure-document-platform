@@ -108,6 +108,10 @@ try {
     $run = Run @('-ServersFile', $serversFile, '-RollBack')
     Check ($run.Code -eq 2 -and $run.Text -match 'server api-1: no <jar>.previous to roll back to') 'a roll back without <jar>.previous is refused' $run.Text
     foreach ($s in $servers) { Set-Content -LiteralPath ($s.jar + '.previous') -Value 'made-up previous' -Encoding ASCII }
+    Set-Content -LiteralPath ($servers[1].jar + '.previous') -Value 'another previous' -Encoding ASCII
+    $run = Run @('-ServersFile', $serversFile, '-RollBack')
+    Check ($run.Code -eq 2 -and $run.Text -match "the servers' <jar>.previous are not the same release \(2 different files\)") 'a roll back is refused when the servers'' <jar>.previous differ (check-app would check one release, the servers would run two)' $run.Text
+    Set-Content -LiteralPath ($servers[1].jar + '.previous') -Value 'made-up previous' -Encoding ASCII
     $before = Hashes
     $run = Run @('-ServersFile', $serversFile, '-RollBack')
     Check ($run.Code -eq 0 -and $run.Text -match 'ROLLING_PATCH_DRY_RUN roll back servers=3 steps=16' -and $run.Text -match 'api-2: put <jar>.previous back') 'a roll back puts <jar>.previous back, one server at a time' $run.Text
