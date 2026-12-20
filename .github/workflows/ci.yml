@@ -28,9 +28,37 @@ env:
   MAVEN_ARGS: -Daether.connector.http.retryHandler.count=6 -Daether.connector.http.retryHandler.interval=10000 -Daether.transport.http.retryHandler.count=6 -Daether.transport.http.retryHandler.interval=10000
 
 jobs:
-  backend:
+  # Which run this is (docs/install/ci.md). The fast run, on any other branch: build, unit tests, the standalone screen
+  # suites and the quick security checks, about 15 minutes. The full run, on next, main, merge/* and every pull request
+  # or push: everything below, the PostgreSQL tests, the a11y suites, the build script, Trivy and the web scan included.
+  # Nothing reaches next without a full run. Every job stops at 30 minutes.
+  scope:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 5
+    outputs:
+      full: ${{ steps.which.outputs.full }}
+      frontend: ${{ steps.which.outputs.frontend }}
+    steps:
+      - id: which
+        env:
+          REF: ${{ github.ref_name }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          full=false
+          case "$REF" in next|main|merge/*) full=true ;; esac
+          [ "$EVENT" = workflow_dispatch ] || full=true
+          legs='{"group":"auth, vocabulary, ui-framework, oidc-signin","browsers":"chromium","build":true,"suites":"npm run test:auth && npm run test:vocabulary && npm run test:ui-framework && npm run test:oidc-signin"},{"group":"tablet","browsers":"webkit","build":false,"suites":"npm run test:tablet"}'
+          if [ "$full" = true ]; then
+            legs="$legs"',{"group":"a11y 1 of 2","browsers":"chromium","build":false,"suites":"npm run test:a11y -- --shard=1/2"},{"group":"a11y 2 of 2","browsers":"chromium","build":false,"suites":"npm run test:a11y -- --shard=2/2"}'
+          fi
+          echo "full=$full" >> "$GITHUB_OUTPUT"
+          echo "frontend={\"include\":[$legs]}" >> "$GITHUB_OUTPUT"
+          echo "$( [ "$full" = true ] && echo 'Full run' || echo 'Fast run' ) ($EVENT on $REF)" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  backend:
+    needs: scope
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
     services:
       postgres:
         image: postgres:16-alpine
@@ -43,7 +71,8 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U lvtest -d postgres" --health-interval 5s --health-timeout 5s --health-retries 20
     env:
-      LEXAVAULT_TEST_PG_URL: jdbc:postgresql://localhost:5432/postgres
+      # The PostgreSQL tests run only when this is set: in the full run.
+      LEXAVAULT_TEST_PG_URL: ${{ needs.scope.outputs.full == 'true' && 'jdbc:postgresql://localhost:5432/postgres' || '' }}
       LEXAVAULT_TEST_PG_USER: lvtest
       LEXAVAULT_TEST_PG_PASSWORD: lvtest-ci-only
     steps:
@@ -77,7 +106,7 @@ jobs:
             </servers>
           </settings>
           EOF
-      - name: mvn -B verify (PostgreSQL tests on)
+      - name: mvn -B verify (PostgreSQL tests on in the full run)
         working-directory: backend
         env:
           PLATFORM_CORE_READ_TOKEN: ${{ secrets.PLATFORM_CORE_READ_TOKEN }}
@@ -85,6 +114,7 @@ jobs:
       # Task 0118: every migration on a fresh database, then every table and column must have a comment and the
       # committed docs/data must match the live schema (DataDictionaryPostgresTest in the verify above checks the same).
       - name: Data dictionary is complete and up to date
+        if: needs.scope.outputs.full == 'true'
         run: |
           jar=backend/securedoc-api/target/securedoc-api-0.1.0-SNAPSHOT.jar
           PGPASSWORD="$LEXAVAULT_TEST_PG_PASSWORD" psql -h localhost -U lvtest -d postgres -qc 'create database lv_dictionary'
@@ -104,30 +134,15 @@ jobs:
   # Task 0126: the frontend suites in four parallel legs (they ran one after another in 35-40 min). Together they run
   # exactly what `npm run test:standalone` runs; a11y, the longest, is split in two Playwright shards. fail-fast is off,
   # so one red leg does not hide the others; ci-passed needs every leg.
+  # The legs come from the scope job: the a11y legs run only in the full run.
   frontend:
     name: frontend (${{ matrix.group }})
+    needs: scope
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - group: auth, vocabulary, ui-framework, oidc-signin
-            browsers: chromium
-            build: true
-            suites: npm run test:auth && npm run test:vocabulary && npm run test:ui-framework && npm run test:oidc-signin
-          - group: tablet
-            browsers: webkit
-            build: false
-            suites: npm run test:tablet
-          - group: a11y 1 of 2
-            browsers: chromium
-            build: false
-            suites: npm run test:a11y -- --shard=1/2
-          - group: a11y 2 of 2
-            browsers: chromium
-            build: false
-            suites: npm run test:a11y -- --shard=2/2
+      matrix: ${{ fromJSON(needs.scope.outputs.frontend) }}
     defaults:
       run:
         working-directory: frontend/securedoc-ui
@@ -158,6 +173,8 @@ jobs:
   # Task 0097: the build script that people run, with its checks of the jars (tests run in the jobs above). It was broken
   # unseen from task 0061 to 0086.
   build-script:
+    needs: scope
+    if: needs.scope.outputs.full == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -211,7 +228,9 @@ jobs:
 
   # Task 0051 (hardening): code, dependency and secret scans. The repository is public: every scan prints counts only,
   # its reports stay on the runner (nothing is uploaded), and the details are read by running the same tools locally.
+  # The fast run: the scan-gate test, gitleaks, Semgrep and npm audit. The full run adds the jar build and Trivy on the jars.
   security-scans:
+    needs: scope
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -263,13 +282,16 @@ jobs:
           echo "| Code scan (Semgrep) | ${total} |" >> "$GITHUB_STEP_SUMMARY"
           [ "$total" = 0 ]
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        if: needs.scope.outputs.full == 'true'
         with:
           distribution: temurin
           java-version: '21'
       - uses: ./.github/actions/maven-cache # PR #81: one Maven cache for every job (design chat 00:00 (b))
+        if: needs.scope.outputs.full == 'true'
         with:
           mode: restore
       - name: Maven settings for GitHub Packages (platform-core)
+        if: needs.scope.outputs.full == 'true'
         env:
           PLATFORM_CORE_READ_TOKEN: ${{ secrets.PLATFORM_CORE_READ_TOKEN }}
         run: |
@@ -287,12 +309,15 @@ jobs:
             </servers>
           </settings>
           EOF
+      # Not quiet, so the log shows what Maven downloads: a branch's first run restores only main's cache (docs/install/ci.md).
       - name: Build the jars (tests run in the backend job)
+        if: needs.scope.outputs.full == 'true'
         working-directory: backend
         env:
           PLATFORM_CORE_READ_TOKEN: ${{ secrets.PLATFORM_CORE_READ_TOKEN }}
-        run: mvn -B -q -Pdev-build install -DskipTests
-      - name: Dependency scan (Trivy on the jars and the screens' lock file; npm audit)
+        run: mvn -B -Pdev-build install -DskipTests
+      - name: Dependency scan (Trivy on the jars and the screens' lock file)
+        if: needs.scope.outputs.full == 'true'
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/trivy.tgz" "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
           echo "${TRIVY_SHA256}  $RUNNER_TEMP/trivy.tgz" | sha256sum -c - > /dev/null
@@ -308,6 +333,9 @@ jobs:
             high=$((high + n))
           done
           echo "| Dependency scan (Trivy), High or Critical | ${high} |" >> "$GITHUB_STEP_SUMMARY"
+          [ "$high" = 0 ]
+      - name: Dependency scan (npm audit)
+        run: |
           # npm audit: the screens' own dependencies gate at High; development tools are counted (accepted: SECURITY-DEPS.md).
           # Counted per advisory (GHSA ID); a GHSA ID listed in .trivyignore is accepted and left out (round 7c), until the
           # line's expiry date (task 0185: "exp:YYYY-MM-DD"; a line without one fails the job).
@@ -322,18 +350,26 @@ jobs:
           dev=$(bash ../../scripts/ci/scan-gates.sh npm-audit "$RUNNER_TEMP/audit-dev.json" ../../.trivyignore)
           echo "npm audit: ${prod} High or Critical in the screens' dependencies, ${dev} with the development tools"
           echo "| npm audit, High or Critical (screens / with development tools) | ${prod} / ${dev} |" >> "$GITHUB_STEP_SUMMARY"
-          [ "$high" = 0 ] && [ "$prod" = 0 ]
+          [ "$prod" = 0 ]
       - uses: ./.github/actions/maven-cache
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && needs.scope.outputs.full == 'true' }}
         with:
           mode: save
 
   # Task 0051 (hardening): OWASP ZAP's baseline and API scans against a throwaway LexaVault (LOCAL mode, throwaway database),
   # with an API description made from the controllers. Counts only; fails on a High alert.
+  # Three parts side by side (full run only): the baseline scan, and the API scan over two halves of the API's paths
+  # (test-tools/web-scan/scan-parts.mjs). One job did both in 42-58 minutes.
   web-scan:
+    name: web-scan (${{ matrix.part }})
+    needs: scope
+    if: needs.scope.outputs.full == 'true'
     runs-on: ubuntu-24.04
-    # 14 Dec (design chat 19:27): 60, not 45. The scan now takes 42-45 min and was cancelled at 45 twice that day.
-    timeout-minutes: 60
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [baseline, api-1of2, api-2of2]
     services:
       postgres:
         image: postgres:16-alpine
@@ -350,6 +386,9 @@ jobs:
       LEXAVAULT_SCAN_DB_URL: jdbc:postgresql://localhost:5432/lvscan
       LEXAVAULT_SCAN_DB_USER: lvscan
       LEXAVAULT_SCAN_DB_PASSWORD: lvscan-ci-only
+      WEB_SCAN_PART: ${{ matrix.part }}
+      # ZAP's limit for the whole scan of one part, so the part ends inside the job's 30 minutes.
+      WEB_SCAN_MAX_MINUTES: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -394,6 +433,9 @@ jobs:
           mkdir -p "$RUNNER_TEMP/jars"
           cp securedoc-api/target/securedoc-api-0.1.0-SNAPSHOT.jar "$RUNNER_TEMP/jars/lexavault.jar"
           cp securedoc-setup/target/securedoc-setup-0.1.0-SNAPSHOT.jar "$RUNNER_TEMP/jars/lexavault-setup.jar"
+      # Its own step, so the log shows how long the image takes to arrive.
+      - name: ZAP image
+        run: docker pull -q "$ZAP_IMAGE"
       - name: Web and API scan (ZAP)
         run: node test-tools/web-scan/web-scan.mjs "$RUNNER_TEMP/jars" install/demo "$RUNNER_TEMP/openapi.json" "$RUNNER_TEMP/web-scan"
       - uses: ./.github/actions/maven-cache
@@ -401,12 +443,28 @@ jobs:
         with:
           mode: save
 
+  # Every job passed. In the fast run the full-run jobs (build-script, web-scan) are skipped and may be; in the full run
+  # nothing may be skipped.
   ci-passed:
     if: always()
-    needs: [backend, frontend, build-script, product-names, security-scans, web-scan]
+    needs: [scope, backend, frontend, build-script, product-names, security-scans, web-scan]
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
     steps:
       - name: All jobs passed
+        env:
+          FULL: ${{ needs.scope.outputs.full }}
+          RESULTS: scope=${{ needs.scope.result }} backend=${{ needs.backend.result }} frontend=${{ needs.frontend.result }} build-script=${{ needs.build-script.result }} product-names=${{ needs.product-names.result }} security-scans=${{ needs.security-scans.result }} web-scan=${{ needs.web-scan.result }}
         run: |
-          echo "backend=${{ needs.backend.result }} frontend=${{ needs.frontend.result }} build-script=${{ needs.build-script.result }} product-names=${{ needs.product-names.result }} security-scans=${{ needs.security-scans.result }} web-scan=${{ needs.web-scan.result }}"
-          [ "${{ needs.backend.result }}" = success ] && [ "${{ needs.frontend.result }}" = success ] && [ "${{ needs.build-script.result }}" = success ] && [ "${{ needs.product-names.result }}" = success ] && [ "${{ needs.security-scans.result }}" = success ] && [ "${{ needs.web-scan.result }}" = success ]
+          echo "full=$FULL $RESULTS"
+          ok=true
+          for pair in $RESULTS; do
+            job=${pair%%=*}; result=${pair#*=}
+            case "$job/$result" in
+              */success) ;;
+              build-script/skipped|web-scan/skipped) [ "$FULL" = false ] || { echo "::error::$job was skipped in a full run"; ok=false; } ;;
+              *) echo "::error::$job: $result"; ok=false ;;
+            esac
+          done
+          [ "$FULL" = true ] || [ "$FULL" = false ] || { echo "::error::the scope job gave no answer"; ok=false; }
+          $ok
