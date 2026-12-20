@@ -54,6 +54,18 @@ try {
     Bad { param($c) $c.settings | Add-Member -NotePropertyName 'SERVER_PORT' -NotePropertyValue '1' } 'is set by the kit' 'a setting the kit sets itself is refused'
     Bad { param($c) $c.database.appUser = $c.database.ownerUser } 'must differ' 'one account for owner and everyday is refused'
     Bad { param($c) $c.root = 'C:\Lexa;Vault' } 'root holds' 'a root with ; is refused'
+    # A database on another machine only over verified TLS; the kit takes that address.
+    Bad { param($c) $c.database.url = 'jdbc:postgresql://dbhost:5432/lexavault' } 'another machine needs \?sslmode=verify-full' 'a database on another machine without TLS is refused'
+    Bad { param($c) $c.database.url = 'jdbc:postgresql://dbhost:5432/lexavault?sslmode=require' } 'database\.url: jdbc:postgresql' 'sslmode=require (no certificate check) is refused'
+    Bad { param($c) $c.database.url = 'jdbc:postgresql://dbhost:5432/lexavault?sslmode=verify-full&password=x' } 'database\.url: jdbc:postgresql' 'anything else after the address is refused'
+    foreach ($good in 'jdbc:postgresql://dbhost:5432/lexavault?sslmode=verify-full&sslrootcert=C:/LexaVault/config/db-ca.pem',
+            'jdbc:postgresql://dbhost.corp.example:5432/lexavault?sslmode=verify-full', 'jdbc:postgresql://localhost:5432/lexavault',
+            'jdbc:postgresql://[::1]:5432/lexavault') {
+        $copy = Get-Content -LiteralPath (Join-Path $kit 'one-machine.example.json') -Raw | ConvertFrom-Json
+        $copy.database.url = $good
+        $got = (Read-OneMachineSettings (Write-Json $copy (Join-Path $work 'good-db.json'))).Refusals -join "`n"
+        Check ($got -notmatch 'database\.url') "the kit takes $good" $got
+    }
     Bad { param($c) $c.firstEntity.slot = 'slot-1' } 'firstEntity' 'a first entity that is not ENT-... is refused'
 
     # 2. The sign-in file and each API server's settings.
@@ -145,6 +157,27 @@ try {
     Check $inOrder 'the steps follow INSTALL.md: folders, servers, schema step, setup, first entity, screens, nginx, services, start' $t
     Check ($t -notmatch [regex]::Escape($madeUpSecret)) 'no secret value is printed' $t
     Check ((Hashes) -eq $before -and -not (Test-Path -LiteralPath $s.root)) 'the dry run made no folder and changed no file'
+
+    Check ($t -match 'database=NOT_CHECKED') 'without Java 21 the database is named as not checked (a real run refuses on the missing Java)' $t
+
+    # 4b. Java 21 itself, read from the Java folder's release file (Java 17 used to pass).
+    function Java-Folder([string]$name, [string]$release) {
+        $d = Join-Path $work $name; New-Item -ItemType Directory -Force -Path (Join-Path $d 'bin\server') | Out-Null
+        foreach ($f in 'bin\java.exe', 'bin\server\jvm.dll') { Set-Content -LiteralPath (Join-Path $d $f) -Value 'made-up' -Encoding ASCII }
+        if ($release) { Set-Content -LiteralPath (Join-Path $d 'release') -Value $release -Encoding ASCII }
+        return $d
+    }
+    Check ((Test-JavaVersion (Java-Folder 'jdk21' 'JAVA_VERSION="21.0.5"')) -eq 'JAVA_21') 'Java 21 is read from its release file'
+    Check ((Test-JavaVersion (Java-Folder 'jdk17' "IMPLEMENTOR=`"x`"`r`nJAVA_VERSION=`"17.0.2`"")) -eq 'JAVA_17') 'Java 17 is told apart'
+    Check ((Test-JavaVersion (Java-Folder 'jdk8' 'JAVA_VERSION="1.8.0_392"')) -eq 'JAVA_8') 'Java 8 (1.8) is told apart'
+    Check ((Test-JavaVersion (Java-Folder 'jdk-norelease' $null)) -eq 'NO_RELEASE_FILE') 'a Java folder without its release file is not taken as Java 21'
+    Check ((Test-JavaVersion (Java-Folder 'jdk-odd' 'JAVA_VERSION=unknown')) -eq 'VERSION_UNREADABLE') 'an unreadable version is not taken as Java 21'
+    $s17 = $s | ConvertTo-Json -Depth 10 | ConvertFrom-Json; $s17.javaHome = Join-Path $work 'jdk17'
+    $s17Path = Write-Json $s17 (Join-Path $work 'one-machine-java17.json')
+    $before = Hashes   # the made-up Java folders are new files of the test; from here nothing may change
+    $run = Run (Join-Path $kit 'Install-LexaVaultOneMachine.ps1') @('-SettingsFile', $s17Path)
+    Check ($run.Code -eq 2 -and $run.Text -match 'ONE_MACHINE_CHECK java=JAVA_17' -and $run.Text -match 'javaHome is not Java 21 \(JAVA_17') 'a Java 17 folder is refused at pre-flight, before any step' $run.Text
+    Check ((Hashes) -eq $before -and -not (Test-Path -LiteralPath $s.root)) 'refused for Java 17: nothing was changed'
 
     # 5. Refusals, before any step.
     $run = Run (Join-Path $kit 'Install-LexaVaultOneMachine.ps1') @('-SettingsFile', $settingsPath, '-Apply')

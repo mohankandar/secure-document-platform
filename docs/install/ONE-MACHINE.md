@@ -53,7 +53,9 @@ Without `-Apply` it checks everything and prints every step (`ONE_MACHINE_PLAN`)
 still missing (`MISSING ...`). Read it first. With `-Apply` every check is made before the first change, and anything
 wrong refuses the install (`ONE_MACHINE_REFUSED`), with nothing changed: a root folder that holds other files, a port
 already in use, a service of that name already there, a missing file, a zip whose checksum differs, a secret in the
-settings.
+settings, a Java that is not Java 21 (read from its `release` file, `java=`), and a database that can't be reached
+with the owner account or is not PostgreSQL 16 (`database=`; the package's `check-db`, before anything is written).
+A database on another machine needs `?sslmode=verify-full&sslrootcert=<CA file>` at the end of `database.url`.
 
 The steps, in order:
 

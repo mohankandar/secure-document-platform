@@ -57,3 +57,38 @@ function Test-ServerReady([string]$address) {
         return $answer.StatusCode -eq 200 -and $answer.Content -match '"status"\s*:\s*"UP"'
     } catch { return $false }
 }
+
+# One server's jar step, safe to run again after a stop part way. A patch leaves a server that
+# already runs the new jar as it is, so a re-run never copies the new jar over <jar>.previous (the jar a roll back puts
+# back); a roll back leaves a server already on <jar>.previous as it is. Every copy goes to <file>.incoming first, is
+# checked whole by its SHA-256 (a full disk cuts a copy short) and only then takes the file's name, so neither the jar
+# nor <jar>.previous is ever left part-written. Returns SWAPPED, ALREADY_NEW, ROLLED_BACK or ALREADY_ROLLED_BACK.
+function Get-FileSha256([string]$path) { return (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash }
+
+function Copy-FileWhole([string]$from, [string]$to) {
+    $want = Get-FileSha256 $from
+    $incoming = $to + '.incoming'
+    try {
+        Copy-Item -LiteralPath $from -Destination $incoming -Force
+        if ((Get-FileSha256 $incoming) -ne $want) {
+            throw "the copy to $(Split-Path -Leaf $to) is not whole (a full disk?); $(Split-Path -Leaf $to) is left as it was"
+        }
+        Move-Item -LiteralPath $incoming -Destination $to -Force
+    } finally {
+        if (Test-Path -LiteralPath $incoming) { Remove-Item -LiteralPath $incoming -Force }
+    }
+}
+
+function Invoke-JarSwap([string]$jar, [string]$newJar, [bool]$rollBack) {
+    $previous = $jar + '.previous'
+    if ($rollBack) {
+        if ((Get-FileSha256 $jar) -eq (Get-FileSha256 $previous)) { return 'ALREADY_ROLLED_BACK' }
+        Copy-FileWhole $jar ($jar + '.rolled-back')
+        Copy-FileWhole $previous $jar
+        return 'ROLLED_BACK'
+    }
+    if ((Get-FileSha256 $jar) -eq (Get-FileSha256 $newJar)) { return 'ALREADY_NEW' }
+    Copy-FileWhole $jar $previous
+    Copy-FileWhole $newJar $jar
+    return 'SWAPPED'
+}

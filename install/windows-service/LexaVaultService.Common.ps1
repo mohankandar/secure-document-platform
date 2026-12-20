@@ -19,6 +19,18 @@ function Test-Administrator {
     return (New-Object System.Security.Principal.WindowsPrincipal($identity)).IsInRole([System.Security.Principal.WindowsBuiltInRole]::Administrator)
 }
 
+# The Java a folder holds, read from its own `release` file (JAVA_VERSION="21.0.5"), without
+# running it. JAVA_21 for Java 21; NO_RELEASE_FILE or VERSION_UNREADABLE when it can't be told; JAVA_<n> for another
+# (LexaVault runs on Java 21 only: INSTALL.md). Only the version is read; nothing is printed from the file.
+function Test-JavaVersion([string]$javaHome) {
+    if (-not $javaHome) { return 'NO_RELEASE_FILE' }
+    $release = Join-Path $javaHome 'release'
+    if (-not (Test-Path -LiteralPath $release -PathType Leaf)) { return 'NO_RELEASE_FILE' }
+    $line = @(Get-Content -LiteralPath $release | Where-Object { $_ -match '^JAVA_VERSION=' }) | Select-Object -First 1
+    if ($line -notmatch '^JAVA_VERSION="?(1\.)?([0-9]+)') { return 'VERSION_UNREADABLE' }
+    return "JAVA_$($Matches[2])"
+}
+
 # prunsrv.exe as downloaded from Apache: there, with a valid signature of The Apache Software Foundation.
 function Test-Prunsrv([string]$path) {
     if (-not $path -or -not (Test-Path -LiteralPath $path -PathType Leaf)) { return 'MISSING' }

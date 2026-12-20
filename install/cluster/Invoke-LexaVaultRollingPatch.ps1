@@ -79,6 +79,16 @@ foreach ($s in $servers) {
     }
 }
 
+# A roll back runs one release on every server and check-app checks that one: each server's <jar>.previous must be the
+# same file (a server patched in an earlier run and another not would hold different ones).
+if ($RollBack) {
+    $kept = @($servers | Where-Object { $_.jar -and (Test-Path -LiteralPath ($_.jar + '.previous') -PathType Leaf) } |
+        ForEach-Object { Get-FileSha256 ($_.jar + '.previous') } | Select-Object -Unique)
+    if ($kept.Count -gt 1) {
+        Refuse "the servers' <jar>.previous are not the same release ($($kept.Count) different files): a roll back would run different releases"
+    }
+}
+
 # The schema: would the jar to run start on this database? (check-app; reads the database, changes nothing)
 $runJar = if ($RollBack) { if ($servers.Count -gt 0 -and $servers[0].jar) { $servers[0].jar + '.previous' } } else { $NewJar }
 if (-not $Java) { $Java = if ($env:JAVA_HOME) { Join-Path $env:JAVA_HOME 'bin\java.exe' } else { 'java' } }
@@ -134,22 +144,21 @@ function Wait-For([scriptblock]$condition, [int]$seconds, [string]$why) {
 
 Step "keep a copy of nginx's file (<file>.before-rolling-patch)" { Copy-Item -LiteralPath $nginx.conf -Destination ($nginx.conf + '.before-rolling-patch') -Force }
 foreach ($s in $servers) {
-    $n = $s.name; $with = @{ address = $s.address; service = $s.service; jar = $s.jar }
+    $n = $s.name; $with = @{ name = $s.name; address = $s.address; service = $s.service; jar = $s.jar }
     $service = $s.service
     Step "$n`: take it out of nginx (down), nginx -t, reload" { Set-Down $address $true; Invoke-Nginx @('-t') 'test'; Invoke-Nginx @('-s', 'reload') 'reload' } $with
     Step "$n`: stop the service $service gracefully (up to $StopTimeoutSeconds s)" {
         Stop-Service -Name $service
         Wait-For { (Get-Service -Name $service).Status -eq 'Stopped' } $StopTimeoutSeconds 'the service did not stop'
     } $with
+    # Safe to run again (a server already done is left as it is) and every copy checked whole.
     if ($RollBack) {
-        Step "$n`: put <jar>.previous back (the jar it replaces kept as <jar>.rolled-back)" {
-            Copy-Item -LiteralPath $jar -Destination ($jar + '.rolled-back') -Force
-            Copy-Item -LiteralPath ($jar + '.previous') -Destination $jar -Force
+        Step "$n`: put <jar>.previous back (the jar it replaces kept as <jar>.rolled-back; a server already back is left as it is)" {
+            Write-Output "ROLLING_JAR server=$name $(Invoke-JarSwap $jar $null $true)"
         } $with
     } else {
-        Step "$n`: keep the running jar as <jar>.previous, copy the new jar in" {
-            Copy-Item -LiteralPath $jar -Destination ($jar + '.previous') -Force
-            Copy-Item -LiteralPath $NewJar -Destination $jar -Force
+        Step "$n`: keep the running jar as <jar>.previous, copy the new jar in (a server already on the new jar is left as it is)" {
+            Write-Output "ROLLING_JAR server=$name $(Invoke-JarSwap $jar $NewJar $false)"
         } $with
     }
     Step "$n`: start the service $service, wait until ready (up to $ReadyTimeoutSeconds s)" {

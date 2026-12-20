@@ -66,9 +66,16 @@ if (Test-Path -LiteralPath (Join-Path $package 'ui\config.json')) { Note 'packag
 
 # Java 21, procrun, nginx.
 $java = Join-Path ([string]$s.javaHome) 'bin\java.exe'
-if (-not (Test-File $java) -or -not (Test-File (Join-Path ([string]$s.javaHome) 'bin\server\jvm.dll'))) { Need 'no Java 21 at javaHome (bin\java.exe and bin\server\jvm.dll)' }
+$javaThere = (Test-File $java) -and (Test-File (Join-Path ([string]$s.javaHome) 'bin\server\jvm.dll'))
+if (-not $javaThere) { Need 'no Java 21 at javaHome (bin\java.exe and bin\server\jvm.dll)' }
 if (Test-File (Join-Path $serviceScripts 'LexaVaultService.Common.ps1')) {
     . (Join-Path $serviceScripts 'LexaVaultService.Common.ps1')
+    # Java 21 itself, not only a java.exe (Java 17 used to pass here and fail later).
+    if ($javaThere) {
+        $javaVersion = Test-JavaVersion ([string]$s.javaHome)
+        Note "java=$javaVersion"
+        if ($javaVersion -ne 'JAVA_21') { Refuse "javaHome is not Java 21 ($javaVersion; LexaVault runs on Java 21 only)" }
+    }
     $zipState = Test-ProcrunZip ([string]$s.procrunZip) (Get-ProcrunSha512 (Join-Path $serviceScripts 'downloads.json'))
     Note "procrunZip=$zipState"
     if ($zipState -ne 'CHECKSUM_MATCHES') { Need "the procrun zip $zipState (INSTALL.md, Windows service, step 1)" }
@@ -149,6 +156,32 @@ if ($signin -and $signin.Refusals.Count -eq 0) {
             } finally { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
         }
     }
+}
+
+# The database, reached and PostgreSQL 16, before anything is written (it used to be reached
+# first at the schema step, after the folders and jars). The package's own check-db, as the owner account; it reads
+# one setting and changes nothing. Only its result line is shown.
+$packageJar = Join-Path $package 'lexavault.jar'
+if ($javaVersion -eq 'JAVA_21' -and (Test-File $packageJar) -and (Test-File ([string]$s.database.ownerPasswordFile)) -and $s.database.url) {
+    $dbVars = @{ LEXAVAULT_SCHEMA_DB_URL = [string]$s.database.url; LEXAVAULT_SCHEMA_DB_USER = [string]$s.database.ownerUser
+        LEXAVAULT_SCHEMA_DB_PASSWORD = ([System.IO.File]::ReadAllText([string]$s.database.ownerPasswordFile)).Trim() }
+    $dbSaved = @{}
+    foreach ($k in $dbVars.Keys) { $dbSaved[$k] = [Environment]::GetEnvironmentVariable($k); [Environment]::SetEnvironmentVariable($k, $dbVars[$k]) }
+    $dbErrors = $ErrorActionPreference; $ErrorActionPreference = 'Continue' # its refusal comes on stderr: read, not thrown
+    try {
+        $dbTrust = @(); if ($TrustStore) { $dbTrust = @("-Djavax.net.ssl.trustStore=$TrustStore", '-Djavax.net.ssl.trustStoreType=JKS') }
+        $dbLines = & $java @($dbTrust + @('-cp', $packageJar, '-Dloader.main=com.securedoc.install.SchemaStep',
+            'org.springframework.boot.loader.launch.PropertiesLauncher', 'check-db')) 2>&1 | ForEach-Object { "$_" }
+        $dbCode = $LASTEXITCODE
+    } finally {
+        $ErrorActionPreference = $dbErrors
+        foreach ($k in $dbSaved.Keys) { [Environment]::SetEnvironmentVariable($k, $dbSaved[$k]) }
+    }
+    $dbVerdict = @($dbLines | ForEach-Object { "$_" } | Where-Object { $_ -match '^(SCHEMA_DB_CHECK |DB_[A-Z_]+: )' }) | Select-Object -First 1
+    Note "database=$(if ($dbCode -eq 0) { 'POSTGRESQL_16' } else { "REFUSED exit=$dbCode" }) $dbVerdict"
+    if ($dbCode -ne 0) { Need "the database: $dbVerdict (INSTALL.md: PostgreSQL 16, reached with the owner account)" }
+} else {
+    Note 'database=NOT_CHECKED (needs Java 21, the package jar and the owner password file)'
 }
 
 if ($refusals.Count -gt 0) {

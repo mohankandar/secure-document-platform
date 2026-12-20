@@ -108,6 +108,10 @@ try {
     $run = Run @('-ServersFile', $serversFile, '-RollBack')
     Check ($run.Code -eq 2 -and $run.Text -match 'server api-1: no <jar>.previous to roll back to') 'a roll back without <jar>.previous is refused' $run.Text
     foreach ($s in $servers) { Set-Content -LiteralPath ($s.jar + '.previous') -Value 'made-up previous' -Encoding ASCII }
+    Set-Content -LiteralPath ($servers[1].jar + '.previous') -Value 'another previous' -Encoding ASCII
+    $run = Run @('-ServersFile', $serversFile, '-RollBack')
+    Check ($run.Code -eq 2 -and $run.Text -match "the servers' <jar>.previous are not the same release \(2 different files\)") 'a roll back is refused when the servers'' <jar>.previous differ (check-app would check one release, the servers would run two)' $run.Text
+    Set-Content -LiteralPath ($servers[1].jar + '.previous') -Value 'made-up previous' -Encoding ASCII
     $before = Hashes
     $run = Run @('-ServersFile', $serversFile, '-RollBack')
     Check ($run.Code -eq 0 -and $run.Text -match 'ROLLING_PATCH_DRY_RUN roll back servers=3 steps=16' -and $run.Text -match 'api-2: put <jar>.previous back') 'a roll back puts <jar>.previous back, one server at a time' $run.Text
@@ -146,10 +150,32 @@ try {
     Check ($t -match 'ROLLING_PATCH_REFUSED count=') 'every refusal is listed' $t
     Check ((Hashes) -eq $before -and $t -notmatch 'ROLLING_DONE') '-Apply refused: nothing was changed' $t
     foreach ($i in 1..3) { Check (-not (Get-Service -Name "LexaVaultRollingTest$i" -ErrorAction SilentlyContinue)) "no service LexaVaultRollingTest$i exists" }
+
+    # 7. The jar step run again after a stop part way never loses the jar a roll back needs.
+    $swap = Join-Path $work 'swap'; New-Item -ItemType Directory -Path $swap -Force | Out-Null
+    $old = Join-Path $swap 'old.bin'; $new = Join-Path $swap 'new.bin'; $jarHere = Join-Path $swap 'api.jar'
+    [System.IO.File]::WriteAllText($old, 'release 1'); [System.IO.File]::WriteAllText($new, 'release 2')
+    Copy-Item -LiteralPath $old -Destination $jarHere
+    $r1 = Invoke-JarSwap $jarHere $new $false
+    Check ($r1 -eq 'SWAPPED' -and [System.IO.File]::ReadAllText($jarHere) -eq 'release 2' -and [System.IO.File]::ReadAllText($jarHere + '.previous') -eq 'release 1') 'a patch keeps the running jar as <jar>.previous and copies the new jar in'
+    $r2 = Invoke-JarSwap $jarHere $new $false
+    Check ($r2 -eq 'ALREADY_NEW' -and [System.IO.File]::ReadAllText($jarHere + '.previous') -eq 'release 1') 'a re-run on a server already on the new jar leaves <jar>.previous as the release before (it used to become the new jar)'
+    Check (@(Get-ChildItem -LiteralPath $swap -Filter '*.incoming').Count -eq 0) 'no part-written copy is left behind'
+    $b1 = Invoke-JarSwap $jarHere $null $true
+    Check ($b1 -eq 'ROLLED_BACK' -and [System.IO.File]::ReadAllText($jarHere) -eq 'release 1' -and [System.IO.File]::ReadAllText($jarHere + '.rolled-back') -eq 'release 2') 'a roll back puts <jar>.previous back and keeps the jar it replaces as <jar>.rolled-back'
+    $b2 = Invoke-JarSwap $jarHere $null $true
+    Check ($b2 -eq 'ALREADY_ROLLED_BACK' -and [System.IO.File]::ReadAllText($jarHere + '.rolled-back') -eq 'release 2') 'a roll back run again leaves <jar>.rolled-back as the newer release'
+    # A copy that does not arrive whole is refused before it takes the file's name (a full disk cuts it short).
+    function Copy-Item { param([string]$LiteralPath, [string]$Destination, [switch]$Force)
+        [System.IO.File]::WriteAllText($Destination, 'cut sho') }
+    $cut = $null; try { Copy-FileWhole $new ($jarHere + '.previous') } catch { $cut = $_.Exception.Message }
+    Remove-Item Function:\Copy-Item
+    Check ($cut -match 'is not whole' -and [System.IO.File]::ReadAllText($jarHere + '.previous') -eq 'release 1') 'a copy cut short is refused and the file it would replace is left as it was'
+    Check (@(Get-ChildItem -LiteralPath $swap -Filter '*.incoming').Count -eq 0) 'the cut copy is removed'
 }
 finally {
     Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
 }
 
 if ($failures -gt 0) { Write-Host "FAILED $failures check(s)" -ForegroundColor Red; exit 1 }
-Write-Host 'PASS - rolling patch (dry run and refusals)' -ForegroundColor Green
+Write-Host 'PASS - rolling patch (dry run, refusals, jar step run again)' -ForegroundColor Green
