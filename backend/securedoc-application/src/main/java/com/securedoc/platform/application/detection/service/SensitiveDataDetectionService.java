@@ -305,6 +305,12 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return this;
     }
 
+    /** {@code securedoc.detection.held-box-onto-row-value.enabled} (default off): see VisionFindings#heldBoxOntoRowValue. */
+    public SensitiveDataDetectionService withHeldBoxOntoRowValue(boolean on) {
+        VisionFindings.heldBoxOntoRowValue(on);
+        return this;
+    }
+
     /** {@code securedoc.detection.value-across-marks.enabled}, default off: see {@code OcrSensitiveFieldSafetyPolicy#valueLength}. */
     public SensitiveDataDetectionService withValueAcrossMarks(boolean on) {
         OcrSensitiveFieldSafetyPolicy.valueAcrossMarks(on);

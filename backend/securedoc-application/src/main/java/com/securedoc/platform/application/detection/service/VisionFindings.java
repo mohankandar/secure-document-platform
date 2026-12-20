@@ -194,9 +194,71 @@ public final class VisionFindings {
                 || !ownCharactersNowhere(item, page)) {
             return false;
         }
-        String inBox = OcrLabelBinding.textIn(page, item.box()).text();
+        return lettersOnly(item.box(), page);
+    }
+
+    /** The page's words inside {@code box} are letters only (a label), punctuation and spaces aside. */
+    private static boolean lettersOnly(BoundingBox box, PageText page) {
+        if (page == null || box == null) return false;
+        String inBox = OcrLabelBinding.textIn(page, box).text();
         return inBox.chars().anyMatch(Character::isLetter)
                 && inBox.chars().allMatch(ch -> Character.isLetter(ch) || Character.isWhitespace(ch) || ".,:()'".indexOf(ch) >= 0);
+    }
+
+    /** The share of the page's width a held box may reach along its row to its value. */
+    static final double ROW_VALUE_REACH = 0.4;
+
+    /** A gap wider than this many word heights between two words of a row parts one field from the next. */
+    static final double FIELD_GAP_HEIGHTS = 3;
+
+    /**
+     * The value of {@code box}'s row: walking along the row away from the box, words close together still belong to the
+     * label; the first word with a digit is the value, taken when it reads as a value of {@code type} (of its shape, or
+     * with as many digits as the model read: OCR may misread one, the person decides). A word of letters after a wide
+     * gap is the next field's label, and the walk stops there, so a two-column form's other value is never reached;
+     * nor is anything beyond {@link #ROW_VALUE_REACH}. The right side is walked first, as a form's value follows its
+     * label. Null when none.
+     */
+    static BoundingBox rowValueOfItsShape(BoundingBox box, PageText page, EntityType type, VisionPageResult.Item item,
+                                          LocalDate today) {
+        if (page == null || box == null || type == null || item == null || item.text() == null) return null;
+        int ownDigits = characters(item.text()).replaceAll("\\D", "").length();
+        if (ownDigits == 0) return null;
+        double boxRight = box.left() + box.width();
+        List<OcrLabelBinding.Word> right = new ArrayList<>();
+        List<OcrLabelBinding.Word> left = new ArrayList<>();
+        for (OcrLabelBinding.Word w : OcrLabelBinding.words(page)) {
+            if (!com.securedoc.platform.application.detection.ownlabel.PageRows.sameRow(box.top(), box.height(), w.top(),
+                    w.height())) {
+                continue;
+            }
+            if (w.left() >= boxRight) right.add(w);
+            else if (w.right() <= box.left()) left.add(w);
+        }
+        right.sort(java.util.Comparator.comparingDouble(OcrLabelBinding.Word::left));
+        left.sort(java.util.Comparator.comparingDouble(OcrLabelBinding.Word::right).reversed());
+        OcrLabelBinding.Word value = valueAlong(right, boxRight, true, type, ownDigits, today);
+        if (value == null) value = valueAlong(left, box.left(), false, type, ownDigits, today);
+        return value == null ? null : BoundingBox.of(value.left(), value.top(), value.width(), value.height());
+    }
+
+    /** The walk of {@link #rowValueOfItsShape} along one side, {@code words} ordered away from the box's edge {@code from}. */
+    private static OcrLabelBinding.Word valueAlong(List<OcrLabelBinding.Word> words, double from, boolean rightwards,
+                                                   EntityType type, int ownDigits, LocalDate today) {
+        double edge = from;
+        for (OcrLabelBinding.Word w : words) {
+            double gap = rightwards ? w.left() - edge : edge - w.right();
+            if (Math.abs(from - (rightwards ? w.left() : w.right())) > ROW_VALUE_REACH) return null;
+            if (w.hasDigit()) {
+                String read = characters(w.raw());
+                boolean ofItsKind = OwnLabelRule.shapeOf(type, read, today) != ValueShape.NONE
+                        || read.replaceAll("\\D", "").length() == ownDigits;
+                return ofItsKind ? w : null;
+            }
+            if (gap > FIELD_GAP_HEIGHTS * w.height()) return null;
+            edge = rightwards ? w.right() : w.left();
+        }
+        return null;
     }
 
     /** One vision item as a finding (see {@link #of}); null when it is no value. Its box may not be valid (0222). */
@@ -230,6 +292,12 @@ public final class VisionFindings {
             box = coverWholeValue(box, page, item);
         } else if (heldCoverWholeValue) {
             box = onValue == null ? coverWholeValue(box, page, item) : OcrLabelBinding.withValueWords(page, box);
+        }
+        // A held box on its label's letters only is the box a person sees: it also takes in the row's value of the
+        // item's kind, so a yes covers the value and not the label alone.
+        if (decision.reason() != null && heldBoxOntoRowValue && lettersOnly(box, page)) {
+            BoundingBox value = rowValueOfItsShape(box, page, type, item, today);
+            if (value != null) box = union(box, value);
         }
         FindingPlacement placement = modelBox(box, item.checkLine());
         // Task 0163 (audit bug 3): a kind the entity turned off is never covered as the kind it can't be told from.
@@ -2005,6 +2073,15 @@ public final class VisionFindings {
     /** Switches it (the detection service's wiring at start; tests set and reset it). */
     static void heldCoverWholeValue(boolean on) {
         heldCoverWholeValue = on;
+    }
+
+    /** {@code securedoc.detection.held-box-onto-row-value.enabled}, default off: see {@link #fromItem}. */
+    private static volatile boolean heldBoxOntoRowValue =
+            Boolean.parseBoolean(com.securedoc.platform.application.settings.DetectionSettings.HELD_BOX_ONTO_ROW_VALUE_DEFAULT);
+
+    /** Switches it (the detection service's wiring at start; tests set and reset it). */
+    static void heldBoxOntoRowValue(boolean on) {
+        heldBoxOntoRowValue = on;
     }
 
     /** W10 (ts1w-13's AZ card deposit date): {@code securedoc.detection.vision-card-box-trim.enabled}, default off. */
