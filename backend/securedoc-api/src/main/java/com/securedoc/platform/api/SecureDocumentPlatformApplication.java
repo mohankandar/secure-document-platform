@@ -30,6 +30,8 @@ public class SecureDocumentPlatformApplication {
         application.addListeners(new com.securedoc.platform.api.config.StartupFailureLogger());
         // Task 0045: an unknown securedoc.delivery.type stops the start in one sentence, before any bean is made.
         application.addInitializers(new com.securedoc.platform.api.config.DeliveryTypeCheck());
+        // A database on another machine without verified TLS stops the start, before any connection is made.
+        application.addInitializers(new com.securedoc.platform.api.config.DatabaseTlsCheck());
         return application;
     }
 }

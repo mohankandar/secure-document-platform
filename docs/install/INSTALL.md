@@ -7,6 +7,13 @@ machine, so if a step here is wrong, the proof fails.
 ## What you need
 
 - Java 21 (`java` and `jar`), and PostgreSQL 16 with its command-line tools (`psql`, `pg_dump`, `pg_restore`).
+- The database's files and its backups on encrypted disks (BitLocker, LUKS, or your cloud's volume encryption): file
+  names, case data and the audit trail are in the database, and LexaVault encrypts only the stored documents.
+- A database on another machine reached over TLS: the server has a certificate for its name, signed by a CA you hold,
+  and every database address below ends in `?sslmode=verify-full&sslrootcert=<that CA's file>`. LexaVault and its
+  install commands refuse such an address without `sslmode=verify-full`; a database on the same machine
+  (`localhost`, `127.0.0.1`, `[::1]`) needs none; `localhost` is trusted by its name, so keep the server's hosts file
+  pointing it at this machine. `sslfactory` and `sslhostnameverifier` are refused: the driver checks the server itself.
 - Tesseract OCR 5 with its English language data, on the PATH (`tesseract`): LexaVault reads scanned pages with it and
   adds the searchable text to redacted pages. Without it a document stops (LV-PRC-005).
 - The package: `lexavault.jar`, `lexavault-setup.jar`, `lexavault-scan-bridge.jar`, `ui/` (the screens), `install/`, `docs/`
@@ -34,7 +41,7 @@ Keep both passwords in your secret store. LexaVault never prints them.
 ## 2. The schema step, with the owner account
 
 ```
-LEXAVAULT_SCHEMA_DB_URL=jdbc:postgresql://dbhost:5432/lexavault
+LEXAVAULT_SCHEMA_DB_URL=jdbc:postgresql://dbhost:5432/lexavault?sslmode=verify-full&sslrootcert=C:/LexaVault/config/db-ca.pem
 LEXAVAULT_SCHEMA_DB_USER=lexavault_owner
 LEXAVAULT_SCHEMA_DB_PASSWORD=...
 java -cp lexavault.jar -Dloader.main=com.securedoc.install.SchemaStep \
@@ -48,7 +55,7 @@ trail is added to and read, never changed), the platform tables' own rights, and
 ## 3. Setup, with the everyday account
 
 ```
-PLATFORM_SETUP_DB_URL=jdbc:postgresql://dbhost:5432/lexavault
+PLATFORM_SETUP_DB_URL=jdbc:postgresql://dbhost:5432/lexavault?sslmode=verify-full&sslrootcert=C:/LexaVault/config/db-ca.pem
 PLATFORM_SETUP_DB_USER=lexavault_app
 PLATFORM_SETUP_DB_PASSWORD=...
 PLATFORM_SETUP_VAULT_ADDR=https://vault.internal:8200   # the key service; setup makes the customer's keys there
@@ -73,7 +80,7 @@ It answers `ACTIVATED` (or `UNCHANGED`). Exit codes: 0 done, 2 refused (the code
 ## 4. Start LexaVault with the everyday account
 
 ```
-SPRING_DATASOURCE_URL=jdbc:postgresql://dbhost:5432/lexavault
+SPRING_DATASOURCE_URL=jdbc:postgresql://dbhost:5432/lexavault?sslmode=verify-full&sslrootcert=C:/LexaVault/config/db-ca.pem
 SPRING_DATASOURCE_USERNAME=lexavault_app
 SPRING_DATASOURCE_PASSWORD=...
 SECUREDOC_SECURITY_OIDC_ISSUER_URI=https://login.example/realms/yours   # your login system, as in the sign-in file

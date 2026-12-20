@@ -45,6 +45,15 @@ class SchemaStepTest {
     }
 
     @Test
+    void aDatabaseElsewhereWithoutVerifiedTlsIsRefusedBeforeAnyConnection() {
+        assertEquals(2, run(Map.of("LEXAVAULT_SCHEMA_DB_URL", "jdbc:postgresql://dbhost.internal/db",
+                "LEXAVAULT_SCHEMA_DB_USER", "u", "LEXAVAULT_SCHEMA_DB_PASSWORD", "p"), "status"));
+        assertTrue(output().contains("DB_SETTINGS_INVALID"), output());
+        assertTrue(output().contains("sslmode=verify-full"), output());
+        assertFalse(output().contains("dbhost.internal"), output());
+    }
+
+    @Test
     void anUnreachableDatabaseGivesTheSqlStateNeverThePassword() {
         assertEquals(1, run(Map.of("LEXAVAULT_SCHEMA_DB_URL", "jdbc:postgresql://127.0.0.1:1/nothing?connectTimeout=2",
                 "LEXAVAULT_SCHEMA_DB_USER", "u", "LEXAVAULT_SCHEMA_DB_PASSWORD", "Sekr1tValue"), "status"));
