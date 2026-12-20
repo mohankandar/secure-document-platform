@@ -28,6 +28,7 @@ All from `backend/`, offline:
 - After the fix: the same command passes.
 - Suites: `mvn -o -Pdev-build -pl securedoc-application,securedoc-infrastructure,securedoc-api -am clean test` gave BUILD SUCCESS in 5 min 58 s: domain 257, application 1763, infrastructure 744 (134 skipped), api 1829 (237 skipped), 0 failures.
 - After A's look on D1, the finding id was removed from the code comments here too. Those tests were run again in the look-fix run.
+- After A's look: `SplitExportScheduler.queueSplitExportIfItHasNoJob` is abstract (no default that could queue twice), and its Javadoc says it is safe only under the routing job's claim. `mvn -o -q -Pdev-build -pl securedoc-application,securedoc-infrastructure,securedoc-api -am clean test -Dtest='DerivedRouting*Test,SplitJobQueuedAgainOnlyWhenMissingTest,ExportJobServiceTest,ExportFollowupsTest,FinalApprovalHoldTest,SplitNeverTwiceJobTest' -Dsurefire.failIfNoSpecifiedTests=false`: 91 run, 0 failed (every implementer compiles).
 - `python docs/architecture/maps/check-refs.py .`: 0 broken.
 
 No other product's name or behaviour in code.
