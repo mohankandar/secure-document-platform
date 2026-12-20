@@ -41,6 +41,10 @@ record InstallDb(String url, String user, String password) {
             throw new InstallException(2, "DB_SETTINGS_INVALID",
                     prefix + "_DB_URL must not hold the password; give it in " + prefix + "_DB_PASSWORD");
         }
+        // A password in the address is refused first: it must come out of the address whatever else is wrong.
+        com.securedoc.platform.api.config.DatabaseTlsCheck.problem(url).ifPresent(problem -> {
+            throw new InstallException(2, "DB_SETTINGS_INVALID", prefix + "_DB_URL: " + problem);
+        });
         return new InstallDb(url, user, password);
     }
 

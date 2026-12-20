@@ -31,7 +31,7 @@ _Built from commit 336cdc2 by a line-by-line read. Update this file in the same 
    (`backend/securedoc-api/pom.xml:209-217`, `backend/securedoc-setup/pom.xml` resources block). Production ships no
    key file (`backend/licence-build/production/META-INF/platform/licence-build.properties:1-3`).
 2. Schema step, as the schema owner: `SchemaStep.main` (`backend/securedoc-api/src/main/java/com/securedoc/install/SchemaStep.java:106`)
-   → `run` (`:111`) reads `LEXAVAULT_SCHEMA_DB_*` from the environment only (`InstallDb.fromEnvironment`, `install/InstallDb.java:26-45`)
+   → `run` (`:111`) reads `LEXAVAULT_SCHEMA_DB_*` from the environment only (`InstallDb.fromEnvironment`, `install/InstallDb.java:26-49`)
    → `apply` (`SchemaStep.java:136`): fields Flyway run first (`:138`), `CaseFieldCarryOver.run` (`:139`), Liquibase app
    changelog (`:140`, `liquibaseUpdate` `:239`), the other four Flyway runs (`:142-144`, list `:62-70`), platform table
    comments (`:145`, `:156`), and with `--runtime-user NAME` the runtime rights (`:146`, `grantRuntimeUser` `:257`;
@@ -46,7 +46,7 @@ _Built from commit 336cdc2 by a line-by-line read. Update this file in the same 
    (`api/identity/EntitySlotService.java:177`) → exit 0/2/1 via `System.exit` (`FirstEntityCommand.java:40`).
    While this option is present the work gate takes no work (`api/protection/EraseLogWorkGate.java:32-34`).
 5. App start: `SecureDocumentPlatformApplication.main` (`api/SecureDocumentPlatformApplication.java:18-25`; its
-   `application()` `:27-34`) adds `StartupFailureLogger` and `DeliveryTypeCheck`. Task 0278: as a Windows service (procrun,
+   `application()` `:27-36`) adds `StartupFailureLogger`, `DeliveryTypeCheck` and `DatabaseTlsCheck`. Task 0278: as a Windows service (procrun,
    jvm mode) `--lexavault.service=start` starts the app and waits (`api/WindowsService.java`, `start` and
    `runUntilStopped`), `--lexavault.service=stop` only signals it (a latch in the system properties, shared across the
    launcher's class loaders); without either argument nothing changes. An app that ends by itself ends the wait, even when it is already mid-close (closed, its ContextClosedEvent sent, still "active"): `runUntilStopped` checks `isClosed()` and doesn't close it again (fix 0275 close race; test `WindowsServiceTest.aContextAlreadyClosingByItselfEndsTheWaitAtOnce`). Scripts: `install/windows-service/`; Liquibase/Flyway are off (`application.yml:20-21`, `:46-47`);
@@ -127,7 +127,7 @@ and manual-fallback audit records (`:131-167`), watched-folder status (`WatchedF
 ## Features and rules
 
 - **Schema only by the schema step** — no table is changed at start; Liquibase and Flyway are off in the app. `application.yml:17-22`, `:44-47`; `SchemaStep.java:22`. Task 0037, 0114. IN USE (install scripts, CI). Test: SchemaAtStartTest (installed app runs no schema change; local start still runs it), SchemaStepTest.startupNeverRunsFlyway.
-- **Database settings from the environment only** — `<PREFIX>_DB_URL/_USER/_PASSWORD`, URL must be `jdbc:postgresql:`, password in URL refused, errors give SQL state only. `install/InstallDb.java:26-54`. Task 0037. IN USE. Test: SchemaStepTest (missing settings named, password in URL refused, unreachable gives SQL state).
+- **Database settings from the environment only** — `<PREFIX>_DB_URL/_USER/_PASSWORD`, URL must be `jdbc:postgresql:`, password in URL refused, a database on another machine without `sslmode=verify-full` refused (`DatabaseTlsCheck.problem`, `:45-47`), errors give SQL state only. `install/InstallDb.java:26-58`. Task 0037. IN USE. Test: SchemaStepTest (missing settings named, password in URL refused, unreachable gives SQL state).
 - **Five platform Flyway runs, each with its own history table, baseline 0** — `SchemaStep.java:62-70`, `flyway` `:222-233`. Task 0037/0059/0060/0061. IN USE. Test: SchemaStepPostgresTest.aFreshDatabaseGetsEveryRun…, SchemaStepTest.thePlatformRunsHaveTheirOwnHistoryTables.
 - **Fields run before Liquibase, then case-field carry-over** — `SchemaStep.java:73`, `:138-140`. Task 0061. IN USE. Test: CaseFieldCarryOverPostgresTest.
 - **Platform table comments** — every apply runs `db/comments/platform-tables.sql`, one `COMMENT ON` per line, else fails. `SchemaStep.java:156-180`. Task 0118. IN USE. Test: DataDictionaryPostgresTest.aRerunOfTheSchemaStepChangesNoComment.
@@ -157,6 +157,7 @@ and manual-fallback audit records (`:131-167`), watched-folder status (`WatchedF
 - **Pages counted once per document, same transaction as the caller** — `PlatformUsageMeter.java:66-114`, `TransactionConnections.java`, table `060-licence-usage.xml`. Task 0057. IN USE. Test: UsageMeterPostgresTest (repeats count once, test licence never bills, many servers, rolled-back result not counted, entity not in licence waits).
 - **Development licence trusted only by a development build** — `StoredLicenceKey.signedByDevelopmentKey` (`api/identity/StoredLicenceKey.java:42-53`) lets the test sign-in call an `http` login system only then; `DevelopmentBuildOnly.isDevelopmentBuild` (`api/security/DevelopmentBuildOnly.java:26-31`) refuses LOCAL mode / plain files in a production build (`:44-49`). Task 0054, 0113. IN USE. Test: LicenceBuildTest, LocalModeDevelopmentBuildsOnlyTest, FreshDatabaseStartPostgresTest.aProductionBuildRefuses…
 - **Delivery type must be `document-store` or `local`** — stops the start before any bean. `api/config/DeliveryTypeCheck.java:17-32`. Task 0045. IN USE. Test: DeliveryTypeCheckTest.
+- **A database on another machine only over verified TLS** — the start stops before any bean when `spring.datasource.url` names a host that is not loopback (`localhost`, `127.x`, `::1`; names are never looked up) and its last `sslmode` is not `verify-full`; a non-PostgreSQL address is refused too; the message names what to add, never the address. No setting allows less. The install commands apply the same rule (`InstallDb`). `api/config/DatabaseTlsCheck.java:18-100`. IN USE. Test: DatabaseTlsCheckTest (8), SchemaStepTest.aDatabaseElsewhereWithoutVerifiedTlsIsRefusedBeforeAnyConnection.
 - **Start failure logs one line with an LV code** — LIC_001/LIC_003 for licence refusals, SYS_003 database, AI_007 AI warm-up (`AiModelWarmup`, task 0139), else SYS_005; platform codes beside it. `api/config/StartupFailureLogger.java:28-73`. Task 0026, 0057. IN USE. Test: FinishedJobCleanupStartupTest, LvErrorCodeFollowupsTest, MonitoringChecksTest.
 - **AI servers local and offering the named model (install option, off by default)** — **0139:** `AiPinStartCheck` runs only with `securedoc.ai.pin-enabled=true` (`application.yml:146-148`; `api/config/AiPinStartCheck.java:38-60`). It checks the text server (or every pool node) and the vision server: not local → start refused (AI_006); model not listed by `GET /v1/models` → start refused (AI_008); unreachable only logged. Off, or no AI set up, nothing is checked. The model-digest pin of task 0110 is gone. IN USE when switched on. Test: AiPinStartCheckTest.
   - **0139:** done: the "local and pinned" AI check is an installation option, off by default (owner Q15)
@@ -344,7 +345,7 @@ and manual-fallback audit records (`:131-167`), watched-folder status (`WatchedF
 | PlatformLicenceTest | intake rules, suspended entity, stale reading, audit once, test mark, customer name |
 | IntakeStoppedByLicenceTest | every intake entry stops cleanly |
 | LocalModeDevelopmentBuildsOnlyTest | LOCAL mode / plain files only in a dev build |
-| DeliveryTypeCheckTest, FinishedJobCleanupStartupTest, AiPinStartCheckTest, AiModelWarmupTest, AiServerPoolConfigurationTest, AiPoolLoggingTest, AiServerPoolTest, AiNotConfiguredWiringTest (new), JsonSettingsContractTest (0139 renames) | start checks and AI/JSON config |
+| DeliveryTypeCheckTest, DatabaseTlsCheckTest, FinishedJobCleanupStartupTest, AiPinStartCheckTest, AiModelWarmupTest, AiServerPoolConfigurationTest, AiPoolLoggingTest, AiServerPoolTest, AiNotConfiguredWiringTest (new), JsonSettingsContractTest (0139 renames) | start checks and AI/JSON config |
 | PipelineQueueControllerTest | own entity vs all entities; nothing when not staged |
 | PlatformHealthAuthorizationContractTest, PlatformOperationsAuthorizationContractTest | overview readable, probe only for Platform Ops |
 | PlatformHealthFailureLoggingTest | failed probe logged by code and type |
@@ -355,8 +356,8 @@ and manual-fallback audit records (`:131-167`), watched-folder status (`WatchedF
 
 ## Files read (every main file, with line count)
 
-install (`backend/securedoc-api/src/main/java/com/securedoc/install/`): CaseFieldCarryOver 225, DataDictionary 510, DemoAppRecords 158, DemoNaming 94, DemoStep 311, DemoStepContext 24, IdentityMigration 254, InstallDb 64, InstallException 25, LocalOidcSignin 134, QuietLibraries 21, SchemaStep 378.
-api/config: AiRuntimeProperties 229, ApplicationServiceConfig 1773, CaseFieldCheckConfig 57, CaseFieldConfig 85, CaseViewConfig 30, CorsConfig 32, DeliveryTypeCheck 33, DestinationDeliveryConfig 51, IntegrationSecretsConfig 26, OllamaInferencePoolConfiguration 128 (0139: `AiServerPoolConfiguration`), OllamaModelPreloader 189 (0139: `AiModelWarmup`, 145), StartupFailureLogger 106, TextModelStartCheck 67 (0139: `AiPinStartCheck`, 67), WebMvcConfig 38.
+install (`backend/securedoc-api/src/main/java/com/securedoc/install/`): CaseFieldCarryOver 225, DataDictionary 510, DemoAppRecords 158, DemoNaming 94, DemoStep 311, DemoStepContext 24, IdentityMigration 254, InstallDb 68, InstallException 25, LocalOidcSignin 134, QuietLibraries 21, SchemaStep 378.
+api/config: AiRuntimeProperties 229, ApplicationServiceConfig 1773, CaseFieldCheckConfig 57, CaseFieldConfig 85, CaseViewConfig 30, CorsConfig 32, DatabaseTlsCheck 100, DeliveryTypeCheck 33, DestinationDeliveryConfig 51, IntegrationSecretsConfig 26, OllamaInferencePoolConfiguration 128 (0139: `AiServerPoolConfiguration`), OllamaModelPreloader 189 (0139: `AiModelWarmup`, 145), StartupFailureLogger 106, TextModelStartCheck 67 (0139: `AiPinStartCheck`, 67), WebMvcConfig 38.
 api/licensing: PlatformLicence 239, PlatformLicensingConfig 45, PlatformUsageMeter 115, TransactionConnections 54.
 api/platform: PipelineQueueController 77, PlatformAdminController 91, PlatformAdminOverviewResponse 22, PlatformAdminProperties 38, PlatformHealthItem 16, PlatformHealthService 428, ProcessingCapacityController 96, ProductTelemetryController 54, TechnicalExceptionItem 12, WatchedFolderAdminStatus 30, WatchedFolderScheduler 331, WatchedFolderSettingsRequest 5, WatchedFolderSettingsResponse 5.
 api/identity: FirstEntityCommand 64, EntitySlotController 92, EntitySlotService 280, StoredLicenceKey 63. api/controller/LicensingController 117. api/security/DevelopmentBuildOnly 50. api/SecureDocumentPlatformApplication 26.
