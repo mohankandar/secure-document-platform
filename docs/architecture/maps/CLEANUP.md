@@ -338,14 +338,14 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 - Candidate: Settings `export-jobs.retry-delay-ms`, `pause-after-failures` and `ExportJobSettings.retryDelay/pauseAfterFailures`
 - Label: CONTRACT (map kind: DOES NOTHING). Sources: 03 #10, 06, 09.
 - Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/ExportJobSettings.java:23-30`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:922-938`; own comment says unused. A setting is a config contract: remove from docs and defaults together.
-- Review 2026-11-29: config keys in `application.yml:281-283` (env `SECUREDOC_EXPORT_JOBS_RETRY_DELAY_MS` etc.) that do nothing; an install may set them. Retire with docs and defaults.
+- Review 2026-11-29: config keys in `application.yml:284-286` (env `SECUREDOC_EXPORT_JOBS_RETRY_DELAY_MS` etc.) that do nothing; an install may set them. Retire with docs and defaults.
 
 ### CL-016
 
 - Candidate: `securedoc.processing.enabled` setting
 - Label: CONTRACT (map kind: DOES NOTHING). Sources: 09.
-- Evidence: `backend/securedoc-api/src/main/resources/application.yml:255`; no reader (map 09 search).
-- Review 2026-11-29: config key in `application.yml:247` with no reader (`git grep -nE 'processing\.enabled|PROCESSING_ENABLED' -- . ':!docs'` -> none); an install may set it. Retire with docs.
+- Evidence: `backend/securedoc-api/src/main/resources/application.yml:258`; no reader (map 09 search).
+- Review 2026-11-29: config key in `application.yml:250` with no reader (`git grep -nE 'processing\.enabled|PROCESSING_ENABLED' -- . ':!docs'` -> none); an install may set it. Retire with docs.
 
 ### CL-017
 
@@ -901,7 +901,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: Legacy worker: `ProcessingWorker`, `ProcessingWorkCoordinator`, `ProcessingWorkerConfig`, `WorkerModule`, settings `securedoc.worker.*` (whole `securedoc-worker` module); runs extract/detect/redact inline, bypassing jobs, review and export
 - Label: CONFIG_DEPENDENT (map kind: NOT CALLED (default config)). Sources: 03 #2, 09, 01 orchestration, 01 redaction.
-- Evidence: Bean only when `securedoc.worker.enabled=true` (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:1627-1634`), false in `backend/securedoc-api/src/main/resources/application.yml:333-334`; `git grep -n pollAndProcess` -> `backend/securedoc-worker/src/main/java/com/securedoc/platform/worker/processing/ProcessingWorker.java:28`, `:51` and `docs/work/0022-failure-inventory.md:501` only; no tests. `securedoc-api` depends on it (`backend/securedoc-api/pom.xml:55`). Reachable only with the setting; owner decision 0121 says staged pipeline only.
+- Evidence: Bean only when `securedoc.worker.enabled=true` (`backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/ApplicationServiceConfig.java:1627-1634`), false in `backend/securedoc-api/src/main/resources/application.yml:336-337`; `git grep -n pollAndProcess` -> `backend/securedoc-worker/src/main/java/com/securedoc/platform/worker/processing/ProcessingWorker.java:28`, `:51` and `docs/work/0022-failure-inventory.md:501` only; no tests. `securedoc-api` depends on it (`backend/securedoc-api/pom.xml:55`). Reachable only with the setting; owner decision 0121 says staged pipeline only.
 
 ### CL-095
 
@@ -993,7 +993,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: Scanner SIMULATOR as the bridge default and server acceptance in every profile; demo ids HOME-LAB / SCANNER-SIM-01 / demo tenant
 - Label: SUPERSEDED (CHANGE, NOT DELETE) (map kind: OUT OF DATE). Sources: 02 O4, X-2, IR-26.
-- Evidence: `backend/securedoc-scan-bridge/src/main/java/com/securedoc/platform/scanbridge/config/ScanBridgeProperties.java:12-16`, `backend/securedoc-scan-bridge/src/main/java/com/securedoc/platform/scanbridge/config/ScanBridgeProperties.java:45`, `backend/securedoc-scan-bridge/src/main/resources/application.yml:40-45`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/external/ExternalIntakeService.java:214-217`. Owner Q8 19:21: real by default, simulator only in the local profile/build; so the simulator is kept for local but leaves the product build (CONFIG_DEPENDENT afterwards).
+- Evidence: `backend/securedoc-scan-bridge/src/main/java/com/securedoc/platform/scanbridge/config/ScanBridgeProperties.java:12-16`, `backend/securedoc-scan-bridge/src/main/java/com/securedoc/platform/scanbridge/config/ScanBridgeProperties.java:45`, `backend/securedoc-scan-bridge/src/main/resources/application.yml:43-48`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/external/ExternalIntakeService.java:214-217`. Owner Q8 19:21: real by default, simulator only in the local profile/build; so the simulator is kept for local but leaves the product build (CONFIG_DEPENDENT afterwards).
 - Review 2026-11-29: CHANGE, NOT DELETE: owner Q8 keeps the simulator for the local build; the change is the default and the product-build acceptance.
 
 ### CL-110
@@ -1421,7 +1421,7 @@ removed: see LV-206
 
 - Candidate: Capability list, entity-row creation, "one customer" lookups, "product licensed" rule, inactive-entity refusal, telemetry event list, demo ids
 - Label: UNKNOWN (map kind: DUPLICATE (in use)). Sources: 09.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/identity/EntitySlotStore.java:40-42`, `backend/securedoc-api/src/main/java/com/securedoc/install/DemoAppRecords.java:52-54`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/identity/EntitySlotStore.java:100-119`, `backend/securedoc-api/src/main/java/com/securedoc/install/DemoAppRecords.java:81-101`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/licensing/PlatformUsageMeter.java:99`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/platform/ProductTelemetryController.java:31-38`, `backend/securedoc-api/src/main/resources/application.yml:117-119`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/identity/EntitySlotStore.java:40-42`, `backend/securedoc-api/src/main/java/com/securedoc/install/DemoAppRecords.java:52-54`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/identity/EntitySlotStore.java:100-119`, `backend/securedoc-api/src/main/java/com/securedoc/install/DemoAppRecords.java:81-101`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/licensing/PlatformUsageMeter.java:99`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/platform/ProductTelemetryController.java:31-38`, `backend/securedoc-api/src/main/resources/application.yml:120-122`.
 
 ### CL-176
 
@@ -1463,7 +1463,7 @@ removed: see LV-206
 
 - Candidate: `unrecorded-files-keep-hours` accepts up to 8760 h
 - Label: UNKNOWN (map kind: OUT OF DATE). Sources: 09.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/UnrecordedFileSweepService.java:32-33`, `backend/securedoc-api/src/main/resources/application.yml:247`. Orphan files; owner Q2/Q17 caps are for exported copies, so unsure whether this must be capped.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/lifecycle/service/UnrecordedFileSweepService.java:32-33`, `backend/securedoc-api/src/main/resources/application.yml:250`. Orphan files; owner Q2/Q17 caps are for exported copies, so unsure whether this must be capped.
 
 ### CL-183
 

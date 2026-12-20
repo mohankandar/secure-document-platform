@@ -84,10 +84,10 @@ public final class ProcessingIncidentService {
     }
 
     /**
-     * Task 0150 (owner: "we need proper logging"): what the failure really was, for the failure line:
-     * {@code type=<class> sqlState=<state> table=<table> correlation=<id>}; SQLSTATE and table only for a database
-     * failure, and the table only when the driver names it. The same correlation id is on the database driver's own
-     * line (logger {@code org.hibernate.orm.jdbc.error}). Never the failure's message or a value.
+     * What the failure really was, for the failure line:
+     * {@code type=<class> sqlState=<state> table=<table> constraint=<name> correlation=<id>}; SQLSTATE, table and
+     * constraint only for a database failure, the last two only when the driver names them. The database driver's own
+     * error line is off (it is the server's message, which can hold values). Never the failure's message or a value.
      */
     static String technicalDetail(Throwable failure, CorrelationId correlationId) {
         StringBuilder text = new StringBuilder();
