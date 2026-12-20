@@ -49,6 +49,34 @@ class AiServerOutageTest {
         assertFalse(AiServerOutage.outageKind((VisionPageResult) null));
     }
 
+    /**
+     * An expired or refused AI key (401 or 403, AI_REJECTED; a vision page LV-AI-004) used to fail
+     * every case in flight one by one. It is now asked about as an outage is: the servers' own check sends the same key
+     * to the list of models, so a refused key finds them down and the work waits with one alert; when the check passes
+     * (the refusal was this document's request, a 400), the failure stays the document's, as before.
+     */
+    @Test
+    void aRefusedKeyPausesTheWorkInsteadOfFailingCaseAfterCase() {
+        TechnicalDependencyException refused = new TechnicalDependencyException(TechnicalDependency.AI,
+                TechnicalFailureCode.AI_REJECTED, false, "AI server rejected the request");
+        assertTrue(AiServerOutage.outageKind(refused));
+        assertTrue(AiServerOutage.outageKind(VisionPageResult.notRead(1, "LV-AI-004", "HTTP_401")));
+
+        down.set(true); // the check, sent with the same key, is refused too
+        assertTrue(outage.confirms(), "the work waits");
+        assertTrue(outage.paused());
+        assertTrue(outage.confirms(), "and every later refusal joins the same outage");
+        assertEquals(1, asked.get(), "one outage, one check");
+    }
+
+    @Test
+    void aRequestRefusedWhileTheKeyWorksStaysTheDocumentsFailure() {
+        assertTrue(AiServerOutage.outageKind(new TechnicalDependencyException(TechnicalDependency.AI,
+                TechnicalFailureCode.AI_REJECTED, false, "HTTP 400 for this request")));
+        assertFalse(outage.confirms(), "the check passes: the refusal was this document's request");
+        assertFalse(outage.paused());
+    }
+
     @Test
     void withTheServersWorkingTheFailureIsTheDocumentsAndNothingWaits() {
         assertFalse(outage.confirms());
