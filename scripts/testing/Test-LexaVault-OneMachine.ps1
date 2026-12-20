@@ -54,7 +54,7 @@ try {
     Bad { param($c) $c.settings | Add-Member -NotePropertyName 'SERVER_PORT' -NotePropertyValue '1' } 'is set by the kit' 'a setting the kit sets itself is refused'
     Bad { param($c) $c.database.appUser = $c.database.ownerUser } 'must differ' 'one account for owner and everyday is refused'
     Bad { param($c) $c.root = 'C:\Lexa;Vault' } 'root holds' 'a root with ; is refused'
-    # P1-B install (with P1-A S2): a database on another machine only over verified TLS; the kit takes that address.
+    # A database on another machine only over verified TLS; the kit takes that address.
     Bad { param($c) $c.database.url = 'jdbc:postgresql://dbhost:5432/lexavault' } 'another machine needs \?sslmode=verify-full' 'a database on another machine without TLS is refused'
     Bad { param($c) $c.database.url = 'jdbc:postgresql://dbhost:5432/lexavault?sslmode=require' } 'database\.url: jdbc:postgresql' 'sslmode=require (no certificate check) is refused'
     Bad { param($c) $c.database.url = 'jdbc:postgresql://dbhost:5432/lexavault?sslmode=verify-full&password=x' } 'database\.url: jdbc:postgresql' 'anything else after the address is refused'
@@ -160,7 +160,7 @@ try {
 
     Check ($t -match 'database=NOT_CHECKED') 'without Java 21 the database is named as not checked (a real run refuses on the missing Java)' $t
 
-    # 4b. P1-B install must 1: Java 21 itself, read from the Java folder's release file (Java 17 used to pass).
+    # 4b. Java 21 itself, read from the Java folder's release file (Java 17 used to pass).
     function Java-Folder([string]$name, [string]$release) {
         $d = Join-Path $work $name; New-Item -ItemType Directory -Force -Path (Join-Path $d 'bin\server') | Out-Null
         foreach ($f in 'bin\java.exe', 'bin\server\jvm.dll') { Set-Content -LiteralPath (Join-Path $d $f) -Value 'made-up' -Encoding ASCII }

@@ -141,7 +141,7 @@ foreach ($s in $servers) {
         Stop-Service -Name $service
         Wait-For { (Get-Service -Name $service).Status -eq 'Stopped' } $StopTimeoutSeconds 'the service did not stop'
     } $with
-    # P1-B install must 4: safe to run again (a server already done is left as it is) and every copy checked whole.
+    # Safe to run again (a server already done is left as it is) and every copy checked whole.
     if ($RollBack) {
         Step "$n`: put <jar>.previous back (the jar it replaces kept as <jar>.rolled-back; a server already back is left as it is)" {
             Write-Output "ROLLING_JAR server=$name $(Invoke-JarSwap $jar $null $true)"

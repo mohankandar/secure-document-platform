@@ -70,7 +70,7 @@ $javaThere = (Test-File $java) -and (Test-File (Join-Path ([string]$s.javaHome) 
 if (-not $javaThere) { Need 'no Java 21 at javaHome (bin\java.exe and bin\server\jvm.dll)' }
 if (Test-File (Join-Path $serviceScripts 'LexaVaultService.Common.ps1')) {
     . (Join-Path $serviceScripts 'LexaVaultService.Common.ps1')
-    # P1-B install must 1: Java 21 itself, not only a java.exe (Java 17 used to pass here and fail later).
+    # Java 21 itself, not only a java.exe (Java 17 used to pass here and fail later).
     if ($javaThere) {
         $javaVersion = Test-JavaVersion ([string]$s.javaHome)
         Note "java=$javaVersion"
@@ -158,7 +158,7 @@ if ($signin -and $signin.Refusals.Count -eq 0) {
     }
 }
 
-# P1-B install must 2: the database, reached and PostgreSQL 16, before anything is written (it used to be reached
+# The database, reached and PostgreSQL 16, before anything is written (it used to be reached
 # first at the schema step, after the folders and jars). The package's own check-db, as the owner account; it reads
 # one setting and changes nothing. Only its result line is shown.
 $packageJar = Join-Path $package 'lexavault.jar'

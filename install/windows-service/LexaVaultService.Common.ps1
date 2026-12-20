@@ -19,7 +19,7 @@ function Test-Administrator {
     return (New-Object System.Security.Principal.WindowsPrincipal($identity)).IsInRole([System.Security.Principal.WindowsBuiltInRole]::Administrator)
 }
 
-# P1-B install must 1: the Java a folder holds, read from its own `release` file (JAVA_VERSION="21.0.5"), without
+# The Java a folder holds, read from its own `release` file (JAVA_VERSION="21.0.5"), without
 # running it. JAVA_21 for Java 21; NO_RELEASE_FILE or VERSION_UNREADABLE when it can't be told; JAVA_<n> for another
 # (LexaVault runs on Java 21 only: INSTALL.md). Only the version is read; nothing is printed from the file.
 function Test-JavaVersion([string]$javaHome) {

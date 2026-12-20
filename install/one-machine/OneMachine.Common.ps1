@@ -64,7 +64,7 @@ function Read-OneMachineSettings([string]$path) {
 
     if (-not $s.database) { $refusals.Add('the settings need database') }
     else {
-        # P1-B install (with P1-A S2): a database on another machine is reached over verified TLS, so the address may end in
+        # A database on another machine is reached over verified TLS, so the address may end in
         # ?sslmode=verify-full or ?sslmode=verify-full&sslrootcert=<the CA's file> (INSTALL.md); one on another machine without it is refused.
         $dbUrl = [string]$s.database.url
         if ($dbUrl -notmatch '^jdbc:postgresql://(?<host>\[[0-9A-Fa-f:]+\]|[A-Za-z0-9.-]+)(:[0-9]{1,5})?/[A-Za-z0-9_]+(?<tls>\?sslmode=verify-full(&sslrootcert=[A-Za-z]:[/\\][A-Za-z0-9 ._/\\-]+)?)?$') {

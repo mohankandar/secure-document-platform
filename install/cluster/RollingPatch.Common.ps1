@@ -58,7 +58,7 @@ function Test-ServerReady([string]$address) {
     } catch { return $false }
 }
 
-# P1-B install must 4: one server's jar step, safe to run again after a stop part way. A patch leaves a server that
+# One server's jar step, safe to run again after a stop part way. A patch leaves a server that
 # already runs the new jar as it is, so a re-run never copies the new jar over <jar>.previous (the jar a roll back puts
 # back); a roll back leaves a server already on <jar>.previous as it is. Every copy goes to <file>.incoming first, is
 # checked whole by its SHA-256 (a full disk cuts a copy short) and only then takes the file's name, so neither the jar

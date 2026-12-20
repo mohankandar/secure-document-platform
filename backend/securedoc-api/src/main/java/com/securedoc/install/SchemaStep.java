@@ -218,7 +218,7 @@ public final class SchemaStep {
     static final int SUPPORTED_POSTGRESQL = 16;
 
     /**
-     * P1-B install must 2: the installer's pre-flight, before it writes anything. Reaches the database with the account
+     * The installer's pre-flight, before it writes anything. Reaches the database with the account
      * given (DB_UNREACHABLE, exit 1, when it can't) and checks it is PostgreSQL 16 (DB_VERSION_NOT_SUPPORTED, exit 2,
      * for any other: the release is proven on 16 only). Reads one setting, changes nothing.
      */

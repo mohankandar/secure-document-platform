@@ -147,7 +147,7 @@ try {
     Check ((Hashes) -eq $before -and $t -notmatch 'ROLLING_DONE') '-Apply refused: nothing was changed' $t
     foreach ($i in 1..3) { Check (-not (Get-Service -Name "LexaVaultRollingTest$i" -ErrorAction SilentlyContinue)) "no service LexaVaultRollingTest$i exists" }
 
-    # 7. P1-B install must 4: the jar step run again after a stop part way never loses the jar a roll back needs.
+    # 7. The jar step run again after a stop part way never loses the jar a roll back needs.
     $swap = Join-Path $work 'swap'; New-Item -ItemType Directory -Path $swap -Force | Out-Null
     $old = Join-Path $swap 'old.bin'; $new = Join-Path $swap 'new.bin'; $jarHere = Join-Path $swap 'api.jar'
     [System.IO.File]::WriteAllText($old, 'release 1'); [System.IO.File]::WriteAllText($new, 'release 2')

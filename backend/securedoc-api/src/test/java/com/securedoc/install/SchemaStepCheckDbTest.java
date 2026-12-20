@@ -11,7 +11,7 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * P1-B install must 2: the installer reached the database only after it had written its files, and nothing checked
+ * The installer reached the database only after it had written its files, and nothing checked
  * for PostgreSQL 16. {@code check-db} is the pre-flight: it reaches the database (DB_UNREACHABLE, exit 1) and refuses
  * any version but 16 (DB_VERSION_NOT_SUPPORTED, exit 2). Never a password or address in its output.
  */
