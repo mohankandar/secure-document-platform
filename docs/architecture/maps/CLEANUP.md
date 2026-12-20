@@ -686,7 +686,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: `DerivedDestinationDeliveryPort.DeliveryReceipt.location` (set, never read)
 - Label: DOES_NOTHING (map kind: DOES NOTHING). Sources: 06.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/routing/DerivedDestinationDeliveryAdapter.java:79`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/routing/service/DerivedDeliveryService.java:111`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/routing/DerivedDestinationDeliveryAdapter.java:97`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/routing/service/DerivedDeliveryService.java:111`.
 - Review 2026-11-29: set in main code, never read. Removing is a code change.
 
 ### CL-064

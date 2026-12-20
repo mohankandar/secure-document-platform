@@ -48,28 +48,46 @@ public class DerivedDestinationDeliveryAdapter implements DerivedDestinationDeli
         HttpResponse<Void> resp=send(c,req,HttpResponse.BodyHandlers.discarding());int status=resp.statusCode();if(status==401||status==403||status==404||status>=500)throw failure(status>=500, status>=500?TechnicalFailureCode.DELIVERY_IO:TechnicalFailureCode.DELIVERY_DESTINATION_INVALID,"Derived HTTP destination health check failed",null);
     }
     private DeliveryReceipt deliverHttp(IntegrationConnection c,DeliveryRequest r){return withRetry(c,()->{
+        HttpRequest.Builder b=splitRequest(c,r);
+        // Whether any of the PDF went out (bytes handed to the client; a count, never the content).
+        // Before that, nothing can have arrived; after it, a failure without a clear answer is "maybe received".
+        BodyStarted started=new BodyStarted(r.contentSource());
+        HttpResponse<String> resp;
+        try{ resp=send(c,b.POST(HttpRequest.BodyPublishers.ofInputStream(started::open)).build(),HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8)); }
+        catch(TechnicalDependencyException e){ throw started.started()?maybeReceived("Derived destination gave no answer after the document was sent",e):e; }
+        return answer(c,resp,started);});}
+
+    /**
+     * The request is built in full before anything is sent. A value the HTTP client refuses as a
+     * header is a clear "not sent" (no retry: it would be refused the same way), never an unexpected error that leaves
+     * the split "maybe received" for IT. File names, markers and labels go through {@link #headerValue}.
+     */
+    private HttpRequest.Builder splitRequest(IntegrationConnection c,DeliveryRequest r){
+        try{
         HttpRequest.Builder b=authorized(c,HttpRequest.newBuilder(endpoint(c))).timeout(Duration.ofSeconds(c.timeoutSeconds()))
                 .header("Content-Type",r.mimeType())
                 .header("Idempotency-Key",r.sourceDerivedDocumentId())
                 .header("X-Source-Derived-Document-Id",r.sourceDerivedDocumentId())
                 .header("X-Original-File-Name",safeHeader(r.fileName()));
         if(r.sha256()!=null)b.header("X-Content-SHA256",r.sha256());
-        // Task 0310 (Q3): the destination may refuse before the body is sent (a clear "not received"); off by default.
+        // The destination may refuse before the body is sent (a clear "not received"); off by default.
         if(c.derivedChecks()!=null&&c.derivedChecks().expectContinue())b.expectContinue(true);
         if(r.markerValue()!=null)b.header("X-Routing-Marker",safeHeader(r.markerValue()));
         addMetadataHeader(b,"X-LexaVault-Package-Id",r.metadata().get("packageId"));
         addMetadataHeader(b,"X-LexaVault-Source-Document-Id",r.metadata().get("sourceDocumentId"));
         addMetadataHeader(b,"X-LexaVault-Routing-Pages",r.metadata().get("pages"));
         addMetadataHeader(b,"X-LexaVault-Destination-Label",r.metadata().get("destinationLabel"));
-        // Task 0021: the source document's level and the case level, as the source system set them.
+        // The source document's level and the case level, as the source system set them.
         addMetadataHeader(b,SENSITIVITY_HEADER,r.metadata().get(DerivedDestinationDeliveryPort.SENSITIVITY_LEVEL));
         addMetadataHeader(b,CASE_SENSITIVITY_HEADER,r.metadata().get(DerivedDestinationDeliveryPort.CASE_SENSITIVITY_LEVEL));
-        // Task 0310 (R14): whether any of the PDF went out (bytes handed to the client; a count, never the content).
-        // Before that, nothing can have arrived; after it, a failure without a clear answer is "maybe received".
-        BodyStarted started=new BodyStarted(r.contentSource());
-        HttpResponse<String> resp;
-        try{ resp=send(c,b.POST(HttpRequest.BodyPublishers.ofInputStream(started::open)).build(),HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8)); }
-        catch(TechnicalDependencyException e){ throw started.started()?maybeReceived("Derived destination gave no answer after the document was sent",e):e; }
+        return b;
+        }catch(IllegalArgumentException refusedHeader){
+            // The value is never put in the message: a file name or marker can be customer data.
+            throw invalid("The routed document's request could not be built (a value was refused); nothing was sent",null);
+        }
+    }
+
+    private DeliveryReceipt answer(IntegrationConnection c,HttpResponse<String> resp,BodyStarted started){
         int status=resp.statusCode();
         if(status>=500&&started.started())throw maybeReceived("Derived destination failed after the document was sent",null).withDestinationCode(destinationCode(resp));
         try{ require2xx(status,"Derived HTTP delivery failed"); }
@@ -87,7 +105,7 @@ public class DerivedDestinationDeliveryAdapter implements DerivedDestinationDeli
             throw maybeReceived("Derived destination returned an unreadable receipt",e); // task 0310: a 2xx, so it may have it
         }
         if(ref==null||ref.isBlank())throw maybeReceived("Derived destination did not return a durable receipt",null);
-        return new DeliveryReceipt(ref,c.endpoint());});}
+        return new DeliveryReceipt(ref,c.endpoint());}
     /**
      * Task 0310 (R14): the destination's presence check, asked once after a maybe. Its path sits under the
      * connection's own address (same address rule and sign-in); any failure to get a clear answer is UNCLEAR.
@@ -228,5 +246,25 @@ public class DerivedDestinationDeliveryAdapter implements DerivedDestinationDeli
     private <T>T withRetry(IntegrationConnection c,java.util.function.Supplier<T> op){TechnicalDependencyException last=null;int max=singleAttempt||com.securedoc.platform.application.pipeline.ExportJobAttempt.running()?1:Math.max(1,c.retryMaxAttempts()+1);for(int i=1;i<=max;i++){try{return op.get();}catch(TechnicalDependencyException e){last=e;if(!e.retryable()||i==max)throw e.withAttempts(i);try{Thread.sleep(Math.min(1000L*i,3000L));}catch(InterruptedException x){Thread.currentThread().interrupt();throw e.withAttempts(i);}}}throw last;}
     private void require2xx(int status,String message){if(status<200||status>=300){boolean retry=status==429||status>=500;throw failure(retry,retry?TechnicalFailureCode.DELIVERY_IO:TechnicalFailureCode.DELIVERY_DESTINATION_INVALID,message,null).withLvCode(status==401||status==403?com.securedoc.platform.domain.error.LvErrorCode.DLV_005:retry?com.securedoc.platform.domain.error.LvErrorCode.DLV_002:status>=400?com.securedoc.platform.domain.error.LvErrorCode.DLV_004:com.securedoc.platform.domain.error.LvErrorCode.DLV_007);}}
     private TechnicalDependencyException invalid(String msg,Throwable cause){return failure(false,TechnicalFailureCode.DELIVERY_DESTINATION_INVALID,msg,cause);}private TechnicalDependencyException failure(boolean retryable,TechnicalFailureCode code,String msg,Throwable cause){return new TechnicalDependencyException(TechnicalDependency.DELIVERY,code,retryable,msg,cause);}
-    private String sanitize(String s){String x=s==null?"document.pdf":s.replaceAll("[^A-Za-z0-9._-]+","_");return x.isBlank()?"document.pdf":x;}private String safeHeader(String s){return (s==null?"":s).replace("\r","_").replace("\n","_");}
+    private String sanitize(String s){String x=s==null?"document.pdf":s.replaceAll("[^A-Za-z0-9._-]+","_");return x.isBlank()?"document.pdf":x;}private String safeHeader(String s){return headerValue(s);}
+    /**
+     * A header value that is printable ASCII goes as it is; any other (a file name in Cyrillic,
+     * Greek or CJK, an accented letter, a line break, a space at either end) goes as an RFC 8187 extended value, {@code UTF-8''} and the
+     * percent-encoded UTF-8 bytes. The HTTP client refuses characters above U+00FF, and Latin-1 bytes are read
+     * differently by different servers, so one rule for all of them.
+     */
+    static String headerValue(String s){
+        String v=s==null?"":s;
+        // A space at either end is dropped by HTTP, so such a value is encoded too.
+        boolean plain=!v.startsWith("UTF-8''")&&!v.startsWith(" ")&&!v.endsWith(" ");
+        for(int i=0;i<v.length()&&plain;i++){char ch=v.charAt(i);plain=ch>=0x20&&ch<=0x7E;}
+        if(plain)return v;
+        StringBuilder out=new StringBuilder("UTF-8''");
+        for(byte x:v.getBytes(StandardCharsets.UTF_8)){
+            int u=x&0xFF;
+            if((u>='A'&&u<='Z')||(u>='a'&&u<='z')||(u>='0'&&u<='9')||"!#$&+-.^_`|~".indexOf(u)>=0)out.append((char)u);
+            else out.append('%').append(Character.toUpperCase(Character.forDigit(u>>4,16))).append(Character.toUpperCase(Character.forDigit(u&0xF,16)));
+        }
+        return out.toString();
+    }
 }

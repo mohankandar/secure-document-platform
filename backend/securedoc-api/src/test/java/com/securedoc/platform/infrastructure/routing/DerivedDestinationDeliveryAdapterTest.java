@@ -233,6 +233,64 @@ class DerivedDestinationDeliveryAdapterTest {
         verify(client, times(3)).send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class));
     }
 
+    /** Names and markers in any script are sent; printable ASCII is unchanged. */
+    @Test
+    void aFileNameOrMarkerInAnyScriptIsSentAsAnExtendedValue() throws Exception {
+        HttpClient client = mock(HttpClient.class);
+        @SuppressWarnings("unchecked") HttpResponse<String> response = mock(HttpResponse.class);
+        when(response.statusCode()).thenReturn(200);
+        when(response.body()).thenReturn("{\"receiptId\":\"receipt-1\"}");
+        HttpRequest[] sent = new HttpRequest[1];
+        when(client.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class))).thenAnswer(call -> {
+            sent[0] = call.getArgument(0);
+            return response;
+        });
+        var adapter = new DerivedDestinationDeliveryAdapter(JsonMapper.builderWithJackson2Defaults().build(), client, true);
+        byte[] body = "PDF-CONTENT".getBytes(StandardCharsets.UTF_8);
+        var named = new DerivedDestinationDeliveryPort.DeliveryRequest("derived-123", "Договор 契約.pdf", "application/pdf",
+                body.length, "a".repeat(64), "Café", Map.of("packageId", "pkg-1", "destinationLabel", "Line one\r\nX-Evil: 1"),
+                () -> new ByteArrayInputStream(body));
+
+        assertEquals("receipt-1", adapter.deliver(httpConnection("https://example.test/derived"), named).destinationReference());
+
+        var headers = sent[0].headers();
+        String name = headers.firstValue("X-Original-File-Name").orElseThrow();
+        assertEquals("UTF-8''%D0%94%D0%BE%D0%B3%D0%BE%D0%B2%D0%BE%D1%80%20%E5%A5%91%E7%B4%84.pdf", name);
+        assertEquals("Договор 契約.pdf", java.net.URLDecoder.decode(name.substring(7).replace("+", "%2B"), StandardCharsets.UTF_8));
+        assertEquals("UTF-8''Caf%C3%A9", headers.firstValue("X-Routing-Marker").orElseThrow());
+        assertEquals("UTF-8''Line%20one%0D%0AX-Evil%3A%201", headers.firstValue("X-LexaVault-Destination-Label").orElseThrow());
+        assertTrue(headers.firstValue("X-Evil").isEmpty());
+        assertEquals("pkg-1", headers.firstValue("X-LexaVault-Package-Id").orElseThrow(), "printable ASCII unchanged");
+    }
+
+    @Test
+    void headerValuesKeepPrintableAsciiAndEncodeTheRest() {
+        assertEquals("routed.pdf", DerivedDestinationDeliveryAdapter.headerValue("routed.pdf"));
+        assertEquals("A b_(1).pdf", DerivedDestinationDeliveryAdapter.headerValue("A b_(1).pdf"));
+        assertEquals("", DerivedDestinationDeliveryAdapter.headerValue(null));
+        assertEquals("UTF-8''UTF-8%27%27x", DerivedDestinationDeliveryAdapter.headerValue("UTF-8''x"), "never mistaken for encoded");
+        assertEquals("UTF-8''a%09b", DerivedDestinationDeliveryAdapter.headerValue("a\tb"));
+        assertEquals("UTF-8''%20deed.pdf", DerivedDestinationDeliveryAdapter.headerValue(" deed.pdf"), "HTTP drops a leading space");
+        assertEquals("UTF-8''deed.pdf%20", DerivedDestinationDeliveryAdapter.headerValue("deed.pdf "), "and a trailing one");
+    }
+
+    /** A request that can't be built is a clear "not sent" with no retry, and nothing goes out. */
+    @Test
+    void aRequestThatCannotBeBuiltIsNotSentAndNotRetried() throws Exception {
+        HttpClient client = mock(HttpClient.class);
+        var adapter = new DerivedDestinationDeliveryAdapter(JsonMapper.builderWithJackson2Defaults().build(), client, false);
+        byte[] body = "PDF-CONTENT".getBytes(StandardCharsets.UTF_8);
+        var broken = new DerivedDestinationDeliveryPort.DeliveryRequest("derived-123", "routed.pdf", "application/pdf",
+                body.length, "abc\nX-Evil: 1", null, Map.of("packageId", "pkg-1"), () -> new ByteArrayInputStream(body));
+
+        TechnicalDependencyException refused = assertThrows(TechnicalDependencyException.class,
+                () -> adapter.deliver(httpConnection("https://example.test/derived"), broken));
+        assertFalse(refused.retryable());
+        assertEquals(com.securedoc.platform.application.exception.TechnicalFailureCode.DELIVERY_DESTINATION_INVALID, refused.failureCode());
+        assertFalse(refused.getMessage().contains("X-Evil"), refused.getMessage());
+        verify(client, never()).send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class));
+    }
+
     private DerivedDestinationDeliveryPort.DeliveryRequest request() {
         byte[] body = "PDF-CONTENT".getBytes(StandardCharsets.UTF_8);
         return new DerivedDestinationDeliveryPort.DeliveryRequest("derived-123", "routed.pdf", "application/pdf",
