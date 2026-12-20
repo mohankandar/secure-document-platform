@@ -7,6 +7,7 @@ import com.securedoc.platform.application.port.out.ProcessingStorageConfiguratio
 import com.securedoc.platform.domain.storage.ProcessingStorageAssignment;
 import com.securedoc.platform.domain.storage.ProcessingStorageProvider;
 import com.securedoc.platform.domain.storage.ProcessingStorageProviderStatus;
+import com.securedoc.platform.infrastructure.pdf.WorkFolder;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -27,8 +28,16 @@ public class IntakeGateConfig {
                           @Value("${securedoc.intake.space.database-size-gb:0}") long databaseSizeGb,
                           @Value("${securedoc.intake.pacing.long-queue:200}") int longQueue) {
         return new IntakeSpaceGate(new IntakeSpaceGate.Settings(stopBelow, resumeAbove, retryAfterSeconds,
-                databaseSizeGb * 1024 * 1024 * 1024, longQueue), () -> folders(storage), capacity::databaseBytes,
+                databaseSizeGb * 1024 * 1024 * 1024, longQueue), () -> spaceFolders(storage), capacity::databaseBytes,
                 processing::queueLength).withBulk(bulkSourceService);
+    }
+
+    /**
+     * Where intake's files take disk space: the document storage in use now and this server's work folder, where every
+     * working copy is written (a folder batch copies each file there first).
+     */
+    public static List<String> spaceFolders(ProcessingStorageConfigurationRepository storage) {
+        return Stream.concat(folders(storage).stream(), Stream.of(WorkFolder.current().toString())).toList();
     }
 
     /** The document storage in use now. */
