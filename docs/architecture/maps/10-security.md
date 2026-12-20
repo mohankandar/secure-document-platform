@@ -93,9 +93,9 @@ This area decides **who is calling** and **what they may do**.
 
 ### Flow I: CI security self-test (task 0051) and public-repository guard
 1. Job `security-scans` (`.github/workflows/ci.yml:232-357`, bash with pipefail `:242-245`): first `scripts/ci/scan-gates.test.sh` (`ci.yml:251-252`, P1-B), then gitleaks over the whole history with `.gitleaksignore` (`ci.yml:253-268`), Semgrep `p/java p/typescript p/react p/secrets`, fails on any result and, since P1-B, on a Semgrep exit code other than 0/1 or an error-level Semgrep error (`ci.yml:269-283`, `scripts/ci/scan-gates.sh:18-28`), Trivy on three jars and the UI lock file + `npm audit --omit=dev`, fails on High/Critical; since P1-B an npm audit answer that is not an audit report (registry error, empty) fails instead of counting 0 (`ci.yml:337-353`, `scripts/ci/scan-gates.sh:30-42`). Counts only are printed (public repository).
-2. Job `web-scan` (`ci.yml:363-444`): builds jars, writes an OpenAPI description from the controllers (`ApiDescriptionForScanTest`), runs `test-tools/web-scan/web-scan.mjs`: schema step, setup with demo files, demo step, starts the app in **LOCAL** mode with all five entity roles in headers (`web-scan.mjs:39-41,89-95`), ZAP baseline + API scan, fails on any High (`:100-112`).
+2. Job `web-scan` (`ci.yml:363-446`): builds jars, writes an OpenAPI description from the controllers (`ApiDescriptionForScanTest`), runs `test-tools/web-scan/web-scan.mjs`: schema step, setup with demo files, demo step, starts the app in **LOCAL** mode with all five entity roles in headers (`web-scan.mjs:39-41,89-95`), ZAP baseline + API scan, fails on any High (`:100-112`).
 3. Job `product-names` (`ci.yml:221-227`) runs `scripts/ci/check-product-names.sh` (names in `scripts/ci/product-names.txt`, `docs/` excluded).
-4. `ci-passed` needs all of them (`ci.yml:448-470`).
+4. `ci-passed` needs all of them (`ci.yml:452-475`).
 
 ## Features and rules (one entry each)
 - **Secure default mode is OIDC** — without a setting the app uses token sign-in. `SecurityProperties.java:11,16`; `application.yml:117`; `SecurityConfig.java:83,103` (`matchIfMissing=true`). IN USE. Test: `RequestContextResolverSecurityTest.securityModeDefaultsToOidcFailClosedDirection`.

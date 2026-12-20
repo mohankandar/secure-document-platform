@@ -433,6 +433,8 @@ jobs:
           mkdir -p "$RUNNER_TEMP/jars"
           cp securedoc-api/target/securedoc-api-0.1.0-SNAPSHOT.jar "$RUNNER_TEMP/jars/lexavault.jar"
           cp securedoc-setup/target/securedoc-setup-0.1.0-SNAPSHOT.jar "$RUNNER_TEMP/jars/lexavault-setup.jar"
+      - name: The part split refuses a scan of nothing (scan-parts.test.mjs)
+        run: node --test test-tools/web-scan/scan-parts.test.mjs
       # Its own step, so the log shows how long the image takes to arrive.
       - name: ZAP image
         run: docker pull -q "$ZAP_IMAGE"
@@ -444,8 +446,11 @@ jobs:
           mode: save
 
   # Every job passed. In the fast run the full-run jobs (build-script, web-scan) are skipped and may be; in the full run
-  # nothing may be skipped.
+  # nothing may be skipped. The required check is the name `ci-passed`, so only a full run reports it: a fast run reports
+  # `ci-passed-fast`, and a commit with a fast run only never shows the required check green. With no answer from
+  # `scope` the name is `ci-passed-fast` too, and the required check stays missing.
   ci-passed:
+    name: ${{ needs.scope.outputs.full == 'true' && 'ci-passed' || 'ci-passed-fast' }}
     if: always()
     needs: [scope, backend, frontend, build-script, product-names, security-scans, web-scan]
     runs-on: ubuntu-24.04

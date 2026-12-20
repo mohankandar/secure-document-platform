@@ -72,9 +72,25 @@ product-names 6 s, security-scans 1.3 min, tablet 5.7 min, backend without the P
 auth/vocabulary/ui-framework/oidc-signin leg 10.1 min (now the longest); `ci-passed` green with `build-script` and
 `web-scan` skipped.
 
+## After the looks
+
+A looked at 14:30 (`a6c5018e..b4601aaf`) and C at 15:30 (`origin/next...5715047f`, agreeing with A).
+- **Must (A): a fast run's green could stand in for the full run.** The required check is the name `ci-passed`, and
+  required checks go by commit and name. A batch reaches `next` by fast-forward, so `next`'s head is often a fix
+  branch's commit with a green fast run, and the round pull request would show the required check green before its
+  own full run ended. **Fixed:** the last job is named `ci-passed` only in a full run, `ci-passed-fast` in a fast run
+  or when `scope` gives no answer (then the required check stays missing). Said in `docs/install/ci.md` and map 14.
+- **Should (A): CI never ran `scan-parts.test.mjs`.** **Fixed:** each web-scan part runs it before the scan.
+- **Note (A):** a ZAP scan that reaches its time limit still passes, as before. The full run's report gives each API
+  part's scan time; a part at 15 minutes means paths were left unscanned.
+- **Note (C), not from this change:** `ReviewFoundTextReaderTest.afterTheStoredTextIsGoneTheQueueShowsTypeAndPageOnly`
+  is flaky: it checks that the item's text holds no `0193`, and the text's random UUIDs hold those digits now and
+  then (fast run 50675494740 met it). Fixed on its own branch.
+
 Still to show, in this order:
-1. A full run on a `merge/*` commit with this change shows the three web-scan parts, the a11y legs, `build-script`,
+1. A fast run on the fix commit reports only `ci-passed-fast`.
+2. A full run on a `merge/*` commit with this change reports `ci-passed` and shows the three web-scan parts, the a11y legs, `build-script`,
    Trivy and the PostgreSQL tests all green.
-2. Then into next.
+3. Then into next.
 
 No other product's name or behaviour in code.
