@@ -6,6 +6,8 @@ import org.springframework.boot.context.properties.bind.Bindable;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.core.env.Environment;
 
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
@@ -17,7 +19,8 @@ import java.util.regex.Pattern;
  * only over TLS that checks the server's certificate and name ({@code sslmode=verify-full}): anything weaker can be
  * read or redirected on the way. A database on this machine (a loopback address) never leaves it and needs no TLS.
  * The start stops here, before any bean is made, with one plain sentence; there is no setting that allows less, and
- * the driver parameters that replace its own check of the server ({@code sslfactory}, {@code sslhostnameverifier})
+ * the driver parameters that replace its own check of the server or the connection itself ({@code sslfactory},
+ * {@code sslhostnameverifier}, {@code socketFactory})
  * are refused wherever they are given. So are the address parameters that name the server ({@code host}, {@code port},
  * {@code service}, {@code servicefile} and their {@code PG} forms): the driver takes them over the address's own host,
  * so "localhost" in front could reach another machine; they are refused as the pool's driver properties too, where the
@@ -27,8 +30,8 @@ import java.util.regex.Pattern;
 public final class DatabaseTlsCheck implements ApplicationContextInitializer<ConfigurableApplicationContext> {
     public static final String PROPERTY = "spring.datasource.url";
     private static final String PREFIX = "jdbc:postgresql:";
-    /** Driver parameters that replace its own check of the server's certificate or name (one trusts any). */
-    private static final Set<String> OWN_SERVER_CHECKS = Set.of("sslfactory", "sslhostnameverifier");
+    /** Driver parameters that replace its own check of the server's certificate or name, or the connection itself. */
+    private static final Set<String> OWN_SERVER_CHECKS = Set.of("sslfactory", "sslhostnameverifier", "socketfactory");
     /** Address parameters the driver takes over the address's own host and port (case ignored). */
     private static final Set<String> SERVER_PARAMETERS =
             Set.of("host", "pghost", "port", "pgport", "service", "servicefile", "pgservicefile");
@@ -81,6 +84,10 @@ public final class DatabaseTlsCheck implements ApplicationContextInitializer<Con
         String target = query < 0 ? rest : rest.substring(0, query);
         String parameters = query < 0 ? "" : rest.substring(query + 1);
         if (replacesTheServerCheck(parameters)) return Optional.of(OWN_CHECK_REFUSED);
+        if (misspellsTheMode(parameters)) {
+            return Optional.of("the database driver reads the TLS mode only as sslmode, in lower case and with no spaces:"
+                    + " write it so (sslmode=verify-full) and start again.");
+        }
         if (namesTheServer(parameters)) {
             return Optional.of("the database address names its server in a parameter (host, port, service): name it"
                     + " in the address itself, jdbc:postgresql://server:port/database, and start again.");
@@ -110,16 +117,33 @@ public final class DatabaseTlsCheck implements ApplicationContextInitializer<Con
         return false;
     }
 
-    /** The driver takes the last value given for a parameter, so the last {@code sslmode} decides. */
+    /** Another spelling of {@code sslmode} (case, spaces): the driver ignores it, so it never means what it says. */
+    private static boolean misspellsTheMode(String parameters) {
+        for (String pair : parameters.split("&")) {
+            int eq = pair.indexOf('=');
+            String name = eq < 0 ? pair : pair.substring(0, eq);
+            if (!name.equals("sslmode") && name.trim().equalsIgnoreCase("sslmode")) return true;
+        }
+        return false;
+    }
+
+    /**
+     * The driver takes the mode only under the exact name {@code sslmode}, its value URL-decoded and not trimmed, and
+     * the last one given decides.
+     */
     private static boolean verifiesTheServer(String parameters) {
         String mode = null;
         for (String pair : parameters.split("&")) {
             int eq = pair.indexOf('=');
-            if (eq > 0 && pair.substring(0, eq).trim().equalsIgnoreCase("sslmode")) {
-                mode = pair.substring(eq + 1).trim().toLowerCase(Locale.ROOT);
+            if (eq > 0 && pair.substring(0, eq).equals("sslmode")) {
+                try {
+                    mode = URLDecoder.decode(pair.substring(eq + 1), StandardCharsets.UTF_8);
+                } catch (IllegalArgumentException unreadable) {
+                    mode = null;
+                }
             }
         }
-        return "verify-full".equals(mode);
+        return "verify-full".equalsIgnoreCase(mode);
     }
 
     /**

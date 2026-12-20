@@ -125,6 +125,41 @@ class DatabaseTlsCheckTest {
     }
 
     @Test
+    void everyRemoteAddressTheCheckAcceptsIsOneTheDriverVerifies() throws Exception {
+        // The driver takes the mode only under the exact name sslmode, URL-decoded and not trimmed.
+        String[] modes = {"sslmode=verify-full", "SSLMODE=verify-full", "SslMode=verify-full", "%20sslmode=verify-full",
+                " sslmode=verify-full", "sslmode =verify-full", "sslmode=%20verify-full", "sslmode= verify-full",
+                "sslmode=VERIFY-FULL", "sslmode=verify%2Dfull", "sslmode=disable&SSLMODE=verify-full",
+                "SSLMODE=disable&sslmode=verify-full", "sslmode=verify-full&sslmode=disable",
+                "sslmode=disable&sslmode=verify-full"};
+        for (String mode : modes) {
+            String url = "jdbc:postgresql://db.remote.example:5432/lexavault?" + mode;
+            if (DatabaseTlsCheck.problem(url).isPresent()) continue;
+            java.util.Properties read = org.postgresql.Driver.parseURL(url, new java.util.Properties());
+            assertTrue(read != null && org.postgresql.jdbc.SslMode.of(read) == org.postgresql.jdbc.SslMode.VERIFY_FULL,
+                    "accepted, so the driver must verify the server: " + mode);
+        }
+        assertTrue(DatabaseTlsCheck.problem("jdbc:postgresql://db.remote.example/lexavault?sslmode=verify-full").isEmpty());
+        assertTrue(DatabaseTlsCheck.problem("jdbc:postgresql://db.remote.example/lexavault?sslmode=VERIFY-FULL").isEmpty());
+        assertTrue(DatabaseTlsCheck.problem("jdbc:postgresql://db.remote.example/lexavault?sslmode=verify%2Dfull").isEmpty());
+        // Another spelling of the name is refused outright, also on this machine: the driver would not read it.
+        for (String mode : new String[] {"SSLMODE=verify-full", "SslMode=disable", " sslmode=verify-full"}) {
+            assertFalse(DatabaseTlsCheck.problem("jdbc:postgresql://localhost/lexavault?" + mode).isEmpty(), mode);
+        }
+    }
+
+    @Test
+    void aSocketFactoryIsRefusedInTheAddressAndAsAPoolProperty() {
+        assertFalse(DatabaseTlsCheck.problem(
+                "jdbc:postgresql://dbhost/lexavault?sslmode=verify-full&socketFactory=com.example.Any").isEmpty());
+        assertFalse(DatabaseTlsCheck.problem("jdbc:postgresql://localhost/lexavault?SOCKETFACTORY=x").isEmpty());
+        MockEnvironment environment = new MockEnvironment()
+                .withProperty("spring.datasource.url", "jdbc:postgresql://dbhost/lexavault?sslmode=verify-full")
+                .withProperty("spring.datasource.hikari.data-source-properties.socketFactory", "com.example.Any");
+        assertThrows(IllegalStateException.class, () -> DatabaseTlsCheck.check(environment));
+    }
+
+    @Test
     void anAddressThatCannotBeReadIsRefused() {
         assertFalse(DatabaseTlsCheck.problem("jdbc:postgresql://").isEmpty());
         assertFalse(DatabaseTlsCheck.problem("jdbc:p6spy:postgresql://dbhost/lexavault").isEmpty());

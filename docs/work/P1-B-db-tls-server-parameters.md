@@ -45,6 +45,8 @@ The install commands had the same gap, because `InstallDb` uses `DatabaseTlsChec
 | New `DatabaseTlsCheckTest.theServerIsNeverNamedInThePoolsDriverProperties` (each server name in several spellings as a pool property, with `jdbc:postgresql:db`, `localhost` and a verified remote address; `SSLFACTORY`/`SslHostnameVerifier` as pool properties; a harmless pool property still accepted), before the must fix | fails: `PGHOST` with `jdbc:postgresql:db` started |
 | The same, after | 11/11 pass (and `InstallDbServerParameterTest` 2/2) |
 | securedoc-api tests (`mvn -B -Pdev-build -pl securedoc-api -am test`, with the modules it needs) | exit 0; securedoc-api 1896 tests, 0 failed, 252 skipped; after the must fix 1897, 0 failed, 252 skipped |
+| New `everyRemoteAddressTheCheckAcceptsIsOneTheDriverVerifies` (C's GAP of 16:30: 14 spellings of the mode on a remote address; every one the check accepts must give `VERIFY_FULL` from the driver's own `Driver.parseURL` and `SslMode.of`; other spellings of the name refused on `localhost` too) and `aSocketFactoryIsRefusedInTheAddressAndAsAPoolProperty`, before the fix | both fail: `SSLMODE=verify-full` was accepted while the driver does not verify; `socketFactory` was accepted |
+| The same, after (mode read only under the exact name `sslmode`, value URL-decoded, not trimmed; other spellings of the name refused; `socketFactory` added to the refused parameters) | 13/13 pass (and `InstallDbServerParameterTest` 2/2); securedoc-api 1899 tests, 0 failed, 252 skipped |
 | `python docs/architecture/maps/check-refs.py .` | 0 broken |
 | `bash scripts/ci/check-product-names.sh` | clean |
 
@@ -61,5 +63,8 @@ tests).
 - **Case kept:** `InstallDbServerParameterTest` and the two new `DatabaseTlsCheckTest` tests hold C's four addresses
   and the pool-property route. They fail if any route comes back. The first version missed the pool-property
   route, which is the same rule applied once more: the driver reads the host from three places, not two.
+- **Second case (the mode's spelling):** the check read `sslmode` case-ignored and trimmed, the driver reads it by its
+  exact name, so `SSLMODE=verify-full` passed the check and the driver connected without verifying. The test now asks
+  the driver itself what every accepted address means, so a check and its consumer cannot drift apart unseen.
 
 No other product's name or behaviour in code.
