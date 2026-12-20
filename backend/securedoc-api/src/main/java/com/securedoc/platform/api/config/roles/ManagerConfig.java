@@ -85,6 +85,10 @@ public class ManagerConfig {
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.FINAL_CHECK_EVERY_PAGE_VALUE)
             boolean finalCheckEveryPage,
+            // Label words under a cover still name the value below them in the final check (default off).
+            @org.springframework.beans.factory.annotation.Value(
+                    com.securedoc.platform.application.settings.DetectionSettings.FINAL_CHECK_LABELS_UNDER_COVERS_VALUE)
+            boolean finalCheckLabelsUnderCovers,
             @org.springframework.beans.factory.annotation.Value(
                     com.securedoc.platform.application.settings.DetectionSettings.MRZ_HOLD_BOX_VALUE) boolean mrzHoldBox,
             // Task 0327b: the same setting and default as detection's (MrzCheckSetting); was its own copy, default off.
@@ -158,6 +162,7 @@ public class ManagerConfig {
                         .withNamedKindRelease(ssnNamedKindQuote)
                         // Owner guardrail 14 Dec 15:52: the pages a person finished are read again before keeping.
                         .withEveryPage(finalCheckEveryPage)
+                        .withLabelsUnderCovers(finalCheckLabelsUnderCovers)
                         .withMrzHoldBox(mrzHoldBox)
                         .withVisionOffForTests(finalCheckVisionOff)
                         // Every page's barcodes are decoded; one holding a value of an on kind holds its page. A

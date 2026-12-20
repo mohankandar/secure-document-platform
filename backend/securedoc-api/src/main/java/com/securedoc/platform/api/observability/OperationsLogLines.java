@@ -228,6 +228,7 @@ public class OperationsLogLines {
                 + " turnedLineCopies=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.TURNED_LINE_COPIES, com.securedoc.platform.application.settings.DetectionSettings.TURNED_LINE_COPIES_DEFAULT))
                 // Owner guardrail 14 Dec 15:52: after review every picture page is read again before keeping (default off).
                 + " finalCheckEveryPage=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.FINAL_CHECK_EVERY_PAGE, com.securedoc.platform.application.settings.DetectionSettings.FINAL_CHECK_EVERY_PAGE_DEFAULT))
+                + " finalCheckLabelsUnderCovers=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.FINAL_CHECK_LABELS_UNDER_COVERS, com.securedoc.platform.application.settings.DetectionSettings.FINAL_CHECK_LABELS_UNDER_COVERS_DEFAULT))
                 // The final check holds a readable MRZ date of birth at the row's box (default on).
                 + " mrzHoldBox=" + onOff(environment.getProperty(com.securedoc.platform.application.settings.DetectionSettings.MRZ_HOLD_BOX, com.securedoc.platform.application.settings.DetectionSettings.MRZ_HOLD_BOX_DEFAULT))
                 // Task 0390: the zone's number field counts as covered only where a cover holds it (default off).

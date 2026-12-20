@@ -180,6 +180,21 @@ public final class FinalPatternCheck {
         return this;
     }
 
+    /**
+     * The finished page shows no words under a cover, so a cover that runs over the next row's caption hides that label,
+     * and the value below it reads as one with no label. On: the rules read each covered page with the original's words
+     * of letters under its covers added back, as labels only ({@link #labelsUnderCovers}).
+     */
+    private boolean labelsUnderCovers;
+
+    public FinalPatternCheck withLabelsUnderCovers(boolean on) {
+        this.labelsUnderCovers = on;
+        return this;
+    }
+
+    /** The share of a word's box inside a cover for the word to stand under that cover. */
+    private static final double UNDER_A_COVER = 0.5;
+
     /** The caller's reading of the original's pages (numbers asked, text and words); given per run, or none. */
     private static final ThreadLocal<java.util.function.Function<Set<Integer>, Map<Integer, TextExtractionPort.PageText>>>
             ORIGINAL_PAGES = new ThreadLocal<>();
@@ -464,7 +479,8 @@ public final class FinalPatternCheck {
         java.util.function.Supplier<Set<String>> before = DETECTED_SSN_DIGITS.get();
         var originalsBefore = ORIGINAL_PAGES.get();
         DETECTED_SSN_DIGITS.set(detectedSsnDigits);
-        ORIGINAL_PAGES.set(originalPages);
+        // Read once per run: the page before and the labels under covers may both ask for the same page.
+        ORIGINAL_PAGES.set(originalPages == null ? null : readOnce(originalPages));
         try {
             return run(tenantId, documentId, policy, finished, targets, dismissed, keptByPerson, seenByAPerson, waiting,
                     moment, readings);
@@ -867,6 +883,119 @@ public final class FinalPatternCheck {
         return finding;
     }
 
+    /** The original's pages, each read at most once however often asked. */
+    private static java.util.function.Function<Set<Integer>, Map<Integer, TextExtractionPort.PageText>> readOnce(
+            java.util.function.Function<Set<Integer>, Map<Integer, TextExtractionPort.PageText>> read) {
+        Map<Integer, TextExtractionPort.PageText> had = new java.util.HashMap<>();
+        Set<Integer> asked = new java.util.HashSet<>();
+        return numbers -> {
+            Set<Integer> missing = new java.util.TreeSet<>(numbers);
+            missing.removeAll(asked);
+            if (!missing.isEmpty()) {
+                Map<Integer, TextExtractionPort.PageText> got = read.apply(missing);
+                asked.addAll(missing);
+                if (got != null) had.putAll(got);
+            }
+            Map<Integer, TextExtractionPort.PageText> out = new java.util.HashMap<>();
+            for (int n : numbers) if (had.containsKey(n)) out.put(n, had.get(n));
+            return out;
+        };
+    }
+
+    /**
+     * Each of {@code pages} with a cover, its words followed by the original's words that stand under its covers and
+     * hold letters and no digit (a label: "CSC", "Social Security Number"), at their places. They come after the page's
+     * own text, so every offset into the finished page is unchanged, and the caller keeps no value read on them. Pages
+     * with no cover, no such word, or no original given or readable are left out (read as finished).
+     */
+    private Map<Integer, TextExtractionPort.PageText> labelsUnderCovers(List<TextExtractionPort.PageText> pages,
+                                                                        List<RedactionTarget> targets) {
+        var given = ORIGINAL_PAGES.get();
+        if (given == null || targets.isEmpty()) return Map.of();
+        Set<Integer> covered = new java.util.TreeSet<>();
+        for (TextExtractionPort.PageText page : pages) {
+            int n = page.pageNumber();
+            if (targets.stream().anyMatch(t -> t.pageNumber() == n)) covered.add(n);
+        }
+        if (covered.isEmpty()) return Map.of();
+        Map<Integer, TextExtractionPort.PageText> originals;
+        try {
+            originals = given.apply(covered);
+        } catch (RuntimeException unreadable) {
+            log.warn("FINAL_CHECK_LABELS_UNDER_COVERS_NOT_READ pages={} reason={}", covered.size(),
+                    unreadable.getClass().getSimpleName());
+            return Map.of();
+        }
+        if (originals == null) return Map.of();
+        Map<Integer, TextExtractionPort.PageText> out = new java.util.HashMap<>();
+        for (TextExtractionPort.PageText page : pages) {
+            TextExtractionPort.PageText original = originals.get(page.pageNumber());
+            if (original == null || !covered.contains(page.pageNumber())) continue;
+            TextExtractionPort.PageText labelled = withLabelsUnderCovers(page, original,
+                    targets.stream().filter(t -> t.pageNumber() == page.pageNumber()).toList());
+            if (labelled != page) out.put(page.pageNumber(), labelled);
+        }
+        if (!out.isEmpty()) {
+            DebugTrace.record(0, "finalCheck.labelsUnderCovers", DebugTrace.data("pages", String.valueOf(out.size())));
+        }
+        return out;
+    }
+
+    /**
+     * {@code found} less the hits that lie wholly in the words added back after a finished page's text
+     * ({@code finishedLength}: each such page's own text length). Those words are labels under a cover, so a value read
+     * on them alone is covered; a hit that starts on the finished text is partly readable and is kept (fail closed).
+     */
+    static List<SensitiveDataDetectionPort.DetectedEntity> notOnlyOnAddedLabels(
+            List<SensitiveDataDetectionPort.DetectedEntity> found, Map<Integer, Integer> finishedLength) {
+        return found.stream().filter(e -> !finishedLength.containsKey(e.pageNumber())
+                || e.startOffset() < finishedLength.get(e.pageNumber())).toList();
+    }
+
+    /**
+     * {@code finished} with {@code original}'s label words under {@code covers} added after its text; itself if none.
+     * The added words start on a line of their own, and a word on another row than the one before starts a new line, so
+     * text rules never read the finished page's last word or another row's words as one phrase with a label.
+     */
+    static TextExtractionPort.PageText withLabelsUnderCovers(TextExtractionPort.PageText finished,
+                                                             TextExtractionPort.PageText original,
+                                                             List<RedactionTarget> covers) {
+        StringBuilder text = new StringBuilder(finished.text());
+        List<TextExtractionPort.TextSpan> spans = new ArrayList<>(finished.spans());
+        TextExtractionPort.TextSpan previous = null;
+        for (TextExtractionPort.TextSpan w : original.spans()) {
+            if (w.startOffset() < 0 || w.endOffset() > original.text().length() || w.endOffset() <= w.startOffset()) {
+                continue;
+            }
+            String word = original.text().substring(w.startOffset(), w.endOffset());
+            if (word.chars().anyMatch(Character::isDigit) || word.chars().noneMatch(Character::isLetter)) continue;
+            if (covers.stream().noneMatch(c -> under(w, c))) continue;
+            text.append(previous == null || !sameRow(previous, w) ? '\n' : ' ');
+            previous = w;
+            int start = text.length();
+            text.append(word);
+            spans.add(new TextExtractionPort.TextSpan(start, text.length(), w.left(), w.top(), w.width(), w.height(),
+                    w.confidence()));
+        }
+        if (text.length() == finished.text().length()) return finished;
+        return new TextExtractionPort.PageText(finished.pageNumber(), finished.width(), finished.height(),
+                text.toString(), spans, finished.visualRegions(), finished.source(), finished.sourceConfidence());
+    }
+
+    /** Two words on one row: their middles are less than half a word's height apart. */
+    private static boolean sameRow(TextExtractionPort.TextSpan a, TextExtractionPort.TextSpan b) {
+        double middleA = a.top() + a.height() / 2, middleB = b.top() + b.height() / 2;
+        return Math.abs(middleA - middleB) < Math.min(a.height(), b.height()) / 2;
+    }
+
+    private static boolean under(TextExtractionPort.TextSpan w, RedactionTarget cover) {
+        double area = w.width() * w.height();
+        if (area <= 0) return false;
+        double across = Math.min(w.left() + w.width(), cover.left() + cover.width()) - Math.max(w.left(), cover.left());
+        double down = Math.min(w.top() + w.height(), cover.top() + cover.height()) - Math.max(w.top(), cover.top());
+        return across > 0 && down > 0 && across * down / area >= UNDER_A_COVER;
+    }
+
     /** Task 0147: the kinds a case's own number can be taken for (as in detection). */
     private static final Set<EntityType> ID_LIKE = java.util.EnumSet.of(EntityType.BANK_ACCOUNT_NUMBER,
             EntityType.BANK_ROUTING_NUMBER, EntityType.DRIVERS_LICENSE_NUMBER, EntityType.PASSPORT_NUMBER, EntityType.SSN,
@@ -948,7 +1077,12 @@ public final class FinalPatternCheck {
         Map<Integer, List<int[]>> ownPlaces = new java.util.HashMap<>();
         Map<Integer, TextExtractionPort.PageText> byNumber = new LinkedHashMap<>();
         List<SensitiveDataDetectionPort.PageInput> inputs = new ArrayList<>();
-        for (TextExtractionPort.PageText page : pages) {
+        Map<Integer, TextExtractionPort.PageText> labelled = labelsUnderCovers ? labelsUnderCovers(pages, targets)
+                : Map.of();
+        Map<Integer, Integer> finishedLength = new java.util.HashMap<>();
+        for (TextExtractionPort.PageText finishedPage : pages) {
+            finishedLength.put(finishedPage.pageNumber(), finishedPage.text().length());
+            TextExtractionPort.PageText page = labelled.getOrDefault(finishedPage.pageNumber(), finishedPage);
             byNumber.put(page.pageNumber(), page);
             if (!page.text().isBlank()) {
                 // The words' places, so a label above or a column header counts as it does on the original (D4).
@@ -965,6 +1099,7 @@ public final class FinalPatternCheck {
         List<SensitiveDataDetectionPort.DetectedEntity> found = inputs.isEmpty() ? List.of()
                 : patterns.detect(inputs).entities();
         if (!found.isEmpty()) found = pageBeforeFromOriginal(found, inputs);
+        if (!labelled.isEmpty() && !found.isEmpty()) found = notOnlyOnAddedLabels(found, finishedLength);
         Set<SensitiveDataDetectionPort.DetectedEntity> business = businessNumbersLetGo && !found.isEmpty()
                 ? com.securedoc.platform.application.detection.service.BusinessLabelHolds.businessNumbers(found, byNumber,
                         java.time.LocalDate.now(java.time.ZoneOffset.UTC))
