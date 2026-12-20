@@ -213,11 +213,12 @@ public final class VisionFindings {
 
     /**
      * The value of {@code box}'s row: walking along the row away from the box, words close together still belong to the
-     * label; the first word with a digit is the value, taken when it reads as a value of {@code type} (of its shape, or
-     * with as many digits as the model read: OCR may misread one, the person decides). A word of letters after a wide
-     * gap is the next field's label, and the walk stops there, so a two-column form's other value is never reached;
-     * nor is anything beyond {@link #ROW_VALUE_REACH}. The right side is walked first, as a form's value follows its
-     * label. Null when none.
+     * label; the first word with a digit that reads as a value of {@code type} (of its shape, or with as many digits as
+     * the model read: OCR may misread one, the person decides) is the value. A number close to the label that is no such
+     * value is part of the label ("Score (300-850)", "SSN (last 4)") and the walk goes on. A word after a wide gap that
+     * is no such value is the next field (its label or its value), and the walk stops there, so a two-column form's
+     * other value is never reached; nor is anything beyond {@link #ROW_VALUE_REACH}. The right side is walked first, as a
+     * form's value follows its label. Null when none.
      */
     static BoundingBox rowValueOfItsShape(BoundingBox box, PageText page, EntityType type, VisionPageResult.Item item,
                                           LocalDate today) {
@@ -253,7 +254,7 @@ public final class VisionFindings {
                 String read = characters(w.raw());
                 boolean ofItsKind = OwnLabelRule.shapeOf(type, read, today) != ValueShape.NONE
                         || read.replaceAll("\\D", "").length() == ownDigits;
-                return ofItsKind ? w : null;
+                if (ofItsKind) return w;
             }
             if (gap > FIELD_GAP_HEIGHTS * w.height()) return null;
             edge = rightwards ? w.right() : w.left();

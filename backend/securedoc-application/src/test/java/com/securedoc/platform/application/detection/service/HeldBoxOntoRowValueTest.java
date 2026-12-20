@@ -141,4 +141,18 @@ class HeldBoxOntoRowValueTest {
         assertEquals(1.0, scoreInBox(c), 1e-9);
         assertTrue(b.left() > 0.055 + 0.0075 * 3, "the word before the label is not taken: " + b);
     }
+
+    @Test
+    void onANumberInsideTheLabelIsSteppedOverToTheScore() {
+        VisionFindings.heldBoxOntoRowValue(true);
+        Candidate c = held(application("748", new Object[]{"(300-850)", 0.160, 0.200, 0.9}));
+        assertEquals(1.0, scoreInBox(c), 1e-9, "the label's range is part of the label");
+    }
+
+    @Test
+    void onANumberOfAnotherKindAfterAWideGapStillStopsTheWalk() {
+        VisionFindings.heldBoxOntoRowValue(true);
+        Candidate c = held(application("748", new Object[]{"12/2026", 0.300, 0.200, 0.9}));
+        assertEquals(0.0, scoreInBox(c), 1e-9, "another field's value parts the row");
+    }
 }
