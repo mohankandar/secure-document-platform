@@ -116,13 +116,14 @@ jobs:
           PLATFORM_CORE_READ_TOKEN: ${{ secrets.PLATFORM_CORE_READ_TOKEN }}
         run: mvn -B verify
       # The filter above lets only the platform-core repository serve platform-core's groups; it cannot keep another
-      # repository from serving them. Maven records where each file came from: every one must name that repository.
+      # repository from serving them. Maven records where each file came from: every one must name that repository
+      # (Maven 3.10 adds a hash of its address to the name: github-platform-core-<40 hex>).
       - name: platform-core files came from the platform-core repository only
         run: |
           set -eu
           base="$HOME/.m2/repository/com/documentplatform"
           test -d "$base" || { echo "no platform-core files were resolved"; exit 1; }
-          other=$(find "$base" -name _remote.repositories -exec grep -H '>' {} + | grep -v '>github-platform-core=$' || true)
+          other=$(find "$base" -name _remote.repositories -exec grep -H '>' {} + | grep -vE '>github-platform-core(-[0-9a-f]{40})?=$' || true)
           if [ -n "$other" ]; then echo "platform-core files from another repository:"; echo "$other"; exit 1; fi
           echo "platform-core files checked: $(find "$base" -name _remote.repositories | wc -l), all from github-platform-core"
       # Task 0118: every migration on a fresh database, then every table and column must have a comment and the

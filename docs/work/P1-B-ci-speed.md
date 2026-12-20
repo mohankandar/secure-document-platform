@@ -114,6 +114,10 @@ The fast run on `ba58ce62` (50676704626) took 18.5 minutes, 15:35:25-15:53:55 ET
   (`_remote.repositories`) and fails on any other repository, or when none was resolved. Proved on a throwaway folder
   before commit: two files from `github-platform-core` pass (exit 0); one more line `>central=` fails (exit 1,
   naming the file); no files at all fail (exit 1). Note taken: ci.md now says only a renamed group would need adding.
+  The first fast run with the step (50684915158 on `6c6acf51`) failed it: Maven 3.10 on the runners records the
+  origin as `github-platform-core-8e0afa53...` (the name plus a 40-hex hash of the address), all 50 files. The step
+  now accepts the name with or without that hash; proved on the folder again: the plain and hashed names pass,
+  `central=` and `github-platform-core-evil=` fail.
 
 Still to show, in this order:
 1. A fast run with the filters: its backend builds the first module right after "Scanning for projects" (done:

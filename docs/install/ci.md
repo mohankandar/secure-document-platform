@@ -28,7 +28,8 @@ groupId filter lets the platform-core repository serve only platform-core's grou
 `com.documentplatform.identity`). Only a renamed platform-core group would need adding there: platform-core puts
 every new module under `com.documentplatform.platform`. The filter cannot keep another repository (Central) from
 serving those groups, so the backend job's step "platform-core files came from the platform-core repository only"
-reads Maven's own record of where each file came from (`_remote.repositories` under `com/documentplatform`) and fails
+reads Maven's own record of where each file came from (`_remote.repositories` under `com/documentplatform`; Maven 3.10
+names the repository `github-platform-core-<40 hex>`, a hash of its address, and 3.9 names it plainly) and fails
 on any file from another repository, or when none was resolved.
 
 ## Jobs
