@@ -12,7 +12,7 @@ The core is sound and fails closed:
 - erasure is logged and replayed after a restore;
 - the backup guide is complete.
 
-The gaps are around the core: plain copies outside the work folder, no database TLS, plain file names in the database, a missing file that waits forever, one key for all entities, and no rewrap. There are 3 high, 9 medium and 11 low, listed in the findings table.
+The gaps are around the core: plain copies outside the work folder, no database TLS, plain file names in the database, a missing file that waits forever, one key for all entities, and no rewrap. There are 3 high, 9 medium and 12 low, listed in the findings tables (S24 is in section 8).
 
 ## 1. Keys
 
@@ -100,6 +100,24 @@ The gaps are around the core: plain copies outside the work folder, no database 
 - **Polling source:** a refused login (401/403) gets the same code as an outage (`HttpPollingSourceAdapter.java:100,117,313`), so IT can't tell them apart and it keeps retrying.
 - **Rewrap or mount change:** a missing key (`CRYPTO_KEY_MISSING`) is reported as LV-SYS-011 "retryable", which points IT the wrong way.
 - **Health detail:** the key service's raw message (PC `KeyServiceHealthIndicator.java:29`). Details are off by default (`application.yml:62`).
+
+## 8. Secrets and certificates (the plan's "keys and secrets" row)
+
+- **Secret store:** every secret the app sends anywhere (mail, proxy, link key, integration credentials, keystore passwords) is a reference, never a value.
+  - The reference is `env:LEXAVAULT_SECRET_...` or `file:LEXAVAULT_SECRET_...` in `securedoc.secrets.directory`.
+  - The name says whose it is: the installation's, or one entity's. An entity's IT Admin can name only that entity's secrets (`api/notifications/AppSecretResolver.java:23-90`).
+  - It is read at each use, so a changed value needs no restart. A mounted file is followed to its current version.
+  - There is no secret-store backend such as Vault KV, a cloud secret manager, or the Windows credential store. On a Windows service install, secrets are environment variables or plain files, protected only by OS rights.
+- **Client certificates** (outbound HTTPS with a client certificate):
+  - Kept as versions with valid-from and valid-to dates (`inf/certificates/JdbcClientCertificateStore.java:38,223`).
+  - Warned before they expire (`ConnectionCertificates.expiring`, `inf/certificates/ConnectionCertificates.java:253`).
+  - Refused once expired (`INT_CREDENTIAL_EXPIRED`, `:62,311`), and checked over TLS 1.3 (`:151`).
+  - Delivery and intake use them, so C's delivery sweep looks at them in depth.
+- **The app's own HTTPS certificate and trust store** are set by the install kit: a front proxy, and `-TrustStore` for a private authority (`docs/install/ONE-MACHINE.md:29,112-114`). This is B's install area.
+
+| # | Sev | Finding | Evidence | Suggested fix |
+|---|---|---|---|---|
+| S24 | low | No secret-store backend: secrets are environment variables or files only, which is weak on a Windows service install. | `AppSecretResolver.java:23-90` | An optional `vault:` reference read from the same Vault the key service uses (KV v2), by the same rules of whose secret it is; S20's database password could use it too |
 
 ## Findings (severity, evidence, suggested fix)
 
