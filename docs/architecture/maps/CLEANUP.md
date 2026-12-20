@@ -1457,7 +1457,7 @@ removed: see LV-206
 
 - Candidate: Data dictionary checked twice in CI
 - Label: UNKNOWN (map kind: DUPLICATE (by design)). Sources: 14 #6.
-- Evidence: `.github/workflows/ci.yml:120-132` (deliberate per `.github/workflows/ci.yml:119`).
+- Evidence: `.github/workflows/ci.yml:130-142` (deliberate per `.github/workflows/ci.yml:129`).
 
 ### CL-182
 

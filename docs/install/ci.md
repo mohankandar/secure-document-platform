@@ -25,7 +25,11 @@ of these requests goes through the retries (about 3.5 minutes each): on 20 Dec a
 first module. So the prefix filter is off (`aether.remoteRepositoryFilter.prefixes=false`, as on Maven 3.9), and a
 groupId filter lets the platform-core repository serve only platform-core's groups
 (`.github/maven-filters/groupId-github-platform-core.txt`: `com.documentplatform.platform`,
-`com.documentplatform.identity`). A new platform-core group must be added there.
+`com.documentplatform.identity`). Only a renamed platform-core group would need adding there: platform-core puts
+every new module under `com.documentplatform.platform`. The filter cannot keep another repository (Central) from
+serving those groups, so the backend job's step "platform-core files came from the platform-core repository only"
+reads Maven's own record of where each file came from (`_remote.repositories` under `com/documentplatform`) and fails
+on any file from another repository, or when none was resolved.
 
 ## Jobs
 

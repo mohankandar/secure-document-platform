@@ -109,8 +109,16 @@ The fast run on `ba58ce62` (50676704626) took 18.5 minutes, 15:35:25-15:53:55 ET
     With the two exact groups, `mvn -B validate` and a full build without tests
     (`mvn -B -q -Pdev-build -DskipTests install` with the same flags) succeed (exit 0).
 
+- **A's look (16:46): passed, one should, one note.** Should: the groupId filter cannot keep Central from serving
+  platform-core's groups. Taken: a backend step reads each platform-core file's recorded origin
+  (`_remote.repositories`) and fails on any other repository, or when none was resolved. Proved on a throwaway folder
+  before commit: two files from `github-platform-core` pass (exit 0); one more line `>central=` fails (exit 1,
+  naming the file); no files at all fail (exit 1). Note taken: ci.md now says only a renamed group would need adding.
+
 Still to show, in this order:
-1. A fast run with the filters: its backend builds the first module right after "Scanning for projects".
+1. A fast run with the filters: its backend builds the first module right after "Scanning for projects" (done:
+   50683129052 on `663a88f3`, 16:36:01-16:46:27 ET, 10 min 26 s; 0.2 s from "Scanning for projects" to the first
+   module; no 429 in the backend log).
 2. A fast run on the fix commit reports only `ci-passed-fast` (done: 50676704626).
 3. A full run on a `merge/*` commit with this change reports `ci-passed` and shows the three web-scan parts, the a11y legs, `build-script`,
    Trivy and the PostgreSQL tests all green.
