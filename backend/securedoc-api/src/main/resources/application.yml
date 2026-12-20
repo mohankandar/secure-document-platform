@@ -416,3 +416,18 @@ management:
     health:
       probes:
         enabled: true
+---
+# Every database connection's time limits, in seconds: a statement, a transaction left open and idle, and the driver's
+# wait for an answer. The server cuts first and says why: the driver waits longer (DatabaseTimeLimitsCheck refuses 0
+# and a socket limit not above the statement limit). Kept in their own document so the lines above stay where they are.
+spring:
+  datasource:
+    hikari:
+      data-source-properties:
+        options: "-c statement_timeout=${securedoc.database.statement-timeout-seconds}s -c idle_in_transaction_session_timeout=${securedoc.database.idle-in-transaction-timeout-seconds}s"
+        socketTimeout: ${securedoc.database.socket-timeout-seconds}
+securedoc:
+  database:
+    statement-timeout-seconds: ${SECUREDOC_DB_STATEMENT_TIMEOUT_SECONDS:120}
+    idle-in-transaction-timeout-seconds: ${SECUREDOC_DB_IDLE_IN_TRANSACTION_TIMEOUT_SECONDS:600}
+    socket-timeout-seconds: ${SECUREDOC_DB_SOCKET_TIMEOUT_SECONDS:150}

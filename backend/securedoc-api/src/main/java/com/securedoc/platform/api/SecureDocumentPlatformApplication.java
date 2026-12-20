@@ -32,6 +32,8 @@ public class SecureDocumentPlatformApplication {
         application.addInitializers(new com.securedoc.platform.api.config.DeliveryTypeCheck());
         // A database on another machine without verified TLS stops the start, before any connection is made.
         application.addInitializers(new com.securedoc.platform.api.config.DatabaseTlsCheck());
+        // A database connection without time limits stops the start in one sentence.
+        application.addInitializers(new com.securedoc.platform.api.config.DatabaseTimeLimitsCheck());
         return application;
     }
 }
