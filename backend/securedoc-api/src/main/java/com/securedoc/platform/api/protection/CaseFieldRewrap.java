@@ -6,6 +6,8 @@ import com.documentplatform.crypto.KeyService;
 import com.documentplatform.crypto.envelope.RecordCipher;
 import com.documentplatform.fields.FieldScope;
 import com.documentplatform.fields.values.FieldValues;
+import com.documentplatform.fields.values.FieldValuesError;
+import com.documentplatform.fields.values.FieldValuesException;
 import com.documentplatform.fields.values.RecordRef;
 import com.securedoc.platform.domain.identity.TenantId;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -23,7 +25,8 @@ import java.util.UUID;
  * itself is platform-core's ({@link FieldValues#rewrap}), which saves the record through its own store; LexaVault only
  * picks the records whose key is older, in batches by record id.
  *
- * <p>Resumable like {@link StoredFileRewrap}: only what is still old is taken. A record that can never be rewrapped is
+ * <p>Resumable like {@link StoredFileRewrap}: only what is still old is taken. A record the app saved or erased while
+ * the run read it is counted as changed meanwhile and left as the app wrote it. A record that can never be rewrapped is
  * counted and passed; a key service that can't be reached or refuses LexaVault stops the run.
  */
 public class CaseFieldRewrap {
@@ -59,9 +62,11 @@ public class CaseFieldRewrap {
                 after = batch.get(batch.size() - 1).id();
             }
         } catch (CryptoException stopped) {
-            return new StoredFileRewrap.Result(counts, stopped.code());
+            return new StoredFileRewrap.Result(counts, stopped.code(), null);
+        } catch (RuntimeException failed) {
+            return new StoredFileRewrap.Result(counts, null, failed.getClass().getSimpleName());
         }
-        return new StoredFileRewrap.Result(counts, null);
+        return new StoredFileRewrap.Result(counts, null, null);
     }
 
     /** The oldest key version a case-field record still uses, or empty when none has sensitive values. */
@@ -95,6 +100,13 @@ public class CaseFieldRewrap {
             boolean done = values.rewrap(RecordRef.of(FieldScope.of(row.entity(), row.product()), row.type(), row.recordId()));
             // Not done: the record was rewrapped or changed by the app meanwhile, with the newest key.
             return done ? new StoredFileRewrap.Counts(1, 0, 0) : new StoredFileRewrap.Counts(0, 1, 0);
+        } catch (FieldValuesException changed) {
+            // The app saved or erased the record between the read and the save; its own write stands.
+            if (changed.code() == FieldValuesError.VALUES_CHANGED_MEANWHILE
+                    || changed.code() == FieldValuesError.VALUES_RECORD_UNKNOWN) {
+                return new StoredFileRewrap.Counts(0, 1, 0);
+            }
+            throw changed;
         } catch (CryptoException refused) {
             if (StoredFileRewrap.thisRecordOnly(refused)) return new StoredFileRewrap.Counts(0, 0, 1);
             throw refused;

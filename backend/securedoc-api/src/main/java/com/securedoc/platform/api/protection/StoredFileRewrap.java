@@ -57,8 +57,12 @@ public class StoredFileRewrap {
         }
     }
 
-    /** The counts so far, and whether the key service stopped the run before every record was taken. */
-    public record Result(Map<TenantId, Counts> perEntity, CryptoError stoppedBy) {
+    /**
+     * The counts so far; whether the key service stopped the run before every record was taken; and, when anything else
+     * ended it, the kind of failure (never its message: it can hold database or key service details). The counts are
+     * kept in both cases, so what was done is still recorded.
+     */
+    public record Result(Map<TenantId, Counts> perEntity, CryptoError stoppedBy, String failedWith) {
         public Counts total() {
             return perEntity.values().stream().reduce(Counts.NONE, Counts::plus);
         }
@@ -69,10 +73,10 @@ public class StoredFileRewrap {
 
     public Result run() {
         Map<TenantId, Counts> counts = new LinkedHashMap<>();
-        for (UUID customerId : jdbc.queryForList("select distinct customer_id from stored_files"
-                + " where protection = 'ENCRYPTED' order by customer_id", UUID.class)) {
-            CustomerId customer = CustomerId.of(customerId);
-            try {
+        try {
+            for (UUID customerId : jdbc.queryForList("select distinct customer_id from stored_files"
+                    + " where protection = 'ENCRYPTED' order by customer_id", UUID.class)) {
+                CustomerId customer = CustomerId.of(customerId);
                 int newest = keys.wrappingKey(customer).latest();
                 String afterProvider = "";
                 String afterKey = "";
@@ -85,11 +89,13 @@ public class StoredFileRewrap {
                     afterProvider = batch.get(batch.size() - 1).provider();
                     afterKey = batch.get(batch.size() - 1).key();
                 }
-            } catch (CryptoException stopped) {
-                return new Result(counts, stopped.code());
             }
+        } catch (CryptoException stopped) {
+            return new Result(counts, stopped.code(), null);
+        } catch (RuntimeException failed) {
+            return new Result(counts, null, failed.getClass().getSimpleName());
         }
-        return new Result(counts, null);
+        return new Result(counts, null, null);
     }
 
     /** A refusal about this record only (it is counted and passed); any other stops the run. */

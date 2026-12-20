@@ -86,10 +86,17 @@ public class RewrapKeysCommand implements ApplicationRunner {
         CaseFieldRewrap fields = new CaseFieldRewrap(jdbc, keyService, customer,
                 new FieldValues(customer, parts.fields(), parts.values(), keyService, Clock.systemUTC()));
         StoredFileRewrap.Result fileResult = files.run();
-        StoredFileRewrap.Result fieldResult = fileResult.stoppedBy() != null
-                ? new StoredFileRewrap.Result(java.util.Map.of(), null) : fields.run();
+        boolean filesEnded = fileResult.stoppedBy() != null || fileResult.failedWith() != null;
+        StoredFileRewrap.Result fieldResult = filesEnded
+                ? new StoredFileRewrap.Result(java.util.Map.of(), null, null) : fields.run();
+        // What was done is recorded however the run ended.
         audit(fileResult, fieldResult);
         String line = "files " + words(fileResult.total()) + "; caseFieldRecords " + words(fieldResult.total());
+        String failedWith = fileResult.failedWith() != null ? fileResult.failedWith() : fieldResult.failedWith();
+        if (failedWith != null) {
+            err.println("FAILED: " + failedWith + ", " + line + ". Run the command again; it takes only what is still old.");
+            return 1;
+        }
         var stoppedBy = fileResult.stoppedBy() != null ? fileResult.stoppedBy() : fieldResult.stoppedBy();
         if (stoppedBy != null) {
             err.println("STOPPED: " + stoppedBy.name() + ", " + line

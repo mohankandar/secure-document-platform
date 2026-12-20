@@ -61,6 +61,16 @@ IT raises the minimum key version in the key service itself. Neither platform-co
 - Frontend `auditRules.ts`: one new wording for the `KEYS_REWRAPPED` audit record; `node --experimental-strip-types --test src/studio/admin/auditRules.test.ts` 19/19.
 - `python docs/architecture/maps/check-refs.py .`: 0 broken.
 
+## Look fix: a value changed during the run, and any other failure
+
+A case field record the app saved or erased while the run rewrapped it made platform-core refuse the save (`VALUES_CHANGED_MEANWHILE`, `VALUES_RECORD_UNKNOWN`), and the whole command ended before writing any audit record, also for the files already rewrapped.
+
+- Those two answers now count as changed meanwhile; the app's write stands and the run goes on. The app's save keeps the record's data key, so that record stays on its old version until the next run takes it (the command then says NOT_ALL_REWRAPPED).
+- Any other failure in either part ends the run with its counts kept (`Result.failedWith`, the failure's kind only). The audit records are written for what was done, then `FAILED: <kind>`, exit 1.
+- Tests (throwaway PostgreSQL): `aRecordTheAppSavesMeanwhileIsCountedAndTheRunGoesOn` (1 rewrapped, 1 changed meanwhile; the next run takes the second), `anUnexpectedFailureKeepsTheCountsOfWhatWasDone`; CaseFieldRewrapPostgresTest 3/3, StoredFileRewrapPostgresTest 2/2. `aDatabaseFailureEndsTheRunWithExitOneAndOnlyItsKind`: RewrapKeysCommandTest 5/5.
+- My first version of the new test expected the app's save to use the newest key version; it keeps the record's data key, so the assertion was wrong, not the code. Changed the test to say what happens, said here.
+- api suite: domain 257, application 1763, infrastructure 744 (134 skipped), api 1834 (242 skipped), 0 failures. These tests can't run against the old code (they use the new `failedWith`).
+
 ## Maps
 
 - 07: the command row, the tests, and the file sizes. The `EraseLogWorkGate` refs were shifted once in maps 07, 09, 16 and REGISTER.

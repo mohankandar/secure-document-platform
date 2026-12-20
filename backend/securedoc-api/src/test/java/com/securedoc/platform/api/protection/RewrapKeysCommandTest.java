@@ -74,6 +74,18 @@ class RewrapKeysCommandTest {
         assertTrue(text(err).contains("run the command again"), text(err));
     }
 
+    @Test
+    void aDatabaseFailureEndsTheRunWithExitOneAndOnlyItsKind() {
+        InMemoryKeyService keys = new InMemoryKeyService();
+        keys.createKeys(CUSTOMER);
+        JdbcTemplate jdbc = mock(JdbcTemplate.class);
+        when(jdbc.queryForList(anyString(), eq(UUID.class)))
+                .thenThrow(new org.springframework.dao.DataAccessResourceFailureException("db host and details"));
+        assertEquals(1, command(keys, jdbc, mock(AuditService.class)).rewrap(print(out), print(err)));
+        assertTrue(text(err).startsWith("FAILED: DataAccessResourceFailureException, files rewrapped=0"), text(err));
+        assertTrue(!text(err).contains("db host"), "never the failure's own message");
+    }
+
     @SuppressWarnings("unchecked")
     private static RewrapKeysCommand command(KeyService keys, JdbcTemplate jdbc, AuditService audit) {
         ObjectProvider<KeyService> keyProvider = mock(ObjectProvider.class);
