@@ -700,7 +700,7 @@ class PackageLifecycleDashboardRetentionTest {
     }
 
     /**
-     * P1-B audit sweep, must 2: the files of a case are erased and its purge saved before the purge is audited. When that
+     * The files of a case are erased and its purge saved before the purge is audited. When that
      * audit row then cannot be written (full disk, a broken connection), the trail used to get a PACKAGE_PURGED FAILURE
      * row for a purge that did happen, and the case was counted as not purged. Now the purge stands as done, no failure
      * row claims otherwise, and the missing row is logged (AUDIT_NOT_WRITTEN) for IT.

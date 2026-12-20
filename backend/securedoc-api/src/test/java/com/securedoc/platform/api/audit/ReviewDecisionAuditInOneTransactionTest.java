@@ -56,7 +56,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 /**
- * P1-B audit sweep, must 1: the review screen's Redact / Keep visible ({@code POST /review-items/{id}/confirm|dismiss})
+ * The review screen's Redact / Keep visible ({@code POST /review-items/{id}/confirm|dismiss})
  * saves the decision and writes its audit row in one transaction. Before, the decision was committed on its own and the
  * audit written after it, so a failed audit insert (full disk, a crash, a broken connection) left a redaction decision
  * that no audit row names.

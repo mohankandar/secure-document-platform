@@ -17,7 +17,7 @@ import org.slf4j.LoggerFactory;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * P1-B audit sweep, must 3: after a detection failure, marking the document failed, publishing the event and writing
+ * After a detection failure, marking the document failed, publishing the event and writing
  * the DOCUMENT_PROCESSING_FAILED audit row are best effort, but a step that fails used to vanish with no line anywhere.
  * Now each failed step is logged for IT (which step, which document, the kind of failure), never with its message.
  */

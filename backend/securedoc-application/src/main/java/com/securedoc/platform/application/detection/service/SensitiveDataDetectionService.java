@@ -2878,7 +2878,7 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
     }
 
     /**
-     * P1-B audit sweep, must 3: the steps after a detection failure stay best effort (the failure itself is already
+     * The steps after a detection failure stay best effort (the failure itself is already
      * being handled), but a step that fails is never silent: IT sees which step, for which document, and the kind of
      * failure (its class only; a message can hold page text).
      */

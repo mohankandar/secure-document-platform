@@ -395,13 +395,13 @@ public final class PackageLifecycleService implements GetPackageLifecycleQuery,
                     TechnicalFailureClassifier.safeAuditDetail(e, "Redacted artifact purge failed"));
             return false;
         }
-        // P1-B audit sweep, must 2: the copies are erased and the purge saved; from here no row may say it failed.
+        // The copies are erased and the purge saved; from here no row may say it failed.
         auditPurgeDone(lifecycle, command, AuditAction.REDACTED_ARTIFACT_PURGED, "Temporary internal redacted artifacts purged");
         return true;
     }
 
     /**
-     * P1-B audit sweep, must 2: the success row of a purge that has happened (files erased, purge saved; the erase log
+     * The success row of a purge that has happened (files erased, purge saved; the erase log
      * holds each erasure, LV-SYS-014). When the row cannot be written it is never turned into a FAILURE row for a purge
      * that did happen: the miss is logged for IT (AUDIT_NOT_WRITTEN) and the purge stands.
      */
@@ -438,7 +438,7 @@ public final class PackageLifecycleService implements GetPackageLifecycleQuery,
                     TechnicalFailureClassifier.safeAuditDetail(e, "Package artifact purge failed"));
             return false;
         }
-        // P1-B audit sweep, must 2: the files are erased and the purge saved; what follows never makes it a failure.
+        // The files are erased and the purge saved; what follows never makes it a failure.
         try {
             try {
                 productTelemetryService.retentionPurged(lifecycle.tenantId(), lifecycle.packageId(),

@@ -143,7 +143,7 @@ public class AuditController {
                 actorId, correlationId, from, to, EXPORT_MAX_LIMIT + 1, includeRoutineActivity);
         List<AuditRecordSummary> records = listAuditRecordsQuery.execute(filter);
         if (records.size() > EXPORT_MAX_LIMIT) {
-            // P1-B audit sweep, must 5: an export never stops at the cap without saying so. The auditor would receive
+            // An export never stops at the cap without saying so. The auditor would receive
             // part of a period (the newest rows) believing it whole; refuse, and say how to get it all.
             throw new ValidationException(LvErrorCode.CFG_001, "The audit export holds at most "
                     + String.format(Locale.ROOT, "%,d", EXPORT_MAX_LIMIT)

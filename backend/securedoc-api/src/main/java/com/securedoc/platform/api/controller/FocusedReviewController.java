@@ -140,7 +140,7 @@ public class FocusedReviewController {
                 box == null ? null : box.width(),
                 box == null ? null : box.height(),
                 correlationId, checkedNoValue);
-        // P1-B audit sweep, must 1: the decision and its audit row are one transaction, so a decision is never kept
+        // The decision and its audit row are one transaction, so a decision is never kept
         // without the row that names who made it (a failed audit insert rolls the decision back). The case's
         // continuation is dispatched after the commit (InProcessPackageProcessingDispatcher).
         ResolveReviewItemResult result;

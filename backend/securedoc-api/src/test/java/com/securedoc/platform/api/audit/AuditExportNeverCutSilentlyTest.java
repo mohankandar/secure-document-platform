@@ -26,7 +26,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 /**
- * P1-B audit sweep, must 5: the audit export used to stop at 5,000 rows (the newest) with no mark in the file, so an
+ * The audit export used to stop at 5,000 rows (the newest) with no mark in the file, so an
  * auditor could receive part of a period believing it whole. Now a selection over the cap is refused with a message
  * that says how to get it all, and nothing is exported or recorded as exported.
  */
