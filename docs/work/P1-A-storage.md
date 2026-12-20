@@ -106,20 +106,20 @@ The gaps are around the core: plain copies outside the work folder, no database 
 | # | Sev | Finding | Evidence | Suggested fix |
 |---|---|---|---|---|
 | S1 | high | Turned-text reading writes a plain page image and its OCR text to the OS temp folder: outside the owner-only work folder and its sweeps, with errors ignored. On by default. | `TesseractTurnedLines.java:57,87,181-189`; `TURNED_TEXT_DEFAULT = "true"` | Use `WorkFolder.newDirectory(...)` like every other reader; log `TEMP_FILE_DELETE_FAILED` |
-| S2 | high | No TLS to PostgreSQL: file names, case data and audit cross the network in clear when the database is remote. | No `sslmode` in repo; `INSTALL.md:76` | Install requires `sslmode=verify-full`; startup refuses a non-TLS remote database (IT can override for localhost) |
+| S2 | high | No TLS to PostgreSQL: file names, case data and audit cross the network in clear when the database is remote. | No `sslmode` in repo; `INSTALL.md:76` | Install requires `sslmode=verify-full`; startup refuses a non-TLS remote database (IT can override for localhost). Needs the one-machine kit to accept `?sslmode=` (B's area) |
 | S3 | high | A record whose file is missing (or a full disk) is a retryable storage outage that never ends: the job waits forever and staged work pauses over and over. | `LocalFileStorageAdapter.java:99-100,174-183`; `StagedProcessingService.java:1347-1363` | A missing file is `STORED_FILE_REFUSED` (not retryable, the case fails clearly); `ready()` also checks free space |
 | S4 | medium | One wrapping key for all entities: entities can't be erased by key one at a time; a read never compares the record's entity. | `FileEncryption.java:30`; PC `CryptoAutoConfiguration.java:46`; `LocalFileStorageAdapter.java:91-102` | QUESTION below. At least: refuse a record whose entity differs from the case's |
 | S5 | medium | No rewrap: after a key compromise, raising the minimum key version makes old files unreadable. | `KEY_SERVICE.md:58-59`; no caller of `StreamCipher.rewrap` | An IT-run rewrap job over `stored_files` (audit, resumable) |
 | S6 | medium | Plain personal data in database columns (file names, source folder paths, non-sensitive field values), and database encryption at rest not required. | `DATA-DICTIONARY.md:638,709,768,876,1002` | QUESTION below. Seal file names (keyed hash for search), and state encryption at rest as an install requirement |
 | S7 | medium | No statement or socket timeout: a hung query or network split holds a connection and a worker forever. | `application.yml:31-34` | `statement_timeout`, `idle_in_transaction_session_timeout`, socket timeout for the app role |
 | S8 | medium | The sweep of files without a record skips originals, case instructions, released values and Find parts and results: a crash between write and commit leaves them forever. | `UnrecordedFileSweepAdapter.java:46-48` | Sweep every kind, checking the owning row's age |
-| S9 | medium | Free space is measured only on storage roots; the work folder and OS temp are not. | `IntakeGateConfig.java:35-41` | Add the work folder to the intake gate and health check |
+| S9 | medium | Free space is measured only on storage roots; the work folder and OS temp are not. | `IntakeGateConfig.java:35-41` | Add the work folder to the intake gate and health check; count a folder intake batch (each file copied into the work folder) against it too |
 | S10 | medium | A storage-only restore goes unnoticed; the database-to-file check is manual. | `backup-and-restore.md:93,114` | A Support check (and an optional startup check) comparing `stored_files` with the disk |
 | S11 | medium | Backups are offline only, and not required to be encrypted. | `backup-and-restore.md:31,127` | Rehearse an online snapshot (database first, then storage, then replay); require encrypted backups |
 | S12 | medium | A missing AI setting shows only on the first case. | `AssistantConfig.java:280-281`; `application.yml:216` | Production profile: model check required, or a CRITICAL startup line |
 | S13 | low | A file damaged after the hash check (during streaming) surfaces as a plain IOException, not LV-SYS-012. | `DecryptingInputStream.java:107` | Map a `CryptoException` cause to `STORED_FILE_REFUSED` |
-| S14 | low | `SealedWorkFile` is CTR with no tag; rewriting the file reuses the key and IV. | `SealedWorkFile.java:57-66,94` | A new IV on every `openOutput` (or GCM) |
-| S15 | low | The envelope names `vault-transit` but not the mount or prefix; changing either reports a missing key as "retryable". | PC `StreamCipher.java:241`; `FileEncryption.java:120,125` | Missing key is not retryable, with its own code |
+| S14 | low | `SealedWorkFile` is CTR with no tag; rewriting the file reuses the key and IV. | `SealedWorkFile.java:57-66,94` | A new IV on every `openOutput` (or GCM). Not exposed today: each sealed copy is written once |
+| S15 | low | The envelope names `vault-transit` but not the mount or prefix; changing either reports a missing key as "retryable". | PC `StreamCipher.java:241`; `FileEncryption.java:120,125` | Missing key is not retryable, with its own code. Wider: `keyService()` marks every key-service failure retryable, so `KEY_SERVICE_REFUSED` (LV-SYS-011) is retryable too (`FileEncryption.java:126`); only an outage should be |
 | S16 | low | Stored files are written in place, with no fsync or rename. | `FileEncryption.java:53` | Write `<key>.part`, fsync, atomic move |
 | S17 | low | Deletes through `StoragePort.delete` leave no audit and are not replayed after a restore. | map 07 #8 | Route them through `ErasurePort` |
 | S18 | low | Erasure deletes; wrapped keys and ciphertext live on in backups until they expire. | `StoredFileErasure.java:413-435` | State backup retention as part of erasure in the install guide |
@@ -138,6 +138,16 @@ The gaps are around the core: plain copies outside the work folder, no database 
    - then S7, S8, S9 and S10;
    - then S5 and S4;
    - the rest as small items.
+
+## C's look (02:41)
+
+No musts against the report. C checked S1, S2 and S3 and sampled S7, S8 and S15 in code: all right. C also grepped main code for other plain temp files outside the work folder and found none.
+- **Should:** a folder intake now copies each file into the work folder, so S9 grows with it. The S9 fix should count the folder batch against the work folder too. Taken into S9.
+- **Notes:**
+  - S15 is wider than a missing key: every key-service refusal is marked retryable. Taken into S15.
+  - S14 is not exposed today, because each sealed copy is written once. Taken into S14.
+  - S2 needs B's one-machine kit to accept `?sslmode=`. Taken into S2.
+- C agrees with the order S1, S3, S2.
 
 ## How this was checked
 
