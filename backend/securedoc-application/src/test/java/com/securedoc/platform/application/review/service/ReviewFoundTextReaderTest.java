@@ -239,8 +239,20 @@ class ReviewFoundTextReaderTest {
             assertNull(item.foundText(), "no found text once the original is gone");
             assertEquals(EntityType.SSN, item.entityType());
             assertEquals(2, item.pageNumber());
-            assertTrue(!item.toString().contains("0193"), "no part of the value in the item");
+            String text = withoutIds(item.toString());
+            assertTrue(!text.contains("0193") && !text.contains("412-55"), "no part of the value in the item");
         }
+    }
+
+    /** The item's text without its ids: a random id can hold the value's digits by chance. */
+    private static String withoutIds(String text) {
+        return text.replaceAll("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", "<id>");
+    }
+
+    @Test
+    void theValueCheckIgnoresAnIdThatHoldsTheValuesDigits() {
+        assertTrue(!withoutIds("documentId=0193a1b2-0000-4000-8000-000000000000, page=2").contains("0193"));
+        assertTrue(withoutIds("documentId=0193a1b2-0000-4000-8000-000000000000, found=412-55-0193").contains("0193"));
     }
 
     private ReviewQueueResult queue(DocumentPackage pkg, Document document, Finding finding,
