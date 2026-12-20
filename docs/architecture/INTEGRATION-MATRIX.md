@@ -3,7 +3,8 @@
 Kept by C. Read from `next` at `f36583b3` (20 Dec 2026), code only, nothing changed. Rows follow the build plan's
 "Enterprise grade around the core" list and the rows Phase 1 adds (files, email and shares, sign-in extras, keys and
 secrets, audit out, scale, resilience, network, hosts, time zones and languages). The owner picks the version 1 cells.
-The enterprise sweeps (`docs/work/P1-*.md`) give the detail behind a cell; this page gives the state.
+The enterprise sweeps (`docs/work/P1-*.md`) give the detail behind a cell; this page gives the state. Sweeps so far: P1-A storage, P1-B install, audit, scale
+and security scans, P1-C delivery, access, support (each on its own `p1/` branch until merged).
 
 **Marks**
 - **tested**: run end to end against a real throwaway server or folder (the test is named).
@@ -76,7 +77,7 @@ Antivirus for every source is built on `r28/R28-C2-work-copy` (round 27/28, not 
 | LDAP / Active Directory | | **missing** | Only a value `LDAP_AD` (changelog 032, `types/index.ts:1432`); the design sends it through a sign-in hub that is not built | none |
 | SAML | | **missing** | Only a value `SAML`; no handler | none |
 | Local accounts | user name + password kept by the product | **missing** | No password store or form sign-in; the design gives these to the hub | none |
-| Machine | OAuth2 client credentials / JWT (push, scanner) | tested (by hand) | `api/security/MachineRoutes.java`, `RequestContextResolver.java:219-246` (a token with person claims is refused) | first-entity.mjs; RequestContextResolverSharedIssuerTest (unit) |
+| Machine | OAuth2 client credentials / JWT (push, scanner) | tested (by hand) | `api/security/MachineRoutes.java`, `RequestContextResolver.java:219-246` (a token with person claims is refused); another entity can claim the same client name (P1-C access, must 1) | first-entity.mjs; RequestContextResolverSharedIssuerTest (unit) |
 | Machine | sender client certificate, in addition to the token | built, off by default | `api/intake/sender/SenderCertificateInterceptor.java:57`, `app/integration/SenderCertificateService.java` | SenderCertificate*Test; SenderCertificateStorePostgresTest |
 | Several entities | one person in several entities, entity choice, last entity remembered | built | `OidcTenantMembershipResolver.java:92`, `api/controller/OidcTenantDiscoveryController.java:79`, `api/identity/EnteredEntityController.java` | OidcTenantDiscoveryControllerTest; LastEntityPostgresTest; entitySwitch.spec (mocked) |
 | Group to role | mapping loaded by setup, exact group names, aliases | tested | `docs/install/SETUP.md`; `inf/identity/LexaVaultProduct.java:25-26` | install-proof.mjs (groups); PlatformIdentityReadsPostgresTest |
@@ -103,11 +104,11 @@ use. The role list is in `api/security/ProductRole.java:7-13`, the capabilities 
 | Interface | Variant | Mark | Code place or gap | Tests |
 |---|---|---|---|---|
 | Folder | main export folder (staged, one rename) | tested | `inf/delivery/LocalFolderDeliveryAdapter.java:97` | LocalFolderDeliveryAdapterTest, LocalFolderDeliveryRepeatTest (temp folder) |
-| Folder | split file share (temp file, fsync, atomic move, under its root) | tested | `inf/routing/DerivedDestinationDeliveryAdapter.java:144,203` | DerivedDestinationDeliveryAdapterTest, DerivedDeliveryReceivedOrNotTest (temp folder) |
+| Folder | split file share (temp file, fsync, atomic move, under its root) | tested | `inf/routing/DerivedDestinationDeliveryAdapter.java:144,203`; any server folder accepted as the root (P1-C delivery) | DerivedDestinationDeliveryAdapterTest, DerivedDeliveryReceivedOrNotTest (temp folder) |
 | Network share | UNC path | partly | No UNC handling or test; the path is taken as typed | none |
 | SFTP | password / key | **missing** | No SFTP code or library | none |
 | HTTPS, main store | none, basic, API key, bearer, OAuth2 client credentials (profile-driven) | built; OAuth2 tested | `inf/delivery/DestinationProfiles.java:307-315`, `inf/delivery/ProfileDestinationDeliveryAdapter.java:122` | ProfileDestinationDeliveryTest (32, loopback server; OAuth2 only for sign-in) |
-| HTTPS, split | none, basic, API key, bearer (OAuth2 refused) | built; none tested | `DerivedDestinationDeliveryAdapter.java:50,204` | DerivedDeliveryReceivedOrNotTest (loopback, no sign-in); other cases mocked |
+| HTTPS, split | none, basic, API key, bearer (OAuth2 refused) | built; none tested | `DerivedDestinationDeliveryAdapter.java:50,204`; a non-Latin-1 file name is never sent (P1-C delivery, must 2) | DerivedDeliveryReceivedOrNotTest (loopback, no sign-in); other cases mocked |
 | HTTPS | client certificate alone, or with a token | built | `DestinationProfiles.java:298-301`, `inf/certificates/ConnectionCertificates.java` | ConnectionCertificatesTest (real HTTPS with client auth: handshake only, no delivery); ClientCertificateStorePostgresTest |
 | Cloud storage | S3, Azure Blob, GCS | **missing** | No SDK or code | none |
 | SharePoint / OneDrive | | **missing** | No Graph code | none |
@@ -134,7 +135,7 @@ use. The role list is in `api/security/ProductRole.java:7-13`, the capabilities 
 
 | Interface | Variant | Mark | Code place or gap | Tests |
 |---|---|---|---|---|
-| Email | entity's own SMTP server, or Microsoft 365 | tested | `api/notifications/EntityMailServers.java:76-153`, `NotificationSettingsController.java:36-74` | NotificationsAppPostgresTest (real fake SMTP on 127.0.0.1) |
+| Email | entity's own SMTP server, or Microsoft 365 | tested | `api/notifications/EntityMailServers.java:76-153`, `NotificationSettingsController.java:36-74`; no notice when the mail server itself fails (P1-C support, must 2) | NotificationsAppPostgresTest (real fake SMTP on 127.0.0.1) |
 | Email | approval by one-click link (a supervisor still signs in) | built | `api/notifications/ApprovalLinkController.java:48-57`, `DeliveryApprovals.java:150-326` | — |
 | Webhook | outbound HTTP | **missing** | No code | none |
 | Teams / Slack | | **missing** | The shared library has the channels (`db/comments/platform-tables.sql:378-381`); LexaVault does not use them | none |
@@ -233,9 +234,9 @@ Nothing goes out for a delivery hold being set or lifted (audit only), or for a 
 | Interface | Mark | Code place or gap | Tests |
 |---|---|---|---|
 | Backup and restore | built (offline) | `docs/install/backup-and-restore.md`; erase replay after a restore | restore rehearsal by hand (`test-tools/restore-rehearsal/`), not in CI |
-| Database failover | **missing** | One JDBC address; no guide for a standby | none |
+| Database failover | **missing** | One JDBC address; no guide for a standby (P1-A S25) | none |
 | Crash recovery | built | Claim tokens, orphaned work sent again, partial files deleted; a record whose file is missing waits for ever (P1-A S3) | PackageProcessingRecoveryServiceTest |
-| Disaster recovery runbook | **missing** | The backup guide covers one server's restore only | none |
+| Disaster recovery runbook | **missing** | The backup guide covers one server's restore only (P1-A S26) | none |
 
 ## Network and hosts
 
