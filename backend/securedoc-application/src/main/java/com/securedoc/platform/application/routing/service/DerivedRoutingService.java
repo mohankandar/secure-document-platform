@@ -177,7 +177,16 @@ public final class DerivedRoutingService implements ProcessDerivedRoutingUseCase
         for(RoutingRule rule:active){
             List<Integer> pages=result.pagesByRule().getOrDefault(rule.id(),List.of()).stream().filter(p->!result.ambiguousPages().contains(p)).distinct().sorted().toList();
             if(pages.isEmpty()) continue;
-            if(deliveries.findByTenantIdAndPackageIdAndExportCycleAndSourceDocumentIdAndRoutingRuleId(tenantId,packageId,exportCycle,document.id(),rule.id()).isPresent()) continue;
+            var recorded=deliveries.findByTenantIdAndPackageIdAndExportCycleAndSourceDocumentIdAndRoutingRuleId(tenantId,packageId,exportCycle,document.id(),rule.id());
+            if(recorded.isPresent()){
+                // The server may have stopped between saving the split and queuing its job. A split
+                // never tried gets its job if it has none in any state (a job held for final approval stays held); the
+                // send itself never sends a split twice. One that was tried has its own retry or IT's attention.
+                DerivedDelivery d=recorded.get();
+                if(byJob&&d.status()==DerivedDeliveryStatus.PENDING&&d.attemptCount()==0&&d.destinationConnectionId()!=null)
+                    splitExportScheduler.queueSplitExportIfItHasNoJob(tenantId,packageId,d.sourceDocumentId(),d.id(),d.destinationConnectionId(),exportCycle,correlationId);
+                continue;
+            }
             var c=connections.findByTenantIdAndId(tenantId,rule.destinationConnectionId()).orElse(null);
             if(c==null||!c.enabled()){ensureAttention(tenantId,packageId,document.id(),exportCycle,pages,"ROUTING_DESTINATION_UNAVAILABLE",correlationId);continue;}
             try{

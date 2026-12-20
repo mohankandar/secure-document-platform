@@ -62,6 +62,19 @@ public final class ExportJobQueue implements ExportJobScheduler, SplitExportSche
     }
 
     @Override
+    public void queueSplitExportIfItHasNoJob(TenantId tenantId, PackageId packageId, DocumentId sourceDocumentId,
+                                             UUID derivedDeliveryId, IntegrationConnectionId destinationId, int exportCycle,
+                                             CorrelationId correlationId) {
+        Objects.requireNonNull(derivedDeliveryId, "derivedDeliveryId");
+        boolean hasJob = jobs.findByTenantIdAndPackageId(tenantId, packageId).stream()
+                .anyMatch(job -> job.stage() == PipelineStage.SPLIT_EXPORT && derivedDeliveryId.equals(job.itemId()));
+        if (hasJob) return;
+        log.warn("SPLIT_EXPORT_JOB_MISSING package={} cycle={} derivedDelivery={}: queued again", packageId, exportCycle,
+                derivedDeliveryId);
+        queueSplitExport(tenantId, packageId, sourceDocumentId, derivedDeliveryId, destinationId, exportCycle, correlationId);
+    }
+
+    @Override
     public void queueSplitStoreExport(TenantId tenantId, PackageId packageId, int exportCycle,
                                       CorrelationId correlationId) {
         queue(PipelineJob.ready(tenantId, PipelineStage.SPLIT_STORE_EXPORT, packageId, null,
