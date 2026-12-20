@@ -708,7 +708,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: medium. Status: OPEN. Area: 07 retention.
 - Sources: 07 #8, CODE-015.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/port/out/ErasurePort.java:11`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/CaseInstructionsService.java:160`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/StagedProcessingService.java:839`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/PageBatchFiles.java:117-124`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/storage/UnrecordedFileSweepAdapter.java:52-55`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/port/out/ErasurePort.java:11`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/intake/CaseInstructionsService.java:160`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/StagedProcessingService.java:839`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/pipeline/PageBatchFiles.java:117-124`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/storage/UnrecordedFileSweepAdapter.java:53-56`.
 - `StoragePort.delete` is used directly for replaced case instructions, unsaved steps and discarded page batches. The sweep skips CASE_INSTRUCTIONS folders and the legacy `local` root. Fix: route every delete through `ErasurePort`.
 
 ### LV-043
@@ -1466,7 +1466,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: low. Status: OPEN. Area: 07 / 12.
 - Sources: 07 #10, 12 (erase by key).
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/erasure/StoredFileErasure.java:121`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/erasure/StoredFileErasure.java:148`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/erasure/StoredFileErasure.java:121`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/erasure/StoredFileErasure.java:199`.
 - Keys are unique in practice.
 
 ### LV-125

@@ -35,7 +35,8 @@ import java.util.stream.Collectors;
  * Finds files without a record in the processing storage folders: what a crash between writing a file and committing
  * its record leaves. Only LexaVault's own places are looked at: {@code <entity>/<case>/<document>/<kind>/<artifact>}
  * for every artifact kind, originals included, and {@code derived/<case>/cycle-<n>/<document>/<artifact>.pdf} for split
- * redacted copies. A file is removed only when
+ * redacted copies, and {@code <entity>/<case>/CASE_INSTRUCTIONS/<file>} for replaced case instructions (checked against
+ * the case's instructions record, see {@link #sweepInstructions}). A file is removed only when
  * <ul>
  *   <li>its document exists in this database, in that case and entity; or, under {@code <entity>/<case>/}, no document
  *       has its document's id and the case exists in this database in that entity (an upload whose transaction never
@@ -53,6 +54,7 @@ public class UnrecordedFileSweepAdapter implements UnrecordedFileSweepPort {
             Arrays.stream(ArtifactType.values()).map(Enum::name).collect(Collectors.toUnmodifiableSet());
     private static final Set<String> REDACTED_KINDS =
             Set.of(ArtifactType.REDACTED.name(), ArtifactType.DERIVED_REDACTED.name());
+    private static final String INSTRUCTIONS = "CASE_INSTRUCTIONS";
     private static final Pattern CYCLE = Pattern.compile("cycle-\\d+");
     private static final Pattern UUID_NAME =
             Pattern.compile("([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(\\.pdf)?");
@@ -101,6 +103,10 @@ public class UnrecordedFileSweepAdapter implements UnrecordedFileSweepPort {
                 for (Path pkg : folders(first)) {
                     for (Path document : folders(pkg)) {
                         if (run.full()) return run.removed;
+                        if (document.getFileName().toString().equals(INSTRUCTIONS)) {
+                            sweepInstructions(run, tenantId, id(pkg), oldFiles(run, document));
+                            continue;
+                        }
                         List<Path> files = new ArrayList<>();
                         for (Path kind : folders(document)) {
                             String name = kind.getFileName().toString();
@@ -162,6 +168,35 @@ public class UnrecordedFileSweepAdapter implements UnrecordedFileSweepPort {
             run.total++;
             run.removed.merge(TenantId.of(owner.get(0)), counted(tenantId == null ? null : file.getParent()),
                     Removed::plus);
+        }
+    }
+
+    /**
+     * {@code <entity>/<case>/CASE_INSTRUCTIONS/<file>}: a file the case's instructions record does not point to (left
+     * when the instructions were changed and the old file could not be deleted, or by a crash before the record was
+     * saved). Only for a case of this database, in that entity.
+     */
+    private void sweepInstructions(Run run, UUID tenantId, UUID packageId, List<Path> files) {
+        if (files.isEmpty() || packageId == null) return;
+        MapSqlParameterSource params = new MapSqlParameterSource("packageId", packageId).addValue("tenantId", tenantId);
+        if (jdbc.queryForList("SELECT 1 FROM document_packages WHERE id = :packageId AND tenant_id = :tenantId",
+                params, Integer.class).isEmpty()) {
+            return;
+        }
+        Set<UUID> recorded = new HashSet<>(jdbc.queryForList("SELECT file_id FROM case_instructions"
+                + " WHERE package_id = :packageId AND tenant_id = :tenantId", params, UUID.class));
+        for (Path file : files) {
+            if (run.full()) return;
+            if (recorded.contains(id(file))) continue;
+            try {
+                erasures.eraseUnrecordedInstructions(TenantId.of(tenantId), packageId, id(file),
+                        ErasurePort.Reason.rule("unrecorded-file-sweep"));
+            } catch (RuntimeException e) {
+                log.warn("UNRECORDED_FILE_NOT_REMOVED case={} type={}", packageId, e.getClass().getSimpleName());
+                continue;
+            }
+            run.total++;
+            run.removed.merge(TenantId.of(tenantId), new Removed(1, 0, 0), Removed::plus);
         }
     }
 

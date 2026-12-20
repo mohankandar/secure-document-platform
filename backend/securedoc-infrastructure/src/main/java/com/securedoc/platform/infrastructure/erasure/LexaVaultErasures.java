@@ -87,6 +87,12 @@ public class LexaVaultErasures implements ErasurePort {
                 new EraseRecord.FileId(packageId, documentId, fileId).toString(), reason);
     }
 
+    /** A case instructions file the case's instructions record does not point to. */
+    public void eraseUnrecordedInstructions(TenantId tenantId, UUID packageId, UUID fileId, Reason reason) {
+        erase(tenantId, EraseRecord.UNRECORDED_INSTRUCTIONS, EraseRecord.INSTRUCTIONS,
+                new EraseRecord.InstructionsFileId(packageId, fileId).toString(), reason);
+    }
+
     /** Task 0097: what a killed server left of a delivery to a folder; true when this call erased it. */
     public boolean eraseDeliveryLeftover(TenantId tenantId, StagingFolder folder, Reason reason) {
         return erase(tenantId, EraseRecord.DELIVERY_LEFTOVER, EraseRecord.FOLDER_DELIVERY,

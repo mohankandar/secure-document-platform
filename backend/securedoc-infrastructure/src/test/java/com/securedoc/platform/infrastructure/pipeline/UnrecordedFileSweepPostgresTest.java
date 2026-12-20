@@ -152,6 +152,38 @@ class UnrecordedFileSweepPostgresTest {
     }
 
     @Test
+    void caseInstructionsNoRecordPointsToAreSwept() throws Exception {
+        try (PostgresTestDatabase db = PostgresTestDatabase.migrated("m050sweepinstr")) {
+            NamedParameterJdbcTemplate jdbc = db.jdbc();
+            TenantId tenant = TenantId.generate();
+            PackageId pkg = PackageId.generate();
+            TestRows.tenant(jdbc, tenant);
+            TestRows.packageRow(jdbc, tenant, pkg);
+            String folder = tenant + "/" + pkg + "/CASE_INSTRUCTIONS/";
+            UUID current = UUID.randomUUID();
+            jdbc.update("""
+                    INSERT INTO case_instructions (package_id, tenant_id, file_id, storage_provider, storage_key,
+                        changed_at)
+                    VALUES (:p, :t, :f, 'p', :k, now())""", new MapSqlParameterSource("p", pkg.value())
+                    .addValue("t", tenant.value()).addValue("f", current).addValue("k", folder + current));
+
+            Path replaced = file(folder + UUID.randomUUID(), 25); // left when the instructions were changed
+            Path saved = file(folder + current, 1000); // the case's own
+            Path young = file(folder + UUID.randomUUID(), 20); // younger than the delay
+            Path elsewhere = file(tenant + "/" + UUID.randomUUID() + "/CASE_INSTRUCTIONS/" + UUID.randomUUID(), 1000);
+
+            List<AuditRecord> audits = new ArrayList<>();
+            assertEquals(1, service(jdbc, audits).run(Instant.now(), SYSTEM, CorrelationId.generate()));
+            assertFalse(Files.exists(replaced));
+            assertTrue(Files.exists(saved), "the record points to it");
+            assertTrue(Files.exists(young));
+            assertTrue(Files.exists(elsewhere), "a case not in this database (another installation's)");
+            assertEquals(1, logStore.size(), "through the erase log");
+            assertEquals("Files without a record removed: text=1, redacted=0", audits.get(0).detail());
+        }
+    }
+
+    @Test
     void anImpossibleDelayIsRefused() {
         for (int hours : new int[]{0, 8761}) {
             assertThrows(IllegalArgumentException.class, () -> new UnrecordedFileSweepService(
@@ -178,7 +210,9 @@ class UnrecordedFileSweepPostgresTest {
                 new com.documentplatform.eraselog.EraseLog(logStore, java.time.Clock.systemUTC()),
                 new com.documentplatform.eraselog.testkit.InMemoryErasePosition(),
                 com.documentplatform.eraselog.EraseHandlers.of(
-                        new com.securedoc.platform.infrastructure.erasure.LexaVaultEraseHandlers().unrecordedFileEraseHandler(files)));
+                        new com.securedoc.platform.infrastructure.erasure.LexaVaultEraseHandlers().unrecordedFileEraseHandler(files),
+                        new com.securedoc.platform.infrastructure.erasure.LexaVaultEraseHandlers()
+                                .unrecordedInstructionsEraseHandler(files)));
         return new UnrecordedFileSweepService(new UnrecordedFileSweepAdapter(configuration, jdbc,
                 new com.securedoc.platform.infrastructure.erasure.LexaVaultErasures(eraser, jdbc.getJdbcTemplate(),
                         new com.securedoc.platform.infrastructure.erasure.CaseFieldErasure(jdbc.getJdbcTemplate()),

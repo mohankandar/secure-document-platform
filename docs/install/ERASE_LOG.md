@@ -20,7 +20,7 @@ A local development start without the setting uses a folder per database under `
 
 ## What is written
 
-One entry per erasure, ids only: entity, case (or case/document/file, or case/case run/delivery), kind, when, the rule or the person's id, the audit
+One entry per erasure, ids only: entity, case (or case/document/file, case/file for instructions, or case/case run/delivery), kind, when, the rule or the person's id, the audit
 record's id. Never a name, a file name or a value.
 
 | Kind | When |
@@ -31,6 +31,7 @@ record's id. Never a name, a file name or a value.
 | `document` | the originals of an intake that was never completed |
 | `working-file` | text of a case that is processed again |
 | `unrecorded-file` | a stored file no record points to |
+| `unrecorded-instructions` | a case instructions file the case's instructions record does not point to (record id `<case>/<file>`) |
 | `delivery-leftover` | the redacted copies a server left under `.staging` in the export location when it was killed in the middle of a folder delivery (task 0097; below) |
 | `case-fields` | every case of a business record has been purged: the record's case field values (task 0061, `CASE_FIELDS.md`) |
 

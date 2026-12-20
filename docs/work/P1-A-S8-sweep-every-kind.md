@@ -15,9 +15,14 @@ The hourly sweep of files without a record looked only at text and redacted kind
 
 Two expectations in `removesOnlyWhatNoRecordPointsTo` changed on purpose: an unrecorded original is now removed (it was "never looked at"), and so is a document folder without a row inside a case of this entity (it was kept as "another installation's"; that case is now a case not in this database). New test `everyKindOfFileUnderADocumentIsSwept`.
 
-## Not covered here (QUESTION to the design chat)
+## Case instructions (second commit, design chat 08:32: yes)
 
-Case instructions live at `<entity>/<case>/CASE_INSTRUCTIONS/<id>`, with no document. Sweeping them needs a new erase-record shape (the erase log's file record is case/document/file) and a check against the case instructions record. That is a data contract, so it waits for the design chat's yes.
+Case instructions are free text that can hold personal data, at `<entity>/<case>/CASE_INSTRUCTIONS/<file>`, with no document. A replaced instructions file whose delete failed, or one left by a crash before its record was saved, was never swept.
+
+- New erase kind `unrecorded-instructions`, record id `<case>/<file>` (`EraseRecord.InstructionsFileId`; `ERASE_LOG.md`).
+- Its handler (`LexaVaultEraseHandlers.unrecordedInstructionsEraseHandler`) refuses while the case's instructions record points to the file (a record made meanwhile keeps it). It deletes the file in every storage folder with its protection record, writes one audit record, and verifies that the file is gone and no record points to it.
+- The sweep looks at a case's `CASE_INSTRUCTIONS` folder only for a case of this database, in that entity, and leaves the file the record points to. The same delay applies. Counted as text in the audit line.
+- New test `caseInstructionsNoRecordPointsToAreSwept`: written before the code. It could not compile before (the handler did not exist), so it has no failing run against the old code.
 
 ## Proof
 
@@ -25,6 +30,11 @@ Case instructions live at `<entity>/<case>/CASE_INSTRUCTIONS/<id>`, with no docu
 - Before the fix (the new test file against next's adapter, in another worktree, put back after): `everyKindOfFileUnderADocumentIsSwept` expected 13 removed, was 5; `removesOnlyWhatNoRecordPointsTo` expected 8, was 6.
 - After the fix: `mvn -o -Pdev-build -pl securedoc-infrastructure -am test -Dtest=UnrecordedFileSweepPostgresTest`: 3 tests, 0 failures.
 - `mvn -o -Pdev-build -pl securedoc-application,securedoc-infrastructure,securedoc-api -am clean test`: BUILD SUCCESS; domain 257, application 1763, infrastructure 745 (135 skipped: the new PostgreSQL test among them), api 1824 (237 skipped), 0 failures.
+- `python docs/architecture/maps/check-refs.py .`: 0 broken.
+
+Case instructions (second commit):
+- `UnrecordedFileSweepPostgresTest` on a fresh throwaway container: 4 tests, 0 failures (the three above and `caseInstructionsNoRecordPointsToAreSwept`).
+- The same clean test of all suites: BUILD SUCCESS; domain 257, application 1763, infrastructure 746 (136 skipped), api 1824 (237 skipped), 0 failures.
 - `python docs/architecture/maps/check-refs.py .`: 0 broken.
 
 No other product's name or behaviour in code.
