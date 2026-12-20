@@ -27,10 +27,13 @@ groupId filter lets the platform-core repository serve only platform-core's grou
 (`.github/maven-filters/groupId-github-platform-core.txt`: `com.documentplatform.platform`,
 `com.documentplatform.identity`). Only a renamed platform-core group would need adding there: platform-core puts
 every new module under `com.documentplatform.platform`. The filter cannot keep another repository (Central) from
-serving those groups, so the backend job's step "platform-core files came from the platform-core repository only"
-reads Maven's own record of where each file came from (`_remote.repositories` under `com/documentplatform`; Maven 3.10
-names the repository `github-platform-core-<40 hex>`, a hash of its address, and 3.9 names it plainly) and fails
-on any file from another repository, or when none was resolved.
+serving those groups, so the backend and security-scans jobs run `scripts/ci/check-platform-core-origin.sh`. It reads
+Maven's own record of where each file came from (`_remote.repositories` under `com/documentplatform`). Maven 3.9
+names the repository `github-platform-core`; Maven 3.10 adds the SHA-1 of its address. The one hash accepted is
+computed from the platform-core address in `backend/pom.xml`, so a repository with the same id and another address
+fails. It also fails on a folder with files and no record, on no files at all, and on a pom naming no or two
+platform-core addresses. Its tests: `bash scripts/ci/check-platform-core-origin.test.sh`. Run locally it reports
+anything built and installed on this machine (recorded with no repository), which is right.
 
 ## Jobs
 
