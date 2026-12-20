@@ -78,6 +78,13 @@ public class JpaIntegrationConnectionRepositoryAdapter implements IntegrationCon
     }
 
     @Override
+    public boolean saveHealth(IntegrationConnection connection) {
+        return repository.updateHealth(connection.id().value(), connection.tenantId().value(), connection.configurationVersion(),
+                connection.healthStatus().name(), connection.lastSuccessAt(), connection.lastFailureAt(),
+                connection.lastFailureCategory()) == 1;
+    }
+
+    @Override
     public void save(IntegrationConnection connection) {
         IntegrationConnectionEntity entity = repository.findById(connection.id().value())
                 .orElseGet(IntegrationConnectionEntity::new);

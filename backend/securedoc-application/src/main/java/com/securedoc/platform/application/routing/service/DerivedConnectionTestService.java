@@ -20,7 +20,7 @@ public final class DerivedConnectionTestService {
     public IntegrationConnection test(TenantId tenantId, IntegrationConnectionId id, ActorId actorId, CorrelationId correlationId){
         IntegrationConnection c=connections.findByTenantIdAndId(tenantId,id).orElseThrow(()->new NotFoundException("IntegrationConnection",id.toString()));
         if(c.purpose()!= IntegrationPurpose.DERIVED_DOCUMENT_DELIVERY) throw new ValidationException(LvErrorCode.CFG_010, "Connection is not a derived-document destination");
-        try{port.testConnection(c);IntegrationConnection updated=c.recordOperationalSuccess(Instant.now());connections.save(updated);audit.recordSuccess(tenantId,actorId,AuditAction.INTEGRATION_CONNECTION_TESTED,"IntegrationConnection",id.toString(),correlationId,"Derived-document destination connection test succeeded");return updated;}
-        catch(RuntimeException e){IntegrationConnection updated=c.recordOperationalFailure("DERIVED_CONNECTION_TEST_FAILED",Instant.now());connections.save(updated);audit.recordFailure(tenantId,actorId,AuditAction.INTEGRATION_CONNECTION_TESTED,"IntegrationConnection",id.toString(),correlationId,"Derived-document destination connection test failed");throw e;}
+        try{port.testConnection(c);IntegrationConnection updated=c.recordOperationalSuccess(Instant.now());connections.saveHealth(updated);audit.recordSuccess(tenantId,actorId,AuditAction.INTEGRATION_CONNECTION_TESTED,"IntegrationConnection",id.toString(),correlationId,"Derived-document destination connection test succeeded");return updated;}
+        catch(RuntimeException e){IntegrationConnection updated=c.recordOperationalFailure("DERIVED_CONNECTION_TEST_FAILED",Instant.now());connections.saveHealth(updated);audit.recordFailure(tenantId,actorId,AuditAction.INTEGRATION_CONNECTION_TESTED,"IntegrationConnection",id.toString(),correlationId,"Derived-document destination connection test failed");throw e;}
     }
 }

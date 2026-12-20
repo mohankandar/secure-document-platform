@@ -187,6 +187,27 @@ class IntegrationConnectionServiceTest {
                 IntegrationAcknowledgementMode.SOURCE_PICKUP_ACK, false, null, allowedHosts);
     }
 
+    /** An outcome recorded on the copy a send read never undoes IT's change made meanwhile. */
+    @Test
+    void anOutcomeRecordedAfterITChangedTheConnectionDoesNotWriteItsSettingsBack() {
+        IntegrationConnection readBySend = service.create(tenantA, actor, correlation,
+                new IntegrationConnectionService.ConnectionInput("Source A", null, IntegrationPurpose.INGESTION_SOURCE,
+                        IntegrationDirection.INBOUND, IntegrationProviderType.PUSH_API, IntegrationAuthenticationType.NONE,
+                        "client-a", null, null, null, false, 60, 2, 24, 50, 262144000L, 500,
+                        IntegrationAcknowledgementMode.NONE, false));
+        service.setEnabled(tenantA, readBySend.id(), true, actor, correlation);
+
+        service.recordOperationalFailure(readBySend, "DELIVERY_IO");
+        service.recordOperationalSuccess(readBySend);
+
+        IntegrationConnection stored = service.get(tenantA, readBySend.id());
+        assertTrue(stored.enabled(), "IT's change stands");
+        assertEquals(readBySend.configurationVersion() + 1, stored.configurationVersion());
+        assertNull(stored.lastFailureCategory());
+        assertEquals(0, repository.wholeSavesAfterCreate(readBySend.id()), "an outcome is never saved as a whole connection");
+        assertEquals(2, repository.healthSaves);
+    }
+
     private IntegrationConnectionService.ConnectionInput input(String name) {
         return input(name, 50, 500);
     }
@@ -226,6 +247,26 @@ class IntegrationConnectionServiceTest {
                     && (excludeId == null || !v.id().equals(excludeId))
                     && clientPrincipal.equals(v.clientPrincipal()));
         }
-        @Override public void save(IntegrationConnection connection) { values.put(connection.id().value(), connection); }
+        private final Map<UUID, Integer> wholeSaves = new HashMap<>();
+        private int healthSaves;
+
+        int wholeSavesAfterCreate(IntegrationConnectionId id) {
+            return wholeSaves.getOrDefault(id.value(), 0) - 2; // create, then IT's enable
+        }
+
+        @Override public void save(IntegrationConnection connection) {
+            values.put(connection.id().value(), connection);
+            wholeSaves.merge(connection.id().value(), 1, Integer::sum);
+        }
+
+        /** Like the JPA adapter: the health fields only, and only at the same configuration version. */
+        @Override public boolean saveHealth(IntegrationConnection connection) {
+            healthSaves++;
+            IntegrationConnection stored = values.get(connection.id().value());
+            if (stored == null || !stored.tenantId().equals(connection.tenantId())
+                    || stored.configurationVersion() != connection.configurationVersion()) return false;
+            values.put(stored.id().value(), connection);
+            return true;
+        }
     }
 }

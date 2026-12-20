@@ -615,6 +615,7 @@ class ProfileDestinationDeliveryTest {
         public Optional<IntegrationConnection> findEnabledDocumentStoreByTenantId(TenantId tenantId) { return Optional.of(current); }
         public boolean existsByTenantIdAndNameIgnoreCase(TenantId tenantId, String name, IntegrationConnectionId excludeId) { return false; }
         public boolean existsByTenantIdAndClientPrincipal(TenantId tenantId, String clientPrincipal, IntegrationConnectionId excludeId) { return false; }
+        @Override public boolean saveHealth(IntegrationConnection connection) { save(connection); return true; }
         public void save(IntegrationConnection connection) { current = connection; }
     }
 }

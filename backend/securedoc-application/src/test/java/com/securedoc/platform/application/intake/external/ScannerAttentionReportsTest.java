@@ -152,6 +152,7 @@ class ScannerAttentionReportsTest {
         public Optional<IntegrationConnection> findEnabledScannerSourceByTenantIdAndClientPrincipal(TenantId t, String p) { return values.stream().filter(v -> v.tenantId().equals(t) && v.enabled() && v.providerType() == IntegrationProviderType.SCANNER && p.equals(v.clientPrincipal())).findFirst(); }
         public boolean existsByTenantIdAndNameIgnoreCase(TenantId t, String n, IntegrationConnectionId e) { return false; }
         public boolean existsByTenantIdAndClientPrincipal(TenantId t, String p, IntegrationConnectionId e) { return false; }
+        @Override public boolean saveHealth(IntegrationConnection c) { save(c); return true; }
         public void save(IntegrationConnection c) { values.add(c); }
     }
 }

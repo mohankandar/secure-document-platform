@@ -127,7 +127,7 @@ public final class ProfileDestinationDeliveryAdapter implements DeliveryPort, Do
             for (int i = 1; ; i++) {
                 try {
                     BatchDeliveryReference done = run.once();
-                    connections.save(c.recordOperationalSuccess(clock.instant()));
+                    connections.saveHealth(c.recordOperationalSuccess(clock.instant()));
                     return done;
                 } catch (SignInAgain refusedToken) {
                     i--; // once: the held token was dropped, and the next call gets a new one
@@ -142,7 +142,7 @@ public final class ProfileDestinationDeliveryAdapter implements DeliveryPort, Do
                 }
             }
         } catch (TechnicalDependencyException e) {
-            connections.save(c.recordOperationalFailure(e.failureCode().name(), clock.instant()));
+            connections.saveHealth(c.recordOperationalFailure(e.failureCode().name(), clock.instant()));
             throw e;
         }
     }

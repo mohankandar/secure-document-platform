@@ -257,6 +257,7 @@ class DraftConnectionTestServiceTest {
         @Override public Optional<IntegrationConnection> findEnabledPushSourceByTenantIdAndClientPrincipal(TenantId t, String p) { return Optional.empty(); }
         @Override public Optional<IntegrationConnection> findEnabledScannerSourceByTenantIdAndClientPrincipal(TenantId t, String p) { return Optional.empty(); }
         @Override public boolean existsByTenantIdAndClientPrincipal(TenantId t, String p, IntegrationConnectionId e) { return false; }
+        @Override public boolean saveHealth(IntegrationConnection connection) { save(connection); return true; }
         @Override public void save(IntegrationConnection connection) { values.put(connection.id().value(), connection); }
     }
 }
