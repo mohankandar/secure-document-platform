@@ -151,7 +151,7 @@ public final class DerivedDeliveryService {
                             DerivedDestinationDeliveryPort.SENSITIVITY_LEVEL,documentLevel,DerivedDestinationDeliveryPort.CASE_SENSITIVITY_LEVEL,caseLevel),
                     ()->source.open(artifact.storageReference())));
             d.markDelivered(receipt.destinationReference(),Instant.now()); deliveries.save(d); deliveries.saveAttempt(attempt.success(Instant.now()));
-            connections.save(c.recordOperationalSuccess(Instant.now()));
+            connections.saveHealth(c.recordOperationalSuccess(Instant.now()));
             audit.recordSuccess(tenantId,actorId,AuditAction.DERIVED_DOCUMENT_DELIVERED,"DerivedDelivery",d.id().toString(),correlationId,
                     "Derived redacted document delivered to approved destination="+d.destinationLabel()+", pages="+joinPages(d.pageNumbers())
                             +", sensitivityLevel="+documentLevel+", caseSensitivityLevel="+caseLevel);
@@ -162,18 +162,18 @@ public final class DerivedDeliveryService {
             if(e.lvCode()==LvErrorCode.DLV_017){
                 // Task 0310 (R14): maybe received; never sent again blindly. The destination's presence check is asked
                 // once; without a clear answer IT reconciles it.
-                connections.save(c.recordOperationalFailure(e.failureCode().name(),Instant.now()));
+                connections.saveHealth(c.recordOperationalFailure(e.failureCode().name(),Instant.now()));
                 return afterMaybe(d,c,attempt,tenantId,actorId,correlationId,e.failureCode().name(),e);
             }
             d.markFailure(e.failureCode().name(),e.retryable(),Instant.now()); deliveries.save(d); deliveries.saveAttempt(attempt.failure(e.failureCode().name(),Instant.now()));
-            connections.save(c.recordOperationalFailure(e.failureCode().name(),Instant.now()));
+            connections.saveHealth(c.recordOperationalFailure(e.failureCode().name(),Instant.now()));
             audit.recordFailure(tenantId,actorId,AuditAction.DERIVED_DOCUMENT_DELIVERY_FAILED,"DerivedDelivery",d.id().toString(),correlationId,
                     "Derived delivery failed: "+com.securedoc.platform.application.error.LvErrorCodes.auditDetail(com.securedoc.platform.application.error.LvErrorCodes.of(e),e.failureCode().name(),"retryable="+e.retryable()+", received=no")); throw e;
         }catch(RuntimeException e){
             if(com.securedoc.platform.application.lifecycle.hold.HeldSendGate.refusedIn(e)) throw held(d,attempt,tenantId,actorId,correlationId,e);
             // An unexpected failure says nothing about whether the document went out: fail closed.
             d.markUnconfirmed("DERIVED_DELIVERY_RUNTIME",Instant.now()); deliveries.save(d); deliveries.saveAttempt(attempt.failure("DERIVED_DELIVERY_RUNTIME",Instant.now()));
-            connections.save(c.recordOperationalFailure("DERIVED_DELIVERY_RUNTIME",Instant.now()));
+            connections.saveHealth(c.recordOperationalFailure("DERIVED_DELIVERY_RUNTIME",Instant.now()));
             audit.recordFailure(tenantId,actorId,AuditAction.DERIVED_DOCUMENT_DELIVERY_FAILED,"DerivedDelivery",d.id().toString(),correlationId,"Derived delivery failed: "+com.securedoc.platform.application.error.LvErrorCodes.auditDetail(com.securedoc.platform.domain.error.LvErrorCode.SYS_001,"DERIVED_DELIVERY_RUNTIME","exceptionType="+e.getClass().getSimpleName()+", received=maybe"));
             unconfirmed(d,tenantId,actorId,correlationId,"DERIVED_DELIVERY_RUNTIME");
             throw maybeReceived("Routed document delivery failed unexpectedly; it may have arrived");

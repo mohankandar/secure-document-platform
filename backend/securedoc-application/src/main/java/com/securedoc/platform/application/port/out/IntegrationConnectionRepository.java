@@ -19,4 +19,18 @@ public interface IntegrationConnectionRepository {
     boolean existsByTenantIdAndNameIgnoreCase(TenantId tenantId, String name, IntegrationConnectionId excludeId);
     boolean existsByTenantIdAndClientPrincipal(TenantId tenantId, String clientPrincipal, IntegrationConnectionId excludeId);
     void save(IntegrationConnection connection);
+
+    /**
+     * Records how a send, a polling run or a connection test went: the health, last success, last failure and its
+     * category, nothing else, and only while the stored connection is still at {@code connection.configurationVersion()}.
+     * IT may disable or change a connection while a send runs; this never writes back the settings the send read.
+     *
+     * @return false when the connection changed meanwhile (or is not found): the outcome was about a configuration
+     *         that is gone, so it is dropped
+     */
+    default boolean saveHealth(IntegrationConnection connection) {
+        // Test fakes only: they keep whole objects and have no concurrent IT change. The JPA adapter overrides this.
+        save(connection);
+        return true;
+    }
 }

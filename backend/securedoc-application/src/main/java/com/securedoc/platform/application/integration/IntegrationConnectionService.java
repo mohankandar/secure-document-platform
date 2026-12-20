@@ -255,13 +255,13 @@ public final class IntegrationConnectionService {
 
     public IntegrationConnection recordOperationalSuccess(IntegrationConnection connection) {
         IntegrationConnection updated = connection.recordOperationalSuccess(Instant.now(clock));
-        repository.save(updated);
+        repository.saveHealth(updated);
         return updated;
     }
 
     public IntegrationConnection recordOperationalFailure(IntegrationConnection connection, String category) {
         IntegrationConnection updated = connection.recordOperationalFailure(category, Instant.now(clock));
-        repository.save(updated);
+        repository.saveHealth(updated);
         return updated;
     }
 
