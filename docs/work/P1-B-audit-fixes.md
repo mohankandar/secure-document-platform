@@ -37,6 +37,16 @@ All runs are `cd backend; mvn -B -Pdev-build -pl securedoc-api -am test ...` (CP
   - export: 2, because only 5,000 rows are read and nothing is refused.
   The 10 tests that were already in `PackageLifecycleDashboardRetentionTest` passed.
 - **Same tests with the fix:** 14 application tests and 6 api tests ran; 0 failed.
+- **Two decisions at once, on PostgreSQL (C's look, 09:41; C withdrew the must at 09:50 and asked to keep the test as a guard).**
+  The test is `ReviewRaceAuditPostgresTest`. It runs in the running app, on a throwaway PostgreSQL 16 of my own that was removed afterwards.
+  - Another session decides the finding first and holds its row lock.
+  - The app's decision then runs, and its update waits on that lock.
+  - The other session commits, and the test counts the audit rows.
+  Results:
+  - With `JpaAuditPortAdapter.record()` made REQUIRES_NEW (C's case): the refused reviewer has 1 decision row, and the test fails.
+  - As the code is: 0 rows, the first decision stands, and the refused reviewer gets REVIEW_ALREADY_DECIDED. 2 of 2 passed.
+  My first run of it set an invalid document status, so both runs failed in setup. I fixed the test and ran it again.
+  The suites run with the test in (it is skipped without a database): api 1832, 239 skipped, 0 failed.
 - **Suites:**
   | Module | Tests | Failed | Skipped |
   |---|---|---|---|
