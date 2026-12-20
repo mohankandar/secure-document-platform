@@ -305,13 +305,13 @@ public final class SensitiveDataDetectionService implements DetectSensitiveDataU
         return this;
     }
 
-    /** {@code securedoc.detection.held-box-onto-row-value.enabled} (default off): see VisionFindings#heldBoxOntoRowValue. */
+    /** {@code securedoc.detection.held-box-onto-row-value.enabled} (default on): see VisionFindings#heldBoxOntoRowValue. */
     public SensitiveDataDetectionService withHeldBoxOntoRowValue(boolean on) {
         VisionFindings.heldBoxOntoRowValue(on);
         return this;
     }
 
-    /** {@code securedoc.detection.look-alike-digits-to-person.enabled} (default off): see VisionFindings#lookAlikeDigitsToPerson. */
+    /** {@code securedoc.detection.look-alike-digits-to-person.enabled} (default on): see VisionFindings#lookAlikeDigitsToPerson. */
     public SensitiveDataDetectionService withLookAlikeDigitsToPerson(boolean on) {
         VisionFindings.lookAlikeDigitsToPerson(on);
         return this;

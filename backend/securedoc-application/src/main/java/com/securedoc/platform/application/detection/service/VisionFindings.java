@@ -2089,7 +2089,7 @@ public final class VisionFindings {
         heldCoverWholeValue = on;
     }
 
-    /** {@code securedoc.detection.held-box-onto-row-value.enabled}, default off: see {@link #fromItem}. */
+    /** {@code securedoc.detection.held-box-onto-row-value.enabled}, default on: see {@link #fromItem}. */
     private static volatile boolean heldBoxOntoRowValue =
             Boolean.parseBoolean(com.securedoc.platform.application.settings.DetectionSettings.HELD_BOX_ONTO_ROW_VALUE_DEFAULT);
 
@@ -2098,7 +2098,7 @@ public final class VisionFindings {
         heldBoxOntoRowValue = on;
     }
 
-    /** {@code securedoc.detection.look-alike-digits-to-person.enabled}, default off: see {@link #lookAlikeDigits}. */
+    /** {@code securedoc.detection.look-alike-digits-to-person.enabled}, default on: see {@link #lookAlikeDigits}. */
     private static volatile boolean lookAlikeDigitsToPerson =
             Boolean.parseBoolean(com.securedoc.platform.application.settings.DetectionSettings.LOOK_ALIKE_DIGITS_TO_PERSON_DEFAULT);
 

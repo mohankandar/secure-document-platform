@@ -541,9 +541,9 @@ public class AssistantConfig {
                 .withWashingtonLicence(washingtonLicence)
                 .withTwoDigitBirthYear(twoDigitBirthYear)
                 .withHeldCoverWholeValue(heldCoverWholeValue)
-                // A held vision box on its label's letters only also takes in the row's value of its kind (default off).
+                // A held vision box on its label's letters only also takes in the row's value of its kind (default on).
                 .withHeldBoxOntoRowValue(heldBoxOntoRowValue)
-                // A vision value whose box words differ from it only by look-alike digits goes to a person (default off).
+                // A vision value whose box words differ from it only by look-alike digits goes to a person (default on).
                 .withLookAlikeDigitsToPerson(lookAlikeDigitsToPerson)
                 .withValueAcrossMarks(valueAcrossMarks)
                 .withIdDateForms(idDateForms)

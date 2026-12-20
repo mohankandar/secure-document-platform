@@ -78,9 +78,9 @@ public final class DetectionSettings {
     public static final String HELD_COVER_WHOLE_VALUE = "securedoc.detection.held-cover-whole-value.enabled";
     public static final String HELD_COVER_WHOLE_VALUE_DEFAULT = "true";
     public static final String HELD_COVER_WHOLE_VALUE_VALUE = "${" + HELD_COVER_WHOLE_VALUE + ":" + HELD_COVER_WHOLE_VALUE_DEFAULT + "}";
-    /** A held vision box on its label's letters only also takes in the row's value of the item's kind (default off). */
+    /** A held vision box on its label's letters only also takes in the row's value of the item's kind (default on). */
     public static final String HELD_BOX_ONTO_ROW_VALUE = "securedoc.detection.held-box-onto-row-value.enabled";
-    public static final String HELD_BOX_ONTO_ROW_VALUE_DEFAULT = "false";
+    public static final String HELD_BOX_ONTO_ROW_VALUE_DEFAULT = "true";
     public static final String HELD_BOX_ONTO_ROW_VALUE_VALUE = "${" + HELD_BOX_ONTO_ROW_VALUE + ":" + HELD_BOX_ONTO_ROW_VALUE_DEFAULT + "}";
 
     /**
@@ -88,7 +88,7 @@ public final class DetectionSettings {
      * its digit places goes to a person instead of being dropped (general cause: OCR misread the digits a shape needs).
      */
     public static final String LOOK_ALIKE_DIGITS_TO_PERSON = "securedoc.detection.look-alike-digits-to-person.enabled";
-    public static final String LOOK_ALIKE_DIGITS_TO_PERSON_DEFAULT = "false";
+    public static final String LOOK_ALIKE_DIGITS_TO_PERSON_DEFAULT = "true";
     public static final String LOOK_ALIKE_DIGITS_TO_PERSON_VALUE = "${" + LOOK_ALIKE_DIGITS_TO_PERSON + ":" + LOOK_ALIKE_DIGITS_TO_PERSON_DEFAULT + "}";
     /** A lone mark between two parts of a labelled value (a misread separator) is part of the value. */
     public static final String VALUE_ACROSS_MARKS = "securedoc.detection.value-across-marks.enabled";
