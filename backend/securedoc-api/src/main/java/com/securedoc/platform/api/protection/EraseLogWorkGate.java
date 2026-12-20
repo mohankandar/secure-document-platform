@@ -31,7 +31,8 @@ public class EraseLogWorkGate implements WorkGate, SmartInitializingSingleton {
         this.eraseLog = eraseLog;
         this.commandRun = arguments.containsOption("erase-replay") || arguments.containsOption("erase-log-seal")
                 // Task 0075: a process started only to activate the first entity takes no work either.
-                || arguments.containsOption(com.securedoc.platform.api.identity.FirstEntityCommand.OPTION);
+                || arguments.containsOption(com.securedoc.platform.api.identity.FirstEntityCommand.OPTION)
+                || arguments.containsOption(RewrapKeysCommand.OPTION);
     }
 
     @Override

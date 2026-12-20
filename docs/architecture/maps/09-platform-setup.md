@@ -44,7 +44,7 @@ _Built from commit 336cdc2 by a line-by-line read. Update this file in the same 
    `--activate-first-entity --entity-slot=... --entity-name=... --server.port=0 --server.address=127.0.0.1`
    → `FirstEntityCommand.run` (`api/identity/FirstEntityCommand.java:29`) → `EntitySlotService.activateFirst`
    (`api/identity/EntitySlotService.java:177`) → exit 0/2/1 via `System.exit` (`FirstEntityCommand.java:40`).
-   While this option is present the work gate takes no work (`api/protection/EraseLogWorkGate.java:32-34`).
+   While this option is present the work gate takes no work (`api/protection/EraseLogWorkGate.java:32-35`).
 5. App start: `SecureDocumentPlatformApplication.main` (`api/SecureDocumentPlatformApplication.java:18-25`; its
    `application()` `:27-38`) adds `StartupFailureLogger`, `DeliveryTypeCheck`, `DatabaseTlsCheck` and `DatabaseTimeLimitsCheck` (map 12). Task 0278: as a Windows service (procrun,
    jvm mode) `--lexavault.service=start` starts the app and waits (`api/WindowsService.java`, `start` and
@@ -273,7 +273,7 @@ and manual-fallback audit records (`:131-167`), watched-folder status (`WatchedF
 - **Identity/security area:** `RequestContextResolver.verifiedSignIn` feeds `EntitySlotService` (`EntitySlotController.java:46`); `TenantBoundaryInterceptor`, `CapabilityAuthorizationInterceptor` registered here (`WebMvcConfig.java:33-34`) but belong to security; `OutboundRulesConfig` and `SecureDocumentPlatformApplication` exclusions (`SecureDocumentPlatformApplication.java:10-13`); `LexaVaultProduct.grantRole/CODE` used by `EntitySlotStore.java:86`, `IdentityMigration.java:213`. `RoleAuthorizationInterceptor`/`@RequireRole` are not registered in `WebMvcConfig` (search `RoleAuthorizationInterceptor|RequireRole` in main: only their own files) — for the security map.
 - **Intake area:** licence asked by intake services (F4); `WatchedFolderScheduler` and settings endpoints live in `api/platform` but the scan logic is `WatchedFolderIntakeService` (`WatchedFolderScheduler.java:160-175`); `IntakeGate` used by `ProcessingCapacityController.java:67`.
 - **Redaction area:** meter call and test mark (`DocumentRedactionService.java:613-616`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/config/roles/AssistantConfig.java:346`).
-- **Protection/erase log:** `EraseLogWorkGate` stops work for the first-entity command (`EraseLogWorkGate.java:32-34`); work gate interceptor (`WebMvcConfig.java:32`).
+- **Protection/erase log:** `EraseLogWorkGate` stops work for the first-entity command (`EraseLogWorkGate.java:32-35`); work gate interceptor (`WebMvcConfig.java:32`).
 - **Processing/pipeline:** `ProcessingCapacity`, `QueueView`, `StageJobWorkers` (wired, owned elsewhere); dispatcher wiring `ApplicationServiceConfig.java:1135-1154`.
 - **Compliance/reports:** `IntakeLicence.customerName` (`ApplicationServiceConfig.java:612`), `PipelineQueueController.of` for reports (`ReportTabsController.java:76`).
 - **Errors:** `LvErrorCodes.of(LicenseEnforcementException)` maps statuses to LIC codes (`application/error/LvErrorCodes.java:313-320`, `:384-385`); `GlobalExceptionHandler.java:129` answers licence refusals.
@@ -317,7 +317,7 @@ and manual-fallback audit records (`:131-167`), watched-folder status (`WatchedF
 6. **Health overview loads up to 250 cases and their incidents per call** (`PlatformHealthService.java:146-152`, one incident query per FAILED case) — a performance risk on a large entity, not a correctness bug.
 7. **CaseFieldCarryOver is not one transaction.** Fields are created, values claimed and links updated through separate connections (`CaseFieldCarryOver.java:99-124`). A failure half-way leaves fld_ rows; a rerun is designed to change nothing more and the old tables are kept until the comment is written (`:126`), so data is not lost; noted for operators.
 8. **`StoredLicenceKey` reads the stored licence on each call** with a new `LicenceVerifier` (`StoredLicenceKey.java:46-48`); only used by the test sign-in, so low risk.
-9. **First-entity command starts the whole app.** It is safe because the work gate refuses work for that option (`EraseLogWorkGate.java:32-34`), but scheduled jobs that don't ask the work gate still run until exit (unsure which; for the protection/processing maps).
+9. **First-entity command starts the whole app.** It is safe because the work gate refuses work for that option (`EraseLogWorkGate.java:32-35`), but scheduled jobs that don't ask the work gate still run until exit (unsure which; for the protection/processing maps).
 
 ## Tests
 

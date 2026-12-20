@@ -237,7 +237,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-210](#lv-210) | 17 change sets in 9 changelog files carry `author="openai"` | low | TO BUILD (owner Q4 19:29-19:34) | 12 database | 12 (public repository), 10 #14 (part), IR-23 | `backend/securedoc-infrastructure/src/main/resources/db/changelog/011-dashboard-reporting-indexes.xml:7` |
 | [LV-211](#lv-211) | Hard-coded product name and outside product names: tab title "SecureDoc Platform", PostgreSQL/Tesseract/Ollama/vLLM on screens, Keycloak in CI and dev scripts, a comment naming another company | low | TO BUILD (owner Q4 19:29-19:34) | 13b / 11 / 10 / 14 | 13b S11, 11 #19, 10 #14 (part), 13b cleanup (index.html title, index.css comment) | `frontend/securedoc-ui/index.html:6` |
 | [LV-212](#lv-212) | A `pages > 0` constraint could roll back a redaction if a document had 0 expected pages | low | UNVERIFIED | 09 platform-setup | 09 #2 | `PlatformUsageMeter.java:67` |
-| [LV-213](#lv-213) | First-entity command starts the whole app; scheduled jobs that do not ask the work gate may run until exit | low | UNVERIFIED | 09 platform-setup | 09 #9 | `EraseLogWorkGate.java:32-34` |
+| [LV-213](#lv-213) | First-entity command starts the whole app; scheduled jobs that do not ask the work gate may run until exit | low | UNVERIFIED | 09 platform-setup | 09 #9 | `EraseLogWorkGate.java:32-35` |
 | [LV-214](#lv-214) | A second rejection of one case would fail on the primary key (no `on conflict`) | low | UNVERIFIED | 12 database | 12 (second rejection) | `JdbcPackageRejectionRepository.java:28-30` |
 | [LV-215](#lv-215) | `vault_entries` foreign keys to documents and artifacts without cascade could block a file purge | low | UNVERIFIED | 12 database | 12 (vault table) | `backend/securedoc-infrastructure/src/main/resources/db/changelog/006-vault-access-tables.xml:59-64` |
 | [LV-216](#lv-216) | A manual-fallback case shares IN_REVIEW with Review; deciding a stray DETECTED finding could resume it without the fallback attestation | low | UNVERIFIED | 05 review | 05 #11 | `DocumentPackage.java:303` |
@@ -2248,7 +2248,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: low. Status: UNVERIFIED. Area: 09 platform-setup.
 - Sources: 09 #9.
-- Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/protection/EraseLogWorkGate.java:32-34`.
+- Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/protection/EraseLogWorkGate.java:32-35`.
 - Which jobs is not known.
 
 ### LV-214
