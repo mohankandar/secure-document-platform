@@ -97,6 +97,7 @@ if ($JavaHome -match '"') { Refuse 'the Java folder holds a quote: give -JavaHom
 $JavaHome = $JavaHome.TrimEnd('\')
 $jvm = if ($JavaHome) { Join-Path $JavaHome 'bin\server\jvm.dll' } else { '' }
 if (-not $jvm -or -not (Test-Path -LiteralPath $jvm -PathType Leaf)) { Refuse 'no Java 21 jvm.dll (give -JavaHome or set JAVA_HOME)' }
+elseif (($javaVersion = Test-JavaVersion $JavaHome) -ne 'JAVA_21') { Refuse "the Java folder is not Java 21 ($javaVersion; LexaVault runs on Java 21 only)" }
 
 if ($ProcrunZip) {
     # Design chat 2026-12-07 09:33: the zip's published SHA-512, or the exe's Apache signature; nothing else.

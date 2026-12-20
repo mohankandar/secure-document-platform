@@ -64,7 +64,14 @@ function Read-OneMachineSettings([string]$path) {
 
     if (-not $s.database) { $refusals.Add('the settings need database') }
     else {
-        if ([string]$s.database.url -notmatch '^jdbc:postgresql://[A-Za-z0-9.\[\]:-]+(:[0-9]{1,5})?/[A-Za-z0-9_]+$') { $refusals.Add('database.url: jdbc:postgresql://host:port/name') }
+        # P1-B install (with P1-A S2): a database on another machine is reached over verified TLS, so the address may end in
+        # ?sslmode=verify-full or ?sslmode=verify-full&sslrootcert=<the CA's file> (INSTALL.md); one on another machine without it is refused.
+        $dbUrl = [string]$s.database.url
+        if ($dbUrl -notmatch '^jdbc:postgresql://(?<host>\[[0-9A-Fa-f:]+\]|[A-Za-z0-9.-]+)(:[0-9]{1,5})?/[A-Za-z0-9_]+(?<tls>\?sslmode=verify-full(&sslrootcert=[A-Za-z]:[/\\][A-Za-z0-9 ._/\\-]+)?)?$') {
+            $refusals.Add('database.url: jdbc:postgresql://host:port/name, then for a database on another machine ?sslmode=verify-full&sslrootcert=<CA file>')
+        } elseif (-not $Matches['tls'] -and @('localhost', '[::1]') -notcontains $Matches['host'].ToLowerInvariant() -and $Matches['host'] -notmatch '^127\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$') {
+            $refusals.Add('database.url: a database on another machine needs ?sslmode=verify-full&sslrootcert=<CA file> (INSTALL.md)')
+        }
         foreach ($f in 'ownerUser', 'appUser') { if ([string]$s.database.$f -notmatch '^[a-z_][a-z0-9_]{0,62}$') { $refusals.Add("database.$f`: a database user name") } }
         if ($s.database.ownerUser -and $s.database.ownerUser -eq $s.database.appUser) { $refusals.Add('database: the owner and the everyday account must differ (INSTALL.md step 1)') }
         foreach ($f in 'ownerPasswordFile', 'appPasswordFile') { if (-not $s.database.$f) { $refusals.Add("database.$f`: the file that holds it") } }

@@ -103,6 +103,9 @@ refuses it, and the upgrade stops every server (`INSTALL.md` step 8).
    `nginx -t`, reload; a graceful stop; the running jar kept as `<jar>.previous` and the new one copied in; start, and
    wait until `readiness` is `UP`; `down` taken away, `nginx -t`, reload. It stops at the first step that fails: that
    server stays out of nginx and says why (`ROLLING_PATCH_FAILED`); the servers before it run the new release.
+   Run it again after the cause is fixed: a server that already runs the new jar is left as it is (`ROLLING_JAR
+   ... ALREADY_NEW`), so its `<jar>.previous` still holds the release before. Every jar copy is checked whole before it
+   takes the jar's name; a copy cut short (a full disk) stops the patch and leaves the file it would replace as it was.
 4. Once every server runs the new release: the contract step, `schema step apply --runtime-user <app user>`.
 
 **Rolling back.** Before the contract step, `-RollBack -Apply` puts each server's `<jar>.previous` back the same way,

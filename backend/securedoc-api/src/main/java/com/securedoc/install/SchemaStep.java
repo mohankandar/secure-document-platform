@@ -116,7 +116,7 @@ public final class SchemaStep {
 
     int run(String[] args, Map<String, String> env) {
         try {
-            if (args.length == 0) throw usage("give apply, check-app, status or customer-installed");
+            if (args.length == 0) throw usage("give apply, check-app, check-db, status or customer-installed");
             String runtimeUser = null;
             boolean expandOnly = false;
             for (int i = 1; i < args.length; i++) {
@@ -133,6 +133,7 @@ public final class SchemaStep {
             return switch (args[0]) {
                 case "apply" -> expandOnly ? expandOnly(db, runtimeUser) : apply(db, runtimeUser);
                 case "check-app" -> new RollingSchema(db, out).checkApp(contractPending(env));
+                case "check-db" -> checkDb(db);
                 case "status" -> status(db);
                 case "customer-installed" -> customerInstalled(db);
                 default -> throw usage("unknown command " + args[0]);
@@ -211,6 +212,45 @@ public final class SchemaStep {
         out.println("  " + pad(run.name()) + " " + result.migrationsExecuted + " migration(s) run, at version "
                 + (result.targetSchemaVersion == null ? result.initialSchemaVersion : result.targetSchemaVersion)
                 + " (history " + run.historyTable() + ")");
+    }
+
+    /** The PostgreSQL major version every install proof ran on (INSTALL.md: "PostgreSQL 16"). */
+    static final int SUPPORTED_POSTGRESQL = 16;
+
+    /**
+     * P1-B install must 2: the installer's pre-flight, before it writes anything. Reaches the database with the account
+     * given (DB_UNREACHABLE, exit 1, when it can't) and checks it is PostgreSQL 16 (DB_VERSION_NOT_SUPPORTED, exit 2,
+     * for any other: the release is proven on 16 only). Reads one setting, changes nothing.
+     */
+    private int checkDb(InstallDb db) {
+        try (Connection c = db.open(); Statement s = c.createStatement();
+             ResultSet r = s.executeQuery("show server_version_num")) {
+            if (!r.next()) throw new InstallException(1, "DB_VERSION_UNKNOWN", "the database gave no version");
+            int major = postgresqlMajor(r.getString(1));
+            out.println("SCHEMA_DB_CHECK reached=yes postgresql=" + major + " needed=" + SUPPORTED_POSTGRESQL);
+            requireSupported(major);
+            return 0;
+        } catch (SQLException e) {
+            throw new InstallException(1, "DB_CHECK_FAILED", "SQL state " + e.getSQLState());
+        }
+    }
+
+    static void requireSupported(int major) {
+        if (major != SUPPORTED_POSTGRESQL) {
+            throw new InstallException(2, "DB_VERSION_NOT_SUPPORTED", "PostgreSQL " + major
+                    + " found; this release is proven on PostgreSQL " + SUPPORTED_POSTGRESQL + " (INSTALL.md)");
+        }
+    }
+
+    /** {@code server_version_num} (for example 160004) to its major version (16); unreadable: refused. */
+    static int postgresqlMajor(String serverVersionNum) {
+        try {
+            int num = Integer.parseInt(serverVersionNum == null ? "" : serverVersionNum.strip());
+            if (num < 100000) throw new NumberFormatException();
+            return num / 10000;
+        } catch (NumberFormatException e) {
+            throw new InstallException(1, "DB_VERSION_UNKNOWN", "the database's version could not be read");
+        }
     }
 
     private int status(InstallDb db) {
