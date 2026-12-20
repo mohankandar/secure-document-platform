@@ -40,6 +40,7 @@ class DerivedRoutingStorePartTest {
     private RoutingMarkerDetectionPort detector;
     private AuditService audit;
     private DerivedRoutingService routing;
+    private DerivedDeliveryRepository deliveries;
     private final List<DerivedDelivery> saved = new ArrayList<>();
 
     private RoutingRule rule(String label, boolean alsoToStore) {
@@ -64,7 +65,7 @@ class DerivedRoutingStorePartTest {
         StoragePort storage = mock(StoragePort.class);
         detector = mock(RoutingMarkerDetectionPort.class);
         DerivedPdfBuilderPort builder = mock(DerivedPdfBuilderPort.class);
-        DerivedDeliveryRepository deliveries = mock(DerivedDeliveryRepository.class);
+        deliveries = mock(DerivedDeliveryRepository.class);
         audit = mock(AuditService.class);
         scheduler = mock(SplitExportScheduler.class);
         when(documents.findByPackageIdAndTenantId(caseId, tenant)).thenReturn(List.of(source));
@@ -141,6 +142,45 @@ class DerivedRoutingStorePartTest {
         routing.processPackage(caseId, tenant, 2, CorrelationId.generate());
 
         verify(scheduler, never()).queueSplitStoreExport(any(), any(), anyInt(), any());
+    }
+
+    /**
+     * The server stopped after a split was recorded and before its job was queued. The routing
+     * rerun finds the split recorded and, before this fix, skipped it, so it never went out. Now a split that was never
+     * tried is queued again (the job identity names the split, so a job that exists already adds nothing).
+     */
+    @Test
+    void aSplitRecordedButNeverQueuedBeforeAStopIsQueuedOnTheRerun() {
+        RoutingRule store = rule("ATL", false);
+        when(rules.findEnabledByTenantId(tenant)).thenReturn(List.of(store));
+        DerivedDelivery recorded = DerivedDelivery.create(tenant, caseId, DocumentId.generate(), 1, store, 1, List.of(1),
+                ArtifactId.generate(), "deed-ATL.pdf", NOW);
+        when(deliveries.findByTenantIdAndPackageIdAndExportCycleAndSourceDocumentIdAndRoutingRuleId(eq(tenant), eq(caseId),
+                eq(1), any(), eq(store.id()))).thenReturn(Optional.of(recorded));
+
+        routing.processPackage(caseId, tenant, 1, CorrelationId.generate());
+
+        verify(scheduler).queueSplitExportIfItHasNoJob(eq(tenant), eq(caseId), eq(recorded.sourceDocumentId()),
+                eq(recorded.id()), eq(destination), eq(1), any());
+        verify(scheduler, never()).queueSplitExport(any(), any(), any(), any(UUID.class), any(), anyInt(), any());
+        verify(deliveries, never()).save(any());
+    }
+
+    @Test
+    void aSplitThatWasTriedIsNotQueuedAgainByTheRerun() {
+        RoutingRule store = rule("ATL", false);
+        when(rules.findEnabledByTenantId(tenant)).thenReturn(List.of(store));
+        DerivedDelivery tried = DerivedDelivery.create(tenant, caseId, DocumentId.generate(), 1, store, 1, List.of(1),
+                ArtifactId.generate(), "deed-ATL.pdf", NOW);
+        tried.startAttempt(NOW);
+        tried.markFailure("DELIVERY_DESTINATION_INVALID", false, NOW);
+        when(deliveries.findByTenantIdAndPackageIdAndExportCycleAndSourceDocumentIdAndRoutingRuleId(eq(tenant), eq(caseId),
+                eq(1), any(), eq(store.id()))).thenReturn(Optional.of(tried));
+
+        routing.processPackage(caseId, tenant, 1, CorrelationId.generate());
+
+        verify(scheduler, never()).queueSplitExport(any(), any(), any(), any(UUID.class), any(), anyInt(), any());
+        verify(scheduler, never()).queueSplitExportIfItHasNoJob(any(), any(), any(), any(UUID.class), any(), anyInt(), any());
     }
 
     @Test

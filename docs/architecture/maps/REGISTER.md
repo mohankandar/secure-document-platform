@@ -863,7 +863,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: medium. Status: OPEN. Area: 02 / 06 / 07 (metadata).
 - Sources: 02 S10, 06 S4, CODE-017.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/adapter/JpaDeliverySubmissionRepositoryAdapter.java:40`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/routing/service/DerivedRoutingService.java:150`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/routing/service/DerivedRoutingService.java:193`, `backend/securedoc-infrastructure/src/main/resources/db/changelog/015-external-machine-intake.xml:25`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/persistence/adapter/JpaDeliverySubmissionRepositoryAdapter.java:40`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/routing/service/DerivedRoutingService.java:150`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/routing/service/DerivedRoutingService.java:202`, `backend/securedoc-infrastructure/src/main/resources/db/changelog/015-external-machine-intake.xml:25`.
 - `delivery_submission_documents.file_name`, `derived_deliveries.file_name`, `external_intake_documents.original_file_name`, `intake_observations`, `polling_runs`, `intake_refusals`, `case_batch_holds` have no purge. Make an inventory of metadata retention and keep fewer names.
 
 ### LV-060
