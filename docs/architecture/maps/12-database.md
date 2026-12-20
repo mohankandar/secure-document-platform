@@ -109,7 +109,7 @@ How to read: "W" = classes that insert/update/delete; "R" = classes that select.
 | `person_last_entity` | Sign-in convenience | `INFRA/identity/LastEntityStore.java:38` | `LastEntityStore.java:28,35` | IN USE. |
 | `notification_mail_settings` | Notifications | `API/platform/api/notifications/MailSettingsStore.java:53` | `MailSettingsStore:27`; `DeliveryApprovals:157`; `StoredNotices:141` | IN USE. |
 | `notification_people` | Notifications | `NotificationPeople.java:55,59,109` (purge old) | `NotificationPeople.java:85,96` | IN USE. |
-| `notification_published` | Notifications | `StoredNotices.java:220,226` (3-day purge) | `StoredNotices:211`; `DeliveryApprovals:181` | IN USE. |
+| `notification_published` | Notifications | `StoredNotices.java:223,230` (3-day purge) | `StoredNotices:211`; `DeliveryApprovals:181` | IN USE. |
 | `delivery_approval_requests` | Notifications / approvals | `DeliveryApprovals.java:216,231` | `DeliveryApprovals.java:158,177,331` | IN USE. |
 | `tenant_oidc_group_grants` | Identity (old) | none | `API/install/IdentityMigration.java:152` only (one-off migration) | OUT OF DATE (old sign-in rules; `CL/090` L913). Kept for the migration. |
 | `enterprise_identity_connection_history` | Identity (old) | none | none | NOT CALLED (kept as history; `CL/062` L13, `CL/090` L667). |

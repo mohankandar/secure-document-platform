@@ -82,6 +82,21 @@ class OwnCheckNoticesTest {
         assertEquals(0, type.defaults().conditionTiming().alertAfter().toMinutes());
     }
 
+    /** Stored files missing are told by the server whose comparison found them, at once, and Recovered when none are. */
+    @Test
+    void storedFilesMissingAreToldAtOnceByTheServerThatFoundThem() {
+        assertEquals(List.of("system.stored-files-missing|server-1"), told("stored-files", CheckState.HAVING_PROBLEMS));
+        assertEquals(List.of(), told("stored-files", CheckState.WORKING));
+        StoredNotices notices = notices(mock(DependencyStatus.class));
+        assertFalse(notices.mine(LexaVaultEvents.STORED_FILES_MISSING,
+                com.documentplatform.notifications.RecordIdentifier.of("server-2")), "each server clears its own");
+        assertTrue(LexaVaultEvents.OPERATIONAL.contains(LexaVaultEvents.STORED_FILES_MISSING), "raised and Recovered");
+        var type = LexaVaultEvents.catalogue().require(LexaVaultEvents.STORED_FILES_MISSING);
+        assertTrue(type.critical(), "can't be switched off");
+        assertEquals("Stored files missing", type.name());
+        assertEquals(0, type.defaults().conditionTiming().alertAfter().toMinutes());
+    }
+
     /**
      * Task 0263 (owner 6 Dec 18:14): the Python reader down is told by the server that sees it, like the AI model down:
      * critical, after 2 minutes, again every 4 hours, and once when it ends.

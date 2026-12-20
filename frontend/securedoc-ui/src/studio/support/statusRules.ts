@@ -29,6 +29,7 @@ export function checkName(name: string): string {
     case 'erase-log': return 'Erase log';
     case 'channel-mail': return 'Mail server';
     case 'stage-work': return 'Processing stages'; // task 0345
+    case 'stored-files': return 'Stored files';
     default: return name.startsWith('folder-') ? `Folder: ${name.slice(7)}` : name.startsWith('service-') ? `Service: ${name.slice(8)}` : name;
   }
 }

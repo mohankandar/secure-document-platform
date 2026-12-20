@@ -204,6 +204,9 @@ public class StoredNotices {
             if (r.name().equals(com.securedoc.platform.api.processing.StageWorkCheck.NAME) && r.state() == CheckState.DOWN) {
                 out.add(event(entity, LexaVaultEvents.STAGE_NOT_TAKING_WORK, "/support/status").identifier(RecordIdentifier.of(node)).build());
             }
+            if (r.name().equals(com.securedoc.platform.api.monitoring.StoredFilesCheck.NAME) && r.state() != CheckState.WORKING) {
+                out.add(event(entity, LexaVaultEvents.STORED_FILES_MISSING, "/support/status").identifier(RecordIdentifier.of(node)).build());
+            }
             if (r.name().equals("erase-log") && r.state() != CheckState.WORKING) {
                 out.add(event(entity, LexaVaultEvents.ERASE_LOG_STOP, "/support/status").identifier(RecordIdentifier.of(node)).build());
             }
@@ -219,7 +222,8 @@ public class StoredNotices {
         return type != null && !(type.equals(LexaVaultEvents.AI_MODEL_DOWN) || type.equals(LexaVaultEvents.READING_SERVICE_DOWN)
                 || type.equals(LexaVaultEvents.DISK_ALMOST_FULL)
                 || type.equals(LexaVaultEvents.INTAKE_STOPPED) || type.equals(LexaVaultEvents.KEY_SERVICE_DOWN)
-                || type.equals(LexaVaultEvents.ERASE_LOG_STOP) || type.equals(LexaVaultEvents.STAGE_NOT_TAKING_WORK))
+                || type.equals(LexaVaultEvents.ERASE_LOG_STOP) || type.equals(LexaVaultEvents.STAGE_NOT_TAKING_WORK)
+                || type.equals(LexaVaultEvents.STORED_FILES_MISSING))
                 || identifier != null && identifier.value().equals(node);
     }
 
