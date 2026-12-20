@@ -117,7 +117,23 @@ The fast run on `ba58ce62` (50676704626) took 18.5 minutes, 15:35:25-15:53:55 ET
   The first fast run with the step (50684915158 on `6c6acf51`) failed it: Maven 3.10 on the runners records the
   origin as `github-platform-core-8e0afa53...` (the name plus a 40-hex hash of the address), all 50 files. The step
   now accepts the name with or without that hash; proved on the folder again: the plain and hashed names pass,
-  `central=` and `github-platform-core-evil=` fail.
+  `central=` and `github-platform-core-evil=` fail. Fast run 50687139070 on `567a2172`: green, the step checked 26
+  folders.
+- **D's look (17:55, for A): passed, one should, two notes; all three taken.** Should: accept only this address's
+  hash, not any 40 hex (a repository declared with the same id and another address would record another hash). The
+  hash is the SHA-1 of the repository address (`8e0afa53...` = SHA-1 of the address in `backend/pom.xml`, checked),
+  so the check computes it from the pom's one platform-core address. Note 1: a version folder holding a jar or pom
+  with no record now fails. Note 2: the check is now one script, `scripts/ci/check-platform-core-origin.sh`, run in
+  the backend job and in `security-scans` after its jar build (full run). Tests first, as `scan-gates.test.sh`:
+  `check-platform-core-origin.test.sh`, 10 cases (plain and hashed names pass; another address's hash, one other
+  hex digit, `central`, a look-alike name, a local install, a folder with no record, no files, a pom with no or two
+  platform-core addresses all fail). Before the script existed: 0 passed, 10 failed. First version: 9 passed, the
+  two-address case passed because the address pattern stopped at `/platform-core`; reading whole addresses fixed
+  it: 10 passed, 0 failed.
+- **Map 14's job ranges** (Flow 3, `(`:N-M`)` with no file named) were left at their `663a88f3` lines by the two
+  commits before this one: the ref shifter leaves such bare refs alone, and check-refs only checks that the lines
+  exist. Set again by mapping each from `663a88f3` to the same line now; every `ci.yml` ref in maps 09, 10, 13b, 14,
+  15 and CLEANUP checked by printing the line it names.
 
 Still to show, in this order:
 1. A fast run with the filters: its backend builds the first module right after "Scanning for projects" (done:
