@@ -36,11 +36,12 @@ Gate with the switch on, first version (`3f22ee2f`, standard reader, `held-box-3
 
 ## Known limits
 - The walk stops at the next field's label only when OCR read that label as a word of letters. If OCR dropped it, the other column's value within 0.4 of the page's width can be taken when it has the model's digit count. The item is still held for a person, so nothing is let through; the box only covers more.
+- A true value that OCR misread with a different digit count ("74" for 748), standing within the field gap of the label, is stepped over like a number inside the label. The box then goes on past it, or stays on the label. The item is still held for a person, so this is no worse than before.
 
 ## A number inside the label (branch `r26/held-box-label-digits`)
 C's could on the row walk, asked for by the design chat (19 Dec 18:31), outside batch 8. A number close to the label that is not the value ("Score (300-850)", "SSN (last 4)") stopped the walk, so the box stayed on the label. Now a word with a digit that is neither of the kind's shape nor of the model's digit count is stepped over as part of the label while it stands within the field gap; after a wider gap it is the next field and stops the walk, as a letter word does. Same switch, off.
 
-Tests (`HeldBoxOntoRowValueTest`, 8): "(300-850)" beside the label is stepped over to the score; "12/2026" after a wide gap still stops the walk. The first failed before the fix (the box stayed on the label) and passes after it; the other 6 and `BoxOnLettersToPersonTest` (4) pass unchanged. Suites: domain 257, application 1725, infrastructure 744 (134 skipped), API 1818 (237 skipped), 0 failures, BUILD SUCCESS. Not gated yet (out of batch 8).
+Tests (`HeldBoxOntoRowValueTest`, 8): "(300-850)" beside the label is stepped over to the score; "12/2026" after a wide gap still stops the walk. The first failed before the fix (the box stayed on the label) and passes after it; the other 6 and `BoxOnLettersToPersonTest` (4) pass unchanged. Suites: domain 257, application 1725, infrastructure 744 (134 skipped), API 1818 (237 skipped), 0 failures, BUILD SUCCESS. Gate (switch on, 691 files, 781 pages, 22.1 min, `held-box-label-c397fd18-on.json` against `merge-m1-batch6-5198659a.json`): 0 stops, 0 failed, **no change**. Parked as LEAK-LANE (owner 19 Dec 19:51); not in batch 8.
 
 ## Map
 `04-ocr-vision.md`, entry after held-cover-whole-value.
