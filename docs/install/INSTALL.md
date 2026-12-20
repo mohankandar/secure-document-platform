@@ -13,7 +13,11 @@ machine, so if a step here is wrong, the proof fails.
   and every database address below ends in `?sslmode=verify-full&sslrootcert=<that CA's file>`. LexaVault and its
   install commands refuse such an address without `sslmode=verify-full`; a database on the same machine
   (`localhost`, `127.0.0.1`, `[::1]`) needs none; `localhost` is trusted by its name, so keep the server's hosts file
-  pointing it at this machine. `sslfactory` and `sslhostnameverifier` are refused: the driver checks the server itself.
+  pointing it at this machine. `sslfactory`, `sslhostnameverifier` and `socketFactory` are refused: the driver checks the server itself.
+  Write `sslmode` in lower case with no spaces: the driver reads no other spelling, so any other is refused.
+  Name the server in the address itself (`jdbc:postgresql://server:port/database`): the parameters `host`, `port`,
+  `service`, `servicefile` and `PGHOST`, `PGPORT`, `PGSERVICEFILE` are refused, since the driver would take them over
+  the address's own host.
 - Tesseract OCR 5 with its English language data, on the PATH (`tesseract`): LexaVault reads scanned pages with it and
   adds the searchable text to redacted pages. Without it a document stops (LV-PRC-005).
 - The package: `lexavault.jar`, `lexavault-setup.jar`, `lexavault-scan-bridge.jar`, `ui/` (the screens), `install/`, `docs/`
