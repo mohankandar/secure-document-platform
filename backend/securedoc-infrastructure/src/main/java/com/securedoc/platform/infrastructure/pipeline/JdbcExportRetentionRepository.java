@@ -37,7 +37,9 @@ public class JdbcExportRetentionRepository implements ExportRetentionRepository,
     /**
      * Delivered split copies still stored whose period from receipt has run out. The period is the split
      * destination's, else the master's, else the tenant's redacted-copy retention (24 h when no policy is stored). A
-     * copy whose export job is still open is never due.
+     * copy whose export job is still open is never due, nor one whose case still has an open document-store job for
+     * splits (SPLIT_STORE_EXPORT), the same rule as {@code ExportRetentionService.purgeDueSplitCopies}: a copy the
+     * service would skip is never handed to it, so skipped copies can't fill the batch and hold back the ones due.
      */
     static final String DUE_SPLIT_COPIES_SQL = """
             SELECT d.id, d.tenant_id, d.package_id, d.destination_connection_id, d.artifact_id, d.delivered_at
@@ -55,6 +57,10 @@ public class JdbcExportRetentionRepository implements ExportRetentionRepository,
                AND NOT EXISTS (SELECT 1 FROM pipeline_jobs j
                                 WHERE j.tenant_id = d.tenant_id AND j.package_id = d.package_id
                                   AND j.stage = 'SPLIT_EXPORT' AND j.item_id = d.id
+                                  AND j.status NOT IN ('DONE', 'STOPPED'))
+               AND NOT EXISTS (SELECT 1 FROM pipeline_jobs j
+                                WHERE j.tenant_id = d.tenant_id AND j.package_id = d.package_id
+                                  AND j.stage = 'SPLIT_STORE_EXPORT'
                                   AND j.status NOT IN ('DONE', 'STOPPED'))
              ORDER BY d.delivered_at, d.id
              LIMIT :limit
