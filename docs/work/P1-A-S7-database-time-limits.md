@@ -23,3 +23,10 @@ The values were posted to the design chat as a PERMISSION (QUEUE-A); the setting
 - `python docs/architecture/maps/check-refs.py .`: 0 broken.
 
 No other product's name or behaviour in code.
+
+## Look fixes (C, 08:21: one should, one note)
+
+- **should:** an address could replace the limits with its own `options` or `socketTimeout`. The start check now refuses either one in `spring.datasource.url`. New test `anAddressCannotReplaceTheLimits`.
+- **note:** INSTALL.md step 4 explains the limits and what a connection pooler such as PgBouncer needs: `options` in `ignore_startup_parameters`, and the limits set on the database role instead.
+- Proof: `mvn -o -Pdev-build -pl securedoc-api -am test -Dtest='DatabaseTimeLimitsCheckTest'`, 4/4 green. The new test was written with the fix and has no run against the old code. The CI run of this commit runs every suite.
+- Map 12: DatabaseTimeLimitsCheckTest (4), ref `:18-54`. check-refs 0 broken.

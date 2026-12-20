@@ -90,6 +90,13 @@ SECUREDOC_NODE_ID=api-1                                                 # option
 java -jar lexavault.jar
 ```
 
+Every database connection has time limits: a statement 120 s, a transaction left open and idle 10 min, no answer
+150 s (`SECUREDOC_DB_STATEMENT_TIMEOUT_SECONDS`, `SECUREDOC_DB_IDLE_IN_TRANSACTION_TIMEOUT_SECONDS`,
+`SECUREDOC_DB_SOCKET_TIMEOUT_SECONDS`). The database address may not set `options` or `socketTimeout` (the start
+refuses it). A connection pooler in transaction mode (PgBouncer) refuses the limits the app sends: add `options` to
+its `ignore_startup_parameters`, and set `statement_timeout` and `idle_in_transaction_session_timeout` on the
+`lexavault_app` role instead.
+
 **The log file (task 0152).** With the two logging settings above, LexaVault writes its log, one JSON line per event, to
 `$SECUREDOC_LOG_DIR/securedoc-platform.json` as well as to the console. The file is rotated daily and at 50 MB; 7 days are
 kept, 1 GB in all. `SECUREDOC_LOG_MAX_FILE_SIZE`, `SECUREDOC_LOG_MAX_HISTORY` (days) and `SECUREDOC_LOG_TOTAL_SIZE_CAP`
