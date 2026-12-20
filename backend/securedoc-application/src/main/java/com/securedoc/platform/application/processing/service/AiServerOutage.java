@@ -34,10 +34,16 @@ public final class AiServerOutage {
 
     /** The job's detail while it waits for the AI servers. */
     public static final String WAITING_FOR_AI_SERVER = "WAITING_FOR_AI_SERVER";
+    /**
+     * P1-B scale must 2: a refused request (AI_REJECTED; a vision page's LV-AI-004) is asked about too. The servers' own
+     * check sends the same key to the list of models, so an expired or refused key finds them down and the work waits
+     * (one alert, nothing failed case by case); a refusal of one document's request finds them working and stays the
+     * document's failure.
+     */
     private static final Set<TechnicalFailureCode> OUTAGE_CODES = EnumSet.of(TechnicalFailureCode.AI_UNAVAILABLE,
-            TechnicalFailureCode.AI_TIMEOUT, TechnicalFailureCode.AI_RATE_LIMITED);
+            TechnicalFailureCode.AI_TIMEOUT, TechnicalFailureCode.AI_RATE_LIMITED, TechnicalFailureCode.AI_REJECTED);
     private static final Set<String> OUTAGE_LV_CODES = Set.of(LvErrorCode.AI_001.code(), LvErrorCode.AI_002.code(),
-            LvErrorCode.AI_003.code());
+            LvErrorCode.AI_003.code(), LvErrorCode.AI_004.code());
 
     /** No outage is ever found: nothing waits (tests and set-ups without a model server). */
     public static AiServerOutage never() {

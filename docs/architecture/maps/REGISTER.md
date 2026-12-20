@@ -56,7 +56,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-029](#lv-029) | An unknown accepted/rejected behaviour value deletes the claim marker and leaves the drop in `_processing`; with LEAVE/LEAVE accepted drops are re-read every scan | medium | OPEN | 02 intake | 02 S8, IR-18 | `LocalWatchedFolderSourceAdapter.java:134-163` |
 | [LV-030](#lv-030) | Scan Bridge keeps scanned PDFs and non-sensitive case fields as plain files on the workstation; problem files and ATTENTION_REQUIRED scans are never removed | medium | PARTLY FIXED (0144) | 02 intake | 02 S15, X-2 | `ScanSessionService.java:460-478` |
 | [LV-031](#lv-031) | Legacy `/finalize` approves a case without the case-field check, final approval or export; test tools still call it | medium | OPEN | 03 pipeline / 04 cases | 03 S5 | `PackageFinalizationService.java:54-115` |
-| [LV-032](#lv-032) | Lease renewals share a 2-thread timer pool with the sweeps; a slow sweep can let good claims expire | medium | OPEN | 03 pipeline | 03 S7, IR-17 | `StageJobWorkers.java:69-73` |
+| [LV-032](#lv-032) | Lease renewals share a 2-thread timer pool with the sweeps; a slow sweep can let good claims expire | medium | OPEN | 03 pipeline | 03 S7, IR-17 | `StageJobWorkers.java:85-89` |
 | [LV-033](#lv-033) | `POST /api/v1/packages` accepts `packageType=API_SUBMISSION` from a person, which skips the readable-PDF and 500-page checks and empty-case expiry | medium | OPEN | 04 cases | 04 S2, IR-13 | `PackageController.java:108-113` |
 | [LV-034](#lv-034) | Case panel hides a waiting case-field check: no Review action, "No open findings", badge counts findings only (owner defect D1) | medium | FIXED (0132, panel and Cases row; the Review badge still counts findings only) | 13a frontend-cases / 08 | 13a S1, 08 S10, 04 S12 | `CaseDrawer.tsx:422-424` |
 | [LV-035](#lv-035) | Unsaved Admin edits are wiped by re-renders and by saving another card, with no warning on leaving (owner defect D4) | medium | FIXED (0132; sheets still close without asking, browser Back does not ask) | 13b frontend-admin / 08 | 08 S1, 13b S1, IR-15 | `shared.tsx:62-66` |
@@ -440,7 +440,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: high. Status: FIXED (0142) (owner Q6 19:19: a storage outage waits and resumes). Area: 03 pipeline.
 - Sources: 03 S2, CODE-011, IR-29.
-- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/storage/LocalFileStorageAdapter.java:38-40`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/storage/LocalFileStorageAdapter.java:185-198`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/processing/StageJobWorkers.java:113-127`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/StagedProcessingService.java:637-644`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/AiServerOutage.java:37-38`.
+- Evidence: `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/storage/LocalFileStorageAdapter.java:38-40`, `backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/storage/LocalFileStorageAdapter.java:185-198`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/processing/StageJobWorkers.java:129-143`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/StagedProcessingService.java:637-644`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/AiServerOutage.java:43-44`.
 - Dispatch waits for storage readiness but stage workers claim at once; a TEXT/REDACT step that stores a file then fails with a non-AI exception and the case becomes FAILED. Only AI failures count as an outage. Build a storage outage state that pauses claims and resumes, with a restart test.
 
 - **Fixed in 0142:** a storage refusal that can pass (folder missing or not writable, or the restart window LV-SYS-016) in a staged step makes the job wait (`WAITING_FOR_STORAGE`, no try used) and pauses every staged claim until a probe finds the storage usable (`backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/StorageOutage.java:30-138`); the case never fails for it. The Cases banner names the reason and code; the critical storage alert is raised while it lasts. Tests: `StorageOutageTest`, three `StagedPipelinePostgresTest` cases (outage, restart window, a wrong setting still fails).
@@ -614,7 +614,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: medium. Status: OPEN. Area: 03 pipeline.
 - Sources: 03 S7, IR-17.
-- Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/processing/StageJobWorkers.java:69-73`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/processing/StageJobWorkers.java:145`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/processing/ExportJobWorkers.java:67-71`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/processing/ExportJobWorkers.java:126`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/StagedProcessingService.java:1012-1017`.
+- Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/processing/StageJobWorkers.java:85-89`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/processing/StageJobWorkers.java:161`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/processing/ExportJobWorkers.java:67-71`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/processing/ExportJobWorkers.java:126`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/StagedProcessingService.java:1012-1017`.
 - The missed-gate sweep handles up to 100 gates in a row on the same pool as every running job's renewal (lease 120 s). Fix: a separate pool for renewals.
 
 ### LV-033
@@ -1238,7 +1238,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: low. Status: OPEN. Area: 03 pipeline.
 - Sources: 03 S8.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/AiServerOutage.java:30`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/AiServerOutage.java:50`.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/AiServerOutage.java:30`, `backend/securedoc-application/src/main/java/com/securedoc/platform/application/processing/service/AiServerOutage.java:56`.
 - Documented as phase 1.
 
 ### LV-099

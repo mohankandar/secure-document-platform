@@ -54,6 +54,22 @@ public class StageJobWorkers {
         this.workGate = gate;
     }
 
+    /**
+     * P1-B scale must 1: the longest one step may run. Past it the claim is no longer renewed and the worker is
+     * interrupted, so a step stuck in a live thread (a page render that never ends) gives its job up: the claim runs
+     * out, the sweep counts an attempt, and at the last attempt the job goes to IT with LV-PRC-008 and stops its case.
+     */
+    private java.time.Duration maxRunTime = DEFAULT_MAX_RUN_TIME;
+    static final java.time.Duration DEFAULT_MAX_RUN_TIME = java.time.Duration.ofMinutes(60);
+
+    @Autowired
+    void maxRunTime(@Value("${securedoc.processing.stage-jobs.max-run-time:PT60M}") java.time.Duration limit) {
+        if (limit == null || limit.isNegative() || limit.isZero()) {
+            throw new IllegalArgumentException("securedoc.processing.stage-jobs.max-run-time must be above zero");
+        }
+        this.maxRunTime = limit;
+    }
+
     public StageJobWorkers(StagedProcessingService service, String nodeId) {
         this(service, nodeId, null);
     }
@@ -154,9 +170,25 @@ public class StageJobWorkers {
         }
     }
 
-    private void runWithRenewal(PipelineJob job) {
+    void runWithRenewal(PipelineJob job) {
         long every = Math.max(1000L, service.settings().claimLease().toMillis() / 3);
+        long started = System.nanoTime();
+        Thread worker = Thread.currentThread();
+        Object turnLock = new Object();
+        boolean[] state = new boolean[2]; // [0] the step ended, [1] it ran past the limit
         ScheduledFuture<?> renewal = timers.scheduleAtFixedRate(() -> {
+            if (System.nanoTime() - started > maxRunTime.toNanos()) {
+                synchronized (turnLock) {
+                    if (state[0] || state[1]) return;
+                    state[1] = true;
+                    // Not renewed again: the claim runs out and the sweep sends the job back or, at its last attempt, to IT.
+                    log.error("PIPELINE_JOB_RUN_TIME_EXCEEDED job={} stage={} package={} limitMinutes={} lvCode={}",
+                            job.id(), job.stage(), job.packageId(), maxRunTime.toMinutes(),
+                            com.securedoc.platform.domain.error.LvErrorCode.PRC_008.code());
+                    worker.interrupt();
+                }
+                return;
+            }
             try {
                 if (!service.renew(job)) {
                     log.warn("PIPELINE_JOB_CLAIM_NOT_RENEWED job={} stage={} claimToken={}", job.id(), job.stage(),
@@ -171,6 +203,11 @@ public class StageJobWorkers {
             service.run(job);
         } finally {
             renewal.cancel(false);
+            synchronized (turnLock) {
+                state[0] = true;
+                // An interrupt meant for this step never reaches the worker's next job.
+                if (state[1]) Thread.interrupted();
+            }
         }
     }
 

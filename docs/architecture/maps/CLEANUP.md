@@ -315,7 +315,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 
 - Candidate: `StageJobWorkers.running/stopped`, `ExportJobWorkers.running/stopped` (written, never read)
 - Label: DOES_NOTHING (map kind: DOES NOTHING). Sources: 03 #13, 06.
-- Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/processing/StageJobWorkers.java:41-43`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/processing/StageJobWorkers.java:80`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/processing/ExportJobWorkers.java:37-38`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/processing/ExportJobWorkers.java:76`.
+- Evidence: `backend/securedoc-api/src/main/java/com/securedoc/platform/api/processing/StageJobWorkers.java:41-43`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/processing/StageJobWorkers.java:96`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/processing/ExportJobWorkers.java:37-38`, `backend/securedoc-api/src/main/java/com/securedoc/platform/api/processing/ExportJobWorkers.java:76`.
 - Review 2026-11-29: written in main code, never read. Removing is a code change in the worker classes.
 
 ### CL-013
@@ -717,7 +717,7 @@ CL-123 removed (a code change under owner Q14, tracked as LV-206 in REGISTER.md)
 - Candidate: `ReviewPageRenderPort.render(InputStream,int,List)` default that ignores masks
 - Label: DEAD (map kind: NOT CALLED (main)). Sources: 05.
 - **Status 2026-11-30:** Fixed in 0143: the default body is gone; the 3-argument `render` is abstract, so an adapter that drops masks no longer compiles.
-- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/port/out/ReviewPageRenderPort.java:18-19`; the only adapter overrides it (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/review/PdfBoxReviewPageRenderAdapter.java:40`). A trap for a future adapter: masks silently dropped.
+- Evidence: `backend/securedoc-application/src/main/java/com/securedoc/platform/application/port/out/ReviewPageRenderPort.java:18-19`; the only adapter overrides it (`backend/securedoc-infrastructure/src/main/java/com/securedoc/platform/infrastructure/review/PdfBoxReviewPageRenderAdapter.java:77`). A trap for a future adapter: masks silently dropped.
 - Review 2026-11-29: kept DEAD. The 3-arg method is called, but the default body never runs: the adapter and the only test fake (`ReviewPagePreviewServiceTest.java:111`) both override it.
 
 ### CL-068
