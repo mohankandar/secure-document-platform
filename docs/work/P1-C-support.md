@@ -42,7 +42,11 @@ This report changes no code, so there is no other product's name or behaviour in
    unique key, `Failing row contains (…)` for a check, the whole row. A row of `documents` or
    `external_intake_documents` holds the plain file name; a source's own document id can be a contract number. *Values
    in support output.* Fix: `logServerErrorDetail=false` on the connection, the Hibernate JDBC error logger at WARN with
-   the message dropped (or OFF), and a Postgres test that forces 23505 and 23514 and checks the log.
+   the message dropped (or OFF), and a Postgres test that forces 23505 and 23514 and checks the log. A's look (20 Dec
+   03:36): that also removes the detail task 0150 gave IT (`docs/operations/PROCESSING_LOGS.md:34` sends IT to the
+   driver's line), so LexaVault's own failure line keeps the SQLSTATE and adds the constraint name, never the value. The
+   database server's own log holds the same detail (`log_error_verbosity`); it is IT's log, so the install guide says to
+   keep it at TERSE or treat it as sensitive.
 2. **IT is never told when its own alarm channel breaks.** Every stop notice goes by the entity's mail server
    (`api/notifications/EntityMailServers.java`), but no event covers that server itself: a password that expired, a
    Microsoft 365 secret or certificate that ended, a relay that is down (the catalogue, `api/notifications/LexaVaultEvents.java:30-60`;
