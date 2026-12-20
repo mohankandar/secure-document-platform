@@ -28,6 +28,7 @@ All from `backend/`, offline, on a throwaway copy of the branch:
 - After: the same command, 12/12.
 - Suites: `mvn -o -Pdev-build -pl securedoc-infrastructure,securedoc-api -am clean test`: BUILD SUCCESS (6 min 7 s); domain 257, application 1763, infrastructure 744 (134 skipped), api 1827 (237 skipped), 0 failures. The skips are PostgreSQL tests without a test database and classes that need a local tool or an opt-in setting.
 - After A's look on D1: the finding id was removed from the code comments here too. `DerivedDestinationDeliveryAdapterTest` was run again and passes.
+- After A's second look: the ids came out of the three comment lines the change moved, and a value with a space at either end is now encoded too (HTTP drops such a space). `headerValuesKeepPrintableAsciiAndEncodeTheRest` gained both cases. `mvn -o -q -Pdev-build -pl securedoc-infrastructure,securedoc-api -am clean test -Dtest=DerivedDestinationDeliveryAdapterTest,DerivedDeliveryReceivedOrNotTest -Dsurefire.failIfNoSpecifiedTests=false`: 12/12 and 12/12.
 - `python docs/architecture/maps/check-refs.py .`: 0 broken.
 
 No other product's name or behaviour in code.

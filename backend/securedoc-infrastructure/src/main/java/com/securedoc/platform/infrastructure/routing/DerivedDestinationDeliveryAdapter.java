@@ -49,7 +49,7 @@ public class DerivedDestinationDeliveryAdapter implements DerivedDestinationDeli
     }
     private DeliveryReceipt deliverHttp(IntegrationConnection c,DeliveryRequest r){return withRetry(c,()->{
         HttpRequest.Builder b=splitRequest(c,r);
-        // Task 0310 (R14): whether any of the PDF went out (bytes handed to the client; a count, never the content).
+        // Whether any of the PDF went out (bytes handed to the client; a count, never the content).
         // Before that, nothing can have arrived; after it, a failure without a clear answer is "maybe received".
         BodyStarted started=new BodyStarted(r.contentSource());
         HttpResponse<String> resp;
@@ -70,14 +70,14 @@ public class DerivedDestinationDeliveryAdapter implements DerivedDestinationDeli
                 .header("X-Source-Derived-Document-Id",r.sourceDerivedDocumentId())
                 .header("X-Original-File-Name",safeHeader(r.fileName()));
         if(r.sha256()!=null)b.header("X-Content-SHA256",r.sha256());
-        // Task 0310 (Q3): the destination may refuse before the body is sent (a clear "not received"); off by default.
+        // The destination may refuse before the body is sent (a clear "not received"); off by default.
         if(c.derivedChecks()!=null&&c.derivedChecks().expectContinue())b.expectContinue(true);
         if(r.markerValue()!=null)b.header("X-Routing-Marker",safeHeader(r.markerValue()));
         addMetadataHeader(b,"X-LexaVault-Package-Id",r.metadata().get("packageId"));
         addMetadataHeader(b,"X-LexaVault-Source-Document-Id",r.metadata().get("sourceDocumentId"));
         addMetadataHeader(b,"X-LexaVault-Routing-Pages",r.metadata().get("pages"));
         addMetadataHeader(b,"X-LexaVault-Destination-Label",r.metadata().get("destinationLabel"));
-        // Task 0021: the source document's level and the case level, as the source system set them.
+        // The source document's level and the case level, as the source system set them.
         addMetadataHeader(b,SENSITIVITY_HEADER,r.metadata().get(DerivedDestinationDeliveryPort.SENSITIVITY_LEVEL));
         addMetadataHeader(b,CASE_SENSITIVITY_HEADER,r.metadata().get(DerivedDestinationDeliveryPort.CASE_SENSITIVITY_LEVEL));
         return b;
@@ -249,13 +249,14 @@ public class DerivedDestinationDeliveryAdapter implements DerivedDestinationDeli
     private String sanitize(String s){String x=s==null?"document.pdf":s.replaceAll("[^A-Za-z0-9._-]+","_");return x.isBlank()?"document.pdf":x;}private String safeHeader(String s){return headerValue(s);}
     /**
      * A header value that is printable ASCII goes as it is; any other (a file name in Cyrillic,
-     * Greek or CJK, an accented letter, a line break) goes as an RFC 8187 extended value, {@code UTF-8''} and the
+     * Greek or CJK, an accented letter, a line break, a space at either end) goes as an RFC 8187 extended value, {@code UTF-8''} and the
      * percent-encoded UTF-8 bytes. The HTTP client refuses characters above U+00FF, and Latin-1 bytes are read
      * differently by different servers, so one rule for all of them.
      */
     static String headerValue(String s){
         String v=s==null?"":s;
-        boolean plain=!v.startsWith("UTF-8''");
+        // A space at either end is dropped by HTTP, so such a value is encoded too.
+        boolean plain=!v.startsWith("UTF-8''")&&!v.startsWith(" ")&&!v.endsWith(" ");
         for(int i=0;i<v.length()&&plain;i++){char ch=v.charAt(i);plain=ch>=0x20&&ch<=0x7E;}
         if(plain)return v;
         StringBuilder out=new StringBuilder("UTF-8''");

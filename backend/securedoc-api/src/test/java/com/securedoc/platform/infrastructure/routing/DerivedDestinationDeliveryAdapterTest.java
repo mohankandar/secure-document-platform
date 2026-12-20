@@ -270,6 +270,8 @@ class DerivedDestinationDeliveryAdapterTest {
         assertEquals("", DerivedDestinationDeliveryAdapter.headerValue(null));
         assertEquals("UTF-8''UTF-8%27%27x", DerivedDestinationDeliveryAdapter.headerValue("UTF-8''x"), "never mistaken for encoded");
         assertEquals("UTF-8''a%09b", DerivedDestinationDeliveryAdapter.headerValue("a\tb"));
+        assertEquals("UTF-8''%20deed.pdf", DerivedDestinationDeliveryAdapter.headerValue(" deed.pdf"), "HTTP drops a leading space");
+        assertEquals("UTF-8''deed.pdf%20", DerivedDestinationDeliveryAdapter.headerValue("deed.pdf "), "and a trailing one");
     }
 
     /** A request that can't be built is a clear "not sent" with no retry, and nothing goes out. */
