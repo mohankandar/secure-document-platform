@@ -12,7 +12,7 @@ The core is sound and fails closed:
 - erasure is logged and replayed after a restore;
 - the backup guide is complete.
 
-The gaps are around the core: plain copies outside the work folder, no database TLS, plain file names in the database, a missing file that waits forever, one key for all entities, and no rewrap. There are 3 high, 9 medium and 12 low, listed in the findings tables (S24 is in section 8).
+The gaps are around the core: plain copies outside the work folder, no database TLS, plain file names in the database, a missing file that waits forever, one key for all entities, and no rewrap. There are 3 high, 11 medium and 12 low, listed in the findings tables (S24 is in section 8, S25 and S26 in section 9).
 
 ## 1. Keys
 
@@ -118,6 +118,30 @@ The gaps are around the core: plain copies outside the work folder, no database 
 | # | Sev | Finding | Evidence | Suggested fix |
 |---|---|---|---|---|
 | S24 | low | No secret-store backend: secrets are environment variables or files only, which is weak on a Windows service install. | `AppSecretResolver.java:23-90` | An optional `vault:` reference read from the same Vault the key service uses (KV v2), by the same rules of whose secret it is; S20's database password could use it too |
+
+## 9. Failover and disaster recovery (the plan's "resilience" row, next to backup and restore)
+
+- **Several API servers:**
+  - They share one database and one shared file storage (`SHARED_FILESYSTEM`).
+  - Local storage refuses more than one active server (`inf/storage/LocalFileStorageAdapter.java:185-198`).
+  - Work is spread by database job claims and leases (`docs/install/CLUSTER.md:17-29`).
+  - Rolling patches and rollbacks are documented (`CLUSTER.md` section 5).
+  - So the app tier has no single server it depends on.
+- **Database:** one PostgreSQL. Nothing in the install guides or settings covers a standby, replication, a failover address, or what LexaVault does during a failover:
+  - no multi-host JDBC URL with `targetServerType=primary`;
+  - no rehearsal of transactions or claims that are in flight when the primary changes.
+  - The database is therefore a single point of failure.
+- **Key service:** one Vault. The guides cover a raft snapshot for backup (`backup-and-restore.md:38,56`), but not Vault's own high availability. While Vault is down, nothing can be read or written: LV-SYS-010, health DOWN, work waits (section 7).
+- **Disaster recovery:**
+  - The backup guide restores onto a machine with the same layout.
+  - There is no runbook for losing the site: rebuilding on new servers with a new database and Vault from the backups.
+  - No recovery point or recovery time objective is stated.
+  - The order of restoring Vault, the database, storage and the erase replay is written only for the same site.
+
+| # | Sev | Finding | Evidence | Suggested fix |
+|---|---|---|---|---|
+| S25 | medium | The database is a single point of failure: no standby or failover guidance, and failover behaviour (in-flight transactions, claims and leases on a new primary) is not rehearsed. | No `targetServerType` or failover text in `docs/install`, `install` or settings; `CLUSTER.md:17` | Document a primary-and-standby setup with a multi-host URL (`targetServerType=primary`); rehearse a failover on throwaway containers (claims, leases, erase log); state what the app does meanwhile (work waits, codes) |
+| S26 | medium | No disaster recovery runbook: no site-loss procedure, no RPO or RTO, and the key service's own HA is not covered. | `backup-and-restore.md` (same-site restore only); `KEY_SERVICE.md` (no HA) | A DR runbook: rebuild order (Vault from snapshot with unseal keys, database, storage, erase replay, checks), target RPO and RTO per backup schedule, a yearly rehearsal; point to Vault's own HA guide |
 
 ## Findings (severity, evidence, suggested fix)
 
