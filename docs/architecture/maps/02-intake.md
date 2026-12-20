@@ -215,8 +215,8 @@ Search used for callers: `git grep -n "<path>"` over frontend/securedoc-ui/src, 
 | securedoc.platform-admin.watched-folder-scheduling-enabled, -scan-interval-ms, -tenant-id, -actor-id, -actor-username | false, 60000, empty, empty, watched-folder-service | `PlatformAdminProperties`, scheduler | timer and principal | IN USE |
 | ...watched-folder-coordination-enabled, -node-id, -lease-name, -lease-duration-ms | true (0273), `securedoc.logging.node-id` (0273), watched-folder-intake, 30000 | scheduler `:203-244` | multi-node lease | IN USE |
 | watched_folder_settings.sensitivity_level | STANDARD | `JpaWatchedFolderSettingsRepositoryAdapter.java:41` | folder file level | IN USE |
-| securedoc.intake.space.stop-below-percent / resume-above-percent / retry-after-seconds / database-size-gb | 10 / 15 / 300 / 0 | `IntakeGateConfig.java:24-27` | safety stop | IN USE |
-| securedoc.intake.pacing.long-queue | 200 | `IntakeGateConfig.java:28` | slowdown 2/4/8 | IN USE |
+| securedoc.intake.space.stop-below-percent / resume-above-percent / retry-after-seconds / database-size-gb | 10 / 15 / 300 / 0 | `IntakeGateConfig.java:25-28` | safety stop, measured on the storage in use and this server's work folder (`spaceFolders` `:39-41`; a folder batch asks per file) | IN USE |
+| securedoc.intake.pacing.long-queue | 200 | `IntakeGateConfig.java:29` | slowdown 2/4/8 | IN USE |
 | securedoc.intake.polling.scheduler-enabled / scheduler-scan-interval-ms | true / 60000 | `PollingScheduler.java:13`, `:20` | polling timer | IN USE (not in application.yml; defaults only) |
 | securedoc.intake.external.expiry-scheduler-enabled / expiry-scan-interval-ms | true / 300000 | `ExternalIntakeExpiryScheduler.java:16`, `:27` | expiry job | IN USE |
 | lexavault.polling.max-answer-bytes | 20 MB | `HttpPollingSourceAdapter.java:42-43` | answer limit | IN USE |

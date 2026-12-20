@@ -1,5 +1,7 @@
 package com.securedoc.platform.api.config;
 
+import com.documentplatform.monitoring.DependencyCheck;
+import com.documentplatform.monitoring.checks.FileLocationCheck;
 import com.securedoc.platform.infrastructure.pdf.WorkFolder;
 import jakarta.servlet.MultipartConfigElement;
 import org.slf4j.Logger;
@@ -53,6 +55,19 @@ public class WorkFolderConfig {
         } catch (IOException e) {
             throw new UncheckedIOException("The work folder can't be prepared (securedoc.work-folder.path)", e);
         }
+    }
+
+    /**
+     * The work folder on the Support page ("Folder: work"): missing or not writable is down, a disk over 90 % full has
+     * problems. Not needed to start: a full work folder is fixed by freeing space, with the app running.
+     */
+    @Bean
+    public DependencyCheck workFolderSpaceCheck() {
+        return workFolderCheck(WorkFolder.current());
+    }
+
+    public static DependencyCheck workFolderCheck(Path folder) {
+        return new FileLocationCheck("work", folder, true, 90, 95, false);
     }
 
     /** Tomcat's upload parts go to the work folder, in a subfolder of their own (Tomcat names its own files). */
