@@ -35,14 +35,14 @@ test('task 0132 D6: Source keeps its old slot, and grows (giving way first) only
 
 test('task 0132 D6: widths come from the measure; the estimate is generous enough for 13 px digits', () => {
   const rows = [
-    { id: '003712600805', values: { member_number: '00010325966', received: '2h ago' }, source: 'Upload' },
-    { id: '000400000001', values: { member_number: '1', received: 'just now' }, source: 'Watched folder' },
+    { id: '000000202022', values: { member_number: '00000505055', received: '2h ago' }, source: 'Upload' },
+    { id: '000000101011', values: { member_number: '1', received: 'just now' }, source: 'Watched folder' },
   ];
   const measure = (text: string, cell: 'col' | 'source') => text.length * (cell === 'source' ? 7 : 8);
   assert.deepEqual(measureColumns(rows, ['member_number', 'received'], measure),
     { idChars: 12, extras: [{ key: 'member_number', px: 88 }, { key: 'received', px: 64 }], sourcePx: 98 });
   // IBM Plex Sans digits at 13 px are about 7.7 px wide: the estimate gives more.
-  assert.ok(estimate('00010325966', 'col') >= 11 * 7.7);
+  assert.ok(estimate('00000505055', 'col') >= 11 * 7.7);
   // No canvas (as in these tests): the estimate.
   assert.equal(fontMeasure(undefined), estimate);
 });
