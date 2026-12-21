@@ -53,7 +53,7 @@ class SplitNeverTwiceJobTest {
         DerivedDelivery delivery = split(deliveryId, DerivedDeliveryStatus.PENDING);
         when(f.derived.get(f.tenant, deliveryId)).thenReturn(delivery);
         doThrow(failure(code, retryable)).when(f.derived).autoSend(eq(f.tenant), eq(deliveryId), any());
-        f.queue.queueSplitExport(f.tenant, pkg.id(), null, deliveryId, IntegrationConnectionId.generate(), 1,
+        f.queue.queueSplitExport(f.tenant, pkg.id(), null, deliveryId, f.addDestination(true), 1,
                 CorrelationId.generate());
         f.drain();
         return f.jobs.all().stream().filter(j -> deliveryId.equals(j.itemId())).findFirst().orElseThrow();
@@ -111,7 +111,8 @@ class SplitNeverTwiceJobTest {
                 job.attempts(), job.lastLvCode(), job.lastDetail()));
         var resent = f.service.resend(f.tenant, List.of(job.id()), ActorId.generate(), CorrelationId.generate());
         assertFalse(resent.get(0).saved());
-        assertTrue(f.service.resendAll(f.tenant, job.destinationId(), ActorId.generate(), CorrelationId.generate()).isEmpty());
+        assertTrue(f.service.resendAll(f.tenant, job.destinationId(), ActorId.generate(), CorrelationId.generate())
+                .orElseThrow().isEmpty());
         f.drain();
         verify(f.derived, times(1)).autoSend(eq(f.tenant), eq(id), any());
         assertEquals(PipelineJobStatus.WAITING_FOR_YOU, f.jobs.findByTenantIdAndId(f.tenant, job.id()).orElseThrow().status());

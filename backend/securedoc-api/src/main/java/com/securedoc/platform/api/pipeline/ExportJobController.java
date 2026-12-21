@@ -63,7 +63,8 @@ public class ExportJobController {
         var principal = context.resolvePrincipal(request);
         UUID destination = destinationId(body);
         List<UUID> queued = service.resendAll(principal.tenantId(), IntegrationConnectionId.of(destination),
-                principal.actorId(), context.resolveCorrelationId(request));
+                        principal.actorId(), context.resolveCorrelationId(request))
+                .orElseThrow(() -> new ValidationException(LvErrorCode.CFG_001, "Unknown export destination"));
         return new ResendAllResponse(destination, queued.size(), queued);
     }
 

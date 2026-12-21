@@ -399,11 +399,13 @@ public final class ExportJobService {
 
     /**
      * Resend all for one destination: every WAITING_FOR_YOU job of that destination goes back to READY, one attempt
-     * each as a resend, in their original order (the workers take them oldest first).
+     * each as a resend, in their original order (the workers take them oldest first). Empty, with nothing changed and
+     * nothing audited, when it is not one of the tenant's export destinations.
      */
-    public List<UUID> resendAll(TenantId tenantId, IntegrationConnectionId destinationId, ActorId actorId,
-                                CorrelationId correlationId) {
+    public Optional<List<UUID>> resendAll(TenantId tenantId, IntegrationConnectionId destinationId, ActorId actorId,
+                                          CorrelationId correlationId) {
         Objects.requireNonNull(destinationId, "destinationId");
+        if (!isExportDestination(tenantId, destinationId)) return Optional.empty();
         List<UUID> ids = jobs.resendAll(tenantId, destinationId);
         audit.recordSuccess(tenantId, actorId, AuditAction.EXPORT_JOB_RESEND_ALL_REQUESTED, "IntegrationConnection",
                 destinationId.value().toString(), correlationId,
@@ -418,7 +420,7 @@ public final class ExportJobService {
             });
         }
         log.info("EXPORT_JOB_RESEND_ALL destination={} jobs={}", destinationId.value(), ids.size());
-        return ids;
+        return Optional.of(ids);
     }
 
     /**
