@@ -72,3 +72,40 @@ The design note (`docs/design/install-ops.md`, on `p1/B-install-ops`) still says
 with that note's next edit.
 
 No other product's name or behaviour in code.
+
+## Owner 09:12 (21 Dec): the end-to-end restore test
+
+The owner approved the merge only after an end-to-end restore test that shows the erase replay, data integrity (files
+against the database) and the restored application working.
+
+**What changed in the rehearsal**
+- It now has a throwaway login system: Keycloak 26.8.2 (the install proof's version) in a container. The login system
+  stands for the customer's own, so it is not part of what is lost and restored.
+- Setup names that login system: `LocalOidcSignin` writes the sign-in file, as the install proof's development run does.
+  On Windows, `Initialize-LexaVaultDatabase -OidcIssuer ...`.
+- The app runs in OIDC mode. Every call carries a person's token (password grant, groups of the demo role mapping) and
+  no trusted headers.
+
+**New checks after the restore and the replay**
+- Without signing in, nothing is shown (401).
+- A person signs in. `/api/v1/me` shows OIDC, the restored entity and the person's three roles.
+- The restored case opens (200, COMPLETED, its document).
+- The document's redaction record opens, and the record's PDF holds no SSN. The test text is first checked to show that
+  the search finds the SSN in the original.
+- The document file itself is not downloaded (403). This is by design: LexaVault is not a document store. Reading the
+  original with the restored keys is shown by processing the case again (an existing check).
+- A small new case reaches its export file on disk (`export/.../cycle-1/...pdf`). The file is a PDF and holds no SSN,
+  including inside packed (FlateDecode) streams.
+
+**Other changes**
+- `backup-and-restore.md`, section 5's table: a person signs in; the case's redaction records open; the new case's file
+  is in the export folder.
+- Map 14: the rehearsal rows; the line count; the schema step reference, which pointed at the wrong line.
+
+**Run.** Windows, with the jars of `15e8c7fb` (the same backend as this branch):
+`node test-tools/restore-rehearsal/restore-rehearsal.mjs`. ALL PASS, 31 checks. From the first restore command to the
+app started: 133.8 s.
+
+The first run failed 2 checks. Both called endpoints that are refused for a completed case: the file download (always
+refused) and the page preview, which exists only for manual review (LV-REV-002). Both were replaced by the checks above.
+The Linux run is in CI (`install-proof.yml`, job `rehearsal`).

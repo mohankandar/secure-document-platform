@@ -105,9 +105,10 @@ After the start:
 | Check | Expected |
 |---|---|
 | Support, Status | `Erase log` and `Key service`: Working |
-| The newest case from before the back-up | Opens, with its history |
+| A person signs in with your login system | Their entity and roles show: the restored sign-in settings work |
+| The newest case from before the back-up | Opens, with its history; its documents' redaction records open |
 | Process one such case again (a Supervisor) | Its original opens and it completes: the restored keys fit the restored files |
-| One new test case | Completes and is exported |
+| One new test case | Completes, and its file is in the export folder |
 | A case erased after the back-up | Its files are not in the storage folder |
 
 Keep a record: the back-up's date, what was restored, what the replay printed, who did it, the times.
