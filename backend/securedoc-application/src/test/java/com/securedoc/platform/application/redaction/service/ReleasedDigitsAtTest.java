@@ -15,8 +15,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * file. Only the characters lying at least half inside the box count. Made-up values.
  */
 class ReleasedDigitsAtTest {
+    // Made up for these tests (an ascending-digit pattern, not a real number).
+    private static final String MADE_UP_SSN = "234-56-7891";
 
-    private static final String TEXT = "Service Reference: 412-55-7310 SSN: 518-22-7741";
+
+    private static final String TEXT = "Service Reference: 412-55-7310 SSN: " + MADE_UP_SSN;
     private static final PageText PAGE = new PageText(1, 612, 792, TEXT, List.of(
             new TextSpan(0, 7, 0.05, 0.10, 0.07, 0.02, 1.0),
             new TextSpan(8, 18, 0.13, 0.10, 0.10, 0.02, 1.0),

@@ -31,6 +31,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * test; off, as before. Fake values; kinds and reasons asserted, never a value.
  */
 class FinalCheckBusinessNumbersTest {
+    // Made up for these tests (an ascending-digit pattern, not a real number).
+    private static final String MADE_UP_SSN = "234-56-7891";
+
     private final TenantId tenant = TenantId.generate();
     private final DocumentId document = DocumentId.generate();
 
@@ -48,7 +51,7 @@ class FinalCheckBusinessNumbersTest {
     @Test
     @DisplayName("on: an own SSN label still holds, and so do the same digits held as an SSN elsewhere on the pages")
     void failClosed() {
-        assertEquals("[SSN/LEFT_READABLE]", kinds(check("SSN 518-22-7741", true)));
+        assertEquals("[SSN/LEFT_READABLE]", kinds(check("SSN " + MADE_UP_SSN, true)));
         List<Finding> twice = check("Service Reference: 412-55-7310\nSSN: 412557310\n", true);
         assertEquals(2, twice.size(), kinds(twice));
     }
@@ -66,7 +69,7 @@ class FinalCheckBusinessNumbersTest {
         // "Account Reference". Detection's finding holds those digits, so the final check holds the copy.
         String page3 = "Account Reference: 412-55-7310\n";
         assertEquals("[SSN/OTHER_LABEL_CLAIMS]", kinds(check(page3, true, () -> Set.of("412557310"))));
-        assertEquals("[]", kinds(check(page3, true, () -> Set.of("518227741"))));
+        assertEquals("[]", kinds(check(page3, true, () -> Set.of("234567891"))));
     }
 
     @Test

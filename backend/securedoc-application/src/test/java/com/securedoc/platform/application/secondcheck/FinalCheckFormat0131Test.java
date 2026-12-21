@@ -25,6 +25,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * behind; and a value left on a page a person finished goes back to a person (no longer LV-RED-002). Fake values.
  */
 class FinalCheckFormat0131Test {
+    // Made up for these tests (an ascending-digit pattern, not a real number).
+    private static final String MADE_UP_SSN = "234-56-7891";
+
     private final TenantId tenant = TenantId.generate();
     private final DocumentId document = DocumentId.generate();
 
@@ -44,8 +47,8 @@ class FinalCheckFormat0131Test {
 
     @Test
     void aValueLeftOnAPageAPersonFinishedGoesBackToAPersonAndIsNamedAsOurDefect() {
-        String text = "SSN 518-22-7741";
-        FinalPatternCheck.Result result = run(text, List.of(hit(text, "518-22-7741", EntityType.SSN)), Set.of(1),
+        String text = "SSN " + MADE_UP_SSN;
+        FinalPatternCheck.Result result = run(text, List.of(hit(text, MADE_UP_SSN, EntityType.SSN)), Set.of(1),
                 FinalPatternCheck.Moment.BEFORE_KEEPING);
         assertEquals(Set.of(1), result.leftOnCheckedPages());
         assertEquals(1, result.pagesToCheck().size(), "back to a person, not a failed document");

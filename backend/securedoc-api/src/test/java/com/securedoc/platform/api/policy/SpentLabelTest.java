@@ -22,6 +22,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * asserted.
  */
 class SpentLabelTest {
+    // Made up for these tests (an ascending-digit pattern, not a real number).
+    private static final String MADE_UP_SSN = "234-56-7891";
+
 
     @Test
     @DisplayName("the phone under a licence's own 'DL' is not covered as a licence")
@@ -41,7 +44,7 @@ class SpentLabelTest {
     @DisplayName("a number of the label's kind elsewhere in its sentence does not spend it (the SSN is kept)")
     void aNumberElsewhereInTheLabelsSentenceDoesNotSpendIt() {
         String mail = "Hi, I have not received the refund. The claim number you gave me was 418226637. My SSN is\n"
-                + "518-22-7741 if you need it to find me.\n";
+                + MADE_UP_SSN + " if you need it to find me.\n";
         assertEquals("[SSN:90]", kinds(mail));
     }
 

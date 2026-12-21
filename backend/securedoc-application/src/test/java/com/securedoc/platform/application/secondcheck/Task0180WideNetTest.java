@@ -29,6 +29,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * even when the label rules bound nothing. The rule reader here finds nothing (the v6d-26 blind spot). Made-up values.
  */
 class Task0180WideNetTest {
+    // Made up for these tests (an ascending-digit pattern, not a real number).
+    private static final String MADE_UP_SSN = "234-56-7891";
+
     private final TenantId tenant = TenantId.generate();
     private final DocumentId document = DocumentId.generate();
 
@@ -72,7 +75,7 @@ class Task0180WideNetTest {
     @Test
     void separateWordsNeverJoinIntoAKindWord() {
         // "S", "S", "N" a space apart are three words, not "SSN": nothing is held.
-        PageText page = new Page().row(0.20, "S", 0.08, "S", 0.10, "N", 0.12, "518-22-7741", 0.20).build();
+        PageText page = new Page().row(0.20, "S", 0.08, "S", 0.10, "N", 0.12, MADE_UP_SSN, 0.20).build();
         assertEquals(0, run(page, List.of(), policy(true, EntityType.SSN)).size());
     }
 
@@ -93,7 +96,7 @@ class Task0180WideNetTest {
     void aRuleOutLabelKeepsItsNumberEvenUnderAnSsnWord() {
         // "Loan # 123-45-6789"-style: the loan number is not an SSN, whatever stands above it.
         PageText page = new Page().row(0.20, "Borrower", 0.08, "Social", 0.16, "Security", 0.22)
-                .row(0.22, "Loan", 0.08, "#", 0.12, "518-22-7741", 0.14).build();
+                .row(0.22, "Loan", 0.08, "#", 0.12, MADE_UP_SSN, 0.14).build();
         assertTrue(run(page, List.of(), policy(true, EntityType.SSN)).isEmpty());
     }
 
@@ -101,7 +104,7 @@ class Task0180WideNetTest {
     void anSsnShapeUnderAnOcrGarbledSsnWordIsHeld() {
         // The word on the row above, read one character off ("Securlty"): the label rules don't bind it.
         PageText page = new Page().row(0.20, "S0cial", 0.08, "Securlty", 0.15)
-                .row(0.22, "518", 0.08, "22", 0.12, "7741", 0.15).build();
+                .row(0.22, "234", 0.08, "56", 0.12, "7891", 0.15).build();
         List<Finding> held = run(page, List.of(), policy(true, EntityType.SSN));
         assertEquals(1, held.size());
         assertEquals("SOCIAL", held.get(0).placement().labelWords());
@@ -110,9 +113,9 @@ class Task0180WideNetTest {
     @Test
     void anSsnShapeTwoRowsBelowTheWordOrWithNoWordIsNotHeld() {
         PageText far = new Page().row(0.20, "SSN", 0.08).row(0.22, "Branch", 0.08, "North", 0.14)
-                .row(0.24, "518-22-7741", 0.08).build();
+                .row(0.24, MADE_UP_SSN, 0.08).build();
         assertTrue(run(far, List.of(), policy(true, EntityType.SSN)).isEmpty());
-        PageText none = new Page().row(0.20, "Order", 0.08, "518-22-7741", 0.14).build();
+        PageText none = new Page().row(0.20, "Order", 0.08, MADE_UP_SSN, 0.14).build();
         assertTrue(run(none, List.of(), policy(true, EntityType.SSN)).isEmpty());
     }
 
@@ -134,14 +137,14 @@ class Task0180WideNetTest {
 
     @Test
     void aKindTurnedOffIsNotHeld() {
-        PageText page = new Page().row(0.20, "SSN", 0.08, "518-22-7741", 0.13).build();
+        PageText page = new Page().row(0.20, "SSN", 0.08, MADE_UP_SSN, 0.13).build();
         assertTrue(run(page, List.of(), policy(true, EntityType.DATE_OF_BIRTH)).isEmpty());
     }
 
     @Test
     void aValueTheRulesAlreadyHoldIsHeldOnceAsTheRulesFoundIt() {
-        PageText page = new Page().row(0.20, "SSN", 0.08, "518-22-7741", 0.13).build();
-        int start = page.text().indexOf("518");
+        PageText page = new Page().row(0.20, "SSN", 0.08, MADE_UP_SSN, 0.13).build();
+        int start = page.text().indexOf("234");
         SensitiveDataDetectionPort.DetectedEntity rule = new SensitiveDataDetectionPort.DetectedEntity("SSN", 1, start,
                 start + 11, 0.9, "own-label-rule", "1", null, "SSN");
         List<Finding> held = run(page, List.of(rule), policy(true, EntityType.SSN));
@@ -169,7 +172,7 @@ class Task0180WideNetTest {
     @Test
     void anSsnShapeNextToSnOrScIsHeld() {
         for (String word : new String[] {"SN", "Sc"}) {
-            PageText page = new Page().row(0.20, word, 0.08, "518-22-7741", 0.13).build();
+            PageText page = new Page().row(0.20, word, 0.08, MADE_UP_SSN, 0.13).build();
             List<Finding> held = run(page, List.of(), policy(true, EntityType.SSN));
             assertEquals(1, held.size(), word);
             assertEquals(FindingPlacement.SHAPE_NEAR_KIND_WORD, held.get(0).placement().reason());
@@ -178,7 +181,7 @@ class Task0180WideNetTest {
 
     @Test
     void anSsnShapeNextToInIsNotHeld() {
-        PageText page = new Page().row(0.20, "Paid", 0.08, "in", 0.12, "518-22-7741", 0.15).build();
+        PageText page = new Page().row(0.20, "Paid", 0.08, "in", 0.12, MADE_UP_SSN, 0.15).build();
         assertEquals(0, run(page, List.of(), policy(true, EntityType.SSN)).size());
     }
 

@@ -96,7 +96,8 @@ import static org.mockito.Mockito.when;
 class Task0316OneReviewStopTest {
     private static final String SSN_ONE = "412-55-7531";
     private static final String DOB = "01/25/1966";
-    private static final String SSN_THREE = "518-22-7741";
+    // Made up for these tests (an ascending-digit pattern, not a real number).
+    private static final String SSN_THREE = "234-56-7891";
     private static final AiModel VISION = AiModel.of("vl:1", "second-check-vision-v1", "bb");
 
     private final TenantId tenant = TenantId.generate();
