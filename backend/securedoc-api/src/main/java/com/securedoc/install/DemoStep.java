@@ -18,6 +18,8 @@ import com.documentplatform.fields.jdbc.PostgresFieldStore;
 import com.documentplatform.fields.jdbc.PostgresValueStore;
 import com.securedoc.platform.application.port.out.IntegrationConnectionRepository;
 import com.securedoc.platform.application.port.out.TenantRedactionPolicyRepository;
+import com.securedoc.platform.domain.business.RedactionCatalog;
+import com.securedoc.platform.domain.kinds.KindsList;
 import com.securedoc.platform.infrastructure.identity.LexaVaultProduct;
 import com.securedoc.platform.infrastructure.persistence.repository.SpringDataTenantCapabilityRepository;
 import com.securedoc.platform.infrastructure.persistence.repository.SpringDataTenantRepository;
@@ -207,6 +209,10 @@ public final class DemoStep {
 
         // 2. LexaVault's own demo records.
         try (ConfigurableApplicationContext ctx = context(db)) {
+            // The app sets the kinds-list switch at its start; this step runs without the app, so it reads the same
+            // setting itself before it writes the entity's redaction settings.
+            RedactionCatalog.useKindsList(ctx.getEnvironment().getProperty(KindsList.SWITCH, Boolean.class,
+                    Boolean.parseBoolean(KindsList.ON_UNLESS_SET)));
             new DemoAppRecords(ctx.getBean(SpringDataTenantRepository.class),
                     ctx.getBean(SpringDataTenantCapabilityRepository.class),
                     new FieldDefinitions(new PostgresFieldStore(ds), new PostgresValueStore(ds)),
