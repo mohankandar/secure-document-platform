@@ -1,6 +1,6 @@
 # Install and operations on Linux: design note (LV-INSTALL-OPS)
 
-**PROPOSAL, 2026-12-20. A design note only: nothing here is built yet.** It covers three things: LexaVault as a Linux
+**PROPOSAL, 2026-12-20; APPROVED as a design by the design chat on 2026-12-21 05:00, with the points below (sections 3.2, 4 and 5). Section 5 step 1 is being built (`p1/B-linux-service`); nothing else is built yet.** It covers three things: LexaVault as a Linux
 service, the backup and recovery runbook on Linux, and the load test plan. The questions for a decision are in section 4,
 each with a recommendation.
 
@@ -63,7 +63,7 @@ Conflicts=lexavault-erase-replay.service
 Type=exec
 User=lexavault
 Group=lexavault
-WorkingDirectory=/opt/lexavault/current
+WorkingDirectory=/var/lib/lexavault
 EnvironmentFile=/etc/lexavault/lexavault.env
 ExecStart=/usr/bin/java -Xmx${LEXAVAULT_MAX_HEAP} -jar /opt/lexavault/current/lexavault.jar \
   --spring.config.additional-location=file:/etc/lexavault/application.properties
@@ -251,6 +251,10 @@ The mix, by pages:
 
 Each document has an **answer list** of its made-up values (`test-tools/no-redacted-values` already makes such files).
 
+**Provenance first (design chat 21 Dec 05:00, D-052).** Before a document goes into the mix, its synthetic origin (the
+task or README that made it) is recorded in the mix manifest, beside its SHA-256. Anything without a documented
+synthetic origin stays out. This holds for every source above, `owner-files` and its `long` folder included.
+
 ### 3.3 How much
 
 - **L2 and L3:**
@@ -298,7 +302,7 @@ Each document has an **answer list** of its made-up values (`test-tools/no-redac
    password out of the process's environment too.
 4. **Restart policy?** Recommended: `Restart=always`, because a server that ends by itself may exit with 0 on Linux. Every
    60 s, no limit.
-5. **The key service sealed at the start.** It has not been checked whether LexaVault then starts and waits, or does not
+5. **The key service sealed at the start.** *Decided: yes, check it in L6 first.* It has not been checked whether LexaVault then starts and waits, or does not
    start (and is restarted every 60 s). Recommended: check it in the L6 step first, then write it into the guide. No change
    unless it fails closed in a bad way.
 6. **The erase log on the storage's file system.** Recommended: the install script refuses it, and the unit has
@@ -324,4 +328,12 @@ Each document has an **answer list** of its made-up values (`test-tools/no-redac
 3. L1 with the load mix and the answer lists. Its proof runs without a GPU.
 4. L2 to L6 on the rented machine, if question 11 is approved. The sizing guide gets server rows.
 
-The switch-over to platform-core 1.4.0 waits for the owner's release. Nothing here depends on it.
+Platform-core 1.4.1, held for D-053. Nothing here depends on it.
+
+**Decisions (design chat 21 Dec 05:00).** Q1 to Q9, Q12 and Q13 are as recommended. Q5: check it in L6 first. Q10 (the
+reference volume) and Q11 (a rented GPU machine, money) go to the owner in the brief.
+
+**Built in step 1, different from the draft unit in 1.4:** the working directory is `/var/lib/lexavault`, not
+`/opt/lexavault/current`. The delivery folder, the telemetry file and the debug trace default to relative paths, and
+`/opt` is read-only under `ProtectSystem=strict`. The unit also sets the log folder, the telemetry file, setup's file and
+the AI settings file to the installation's own places.
