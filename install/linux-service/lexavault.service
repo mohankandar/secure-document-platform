@@ -1,0 +1,53 @@
+# LexaVault as a Linux service (systemd). docs/install/INSTALL.md, "Run LexaVault as a Linux service".
+# Installed by install-lexavault-service.sh, which writes the Java it found in place of /usr/bin/java below.
+# The settings are in /etc/lexavault/lexavault.env (no secret) and /etc/lexavault/application.properties (the secrets).
+[Unit]
+Description=LexaVault
+Wants=network-online.target
+# Order only: a database, key service or reading service on another machine is simply not here. A database restart must
+# not stop LexaVault: it reports DOWN and comes back by itself (MONITORING.md), so none of them is Requires=.
+After=network-online.target postgresql.service vault.service lexavault-reader.service
+# An erase log or storage share that is not mounted would make LexaVault write into the empty folder under it, and the
+# erase log would have a gap once the share is back. The start waits for both mounts, and fails if one can't be mounted.
+RequiresMountsFor=/var/lib/lexavault/storage /var/lib/lexavault-erase-log
+Conflicts=lexavault-erase-replay.service
+
+[Service]
+Type=exec
+User=lexavault
+Group=lexavault
+# Writable, so that a relative default (a delivery or telemetry folder left unset) stays in LexaVault's own folder.
+WorkingDirectory=/var/lib/lexavault
+# The installation's own places; lexavault.env may name others for the AI settings, never for the folders below.
+Environment=SECUREDOC_LOG_DIR=/var/log/lexavault
+Environment=SECUREDOC_PRODUCT_TELEMETRY_OUTPUT_PATH=/var/log/lexavault/product-telemetry.jsonl
+Environment=PLATFORM_TENANT_CONFIG=file:/etc/lexavault/platform-tenant.properties
+Environment=SECUREDOC_AI_SETTINGS=/etc/lexavault/lexavault-ai.properties
+EnvironmentFile=/etc/lexavault/lexavault.env
+ExecStart=/usr/bin/java -Xmx${LEXAVAULT_MAX_HEAP} -jar /opt/lexavault/current/lexavault.jar \
+  --spring.config.additional-location=file:/etc/lexavault/application.properties
+# systemctl start returns once the server takes requests (/actuator/health/readiness), within TimeoutStartSec.
+# Run through /bin/sh: a copied or downloaded package may have lost the script's execute bit.
+ExecStartPost=/bin/sh /opt/lexavault/current/install/linux-service/wait-until-ready.sh
+TimeoutStartSec=5min
+# A stop is SIGTERM: Spring's graceful stop waits up to 30 s for requests in progress; the JVM then ends with 143.
+TimeoutStopSec=60s
+KillSignal=SIGTERM
+SuccessExitStatus=143
+# A server that ends by itself may exit 0 on Linux, so any end that was not asked for is restarted, every 60 s, no limit.
+Restart=always
+RestartSec=60s
+StartLimitIntervalSec=0
+UMask=0077
+LimitNOFILE=65536
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ReadWritePaths=/var/lib/lexavault /var/lib/lexavault-erase-log /var/log/lexavault
+CapabilityBoundingSet=
+# MemoryDenyWriteExecute is left out on purpose: the JVM's compiler needs memory that is both written and run.
+
+[Install]
+WantedBy=multi-user.target

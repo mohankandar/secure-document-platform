@@ -204,6 +204,70 @@ folder.
    process is ended by force, and removal takes it away. Each step says PASS or FAIL; the removal always runs. It
    refuses to run without `-OnATestMachine` or when a service of that name already exists.
 
+### Run LexaVault as a Linux service (systemd)
+
+On Linux, LexaVault runs as the systemd service `lexavault`: it starts with the machine, stops gracefully (work in hand
+finishes first, up to 30 seconds; systemd waits 60), and systemd starts it again 60 seconds after any end it did not ask
+for, with no limit. A server that ends by itself may end with code 0 on Linux, so every such end counts. The files are in
+the package's `install/linux-service/` folder. Ubuntu 24.04 is the proven system (the install proof runs it).
+
+1. **The folders.** LexaVault runs as the account `lexavault` (no login, no home), made by the script. Its places are
+   fixed:
+
+   | Folder | What it holds |
+   |---|---|
+   | `/opt/lexavault/<version>/`, and `/opt/lexavault/current` pointing to the release in use | the package, read-only (root) |
+   | `/etc/lexavault/` | the settings (root:lexavault, 0750; the files 0640) |
+   | `/var/lib/lexavault/storage/` | the document storage, on an encrypted disk (`lexavault`, 0700) |
+   | `/var/lib/lexavault-erase-log/` | the erase log, on **another file system** than the storage (`ERASE_LOG.md`) |
+   | `/var/log/lexavault/` | the log file; the console output goes to the journal (`journalctl -u lexavault`) |
+
+   Mount the erase log's own file system at `/var/lib/lexavault-erase-log` first (an `/etc/fstab` line). The service waits
+   for both folders' mounts at every start (`RequiresMountsFor=`), and does not start when one can't be mounted: otherwise
+   it would write into the empty folder under the mount, and the erase log would have a gap. The database's disk can't be
+   checked from here: keep it on its own disk too.
+2. **The settings.** Copy `install/linux-service/lexavault.env.example` to `/etc/lexavault/lexavault.env` and fill in
+   step 4's settings, one `KEY=VALUE` per line, with `LEXAVAULT_MAX_HEAP` (for example `4g`). **No password, token or
+   secret goes there**: the script refuses them. The database password goes in `/etc/lexavault/application.properties`
+   as `spring.datasource.password=...` (`application.properties.example`); the key service's secret id stays in its own
+   file (`PLATFORM_CRYPTO_VAULT_SECRETIDFILE`, made readable by `lexavault` only). Both files belong to root and may not
+   be readable by everyone. Setup's file goes to `/etc/lexavault/platform-tenant.properties` (step 3's `--config-out`).
+   The service sets the log folder, the telemetry file, setup's file and `/etc/lexavault/lexavault-ai.properties` itself;
+   leave them out. The storage and erase-log settings must name the folders above.
+3. **Check, then install.** As root:
+
+   ```
+   bash install/linux-service/install-lexavault-service.sh --what-if --java /usr/lib/jvm/java-21/bin/java
+   bash install/linux-service/install-lexavault-service.sh --apply --java /usr/lib/jvm/java-21/bin/java --start
+   ```
+
+   `--what-if` checks everything and prints each step without changing anything: read it first. Every check is made before
+   the first change. Anything wrong refuses the install with `SERVICE_INSTALL_REFUSED` and changes nothing: a secret in the
+   settings, settings readable by everyone, no `lexavault.jar`, a Java that is not 21, storage or erase-log settings
+   outside the folders above, or an erase log on the storage's file system. The script never prints a setting's value.
+   `--java` defaults to the `java` on the PATH. The script puts the package under `/opt/lexavault/<version>`, gives
+   `/etc/lexavault` to `root:lexavault`, makes the folders, and installs and enables `lexavault.service`.
+   `systemctl start lexavault` returns only once the server takes requests (`/actuator/health/readiness`), within 5
+   minutes. Tesseract must be in `/usr/bin`. In step 5, give the processing storage a folder under
+   `/var/lib/lexavault/storage`: the service can write nowhere else, and it does not start while its processing storage's
+   folder is missing (`LV-SYS-005`, `MON_PATH_MISSING`).
+   The same holds for every folder LexaVault writes to: an entity's watched folder (section 5.1: it renames files into
+   `_processing`, `_archive` and `_problem`) and a folder destination must be under `/var/lib/lexavault` too. A folder
+   elsewhere (a share under `/mnt`, for example) is read-only for the service and fails when it is used; it needs a
+   drop-in, `systemctl edit lexavault` with `[Service]` and `ReadWritePaths=<folder>`, then `systemctl restart lexavault`.
+   That drop-in is not proved yet.
+   The key service's secret-id file (`PLATFORM_CRYPTO_VAULT_SECRETIDFILE`) must be a file under `/etc/lexavault/`, not a
+   link: the install gives it to `lexavault`, mode 0400.
+   The ready check asks the app on plain HTTP (`127.0.0.1`, `SERVER_PORT`). With TLS on the app's own port the start
+   times out after 5 minutes; keep TLS in the web server in front (`ONE-MACHINE.md`).
+4. **Stop, start, remove.** `systemctl stop lexavault` stops it gracefully. `remove-lexavault-service.sh --what-if`, then
+   `--apply`, stops it and removes the unit; the package, `/etc/lexavault`, the storage, the erase log, the logs and the
+   account stay. For an upgrade (step 8): `systemctl stop lexavault` on every server, unpack the new package, run the
+   schema step, run the install script from the new package (it moves `current`), `systemctl start lexavault`. A rollback
+   moves `current` back, while the schema change keeps the expand/contract rule (`CLUSTER.md` section 5).
+5. **Not yet here:** the reading service's unit and the erase-log replay unit (`backup-and-restore.md`) come with the
+   Linux restore rehearsal; a database or key service on this machine is only ordered before LexaVault, never required.
+
 ### The screens and their sign-in settings (task 0277)
 
 The screens are the files in the package's `ui/` folder: serve them as static files from a web server of your choice,
@@ -317,6 +381,12 @@ LexaVault as a private certificate authority (`platform.outbound.private-ca-file
 delivered file has no test mark, that LexaVault starts on a valid licence, that the renewal in `LICENSING.md` shows the
 licence as expiring, in its grace (new work still taken) and valid again, and that the licence's second entity slot can
 be activated while a slot no licence lists cannot. Results: `docs/work/0282-report.md`.
+
+On Linux it then installs LexaVault as a service (step 9, the section above): the script refuses an erase log on the
+storage's file system and changes nothing; `--what-if` changes nothing; `--apply --start` returns once LexaVault takes
+requests and the case is still there; a stop is graceful; systemd starts it again after `kill -9` and after it ends by
+itself; an erase log whose file system can't be mounted keeps it from starting, with nothing written in the empty folder;
+and the removal keeps the package, the settings and the logs.
 
 ## Several servers on one Windows machine
 
