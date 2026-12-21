@@ -8,6 +8,8 @@ name: Install proof
 # (NON_PRODUCTION). The production build is the release's build (no -Pdev-build) trusting one throwaway key: job licence
 # makes it, signs the proof's PRODUCTION licences with it and drops the private key; the key's public file goes where the
 # release puts the production keys. The production proof runs its login system on https (a production key gets no http).
+# Install-ops step 2: the restore rehearsal (test-tools/restore-rehearsal) runs on Linux next to the proof, with the
+# development package's jars and throwaway containers: backup, loss, restore with rsync and the Linux scripts, replay.
 on:
   push:
     tags: ['v*']
@@ -24,6 +26,9 @@ on:
     paths:
       - '.github/workflows/install-proof.yml'
       - 'test-tools/install-proof/**'
+      - 'test-tools/restore-rehearsal/**'
+      - 'scripts/Invoke-LexaVault-*.sh'
+      - 'scripts/Setup-LexaVault.sh'
       - 'scripts/package/**'
       - 'docs/install/**'
       - 'backend/securedoc-api/src/main/java/com/securedoc/install/**'
@@ -436,10 +441,48 @@ jobs:
           LEXAVAULT_PROOF_NO_PREVIOUS: ${{ needs.previous-commit.outputs.build == 'false' && needs.previous-commit.outputs.reason || '' }}
         run: node test-tools/install-proof/install-proof.mjs "$RUNNER_TEMP/lexavault-package" "$RUNNER_TEMP/lexavault-previous-package"
 
+  # Install-ops step 2 (backup-and-restore.md): the restore rehearsal on Linux, with the development package's jars. The
+  # IT scripts it runs are the repository's (the package carries none). Docker runs its throwaway PostgreSQL and Vault.
+  rehearsal:
+    name: restore rehearsal (ubuntu-24.04)
+    needs: [package]
+    if: ${{ !cancelled() && needs.package.result == 'success' && inputs.build != 'production' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            test-tools/restore-rehearsal
+            scripts
+            install
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: lexavault-package-development
+          path: ${{ runner.temp }}/lexavault-package
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+      # The install guide's "What you need": Tesseract OCR (without it a case waits for reading, LV-PRC-005).
+      - name: Tesseract OCR
+        run: sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources && sudo apt-get update -q && sudo apt-get install -y -q tesseract-ocr
+      - name: Backup, loss, restore, replay
+        env:
+          LEXAVAULT_JAR: ${{ runner.temp }}/lexavault-package/lexavault.jar
+          LEXAVAULT_SETUP_JAR: ${{ runner.temp }}/lexavault-package/lexavault-setup.jar
+        run: node test-tools/restore-rehearsal/restore-rehearsal.mjs
+
   issue:
     name: failure issue
-    needs: [licence, package, previous-commit, previous, proof]
-    if: ${{ !cancelled() && github.event_name != 'pull_request' && (needs.licence.result == 'failure' || needs.package.result != 'success' || needs.previous-commit.result != 'success' || (needs.previous.result != 'success' && needs.previous-commit.outputs.build != 'false') || needs.proof.result != 'success') }}
+    needs: [licence, package, previous-commit, previous, proof, rehearsal]
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && (needs.licence.result == 'failure' || needs.package.result != 'success' || needs.previous-commit.result != 'success' || (needs.previous.result != 'success' && needs.previous-commit.outputs.build != 'false') || needs.proof.result != 'success' || needs.rehearsal.result == 'failure') }}
     runs-on: ubuntu-24.04
     permissions:
       issues: write

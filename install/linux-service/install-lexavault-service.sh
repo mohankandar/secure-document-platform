@@ -32,6 +32,7 @@ done
 ETC=/etc/lexavault; ENV_FILE=$ETC/lexavault.env; PROPS=$ETC/application.properties
 OPT=/opt/lexavault; LIB=/var/lib/lexavault; STORAGE=$LIB/storage; ERASE_LOG=/var/lib/lexavault-erase-log; LOGS=/var/log/lexavault
 UNIT=/etc/systemd/system/lexavault.service; ACCOUNT=lexavault
+REPLAY_UNIT=/etc/systemd/system/lexavault-erase-replay.service
 
 refusals=()
 refuse() { refusals+=("$1"); }
@@ -166,6 +167,7 @@ if [ -n "${setting[PLATFORM_CRYPTO_VAULT_SECRETIDFILE]:-}" ]; then
 fi
 step "LexaVault's folders" "install -d -o $ACCOUNT -g $ACCOUNT -m 0700 $LIB $STORAGE $ERASE_LOG && install -d -o $ACCOUNT -g $ACCOUNT -m 0750 $LOGS"
 step "the unit $UNIT (Java: the one checked above)" "sed 's#^ExecStart=/usr/bin/java #ExecStart=$java #' '$here/lexavault.service' > $UNIT && chmod 0644 $UNIT"
+step "the unit $REPLAY_UNIT, for a restore (never started with the machine)" "sed 's#^ExecStart=/usr/bin/java #ExecStart=$java #' '$here/lexavault-erase-replay.service' > $REPLAY_UNIT && chmod 0644 $REPLAY_UNIT"
 step "systemd reads it, and starts LexaVault with the machine" "systemctl daemon-reload && systemctl enable lexavault.service"
 [ "$start" = yes ] && step "start LexaVault (returns once it takes requests)" "systemctl start lexavault.service"
 

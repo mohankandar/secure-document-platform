@@ -1,0 +1,41 @@
+# The erase replay after a restore, as the LexaVault service runs it: the same account, settings and sandbox.
+# docs/install/backup-and-restore.md, section 4 step 7. Installed by install-lexavault-service.sh (which writes the Java it
+# found in place of /usr/bin/java below); never started with the machine.
+#
+#   systemctl stop lexavault                 (every server)
+#   systemctl start lexavault-erase-replay   (returns when it is done; exit 0 only when it printed
+#                                             "Erase replay done and verified": journalctl -u lexavault-erase-replay)
+#
+# It is refused while LexaVault runs, and LexaVault is refused while it runs. Running it again is safe.
+[Unit]
+Description=LexaVault erase replay (after a restore)
+Wants=network-online.target
+After=network-online.target postgresql.service vault.service
+RequiresMountsFor=/var/lib/lexavault/storage /var/lib/lexavault-erase-log
+
+[Service]
+Type=oneshot
+User=lexavault
+Group=lexavault
+WorkingDirectory=/var/lib/lexavault
+Environment=SECUREDOC_LOG_DIR=/var/log/lexavault
+Environment=SECUREDOC_PRODUCT_TELEMETRY_OUTPUT_PATH=/var/log/lexavault/product-telemetry.jsonl
+Environment=PLATFORM_TENANT_CONFIG=file:/etc/lexavault/platform-tenant.properties
+Environment=SECUREDOC_AI_SETTINGS=/etc/lexavault/lexavault-ai.properties
+EnvironmentFile=/etc/lexavault/lexavault.env
+# "+": the check asks systemd about the other unit, outside this unit's sandbox. It changes nothing.
+ExecStartPre=+/bin/sh /opt/lexavault/current/install/linux-service/refuse-while-active.sh lexavault.service
+# No port of its own (0), no scheduled work: this process serves nobody. Exit 0 = done and verified; 1 = not complete.
+ExecStart=/usr/bin/java -Xmx${LEXAVAULT_MAX_HEAP} -jar /opt/lexavault/current/lexavault.jar --erase-replay \
+  --server.port=0 --spring.main.banner-mode=off \
+  --spring.config.additional-location=file:/etc/lexavault/application.properties
+TimeoutStartSec=2h
+UMask=0077
+LimitNOFILE=65536
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ReadWritePaths=/var/lib/lexavault /var/lib/lexavault-erase-log /var/log/lexavault
+CapabilityBoundingSet=

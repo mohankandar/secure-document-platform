@@ -265,8 +265,11 @@ the package's `install/linux-service/` folder. Ubuntu 24.04 is the proven system
    account stay. For an upgrade (step 8): `systemctl stop lexavault` on every server, unpack the new package, run the
    schema step, run the install script from the new package (it moves `current`), `systemctl start lexavault`. A rollback
    moves `current` back, while the schema change keeps the expand/contract rule (`CLUSTER.md` section 5).
-5. **Not yet here:** the reading service's unit and the erase-log replay unit (`backup-and-restore.md`) come with the
-   Linux restore rehearsal; a database or key service on this machine is only ordered before LexaVault, never required.
+5. **The erase replay after a restore** has its own unit, `lexavault-erase-replay.service`, installed with LexaVault's
+   and never started with the machine: `systemctl stop lexavault`, then `systemctl start lexavault-erase-replay`
+   (`backup-and-restore.md`, section 4 step 7). Each of the two refuses to start while the other runs.
+6. **Not yet here:** the reading service's unit. A database or key service on this machine is only ordered before
+   LexaVault, never required.
 
 ### The screens and their sign-in settings (task 0277)
 
