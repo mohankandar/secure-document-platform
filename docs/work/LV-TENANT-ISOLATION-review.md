@@ -164,4 +164,29 @@ No catch block was found that falls through to allow.
 another way (by hand, or by a later hosted mode), sign-in would cross between them, as in D-046. Sure: confirmed by
 reading; not reachable through LexaVault's screens or commands today.
 
+## 7. Ids in request bodies and query parameters
+
+`EntitySeparationAppPostgresTest` sends `{}` bodies and fills no query parameters (section 4), so these were traced by
+reading. Every entity-owned id that a person's or a machine's request can send in a body or a query parameter is looked
+up by the principal's entity, either directly or through a parent loaded by (tenant, id). Some examples:
+
+- Bulk approval `packageIds[]`: `APP/lifecycle/service/FinalDeliveryApprovalService.java:38`.
+- Export resend `jobIds[]` and resend-all `destinationId`: `INF/pipeline/JdbcPipelineJobRepository.java:201,702`.
+- Routing rules `destinationConnectionId`: `APP/routing/service/RoutingRuleService.java:48`.
+- Review finish-page `documentId` and `findingIds[]`: `FocusedReviewService.java:393-406`.
+- Approval link tokens: `API/notifications/DeliveryApprovals.java:331-333`.
+- Machine intake `externalSourcePackageId`: `ExternalIntakeService.java:319`.
+- The audit filter: `API/controller/AuditController.java:186`.
+- A delivery hold's `entityId`: other entities are refused for IT (`DeliveryHoldService.java:123-128`); only Platform
+  Operations may name another entity.
+
+The LOCAL-only vault controllers were not traced.
+
+Two more small gaps:
+
+| # | Gap | Where | Why it matters | Sure |
+|---|---|---|---|---|
+| G16 | **Resend-all with another entity's destination id writes a success audit record naming that id**, although nothing changes (the SQL is scoped) | `APP/…/ExportJobService.java:404-410` | Another entity's connection id appears in this entity's audit. The audit is noisy, but nothing leaks | Confirmed |
+| G17 | **`export_destination_states` is keyed by `connection_id` alone.** Its inserts write `(connection_id, tenant_id)` without checking that the connection is that entity's | `INF/…/JdbcExportDestinationStateRepository.java:34-40` (and the other inserts in that file); key in `CL/043-pipeline-jobs.xml:120` | Only the export worker inserts, with the job's own destination. A job created with a wrong destination would put a state row under another entity's connection. A request reaches only the pause transition, which does not insert | Suspected, low |
+
 No other product's name or behaviour in code: this review changes no code.
