@@ -474,7 +474,8 @@ class ExportFollowupsTest {
         f.destination.failWith = null;
         int sendsBefore = f.destination.keys.size();
 
-        List<UUID> queued = f.service.resendAll(f.tenant, f.destination.id, ActorId.generate(), CorrelationId.generate());
+        List<UUID> queued = f.service.resendAll(f.tenant, f.destination.id, ActorId.generate(), CorrelationId.generate())
+                .orElseThrow();
 
         assertEquals(cases.stream().map(c -> f.jobOf(c).id()).toList(), queued, "oldest first");
         assertTrue(cases.stream().allMatch(c -> f.jobOf(c).status() == PipelineJobStatus.READY && f.jobOf(c).resend()));
@@ -485,6 +486,17 @@ class ExportFollowupsTest {
         assertTrue(cases.stream().allMatch(c -> f.jobOf(c).status() == PipelineJobStatus.DONE && !f.jobOf(c).resend()));
         verify(f.audit).recordSuccess(eq(f.tenant), any(), eq(AuditAction.EXPORT_JOB_RESEND_ALL_REQUESTED), anyString(),
                 anyString(), any(), contains("jobs=3"));
+    }
+
+    @Test
+    void aResendAllForADestinationThatIsNotTheEntitysOwnIsRefusedBeforeAnyAuditLine() {
+        ExportJobFixture f = new ExportJobFixture();
+        IntegrationConnectionId notOurs = IntegrationConnectionId.generate();
+
+        assertTrue(f.service.resendAll(f.tenant, notOurs, ActorId.generate(), CorrelationId.generate()).isEmpty(),
+                "refused");
+        verify(f.audit, never()).recordSuccess(any(), any(), eq(AuditAction.EXPORT_JOB_RESEND_ALL_REQUESTED),
+                anyString(), anyString(), any(), anyString());
     }
 
     @Test
