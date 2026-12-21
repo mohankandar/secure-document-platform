@@ -31,7 +31,7 @@ const activeId = (page: Page) => page.evaluate(() => document.activeElement?.id 
 const pageRow = (page: Page) => page.locator('.cf-queue-page-title[aria-current="true"]');
 const decisionPanel = (page: Page) => page.getByRole('complementary', { name: 'Decision' });
 /**
- * Task 0335: the current finding, by its row in the panel's "On this page" list ("... ••••7741 now"). The panel lists
+ * Task 0335: the current finding, by its row in the panel's "On this page" list ("... ••••1818 now"). The panel lists
  * every finding of the page (0258 U2), so its text holds every value and cannot tell which one is current.
  */
 const nowIs = (page: Page, lastFour: string) =>
@@ -47,7 +47,7 @@ test.describe('Review shortcuts (A2)', () => {
   test('the keys work straight away from the queue, and focus follows the current finding', async ({ page }) => {
     const decisions = await openReview(page);
     await page.keyboard.press('j');
-    await nowIs(page, '7741');
+    await nowIs(page, '1818');
     await expect(pageRow(page)).toBeFocused();
     await page.keyboard.press('k');
     await nowIs(page, '1414');
@@ -55,7 +55,7 @@ test.describe('Review shortcuts (A2)', () => {
     await page.keyboard.press('v');
     await expect.poll(() => decisions).toEqual(['f1:dismiss']);
     // The decided finding is marked kept; focus stays on the page's row, so the next key still works.
-    await nowIs(page, '7741');
+    await nowIs(page, '1818');
     await expect(pageRow(page)).toBeFocused();
     await page.keyboard.press('r');
     await expect.poll(() => decisions).toEqual(['f1:dismiss', 'f2:confirm']);
@@ -65,7 +65,7 @@ test.describe('Review shortcuts (A2)', () => {
     const decisions = await openReview(page);
     await page.getByRole('group', { name: /scroll with the arrow keys/ }).focus();
     await page.keyboard.press('j');
-    await nowIs(page, '7741');
+    await nowIs(page, '1818');
     await page.getByRole('button', { name: /^Keep visible/ }).focus();
     await page.keyboard.press('k');
     await nowIs(page, '1414');

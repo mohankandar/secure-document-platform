@@ -99,7 +99,8 @@ import static org.mockito.Mockito.when;
  */
 class SecondCheckRedactionTest {
     private static final String FOUND = "412-55-7531";
-    private static final String MISSED = "518-22-7741";
+    // Made up for these tests (an ascending-digit pattern, not a real number).
+    private static final String MISSED = "234-56-7891";
     private static final AiModel TEXT = AiModel.of("text:1", "text-second-check-text-v1", "aa");
     private static final AiModel VISION = AiModel.of("vl:1", "second-check-vision-v1", "bb");
 
@@ -159,7 +160,7 @@ class SecondCheckRedactionTest {
             }
         }
         for (Finding finding : stored) {
-            assertFalse(finding.detectorSource().toString().contains("22-7741"));
+            assertFalse(finding.detectorSource().toString().contains("56-7891"));
         }
     }
 
@@ -198,7 +199,7 @@ class SecondCheckRedactionTest {
         com.securedoc.platform.domain.finding.CandidateEvidence record = onlyPageToCheck().evidence();
         assertEquals(com.securedoc.platform.domain.finding.CandidateEvidence.Ai.AGREED, record.ai());
         assertEquals(com.securedoc.platform.domain.finding.CandidateEvidence.Shape.UNKNOWN, record.shape());
-        assertFalse(record.encode().contains(MISSED) || record.encode().contains("7741"), "no value in the record");
+        assertFalse(record.encode().contains(MISSED) || record.encode().contains("7891"), "no value in the record");
         assertTrue(outputs.isEmpty(), "the same outcome in both positions: nothing stored");
     }
 
@@ -256,7 +257,7 @@ class SecondCheckRedactionTest {
     @Test
     void whatAPersonKeptIsNoHitNorIsAKindTheEntityDoesNotRedactNorAWrongShape() {
         stored.add(finding(2, MISSED, FindingStatus.DISMISSED));
-        textAnswer = List.of(hit("SSN", 2, MISSED), hit("BANK_ACCOUNT", 2, MISSED), hit("CREDIT_CARD_NUMBER", 2, "7741"),
+        textAnswer = List.of(hit("SSN", 2, MISSED), hit("BANK_ACCOUNT", 2, MISSED), hit("CREDIT_CARD_NUMBER", 2, "7891"),
                 hit("SOMETHING", 2, "x"));
         redact();
         assertEquals(DocumentStatus.PROCESSED, document.status());

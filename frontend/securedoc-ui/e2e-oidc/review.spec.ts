@@ -87,10 +87,10 @@ const finding = (id: string, pkg: string, type: string, text: string | null, has
 function queueItems() {
   return [
     finding('f1', CASE_A.packageId, 'SSN', '900-00-1414'),
-    finding('f2', CASE_A.packageId, 'SSN', '518-22-7741'),
-    finding('f3', CASE_A.packageId, 'US_SSN', '623-11-0042', false), // same type (alias), place not found
+    finding('f2', CASE_A.packageId, 'SSN', '900-00-1818'),
+    finding('f3', CASE_A.packageId, 'US_SSN', '900-00-1919', false), // same type (alias), place not found
     finding('f4', CASE_A.packageId, 'DATE_OF_BIRTH', '03/14/1979'),
-    finding('f5', CASE_B.packageId, 'SSN', '701-33-9184'), // same type, other case
+    finding('f5', CASE_B.packageId, 'SSN', '900-00-2020'), // same type, other case
     finding('f6', CASE_B.packageId, 'CREDIT_SCORE', '712'), // shorter than 8: masked in full
   ];
 }
@@ -167,8 +167,8 @@ test('0186: no full value anywhere; the list and the panel show the last 4 only,
   await openReview(page);
   await expect(panel(page).locator('.cf-found-line')).toContainText('••••1414');
   await expect(onThisPage(page)).toContainText('••••1414');
-  await expect(onThisPage(page)).toContainText('••••7741');
-  for (const full of ['900-00-1414', '518-22-7741', '623-11-0042', '03/14/1979', '701-33-9184', 'Borrower SSN']) {
+  await expect(onThisPage(page)).toContainText('••••1818');
+  for (const full of ['900-00-1414', '900-00-1818', '900-00-1919', '03/14/1979', '900-00-2020', 'Borrower SSN']) {
     await expect(page.locator('body')).not.toContainText(full);
   }
   await expect(onThisPage(page)).toContainText('place not found');
@@ -212,12 +212,12 @@ test('0186: the open case lists its items under a heading per page; another case
 test('0186: the reason pinpoints the issue from its code and the label; how it was read; never a percentage', async ({ page }) => {
   await openReview(page, [], [], [
     { ...finding('r1', CASE_A.packageId, 'SSN', '900-00-1414'), reasonCode: 'NO_OWN_LABEL', labelWords: 'Buyer', reader: 'OCR' },
-    { ...finding('r2', CASE_A.packageId, 'SSN', '518-22-7741'), reasonCode: 'A_CODE_FROM_LATER', reader: 'VISION' },
+    { ...finding('r2', CASE_A.packageId, 'SSN', '900-00-1818'), reasonCode: 'A_CODE_FROM_LATER', reader: 'VISION' },
   ]);
   await expect(panel(page)).toContainText('Has the Social Security Number form, but the label beside it, “Buyer”, is not a Social Security Number label.');
   await expect(panel(page).locator('.cf-found-line')).toContainText('· scan');
   await expect(panel(page)).not.toContainText('%');
-  await onPageItem(page, '7741').click();
+  await onPageItem(page, '1818').click();
   await expect(panel(page).locator('.cf-found-line')).toContainText('· photo');
   await expect(panel(page)).not.toContainText('A_CODE_FROM_LATER');
   await expect(panel(page).locator('.cf-decision-reason')).not.toBeEmpty();
@@ -249,7 +249,7 @@ test('0186: the decision buttons stay at the same spot for a finding, an unplace
 test('single Redact and Keep visible need no confirmation; the last decision on a page finishes it', async ({ page }) => {
   const confirmed: string[] = [];
   const dismissed: string[] = [];
-  await openReview(page, confirmed, dismissed, [finding('f1', CASE_A.packageId, 'SSN', '900-00-1414'), finding('f2', CASE_A.packageId, 'SSN', '518-22-7741')]);
+  await openReview(page, confirmed, dismissed, [finding('f1', CASE_A.packageId, 'SSN', '900-00-1414'), finding('f2', CASE_A.packageId, 'SSN', '900-00-1818')]);
   await page.keyboard.press('r');
   await expect.poll(() => confirmed).toEqual(['f1']);
   await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -279,7 +279,7 @@ test('0258: Redact the remaining 3 covers the placed ones in one call, asks noth
 
 test('0186: finishing a page with a page check needs the tick, and closes the check with the page', async ({ page }) => {
   const finished: FinishBody[] = [];
-  const items = [finding('f1', CASE_A.packageId, 'SSN', '900-00-1414'), finding('f2', CASE_A.packageId, 'SSN', '518-22-7741'),
+  const items = [finding('f1', CASE_A.packageId, 'SSN', '900-00-1414'), finding('f2', CASE_A.packageId, 'SSN', '900-00-1818'),
     { ...finding('pc', CASE_A.packageId, 'UNREAD_PAGE', null, false), confidence: 0, pageCheck: 'ITEM_NOT_PLACED' }];
   await openReview(page, [], [], items, {}, undefined, finished);
   // Task 0258: with a page check on the page, the remaining link asks for the tick first.
@@ -359,7 +359,7 @@ test('0023 D5: a finding someone else already decided moves the person to the ne
   await page.keyboard.press('r');
   await expect(page.locator('.cf-toast')).toHaveText('Someone else already decided this finding. Moved to the next one.');
   await expect(openItems(page)).toHaveCount(3);
-  await expect(current(page)).toContainText('7741');
+  await expect(current(page)).toContainText('1818');
   await expect(page.getByText('SERVER-TEXT-MARKER')).toHaveCount(0);
   await expect(panel(page).getByText(/could not be saved/)).toHaveCount(0);
 });
@@ -399,7 +399,7 @@ test('0023 D5: a page preview answered with REVIEW_ALREADY_DECIDED moves the per
   await openReview(page, [], [], queueItems(), { 'preview:f1': ALREADY });
   await expect(page.locator('.cf-toast')).toHaveText('Someone else already decided this finding. Moved to the next one.');
   await expect(openItems(page)).toHaveCount(3);
-  await expect(current(page)).toContainText('7741');
+  await expect(current(page)).toContainText('1818');
   await expect(page.getByText('SERVER-TEXT-MARKER')).toHaveCount(0);
 });
 
@@ -609,7 +609,7 @@ test('0101 U1: the page shows every time, between findings and cases and after l
   await openReview(page);
   for (let round = 1; round <= 10; round += 1) {
     await expectPageShown(page);
-    await itemWith(page, '7741').click(); // next finding, same document
+    await itemWith(page, '1818').click(); // next finding, same document
     await expectPageShown(page);
     await itemWith(page, '1414').click(); // back: the page is in the cache now
     await expectPageShown(page);
@@ -673,7 +673,7 @@ test('0258 U2: each decision moves to the next finding; the boxes and "On this p
 test('0258 U6: resizing and moving the yellow box changes what Redact covers, with no extra click', async ({ page }) => {
   const sent: { boundingBox: { left: number; top: number; width: number; height: number } | null }[] = [];
   page.on('request', (r) => { if (r.method() === 'POST' && r.url().endsWith('/confirm')) sent.push(JSON.parse(r.postData() || '{}')); });
-  await openReview(page, [], [], [finding('f1', CASE_A.packageId, 'SSN', '900-00-1414'), finding('f2', CASE_A.packageId, 'SSN', '518-22-7741')]);
+  await openReview(page, [], [], [finding('f1', CASE_A.packageId, 'SSN', '900-00-1414'), finding('f2', CASE_A.packageId, 'SSN', '900-00-1818')]);
   const box = page.getByTestId('box-edit');
   await expect(box.locator('.cf-handle')).toHaveCount(8);
   const pageBox = (await page.locator('.cf-page').boundingBox())!;
@@ -713,7 +713,7 @@ test('0258 safety: an unplaced finding is kept visible only after the tick, and 
   const bodies: Record<string, unknown>[] = [];
   page.on('request', (r) => { if (r.method() === 'POST' && r.url().endsWith('/dismiss')) bodies.push(JSON.parse(r.postData() || '{}')); });
   const dismissed: string[] = [];
-  await openReview(page, [], dismissed, [finding('u1', CASE_A.packageId, 'SSN', null, false), finding('f2', CASE_A.packageId, 'SSN', '518-22-7741')]);
+  await openReview(page, [], dismissed, [finding('u1', CASE_A.packageId, 'SSN', null, false), finding('f2', CASE_A.packageId, 'SSN', '900-00-1818')]);
   await onPageItem(page, 'place not found').click();
   const keep = panel(page).getByRole('button', { name: /^Keep visible/ });
   await expect(keep).toBeDisabled();
