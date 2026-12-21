@@ -170,6 +170,12 @@ Still to show, in this order:
   - `ci.yml`: `part: [baseline, api-1of3, api-2of3, api-3of3]`; the limit stays 15 minutes a part.
   - Map 10's bare `(:105-133)` (already past the end of `web-scan.mjs`, 121 lines, in next) is now
     `web-scan.mjs:105-136`.
+- **C's look (19:24): no musts, one should, two notes; all taken.** Should: the out folder is reused, so a second
+  local run could be judged on an earlier run's "complete" state. `clearEarlierResults` removes `baseline.json`,
+  `api.json` and `ascan-state.json` before the scans; its test (red before: no such export) passes, 15/15. Note 1:
+  ci.md said "three jobs"; now four. Note 2, when to add API parts: each part prints its minutes; when an api part
+  takes more than about 12 of its 15 minutes, or one fails "NOT complete", go to `api-1of4`... (the split takes any
+  n; one more line in the `ci.yml` matrix).
 - Still to show: a full run on a `merge/*` commit with four parts, each api part "every rule ran to the end", or a
   part that fails and says how far it came (then more parts).
 

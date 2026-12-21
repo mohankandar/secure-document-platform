@@ -1,7 +1,10 @@
 // node --test test-tools/web-scan/scan-parts.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ZAP_STATE_HOOK, apiPart, scanCompleteness, scansFor } from './scan-parts.mjs';
+import { mkdtempSync, existsSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { SCAN_RESULT_FILES, ZAP_STATE_HOOK, apiPart, clearEarlierResults, scanCompleteness, scansFor } from './scan-parts.mjs';
 
 const description = {
   openapi: '3.0.1',
@@ -93,4 +96,18 @@ test('the hook saves the active scans and their rule progress into the mounted f
   assert.match(ZAP_STATE_HOOK, /zap\.ascan\.scans/);
   assert.match(ZAP_STATE_HOOK, /zap\.ascan\.scan_progress/);
   assert.match(ZAP_STATE_HOOK, /\/zap\/wrk\/ascan-state\.json/);
+});
+
+test('an earlier run\'s results are cleared before a scan, so a rerun is never judged on them', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'scan-parts-'));
+  try {
+    for (const f of [...SCAN_RESULT_FILES, 'openapi.json', 'keep.txt']) writeFileSync(join(dir, f), '[]');
+    clearEarlierResults(dir);
+    for (const f of SCAN_RESULT_FILES) assert.equal(existsSync(join(dir, f)), false, f);
+    assert.equal(existsSync(join(dir, 'keep.txt')), true);
+    clearEarlierResults(dir); // nothing left to clear is fine
+    assert.deepEqual([...SCAN_RESULT_FILES].sort(), ['api.json', 'ascan-state.json', 'baseline.json']);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

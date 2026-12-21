@@ -18,7 +18,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { ZAP_STATE_HOOK, apiPart, scanCompleteness, scansFor } from './scan-parts.mjs';
+import { ZAP_STATE_HOOK, apiPart, clearEarlierResults, scanCompleteness, scansFor } from './scan-parts.mjs';
 
 const [jars, demo, description, out] = process.argv.slice(2).map((p) => resolve(p ?? ''));
 let scans;
@@ -44,6 +44,7 @@ const ROLES = 'DOCUMENT_PROCESSOR,DOCUMENT_SUPERVISOR,BUSINESS_ADMIN,REPORT_VIEW
 for (const d of ['work', 'storage', 'export', 'erase-log', 'zap']) mkdirSync(join(out, d), { recursive: true });
 // ZAP's container runs as its own user: it writes its reports into this folder (fake values only, never uploaded).
 chmodSync(join(out, 'zap'), 0o777);
+clearEarlierResults(join(out, 'zap')); // the out folder may be reused: never judge a scan on an earlier run's files
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function must(command, args, env = {}) {

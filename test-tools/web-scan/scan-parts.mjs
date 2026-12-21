@@ -1,3 +1,6 @@
+import { rmSync } from 'node:fs';
+import { join } from 'node:path';
+
 /**
  * Which part of the web scan a run does (WEB_SCAN_PART), so CI can run the parts side by side:
  * - not set, or "all": the baseline scan and the API scan over the whole description, one after the other;
@@ -60,4 +63,12 @@ export function scanCompleteness(state) {
     }
   }
   return { complete: progress === 100 && notRun === 0, progress, rules, notRun };
+}
+
+/** What a scan leaves in its folder and is judged on: its reports and the saved scan state. */
+export const SCAN_RESULT_FILES = ['baseline.json', 'api.json', 'ascan-state.json'];
+
+/** Removes an earlier run's results from the scan folder, so a scan that saved nothing this time is never judged on them. */
+export function clearEarlierResults(dir) {
+  for (const file of SCAN_RESULT_FILES) rmSync(join(dir, file), { force: true });
 }
