@@ -185,7 +185,7 @@ const caseRow = (n: number, contract: string, member: string) => ({
     { key: 'service_entity', label: 'Service Entity', value: '000', primary: false, searchable: false, displayable: true, displayOrder: 3 },
   ],
 });
-const CASES = [caseRow(1, '003712600805', '00010325966'), caseRow(2, '000400000001', '00010325967'), caseRow(3, '610008893969', '39751153737')];
+const CASES = [caseRow(1, '000000202022', '00000505055'), caseRow(2, '000000101011', '00000404044'), caseRow(3, '900000303033', '90000606066')];
 const OPTIONS = { sorts: ['received', 'waitingLongest', 'priority'], columns: ['member_number', 'service_entity', 'received', 'uploaded', 'source'] };
 const ALL_COLUMNS = ['member_number', 'service_entity', 'received', 'uploaded', 'source'];
 
@@ -214,7 +214,7 @@ for (const [label, size] of [['desktop', { width: 1440, height: 900 }], ['1280',
       await page.setViewportSize(size);
       await cases(page, density);
       await expectIdsWhole(page);
-      const row = page.locator('a.cf-case', { hasText: '003712600805' });
+      const row = page.locator('a.cf-case', { hasText: '000000202022' });
       // Member Number, Service Entity, Received and Uploaded each in a cell of their own, in that order.
       await expect(row.locator('.cf-case-col')).toHaveCount(4);
       // The row really uses the list's template: the ID column is as wide as a 12-digit ID (caseColumns.ts), not the
@@ -225,11 +225,11 @@ for (const [label, size] of [['desktop', { width: 1440, height: 900 }], ['1280',
       expect(Math.abs(memberBox.x - (idBox.x + idBox.width))).toBeLessThanOrEqual(1);
       const order = await row.locator('.cf-case-col').evaluateAll((cells) => cells.map((c) => (c as HTMLElement).dataset.col));
       expect(order).toEqual(['member_number', 'service_entity', 'received', 'uploaded']);
-      await expect(row.locator('.cf-case-col[data-col="member_number"]')).toContainText('00010325966');
+      await expect(row.locator('.cf-case-col[data-col="member_number"]')).toContainText('00000505055');
       await expect(row.locator('.cf-case-col[data-col="service_entity"]')).toContainText('000');
       await expect(row.locator('.cf-case-col[data-col="received"]')).toBeVisible();
       await expect(row.locator('.cf-case-col[data-col="uploaded"]')).toBeVisible();
-      await expect(row.locator('.cf-case-col[data-col="member_number"]')).toHaveAttribute('title', 'Member Number: 00010325966');
+      await expect(row.locator('.cf-case-col[data-col="member_number"]')).toHaveAttribute('title', 'Member Number: 00000505055');
       // The columns line up from row to row.
       const lefts = await page.locator('.cf-case-col[data-col="member_number"]').evaluateAll((cells) => cells.map((c) => Math.round(c.getBoundingClientRect().left)));
       expect(new Set(lefts).size).toBe(1);
@@ -253,9 +253,9 @@ test('0132 D6: below 768 px the chosen columns go back under the contract number
   await page.setViewportSize({ width: 700, height: 900 });
   await cases(page, 'comfortable');
   await expectIdsWhole(page);
-  const row = page.locator('a.cf-case', { hasText: '003712600805' });
+  const row = page.locator('a.cf-case', { hasText: '000000202022' });
   await expect(row.locator('.cf-case-col').first()).toBeHidden();
-  await expect(row.locator('.cf-case-secondary')).toContainText('00010325966');
+  await expect(row.locator('.cf-case-secondary')).toContainText('00000505055');
 });
 
 for (const [label, size] of [['desktop', { width: 1440, height: 900 }], ['iPad portrait', IPAD_PORTRAIT]] as const) {
