@@ -364,6 +364,12 @@ try {
 } catch (e) {
   failed++;
   console.log('FAIL stopped:', e.message.split('\n')[0]);
+  // The app's own reasons, for a run whose folder can't be opened afterwards (CI): its error lines only.
+  const appLog = join(run, `app-${logNo}.log`);
+  if (logNo && existsSync(appLog)) {
+    const lines = readFileSync(appLog, 'utf8').split(/\r?\n/).filter((l) => /ERROR|Caused by|APPLICATION FAILED|Description:|Action:|LV-[A-Z]{3}-\d{3}/.test(l));
+    console.log(`app-${logNo}.log, error lines:\n${lines.slice(-25).map((l) => `  ${l.slice(0, 400)}`).join('\n')}`);
+  }
 } finally {
   await stopApp();
   for (const n of started) spawnSync('docker', ['rm', '-f', '-v', n], { stdio: 'ignore' });
