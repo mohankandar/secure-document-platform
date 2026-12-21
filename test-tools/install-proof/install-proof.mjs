@@ -16,7 +16,12 @@
  *      on it VALID, the guide's renewal shows EXPIRING, EXPIRED_IN_GRACE (new work still taken) and VALID again, the
  *      licence's second entity slot is activated and a slot no licence lists is refused;
  *   8. an upgrade from the previous build: the previous package installed in a database of its own with a case in it, then
- *      upgraded with this package (stop, schema step, start); the case is still there and a new one goes through.
+ *      upgraded with this package (stop, schema step, start); the case is still there and a new one goes through;
+ *   9. (Linux) LexaVault as a Linux service (install/linux-service, INSTALL.md): the install script refuses an erase log on
+ *      the storage's file system and changes nothing; --what-if changes nothing; --apply installs and starts it, and
+ *      "systemctl start" returns once it takes requests; a stop is graceful (exit 143, a success); after kill -9, and after
+ *      the server ends by itself, systemd starts it again; an erase log that can't be mounted keeps it from starting; the
+ *      removal leaves the package, the settings and the logs.
  *
  *   node test-tools/install-proof/install-proof.mjs <package folder> <previous package folder>
  *
@@ -29,7 +34,9 @@
  * Needs PostgreSQL's command-line tools on the PATH and an administrator login in PGHOST, PGPORT, PGUSER and PGPASSWORD
  * (the runner's own PostgreSQL); KEYCLOAK_HOME (an unpacked Keycloak zip) and VAULT_BIN (Vault's program); Java 21 (java and jar) and Node 22. Everything
  * it makes (accounts, databases, folders, the login system's realm and people) is new and named for this run. No password
- * or token is printed or written to a file. Codes, counts and times only.
+ * or token is printed or written to a file, except where the install guide puts the service's secrets: step 9 writes
+ * /etc/lexavault/application.properties (root:lexavault, 0640) on the runner. Codes, counts and times only.
+ * Step 9 needs systemd and sudo without a password (GitHub's Linux runner).
  */
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
@@ -774,6 +781,122 @@ async function productionLicence(inst) {
   return said.join('; ');
 }
 
+/* ---------- the Linux service (install/linux-service, INSTALL.md "Run LexaVault as a Linux service") ---------- */
+const sudo = (args, { input, quiet = false } = {}) => {
+  const r = spawnSync('sudo', args, { input, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
+  if (!quiet && r.stdout) process.stdout.write(r.stdout);
+  if (r.stderr) process.stdout.write(r.stderr);
+  return { status: r.status, out: r.stdout ?? '' };
+};
+const sudoMust = (args, options) => {
+  const r = sudo(args, options);
+  if (r.status !== 0) throw new Error(`sudo ${args.slice(0, 2).join(' ')} exited ${r.status}`);
+  return r.out;
+};
+const ERASE_LOG = '/var/lib/lexavault-erase-log';
+const unitShow = (prop) => sudoMust(['systemctl', 'show', 'lexavault.service', '-p', prop, '--value'], { quiet: true }).trim();
+async function ready() {
+  try { return (await fetch(`${base}/actuator/health/readiness`)).status === 200; } catch { return false; }
+}
+/** The service's own lines (messages and codes; the app never logs a value, password or token). */
+function journalTail() {
+  const r = sudo(['journalctl', '-u', 'lexavault.service', '-n', '200', '--no-pager', '-o', 'cat'], { quiet: true });
+  return r.out.split(/\r?\n/).filter((l) => /ERROR|LV_STARTUP|LV-[A-Z]{3}-\d{3}|Exception|Failed|Dependency/i.test(l))
+    .slice(-6).map((l) => l.slice(0, 300)).join(' / ');
+}
+/** The erase log's own file system: a mount unit, as a customer's fstab line makes one. A wrong option makes it fail. */
+function eraseLogMount(options) {
+  const name = must('systemd-escape', ['-p', '--suffix=mount', ERASE_LOG], {}, { quiet: true }).trim();
+  sudoMust(['tee', `/etc/systemd/system/${name}`], { quiet: true, input: ['[Unit]', 'Description=LexaVault erase log (install proof)', '',
+    '[Mount]', 'What=tmpfs', `Where=${ERASE_LOG}`, 'Type=tmpfs', `Options=${options}`, ''].join('\n') });
+  sudoMust(['systemctl', 'daemon-reload']);
+  return name;
+}
+/** The fresh installation's settings, as the guide splits them: no secret in lexavault.env, the secrets in application.properties. */
+function serviceSettings(inst) {
+  const env = { ...appEnv(inst), LEXAVAULT_MAX_HEAP: '1g', SECUREDOC_STORAGE_LOCAL_ROOT_PATH: '/var/lib/lexavault/storage',
+    PLATFORM_ERASELOG_LOCATION: ERASE_LOG, SECUREDOC_DELIVERY_LOCAL_OUTPUT_PATH: '/var/lib/lexavault/export' };
+  const secrets = { 'spring.datasource.password': env.SPRING_DATASOURCE_PASSWORD, 'platform.crypto.vault.token': env.PLATFORM_CRYPTO_VAULT_TOKEN };
+  for (const k of ['SPRING_DATASOURCE_PASSWORD', 'PLATFORM_CRYPTO_VAULT_TOKEN', 'PLATFORM_TENANT_CONFIG', 'SECUREDOC_PRODUCT_TELEMETRY_OUTPUT_PATH']) delete env[k];
+  if (production) {
+    // The login system's certificate authority and the JVM's trust store (finding 1 of report 0282), in /etc/lexavault:
+    // the service can't read the runner's home folder (ProtectHome).
+    for (const f of ['login-ca.pem', 'trust.jks']) {
+      if (existsSync(join(tlsDir, f))) sudoMust(['install', '-m', '0644', join(tlsDir, f), `/etc/lexavault/${f}`]);
+    }
+    env.PLATFORM_OUTBOUND_PRIVATE_CA_FILE = '/etc/lexavault/login-ca.pem';
+    if (jvmTrustOn) env.JAVA_TOOL_OPTIONS = '-Djavax.net.ssl.trustStore=/etc/lexavault/trust.jks -Djavax.net.ssl.trustStoreType=JKS';
+  }
+  return { env: `${Object.entries(env).map(([k, v]) => `${k}=${v}`).join('\n')}\n`,
+    props: `${Object.entries(secrets).map(([k, v]) => `${k}=${v}`).join('\n')}\n` };
+}
+async function linuxService(inst) {
+  const scripts = join(inst.pkg, 'install', 'linux-service');
+  const java = must('bash', ['-c', 'readlink -f "$(command -v java)"'], {}, { quiet: true }).trim();
+  const install = (...args) => sudo(['bash', join(scripts, 'install-lexavault-service.sh'), ...args, '--package', inst.pkg, '--java', java]);
+  const unchanged = () => !existsSync('/etc/systemd/system/lexavault.service') && spawnSync('id', ['lexavault']).status !== 0;
+  await stopApp();
+  // The settings, written as the guide says (root, 0640): the secrets go only into /etc/lexavault/application.properties.
+  sudoMust(['install', '-d', '-m', '0750', '/etc/lexavault']);
+  const settings = serviceSettings(inst);
+  sudoMust(['bash', '-c', 'umask 027 && cat > /etc/lexavault/lexavault.env'], { input: settings.env, quiet: true });
+  sudoMust(['bash', '-c', 'umask 027 && cat > /etc/lexavault/application.properties'], { input: settings.props, quiet: true });
+  sudoMust(['install', '-m', '0640', join(inst.root, 'work', 'platform-tenant.properties'), '/etc/lexavault/platform-tenant.properties']);
+
+  // a. An erase log on the storage's file system is refused, and nothing changes.
+  const sameFs = install('--apply');
+  if (sameFs.status !== 2 || !/SERVICE_INSTALL_REFUSED the erase log .* same file system/.test(sameFs.out) || !unchanged()) {
+    throw new Error(`an erase log on the storage's file system was not refused cleanly (exit ${sameFs.status})`);
+  }
+  // b. Its own file system; --what-if changes nothing.
+  const mount = eraseLogMount('size=64m,mode=0700');
+  sudoMust(['systemctl', 'start', mount]);
+  const whatIf = install('--what-if');
+  if (whatIf.status !== 0 || !/SERVICE_INSTALL_DRY_RUN/.test(whatIf.out) || !unchanged()) throw new Error(`--what-if: exit ${whatIf.status} or it changed something`);
+  // c. --apply --start: systemctl start returns once the server takes requests.
+  const t0 = Date.now();
+  const applied = install('--apply', '--start');
+  const startSeconds = Math.round((Date.now() - t0) / 1000);
+  if (applied.status !== 0 || !/SERVICE_INSTALL_DONE/.test(applied.out)) throw new Error(`--apply exited ${applied.status}; journal: ${journalTail()}`);
+  if (!(await ready())) throw new Error('systemctl start returned before the server took requests');
+  const s = await statusOf(first.packageId);
+  if (s !== 'COMPLETED') throw new Error(`as a service, the case is ${s}`);
+  // d. A stop is graceful: the JVM ends with 143, counted as a success, and no restart follows.
+  sudoMust(['systemctl', 'stop', 'lexavault.service']);
+  const stopped = `${unitShow('ExecMainStatus')}/${unitShow('Result')}/${unitShow('ActiveState')}`;
+  if (stopped !== '143/success/inactive') throw new Error(`the stop ended ${stopped} (exit/result/state), not 143/success/inactive`);
+  sudoMust(['systemctl', 'start', 'lexavault.service']);
+  // e. kill -9, then f. the server ends by itself (SIGTERM not asked for by systemctl stop): each time systemd starts it again.
+  const restarted = async (what, signal) => {
+    const before = Number(unitShow('NRestarts'));
+    sudoMust(['systemctl', 'kill', '--kill-whom=main', '-s', signal, 'lexavault.service']);
+    const t = Date.now();
+    await until(`a restart after ${what}`, async () => Number(unitShow('NRestarts')) > before && unitShow('ActiveState') === 'active' && (await ready()), 60 + 300)
+      .catch((e) => { throw new Error(`${e.message}; journal: ${journalTail()}`); });
+    return Math.round((Date.now() - t) / 1000);
+  };
+  const afterKill = await restarted('kill -9', 'KILL');
+  const afterEnd = await restarted('the server ended by itself', 'TERM');
+  // g. An erase log that can't be mounted keeps LexaVault from starting, and nothing is written in the empty folder.
+  sudoMust(['systemctl', 'stop', 'lexavault.service']);
+  sudoMust(['systemctl', 'stop', mount]);
+  eraseLogMount('size=not-a-size');
+  const blocked = sudo(['systemctl', 'start', 'lexavault.service'], { quiet: true });
+  const state = unitShow('ActiveState');
+  const written = sudoMust(['find', ERASE_LOG, '-mindepth', '1'], { quiet: true }).trim();
+  if (blocked.status === 0 || state === 'active') throw new Error(`LexaVault started without its erase log's file system (state ${state})`);
+  if (written) throw new Error('something was written into the unmounted erase-log folder');
+  // h. The removal: the unit goes; the package, the settings and the logs stay.
+  const removed = sudo(['bash', join(scripts, 'remove-lexavault-service.sh'), '--apply']);
+  if (removed.status !== 0 || existsSync('/etc/systemd/system/lexavault.service')) throw new Error(`the removal exited ${removed.status}`);
+  for (const kept of ['/opt/lexavault/current/lexavault.jar', '/etc/lexavault/lexavault.env', '/var/log/lexavault']) {
+    if (sudo(['test', '-e', kept], { quiet: true }).status !== 0) throw new Error(`the removal took ${kept}`);
+  }
+  return `same file system refused; installed and started as lexavault (systemctl start returned when ready, ${startSeconds} s); `
+    + `stop graceful (143, success); restarted after kill -9 (${afterKill} s) and after ending by itself (${afterEnd} s); `
+    + `no start without the erase log's file system, nothing written in its folder; removal kept the package, settings and logs`;
+}
+
 /* ---------- the proof ---------- */
 const fresh = installation('fresh', pkg, DB);
 let first;
@@ -877,6 +1000,8 @@ try {
     return `the previous build's case is still COMPLETED; a new case is ${await statusOf(after.packageId)} on the upgraded install`
       + ` (${after.retries ? `the upload was asked to try again ${after.retries} time(s), LV-SYS-016` : 'taken at once'})${old.note}; the previous build started with Liquibase off`;
   });
+
+  if (!windows) await step('9. LexaVault as a Linux service (systemd)', () => linuxService(fresh));
 } catch {
   process.exitCode = 1;
 } finally {
