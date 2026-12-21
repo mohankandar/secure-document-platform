@@ -98,7 +98,9 @@ try {
     `-config replacer.full_list(${i}).matchtype=REQ_HEADER`, `-config replacer.full_list(${i}).matchstr=${name}`,
     `-config replacer.full_list(${i}).regex=false`, `-config replacer.full_list(${i}).replacement=${value}`]).join(' ')
     // A time limit, so the scan ends in CI: WEB_SCAN_MAX_MINUTES in all (20 when not set), 3 for each rule.
-    + ` -config scanner.maxScanDurationInMins=${maxMinutes} -config scanner.maxRuleDurationInMins=3`;
+    + ` -config scanner.maxScanDurationInMins=${maxMinutes} -config scanner.maxRuleDurationInMins=3`
+    // Diagnostic branch only: ZAP's threads per host (its default is 2).
+    + (process.env.WEB_SCAN_THREADS ? ` -config scanner.threadPerHost=${Number(process.env.WEB_SCAN_THREADS)}` : '');
   const zap = (script, args) => spawnSync('docker', ['run', '--rm', '--network', process.env.ZAP_NETWORK ?? 'host',
     '-v', `${join(out, 'zap')}:/zap/wrk:rw`, image, script, ...args, '-z', headers], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
   const target = process.env.ZAP_TARGET ?? base;
@@ -120,7 +122,16 @@ try {
     lines.push(`| ${name} | ${count('3')} | ${count('2')} | ${count('1')} | ${count('0')} |`);
     if (file !== 'api') { notes.push(took); continue; }
     try {
-      const done = scanCompleteness(JSON.parse(readFileSync(join(out, 'zap', 'ascan-state.json'), 'utf8')));
+      const saved = JSON.parse(readFileSync(join(out, 'zap', 'ascan-state.json'), 'utf8'));
+      // Diagnostic branch only: counts per rule (ZAP's rule names, time, requests); no alert detail.
+      for (const { scan, progress: hosts } of saved) {
+        notes.push(`DIAG threads=${process.env.WEB_SCAN_THREADS ?? 'default'} paths=${Object.keys(JSON.parse(readFileSync(join(out, 'zap', 'openapi.json'), 'utf8')).paths).length}`
+          + ` requests=${scan.reqCount} progress=${scan.progress} state=${scan.state}`);
+        for (const h of hosts.filter((x) => x && Array.isArray(x.HostProcess))) {
+          for (const { Plugin: [name, id, , status, ms, reqs] } of h.HostProcess) notes.push(`DIAG rule ${id} | ${name} | ${status} | ${(Number(ms) / 60000).toFixed(1)} min | ${reqs} requests`);
+        }
+      }
+      const done = scanCompleteness(saved);
       if (done.complete) notes.push(`${took}, every rule ran to the end (${done.rules} rules)`);
       else {
         failed = true;

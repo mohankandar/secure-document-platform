@@ -372,7 +372,7 @@ jobs:
   # Three parts side by side (full run only): the baseline scan, and the API scan over two halves of the API's paths
   # (test-tools/web-scan/scan-parts.mjs). One job did both in 42-58 minutes.
   web-scan:
-    name: web-scan (${{ matrix.part }})
+    name: web-scan (${{ matrix.part }}, ${{ matrix.threads }} threads)
     needs: scope
     if: needs.scope.outputs.full == 'true'
     runs-on: ubuntu-24.04
@@ -380,7 +380,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [baseline, api-1of3, api-2of3, api-3of3]
+        part: [api-1of3, api-2of3, api-3of3]
+        threads: ['2', '8']
     services:
       postgres:
         image: postgres:16-alpine
@@ -398,6 +399,7 @@ jobs:
       LEXAVAULT_SCAN_DB_USER: lvscan
       LEXAVAULT_SCAN_DB_PASSWORD: lvscan-ci-only
       WEB_SCAN_PART: ${{ matrix.part }}
+      WEB_SCAN_THREADS: ${{ matrix.threads }}
       # ZAP's limit for the whole scan of one part, so the part ends inside the job's 30 minutes.
       WEB_SCAN_MAX_MINUTES: 15
     steps:
