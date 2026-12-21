@@ -248,7 +248,9 @@ the package's `install/linux-service/` folder. Ubuntu 24.04 is the proven system
    `--java` defaults to the `java` on the PATH. The script puts the package under `/opt/lexavault/<version>`, gives
    `/etc/lexavault` to `root:lexavault`, makes the folders, and installs and enables `lexavault.service`.
    `systemctl start lexavault` returns only once the server takes requests (`/actuator/health/readiness`), within 5
-   minutes. Tesseract must be in `/usr/bin`.
+   minutes. Tesseract must be in `/usr/bin`. In step 5, give the processing storage a folder under
+   `/var/lib/lexavault/storage`: the service can write nowhere else, and it does not start while its processing storage's
+   folder is missing (`LV-SYS-005`, `MON_PATH_MISSING`).
 4. **Stop, start, remove.** `systemctl stop lexavault` stops it gracefully. `remove-lexavault-service.sh --what-if`, then
    `--apply`, stops it and removes the unit; the package, `/etc/lexavault`, the storage, the erase log, the logs and the
    account stay. For an upgrade (step 8): `systemctl stop lexavault` on every server, unpack the new package, run the

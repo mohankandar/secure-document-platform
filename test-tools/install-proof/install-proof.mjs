@@ -549,9 +549,9 @@ async function until(what, check, seconds) {
 
 /* ---------- Platform Operations: where LexaVault keeps its documents ---------- */
 /** The install guide's step 5: a processing storage location, checked on this server, then the default for every entity. */
-async function processingStorage(inst) {
+async function processingStorage(inst, rootPath = join(inst.root, 'storage'), name = 'Install proof storage') {
   const provider = await call('admin', 'POST', '/api/v1/platform/processing-storage/providers',
-    { name: 'Install proof storage', providerType: 'LOCAL_FILESYSTEM', rootPath: join(inst.root, 'storage') });
+    { name, providerType: 'LOCAL_FILESYSTEM', rootPath });
   // Task 0125: a server that stops cleanly (the first-entity command) no longer counts, so this build takes it at once. A
   // build before 0125 (the upgrade step's previous build) left its row for 30 s: refused (LV-CFG-001), tested again.
   let refused = 0;
@@ -835,6 +835,13 @@ async function linuxService(inst) {
   const java = must('bash', ['-c', 'readlink -f "$(command -v java)"'], {}, { quiet: true }).trim();
   const install = (...args) => sudo(['bash', join(scripts, 'install-lexavault-service.sh'), ...args, '--package', inst.pkg, '--java', java]);
   const unchanged = () => !existsSync('/etc/systemd/system/lexavault.service') && spawnSync('id', ['lexavault']).status !== 0;
+  // A service keeps its documents in /var/lib/lexavault/storage (it can't see the run folder: PrivateTmp, ProtectHome).
+  // Platform Operations makes that the processing storage while this run's app is up (INSTALL.md step 5); the folder is
+  // the runner's until the install gives it to lexavault.
+  const runner = must('id', ['-un'], {}, { quiet: true }).trim();
+  sudoMust(['install', '-d', '-m', '0755', '/var/lib/lexavault']);
+  sudoMust(['install', '-d', '-o', runner, '-m', '0700', '/var/lib/lexavault/storage']);
+  await processingStorage(inst, '/var/lib/lexavault/storage', 'Linux service storage');
   await stopApp();
   // The settings, written as the guide says (root, 0640): the secrets go only into /etc/lexavault/application.properties.
   sudoMust(['install', '-d', '-m', '0750', '/etc/lexavault']);
@@ -853,11 +860,14 @@ async function linuxService(inst) {
   sudoMust(['systemctl', 'start', mount]);
   const whatIf = install('--what-if');
   if (whatIf.status !== 0 || !/SERVICE_INSTALL_DRY_RUN/.test(whatIf.out) || !unchanged()) throw new Error(`--what-if: exit ${whatIf.status} or it changed something`);
-  // c. --apply --start: systemctl start returns once the server takes requests.
+  // c. --apply, then systemctl start: it returns once the server takes requests.
+  const applied = install('--apply');
+  if (applied.status !== 0 || !/SERVICE_INSTALL_DONE/.test(applied.out)) throw new Error(`--apply exited ${applied.status}`);
+  sudoMust(['chown', '-R', 'lexavault:lexavault', '/var/lib/lexavault/storage']); // what this run's app wrote there
   const t0 = Date.now();
-  const applied = install('--apply', '--start');
+  const startedOk = sudo(['systemctl', 'start', 'lexavault.service']).status === 0;
   const startSeconds = Math.round((Date.now() - t0) / 1000);
-  if (applied.status !== 0 || !/SERVICE_INSTALL_DONE/.test(applied.out)) throw new Error(`--apply exited ${applied.status}; journal: ${journalTail()}`);
+  if (!startedOk) throw new Error(`systemctl start failed; journal: ${journalTail()}`);
   if (!(await ready())) throw new Error('systemctl start returned before the server took requests');
   const s = await statusOf(first.packageId);
   if (s !== 'COMPLETED') throw new Error(`as a service, the case is ${s}`);
@@ -892,7 +902,7 @@ async function linuxService(inst) {
   for (const kept of ['/opt/lexavault/current/lexavault.jar', '/etc/lexavault/lexavault.env', '/var/log/lexavault']) {
     if (sudo(['test', '-e', kept], { quiet: true }).status !== 0) throw new Error(`the removal took ${kept}`);
   }
-  return `same file system refused; installed and started as lexavault (systemctl start returned when ready, ${startSeconds} s); `
+  return `same file system refused; installed, then started as lexavault (systemctl start returned when ready, ${startSeconds} s); `
     + `stop graceful (143, success); restarted after kill -9 (${afterKill} s) and after ending by itself (${afterEnd} s); `
     + `no start without the erase log's file system, nothing written in its folder; removal kept the package, settings and logs`;
 }
