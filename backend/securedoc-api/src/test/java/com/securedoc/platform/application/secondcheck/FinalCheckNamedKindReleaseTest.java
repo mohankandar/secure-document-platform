@@ -33,6 +33,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * Made-up values; kinds and reasons asserted, never a value.
  */
 class FinalCheckNamedKindReleaseTest {
+    // Made up for these tests (an ascending-digit pattern, not a real number).
+    private static final String MADE_UP_SSN = "234-56-7891";
+
     private final TenantId tenant = TenantId.generate();
     private final DocumentId document = DocumentId.generate();
 
@@ -60,7 +63,7 @@ class FinalCheckNamedKindReleaseTest {
     @Test
     @DisplayName("C 2: a true SSN on the same row is still held")
     void aTrueSsnOnTheSameRowIsHeld() {
-        List<Finding> held = check(ROW + " SSN: 518-22-7741", true, released(AT_ROW, "412557310"));
+        List<Finding> held = check(ROW + " SSN: " + MADE_UP_SSN, true, released(AT_ROW, "412557310"));
         assertEquals(1, held.size(), kinds(held));
         assertEquals(EntityType.SSN, held.get(0).entityType());
     }
