@@ -163,7 +163,7 @@ public class EntitySlotService {
         String zone = outcome.refused() || outcome.zone() == null ? ""
                 : ", timeZone=" + outcome.zone().effective().map(Object::toString).orElse("none");
         record(principal, correlation, before, AuditAction.ENTITY_TIME_ZONE_CHANGED, outcome.result(), outcome.refused(), zone);
-        return answer(outcome.result(), outcome.refused());
+        return answer(outcome.result(), outcome.refused(), timeZoneDone(outcome.result()));
     }
 
     /** Who an installation's activation is recorded for (a fixed id: no person, no sign-in). */
@@ -196,14 +196,14 @@ public class EntitySlotService {
                     "Use Admin, Entities as a Business Admin.");
         }
         ActivationOutcome outcome = withActivation(a -> a.activate(slotId, name, INSTALL.value().toString()));
-        if (outcome.refused()) return answer(outcome.result(), true);
+        if (outcome.refused()) return answer(outcome.result(), true, null);
         TenantId entity = TenantId.of(outcome.entity().entityUuid());
         if (slots.mirror(outcome.entity(), clock.instant()) && policies.findByTenantId(entity).isEmpty()) {
             policies.save(TenantRedactionPolicy.defaults(entity));
         }
         audit.recordSuccess(entity, INSTALL, AuditAction.ENTITY_ACTIVATED, "EntitySlot", slotId, correlation,
                 "code=" + outcome.result().code() + ", source=INSTALL");
-        return answer(outcome.result(), false);
+        return answer(outcome.result(), false, outcome.message());
     }
 
     private ActivationOutcome withActivation(java.util.function.Function<SlotActivation, ActivationOutcome> work) {
@@ -218,7 +218,7 @@ public class EntitySlotService {
             if (policies.findByTenantId(entity).isEmpty()) policies.save(TenantRedactionPolicy.defaults(entity));
         }
         record(principal, correlation, before, action, outcome.result(), outcome.refused(), "");
-        return answer(outcome.result(), outcome.refused());
+        return answer(outcome.result(), outcome.refused(), outcome.message());
     }
 
     private Answer refused(AuthenticatedPrincipal principal, CorrelationId correlation, EntityRecord slot,
@@ -227,8 +227,22 @@ public class EntitySlotService {
         return new Answer(false, code, message, whatToDo);
     }
 
-    private static Answer answer(PlatformCode code, boolean refused) {
-        return new Answer(!refused, code.code(), code.userMessage(), refused ? code.fix() : null);
+    /**
+     * A refusal carries the code's own message and fix. A success says what happened: the code's message is the
+     * refusal text of its whole family, so it is never used for one.
+     */
+    private static Answer answer(PlatformCode code, boolean refused, String done) {
+        return refused ? new Answer(false, code.code(), code.userMessage(), code.fix())
+                : new Answer(true, code.code(), done, null);
+    }
+
+    private static String timeZoneDone(TimeZoneOutcome.Result result) {
+        return switch (result) {
+            case SET -> "The entity's time zone is set.";
+            case CLEARED -> "The entity follows the customer's time zone again.";
+            case UNCHANGED -> "The entity's time zone was already so; nothing changed.";
+            default -> null;
+        };
     }
 
     private void record(AuthenticatedPrincipal principal, CorrelationId correlation, EntityRecord slot, AuditAction action,

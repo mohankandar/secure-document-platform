@@ -105,7 +105,7 @@ There is also an **old review-task API** (`/review-tasks`, `/findings/...`) from
 
 ### Flow I: old review-task API (not used by any screen)
 1. `API/controller/ReviewController.java` `/api/v1/review-tasks` create (`:54-70`), assign (`:72-88`), start (`:90-106`), complete (`:108-126`) → `APP/review/service/ReviewWorkflowService.java`.
-2. `API/controller/FindingReviewController.java` `/api/v1/findings/{id}/confirm|dismiss|bounding-box` (`:47-113`) → `APP/review/service/FindingReviewService.java`, requires an IN_PROGRESS task assigned to the caller (`:117-147`).
+2. `API/controller/FindingReviewController.java` `/api/v1/findings/{id}/confirm|dismiss|bounding-box` (`:49-129`; a missing `reviewTaskId` or box number is LV-CFG-001, 400, before the service runs, `reviewTask`/`number` `:116-129`; an unknown finding under a task is 404) → `APP/review/service/FindingReviewService.java`, requires an IN_PROGRESS task assigned to the caller (`:117-147`).
 3. Frontend client keeps the methods but marks them "Legacy review endpoints (not used by the V1 workbench)" (`UI/api/client.ts`); search below shows no caller. **Removed in 0143.**
 
 ## Features and rules
@@ -165,9 +165,9 @@ There is also an **old review-task API** (`/review-tasks`, `/findings/...`) from
 | `POST /api/v1/review-tasks/{id}/assign` | `ReviewController.java:72` | Assign to caller | none | NOT CALLED |
 | `POST /api/v1/review-tasks/{id}/start` | `ReviewController.java:90` | Start | none | NOT CALLED |
 | `POST /api/v1/review-tasks/{id}/complete` | `ReviewController.java:108` | Approve task (REVIEW_SUBMIT) | none | NOT CALLED |
-| `POST /api/v1/findings/{id}/confirm` | `FindingReviewController.java:47` | Confirm under a task | none | NOT CALLED |
-| `POST /api/v1/findings/{id}/dismiss` | `FindingReviewController.java:68` | Dismiss under a task | none | NOT CALLED |
-| `POST /api/v1/findings/{id}/bounding-box` | `FindingReviewController.java:89` | Move box under a task (REDACTION_ADJUST) | none | NOT CALLED |
+| `POST /api/v1/findings/{id}/confirm` | `FindingReviewController.java:49` | Confirm under a task | none | NOT CALLED |
+| `POST /api/v1/findings/{id}/dismiss` | `FindingReviewController.java:70` | Dismiss under a task | none | NOT CALLED |
+| `POST /api/v1/findings/{id}/bounding-box` | `FindingReviewController.java:91` | Move box under a task (REDACTION_ADJUST) | none | NOT CALLED |
 | `GET /api/v1/case-field-checks/held`, `GET/POST /api/v1/packages/{id}/case-field-check[/decision]` | `API/controller/CaseFieldCheckController.java:82`, `:90`, `:109` | Case field check shown inside Review when the queue is empty or as a notice (`Review.tsx:44`, `:244-296`, `:590-617`); opened for one case, only that case's own check is named (task 0148, D17) | Review screen | IN USE — mapped in area 08 |
 
 Search for the "NOT CALLED" rows: `git grep -n -E "createReviewTask|assignReviewTask|startReviewTask|completeReviewTask|confirmFinding|dismissFinding|updateFindingBoundingBox" frontend/securedoc-ui/src` → only the definitions in `UI/api/client.ts`; also none in `frontend/securedoc-ui/e2e*`, `scripts`, `test-tools`. **Removed in 0143.**
@@ -276,7 +276,7 @@ Important behaviour with no test found:
 
 ## Files read (every main file, with line count)
 Read in full:
-- `API/controller/FocusedReviewController.java` (249), `API/controller/ReviewPageCheckController.java` (83), `API/controller/ReviewController.java` (138), `API/controller/FindingReviewController.java` (113), `API/controller/ManualFallbackController.java` (193), `API/controller/RejectCaseController.java` (64), `API/security/ProductAuthorizationPolicy.java` (87), `API/security/UserCapability.java` (36)
+- `API/controller/FocusedReviewController.java` (249), `API/controller/ReviewPageCheckController.java` (83), `API/controller/ReviewController.java` (138), `API/controller/FindingReviewController.java` (130), `API/controller/ManualFallbackController.java` (193), `API/controller/RejectCaseController.java` (64), `API/security/ProductAuthorizationPolicy.java` (87), `API/security/UserCapability.java` (36)
 - `APP/review/service/FocusedReviewService.java` (358), `FindingReviewService.java` (148), `ReviewWorkflowService.java` (198), `RejectCaseService.java` (82), `ReviewFoundTextReader.java` (148), `ReviewPagePreviewService.java` (161), `ReviewTextSanitizer.java` (100)
 - `APP/review/command/AssignReviewTaskCommand.java` (27), `CompleteReviewTaskCommand.java` (30), `ConfirmFindingCommand.java` (36), `CreateReviewTaskCommand.java` (27), `DismissFindingCommand.java` (36), `FindingReviewCommand.java` (36), `ResolveReviewItemCommand.java` (40), `StartReviewTaskCommand.java` (27), `UpdateFindingBoundingBoxCommand.java` (48)
 - `APP/review/model/ReviewReason.java` (8), `ReviewResolution.java` (7)

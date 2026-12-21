@@ -142,6 +142,13 @@ class EntitySlotsPostgresTest {
         return tx.execute(status -> work.get());
     }
 
+    /** A success answer says what happened, never the refusal text. */
+    private static Answer said(Answer answer) {
+        assertTrue(answer.done(), answer.toString());
+        assertFalse(answer.message().contains("could not"), answer.message());
+        return answer;
+    }
+
     private String one(String sql) {
         return new JdbcTemplate(rows.ds).queryForObject(sql, String.class);
     }
@@ -152,6 +159,7 @@ class EntitySlotsPostgresTest {
         Answer done = inTx(() -> service.activate(in(a), groups("Both"), CORRELATION, B, "  Northwind Trust  "));
         assertTrue(done.done(), done.toString());
         assertEquals("ACTIVATED", done.code());
+        assertEquals("Entity slot " + B + " activated.", done.message(), "a success says what happened");
         assertEquals("ACTIVE", one("select status from tenants where id = '" + b + "'"));
         assertEquals("Northwind Trust", one("select name from tenants where id = '" + b + "'"));
         assertEquals("ent-slots-b" + n, one("select slug from tenants where id = '" + b + "'"));
@@ -161,18 +169,18 @@ class EntitySlotsPostgresTest {
         assertTrue(store.active(b));
         assertEquals(Set.of(a, b), reads.findCandidates("slots-okta", ISSUER, audience));
 
-        assertEquals("RENAMED", inTx(() -> service.rename(in(a), groups("Both"), CORRELATION, B, "Northwind Bank")).code());
+        assertEquals("RENAMED", said(inTx(() -> service.rename(in(a), groups("Both"), CORRELATION, B, "Northwind Bank"))).code());
         assertEquals("Northwind Bank", one("select name from tenants where id = '" + b + "'"));
         Answer taken = inTx(() -> service.rename(in(a), groups("Both"), CORRELATION, B, "entity ent-slots-a" + n));
         assertFalse(taken.done());
         assertEquals("NAME_TAKEN", taken.code());
         assertFalse(taken.whatToDo().isBlank());
 
-        assertEquals("SUSPENDED", inTx(() -> service.suspend(in(a), groups("Both"), CORRELATION, B)).code());
+        assertEquals("SUSPENDED", said(inTx(() -> service.suspend(in(a), groups("Both"), CORRELATION, B))).code());
         assertEquals("SUSPENDED", one("select status from tenants where id = '" + b + "'"));
         assertFalse(store.active(b), "no access and no intake");
         assertEquals(Set.of(a), reads.findCandidates("slots-okta", ISSUER, audience), "no sign-in");
-        assertEquals("RESUMED", inTx(() -> service.resume(in(a), groups("Both"), CORRELATION, B)).code());
+        assertEquals("RESUMED", said(inTx(() -> service.resume(in(a), groups("Both"), CORRELATION, B))).code());
         assertTrue(store.active(b));
 
         // In the log of the entity the person is in, and of the entity concerned; codes only, never the name.
@@ -281,12 +289,12 @@ class EntitySlotsPostgresTest {
         assertTrue(store.effective(a).isEmpty());
         rows.exec("update idn_customer set time_zone = 'America/Chicago' where tenant_id = ?", CUSTOMER);
         assertEquals(ZoneId.of("America/Chicago"), store.effective(a).orElseThrow());
-        assertEquals("SET", inTx(() -> service.setTimeZone(in(a), groups("Both"), CORRELATION, A, "Europe/London")).code());
+        assertEquals("SET", said(inTx(() -> service.setTimeZone(in(a), groups("Both"), CORRELATION, A, "Europe/London"))).code());
         assertEquals(ZoneId.of("Europe/London"), store.effective(a).orElseThrow());
         Answer invalid = inTx(() -> service.setTimeZone(in(a), groups("Both"), CORRELATION, A, "+05:00"));
         assertEquals("TIME_ZONE_INVALID", invalid.code());
         assertEquals("code=TIME_ZONE_INVALID", audits.get(audits.size() - 1).detail(), "what was typed is not recorded");
-        assertEquals("CLEARED", inTx(() -> service.setTimeZone(in(a), groups("Both"), CORRELATION, A, " ")).code());
+        assertEquals("CLEARED", said(inTx(() -> service.setTimeZone(in(a), groups("Both"), CORRELATION, A, " "))).code());
         assertEquals(ZoneId.of("America/Chicago"), store.effective(a).orElseThrow());
         assertEquals("code=CLEARED, timeZone=America/Chicago", audits.get(audits.size() - 1).detail());
         assertTrue(store.effective(TenantId.of(UUID.randomUUID())).isEmpty());
