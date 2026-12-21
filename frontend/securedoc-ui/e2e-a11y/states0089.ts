@@ -98,7 +98,7 @@ export async function catalog(page: Page, reviewed = true) {
 }
 async function rejectDialog(page: Page, where: 'panel' | 'review') {
   if (where === 'panel') await openAt(page, 'supervisor', `/case/${APPROVAL_CASE.packageId}`);
-  else { await openAt(page, 'processor', '/review'); await expect(page.getByRole('complementary', { name: 'Decision' })).toContainText('••••0193'); }
+  else { await openAt(page, 'processor', '/review'); await expect(page.getByRole('complementary', { name: 'Decision' })).toContainText('••••1414'); }
   await page.getByRole('button', { name: 'Reject case' }).click();
   await expect(page.getByRole('dialog', { name: /^Reject case/ })).toBeVisible();
 }
