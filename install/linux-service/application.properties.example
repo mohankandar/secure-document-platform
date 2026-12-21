@@ -1,0 +1,3 @@
+# LexaVault's secret settings as a Linux service. Copy to /etc/lexavault/application.properties (root:lexavault, 0640).
+# Spring's own names here (not the environment's): spring.datasource.password, not SPRING_DATASOURCE_PASSWORD.
+spring.datasource.password=
