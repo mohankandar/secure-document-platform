@@ -152,7 +152,15 @@ function pdf() {
 }
 let serial = Math.floor(Math.random() * 9000) + 1000;
 const newCase = () => { const n = String(++serial).padStart(5, '0'); return call('POST', '/api/v1/packages', { packageType: 'MANUAL_UPLOAD', metadata: {}, businessIdentifiers: { contract_number: `7700000${n}`, member_number: `700000${n}`, service_entity: '001' } }); };
-async function upload(id) { const f = new FormData(); f.append('file', new Blob([pdf()], { type: 'application/pdf' }), 'synthetic.pdf'); return call('POST', `/api/v1/packages/${id}/documents`, f); }
+/** A server that started a moment ago stores no document for a few seconds (LV-SYS-016, 503): a sender tries again. */
+async function upload(id) {
+  for (let tries = 0; ; tries++) {
+    const f = new FormData(); f.append('file', new Blob([pdf()], { type: 'application/pdf' }), 'synthetic.pdf');
+    const r = await call('POST', `/api/v1/packages/${id}/documents`, f);
+    if (r.code !== 'LV-SYS-016' || tries >= 20) return r;
+    await sleep(3000);
+  }
+}
 async function wholeCase() {
   const c = await newCase(); if (c.status >= 300) throw new Error(`create: HTTP ${c.status} ${c.code}`);
   const id = c.json.packageId;
