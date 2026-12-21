@@ -5,7 +5,7 @@ Continuity audit 2026-12-20, gap G5 (B, docs only, after the security items). Br
 ## Changed (`CLAUDE.md`, facts only; no rule changed)
 
 - Repository table: LexaVault's working branch is `next`, not `feature/lexavault-r1b-tenant-identity`. platform-core added
-  (released versions from GitHub Packages, `platform.version` in `backend/pom.xml`, 1.3.0 today). SDV marked as a
+  (released versions from GitHub Packages, `platform.version` in `backend/pom.xml`; no number in CLAUDE.md, so it stays true at the next version). SDV marked as a
   separate product LexaVault doesn't depend on. Enterprise Identity marked as no longer used (no pom names it).
 - Branch rule: one branch per piece of work, taken from `next`, its pull request into `next`.
 - Read-first item 3: the R1B document is the record of that work, not "this branch".

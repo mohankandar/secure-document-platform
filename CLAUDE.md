@@ -14,7 +14,7 @@ Related repositories on this machine:
 | Repository | Location | Branch, or how LexaVault uses it |
 |---|---|---|
 | LexaVault (this one) | `C:\dev\lexavault\secure-document-platform` | `next` (the working branch; work branches are taken from it) |
-| platform-core (shared libraries, identity included) | `C:\dev\platform-core` | LexaVault uses released versions only, from GitHub Packages: `platform.version` in `backend/pom.xml` (1.3.0 on 2026-12-20) |
+| platform-core (shared libraries, identity included) | `C:\dev\platform-core` | LexaVault uses released versions only, from GitHub Packages: the version is `platform.version` in `backend/pom.xml` |
 | Secure Document Vault (SDV) | `C:\dev\sdv\secure-document-vault` | a separate product; LexaVault does not depend on it |
 | Enterprise Identity (shared library, 0.3.0) | `C:\dev\shared\enterprise-identity-parent` | no longer used by LexaVault (task 0143); sign-in uses platform-core's identity modules instead |
 
