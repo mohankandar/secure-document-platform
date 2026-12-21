@@ -470,6 +470,9 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '22'
+      # The install guide's "What you need": Tesseract OCR (without it a case waits for reading, LV-PRC-005).
+      - name: Tesseract OCR
+        run: sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources && sudo apt-get update -q && sudo apt-get install -y -q tesseract-ocr
       - name: Backup, loss, restore, replay
         env:
           LEXAVAULT_JAR: ${{ runner.temp }}/lexavault-package/lexavault.jar
