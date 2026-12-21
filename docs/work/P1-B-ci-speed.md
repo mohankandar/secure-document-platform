@@ -141,7 +141,36 @@ Still to show, in this order:
    module; no 429 in the backend log).
 2. A fast run on the fix commit reports only `ci-passed-fast` (done: 50676704626).
 3. A full run on a `merge/*` commit with this change reports `ci-passed` and shows the three web-scan parts, the a11y legs, `build-script`,
-   Trivy and the PostgreSQL tests all green.
-4. Then into next.
+   Trivy and the PostgreSQL tests all green (done: 50695462353 on `merge/p1-batch2` `591bcbbf`, below).
+4. Then into next (done: next `591bcbbf`, 20 Dec 18:58).
+
+## Proof 2, and the web scan's time limit
+
+- **Full run 50695462353** on `591bcbbf`: green, 18:34:45-18:55:03 ET (20.3 min; the TLS branch's full run on the old
+  setup took 44.5 min). The check is `ci-passed`. Backend 4833 tests, 0 failed, 10 skipped (the PostgreSQL tests
+  ran); data dictionary step ran; Trivy 0 High or Critical on the three jars and the lock file; the origin step in both
+  jobs, "26 folders, all from github-platform-core"; ZAP image pulls 15-40 s.
+- **The two api parts ran about 18 minutes each against a 15-minute limit.** ZAP's own end of scan does not say
+  whether the limit cut it, and the script printed only the alert table, so the parts most likely left rules unrun
+  without failing.
+- **Design chat 18:58 (b):** a part whose API scan did not run every rule to the end fails, and three api parts.
+  - Proof of concept first, on the pinned ZAP image, against a throwaway target (a small node server and its own
+    OpenAPI), with a hook (`zap_pre_shutdown`) saving `zap.ascan.scans` and each scan's rule progress:
+    60 paths, limit 10 minutes: 31 s, progress 100, 21 of 21 rules `Complete`. 1500 slow paths, limit 1 minute:
+    150 s, the scan still `FINISHED`, but progress 14 and 18 of 21 rules `Skipped`. So a cut scan is told by its
+    progress and its rules, never by its state.
+  - `scan-parts.mjs`: `ZAP_STATE_HOOK` (the hook's text) and `scanCompleteness(state)` (complete only at progress 100
+    with every rule `Complete`; no saved state, no scan or no rule is refused). Tests first: 7 new in
+    `scan-parts.test.mjs`, which failed before the code (the module had no such export); after, 14 pass. Both
+    proof-of-concept cases run again with the committed hook and judge: `complete: true` (21 rules) and
+    `complete: false` (progress 14, 18 not run).
+  - `web-scan.mjs`: writes the hook beside the description, passes `--hook` to the API scan, prints each scan's
+    minutes and whether the API scan ran every rule to the end, and fails the part when it did not, or when no state
+    was saved.
+  - `ci.yml`: `part: [baseline, api-1of3, api-2of3, api-3of3]`; the limit stays 15 minutes a part.
+  - Map 10's bare `(:105-133)` (already past the end of `web-scan.mjs`, 121 lines, in next) is now
+    `web-scan.mjs:105-136`.
+- Still to show: a full run on a `merge/*` commit with four parts, each api part "every rule ran to the end", or a
+  part that fails and says how far it came (then more parts).
 
 No other product's name or behaviour in code.

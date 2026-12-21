@@ -11,12 +11,14 @@
  *
  * WEB_SCAN_PART picks the part (scan-parts.mjs): not set, both scans over the whole description; "baseline"; or
  * "api-<k>of<n>", the API scan over one share of the paths. WEB_SCAN_MAX_MINUTES is ZAP's limit for the whole scan
- * (20 when not set).
+ * (20 when not set). An API scan that did not run every rule to the end (its time limit, or a rule's own 3 minutes) fails:
+ * ZAP's own end of scan cannot tell, so a hook saves the active scan's progress (scan-parts.mjs, ZAP_STATE_HOOK). Each
+ * scan's minutes are printed.
  */
 import { spawn, spawnSync } from 'node:child_process';
 import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { apiPart, scansFor } from './scan-parts.mjs';
+import { ZAP_STATE_HOOK, apiPart, scanCompleteness, scansFor } from './scan-parts.mjs';
 
 const [jars, demo, description, out] = process.argv.slice(2).map((p) => resolve(p ?? ''));
 let scans;
@@ -85,7 +87,10 @@ try {
   }
   if (!up) throw new Error('the app did not answer within 180 s');
 
-  if (scans.api) writeFileSync(join(out, 'zap', 'openapi.json'), JSON.stringify(apiPart(JSON.parse(readFileSync(description, 'utf8')), scans.api)));
+  if (scans.api) {
+    writeFileSync(join(out, 'zap', 'openapi.json'), JSON.stringify(apiPart(JSON.parse(readFileSync(description, 'utf8')), scans.api)));
+    writeFileSync(join(out, 'zap', 'scan-state-hook.py'), ZAP_STATE_HOOK);
+  }
   // The demo entity's identity headers on every request ZAP makes (LOCAL mode).
   const headers = [['X-Tenant-Id', ENTITY], ['X-Actor-Id', ACTOR], ['X-Actor-Roles', ROLES]].flatMap(([name, value], i) => [
     `-config replacer.full_list(${i}).description=h${i}`, `-config replacer.full_list(${i}).enabled=true`,
@@ -99,17 +104,34 @@ try {
   const apiName = scans.api && scans.api.of > 1 ? `api ${scans.api.index} of ${scans.api.of}` : 'api';
   const runs = [
     ...(scans.baseline ? [['baseline', 'baseline', () => zap('zap-baseline.py', ['-t', `${target}/api/v1/packages`, '-J', 'baseline.json', '-I'])]] : []),
-    ...(scans.api ? [['api', apiName, () => zap('zap-api-scan.py', ['-t', '/zap/wrk/openapi.json', '-f', 'openapi', '-O', target, '-J', 'api.json', '-I'])]] : []),
-  ].map(([file, name, run]) => [file, name, run()]);
+    ...(scans.api ? [['api', apiName, () => zap('zap-api-scan.py', ['-t', '/zap/wrk/openapi.json', '-f', 'openapi', '-O', target, '-J', 'api.json', '-I',
+      '--hook=/zap/wrk/scan-state-hook.py'])]] : []),
+  ].map(([file, name, run]) => { const started = Date.now(); const result = run(); return [file, name, result, (Date.now() - started) / 60000]; });
   const lines = ['| Scan | High | Medium | Low | Info |', '|---|---|---|---|---|'];
-  for (const [file, name, run] of runs) {
+  const notes = [];
+  for (const [file, name, run, minutes] of runs) {
+    const took = `${name}: ${minutes.toFixed(1)} min`;
     const report = join(out, 'zap', `${file}.json`);
-    if (!existsSync(report)) { failed = true; lines.push(`| ${name} | no report (exit ${run.status}) | | | |`); continue; }
+    if (!existsSync(report)) { failed = true; lines.push(`| ${name} | no report (exit ${run.status}) | | | |`); notes.push(took); continue; }
     const alerts = JSON.parse(readFileSync(report, 'utf8')).site?.flatMap((s) => s.alerts ?? []) ?? [];
     const count = (code) => alerts.filter((a) => String(a.riskcode) === code).length;
     if (count('3') > 0) failed = true;
     lines.push(`| ${name} | ${count('3')} | ${count('2')} | ${count('1')} | ${count('0')} |`);
+    if (file !== 'api') { notes.push(took); continue; }
+    try {
+      const done = scanCompleteness(JSON.parse(readFileSync(join(out, 'zap', 'ascan-state.json'), 'utf8')));
+      if (done.complete) notes.push(`${took}, every rule ran to the end (${done.rules} rules)`);
+      else {
+        failed = true;
+        notes.push(`${took}, NOT complete: progress ${done.progress}%, ${done.notRun} of ${done.rules} rules not run`
+          + ` (time limit ${maxMinutes} min in all, 3 a rule): give the API scan more parts`);
+      }
+    } catch (e) {
+      failed = true;
+      notes.push(`${took}, NOT proven complete: ${e.code === 'ENOENT' ? 'no saved scan state' : e.message}`);
+    }
   }
+  lines.push('', ...notes);
   console.log(lines.join('\n'));
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `## Web and API scan (counts only)\n\n${lines.join('\n')}\n`);
 } catch (e) {

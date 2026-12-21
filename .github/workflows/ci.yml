@@ -380,7 +380,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [baseline, api-1of2, api-2of2]
+        part: [baseline, api-1of3, api-2of3, api-3of3]
     services:
       postgres:
         image: postgres:16-alpine

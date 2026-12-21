@@ -25,3 +25,39 @@ export function apiPart(description, { index, of }) {
   const paths = Object.fromEntries(names.filter((_, i) => i % of === index - 1).map((name) => [name, description.paths[name]]));
   return { ...description, paths };
 }
+
+/**
+ * A ZAP hook (zap-api-scan.py --hook) that saves, before ZAP shuts down, every active scan and its rules' progress.
+ * ZAP's own end of scan cannot tell a scan cut at its time limit (scanner.maxScanDurationInMins) from a whole one: the
+ * cut scan still says FINISHED. Its saved progress can.
+ */
+export const ZAP_STATE_HOOK = `import json
+
+def zap_pre_shutdown(zap):
+    state = [{'scan': s, 'progress': zap.ascan.scan_progress(s['id'])} for s in zap.ascan.scans]
+    with open('/zap/wrk/ascan-state.json', 'w') as f:
+        json.dump(state, f)
+`;
+
+/**
+ * Whether the active scans in a saved state (ZAP_STATE_HOOK) ran to the end: every scan at 100 and every rule Complete.
+ * A rule ZAP did not run says Skipped (the scan's or the rule's time limit), Pending or Running. Returns the lowest
+ * progress and the counts of rules and of rules not run. A state with no scan or no rule is refused: nothing in it
+ * proves that a scan ran.
+ */
+export function scanCompleteness(state) {
+  if (!Array.isArray(state) || state.length === 0) throw new Error('no active scan in the saved state');
+  let progress = 100, rules = 0, notRun = 0;
+  for (const { scan, progress: hosts } of state) {
+    const p = Number(scan?.progress);
+    if (!Number.isInteger(p) || p < 0 || p > 100) throw new Error('an active scan in the saved state has no progress');
+    progress = Math.min(progress, p);
+    const host = Array.isArray(hosts) ? hosts.find((h) => h && Array.isArray(h.HostProcess)) : undefined;
+    if (!host || host.HostProcess.length === 0) throw new Error('an active scan in the saved state has no rules');
+    for (const { Plugin } of host.HostProcess) {
+      rules += 1;
+      if (!Array.isArray(Plugin) || Plugin[3] !== 'Complete') notRun += 1;
+    }
+  }
+  return { complete: progress === 100 && notRun === 0, progress, rules, notRun };
+}

@@ -1,7 +1,7 @@
 // node --test test-tools/web-scan/scan-parts.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { apiPart, scansFor } from './scan-parts.mjs';
+import { ZAP_STATE_HOOK, apiPart, scanCompleteness, scansFor } from './scan-parts.mjs';
 
 const description = {
   openapi: '3.0.1',
@@ -46,4 +46,51 @@ test('the whole description is one part with every path', () => {
 
 test('a description with no paths is refused: an empty scan would pass', () => {
   assert.throws(() => apiPart({ openapi: '3.0.1', paths: {} }, { index: 1, of: 2 }), /no paths/);
+});
+
+// The shapes ZAP 2.x saves through ZAP_STATE_HOOK (zap.ascan.scans and zap.ascan.scan_progress), as seen on the pinned
+// image: a scan cut by scanner.maxScanDurationInMins still says FINISHED, but its progress is below 100 and the rules
+// it never ran say Skipped.
+const rule = (name, status) => ({ Plugin: [name, '1', 'release', status, '10', '10', '0'] });
+const state = (progress, statuses) => [{
+  scan: { reqCount: '100', alertCount: '0', progress: String(progress), newAlertCount: '0', id: '0', state: 'FINISHED' },
+  progress: ['http://localhost:8080', { HostProcess: statuses.map((st, i) => rule(`Rule ${i}`, st)) }],
+}];
+
+test('a scan that ran every rule to the end is complete', () => {
+  assert.deepEqual(scanCompleteness(state(100, ['Complete', 'Complete', 'Complete'])),
+    { complete: true, progress: 100, rules: 3, notRun: 0 });
+});
+
+test('a scan cut at its time limit is not complete, though ZAP calls it finished', () => {
+  assert.deepEqual(scanCompleteness(state(14, ['Complete', 'Complete', 'Complete', 'Skipped', 'Skipped'])),
+    { complete: false, progress: 14, rules: 5, notRun: 2 });
+});
+
+test('a rule skipped at its own time limit makes the scan incomplete, even at 100', () => {
+  assert.equal(scanCompleteness(state(100, ['Complete', 'Skipped'])).complete, false);
+});
+
+test('a rule still running or pending makes the scan incomplete', () => {
+  assert.equal(scanCompleteness(state(100, ['Complete', 'Running'])).complete, false);
+  assert.equal(scanCompleteness(state(100, ['Complete', 'Pending'])).complete, false);
+});
+
+test('no saved state, no active scan or no rules is refused: nothing proves the scan ran', () => {
+  for (const bad of [undefined, null, [], {}, [{ scan: { progress: '100' }, progress: ['h', {}] }], state(100, []),
+    [{ scan: { progress: 'x' }, progress: ['h', { HostProcess: [rule('A', 'Complete')] }] }]]) {
+    assert.throws(() => scanCompleteness(bad), /active scan/);
+  }
+});
+
+test('every scan in the state is judged', () => {
+  const two = [...state(100, ['Complete']), ...state(50, ['Skipped'])];
+  assert.deepEqual(scanCompleteness(two), { complete: false, progress: 50, rules: 2, notRun: 1 });
+});
+
+test('the hook saves the active scans and their rule progress into the mounted folder', () => {
+  assert.match(ZAP_STATE_HOOK, /^def zap_pre_shutdown\(zap\):$/m);
+  assert.match(ZAP_STATE_HOOK, /zap\.ascan\.scans/);
+  assert.match(ZAP_STATE_HOOK, /zap\.ascan\.scan_progress/);
+  assert.match(ZAP_STATE_HOOK, /\/zap\/wrk\/ascan-state\.json/);
 });

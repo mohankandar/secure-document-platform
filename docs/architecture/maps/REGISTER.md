@@ -70,7 +70,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 | [LV-043](#lv-043) | A held case-field check stays "held" after the case is rejected or cancelled, so a rejected case keeps appearing in Review | medium | OPEN | 08 casefields-admin | 08 S2 | `JdbcCaseFieldCheckStore.java:76-96` |
 | [LV-044](#lv-044) | Page metering can starve: the 200 oldest unrecorded rows are retried for ever if their entity is not in the licence, so newer usage is never counted | medium | OPEN | 09 platform-setup | 09 #1 | `PlatformUsageMeter.java:82-87` |
 | [LV-045](#lv-045) | Platform Operations may name any entity id in platform endpoints without checking it is one of the admitted customer's entities | medium | OPEN | 10 security | 10 #7, CODE-014 | `BrandingController.java:43-80` |
-| [LV-046](#lv-046) | The ZAP web scan runs in LOCAL mode only; the OIDC filter chain, its CORS and 401 path, and Platform Operations endpoints are never scanned | medium | OPEN | 10 security / 14 | 10 #8, CODE-016 | `test-tools/web-scan/web-scan.mjs:41` |
+| [LV-046](#lv-046) | The ZAP web scan runs in LOCAL mode only; the OIDC filter chain, its CORS and 401 path, and Platform Operations endpoints are never scanned | medium | OPEN | 10 security / 14 | 10 #8, CODE-016 | `test-tools/web-scan/web-scan.mjs:43` |
 | [LV-047](#lv-047) | No API rate limiting or lockout for failing token or test sign-in calls | medium | OPEN | 10 security | 10 #9 | `SignInConnectionTest.java:35` |
 | [LV-048](#lv-048) | Browser access and refresh tokens are kept in `sessionStorage` and no Content-Security-Policy for the screens was found | medium | OPEN | 10 security / 13b | 10 #10, 13b S9, CODE-018 | `api/auth.ts:42-48` |
 | [LV-049](#lv-049) | The compliance report parses free-text audit details; a wording change silently turns values into "not recorded" | medium | OPEN | 11 operations | 11 #1 | `PolicyHistory.java:21-22` |
@@ -745,7 +745,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: medium. Status: OPEN. Area: 10 security / 14.
 - Sources: 10 #8, CODE-016.
-- Evidence: `test-tools/web-scan/web-scan.mjs:41`, `test-tools/web-scan/web-scan.mjs:68`.
+- Evidence: `test-tools/web-scan/web-scan.mjs:43`, `test-tools/web-scan/web-scan.mjs:70`.
 - Add a production-mode (OIDC) scan with all roles.
 
 ### LV-047
