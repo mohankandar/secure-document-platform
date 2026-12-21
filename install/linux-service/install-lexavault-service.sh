@@ -108,7 +108,11 @@ else
   done
   if [ -n "${setting[PLATFORM_CRYPTO_VAULT_SECRETIDFILE]:-}" ]; then
     f="${setting[PLATFORM_CRYPTO_VAULT_SECRETIDFILE]}"
-    if [ ! -f "$f" ]; then refuse "the key service's secret-id file (PLATFORM_CRYPTO_VAULT_SECRETIDFILE) is missing"
+    # The install gives this file to the service's account: only a file of its own under /etc/lexavault, never another one.
+    if ! [[ "$f" =~ ^/etc/lexavault/[A-Za-z0-9._/-]+$ ]] || [[ "$f" == *..* ]]; then
+      refuse "the key service's secret-id file (PLATFORM_CRYPTO_VAULT_SECRETIDFILE) must be a plain path under /etc/lexavault/"
+    elif [ -L "$f" ]; then refuse "the key service's secret-id file (PLATFORM_CRYPTO_VAULT_SECRETIDFILE) must not be a link"
+    elif [ ! -f "$f" ]; then refuse "the key service's secret-id file (PLATFORM_CRYPTO_VAULT_SECRETIDFILE) is missing"
     else m="$(stat -c '%a' "$f")"; [ "${m:1}" = 00 ] || refuse "the key service's secret-id file must be readable by its owner only (0400)"; fi
   fi
   check "settings=$((${#setting[@]})) keys read"

@@ -251,6 +251,15 @@ the package's `install/linux-service/` folder. Ubuntu 24.04 is the proven system
    minutes. Tesseract must be in `/usr/bin`. In step 5, give the processing storage a folder under
    `/var/lib/lexavault/storage`: the service can write nowhere else, and it does not start while its processing storage's
    folder is missing (`LV-SYS-005`, `MON_PATH_MISSING`).
+   The same holds for every folder LexaVault writes to: an entity's watched folder (section 5.1: it renames files into
+   `_processing`, `_archive` and `_problem`) and a folder destination must be under `/var/lib/lexavault` too. A folder
+   elsewhere (a share under `/mnt`, for example) is read-only for the service and fails when it is used; it needs a
+   drop-in, `systemctl edit lexavault` with `[Service]` and `ReadWritePaths=<folder>`, then `systemctl restart lexavault`.
+   That drop-in is not proved yet.
+   The key service's secret-id file (`PLATFORM_CRYPTO_VAULT_SECRETIDFILE`) must be a file under `/etc/lexavault/`, not a
+   link: the install gives it to `lexavault`, mode 0400.
+   The ready check asks the app on plain HTTP (`127.0.0.1`, `SERVER_PORT`). With TLS on the app's own port the start
+   times out after 5 minutes; keep TLS in the web server in front (`ONE-MACHINE.md`).
 4. **Stop, start, remove.** `systemctl stop lexavault` stops it gracefully. `remove-lexavault-service.sh --what-if`, then
    `--apply`, stops it and removes the unit; the package, `/etc/lexavault`, the storage, the erase log, the logs and the
    account stay. For an upgrade (step 8): `systemctl stop lexavault` on every server, unpack the new package, run the

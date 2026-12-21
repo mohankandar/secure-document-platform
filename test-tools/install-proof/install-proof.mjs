@@ -856,10 +856,19 @@ async function linuxService(inst) {
   sudoMust(['bash', '-c', 'umask 027 && cat > /etc/lexavault/application.properties'], { input: settings.props, quiet: true });
   sudoMust(['install', '-m', '0640', join(inst.root, 'work', 'platform-tenant.properties'), '/etc/lexavault/platform-tenant.properties']);
 
-  // a. An erase log on the storage's file system is refused, and nothing changes.
+  // a. An erase log on the storage's file system is refused, and nothing changes. So is a secret-id file outside
+  //    /etc/lexavault, which the install would otherwise give to the service's account (both refusals are listed at once).
+  const writeEnv = (text) => sudoMust(['bash', '-c', 'umask 027 && cat > /etc/lexavault/lexavault.env'], { input: text, quiet: true });
+  writeEnv(`${settings.env}\nPLATFORM_CRYPTO_VAULT_SECRETIDFILE=/etc/hostname\n`);
+  const hostnameOwner = () => sudo(['stat', '-c', '%U:%G %a', '/etc/hostname']).out.trim();
+  const ownerBefore = hostnameOwner();
   const sameFs = install('--apply');
+  writeEnv(settings.env);
   if (sameFs.status !== 2 || !/SERVICE_INSTALL_REFUSED the erase log .* same file system/.test(sameFs.out) || !unchanged()) {
     throw new Error(`an erase log on the storage's file system was not refused cleanly (exit ${sameFs.status})`);
+  }
+  if (!/SERVICE_INSTALL_REFUSED the key service's secret-id file .* under \/etc\/lexavault\//.test(sameFs.out) || hostnameOwner() !== ownerBefore) {
+    throw new Error('a secret-id file outside /etc/lexavault was not refused, or its owner changed');
   }
   // b. Its own file system; --what-if changes nothing.
   const mount = eraseLogMount('size=64m,mode=0700');
@@ -908,7 +917,7 @@ async function linuxService(inst) {
   for (const kept of ['/opt/lexavault/current/lexavault.jar', '/etc/lexavault/lexavault.env', '/var/log/lexavault']) {
     if (sudo(['test', '-e', kept], { quiet: true }).status !== 0) throw new Error(`the removal took ${kept}`);
   }
-  return `same file system refused; installed, then started as lexavault (systemctl start returned when ready, ${startSeconds} s); `
+  return `same file system and a secret-id file outside /etc/lexavault refused; installed, then started as lexavault (systemctl start returned when ready, ${startSeconds} s); `
     + `stop graceful (143, success); restarted after kill -9 (${afterKill} s) and after ending by itself (${afterEnd} s); `
     + `no start without the erase log's file system, nothing written in its folder; removal kept the package, settings and logs`;
 }
