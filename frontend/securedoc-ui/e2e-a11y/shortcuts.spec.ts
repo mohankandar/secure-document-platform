@@ -20,7 +20,7 @@ async function openReview(page: Page) {
     decisions.push(`${id}:${action}`);
     return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ findingId: id, status: action === 'confirm' ? 'CONFIRMED' : 'DISMISSED', processingResumed: false }) });
   });
-  await nowIs(page, '0193');
+  await nowIs(page, '1414');
   return decisions;
 }
 
@@ -50,7 +50,7 @@ test.describe('Review shortcuts (A2)', () => {
     await nowIs(page, '7741');
     await expect(pageRow(page)).toBeFocused();
     await page.keyboard.press('k');
-    await nowIs(page, '0193');
+    await nowIs(page, '1414');
     await expect(pageRow(page)).toBeFocused();
     await page.keyboard.press('v');
     await expect.poll(() => decisions).toEqual(['f1:dismiss']);
@@ -68,7 +68,7 @@ test.describe('Review shortcuts (A2)', () => {
     await nowIs(page, '7741');
     await page.getByRole('button', { name: /^Keep visible/ }).focus();
     await page.keyboard.press('k');
-    await nowIs(page, '0193');
+    await nowIs(page, '1414');
     await page.keyboard.press('v');
     await expect.poll(() => decisions).toEqual(['f1:dismiss']);
   });
@@ -80,7 +80,7 @@ test.describe('Review shortcuts (A2)', () => {
     await page.getByRole('link', { name: 'Review' }).first().focus();
     for (const key of ['r', 'v', 'j']) await page.keyboard.press(key);
     await expect(page.getByRole('dialog')).toHaveCount(0);
-    await nowIs(page, '0193');
+    await nowIs(page, '1414');
 
     const account = page.getByRole('button', { name: /account menu/i });
     await account.focus();
@@ -105,7 +105,7 @@ test.describe('Review shortcuts (A2)', () => {
 
     await page.waitForTimeout(300);
     expect(decisions).toEqual([]);
-    await nowIs(page, '0193');
+    await nowIs(page, '1414');
   });
 
   test('F and Shift R do nothing, even inside the zone (0186; 0258: no Finish key, nothing defaults to Keep)', async ({ page }) => {
