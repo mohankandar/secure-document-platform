@@ -5,6 +5,10 @@
  *
  *   node test-tools/restore-rehearsal/restore-rehearsal.mjs
  *
+ * It runs on Windows (robocopy and the .ps1 scripts) and on Linux (rsync and the .sh scripts); the install proof workflow runs
+ * it on Linux. LEXAVAULT_JAR and LEXAVAULT_SETUP_JAR name the jars to use (a package's lexavault.jar and lexavault-setup.jar);
+ * without them, the jars of this checkout's build.
+ *
  * THROWAWAY containers (lexavault-0093-pg-a/-b, lexavault-0093-vault-a/-b/-c) and the built app are started here and removed
  * at the end; nothing else is touched. The Vault containers are new, empty ones with their own unseal keys, kept in memory.
  * The documents hold fake test values only. No password, unseal key or token is printed or written to a file.
@@ -18,7 +22,24 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
-const jar = join(root, 'backend', 'securedoc-api', 'target', 'securedoc-api-0.1.0-SNAPSHOT.jar');
+const windows = process.platform === 'win32';
+const jar = resolve(process.env.LEXAVAULT_JAR || join(root, 'backend', 'securedoc-api', 'target', 'securedoc-api-0.1.0-SNAPSHOT.jar'));
+const setupJar = resolve(process.env.LEXAVAULT_SETUP_JAR || join(root, 'backend', 'securedoc-setup', 'target', 'securedoc-setup-0.1.0-SNAPSHOT.jar'));
+for (const j of [jar, setupJar]) if (!existsSync(j)) { console.log(`FAIL stopped: ${j} not found (build it first, or set LEXAVAULT_JAR and LEXAVAULT_SETUP_JAR)`); process.exit(1); }
+/** An IT script: the .ps1 on Windows, the .sh on Linux. Each side's arguments are given, since their styles differ. */
+const powershell = (command, env) => spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', command], { cwd: run, env, encoding: 'utf8' });
+const shell = (name, args, env) => spawnSync('bash', [join(root, 'scripts', name), ...args], { cwd: run, env: { ...env, LEXAVAULT_JAR: jar, LEXAVAULT_SETUP_JAR: setupJar }, encoding: 'utf8' });
+/** IT's copy of the document storage: robocopy on Windows, rsync on Linux (the work folder needs no backup). */
+function copyStorage(from, to) {
+  if (windows) {
+    const r = spawnSync('robocopy', [from, to, '/MIR', '/COPY:DAT', '/DCOPY:DAT', '/R:2', '/W:5', '/NFL', '/NDL', '/NJH', '/NJS'], { encoding: 'utf8' }); // IT
+    if (r.status >= 8) throw new Error(`robocopy ${r.status}`);
+  } else {
+    mkdirSync(to, { recursive: true });
+    const r = spawnSync('rsync', ['-aHAX', '--numeric-ids', '--delete', '--exclude=/.work/', `${from}/`, `${to}/`], { encoding: 'utf8' }); // IT
+    if (r.status !== 0) throw new Error(`rsync ${r.status} ${(r.stderr ?? '').split('\n')[0]}`);
+  }
+}
 const [dbPort, vaultPort, appPort] = [55993, 18293, 18993];
 const names = { pgA: 'lexavault-0093-pg-a', pgB: 'lexavault-0093-pg-b', vA: 'lexavault-0093-vault-a', vB: 'lexavault-0093-vault-b', vC: 'lexavault-0093-vault-c' };
 const run = join(tmpdir(), 'lexavault-0093', new Date().toISOString().replace(/[:.]/g, '-'));
@@ -105,7 +126,13 @@ async function startApp() {
     try { return (await fetch(`${base}/api/v1/me`, { headers: USER })).status < 500; } catch { return false; }
   }, 180);
 }
-async function stopApp() { if (app && app.exitCode === null) spawnSync('taskkill', ['/PID', String(app.pid), '/T', '/F'], { stdio: 'ignore' }); app = null; await sleep(2000); }
+async function stopApp() {
+  if (app && app.exitCode === null) {
+    if (windows) spawnSync('taskkill', ['/PID', String(app.pid), '/T', '/F'], { stdio: 'ignore' });
+    else app.kill('SIGKILL');
+  }
+  app = null; await sleep(2000);
+}
 async function call(method, path, body, who = USER) {
   const form = body instanceof FormData;
   const r = await fetch(base + path, { method, headers: { ...who, ...(body && !form ? { 'Content-Type': 'application/json' } : {}) }, body: body ? (form ? body : JSON.stringify(body)) : undefined });
@@ -140,9 +167,10 @@ function storageAgainstDatabase() {
   return { rows: rows.length, missing: missing.length, changed: changed.length };
 }
 function replay(extra = '') {
-  // IT: scripts/Invoke-LexaVault-EraseReplay.ps1
-  const r = spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command',
-    `& '${join(root, 'scripts', 'Invoke-LexaVault-EraseReplay.ps1')}' ${extra} -JarPath '${jar}' -AppOptions ${options.map((o) => `'${o}'`).join(',')}; exit $LASTEXITCODE`], { cwd: run, env: appEnv(), encoding: 'utf8' });
+  // IT: scripts/Invoke-LexaVault-EraseReplay.ps1 (Windows), scripts/Invoke-LexaVault-EraseReplay.sh (Linux)
+  const r = windows
+    ? powershell(`& '${join(root, 'scripts', 'Invoke-LexaVault-EraseReplay.ps1')}' ${extra} -JarPath '${jar}' -AppOptions ${options.map((o) => `'${o}'`).join(',')}; exit $LASTEXITCODE`, appEnv())
+    : shell('Invoke-LexaVault-EraseReplay.sh', [...(extra ? [extra] : []), ...options], appEnv());
   const said = r.stdout.split(/\r?\n/).filter((l) => !l.startsWith('{') && /^(Erase|The erase|\s|Entries|Applied|Checked|Not|NOT)/i.test(l) && /eras|entr|verif|check/i.test(l)).slice(0, 4).join(' / ');
   return { exit: r.status, said };
 }
@@ -156,16 +184,36 @@ try {
   await prepareVault(first.root);
   roleId = (await v('GET', 'auth/approle/role/app/role-id', null, first.root)).data.role_id;
   secretId = (await v('POST', 'auth/approle/role/app/secret-id', null, first.root)).data.secret_id;
-  const init = spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command',
-    `. '${join(root, 'scripts', 'lib', 'LexaVaultTools.ps1')}'; Initialize-LexaVaultDatabase -Jar '${jar}' -DbUrl '${url}' -DbUser 'securedoc' -DbPassword $env:PW93 -StateDir '${join(run, 'config')}'`],
-  { env: { ...process.env, PW93: ownerPw, PLATFORM_SETUP_VAULT_ADDR: vaultBase, PLATFORM_SETUP_VAULT_TOKEN: await login('platform-crypto-setup', first.root) }, encoding: 'utf8' });
-  if (init.status !== 0) throw new Error(`install steps: exit ${init.status} ${(init.stdout + init.stderr).match(/[A-Z_]{8,}:.*/)?.[0] ?? ''}`);
+  const setupLogin = { PLATFORM_SETUP_VAULT_ADDR: vaultBase, PLATFORM_SETUP_VAULT_TOKEN: await login('platform-crypto-setup', first.root) };
+  const config = join(run, 'config');
+  if (windows) {
+    const init = powershell(`. '${join(root, 'scripts', 'lib', 'LexaVaultTools.ps1')}'; Initialize-LexaVaultDatabase -Jar '${jar}' -SetupJar '${setupJar}' -DbUrl '${url}' -DbUser 'securedoc' -DbPassword $env:PW93 -StateDir '${config}'`,
+      { ...process.env, PW93: ownerPw, ...setupLogin });
+    if (init.status !== 0) throw new Error(`install steps: exit ${init.status} ${(init.stdout + init.stderr).match(/[A-Z_]{8,}:.*/)?.[0] ?? ''}`);
+  } else {
+    // The same install steps with the Linux scripts: the schema step, setup with the demo files, the demo step.
+    mkdirSync(config, { recursive: true });
+    const db = (prefix) => ({ [`${prefix}_DB_URL`]: url, [`${prefix}_DB_USER`]: 'securedoc', [`${prefix}_DB_PASSWORD`]: ownerPw });
+    const demo = join(root, 'install', 'demo');
+    const steps = [
+      ['schema step', () => shell('Invoke-LexaVault-SchemaStep.sh', ['apply'], { ...process.env, ...db('LEXAVAULT_SCHEMA') })],
+      ['setup', () => shell('Setup-LexaVault.sh', ['apply', '--licence', join(demo, 'licence-demo.json'), '--signin', join(demo, 'signin-demo.json'),
+        '--config-out', join(config, 'platform-tenant.properties'), '--run-log', join(config, 'platform-setup-runs.log')], { ...process.env, ...db('PLATFORM_SETUP'), ...setupLogin })],
+      ['demo step', () => spawnSync('java', ['-cp', jar, '-Dloader.main=com.securedoc.install.DemoStep', 'org.springframework.boot.loader.launch.PropertiesLauncher', 'apply'],
+        { cwd: run, env: { ...process.env, ...db('LEXAVAULT_DEMO') }, encoding: 'utf8' })],
+    ];
+    for (const [name, what] of steps) {
+      const x = what();
+      if (x.status !== 0) throw new Error(`install steps, ${name}: exit ${x.status} ${(x.stdout + x.stderr).match(/[A-Z_]{8,}:.*/)?.[0] ?? ''}`);
+    }
+  }
   // The app's own database user, as an installation has one; the schema step then sets its rights on the platform's tables.
   docker(['exec', '-i', pg, 'psql', '-U', 'securedoc', '-d', 'securedoc', '-v', 'ON_ERROR_STOP=1', '-q'], { stdio: ['pipe', 'pipe', 'pipe'],
     input: `create role lexavault_app login password '${appPw}'; grant usage on schema public to lexavault_app; grant select, insert, update, delete on all tables in schema public to lexavault_app; grant usage on all sequences in schema public to lexavault_app;` });
-  const step = spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command',
-    `& '${join(root, 'scripts', 'Invoke-LexaVault-SchemaStep.ps1')}' apply -RuntimeUser lexavault_app -JarPath '${jar}'; exit $LASTEXITCODE`],
-  { env: { ...process.env, LEXAVAULT_SCHEMA_DB_URL: url, LEXAVAULT_SCHEMA_DB_USER: 'securedoc', LEXAVAULT_SCHEMA_DB_PASSWORD: ownerPw }, encoding: 'utf8' });
+  const schemaEnv = { ...process.env, LEXAVAULT_SCHEMA_DB_URL: url, LEXAVAULT_SCHEMA_DB_USER: 'securedoc', LEXAVAULT_SCHEMA_DB_PASSWORD: ownerPw };
+  const step = windows
+    ? powershell(`& '${join(root, 'scripts', 'Invoke-LexaVault-SchemaStep.ps1')}' apply -RuntimeUser lexavault_app -JarPath '${jar}'; exit $LASTEXITCODE`, schemaEnv)
+    : shell('Invoke-LexaVault-SchemaStep.sh', ['apply', '--runtime-user', 'lexavault_app'], schemaEnv);
   check('schema step sets the app user\'s rights', step.status === 0, step.status === 0 ? '' : (step.stdout + step.stderr).slice(-400));
   await startApp();
   const erased = await wholeCase();
@@ -181,10 +229,7 @@ try {
     docker(['exec', pg, 'pg_dumpall', '-U', 'securedoc', '--roles-only', '--no-role-passwords', '--file=/tmp/lexavault-roles.sql']); // IT
     for (const f of ['lexavault.dump', 'lexavault-roles.sql']) docker(['cp', `${pg}:/tmp/${f}`, join(backup, f)]);
   });
-  await timed('back up the document storage', async () => {
-    const r = spawnSync('robocopy', [storage, join(backup, 'storage'), '/MIR', '/COPY:DAT', '/DCOPY:DAT', '/R:2', '/W:5', '/NFL', '/NDL', '/NJH', '/NJS'], { encoding: 'utf8' }); // IT
-    if (r.status >= 8) throw new Error(`robocopy ${r.status}`);
-  });
+  await timed('back up the document storage', async () => copyStorage(storage, join(backup, 'storage')));
   await timed('back up the key service', async () => {
     vaultCli(first.root, ['operator', 'raft', 'snapshot', 'save', '/tmp/vault.snap']); // IT
     docker(['cp', `${vault}:/tmp/vault.snap`, join(backup, 'vault.snap')]);
@@ -226,10 +271,7 @@ try {
     docker(['exec', '-i', pg, 'psql', '-U', 'securedoc', '-d', 'postgres', '-q'], { stdio: ['pipe', 'pipe', 'pipe'], input: `alter role lexavault_app password '${appPw}';` }); // IT
     docker(['exec', pg, 'pg_restore', '-U', 'securedoc', '-d', 'securedoc', '--exit-on-error', '--single-transaction', '/tmp/lexavault.dump']); // IT
   });
-  await timed('document storage: copy back', async () => {
-    const r = spawnSync('robocopy', [join(backup, 'storage'), storage, '/MIR', '/COPY:DAT', '/DCOPY:DAT', '/R:2', '/W:5', '/NFL', '/NDL', '/NJH', '/NJS'], { encoding: 'utf8' }); // IT
-    if (r.status >= 8) throw new Error(`robocopy ${r.status}`);
-  });
+  await timed('document storage: copy back', async () => copyStorage(join(backup, 'storage'), storage));
   const s = storageAgainstDatabase();
   check('restored storage and database agree', s.rows > 0 && s.missing === 0 && s.changed === 0, JSON.stringify(s));
   check('the erased case\'s files are back', erasedFiles.every((f) => existsSync(f)));
@@ -301,8 +343,11 @@ try {
   await unseal(first.key);
   [roleId, secretId] = [oldRole, oldSecret];
   const out = join(run, 'customer-keys-destroyed.json');
-  const destroy = async (confirm) => spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', join(root, 'scripts', 'Invoke-LexaVault-DestroyCustomerKeys.ps1'), '-TenantId', 'TEN-DEMO-0001',
-    '-Operator', 'Rehearsal', '-BackupRetentionDays', '35', '-Confirm', confirm, '-ResultOut', out], { encoding: 'utf8', env: { ...process.env, PLATFORM_SETUP_VAULT_ADDR: vaultBase, PLATFORM_SETUP_VAULT_TOKEN: await login('platform-crypto-offboard', first.root) } });
+  const offboard = { ...process.env, PLATFORM_SETUP_VAULT_ADDR: vaultBase, PLATFORM_SETUP_VAULT_TOKEN: await login('platform-crypto-offboard', first.root) };
+  const destroy = async (confirm) => (windows
+    ? spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', join(root, 'scripts', 'Invoke-LexaVault-DestroyCustomerKeys.ps1'), '-TenantId', 'TEN-DEMO-0001',
+      '-Operator', 'Rehearsal', '-BackupRetentionDays', '35', '-Confirm', confirm, '-ResultOut', out, '-JarPath', setupJar], { encoding: 'utf8', env: offboard })
+    : shell('Invoke-LexaVault-DestroyCustomerKeys.sh', ['--tenant-id', 'TEN-DEMO-0001', '--operator', 'Rehearsal', '--backup-retention-days', '35', '--confirm', confirm, '--result-out', out], offboard));
   let d = await destroy('TEN-OTHER');
   check('customer exit: a wrong confirmation destroys nothing', d.status === 2 && !existsSync(out), `exit ${d.status}`);
   d = await timed('customer exit: destroy the keys', async () => destroy('TEN-DEMO-0001'));

@@ -1,6 +1,6 @@
 # Back-up and restore: install guide for IT (LexaVault)
 
-The commands in sections 3, 4 and 6 are the ones of a rehearsed restore (PostgreSQL 16, Vault 1.21 with integrated storage, Windows). Anything that was not rehearsed says so. Rehearse it once on your own systems before you go live, and then every year.
+The commands in sections 3, 4 and 6 are the ones of a rehearsed restore (PostgreSQL 16, Vault 1.21 with integrated storage), on Windows and on Linux (Ubuntu 24.04; the install proof workflow rehearses it every month). Anything that was not rehearsed says so. Rehearse it once on your own systems before you go live, and then every year.
 
 More detail: `ERASE_LOG.md`, `KEY_SERVICE.md`, `OFFBOARDING.md`.
 
@@ -28,22 +28,20 @@ Not part of it: destinations (they hold their own copies), watched folders, the 
 
 ## 3. Taking a back-up
 
-Stop LexaVault (every server) first; that is what was rehearsed. A back-up while it runs was **not** rehearsed. If you must, use a snapshot of the database and the storage taken at the same moment.
+Stop LexaVault (every server) first; that is what was rehearsed. On Linux: `systemctl stop lexavault`. A back-up while it runs was **not** rehearsed. If you must, use a snapshot of the database and the storage taken at the same moment.
 
 | Step | Command |
 |---|---|
 | 1. Database | `pg_dump -U securedoc -d securedoc --format=custom --file=lexavault.dump` |
 | 2. Database roles (no passwords in it) | `pg_dumpall -U securedoc --roles-only --no-role-passwords --file=lexavault-roles.sql` |
-| 3. Document storage | `robocopy <storage> <backup>\storage /MIR /COPY:DAT /DCOPY:DAT /R:2 /W:5` (below 8 is success) |
+| 3. Document storage | Windows: `robocopy <storage> <backup>\storage /MIR /COPY:DAT /DCOPY:DAT /R:2 /W:5` (below 8 is success)<br>Linux: `rsync -aHAX --numeric-ids --delete --exclude=/.work/ <storage>/ <backup>/storage/` (0 is success; `.work` holds working copies only) |
 | 4. Key service | `vault operator raft snapshot save vault.snap` |
 | 5. Configuration and licence | copy the files |
 | 6. Start LexaVault | |
 
-`securedoc` is the owner of the tables; add `-h` and `-p` when the database is on another machine. Step 4 needs `VAULT_ADDR` and a Vault login that may take snapshots (the rehearsal used the root login of a test Vault). `/MIR` makes the target the same as the source, deleting what is extra there: give every back-up **a folder of its own**.
+`securedoc` is the owner of the tables; add `-h` and `-p` when the database is on another machine. Step 4 needs `VAULT_ADDR` and a Vault login that may take snapshots (the rehearsal used the root login of a test Vault). `/MIR` and `--delete` make the target the same as the source, deleting what is extra there: give every back-up **a folder of its own**.
 
 **The erase log has its own schedule.** Copy its whole folder to separate storage often (each hour, for example): it must never be older than the database it belongs to. Never put it in the same back-up as the database, and never restore an older copy while the current one exists.
-
-On Linux use your own copy tool for step 3, keeping paths and file names. Not rehearsed.
 
 ## 4. Restoring
 
@@ -69,14 +67,16 @@ On Linux use your own copy tool for step 3, keeping paths and file names. Not re
 
    "Role already exists" for the owner is expected. Roles come before the restore, or the app user's rights are lost.
    `lexavault_app` stands for your app's database user. (The rehearsal set its password with `alter role`.)
-4. **Document storage**: `robocopy <backup>\storage <storage> /MIR /COPY:DAT /DCOPY:DAT /R:2 /W:5`, into an empty folder at the same path. Give the service account its rights.
-5. **Erase log**: check that its folder is there and current. It is **never** restored from the database's back-up. If it was lost itself, restore its newest own back-up (not rehearsed).
+4. **Document storage**, into an empty folder at the same path:
+   - Windows: `robocopy <backup>\storage <storage> /MIR /COPY:DAT /DCOPY:DAT /R:2 /W:5`. Give the service account its rights.
+   - Linux: `rsync -aHAX --numeric-ids --delete <backup>/storage/ <storage>/`, then `chown -R lexavault:lexavault <storage>` and `chmod 0700 <storage>` (the service's account, `INSTALL.md`). The rehearsal runs as one user and does not show the `chown`.
+5. **Erase log**: check that its folder is there and current (on Linux: `findmnt` shows its own file system, and the newest file's time). It is **never** restored from the database's back-up. If it was lost itself, restore its newest own back-up (not rehearsed).
 6. **Check files against the database** (section 5).
 7. **Replay the erase log, before any work.** With the app's normal settings in the environment:
 
    ```
    scripts/Invoke-LexaVault-EraseReplay.ps1        (Windows, rehearsed)
-   scripts/Invoke-LexaVault-EraseReplay.sh         (Linux, not rehearsed)
+   scripts/Invoke-LexaVault-EraseReplay.sh         (Linux, rehearsed)
    ```
 
    It erases again what was erased after the back-up and checks that none of it can be read. It must print `Erase replay done and verified` and exit 0. If not, fix the cause it names and run it again; running it again is safe.
@@ -93,7 +93,7 @@ Before the replay, list what the database says is stored, and compare it with th
 psql -U securedoc -d securedoc -tAc "select storage_key || '|' || coalesce(ciphertext_sha256,'') from stored_files"
 ```
 
-Each `storage_key` is a path below the storage folder, and the second value is the SHA-256 of the file as it is stored. (`Get-FileHash` gives the same in capitals.) No file may be missing or different. With several storage folders, do it for each (`storage_provider`); one folder was rehearsed.
+Each `storage_key` is a path below the storage folder, and the second value is the SHA-256 of the file as it is stored. (`Get-FileHash` gives the same in capitals; on Linux `sha256sum` gives it in lower case.) No file may be missing or different. With several storage folders, do it for each (`storage_provider`); one folder was rehearsed.
 
 After the start:
 
