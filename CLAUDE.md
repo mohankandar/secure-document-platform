@@ -11,17 +11,18 @@ LexaVault (`secure-document-platform`) takes in PDF documents, finds sensitive i
 
 Related repositories on this machine:
 
-| Repository | Location | Branch |
+| Repository | Location | Branch, or how LexaVault uses it |
 |---|---|---|
-| LexaVault (this one) | `C:\dev\lexavault\secure-document-platform` | `feature/lexavault-r1b-tenant-identity` |
-| Secure Document Vault (SDV) | `C:\dev\sdv\secure-document-vault` | `release/vero-r7` |
-| Enterprise Identity (shared library, 0.3.0) | `C:\dev\shared\enterprise-identity-parent` | `main` |
+| LexaVault (this one) | `C:\dev\lexavault\secure-document-platform` | `next` (the working branch; work branches are taken from it) |
+| platform-core (shared libraries, identity included) | `C:\dev\platform-core` | LexaVault uses released versions only, from GitHub Packages: the version is `platform.version` in `backend/pom.xml` |
+| Secure Document Vault (SDV) | `C:\dev\sdv\secure-document-vault` | a separate product; LexaVault does not depend on it |
+| Enterprise Identity (shared library, 0.3.0) | `C:\dev\shared\enterprise-identity-parent` | no longer used by LexaVault (task 0143); sign-in uses platform-core's identity modules instead |
 
 ## Read these before changing anything
 
 1. `docs/design/LOGIN_CUSTOMER_ENTITY_DESIGN.md`: the agreed design for login, customers and entities, and the order of work (section 12). This is the current plan.
 2. `docs/continuity/CURRENT_STATE.md`: what is verified and frozen.
-3. `docs/architecture/LEXAVAULT_R1B_TENANT_IDENTITY.md`: the R1B work on this branch.
+3. `docs/architecture/LEXAVAULT_R1B_TENANT_IDENTITY.md`: the R1B tenant-identity work (its record; sign-in now uses platform-core).
 
 `docs/continuity/DEVELOPMENT_WORKING_AGREEMENT.md` names a different tool as the code owner. That part is out of date: Claude now writes the code. Its other rules still apply.
 
@@ -33,7 +34,7 @@ Related repositories on this machine:
 - Add or adjust tests with each change. Anything unclear must be refused, not guessed (fail closed).
 
 **Branches**
-- One branch per piece of work, taken from `feature/lexavault-r1b-tenant-identity`.
+- One branch per piece of work, taken from `next`; its pull request goes into `next`.
 - Do not commit to `main`. Do not push, merge or rewrite history unless the owner says so in the session.
 - `next` (task 0123) collects each round's finished tasks (`docs/process/ROUND-PROCESS.md`). It has no branch protection, but **no session ever force-pushes `next`** or rewrites its history.
 
