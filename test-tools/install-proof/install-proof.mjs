@@ -549,16 +549,16 @@ async function until(what, check, seconds) {
 
 /* ---------- Platform Operations: where LexaVault keeps its documents ---------- */
 /** The install guide's step 5: a processing storage location, checked on this server, then the default for every entity. */
-async function processingStorage(inst, rootPath = join(inst.root, 'storage'), name = 'Install proof storage') {
+async function processingStorage(inst, rootPath = join(inst.root, 'storage'), name = 'Install proof storage', entity = undefined) {
   const provider = await call('admin', 'POST', '/api/v1/platform/processing-storage/providers',
-    { name, providerType: 'LOCAL_FILESYSTEM', rootPath });
+    { name, providerType: 'LOCAL_FILESYSTEM', rootPath }, entity);
   // Task 0125: a server that stops cleanly (the first-entity command) no longer counts, so this build takes it at once. A
   // build before 0125 (the upgrade step's previous build) left its row for 30 s: refused (LV-CFG-001), tested again.
   let refused = 0;
   await until('the processing storage to be made the default', async () => {
-    await call('admin', 'POST', `/api/v1/platform/processing-storage/providers/${provider.id}/test`);
+    await call('admin', 'POST', `/api/v1/platform/processing-storage/providers/${provider.id}/test`, undefined, entity);
     try {
-      await call('admin', 'POST', `/api/v1/platform/processing-storage/providers/${provider.id}/activate-default`);
+      await call('admin', 'POST', `/api/v1/platform/processing-storage/providers/${provider.id}/activate-default`, undefined, entity);
       return true;
     } catch (e) {
       if (!/LV-CFG-001/.test(e.message)) throw e;
@@ -567,7 +567,7 @@ async function processingStorage(inst, rootPath = join(inst.root, 'storage'), na
       return false;
     }
   }, 90);
-  await storageReady();
+  await storageReady(entity);
   return refused;
 }
 /**
@@ -575,11 +575,11 @@ async function processingStorage(inst, rootPath = join(inst.root, 'storage'), na
  * as active; one that stopped without saying so still counts for up to 30 s (task 0125). Returns the
  * seconds waited.
  */
-async function storageReady() {
+async function storageReady(entity = undefined) {
   const t0 = Date.now();
   let last = null;
   await until('the processing storage to be ready', async () => {
-    last = await call('admin', 'GET', '/api/v1/platform/processing-storage');
+    last = await call('admin', 'GET', '/api/v1/platform/processing-storage', undefined, entity);
     return last?.ready === true;
   }, 90).catch((e) => { throw new Error(`${e.message} (active servers: ${last?.activeNodeCount})`); });
   return Math.round((Date.now() - t0) / 1000);
@@ -844,7 +844,10 @@ async function linuxService(inst) {
   const runner = must('id', ['-un'], {}, { quiet: true }).trim();
   sudoMust(['install', '-d', '-m', '0755', '/var/lib/lexavault']);
   sudoMust(['install', '-d', '-o', runner, '-m', '0700', '/var/lib/lexavault/storage']);
-  await processingStorage(inst, '/var/lib/lexavault/storage', 'Linux service storage');
+  // After step 7 a production run's people have two entities: each call names this one (LV-AUT-004 otherwise).
+  const entity = (await call('admin', 'GET', '/api/v1/me/tenants') ?? []).find((c) => c.name === ENTITY_NAME)?.tenantId;
+  if (!entity) throw new Error(`the administrator's entities do not include "${ENTITY_NAME}"`);
+  await processingStorage(inst, '/var/lib/lexavault/storage', 'Linux service storage', entity);
   await stopApp();
   // The settings, written as the guide says (root, 0640): the secrets go only into /etc/lexavault/application.properties.
   sudoMust(['install', '-d', '-m', '0750', '/etc/lexavault']);
@@ -872,7 +875,7 @@ async function linuxService(inst) {
   const startSeconds = Math.round((Date.now() - t0) / 1000);
   if (!startedOk) throw new Error(`systemctl start failed; journal: ${journalTail()}`);
   if (!(await ready())) throw new Error('systemctl start returned before the server took requests');
-  const s = await statusOf(first.packageId);
+  const s = (await call('person', 'GET', `/api/v1/packages/${first.packageId}`, undefined, entity)).status;
   if (s !== 'COMPLETED') throw new Error(`as a service, the case is ${s}`);
   // d. A stop is graceful: the JVM ends with 143, counted as a success, and no restart follows.
   sudoMust(['systemctl', 'stop', 'lexavault.service']);
