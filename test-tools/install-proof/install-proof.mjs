@@ -801,7 +801,7 @@ async function ready() {
 /** The service's own lines (messages and codes; the app never logs a value, password or token). */
 function journalTail() {
   const r = sudo(['journalctl', '-u', 'lexavault.service', '-n', '200', '--no-pager', '-o', 'cat'], { quiet: true });
-  return r.out.split(/\r?\n/).filter((l) => /ERROR|LV_STARTUP|LV-[A-Z]{3}-\d{3}|Exception|Failed|Dependency/i.test(l))
+  return r.out.split(/\r?\n/).filter((l) => /ERROR|LV_STARTUP|LV-[A-Z]{3}-\d{3}|Exception|Failed|Dependency|status=|code=|Permission/i.test(l))
     .slice(-6).map((l) => l.slice(0, 300)).join(' / ');
 }
 /** The erase log's own file system: a mount unit, as a customer's fstab line makes one. A wrong option makes it fail. */

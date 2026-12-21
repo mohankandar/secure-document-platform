@@ -27,7 +27,8 @@ EnvironmentFile=/etc/lexavault/lexavault.env
 ExecStart=/usr/bin/java -Xmx${LEXAVAULT_MAX_HEAP} -jar /opt/lexavault/current/lexavault.jar \
   --spring.config.additional-location=file:/etc/lexavault/application.properties
 # systemctl start returns once the server takes requests (/actuator/health/readiness), within TimeoutStartSec.
-ExecStartPost=/opt/lexavault/current/install/linux-service/wait-until-ready.sh
+# Run through /bin/sh: a copied or downloaded package may have lost the script's execute bit.
+ExecStartPost=/bin/sh /opt/lexavault/current/install/linux-service/wait-until-ready.sh
 TimeoutStartSec=5min
 # A stop is SIGTERM: Spring's graceful stop waits up to 30 s for requests in progress; the JVM then ends with 143.
 TimeoutStopSec=60s
