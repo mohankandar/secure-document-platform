@@ -147,4 +147,21 @@ No catch block was found that falls through to allow.
   exist.
 - Map fixes are not part of this review.
 
+## 6. Two customers' ACTIVE connections on one login key (design chat 22:01)
+
+**Not through LexaVault's own paths on 1.3.0.** A LexaVault database holds one customer:
+
+- Setup refuses a second customer's licence or records (platform-core 1.3.0
+  `platform-setup/src/main/java/com/documentplatform/setup/SetupRun.java:189-201`, `SETUP_OTHER_CUSTOMER_INSTALLED`).
+- The first-entity command needs exactly one customer (`API/identity/EntitySlotService.java:178-182`, `NOT_ONE_CUSTOMER`).
+- The IT Admin screen saves, tests and activates a connection only for the customer of the entity the person is in
+  (`API/identity/LoginConnectionService.java:73-74,157-162`, through `INF/identity/PlatformIdentityAdminReads.java:36-40`).
+  There is no hosted, several-customer path in LexaVault.
+
+**The gap behind it (G15, defence in depth).** Admission does not limit itself to the licence's customer.
+`findCandidates` and `activeGrants` take every entity behind the key, whatever its customer
+(`INF/identity/PlatformIdentityReads.java:84-89,92-98`). If a second customer were written into the `idn_` tables in
+another way (by hand, or by a later hosted mode), sign-in would cross between them, as in D-046. Sure: confirmed by
+reading; not reachable through LexaVault's screens or commands today.
+
 No other product's name or behaviour in code: this review changes no code.
