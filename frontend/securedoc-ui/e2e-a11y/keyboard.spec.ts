@@ -58,7 +58,7 @@ test('decide findings in Review: R redacts, V keeps visible, and Tab reaches Red
     return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ findingId: id, status: action === 'confirm' ? 'CONFIRMED' : 'DISMISSED', processingResumed: false }) });
   });
   const panel = page.getByRole('complementary', { name: 'Decision' });
-  await expect(panel).toContainText('••••0193');
+  await expect(panel).toContainText('••••1414');
   // Task 0258 (U2): the queue is a list of page rows; the decision panel names the finding, the text found and why it was asked.
   await page.locator('body').focus();
   await tabTo(page, /^Redact/);

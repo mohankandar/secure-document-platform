@@ -13,7 +13,7 @@ Outcome: DONE, with 4 questions for the owner and the known gaps listed.
 | 3. Review queue shows the borrower name | Done. The queue's case line is now the Cases row line: main ID, then the other displayable fields ("LN204881 · Maria Alvarez"), from the same `caseTitle()` and the same `/packages` answer, so the same permissions apply. Fields not marked displayable stay hidden. Only the queue line changed; the decision panel's "Case" row, the toast and the "Showing" line keep the main ID. New browser test in `review.spec.ts`. |
 | 4. "What went wrong" for Processor and Supervisor | No change now, as answered (comes with the approved stop-reason backend item). |
 | 5. Documents open by default for 3 or fewer | No change, as answered. |
-| Note: Review proof page | The proof mock now draws a sample page like the canvas's (title, grey lines, "Borrower SSN: 412-55-0193", "Card: …", "Borrower: Maria Alvarez") and measures each finding's box from the drawn text. The pair shows the highlight on the number. Retaken: `compare/U015/Review-light.png` and `-dark.png`. |
+| Note: Review proof page | The proof mock now draws a sample page like the canvas's (title, grey lines, "Borrower SSN: 900-00-1414", "Card: …", "Borrower: Maria Alvarez") and measures each finding's box from the drawn text. The pair shows the highlight on the number. Retaken: `compare/U015/Review-light.png` and `-dark.png`. |
 | Note: New case proof files | The sample files are now real page trees with the canvas's sizes: 234 KB / 8 pages, 284 KB / 12 pages, and a 1.2 MB TIFF. The app reads them as "234 KB · 8 pages", "284 KB · 12 pages", "1.2 MB · —". Retaken: `compare/U015/NewCase-light.png` and `-dark.png`. Test data only. |
 
 ## Screens

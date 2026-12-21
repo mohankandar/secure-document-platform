@@ -8,7 +8,7 @@ const item = (findingId: string, page: number, entityType = 'SSN', hasBoundingBo
   ({ findingId, packageId: 'c1', entityType, hasBoundingBox, documentId, fileName: documentId === 'd1' ? 'loan.pdf' : 'paystub.pdf', pageNumber: page });
 
 test('queue text: last 4 only from 8 characters; shorter values masked in full', () => {
-  assert.equal(maskFoundText('412-55-0193'), '••••0193');
+  assert.equal(maskFoundText('900-00-1414'), '••••1414');
   assert.equal(maskFoundText('4532 0151 1283 0366'), '••••0366');
   assert.equal(maskFoundText('12345678'), '••••5678', '8 characters: last 4 shown');
   assert.equal(maskFoundText('1234567'), '••••', '7 characters: masked in full');
@@ -16,7 +16,7 @@ test('queue text: last 4 only from 8 characters; shorter values masked in full',
   assert.equal(maskFoundText('712'), '••••');
   assert.equal(maskFoundText(''), null);
   assert.equal(maskFoundText(undefined), null);
-  assert.ok(!maskFoundText('412-55-0193')!.includes('412'));
+  assert.ok(!maskFoundText('900-00-1414')!.includes('900'));
 });
 
 test('zoom steps up and down and stops at the ends', () => {
@@ -174,13 +174,13 @@ test('0258 U4 2: the same words everywhere: findings and field checks', () => {
 });
 
 test('0258 U3: a file name under its case drops only the case number in front', () => {
-  assert.equal(shortFileName('733420581099-04-card-auth.pdf', '733420581099'), '04-card-auth.pdf');
-  assert.equal(shortFileName('733420581099_note.pdf', '733420581099'), 'note.pdf');
-  assert.equal(shortFileName('04-card-auth.pdf', '733420581099'), '04-card-auth.pdf');
-  assert.equal(shortFileName('7334205810990-x.pdf', '733420581099'), '7334205810990-x.pdf');
-  assert.equal(shortFileName('733420581099-', '733420581099'), '733420581099-');
+  assert.equal(shortFileName('900000151515-04-card-auth.pdf', '900000151515'), '04-card-auth.pdf');
+  assert.equal(shortFileName('900000151515_note.pdf', '900000151515'), 'note.pdf');
+  assert.equal(shortFileName('04-card-auth.pdf', '900000151515'), '04-card-auth.pdf');
+  assert.equal(shortFileName('9000001515150-x.pdf', '900000151515'), '9000001515150-x.pdf');
+  assert.equal(shortFileName('900000151515-', '900000151515'), '900000151515-');
   assert.equal(shortFileName('a.pdf', null), 'a.pdf');
-  assert.equal(shortFileName(undefined as unknown as string, '733420581099'), undefined, 'no file name: no crash');
+  assert.equal(shortFileName(undefined as unknown as string, '900000151515'), undefined, 'no file name: no crash');
 });
 
 test('0258 U2: the findings of a page are numbered top to bottom, then left to right; one with no place comes last', () => {

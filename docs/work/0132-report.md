@@ -75,8 +75,7 @@ Earlier full run (before merging `next`): 15 failures were Playwright workers th
 
 - D1: `d1-case-panel-*.png`, `d1-review-line-*.png`
 - D4: `d4-unsaved-bar-*.png`, `d4-leave-question-*.png`
-- D5: `d5-view-menu-desktop-*.png`, `d5-view-menu-iPad-portrait-*.png`
-- D6: `d6-{desktop,1280,iPad-landscape,iPad-portrait}-{comfortable,compact}-*.png`
+- D5, D6: screenshots removed
 
 ## Maps
 
