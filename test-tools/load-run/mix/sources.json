@@ -1,0 +1,9 @@
+{
+  "about": "Install-ops L1 (docs/design/install-ops.md 3.2): the sources the load mix may take documents from. Each one is made-up by a generator in this repository, named here with the task or report that made it. A document goes in only if its source is listed here and its own answer key (_index.json) lists it. Anything else stays out. The documents themselves are in the test-PDF folder (LEXAVAULT_TEST_PDFS, default C:/dev/lexavault/test-pdfs), outside the repository. The sealed held-back parts (h, n) are never taken. v6e (report 0182) is left out: its answer key names folders its folder no longer has, so the key does not locate its files.",
+  "sources": [
+    { "set": "fs1w", "folder": "watched-drops-fs1w", "generator": "test-tools/finset/fsgen.py", "origin": "task 0321 (test-tools/finset/README.md), working part", "seed": 20261210 },
+    { "set": "ts1w", "folder": "watched-drops-ts1w", "generator": "test-tools/timeshare/tsgen.py", "origin": "task 0289 (test-tools/timeshare/README.md), working part" },
+    { "set": "id1w", "folder": "watched-drops-id1w", "generator": "test-tools/idset/idgen.py", "origin": "design chat 13 Dec 13:38 (test-tools/idset/build-id1.sh), working part", "seed": 20261213 },
+    { "set": "v6b", "folder": "watched-drops-v6b", "generator": "test-tools/v6b/v6bgen.py", "origin": "task 0166 (test-tools/v6b/v6bgen.py header)" }
+  ]
+}
