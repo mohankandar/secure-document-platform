@@ -902,6 +902,30 @@ async function linuxService(inst) {
   };
   const afterKill = await restarted('kill -9', 'KILL');
   const afterEnd = await restarted('the server ended by itself', 'TERM');
+  // i. The erase replay unit (a restore): refused while LexaVault runs, which keeps running; with LexaVault stopped it runs
+  //    with the service's account and settings, LexaVault is refused meanwhile, and it ends 0, done and verified.
+  const REPLAY = 'lexavault-erase-replay.service';
+  const replayShow = (prop) => sudoMust(['systemctl', 'show', REPLAY, '-p', prop, '--value'], { quiet: true }).trim();
+  const restartsBefore = Number(unitShow('NRestarts'));
+  const replayWhileRunning = sudo(['systemctl', 'start', REPLAY], { quiet: true });
+  if (replayWhileRunning.status === 0 || unitShow('ActiveState') !== 'active' || Number(unitShow('NRestarts')) !== restartsBefore) {
+    throw new Error(`the erase replay was not refused while LexaVault ran (exit ${replayWhileRunning.status}, LexaVault ${unitShow('ActiveState')})`);
+  }
+  sudoMust(['systemctl', 'stop', 'lexavault.service']);
+  const replayStart = Date.now();
+  sudoMust(['systemctl', 'start', '--no-block', REPLAY]);
+  await until('the erase replay to be running', async () => replayShow('ActiveState') === 'activating', 30);
+  const startDuringReplay = sudo(['systemctl', 'start', 'lexavault.service'], { quiet: true });
+  sudoMust(['systemctl', 'stop', 'lexavault.service']); // its restart, 60 s later, is not wanted here
+  if (startDuringReplay.status === 0) throw new Error('LexaVault started while the erase replay ran');
+  await until('the erase replay to end', async () => ['inactive', 'failed'].includes(replayShow('ActiveState')), 600);
+  const replaySeconds = Math.round((Date.now() - replayStart) / 1000);
+  const replaySaid = sudo(['journalctl', '-u', REPLAY, '--no-pager', '-o', 'cat', '-n', '300'], { quiet: true }).out;
+  if (replayShow('Result') !== 'success' || replayShow('ExecMainStatus') !== '0' || !/done and verified/i.test(replaySaid)) {
+    throw new Error(`the erase replay unit: result ${replayShow('Result')}, exit ${replayShow('ExecMainStatus')}; `
+      + `${replaySaid.split('\n').filter((l) => /eras|verif|refus|error/i.test(l)).slice(-6).join(' / ')}`);
+  }
+  if (replayShow('User') !== 'lexavault') throw new Error(`the erase replay ran as ${replayShow('User')}`);
   // g. An erase log that can't be mounted keeps LexaVault from starting, and nothing is written in the empty folder.
   sudoMust(['systemctl', 'stop', 'lexavault.service']);
   sudoMust(['systemctl', 'stop', mount]);
@@ -913,12 +937,15 @@ async function linuxService(inst) {
   if (written) throw new Error('something was written into the unmounted erase-log folder');
   // h. The removal: the unit goes; the package, the settings and the logs stay.
   const removed = sudo(['bash', join(scripts, 'remove-lexavault-service.sh'), '--apply']);
-  if (removed.status !== 0 || existsSync('/etc/systemd/system/lexavault.service')) throw new Error(`the removal exited ${removed.status}`);
+  if (removed.status !== 0 || existsSync('/etc/systemd/system/lexavault.service') || existsSync('/etc/systemd/system/lexavault-erase-replay.service')) {
+    throw new Error(`the removal exited ${removed.status}, or left a unit`);
+  }
   for (const kept of ['/opt/lexavault/current/lexavault.jar', '/etc/lexavault/lexavault.env', '/var/log/lexavault']) {
     if (sudo(['test', '-e', kept], { quiet: true }).status !== 0) throw new Error(`the removal took ${kept}`);
   }
   return `same file system and a secret-id file outside /etc/lexavault refused; installed, then started as lexavault (systemctl start returned when ready, ${startSeconds} s); `
     + `stop graceful (143, success); restarted after kill -9 (${afterKill} s) and after ending by itself (${afterEnd} s); `
+    + `erase replay unit refused while LexaVault ran, LexaVault refused while it ran, done and verified as lexavault (${replaySeconds} s); `
     + `no start without the erase log's file system, nothing written in its folder; removal kept the package, settings and logs`;
 }
 

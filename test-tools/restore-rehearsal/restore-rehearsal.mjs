@@ -116,7 +116,9 @@ const appEnv = () => ({ ...process.env, SPRING_DATASOURCE_URL: url, SPRING_DATAS
   SECUREDOC_LIFECYCLE_PURGE_INTERVAL_MS: '3000', SECUREDOC_WATCHED_FOLDER_ENABLED: 'false', SECUREDOC_WATCHED_FOLDER_SCHEDULING_ENABLED: 'false',
   SECUREDOC_PRODUCT_TELEMETRY_OUTPUT_PATH: join(run, 'telemetry.jsonl'), PLATFORM_ERASELOG_LOCATION: logLocation,
   PLATFORM_CRYPTO_VAULT_ADDRESS: vaultBase, PLATFORM_CRYPTO_VAULT_ROLEID: roleId, PLATFORM_CRYPTO_VAULT_SECRETID: secretId, PLATFORM_CRYPTO_VAULT_TIMEOUT: '3s' });
-const options = ['--spring.profiles.active=local', `--securedoc.storage.local.root-path=${storage}`];
+// As an installation: the schema step changes the tables (with the owner account), never the app's start, whose everyday
+// account may not. The local profile alone would turn Liquibase on.
+const options = ['--spring.profiles.active=local', '--spring.liquibase.enabled=false', `--securedoc.storage.local.root-path=${storage}`];
 let app = null;
 async function startApp() {
   const log = openSync(join(run, `app-${++logNo}.log`), 'w');

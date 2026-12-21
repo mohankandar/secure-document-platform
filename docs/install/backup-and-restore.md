@@ -77,7 +77,12 @@ Stop LexaVault (every server) first; that is what was rehearsed. On Linux: `syst
    ```
    scripts/Invoke-LexaVault-EraseReplay.ps1        (Windows, rehearsed)
    scripts/Invoke-LexaVault-EraseReplay.sh         (Linux, rehearsed)
+   systemctl start lexavault-erase-replay          (Linux service, INSTALL.md; proved by the install proof)
    ```
+
+   On a Linux service installation use the unit: it runs as `lexavault` with the service's own settings, and
+   `systemctl start` returns when it has ended. Its exit is 0 only when it printed `Erase replay done and verified`
+   (`journalctl -u lexavault-erase-replay`). It is refused while LexaVault runs, and LexaVault is refused while it runs.
 
    It erases again what was erased after the back-up and checks that none of it can be read. It must print `Erase replay done and verified` and exit 0. If not, fix the cause it names and run it again; running it again is safe.
 8. **Wait 30 seconds, then start LexaVault** (the reason is in `ERASE_LOG.md`).

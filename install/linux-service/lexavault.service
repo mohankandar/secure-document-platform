@@ -10,7 +10,6 @@ After=network-online.target postgresql.service vault.service lexavault-reader.se
 # An erase log or storage share that is not mounted would make LexaVault write into the empty folder under it, and the
 # erase log would have a gap once the share is back. The start waits for both mounts, and fails if one can't be mounted.
 RequiresMountsFor=/var/lib/lexavault/storage /var/lib/lexavault-erase-log
-Conflicts=lexavault-erase-replay.service
 
 [Service]
 Type=exec
@@ -24,6 +23,9 @@ Environment=SECUREDOC_PRODUCT_TELEMETRY_OUTPUT_PATH=/var/log/lexavault/product-t
 Environment=PLATFORM_TENANT_CONFIG=file:/etc/lexavault/platform-tenant.properties
 Environment=SECUREDOC_AI_SETTINGS=/etc/lexavault/lexavault-ai.properties
 EnvironmentFile=/etc/lexavault/lexavault.env
+# Never while the erase replay runs (a restore): this start is refused, and systemd tries again 60 s later.
+# "+": the check asks systemd about the other unit, outside this unit's sandbox. It changes nothing.
+ExecStartPre=+/bin/sh /opt/lexavault/current/install/linux-service/refuse-while-active.sh lexavault-erase-replay.service
 ExecStart=/usr/bin/java -Xmx${LEXAVAULT_MAX_HEAP} -jar /opt/lexavault/current/lexavault.jar \
   --spring.config.additional-location=file:/etc/lexavault/application.properties
 # systemctl start returns once the server takes requests (/actuator/health/readiness), within TimeoutStartSec.
