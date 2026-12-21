@@ -59,7 +59,7 @@ class FocusedReviewControllerSerializationTest {
                 FindingId.of(UUID.randomUUID()), PackageId.of(UUID.randomUUID()),
                 DocumentId.of(UUID.randomUUID()), "loan.pdf", EntityType.SSN, 0.62, 2, true,
                 new ReviewBoundingBoxSummary(0.1, 0.2, 0.3, 0.04), ReviewReason.LOW_CONFIDENCE,
-                new ReviewFoundText("412-55-0193", "Borrower SSN: ", " (primary)"));
+                new ReviewFoundText("900-00-1414", "Borrower SSN: ", " (primary)"));
 
         FocusedReviewController.ReviewQueueResponse response =
                 FocusedReviewController.ReviewQueueResponse.from(new ReviewQueueResult(List.of(summary), 1, 0.85));
@@ -67,11 +67,11 @@ class FocusedReviewControllerSerializationTest {
 
         assertThat(json).contains("\"autoRedactThreshold\":0.85");
         assertThat(json).contains(
-                "\"foundText\":{\"text\":\"412-55-0193\",\"before\":\"Borrower SSN: \",\"after\":\" (primary)\"}");
-        assertThat(summary.toString()).doesNotContain("412-55-0193").contains("foundText=redacted");
-        assertThat(summary.foundText().toString()).doesNotContain("412-55-0193");
-        assertThat(response.toString()).doesNotContain("412-55-0193");
-        assertThat(response.items().get(0).foundText().toString()).doesNotContain("412-55-0193");
+                "\"foundText\":{\"text\":\"900-00-1414\",\"before\":\"Borrower SSN: \",\"after\":\" (primary)\"}");
+        assertThat(summary.toString()).doesNotContain("900-00-1414").contains("foundText=redacted");
+        assertThat(summary.foundText().toString()).doesNotContain("900-00-1414");
+        assertThat(response.toString()).doesNotContain("900-00-1414");
+        assertThat(response.items().get(0).foundText().toString()).doesNotContain("900-00-1414");
     }
 
     /** Task 0317: a finding of a data-only kind of the kinds list reaches the screen by its key, not as CUSTOM. */

@@ -121,7 +121,7 @@ function reports() {
 }
 
 async function mockApi(page: Page, calls: Calls, roles: string[] = ENTITY.roles) {
-  let items = [finding('f1', 'SSN', '412-55-0193'), finding('f2', 'SSN', '518-22-7741'), finding('f3', 'SSN', '623-11-0042'), finding('f4', 'DATE_OF_BIRTH', '03/14/1979')];
+  let items = [finding('f1', 'SSN', '900-00-1414'), finding('f2', 'SSN', '900-00-1818'), finding('f3', 'SSN', '900-00-1919'), finding('f4', 'DATE_OF_BIRTH', '03/14/1979')];
   await page.route('**/api/v1/**', async (route: Route) => {
     const request = route.request();
     const url = new URL(request.url());
@@ -270,7 +270,7 @@ test('Review → Redact by tap, then Redact the remaining by tap (0186, 0258)', 
   await signIn(page, calls);
   await page.getByRole('link', { name: /^Review/ }).first().tap();
   const decision = page.getByRole('complementary', { name: 'Decision' });
-  await expect(decision).toContainText('••••0193');
+  await expect(decision).toContainText('••••1414');
   expect(await smallControls(page)).toEqual([]);
   expect(await sideways(page)).toBe(0);
 

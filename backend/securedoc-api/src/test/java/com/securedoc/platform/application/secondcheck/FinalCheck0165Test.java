@@ -34,6 +34,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * texts copy how the v6b generator prints them. Assertions name kinds and reason codes only, never a value.
  */
 class FinalCheck0165Test {
+    // Made up for these tests (an ascending-digit pattern, not a real number).
+    private static final String MADE_UP_SSN = "234-56-7891";
+
     private final TenantId tenant = TenantId.generate();
     private final DocumentId document = DocumentId.generate();
 
@@ -42,7 +45,7 @@ class FinalCheck0165Test {
     @Test
     void aWrittenOutDateOfBirthAndALabelledLastFourAreHeldWithTheirBoxes() {
         // v6b credit authorization: "born <Month D, YYYY>" and "Social Security number ending in <four>" (0160 F6, F7).
-        List<Finding> held = check("I, Dana Ruiz, born December 9, 1989, Social Security number ending in 7741,\n"
+        List<Finding> held = check("I, Dana Ruiz, born December 9, 1989, Social Security number ending in 7891,\n"
                 + "authorize Acme Lending to obtain my consumer report in connection with Loan 4410.", policy(true));
         assertHeld(held, EntityType.DATE_OF_BIRTH);
         assertHeld(held, EntityType.SSN);
@@ -52,12 +55,12 @@ class FinalCheck0165Test {
     @Test
     void aMaskedSsnWithItsLastFourShownIsHeldWhenTheEntityTreatsLastFoursAsSensitive() {
         // v6b addendum and pay stub: "XXX-XX-<four>" after its SSN label (0160 F7; E4).
-        assertHeld(check("Owner Social Security Number on file (last four only): XXX-XX-7741. No other identifiers.",
+        assertHeld(check("Owner Social Security Number on file (last four only): XXX-XX-7891. No other identifiers.",
                 policy(true)), EntityType.SSN);
-        assertHeld(check("Employee  Dana Ruiz   Employee ID E482019\nSSN XXX-XX-7741   Pay Date 11/06/2026",
+        assertHeld(check("Employee  Dana Ruiz   Employee ID E482019\nSSN XXX-XX-7891   Pay Date 11/06/2026",
                 policy(true)), EntityType.SSN);
         // The entity's switch off: the last four is no value (as in detection).
-        assertEquals("[]", kinds(check("SSN XXX-XX-7741   Pay Date 11/06/2026", policy(false))));
+        assertEquals("[]", kinds(check("SSN XXX-XX-7891   Pay Date 11/06/2026", policy(false))));
     }
 
     @Test
@@ -73,17 +76,17 @@ class FinalCheck0165Test {
 
     @Test
     void aLabelledValueTheRuleWouldCoverIsLeftReadableAndOneItWouldSendToAPersonKeepsItsReason() {
-        Finding ssn = only(check("SSN 518-22-7741", policy(true)));
+        Finding ssn = only(check("SSN " + MADE_UP_SSN, policy(true)));
         assertEquals(FindingPlacement.LEFT_READABLE, ssn.placement().reason());
         assertNotNull(ssn.placement().labelWords());
         // A strong shape with no label: a person decides, with the rule's own reason (D3).
-        Finding bare = only(check("Reference list\n518-22-7741", policy(true)));
+        Finding bare = only(check("Reference list\n" + MADE_UP_SSN, policy(true)));
         assertEquals("STRONG_SHAPE_NO_LABEL", bare.placement().reason());
     }
 
     @Test
     void aHeldValueWaitsForAPersonAsAFindingOfItsKindWithABoxAndNoTextSpan() {
-        Finding ssn = only(check("SSN 518-22-7741", policy(true)));
+        Finding ssn = only(check("SSN " + MADE_UP_SSN, policy(true)));
         assertEquals(FindingStatus.DETECTED, ssn.status());
         assertTrue(ssn.location().hasBoundingBox());
         // No span: the redaction verification never reads a value for it from the original.
@@ -94,7 +97,7 @@ class FinalCheck0165Test {
 
     @Test
     void withoutWordPlacesThePageIsHeldAsAPageToCheck() {
-        Finding page = only(check("SSN 518-22-7741", policy(true), false));
+        Finding page = only(check("SSN " + MADE_UP_SSN, policy(true), false));
         assertEquals(EntityType.UNREAD_PAGE, page.entityType());
         assertEquals(List.of("SSN"), FinalPatternCheck.kindsOf(page));
     }
@@ -133,7 +136,7 @@ class FinalCheck0165Test {
     @Test
     void aValueWhoseTextIsStillUnderItsBoxIsHeld() {
         // The box was painted but the text under it was not removed: whoever selects or copies the text reads it.
-        String text = "SSN 518-22-7741";
+        String text = "SSN " + MADE_UP_SSN;
         List<RedactionTarget> painted = List.of(RedactionTarget.of(1, 0.08, 0.04, 0.12, 0.04));
         assertHeld(new FinalPatternCheck(reading(text, true), new LocalRuleBasedDetectionAdapter())
                 .run(tenant, document, policy(true), InputStream::nullInputStream, painted, List.of(), List.of(), Set.of(),
@@ -155,8 +158,8 @@ class FinalCheck0165Test {
 
     @Test
     void beforeReviewAValueAtThePlaceOfAWaitingFindingOfItsKindIsThatFinding() {
-        List<Finding> first = check("SSN 518-22-7741", policy(true));
-        FinalPatternCheck.Result again = new FinalPatternCheck(reading("SSN 518-22-7741", true),
+        List<Finding> first = check("SSN " + MADE_UP_SSN, policy(true));
+        FinalPatternCheck.Result again = new FinalPatternCheck(reading("SSN " + MADE_UP_SSN, true),
                 new LocalRuleBasedDetectionAdapter()).run(tenant, document, policy(true), InputStream::nullInputStream,
                 List.of(), List.of(), List.of(), Set.of(), first, FinalPatternCheck.Moment.BEFORE_REVIEW, null);
         assertTrue(again.pagesToCheck().isEmpty());

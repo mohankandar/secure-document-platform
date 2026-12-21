@@ -58,8 +58,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class ReviewFoundTextReaderTest {
 
     private static final String PAGE_1 = "Loan agreement\nBorrower: Jane Example";
-    private static final String PAGE_2 = "Second page header\nBorrower SSN: 412-55-0193 (primary applicant)\nFooter";
-    private static final String SSN = "412-55-0193";
+    private static final String PAGE_2 = "Second page header\nBorrower SSN: 900-00-1414 (primary applicant)\nFooter";
+    private static final String SSN = "900-00-1414";
 
     private final TenantId tenantId = TenantId.of(UUID.randomUUID());
     private final PackageId packageId = PackageId.of(UUID.randomUUID());
@@ -239,7 +239,7 @@ class ReviewFoundTextReaderTest {
             assertNull(item.foundText(), "no found text once the original is gone");
             assertEquals(EntityType.SSN, item.entityType());
             assertEquals(2, item.pageNumber());
-            assertTrue(!item.toString().contains("0193"), "no part of the value in the item");
+            assertTrue(!item.toString().contains("1414"), "no part of the value in the item");
         }
     }
 

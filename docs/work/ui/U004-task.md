@@ -6,7 +6,7 @@ Design: `designs/Review.html`.
 
 ## Do
 
-1. **Show the text found** in the decision panel ("Text found: 412-55-0193", plus a line of surrounding text), and a short version in each queue item.
+1. **Show the text found** in the decision panel ("Text found: 900-00-1414", plus a line of surrounding text), and a short version in each queue item.
    - **Backend needed, and a security decision:** `FocusedReviewItem` has no text today. Propose (in the report, before building it) a field returned only to people with `MANUAL_REVIEW`, never written to logs or the audit detail, and how it is read from the stored findings. Ask the owner before adding it. Until then, build the panel so the text row is hidden when the field is absent.
 2. **Zoom** above the page: −, percentage, +, Fit. The page scrolls so the finding is in view.
 3. **Why a person is asked**, one sentence naming the policy level: "LexaVault is 62% sure this is sensitive. Your policy redacts automatically from 85%, so a person decides."

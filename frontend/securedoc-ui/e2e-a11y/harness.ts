@@ -93,7 +93,7 @@ const finding = (fid: string, type: string, text: string, hasBox = true) => ({
   confidence: 0.62, pageNumber: 1, hasBoundingBox: hasBox, boundingBox: hasBox ? { left: 0.2, top: 0.3, width: 0.2, height: 0.03 } : null,
   reason: hasBox ? 'LOW_CONFIDENCE' : 'LOCATION_UNCERTAIN', foundText: { text, before: 'Borrower SSN: ', after: '' },
 });
-export const FINDINGS = [finding('f1', 'SSN', '412-55-0193'), finding('f2', 'SSN', '518-22-7741'), finding('f3', 'SSN', '623-11-0042', false), finding('f4', 'DATE_OF_BIRTH', '03/14/1979')];
+export const FINDINGS = [finding('f1', 'SSN', '900-00-1414'), finding('f2', 'SSN', '900-00-1818'), finding('f3', 'SSN', '900-00-1919', false), finding('f4', 'DATE_OF_BIRTH', '03/14/1979')];
 
 /** A blank page the size the backend renders a US Letter page at (144 DPI): 1224 × 1584, 8-bit grey. */
 function blankPagePng(width = 1224, height = 1584): Buffer {

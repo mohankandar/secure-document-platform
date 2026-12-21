@@ -12,7 +12,7 @@ Outcome: DONE, with one gap. The owner's answers are applied (see the two follow
 |---|---|
 | Returned only to MANUAL_REVIEW | Only on `GET /api/v1/review-items`, which already requires MANUAL_REVIEW. No other endpoint returns it. |
 | Never in logs, audit detail or browser storage | Nothing new is logged or audited. The records holding the text print as "redacted" (`toString`), so an accidental log line cannot leak it. Skip log lines carry only the document id and a reason code. The response is `Cache-Control: no-store`. The UI keeps the queue in memory only (SWR); a browser test checks that local and session storage hold no part of it. |
-| Full text only in the decision panel; queue items masked except the last 4 | The panel shows "Text found" and the same line around it. Queue items show `••••0193`. The mask has a fixed width, so it does not show the length. **Owner's rule (follow-up):** the last 4 show only when the value has 8 or more characters; shorter values (a credit score "712", a short date) are masked in full. |
+| Full text only in the decision panel; queue items masked except the last 4 | The panel shows "Text found" and the same line around it. Queue items show `••••1414`. The mask has a fixed width, so it does not show the length. **Owner's rule (follow-up):** the last 4 show only when the value has 8 or more characters; shorter values (a credit score "712", a short date) are masked in full. |
 | No schema change | None. Nothing new is stored. |
 
 **Backend: where the text comes from.** The stored finding has only a masked preview (by design, `snippet` is "never raw sensitive value"). So the text is read when the queue is asked for:
@@ -25,7 +25,7 @@ Outcome: DONE, with one gap. The owner's answers are applied (see the two follow
 **Backend: one more field, not a security matter.** The queue response now also carries `autoRedactThreshold`, the policy level from which findings are redacted automatically. The UI needs it for the "why" sentence, and Processors and Supervisors cannot read the policy otherwise. The service already loaded the policy to work out the reason.
 
 **Review screen**
-1. **Text found:** shown in the decision panel ("Text found", the value, and “Borrower SSN: **412-55-0193**”); masked in queue items. The row is hidden when the field is absent.
+1. **Text found:** shown in the decision panel ("Text found", the value, and “Borrower SSN: **900-00-1414**”); masked in queue items. The row is hidden when the field is absent.
 2. **Zoom:** −, the percentage, + and Fit above the page. 100% is the page at actual size (the preview is rendered at 144 DPI). Steps: 50 to 300%. The page scrolls inside the viewer so the finding (or the person's mark) stays in view. Zoom stays the same when moving to the next finding.
 3. **Why a person is asked**, in one sentence: "LexaVault is 62% sure this is sensitive. Your policy redacts automatically from 85%, so a person decides." There are other sentences for "place not found" and "policy sends this type to a person". The panel follows the design: the confidence bar is replaced by this sentence, and Document and page are on one line.
 4. **Redact all like this:**
@@ -140,8 +140,8 @@ Not pushed, not merged.
 - No case was opened, and no settings or scripts were changed.
 
 **Mocked coverage instead:** `e2e-oidc/review.spec.ts`, test "the full text is only in the decision panel; queue items show only the last 4, and short values not at all". It checks that:
-- the panel shows "Text found", the value `412-55-0193`, and “Borrower SSN: 412-55-0193”;
-- the queue shows `••••0193` and `••••7741`, and no full value;
+- the panel shows "Text found", the value `900-00-1414`, and “Borrower SSN: 900-00-1414”;
+- the queue shows `••••1414` and `••••7741`, and no full value;
 - a 3-character score shows only `••••`;
 - browser storage holds no part of the value.
 
