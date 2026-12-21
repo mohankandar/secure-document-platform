@@ -16,12 +16,14 @@
  */
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const repo = resolve(here, '..', '..', '..');
+const repo = realpathSync.native(resolve(here, '..', '..', '..'));
+/** The folder as the file system has it, links and junctions resolved (through its deepest part that exists). */
+const real = (p) => { let head = resolve(p); const tail = []; while (!existsSync(head)) { tail.unshift(head.split(/[\\/]/).pop()); head = dirname(head); } return join(realpathSync.native(head), ...tail); };
 const pdfs = process.env.LEXAVAULT_TEST_PDFS || 'C:/dev/lexavault/test-pdfs';
 const SEED = 20261221;
 const SIZES = [{ size: '1-5', count: 40 }, { size: '10-60', count: 40, from: 10, to: 20 }, { size: '100-300', count: 20, from: 100, to: 110 }];
@@ -97,7 +99,7 @@ function pdfboxClasspath() {
 
 function build(runFolder) {
   const out = resolve(runFolder);
-  const r = relative(repo, out);
+  const r = relative(repo, real(out));
   if (!r.startsWith('..') && !isAbsolute(r)) { console.log('REFUSED: the run folder is inside the repository; the values must stay out of it'); process.exit(2); }
   const mix = JSON.parse(readFileSync(join(here, 'mix-v1.json'), 'utf8'));
   if (mix.pool !== sha(poolText)) { console.log('REFUSED: mix-v1.json was made from another pool'); process.exit(1); }

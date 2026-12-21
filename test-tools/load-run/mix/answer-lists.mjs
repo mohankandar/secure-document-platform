@@ -9,15 +9,17 @@
  * shows counts by kind only. It also checks that no value is in pool-v1.json (outside its hashes).
  */
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const repo = resolve(here, '..', '..', '..');
+const repo = realpathSync.native(resolve(here, '..', '..', '..'));
+/** The folder as the file system has it, links and junctions resolved (through its deepest part that exists). */
+const real = (p) => { let head = resolve(p); const tail = []; while (!existsSync(head)) { tail.unshift(head.split(/[\\/]/).pop()); head = dirname(head); } return join(realpathSync.native(head), ...tail); };
 const pdfs = process.env.LEXAVAULT_TEST_PDFS || 'C:/dev/lexavault/test-pdfs';
 const out = process.argv[2] ? resolve(process.argv[2]) : '';
-const inside = (p) => { const r = relative(repo, p); return !r.startsWith('..') && !isAbsolute(r); };
+const inside = (p) => { const r = relative(repo, real(p)); return !r.startsWith('..') && !isAbsolute(r); };
 if (!out) { console.log('REFUSED: give the out folder (outside the repository)'); process.exit(2); }
 if (inside(out)) { console.log('REFUSED: the out folder is inside the repository; the values must stay out of it'); process.exit(2); }
 

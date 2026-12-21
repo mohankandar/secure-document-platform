@@ -1,5 +1,8 @@
 """Test set v6: new US timeshare, bank-loan and mortgage/closing documents, built from scratch (nothing from v3-v5).
 
+Every person, company and value in it is made up by this generator (random, from the seed): nothing comes from a real
+document or a real person.
+
 Every document records each sensitive value it prints (kind, value, page) and each value that must stay visible
 (must_not). Documents are typed (vector text), or scanned in one of several qualities, or a handwritten form, a photo
 ID, a passport page or a voided check (images). Usage: python3 v6gen.py OUT_DIR
