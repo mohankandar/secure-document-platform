@@ -141,7 +141,7 @@ Not pushed, not merged.
 
 **Mocked coverage instead:** `e2e-oidc/review.spec.ts`, test "the full text is only in the decision panel; queue items show only the last 4, and short values not at all". It checks that:
 - the panel shows "Text found", the value `900-00-1414`, and “Borrower SSN: 900-00-1414”;
-- the queue shows `••••1414` and `••••7741`, and no full value;
+- the queue shows `••••1414` and `••••1818`, and no full value;
 - a 3-character score shows only `••••`;
 - browser storage holds no part of the value.
 

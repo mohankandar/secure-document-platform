@@ -9,7 +9,7 @@ C's first reading (QUEUE-C, 00:2x) was a dropped key while the queue loads again
 - `v` → `decide keep selected f1 busy false`: the decision starts.
 - `r` → `decide redact selected f1 busy true`: the first decision is **still being saved**, and the current finding is **still f1**.
 
-The test had waited for `decisionPanel(page).toContainText('••••7741')` before pressing `r`. Since 0258 (U2), the decision panel lists every finding of the page ("On this page"), so the panel always holds `••••7741`. That wait passed at once and proved nothing. In the failing runs `r` came before the screen moved on. Dropping a key while a decision is saving is correct: it can never decide the same finding twice.
+The test had waited for `decisionPanel(page).toContainText('••••1818')` before pressing `r`. Since 0258 (U2), the decision panel lists every finding of the page ("On this page"), so the panel always holds `••••1818`. That wait passed at once and proved nothing. In the failing runs `r` came before the screen moved on. Dropping a key while a decision is saving is correct: it can never decide the same finding twice.
 
 A fix in the screen (the queue loaded again in the background) was tried and did not help (2 of 8 still failed). It is not part of this change. **The Review screen is unchanged.**
 
@@ -18,7 +18,7 @@ A fix in the screen (the queue loaded again in the background) was tried and did
 - `e2e-a11y/shortcuts.spec.ts`: a helper `nowIs(page, lastFour)` waits for the panel's row "... ••••nnnn now", the current finding. All eight waits that used `toContainText('••••nnnn')` on the decision panel now use it. Six of them checked that a key moved to, or stayed on, a finding, and could never fail.
 - Map `13a-frontend-cases.md` (Review keys): states that a key during a save does nothing, and names the test's `nowIs`.
 
-Other suites use `toContainText('••••0193')` only to wait for Review to open (`proof`, `screens`, `states0089`, `tablet`), where any value would do. Not changed.
+Other suites use `toContainText('••••1414')` only to wait for Review to open (`proof`, `screens`, `states0089`, `tablet`), where any value would do. Not changed.
 
 ## Proof
 
