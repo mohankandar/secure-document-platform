@@ -121,7 +121,7 @@ function reports() {
 }
 
 async function mockApi(page: Page, calls: Calls, roles: string[] = ENTITY.roles) {
-  let items = [finding('f1', 'SSN', '900-00-1414'), finding('f2', 'SSN', '518-22-7741'), finding('f3', 'SSN', '623-11-0042'), finding('f4', 'DATE_OF_BIRTH', '03/14/1979')];
+  let items = [finding('f1', 'SSN', '900-00-1414'), finding('f2', 'SSN', '900-00-1818'), finding('f3', 'SSN', '900-00-1919'), finding('f4', 'DATE_OF_BIRTH', '03/14/1979')];
   await page.route('**/api/v1/**', async (route: Route) => {
     const request = route.request();
     const url = new URL(request.url());
