@@ -745,7 +745,7 @@ Counted from the summary rows. The three PARTLY FIXED entries (LV-065, LV-072, L
 
 - Severity: medium. Status: OPEN. Area: 10 security / 14.
 - Sources: 10 #8, CODE-016.
-- Evidence: `test-tools/web-scan/web-scan.mjs:43`, `test-tools/web-scan/web-scan.mjs:71`.
+- Evidence: `test-tools/web-scan/web-scan.mjs:43`, `test-tools/web-scan/web-scan.mjs:75`.
 - Add a production-mode (OIDC) scan with all roles.
 
 ### LV-047

@@ -16,7 +16,7 @@
  * scan's minutes are printed.
  */
 import { spawn, spawnSync } from 'node:child_process';
-import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { ZAP_STATE_HOOK, apiPart, clearEarlierResults, scanCompleteness, scansFor } from './scan-parts.mjs';
 
@@ -66,8 +66,12 @@ try {
   dbEnv('PLATFORM_SETUP'));
   main(join(jars, 'lexavault.jar'), 'com.securedoc.install.DemoStep', ['apply'], dbEnv('LEXAVAULT_DEMO'));
 
+  // The app writes its output straight into app.log, never through a pipe this script must drain: ZAP runs with
+  // spawnSync, which stops this script's event loop for the whole scan, and a full pipe would stop every request that
+  // writes a log line (each answered only when ZAP gave up waiting).
   const log = join(out, 'app.log');
   writeFileSync(log, '');
+  const logFile = openSync(log, 'a');
   app = spawn('java', ['-jar', join(jars, 'lexavault.jar'), '--spring.profiles.active=local', '--spring.main.banner-mode=off'], {
     cwd: join(out, 'work'),
     env: { ...process.env, SPRING_DATASOURCE_URL: db.url, SPRING_DATASOURCE_USERNAME: db.user, SPRING_DATASOURCE_PASSWORD: db.password,
@@ -75,9 +79,9 @@ try {
       SECUREDOC_AI_WARMUP_ENABLED: 'false', SECUREDOC_WATCHED_FOLDER_ENABLED: 'false',
       SECUREDOC_WATCHED_FOLDER_SCHEDULING_ENABLED: 'false', PLATFORM_TENANT_CONFIG: `optional:file:${join(out, 'work', 'platform-tenant.properties')}`,
       SECUREDOC_STORAGE_LOCAL_ROOT_PATH: join(out, 'storage'), SECUREDOC_DELIVERY_LOCAL_OUTPUT_PATH: join(out, 'export'),
-      PLATFORM_ERASELOG_LOCATION: join(out, 'erase-log') } });
-  app.stdout.on('data', (d) => appendFileSync(log, d));
-  app.stderr.on('data', (d) => appendFileSync(log, d));
+      PLATFORM_ERASELOG_LOCATION: join(out, 'erase-log') },
+    stdio: ['ignore', logFile, logFile] });
+  closeSync(logFile); // the app holds its own copy
   let up = false;
   for (const end = Date.now() + 180_000; !up && Date.now() < end; await sleep(1000)) {
     if (app.exitCode !== null) throw new Error(`the app stopped at start (exit ${app.exitCode})`);

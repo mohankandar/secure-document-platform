@@ -176,6 +176,20 @@ Still to show, in this order:
   ci.md said "three jobs"; now four. Note 2, when to add API parts: each part prints its minutes; when an api part
   takes more than about 12 of its 15 minutes, or one fails "NOT complete", go to `api-1of4`... (the split takes any
   n; one more line in the `ci.yml` matrix).
+- **Full run on `34892f8c` (50700832587): every api part cut** (14-19% in 15 min). Design chat 19:53 (a): measure first;
+  the finding is **D-047** (the API scan has never run whole).
+- **Measured (scratch `merge/diag-B-web-scan`, never merged; run 50703970270, 6 jobs):** 72-95 requests in 15 min a part
+  at 2 threads per host, 112-151 at 8; 3-4 of 21 rules started, each stopped at its own 3-minute limit; ~9-18 s a
+  request. Threads were not the limit.
+- **Cause, reproduced locally** (one api part, the documented Windows way, a throwaway PostgreSQL container of my own,
+  removed after): 117 requests in 5 min, 4%. Thread dumps: ZAP's scanner waited in its Analyser for the app's
+  response header; every request thread of the app was parked on logback's console lock, and the holder was blocked
+  writing to stdout (each 404 logs a line). `web-scan.mjs` piped the app's output into the script and drained it from
+  its event loop, and ran ZAP under `spawnSync`, which stops that loop for the whole scan: the pipe filled, and every
+  request that logs waited until ZAP gave up. Not a product defect; every web scan since task 0051 ran this way.
+- **Fix:** the app writes straight into `app.log` (`stdio` on a file handle). Local rerun, same jars, 15-min limit:
+  `api 1 of 3: 0.8 min, every rule ran to the end (21 rules)`; ZAP's saved state: 7083 requests, progress 100, 21 of
+  21 rules Complete, 69 paths; the app logged 6264 lines.
 - Still to show: a full run on a `merge/*` commit with four parts, each api part "every rule ran to the end", or a
   part that fails and says how far it came (then more parts).
 
