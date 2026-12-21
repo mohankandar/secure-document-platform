@@ -70,15 +70,16 @@ one customer (`:248-267`) → `DemoNaming.choose` (`install/DemoNaming.java:38`)
 Screen `frontend/securedoc-ui/src/studio/admin/EntitiesArea.tsx` → `src/api/client.ts:599-619` →
 `EntitySlotController` (`api/identity/EntitySlotController.java:42-83`, all `TENANT_POLICY_MANAGE`) →
 `EntitySlotService.activate/rename/suspend/resume/setTimeZone` (`EntitySlotService.java:121-167`):
-1. `requireManaged` (`:251-266`): finds the person's customer, the slots they manage (`managed` `:268-275`: by verified
+1. `requireManaged` (`:265-280`): finds the person's customer, the slots they manage (`managed` `:282-289`: by verified
    sign-in groups with BUSINESS_ADMIN grants, `EntitySlotStore.slotsAdministeredBy` `infrastructure/identity/EntitySlotStore.java:81-92`;
    without a verified sign-in = every slot), locks the customer row (`EntitySlotStore.lockCustomer` `:72-74`). Else
-   audited refusal `AUT_006` (`EntitySlotService.java:254-258`).
+   audited refusal `AUT_006` (`EntitySlotService.java:268-272`).
 2. Platform `SlotActivation` decides (`withActivation` `:209-211`) using `licensedSlots(licence)` (`:93-101`).
 3. `finish` (`:214-222`): `EntitySlotStore.mirror` (`EntitySlotStore.java:100-119`) makes/updates the `tenants` row (first
    activation also 7 `tenant_capabilities` rows, `:114-117`), and a default sensitive-data policy when missing.
-4. Audit in the person's entity log and the slot's own log (`write` `:239-248`). Suspend of your own entity is refused
+4. Audit in the person's entity log and the slot's own log (`write` `:253-262`). Suspend of your own entity is refused
    `ENTITY_IN_USE_HERE` (`:140-143`).
+5. The answer (`answer` `:230-244`): a refusal carries the code's own message and fix; a success says what happened (the outcome's own text, e.g. "Entity slot ENT-… activated.", or the time zone's, `timeZoneDone`), because platform-core's catalogue message for these code families is the refusal text. Test: EntitySlotsPostgresTest (`said`).
 
 ### F4. Intake asks the licence
 `IntakeLicence.requireIntake` (`application/licensing/IntakeLicence.java:23`) is called by `CreatePackageService:103`,

@@ -93,12 +93,13 @@ public final class CaseFieldCheckPages {
     }
 
     private Artifact redactedPage(TenantId tenantId, PackageId packageId, DocumentId documentId, int page) {
-        if (!checks.held(tenantId, packageId)) {
-            throw new IllegalStateException("The case-field check of this case is not waiting for a person");
-        }
+        // A document that is not in the case is not found, whatever the case's state.
         Document document = documents.findByIdAndTenantId(documentId, tenantId)
                 .filter(d -> d.packageId().equals(packageId))
                 .orElseThrow(() -> new NotFoundException("Document", documentId.toString()));
+        if (!checks.held(tenantId, packageId)) {
+            throw new IllegalStateException("The case-field check of this case is not waiting for a person");
+        }
         if (page < 1 || (document.pageCount() > 0 && page > document.pageCount())) {
             throw new NotFoundException("Page", String.valueOf(page));
         }
