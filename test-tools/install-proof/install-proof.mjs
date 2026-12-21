@@ -838,6 +838,9 @@ async function linuxService(inst) {
   // A service keeps its documents in /var/lib/lexavault/storage (it can't see the run folder: PrivateTmp, ProtectHome).
   // Platform Operations makes that the processing storage while this run's app is up (INSTALL.md step 5); the folder is
   // the runner's until the install gives it to lexavault.
+  // The app running now may be step 8's upgraded installation (its own database): this one's app is started for it.
+  await stopApp();
+  await startApp(inst, 'before-service');
   const runner = must('id', ['-un'], {}, { quiet: true }).trim();
   sudoMust(['install', '-d', '-m', '0755', '/var/lib/lexavault']);
   sudoMust(['install', '-d', '-o', runner, '-m', '0700', '/var/lib/lexavault/storage']);
