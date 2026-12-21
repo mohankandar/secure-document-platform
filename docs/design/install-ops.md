@@ -203,9 +203,10 @@ Retention, unchanged:
 6. **Check the files against the database**: `stored_files` (`storage_key`, `ciphertext_sha256`) against
    `sha256sum`, which prints in lower case. No file may be missing or different.
 7. **The replay, before any work:** `systemctl start lexavault-erase-replay`.
-   - The unit runs `Invoke-LexaVault-EraseReplay.sh` with `LEXAVAULT_JAR=/opt/lexavault/current/lexavault.jar`, as
-     `lexavault`, with the same `EnvironmentFile` and settings as the service.
-   - `Conflicts=` means it can't run while LexaVault runs.
+   - The unit runs the package's `lexavault.jar` with `--erase-replay` (what `Invoke-LexaVault-EraseReplay.sh` runs), as
+     `lexavault`, with the same `EnvironmentFile`, settings and sandbox as the service.
+   - It can't start while LexaVault runs, and LexaVault can't start while it runs (built in step 2: an `ExecStartPre=+`
+     check in both units, not `Conflicts=`, which would stop the running one instead of refusing).
    - Its result must say `Erase replay done and verified`, with exit 0 (`systemctl status`, or `journalctl -u`).
    - If it does not, fix the cause it names and run it again. Running it again is safe.
 8. Wait 30 seconds (`ERASE_LOG.md`, step 5). Then `systemctl start lexavault`.
@@ -337,3 +338,6 @@ reference volume) and Q11 (a rented GPU machine, money) go to the owner in the b
 `/opt/lexavault/current`. The delivery folder, the telemetry file and the debug trace default to relative paths, and
 `/opt` is read-only under `ProtectSystem=strict`. The unit also sets the log folder, the telemetry file, setup's file and
 the AI settings file to the installation's own places.
+
+**Built in step 2:** the replay unit `lexavault-erase-replay.service` (2.3 step 7). The draft's `Conflicts=` in 1.4 is
+replaced by a check in both units that refuses a start while the other runs (`refuse-while-active.sh`).
