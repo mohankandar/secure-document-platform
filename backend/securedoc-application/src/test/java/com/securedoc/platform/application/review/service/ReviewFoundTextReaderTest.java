@@ -58,8 +58,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class ReviewFoundTextReaderTest {
 
     private static final String PAGE_1 = "Loan agreement\nBorrower: Jane Example";
-    private static final String PAGE_2 = "Second page header\nBorrower SSN: 412-55-0193 (primary applicant)\nFooter";
-    private static final String SSN = "412-55-0193";
+    private static final String PAGE_2 = "Second page header\nBorrower SSN: 900-00-1414 (primary applicant)\nFooter";
+    private static final String SSN = "900-00-1414";
 
     private final TenantId tenantId = TenantId.of(UUID.randomUUID());
     private final PackageId packageId = PackageId.of(UUID.randomUUID());
@@ -240,7 +240,7 @@ class ReviewFoundTextReaderTest {
             assertEquals(EntityType.SSN, item.entityType());
             assertEquals(2, item.pageNumber());
             String text = withoutIds(item.toString());
-            assertTrue(!text.contains("0193") && !text.contains("412-55"), "no part of the value in the item");
+            assertTrue(!text.contains("1414") && !text.contains("900-00"), "no part of the value in the item");
         }
     }
 
@@ -251,8 +251,8 @@ class ReviewFoundTextReaderTest {
 
     @Test
     void theValueCheckIgnoresAnIdThatHoldsTheValuesDigits() {
-        assertTrue(!withoutIds("documentId=0193a1b2-0000-4000-8000-000000000000, page=2").contains("0193"));
-        assertTrue(withoutIds("documentId=0193a1b2-0000-4000-8000-000000000000, found=412-55-0193").contains("0193"));
+        assertTrue(!withoutIds("documentId=1414a1b2-0000-4000-8000-000000000000, page=2").contains("1414"));
+        assertTrue(withoutIds("documentId=1414a1b2-0000-4000-8000-000000000000, found=900-00-1414").contains("1414"));
     }
 
     private ReviewQueueResult queue(DocumentPackage pkg, Document document, Finding finding,
