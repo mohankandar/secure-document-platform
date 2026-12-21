@@ -150,8 +150,8 @@ export function caseCounts(openItems: number, fieldCheckHeld: boolean): string {
 }
 
 /**
- * Task 0258 (U3): a file's name under its case, without the case number in front: "733420581099-04-card-auth.pdf"
- * under case 733420581099 is "04-card-auth.pdf". Any other name is shown as it is.
+ * Task 0258 (U3): a file's name under its case, without the case number in front: "900000151515-04-card-auth.pdf"
+ * under case 900000151515 is "04-card-auth.pdf". Any other name is shown as it is.
  */
 export function shortFileName(fileName: string, caseNumber: string | null | undefined): string {
   const number = (caseNumber ?? '').trim();

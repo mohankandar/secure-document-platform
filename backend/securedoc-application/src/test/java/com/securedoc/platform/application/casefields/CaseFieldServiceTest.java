@@ -96,12 +96,12 @@ class CaseFieldServiceTest {
         fields.add(tenant, FieldSpec.builder("service_entity", "Service Entity", FieldType.DROPDOWN)
                 .options("000", "001", "005").required(true).displayOrder(3));
         CaseFieldService service = fields.service();
-        var accepted = service.resolveOrCreate(tenant, contract("000642500012", "00202123456", "005"));
-        assertEquals("000642500012", value(service, accepted, "contract_number"));
-        assertEquals("00202123456", value(service, accepted, "member_number"));
-        refused(service, contract("642500012", "00202123456", "005"), "Contract Number");
-        refused(service, contract("000642500014", "0020212345A", "005"), "Member Number");
-        refused(service, contract("000642500013", "00202123456", "006"), "Service Entity");
+        var accepted = service.resolveOrCreate(tenant, contract("000000707077", "00000808088", "005"));
+        assertEquals("000000707077", value(service, accepted, "contract_number"));
+        assertEquals("00000808088", value(service, accepted, "member_number"));
+        refused(service, contract("900001111", "00000808088", "005"), "Contract Number");
+        refused(service, contract("000000909099", "0000121212A", "005"), "Member Number");
+        refused(service, contract("000001010100", "00000808088", "006"), "Service Entity");
     }
 
     private void refused(CaseFieldService service, Map<String, String> given, String label) {
