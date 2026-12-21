@@ -7,6 +7,7 @@ import com.documentplatform.setup.SetupCommand;
 import com.securedoc.platform.api.SecureDocumentPlatformApplication;
 import com.securedoc.platform.application.casefields.CaseFieldService;
 import com.securedoc.platform.application.exception.TechnicalDependencyException;
+import com.securedoc.platform.domain.business.RedactionCatalog;
 import com.securedoc.platform.domain.identity.BusinessRecordId;
 import com.securedoc.platform.domain.identity.TenantId;
 import org.junit.jupiter.api.AfterAll;
@@ -74,6 +75,7 @@ class CaseFieldsAppPostgresTest {
     private static ConfigurableApplicationContext app;
     private static int port;
     private static String loggingBefore;
+    private static boolean kindsListBefore;
     private static final ByteArrayOutputStream console = new ByteArrayOutputStream();
     private static PrintStream consoleBefore;
     private static PrintStream errorsBefore;
@@ -110,6 +112,8 @@ class CaseFieldsAppPostgresTest {
     static void start() throws Exception {
         loggingBefore = System.getProperty(LOGGING_SYSTEM);
         System.setProperty(LOGGING_SYSTEM, "none");
+        // The demo step and the app both set the kinds-list switch; it is put back afterwards.
+        kindsListBefore = RedactionCatalog.kindsListOn();
         KEYS.createKeys(CustomerId.fromTenantId("TEN-DEMO-0001"));
         db = ThrowawayDatabase.create("fields");
         jdbc = new JdbcTemplate(new DriverManagerDataSource(db.url, db.user, db.password));
@@ -157,6 +161,7 @@ class CaseFieldsAppPostgresTest {
         }
         if (loggingBefore == null) System.clearProperty(LOGGING_SYSTEM);
         else System.setProperty(LOGGING_SYSTEM, loggingBefore);
+        RedactionCatalog.useKindsList(kindsListBefore);
         if (db != null) db.close();
     }
 
